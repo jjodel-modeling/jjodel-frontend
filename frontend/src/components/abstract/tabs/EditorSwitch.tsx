@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import React, { useContext, useEffect, useRef, useState, useSyncExternalStore, ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { EditorV2 } from '../../editor-v2/EditorV2';
 import { ActiveEditorProvider } from '../../editor-v2/ActiveEditorContext';
@@ -7,7 +7,7 @@ import { activateViewpoint } from '../../../utils/lastViewpoint';
 import DockManager from '../DockManager';
 import { JjodelEvents } from '../../../events/registry';
 import { SplitPaneContext } from './SplitStage';
-import { getTabSplit } from './splitTabs';
+import { getTabSplit, recordTabPaneContent, subscribeSplitTabs } from './splitTabs';
 import './EditorSwitch.scss';
 
 export type EditorMode = 'classic' | 'v2';
@@ -220,6 +220,22 @@ export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isM
         window.addEventListener(JjodelEvents.ACTIVE_TAB, onActiveTab);
         return () => window.removeEventListener(JjodelEvents.ACTIVE_TAB, onActiveTab);
     }, [ownTabId, isMetamodel]);
+
+    // The pane that becomes the active one speaks for the tab (S7(a)): its viewpoint goes to the root, and the rail filter
+    // and every other reader of the root follow. As above, only on the transition, and only on the dock's active tab.
+    const paneActive = useSyncExternalStore(subscribeSplitTabs, isActivePane);
+    const wasPaneActiveRef = useRef(paneActive);
+    useEffect(() => {
+        const became = paneActive && !wasPaneActiveRef.current;
+        wasPaneActiveRef.current = paneActive;
+        if (became && !isMetamodel && focusedRef.current) writeFocusViewpoint(rootViewpointRef.current, tabViewpointRef.current);
+    }, [paneActive]);
+
+    // What the pane shows goes back to the split, for its next mount (a tab moved between dock panels).
+    const paneCount = useSyncExternalStore(subscribeSplitTabs, () => (splitPane && getTabSplit(splitPane.tabId)?.panes.length) || 1);
+    useEffect(() => {
+        if (splitPane && !isMetamodel) recordTabPaneContent(splitPane.tabId, splitPane.paneKey, tabViewpointId);
+    }, [tabViewpointId, paneCount]);
 
     // The focused tab adopts a root change it did not make (an undone activation, a reload), so
     // its picker never contradicts what the canvas renders from the root. A tab behind it keeps

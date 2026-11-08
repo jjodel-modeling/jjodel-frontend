@@ -858,14 +858,16 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const wasInCanvasSplitRef = useRef(false);
     const splitFitDueRef = useRef(false);
     const hasNodes = nodes.length > 0;
+    // A pane of a stage goes by its tab's split, which outlives a tab switch: coming back is not entering a split, and keeps the viewport.
+    const enteredSplit = splitPane ? splitOpen : inCanvasSplit;
     useEffect(() => {
-        if (inCanvasSplit !== wasInCanvasSplitRef.current) splitFitDueRef.current = inCanvasSplit;
-        wasInCanvasSplitRef.current = inCanvasSplit;
+        if (enteredSplit !== wasInCanvasSplitRef.current) splitFitDueRef.current = enteredSplit;
+        wasInCanvasSplitRef.current = enteredSplit;
         if (!splitFitDueRef.current || !hasNodes) return;
         splitFitDueRef.current = false;
         let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => fitViewRef.current?.()); });
         return () => cancelAnimationFrame(frame);
-    }, [inCanvasSplit, hasNodes]);
+    }, [enteredSplit, hasNodes]);
 
     const {
         activeEditorId,
@@ -5179,7 +5181,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 fitView={!isJjomMode && nodes.length > 0 && !restoredViewportRef.current}
                 fitViewOptions={fitViewOptions}
                 // A split's canvas is narrow, so its fit goes below the default floor; 0.5 is that default, spelled out because the store skips an undefined prop (D6).
-                minZoom={inCanvasSplit ? 0.05 : 0.5}
+                minZoom={inCanvasSplit || splitOpen ? 0.05 : 0.5}
                 defaultViewport={restoredViewportRef.current ?? { x: 0, y: 0, zoom: 1 }}
                 snapToGrid={snapEnabled}
                 snapGrid={[16, 16]}
