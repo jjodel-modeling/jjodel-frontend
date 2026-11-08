@@ -14,6 +14,16 @@ import { managerTabId } from './instanceManagerModel';
 import { ConformanceIndicator } from '../../../model/conformance/ConformanceIndicator';
 import './tab-title.scss';
 
+// The content of a model and of a metamodel tab: its panes (multi-tab L6f), each one the tab's editor as it was.
+function ModelStage(props: Parameters<typeof ModelTab>[0]) {
+    const { modelid, metamodelid, tabId, initialViewpointId } = props;
+    return <SplitStage tabId={tabId ?? modelid} modelId={modelid} renderPane={(pane) => <ModelTab modelid={pane.modelId} metamodelid={metamodelid} tabId={tabId} initialViewpointId={pane.content !== undefined ? pane.content : initialViewpointId} />} />;
+}
+
+function MetamodelStage({ modelid }: { modelid: string }) {
+    return <SplitStage tabId={modelid} modelId={modelid} renderPane={(pane) => <MetamodelTab modelid={pane.modelId} />} />;
+}
+
 // CSS-only approach: uses data attribute and ::before pseudo-element
 // This avoids React re-rendering issues with rc-dock
 class TabDataMaker {
@@ -23,7 +33,7 @@ class TabDataMaker {
             title: <div className="tab-title active-on-mouseenter" data-type="metamodel">{model.name}</div>,
             group: 'models',
             closable: true,
-            content: <SplitStage tabId={model.id} modelId={model.id} key={model.id} renderPane={(pane) => <MetamodelTab modelid={pane.modelId} />} />
+            content: <MetamodelStage modelid={model.id} key={model.id} />
         };
     }
 
@@ -32,13 +42,12 @@ class TabDataMaker {
      * viewpoint it starts on, null for abstract syntax. Omitted, the tab is the model's only one.
      */
     static model(model: DModel|LModel, options?: { tabId?: string; viewpointId?: string | null }): TabData {
-        const metamodelId = (model.instanceof as any)?.id || model.instanceof;
         return {
             id: options?.tabId ?? model.id,
             title: <div className="tab-title active-on-mouseenter" data-type="model">{model.name}<ConformanceIndicator modelId={model.id} /></div>,
             group: 'models',
             closable: true,
-            content: <SplitStage tabId={options?.tabId ?? model.id} modelId={model.id} renderPane={(pane) => <ModelTab modelid={pane.modelId} metamodelid={metamodelId} tabId={options?.tabId} initialViewpointId={pane.content !== undefined ? pane.content : options?.viewpointId} />} />
+            content: <ModelStage modelid={model.id} metamodelid={(model.instanceof as any)?.id || model.instanceof} tabId={options?.tabId} initialViewpointId={options?.viewpointId} />
         };
     }
 

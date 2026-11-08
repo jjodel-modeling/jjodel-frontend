@@ -5,6 +5,7 @@ import {LModel, LProject, RuntimeAccessible, SetRootFieldAction, U, store} from 
 import TabDataMaker from "./tabs/TabDataMaker";
 import { managerTabId } from "./tabs/instanceManagerModel";
 import { layoutTabIds, modelOfTabId, nextModelTabId } from "./tabs/modelTabId";
+import { activateTabPane, getTabSplit, retainTabSplits } from "./tabs/splitTabs";
 import { isConsumerMode } from '../environment/consumerMode';
 import { besideAction, splitSizes, type BesidePanel } from '../scripts/refactoringBeside';
 import { activateCanvasPane, NO_CANVAS_SPLIT, reconcileCanvasSplit, type CanvasSplit } from '../editor-v2/utils/canvasSplit';
@@ -40,6 +41,19 @@ class DockManager {
 
     /** Re-reads the split from the dock: the same rows the split's SCSS matches, and the editor each panel shows. A Refactoring split is none. */
     static refreshCanvasSplit = (): void => {
+        if (DockManager.dock) retainTabSplits(layoutTabIds(DockManager.dock.getLayout()));
+        // A split inside the tab (multi-tab L6f): its panes in order, the active one as `splitTabs` holds it, so it survives a tab switch.
+        const stage = document.querySelector<HTMLElement>('.dock-tabpane-active .split-stage--two');
+        if (stage) {
+            const staged = [...stage.querySelectorAll<HTMLElement>(':scope > .split-stage__pane')];
+            const editors = staged.map(pane => pane.querySelector<HTMLElement>('.editor-v2'));
+            if (editors.every((editor): editor is HTMLElement => editor !== null)) {
+                const activeKey = getTabSplit(stage.dataset.splitTabId as string)?.active;
+                const active = editors[staged.findIndex(pane => pane.dataset.splitPaneKey === activeKey)];
+                DockManager.setCanvasSplit(activateCanvasPane(reconcileCanvasSplit(DockManager.canvasSplit, editors as HTMLElement[]), active as HTMLElement));
+                return;
+            }
+        }
         const box = document.querySelector('.not-strip > .dock-layout > .dock-hbox');
         const beside = !box || !!box.querySelector(':scope > .dock-panel .script-tab--beside');
         const shown = beside ? [] : [...box.querySelectorAll(':scope > .dock-panel.dock-style-models')]
@@ -50,6 +64,9 @@ class DockManager {
 
     static activateCanvasPane(pane: HTMLElement): void {
         DockManager.setCanvasSplit(activateCanvasPane(DockManager.canvasSplit, pane));
+        const stagePane = pane.closest<HTMLElement>('.split-stage__pane');
+        const tabId = stagePane?.parentElement?.dataset.splitTabId;
+        if (stagePane && tabId) activateTabPane(tabId, stagePane.dataset.splitPaneKey as string);
     }
 
     /**

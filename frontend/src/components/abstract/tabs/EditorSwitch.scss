@@ -36,6 +36,58 @@
     inset: 0;
 }
 
+// Two panes (L6f): the rail keeps its column, the last pane's content runs under it.
+.split-stage--two {
+    box-sizing: border-box;
+    padding-right: var(--jj-rail-width, 0px);
+
+    > .split-stage__pane:last-child > .split-stage__content {
+        right: calc(-1 * var(--jj-rail-width, 0px));
+    }
+}
+
+// L6d's look, on the stage's own element: 6px, a grip, an 8px hit area, cyan on hover and drag.
+.split-stage__divider {
+    position: relative;
+    flex: 0 0 6px;
+    z-index: 5;
+    background: var(--color-border-primary);
+    cursor: col-resize;
+    touch-action: none;
+    transition: background 0.15s ease;
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -1px;
+        right: -1px;
+    }
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 4px;
+        height: 32px;
+        border-radius: 2px;
+        background-color: var(--text-dim, #94a3b8);
+        transform: translate(-50%, -50%);
+        transition: background-color 0.15s ease;
+    }
+
+    &:hover,
+    &:active {
+        background: #0ea5e9;
+
+        &::after {
+            background-color: #0ea5e9;
+        }
+    }
+}
+
 // --- Split view layout ---
 .editor-split {
     display: flex;

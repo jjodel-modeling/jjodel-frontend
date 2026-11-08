@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState, useMemo, useEffect, useLayoutEffect } from 'react';
+import React, { useCallback, useContext, useRef, useState, useMemo, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { isAdvancedMode } from '../../hooks/useInterfaceMode';
@@ -129,6 +129,8 @@ import { jjomVertexToRFNode } from './utils/jjomTransformers';
 import { getDraggedMetaclassId } from './utils/dragState';
 import { paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
 import { useCanvasSplit } from './hooks/useCanvasSplit';
+import { SplitPaneContext } from '../abstract/tabs/SplitStage';
+import { closeInactiveTabPane, closeTabPane, getTabSplit, openTabPane, subscribeSplitTabs } from '../abstract/tabs/splitTabs';
 import { PolymetricView } from '../polymetric';
 import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polymetric/polymetricMetrics';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
@@ -504,6 +506,9 @@ function CodegenSlot({ modelid, isMetamodel }: { modelid: string; isMetamodel: b
  * Inner editor component that uses React Flow hooks.
  * Must be wrapped in ReactFlowProvider.
  */
+/** The split's own controls work on an inactive pane too: a press on them neither activates the pane nor is consumed. */
+const isSplitControl = (event: React.SyntheticEvent): boolean => !!(event.target as Element).closest?.('.editor-v2-toolbar__split');
+
 function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoint, onEditorModeChange, viewpointId, onViewpointChange }: EditorV2Props) {
     // Phase 3: React Flow state — initialised from demo data when standalone,
     // or populated by useJjomSync when modelid is provided.
@@ -592,10 +597,19 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const [paneEl, setPaneEl] = useState<HTMLDivElement | null>(null);
     const canvasSplit = useCanvasSplit(paneEl);
     const inCanvasSplit = paneEl !== null && canvasSplit.panes.includes(paneEl);
-    const activatePane = useCallback(() => { if (paneEl) DockManager.activateCanvasPane(paneEl); }, [paneEl]);
+    const activatePane = useCallback((event: React.SyntheticEvent) => { if (paneEl && !isSplitControl(event)) DockManager.activateCanvasPane(paneEl); }, [paneEl]);
     const paneActivationRef = useRef<PaneActivation>('none');
     const paneAcceptsDropRef = useRef(true);
     paneAcceptsDropRef.current = paneEl === null || paneAcceptsPaletteDrop(canvasSplit, paneEl);
+    // The tab's split (multi-tab L6f): the toggle opens a pane on `splitTabs`, and closes the inactive one.
+    const splitPane = useContext(SplitPaneContext);
+    const splitOpen = useSyncExternalStore(subscribeSplitTabs, () => !!splitPane && (getTabSplit(splitPane.tabId)?.panes.length ?? 1) > 1);
+    const toggleSplit = () => {
+        if (!splitPane || !modelid) return;
+        if (splitOpen) closeInactiveTabPane(splitPane.tabId);
+        else openTabPane(splitPane.tabId, modelid, viewpointIdRef.current ?? null);
+    };
+    const closeThisPane = () => { if (splitPane) closeTabPane(splitPane.tabId, splitPane.paneKey); };
     // The rail covers only the last pane of a split (P-2026-11-08-1729): any other canvas reserves nothing for it (D6).
     const paneUnderRail = !inCanvasSplit || canvasSplit.panes[canvasSplit.panes.length - 1] === paneEl;
     const paneUnderRailRef = useRef(paneUnderRail);
@@ -5289,7 +5303,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     );
     // In a split the inactive pane runs no command: its first press only activates it (P-2026-11-08-2045). Wheel events are not guarded, so it can still be looked at.
     const guardPaneEvent = (event: React.SyntheticEvent) => {
-        if (!paneEl) return;
+        if (!paneEl || isSplitControl(event)) return;
         const verdict = paneEventVerdict(DockManager.getCanvasSplit(), paneEl, paneActivationRef.current, { type: event.type, detail: (event.nativeEvent as UIEvent).detail });
         paneActivationRef.current = verdict.activation;
         if (!verdict.consume) return;
@@ -5332,6 +5346,9 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 <div className="editor-v2__main" onPointerDownCapture={activatePane} onFocusCapture={activatePane}>
                     <Toolbar
                         commandsDisabled={paneEl !== null && paneIsInactive(canvasSplit, paneEl)}
+                        splitOpen={splitOpen}
+                        onToggleSplit={splitPane ? toggleSplit : undefined}
+                        onClosePane={closeThisPane}
                         snapEnabled={snapEnabled}
                         onToggleSnap={handleToggleSnap}
                         onFitView={handleFitView}

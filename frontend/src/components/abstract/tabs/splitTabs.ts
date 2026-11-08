@@ -101,6 +101,8 @@ export const resizeTabSplit = (tabId: string, ratio: number): void => update(tab
 export const recordTabPaneContent = (tabId: string, key: string, content: string | null): void => update(tabId, s => recordPaneContent(s, key, content));
 
 /** A closed tab leaves no state behind, so a tab reopened under its id starts with one pane. */
-export function forgetTabSplit(tabId: string): void {
-    if (splits.delete(tabId)) listeners.forEach(listener => listener());
+export function retainTabSplits(openTabIds: readonly string[]): void {
+    const closed = [...splits.keys()].filter(tabId => !openTabIds.includes(tabId));
+    closed.forEach(tabId => splits.delete(tabId));
+    if (closed.length > 0) listeners.forEach(listener => listener());
 }

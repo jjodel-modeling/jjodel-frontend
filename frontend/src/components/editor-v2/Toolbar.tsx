@@ -43,6 +43,10 @@ import { useValidationFreshness } from './problems/ValidationFreshnessSync';
 interface ToolbarProps {
     /** The inactive pane of a split: every control disabled, tooltips kept (P-2026-11-08-2045). */
     commandsDisabled?: boolean;
+    /** The tab's split (multi-tab L6f): the toggle, shown when given, and the cross of this pane while there are two. */
+    splitOpen?: boolean;
+    onToggleSplit?: () => void;
+    onClosePane?: () => void;
     snapEnabled: boolean;
     onToggleSnap: () => void;
     // TODO: cleanup — `onFitView` has had no call site since the fit button left the
@@ -235,6 +239,9 @@ const AlignIcons = {
 
 function Toolbar({
     commandsDisabled,
+    splitOpen,
+    onToggleSplit,
+    onClosePane,
     snapEnabled,
     onToggleSnap,
     onFitView,
@@ -848,6 +855,19 @@ function Toolbar({
 
     return (
         <div className="editor-v2-toolbar">
+            {/* Before the fieldset: the split's own controls work on an inactive pane too. */}
+            {onToggleSplit && (
+                <div className="toolbar-group editor-v2-toolbar__split">
+                    <button className={`toolbar-btn ${splitOpen ? 'active' : ''}`} onClick={onToggleSplit} aria-pressed={!!splitOpen} title={splitOpen ? 'Close the split, keeping the active pane' : 'Split the canvas'}>
+                        <i className="bi bi-layout-split" />
+                    </button>
+                    {splitOpen && (
+                        <button className="toolbar-btn" onClick={onClosePane} title="Close this pane">
+                            <i className="bi bi-x-lg" />
+                        </button>
+                    )}
+                </div>
+            )}
             {/* The inactive pane of a split disables every control at once; display: contents leaves the toolbar's layout as it is. */}
             <fieldset className="editor-v2-toolbar__commands" disabled={!!commandsDisabled}>
             {/* ── Actions / Alignment group (swaps in-place) ── */}

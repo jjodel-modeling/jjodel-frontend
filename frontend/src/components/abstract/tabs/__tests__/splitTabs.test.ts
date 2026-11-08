@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    activatePane, activateTabPane, closeInactivePane, closePane, closeTabPane, forgetTabSplit, getTabSplit, openPane, openTabPane,
-    recordPaneContent, resizeSplit, singlePaneSplit, subscribeSplitTabs,
+    activatePane, activateTabPane, closeInactivePane, closePane, closeTabPane, getTabSplit, openPane, openTabPane,
+    recordPaneContent, resizeSplit, retainTabSplits, singlePaneSplit, subscribeSplitTabs,
 } from '../splitTabs';
 
 const single = singlePaneSplit('m');
@@ -83,7 +83,7 @@ describe('recordPaneContent', () => {
 });
 
 describe('the store', () => {
-    beforeEach(() => forgetTabSplit('t'));
+    beforeEach(() => retainTabSplits([]));
 
     it('has no entry until a tab is split, and the rules of a missing tab are no-ops', () => {
         activateTabPane('t', 'a');
@@ -97,7 +97,9 @@ describe('the store', () => {
         openTabPane('t', 'm', 'vp');
         expect(calls).toBe(1);
         expect(getTabSplit('t')?.panes.length).toBe(2);
-        forgetTabSplit('t');
+        retainTabSplits(['t']);
+        expect(calls).toBe(1);
+        retainTabSplits([]);
         expect(getTabSplit('t')).toBeUndefined();
         expect(calls).toBe(2);
         off();

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, ReactNode } from 'react';
+import React, { useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { EditorV2 } from '../../editor-v2/EditorV2';
 import { ActiveEditorProvider } from '../../editor-v2/ActiveEditorContext';
@@ -6,6 +6,8 @@ import { store } from '../../../joiner';
 import { activateViewpoint } from '../../../utils/lastViewpoint';
 import DockManager from '../DockManager';
 import { JjodelEvents } from '../../../events/registry';
+import { SplitPaneContext } from './SplitStage';
+import { getTabSplit } from './splitTabs';
 import './EditorSwitch.scss';
 
 export type EditorMode = 'classic' | 'v2';
@@ -137,6 +139,12 @@ interface EditorSwitchProps {
 export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isMetamodel }: EditorSwitchProps) {
     const viewpointId = useSelector((state: any) => state.viewpoint) as string | undefined;
     const ownTabId = tabId || modelid;
+    // In a split only the active pane speaks for the tab to the root (multi-tab L6f): read at the moment of use, the store is the truth.
+    const splitPane = useContext(SplitPaneContext);
+    const isActivePane = (): boolean => {
+        const split = splitPane ? getTabSplit(splitPane.tabId) : undefined;
+        return !split || split.active === splitPane?.paneKey;
+    };
 
     // The tab's own viewpoint (R-MT-1, multi-tab L2), what this tab's EditorV2 and toolbar picker
     // read through EditorContext. It starts from the root, or from the preference the mount
@@ -193,7 +201,7 @@ export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isM
     // Mount-only: a tab opened on a chosen viewpoint and already the dock's active one has no
     // transition to focused left to observe, so it makes the Q7 write here (R-MT-9).
     useEffect(() => {
-        if (isMetamodel || initialViewpointId === undefined || !focusedRef.current) return;
+        if (isMetamodel || initialViewpointId === undefined || !focusedRef.current || !isActivePane()) return;
         writeFocusViewpoint(rootViewpointRef.current, tabViewpointRef.current);
     }, []);
 
@@ -206,7 +214,7 @@ export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isM
         const onActiveTab = (e: Event) => {
             const wasFocused = focusedRef.current;
             focusedRef.current = (e as CustomEvent).detail?.activeId === ownTabId;
-            if (!focusedRef.current || wasFocused) return;
+            if (!focusedRef.current || wasFocused || !isActivePane()) return;
             writeFocusViewpoint(rootViewpointRef.current, tabViewpointRef.current);
         };
         window.addEventListener(JjodelEvents.ACTIVE_TAB, onActiveTab);
@@ -219,7 +227,7 @@ export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isM
     const didMountAdoptRef = useRef(false);
     useEffect(() => {
         if (!didMountAdoptRef.current) { didMountAdoptRef.current = true; return; }
-        if (isMetamodel || !adoptsRootViewpoint(focusedRef.current, ownTabId)) return;
+        if (isMetamodel || !adoptsRootViewpoint(focusedRef.current && isActivePane(), ownTabId)) return;
         setTabViewpointId(viewpointId || null);
     }, [viewpointId]);
 

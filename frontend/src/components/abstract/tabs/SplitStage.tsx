@@ -1,7 +1,5 @@
-import { createContext, ReactNode, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import DockManager from '../DockManager';
-import { layoutTabIds } from './modelTabId';
-import { forgetTabSplit, getTabSplit, singlePaneSplit, subscribeSplitTabs, type SplitPane } from './splitTabs';
+import { createContext, CSSProperties, Fragment, PointerEvent as ReactPointerEvent, ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
+import { getTabSplit, resizeTabSplit, singlePaneSplit, subscribeSplitTabs, type SplitPane } from './splitTabs';
 
 export interface SplitPaneContextValue {
     readonly tabId: string;
@@ -17,10 +15,12 @@ export interface SplitStageProps {
     renderPane: (pane: SplitPane) => ReactNode;
 }
 
-function StagePane({ tabId, pane, children }: { tabId: string; pane: SplitPane; children: ReactNode }) {
+const DIVIDER_WIDTH = 6;
+
+function StagePane({ tabId, pane, style, children }: { tabId: string; pane: SplitPane; style?: CSSProperties; children: ReactNode }) {
     const context = useMemo(() => ({ tabId, paneKey: pane.key }), [tabId, pane.key]);
     return (
-        <div className="split-stage__pane" data-split-pane-key={pane.key}>
+        <div className="split-stage__pane" data-split-pane-key={pane.key} style={style}>
             <div className="split-stage__content">
                 <SplitPaneContext.Provider value={context}>{children}</SplitPaneContext.Provider>
             </div>
@@ -36,18 +36,35 @@ export function SplitStage({ tabId, modelId, renderPane }: SplitStageProps) {
     const [fallback] = useState(() => singlePaneSplit(modelId));
     const split = useSyncExternalStore(subscribeSplitTabs, () => getTabSplit(tabId)) ?? fallback;
 
-    useLayoutEffect(() => { DockManager.refreshCanvasSplit(); }, [split]);
-    // After its commit, when rc-dock's layout no longer lists a closed tab; a tab moved between panels stays listed.
-    useEffect(() => () => {
-        queueMicrotask(() => {
-            const dock = DockManager.dock;
-            if (dock && !layoutTabIds(dock.getLayout()).includes(tabId)) forgetTabSplit(tabId);
-        });
-    }, [tabId]);
+    const two = split.panes.length > 1;
+    // The panes share what the rail leaves (the stage's padding), as its share of the width says.
+    const dragDivider = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const divider = event.currentTarget;
+        if (!divider.hasPointerCapture(event.pointerId)) return;
+        const stage = divider.parentElement as HTMLElement;
+        const box = stage.getBoundingClientRect();
+        const shared = box.width - parseFloat(getComputedStyle(stage).paddingRight) - DIVIDER_WIDTH;
+        resizeTabSplit(tabId, (event.clientX - box.left - DIVIDER_WIDTH / 2) / shared);
+    };
 
     return (
-        <div className="split-stage" data-split-tab-id={tabId}>
-            {split.panes.map(pane => <StagePane key={pane.key} tabId={tabId} pane={pane}>{renderPane(pane)}</StagePane>)}
+        <div className={`split-stage${two ? ' split-stage--two' : ''}`} data-split-tab-id={tabId}>
+            {split.panes.map((pane, index) => (
+                <Fragment key={pane.key}>
+                    {index === 1 && (
+                        <div
+                            className="split-stage__divider"
+                            role="separator"
+                            aria-orientation="vertical"
+                            onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); }}
+                            onPointerMove={dragDivider}
+                        />
+                    )}
+                    <StagePane tabId={tabId} pane={pane} style={two ? { flex: `${index === 0 ? split.ratio : 1 - split.ratio} 1 0` } : undefined}>
+                        {renderPane(pane)}
+                    </StagePane>
+                </Fragment>
+            ))}
         </div>
     );
 }
