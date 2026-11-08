@@ -16,6 +16,26 @@
     height: 100%;
 }
 
+// The panes of a model or metamodel tab (multi-tab L6f). The content is absolute so that it can
+// run past its pane under the rail, as in a single tab, while the panes share what the rail leaves.
+.split-stage {
+    display: flex;
+    width: 100%;
+    height: 100%;
+}
+
+.split-stage__pane {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+}
+
+.split-stage__content {
+    position: absolute;
+    inset: 0;
+}
+
 // --- Split view layout ---
 .editor-split {
     display: flex;
