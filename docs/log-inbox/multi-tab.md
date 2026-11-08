@@ -348,3 +348,24 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (app probes at 1600 and 1280, L6c 24/24 four runs; Alfonso's visual check due; L6d 45/45 four runs, Alfonso's visual GO 2026-11-08 21:55)
 **Notes**: Typecheck 0, build 0, check:docs 0, vitest 12 files 147 passed. 1729, from Alfonso's look at the 1633 crops: the rail stood between the tabs; `0189a0928` puts its column after the last panel, at the window's edge. Split 3/3 at 1600 and 1280; single tab and Refactoring split same as 1633; demo 15/15. The divider was not dead (1608's probe). R-MT-26 kept every control. Tables and limits: `discovery_2026-11-08_l6b_beside_layout.md`. L6c: `discovery_2026-11-08_l6c_single_palette.md`.
 **Prompt document name**: 2026-11-08 17:29
+
+## 2026-11-09 — feat: the split lives inside the tab, S1, S2, S4 and S7a (multi-tab L6f)
+**Prompt**: `claude_2026-11-08_2235_prompt_multi_tab_l6f_split_in_tab.md`, stopped at the context ceiling after items (1)-(4), and its continuation `claude_2026-11-08_2350_prompt_multi_tab_l6f_verify.md`: every model and metamodel tab holds one pane or two, a toolbar icon and a cross, its own divider, the second pane on another viewpoint, panes restored on a tab switch, the rail filter following the active pane; gates, app check, crops, closure.
+**Files touched**: `dc5010b97` `splitTabs.ts` and its test (new), `SplitStage.tsx` (new), `TabDataMaker.tsx`, `EditorSwitch.scss`; `4c9a51fa6` the same five, `EditorSwitch.tsx`, `DockManager.tsx`, `Toolbar.tsx`, `EditorV2.tsx`, `EditorV2.scss`; `efe8ebb42` `canvasSplit.ts` and its test, `Toolbar.tsx`, `EditorV2.tsx`; `75b406fb0` `EditorSwitch.tsx`, `EditorV2.tsx`; `d2bd7a930` `EditorV2.scss`; the note `discovery_2026-11-08_l6f_split_in_tab.md`, `docs/decisions.md` (R-MT-27), this entry and the two Status flips.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: yes
+**Out-of-scope changes**: no (above five files, 12 of code, all in DOVE and listed above)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (app probes at 1600 and 1280, l6f 33/33 four runs; Alfonso's visual check due)
+**Notes**: Typecheck 0, vitest 24 files 580 passed, build 0, check:docs 0. App on d2bd7a930: l6f 33/33 four runs at 1600 and 1280, single 5/5 at 1600, Refactoring 7/7, metamodel 10/10 with D-layer counts stable (first run of two canvases on one metamodel). Single tab at 1280: 4/5, the overlap exists without the icon too. The toolbar regression was caught by the app check and fixed in the lane. Tables: `discovery_2026-11-08_l6f_split_in_tab.md`. Alfonso's visual check due.
+**Prompt document name**: 2026-11-08 23:50
+
+**Ticket** (P-2026-11-08-2350): the single-tab toolbar overlaps at 1280 without the split icon too, four pairs up to 29 px; it needs a narrow-window rule of its own. Measured in the note.
+
+## 2026-11-09 — ticket: a click on a squeezed app-bar tab closes it
+**Ticket**: at 1280 with two open tabs each app-bar tab is 60 px wide and its name 2 px. `elementFromPoint` at the centre of the name returns `.appbar-tab__close`, although the close button's rect starts 4 px to its right: a click meant to switch tab closes it. Why the hit reaches the name was not established. `Navbar.tsx`, untouched by L6f.
+**Priority**: medium
+**Found in**: P-2026-11-08-2350
+**Detail**: docs/discovery/discovery_2026-11-08_l6f_split_in_tab.md

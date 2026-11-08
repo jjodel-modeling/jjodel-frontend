@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-11-08-2350
 Chat: C-2026-11-08-1855
 Front: multi-tab
-Status: da eseguire
+Status: eseguito 2026-11-09 · lane full · d2bd7a930 · gates green (typecheck 0, build 0, check:docs 0, vitest 580 passed) · l6f 33/33 four runs at 1600 and 1280 · verifica visiva da fare (crops in ~/.jjodel-lanes/P-2026-11-08-2350/)
 Lane: full (verification; source fixes only for defects the app check finds, inside the DOVE of P-2026-11-08-2235)
 Depends: P-2026-11-08-2235 (stopped at the context ceiling after items (1)-(4) at 75b406fb0; read `~/.jjodel-lanes/P-2026-11-08-2235/handoff.md` first, it is the state of the work)
 Worktree: ~/jjodel-w-mtl6f, branch multi-tab-l6f, at this prompt's commit (node_modules symlink in place; remove it at the end)
