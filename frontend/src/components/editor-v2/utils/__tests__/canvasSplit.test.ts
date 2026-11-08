@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateCanvasPane, NO_CANVAS_SPLIT, paneAcceptsPaletteDrop, paneEventVerdict, reconcileCanvasSplit, type CanvasSplit, type PaneActivation } from '../canvasSplit';
+import { activateCanvasPane, NO_CANVAS_SPLIT, paneAcceptsPaletteDrop, paneEventVerdict, reconcileCanvasSplit, type CanvasSplit, type PaneActivation, nextPaneContent } from '../canvasSplit';
 
 const split = (active: string): CanvasSplit<string> => ({ panes: ['left', 'right'], active });
 
@@ -101,5 +101,19 @@ describe('paneEventVerdict', () => {
         for (const type of ['pointerdown', 'mousedown', 'dblclick', 'keydown']) {
             expect(paneEventVerdict(NO_CANVAS_SPLIT, 'left', 'none', { type, detail: 1 }).consume).toBe(false);
         }
+    });
+});
+
+describe('nextPaneContent', () => {
+    it('opens another named viewpoint, the first in the list that is not the left one', () => {
+        expect(nextPaneContent('a', ['a', 'b', 'c'])).toBe('b');
+        expect(nextPaneContent('b', ['a', 'b', 'c'])).toBe('a');
+        expect(nextPaneContent(null, ['a', 'b'])).toBe('a');
+    });
+    it('opens abstract syntax when the left pane holds the only viewpoint', () => {
+        expect(nextPaneContent('a', ['a'])).toBeNull();
+    });
+    it('opens the same abstract syntax when there is no named viewpoint', () => {
+        expect(nextPaneContent(null, [])).toBeNull();
     });
 });

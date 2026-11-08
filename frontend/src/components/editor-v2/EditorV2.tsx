@@ -32,7 +32,7 @@ import ObjectNode from './nodes/ObjectNode';
 import UnifiedEdge from './edges/UnifiedEdge';
 import PalettePanel from './panels/PalettePanel';
 // PropertiesPanel removed — properties editing is handled by the dock-based Info panel
-import Toolbar from './Toolbar';
+import Toolbar, { pickableViewpoints } from './Toolbar';
 import { useIRContainment, useIRInteractionPlan } from './viewpoint/ir/useIRContainment';
 import { applyIRPaletteFilter, deriveDroppableChildMetaclasses, matchConnectRules, type IRConnectRuleMatch, type IRInteractionPlan } from './viewpoint/ir/irInteraction';
 import IRContainmentHulls from './viewpoint/ir/IRContainmentHulls';
@@ -127,7 +127,7 @@ import { getCompositionChildOptions, getCompatibleReferences, getCompatibleConta
 import { LPointerTargetable, store, DState, SetRootFieldAction, DVertex, GraphSize, GraphPoint, SetFieldAction, TRANSACTION, U, DUser, UndoAction, RedoAction, statehistory } from '../../joiner';
 import { jjomVertexToRFNode } from './utils/jjomTransformers';
 import { getDraggedMetaclassId } from './utils/dragState';
-import { paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
+import { nextPaneContent, paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
 import { useCanvasSplit } from './hooks/useCanvasSplit';
 import { SplitPaneContext } from '../abstract/tabs/SplitStage';
 import { closeInactiveTabPane, closeTabPane, getTabSplit, openTabPane, subscribeSplitTabs } from '../abstract/tabs/splitTabs';
@@ -607,7 +607,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const toggleSplit = () => {
         if (!splitPane || !modelid) return;
         if (splitOpen) closeInactiveTabPane(splitPane.tabId);
-        else openTabPane(splitPane.tabId, modelid, viewpointIdRef.current ?? null);
+        else openTabPane(splitPane.tabId, modelid, isModelMode ? nextPaneContent(viewpointIdRef.current ?? null, pickableViewpoints(store.getState().viewpoints).map(viewpoint => viewpoint.id)) : null);
     };
     const closeThisPane = () => { if (splitPane) closeTabPane(splitPane.tabId, splitPane.paneKey); };
     // The rail covers only the last pane of a split (P-2026-11-08-1729): any other canvas reserves nothing for it (D6).

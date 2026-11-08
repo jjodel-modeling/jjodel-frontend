@@ -68,3 +68,8 @@ export function paneEventVerdict<P>(split: CanvasSplit<P>, pane: P, activation: 
             return { consume: inactive || activation !== 'none', activate: false, activation };
     }
 }
+
+/** What the second pane of a split opens on (multi-tab L6f): another named viewpoint, else abstract syntax, which is the same pane again when the first is on it. */
+export function nextPaneContent(left: string | null, viewpoints: readonly string[]): string | null {
+    return viewpoints.find(viewpoint => viewpoint !== left) ?? null;
+}
