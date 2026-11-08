@@ -367,6 +367,17 @@
         flex-shrink: 1;
     }
 
+    // The bar was full at 1600 before the split icon, so the icon pays for its place: a
+    // narrow button and the bar's first 12px, or the groups shrink under their buttons.
+    &:has(> .editor-v2-toolbar__split) {
+        padding-left: 8px;
+    }
+
+    .editor-v2-toolbar__split .toolbar-btn {
+        width: 28px;
+        padding: 0;
+    }
+
     // Step 1. A high shrink factor, not a separate breakpoint: the label is spent
     // almost entirely before the controls give anything, which is the whole ordering.
     .toolbar-group__label {
