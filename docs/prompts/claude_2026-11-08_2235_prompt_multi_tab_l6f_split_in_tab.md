@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-11-08-2235
 Chat: C-2026-11-08-1855
 Front: multi-tab
-Status: eseguito 2026-11-09 · lane full · 75b406fb0, chiusa da P-2026-11-08-2350 (d2bd7a930) · verifica visiva da fare (crops in ~/.jjodel-lanes/P-2026-11-08-2350/)
+Status: eseguito 2026-11-09 · lane full · 75b406fb0, chiusa da P-2026-11-08-2350 (d2bd7a930) · Alfonso visual GO 2026-11-09 09:36 on localhost:3062
 Lane: full (new files in components/abstract/tabs and editor-v2; TabDataMaker, DockManager, Toolbar, EditorSwitch, EditorV2; no critical zone)
 Depends: P-2026-11-08-2200 (discovery `docs/discovery/discovery_2026-11-08_l6e_split_toggle.md`, read it first: its «Design, the whole», S1, S2, S4, S7(a) and «Dependencies and risks» are the design of this lane); multi-tab-l6b merged on the trunk by P-2026-11-08-2223
 Worktree: ~/jjodel-w-mtl6f, branch multi-tab-l6f, at this prompt's commit (node_modules by the P14 symlink, removed at the end)
