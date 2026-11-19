@@ -826,3 +826,668 @@ Expected: measure it on the trunk first (open, auto layout, time to the fit, lon
 **Smoke visivo**: non applicabile (no UI change by hand; build only)
 **Notes**: No R- id collision (only R-GEN-18 differs, trunk-only edit). Bench: staging's send() fails 4 of the 5 ported tests. No runtime caller of jjodel-ai-proxy left. npm ci (lockfile differs), no symlink. Detail in the report.
 **Prompt document name**: 2026-11-04 16:40
+
+## 2026-11-11 — discovery: IR coverage of the view properties panel (P-2026-11-11-1925)
+**Prompt**: `claude_2026-11-11_1925_prompt_ir_view_panel_coverage.md`, full lane, discovery only with hard stop, read-only on code: for every IR field a view can carry (vertex, graphVertex, edge, row), does the view properties panel read and write it, or only the Source tab; inventory, drift, orphans, totals, Phase 2 slices, questions
+**Files touched**: `419b31657`: `docs/discovery/discovery_2026-11-11_ir_view_panel_coverage.md` (new); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_1925_prompt_ir_view_panel_coverage.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no (docs only, no code touched)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 157 rows: 82 covered, 38 partial, 21 missing, 15 out of scope by decision, 1 in progress (gV frame, P-2026-11-11-1110). Ran over three sessions (two context-ceiling continuations). A zsh sweep with an unquoted multi-file variable failed silently in continuation 1 and was rerun with an array. v1.2 incorporates v1.1 by reference; the v1.1 base drift is in report §3. Ten questions in the report.
+**Prompt document name**: 2026-11-11 19:25
+
+**Ticket** (data loss, read at `bb7821a10`): `frontend/src/components/editor-v2/viewpoint/authoring/FieldSegmentEditor.tsx:64` rebuilds a literal segment as `{ kind: 'literal', text }` and drops a persisted `literal.style` on any edit of the text; the gV cornerRadius control overwrites a persisted Conditional on first edit (`GraphVertexAuthoringPanel.tsx:325-333`, `shapeRegistry.ts:467-468`). Slice S0 of the report.
+
+## 2026-11-11 — fix: IR view panel S0, literal style and gV corner radius data loss (P-2026-11-11-2025)
+**Prompt**: `claude_2026-11-11_2025_prompt_ir_panel_s0_data_loss.md`, fast lane, slice S0 of the IR view panel coverage audit (R-IPC-7): the literal segment text edit drops a persisted `style`; the graphVertex corner radius stepper reads a persisted Conditional as default and overwrites it
+**Files touched**: `999ea5d5a`: `authoring/FieldSegmentEditor.tsx`, `authoring/GraphVertexAuthoringPanel.tsx`, `authoring/__tests__/fieldSegmentEditor.test.ts`, `authoring/__tests__/graphVertexCornerRadius.test.ts` (new); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2025_prompt_ir_panel_s0_data_loss.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: 2026-10-10 11:56
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Literal: `applyLiteralText` spreads the segment; forKind left as is (a kind switch resets by design). gV: the vertex panel's ConditionalEditor mount with rulesTable, writers unchanged, graphVertexAuthoring.ts untouched. Negative control: Input wiring test fails on the old line (1 failed, 14 passed). Node bench has no DOM: mount tests are SSR with spies on view.ir and the writers. Corregge: gV S4 (stepper); the literal loss dates from C2, P-2026-09-30-0150. No gV smoke scene.
+**Prompt document name**: 2026-11-11 20:25
+
+## 2026-11-11 — merge: ir-panel-s0 into alfonso-frontend-jjtl (P-2026-11-11-2028)
+**Prompt**: `claude_2026-11-11_2028_prompt_merge_ir-panel-s0.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s0` at `8de50544e` into `alfonso-frontend-jjtl`, merge base `6c77a7bce`, 3 commits on the branch side.
+**Files touched**: merge `919c9e2e0`: 6 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2025_prompt_ir_panel_s0_data_loss.md`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldSegmentEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/GraphVertexAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/fieldSegmentEditor.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/graphVertexCornerRadius.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `919c9e2e0` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16089 tests in 611 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. Chat visual check not run: no graphVertex scene in the smoke harness and 3001 down; the change is covered by tests (literal style kept, conditional corner radius not overwritten, negative control fails on the old line). Alfonso visual GO owed on localhost:3000: graphVertex Appearance tab, conditional radius shows chip in Basic and rules in Advanced.
+**Notes**: Rollback tag `pre-ir-panel-s0` on `191a97892` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2028/result.json`.
+**Prompt document name**: 2026-11-11 20:28
+
+## 2026-11-11 — feat: IR view panel S1a, vertex visible, entry, bar thickness, exclude, literal style (P-2026-11-11-2035)
+**Prompt**: `claude_2026-11-11_2035_prompt_ir_panel_s1a.md`, fast lane, slice S1 of the IR view panel coverage audit (R-IPC-11): controls for audit rows V-12 vertex `visible`, V-21 `shape.entry`, V-22 `shape.barThickness`, V-48 compartment `source.exclude` (and `withCompartmentSource` keeping it), V-53 literal segment `style`; UI only
+**Files touched**: `043b9cc02`: `authoring/VertexAuthoringPanel.tsx`, `authoring/FieldCompartmentListEditor.tsx`, `authoring/FieldSegmentEditor.tsx`, `authoring/__tests__/irPanelS1a.test.ts` (new), `authoring/__tests__/panelSections.test.ts` (vertex snapshot gains Visibility); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2035_prompt_ir_panel_s1a.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (seven files across two commits, all in the declared scope)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck 0, build, authoring 384/384, unit 16105 passed, 3 known import failures, 2 timing budgets red under load and green alone (126/126). Negative control: entry reset writing `undefined` fails 2 of 21. Bar thickness shows on a bar, a Conditional form, or a set value. Literal TextStyleField without features (no optional prop added to FieldSegmentEditorProps). No smoke scene for the vertex panel.
+**Prompt document name**: 2026-11-11 20:35
+
+## 2026-11-11 — merge: ir-panel-s1a into alfonso-frontend-jjtl (P-2026-11-11-2054)
+**Prompt**: `claude_2026-11-11_2054_prompt_merge_ir-panel-s1a.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s1a` at `3c406f850` into `alfonso-frontend-jjtl`, merge base `dc2126f5d`, 3 commits on the branch side.
+**Files touched**: merge `6ab5d35bb`: 7 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2035_prompt_ir_panel_s1a.md`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldCompartmentListEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldSegmentEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/VertexAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/irPanelS1a.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/panelSections.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6ab5d35bb` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16110 tests in 612 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No smoke scene for the vertex panel; covered by irPanelS1a tests with negative control. Alfonso visual GO owed on localhost:3000: vertex view Structure/Appearance, rows visible, entry, bar thickness, compartment exclude, literal segment style.
+**Notes**: Rollback tag `pre-ir-panel-s1a` on `dc2126f5d` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2054/result.json`.
+**Prompt document name**: 2026-11-11 20:54
+
+## 2026-11-11 — feat: IR view panel S1b, edge curve, label template, label style (P-2026-11-11-2036)
+**Prompt**: `claude_2026-11-11_2036_prompt_ir_panel_s1b.md`, fast lane, slice S1 of the IR view panel coverage audit (R-IPC-11): controls in the edge panel for `edge.curve` (E-19, R-VP-22), `edge.labels.template` (E-22) and `edge.labels.style` (E-23, R-VP-20); UI only
+**Files touched**: `5d9cc9ea6`: `authoring/EdgeAuthoringPanel.tsx`, `authoring/__tests__/edgeCurveLabelControls.test.ts` (new); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2036_prompt_ir_panel_s1b.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Curve: Select from VALID_CURVE_VALUES, empty option drops the key. Template: ListEditor + TextSourceEditor; last segment removed drops the key (validator refuses empty). Style: TextStyleField. Both via setLabelsKey (spread, labels dropped when empty). Tests SSR, writes seen through a withMetaclassPins spy; negative control (labels rebuilt from {}) fails 7/15. Full suite: tolerant.test.ts timing guard 1295>1000 ms under load, green alone (64/64). No IR edge scene in the smoke harness.
+**Prompt document name**: 2026-11-11 20:36
+
+## 2026-11-11 — merge: ir-panel-s1b into alfonso-frontend-jjtl (P-2026-11-11-2101)
+**Prompt**: `claude_2026-11-11_2101_prompt_merge_ir-panel-s1b.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s1b` at `18397b4d0` into `alfonso-frontend-jjtl`, merge base `dc2126f5d`, 3 commits on the branch side.
+**Files touched**: merge `f33239a6d`: 4 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2036_prompt_ir_panel_s1b.md`, `frontend/src/components/editor-v2/viewpoint/authoring/EdgeAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/edgeCurveLabelControls.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `f33239a6d` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16125 tests in 613 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No IR edge view scene in the smoke harness; covered by edgeCurveLabelControls tests with negative control. Alfonso visual GO owed on localhost:3000: edge view, curve control, label template list, label style.
+**Notes**: Rollback tag `pre-ir-panel-s1b` on `c50d9e689` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2101/result.json`.
+**Prompt document name**: 2026-11-11 21:01
+
+## 2026-11-11 — feat: IR view panel S1c, letter spacing and case in TextStyleEditor (P-2026-11-11-2037)
+**Prompt**: `claude_2026-11-11_2037_prompt_ir_panel_s1c.md`, fast lane, slice S1 row X3 of the IR view panel coverage audit (R-IPC-11): `TextStyle.letterSpacing` and `TextStyle.textTransform` had no control in `TextStyleEditor`
+**Files touched**: `f4c06dcc2`: `authoring/TextStyleEditor.tsx`, `authoring/__tests__/textStyleScalarAxes.test.ts` (new); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2037_prompt_ir_panel_s1c.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Rows Spacing (em, step 0.01) and Case (Default/Uppercase/Lowercase/None) after Color, same row classes, no ƒx: both keys are plain scalars in irTypes. Writes through setAxis. TextStyleField untouched (holds no axis list). Tests call the hook-free editor and fire the row onChange. Negative control: Case onChange rebuilding the style, 3 failed / 10 passed. Gates: typecheck 0, authoring 376/376, unit 16099 passed + 3 known import failures, build. No smoke scene with a TextStyle popover.
+**Prompt document name**: 2026-11-11 20:37
+
+## 2026-11-11 — merge: ir-panel-s1c into alfonso-frontend-jjtl (P-2026-11-11-2109)
+**Prompt**: `claude_2026-11-11_2109_prompt_merge_ir-panel-s1c.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s1c` at `2516db6ac` into `alfonso-frontend-jjtl`, merge base `dc2126f5d`, 3 commits on the branch side.
+**Files touched**: merge `d520c2923`: 4 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2037_prompt_ir_panel_s1c.md`, `frontend/src/components/editor-v2/viewpoint/authoring/TextStyleEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/textStyleScalarAxes.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d520c2923` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16138 tests in 614 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No smoke scene opens a TextStyle popover; covered by textStyleScalarAxes tests. Alfonso visual GO owed on localhost:3000: TextStyle popover, letter spacing and case rows.
+**Notes**: Rollback tag `pre-ir-panel-s1c` on `33c98dcc4` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2109/result.json`.
+**Prompt document name**: 2026-11-11 21:09
+
+## 2026-11-11 — feat: IR view panel S2, rules table on the remaining Conditional controls (P-2026-11-11-2120)
+**Prompt**: `claude_2026-11-11_2120_prompt_ir_panel_s2.md`, fast lane, slice S2 of the IR view panel coverage audit (R-IPC-11): pass `rulesTable` on every Conditional control that showed a saved `rules` value as the read-only chip (V-28/G-30, V-32, V-34, V-56, X3, G-12, E-13..17, R-10), and offer row `visible` from absent; UI only
+**Files touched**: `941649249`: `authoring/LabelEntryEditor.tsx`, `authoring/BadgeListEditor.tsx`, `authoring/FieldCompartmentListEditor.tsx`, `authoring/TextStyleEditor.tsx`, `authoring/GraphVertexAuthoringPanel.tsx`, `authoring/EdgeAuthoringPanel.tsx`, `authoring/RowAuthoringPanel.tsx`, `authoring/__tests__/irPanelS2.test.ts` (new); this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2120_prompt_ir_panel_s2.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (ten files across two commits, above five, all in the declared scope: the eight code files listed by the prompt, the inbox and the prompt Status)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: All 16 mounts covered, none left (step 2). Child editors pass only valueNoun: subjectName is optional, falls back to 'instance', no interface change. Row visible: always shown, withRowVisible (undefined drops the key), Reset when set. Negative control: rulesTable dropped from badge icon, 1 failed / 23 passed. Gates: typecheck 0, authoring 436/436, unit 16159 passed + 3 known import failures, build. No smoke scene. Vertex V-12 visible (S1a) also lacks rulesTable: out of scope.
+**Prompt document name**: 2026-11-11 21:20
+
+## 2026-11-11 — merge: ir-panel-s2 into alfonso-frontend-jjtl (P-2026-11-11-2128)
+**Prompt**: `claude_2026-11-11_2128_prompt_merge_ir-panel-s2.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s2` at `8c1b5bb48` into `alfonso-frontend-jjtl`, merge base `c5a07acc9`, 3 commits on the branch side.
+**Files touched**: merge `7c51baec4`: 10 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2120_prompt_ir_panel_s2.md`, `frontend/src/components/editor-v2/viewpoint/authoring/BadgeListEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/EdgeAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldCompartmentListEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/GraphVertexAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/LabelEntryEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/RowAuthoringPanel.tsx`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7c51baec4` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16162 tests in 615 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No smoke scenes for these editors; covered by irPanelS2 tests with negative control. Alfonso visual GO owed on localhost:3000: rules table in Advanced on label, badge and compartment visible, badge icon, TextStyle axes, graphVertex visible, edge line and ends; row visible can be added when absent.
+**Notes**: Rollback tag `pre-ir-panel-s2` on `c5a07acc9` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2128/result.json`.
+**Prompt document name**: 2026-11-11 21:28
+
+## 2026-11-11 — feat: IR view panel S3, edge label, placement, waypoints, caption (P-2026-11-11-2140)
+**Prompt**: `claude_2026-11-11_2140_prompt_ir_panel_s3.md`, fast lane, slice S3 of the IR view panel coverage audit (R-IPC-11): edge view `label` (E-10), `edge.labels.placement` (E-21), `edge.persistWaypoints` (E-26), expression-source `caption` in TextSourceEditor, and three `irValidate` checks (placement, persistWaypoints, caption)
+**Files touched**: `16639fa43`: `ir/irValidate.ts`, `ir/__tests__/irS3Keys.test.ts` (new), `authoring/EdgeAuthoringPanel.tsx`, `authoring/TextSourceEditor.tsx`, `authoring/__tests__/irPanelS3.test.ts` (new), `authoring/__tests__/panelSections.test.ts`; this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2140_prompt_ir_panel_s3.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (eight files across two commits, above five, all in the declared scope: the three code files, tests in `authoring/__tests__` and beside the irValidate tests, the inbox and the prompt Status; `panelSections.test.ts` edge snapshot gains the new General section)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Step 1: validateIR is authoring-only (panels, creation seed); the render never calls it, so sibling severity (ok: false) takes no saved view off the canvas. View label drops the key when emptied (vertex keeps ''). Placement menu: above, below; Auto is the empty option. Negative control: persistWaypoints reset writing undefined, 1 failed / 20 passed. Gates: typecheck 0, unit 16191 passed + 3 known import failures, build. No smoke scene with an IR edge view.
+**Prompt document name**: 2026-11-11 21:40
+
+## 2026-11-11 — merge: ir-panel-s3 into alfonso-frontend-jjtl (P-2026-11-11-2148)
+**Prompt**: `claude_2026-11-11_2148_prompt_merge_ir-panel-s3.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s3` at `e21bb3d52` into `alfonso-frontend-jjtl`, merge base `99f62d9c8`, 3 commits on the branch side.
+**Files touched**: merge `7397be79f`: 8 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2140_prompt_ir_panel_s3.md`, `frontend/src/components/editor-v2/viewpoint/authoring/EdgeAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/TextSourceEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/irPanelS3.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/panelSections.test.ts`, `frontend/src/components/editor-v2/viewpoint/ir/__tests__/irS3Keys.test.ts`, `frontend/src/components/editor-v2/viewpoint/ir/irValidate.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7397be79f` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16194 tests in 617 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No IR edge view scene in the smoke harness; covered by irPanelS3 and irS3Keys tests with negative control. validateIR runs only at authoring, so the new checks cannot take a saved view off the canvas. Alfonso visual GO owed on localhost:3000: edge view General section label, label placement select, Save the layout toggle, caption field on an expression text source.
+**Notes**: Rollback tag `pre-ir-panel-s3` on `99f62d9c8` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2148/result.json`.
+**Prompt document name**: 2026-11-11 21:48
+
+## 2026-11-11 — feat: IR view panel S4a, graphVertex shape keys, badges, compartments (P-2026-11-11-2315)
+**Prompt**: `claude_2026-11-11_2315_prompt_ir_panel_s4a.md`, fast lane, slice S4 of the IR view panel coverage audit (R-IPC-11): graphVertex parity for `shape.padding`, `marker`, `entry`, `barThickness`, `text`, `badges` and `fieldCompartments` (G-19..G-24, G-33), UI only
+**Files touched**: `719be490a`: `authoring/GraphVertexAuthoringPanel.tsx`, `authoring/__tests__/irPanelS4a.test.ts` (new), `authoring/__tests__/panelSections.test.ts`; this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2315_prompt_ir_panel_s4a.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Mounts mirror the vertex panel's (Padding Advanced only, compartments behind structureCapabilities). Resets drop the key by rest/spread, also the last badge or compartment removed (the vertex panel keeps [] and writes key: undefined there; not touched). graphVertexAuthoring.ts untouched. Negative control: reset writing key: undefined, 7 failed / 6 passed. Gates: typecheck 0, authoring 475/475, unit 16209 + 3 known import failures, build 0. No graphVertex smoke scene.
+**Prompt document name**: 2026-11-11 23:15
+
+## 2026-11-11 — merge: ir-panel-s4a into alfonso-frontend-jjtl (P-2026-11-11-2321)
+**Prompt**: `claude_2026-11-11_2321_prompt_merge_ir-panel-s4a.md`, a direct merge by `lane-run merge --direct`, no session: `ir-panel-s4a` at `a0567c6fc` into `alfonso-frontend-jjtl`, merge base `2d05fdcee`, 3 commits on the branch side.
+**Files touched**: merge `52a92fca1`: 5 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2315_prompt_ir_panel_s4a.md`, `frontend/src/components/editor-v2/viewpoint/authoring/GraphVertexAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/irPanelS4a.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/__tests__/panelSections.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `52a92fca1` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16212 tests in 618 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Gates green on the merge tip. No graphVertex panel scene in the smoke harness; covered by irPanelS4a tests with negative control. Alfonso visual GO owed on localhost:3000: graphVertex Appearance padding, marker with rules table, entry, bar thickness, text style, badges, field compartments.
+**Notes**: Rollback tag `pre-ir-panel-s4a` on `2d05fdcee` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-11-2321/result.json`.
+**Prompt document name**: 2026-11-11 23:21
+
+## 2026-11-11 — feat: IR view panel S4b, graphVertex partition separator (P-2026-11-11-2316)
+**Prompt**: `claude_2026-11-11_2316_prompt_ir_panel_s4b.md`, fast lane, slice S4b of the IR view panel coverage audit (R-IPC-11): G-44 `containment.layout.separator`, a Containment row visible on Partitions only, mirroring the «Frame» row of P-2026-11-11-1110
+**Files touched**: `ad99a39c0`: `authoring/ContainmentSection.tsx`, `authoring/graphVertexAuthoring.ts` (`withLayoutSeparator`), `authoring/__tests__/containmentSection.test.ts`, `authoring/__tests__/graphVertexAuthoring.test.ts`; this commit: `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-11_2316_prompt_ir_panel_s4b.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (six files across two commits, above five, all declared: the two code files, two tests in `authoring/__tests__`, the inbox and the prompt Status)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Basic row after Layout, like Frame (they never show together). Solid drops the key, Dashed writes it; the Free switch already dropped it (withLayoutMode, P-2026-11-11-1110), so no mode-switch change. Negative control: Solid writing separator: 'solid', 1 failed / 27 passed, restored. Gates: typecheck 0, unit 16200 passed + 3 known import failures, build 0. No smoke scene with a graphVertex view; visual GO follows the merge.
+**Prompt document name**: 2026-11-11 23:16
+
+## 2026-11-12 — ticket: JjTL trace: every := binding recorded as not invertible on the app parse path
+**Ticket**: On the app's parse path every `:=` binding of a JjTL rule is traced as not invertible, including a plain property copy such as `name := name`.
+
+Cause (read on `alfonso-frontend-jjtl` at `ea82026e1`): with source text the parser wraps each expression as `JjelExpression` (`jjtl/parser/parser.ts:907, 927`); `isExpressionInvertible` (`jjtl/executor/executor.ts:2170-2204`) has no case for that type and returns `false`. On the legacy parse path (no source text) the same run records the binding as invertible.
+
+Expected: a binding whose expression is a property reference is recorded invertible on both paths (the Jjodel book, `tab:jjtl-trace-example`, states "invertible: property reference").
+
+Observed in a run with the book fixture `author/tools/codegen-fixture/` of the book repository; details in `author/discovery/discovery_2026-11-12_review_l1_runs.md`, section 3.1. Alfonso decided on 2026-11-12 that the trunk is fixed and the book stays as it is.
+**Priority**: medium
+**Found in**: P-2026-11-12-2022
+
+## 2026-11-12 — ticket: JjTL: two creation blocks on one feature overwrite each other
+**Ticket**: Two creation blocks on the same target feature in one JjTL rule (two `-> cols` blocks) overwrite each other instead of adding up: only the columns of the second block remain.
+
+Case: `lst:jjtl-uml2rdbms` of the Jjodel book (UML to RDBMS). The first `-> cols` block creates the key column, the second the columns of the attributes; after the run the key column is lost entirely, not only missing from `pkey`. The program as printed is in `author/tools/codegen-fixture/uml2rdbms-as-printed.jjtl` of the book repository.
+
+Expected: several creation blocks on one multi-valued feature accumulate, in the order written.
+
+Observed in a run on `alfonso-frontend-jjtl` at `ea82026e1`; details in `author/discovery/discovery_2026-11-12_review_l1_runs.md` (JjTL section). Alfonso decided on 2026-11-12 that the trunk is fixed and the book stays as it is.
+**Priority**: medium
+**Found in**: P-2026-11-12-2022
+
+## 2026-11-13 — ticket: JjEL lexer: the hint for oclIsTypeOf suggests is, which includes subclasses
+**Ticket**: The JjEL lexer gives the same hint for the two OCL type tests: `frontend/src/jjel/lexer/lexer.ts:19-20` answers both `expr.oclIsTypeOf(Type)` and `expr.oclIsKindOf(Type)` with "JjEL uses 'expr is Type'", and `lexer-own-keys.test.ts:61-62` expects it.
+
+`is` has kind-of semantics (it includes subclasses), so the hint is exact for `oclIsKindOf` and wrong for `oclIsTypeOf`, which tests the exact class. The exact-class test in JjEL is `x.instanceOf.name == "T"` (`evaluator.ts:617` already tells users "use 'obj.instanceOf.name'"; `docs/jjtl-jjel-paper.tex:600` suggests `x.instanceOf == T`).
+
+Expected: a distinct hint for `oclIsTypeOf` that names the exact-class form.
+
+Found by an external review of the Jjodel book and confirmed on `alfonso-frontend-jjtl` at 7330df76d by lane P-2026-11-13-0056. The book now states the difference under its table of OCL forms.
+**Priority**: low
+**Found in**: P-2026-11-13-0056
+
+## 2026-11-13 — ticket: JjEL: is answers false on model instances (SPEC and the book say kind-of)
+**Ticket**: `x is T` answers `false` for every model instance, including an instance of `T` itself, in every context where a modeller writes JjEL except JjTL: validation rules, JjScript `eval`/`let`/`such that`, JjGen holes, guards and actions of a semantic type class, the generated JavaScript, and the Console's JjEL mode. In a JjTL `where` clause and binding it is `true` for the instance's own class and `false` for a superclass.
+
+SPEC and the Jjodel book give `is` kind-of semantics ("an instance of a subclass satisfies `is`"), and the lexer's hints send OCL users to `expr is Type`.
+
+Cause (read and measured on `alfonso-frontend-jjtl` at `145921db6` by lane P-2026-11-13-1305): `TypeRegistry.isInstance` (`frontend/src/jjel/context.ts:95-154`) compares `__type` and `className` exactly and never reads `instanceOf`; no production code fills the registry, so its `superTypes` lookup never runs. The subset checker already warns about it (`subsetChecker.ts:354`, `W-IS`).
+
+Proposed fix, report `docs/discovery/discovery_2026-11-13_jjel_is_on_model_instances.md` (branch `jjel-is-instances`, commit `8828c7a19`), section 6: in `TypeRegistry.isInstance`, for an instance record or an L proxy, walk `instanceOf` and then `superTypes`, transitively and cycle-safe; drop `W-IS`; tests first; no critical-zone file, no exported interface. JjTL stays exact until its source records carry the hierarchy. `x is Null` does not parse (the lexer turns `Null` into the keyword): separate note.
+
+Phase 2 of P-2026-11-13-1305 waits for Alfonso's go-ahead, and for the merge of `jjel-and-or`, which moves the same three test files. The book marks its sentences on `is` with `%% DEPENDS (trunk fix)` until then.
+**Priority**: high
+**Found in**: P-2026-11-13-1246
+
+## 2026-11-13 — fix: JjTL bindings invertible on the app path, creation blocks accumulate (#897, #898)
+**Prompt**: P-2026-11-13-1245 Phase 2, after the chat's GO: fix jjodel-lanes #897 (every `:=` binding traced as not invertible on the app parse path) and #898 (two creation blocks on one feature overwrite each other), tests first, one code commit per defect.
+**Files touched**: `frontend/src/jjtl/executor/executor.ts` (92f0d90d3, b895ab900); `frontend/src/jjtl/executor/__tests__/binding-invertibility.test.ts` (92f0d90d3, new); `frontend/src/jjtl/executor/__tests__/creation-blocks-accumulate.test.ts` (b895ab900, new); this inbox and the prompt's Status (uncommitted, RC-17)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: gates green on b895ab900 (typecheck 0, build 0, vitest same four known files as the base). No smoke scene loads the SimpleUML/SimpleRDBMS program of the book; covered by binding-invertibility.test.ts (9) and creation-blocks-accumulate.test.ts (26), both with a negative control. Alfonso visual GO owed on localhost:3000: the trace panel shows the invertible icon and a non-zero Invertible figure for name := name; the generated Table has its _tid key column first in cols.
+**Notes**: Negative controls: #897 4 failed / 5 passed, #898 18 failed / 8 passed, both restored. Gates on b895ab900: typecheck 0; vitest 4 files / 1 test red, the baseline set of e0f9adcae (3 window-import files + contextCeiling.test.ts, red also with JJODEL_LANE_LOG unset, cause not established); build 0. Deviation from the GO: the printed lst:jjtl-uml2rdbms never binds pkey, so its test asserts the key column in cols and pkey unset. Report: docs/discovery/discovery_2026-11-13_jjtl_book_findings.md.
+**Prompt document name**: 2026-11-13 12:45
+
+## 2026-11-13 — ticket: JjTL: inverse of name := name is undefined, SPEC promises one
+**Ticket**: `computeInverseExpression` (`frontend/src/jjtl/executor/executor.ts`) gives `inverseExpression: undefined` for a property-reference binding such as `name := name`, on both parse paths; `frontend/src/jjtl/SPEC.md:808` promises the inverse "`name := label`". Kept as is by the GO of P-2026-11-13-1245 (answer 2).
+**Priority**: low
+**Found in**: P-2026-11-13-1245
+**Detail**: docs/discovery/discovery_2026-11-13_jjtl_book_findings.md
+
+## 2026-11-13 — ticket: JjTL: Literal bindings invertible in code, not invertible in SPEC
+**Ticket**: `isExpressionInvertible` returns `true` for a `Literal` ("Constant values are technically invertible"), now on both parse paths; `frontend/src/jjtl/SPEC.md:813` lists "`Literal` expression | No". One of the two has to change. The code's answer was kept by the GO of P-2026-11-13-1245 (answer 1).
+**Priority**: low
+**Found in**: P-2026-11-13-1245
+**Detail**: docs/discovery/discovery_2026-11-13_jjtl_book_findings.md
+
+## 2026-11-13 — ticket: JjTL analyzer bidirectionality.ts lacks JjelExpression and has no caller
+**Ticket**: `frontend/src/jjtl/analyzer/bidirectionality.ts` has no `'JjelExpression'` case (`:382-391`), so on the app parse path it would answer as the executor did before #897; it also has no caller in the tree. Either align it with `isJjelExpressionInvertible` or retire it.
+**Priority**: low
+**Found in**: P-2026-11-13-1245
+**Detail**: docs/discovery/discovery_2026-11-13_jjtl_book_findings.md
+
+## 2026-11-13 — ticket: JjTL trace: := bindings recorded with expression undefined
+**Ticket**: The trace records every `:=` binding with `expression: undefined`: `executor.ts` computes `expressionSource` only for `conversion.expression` (about `:2055`), not for `mapping.expression`. Observed on both parse paths by the probe of P-2026-11-13-1245. The trace panel cannot show the source of a `:=` binding.
+**Priority**: low
+**Found in**: P-2026-11-13-1245
+**Detail**: docs/discovery/discovery_2026-11-13_jjtl_book_findings.md
+
+## 2026-11-13 — merge: jjtl-book-findings into alfonso-frontend-jjtl (P-2026-11-13-1302)
+**Prompt**: `claude_2026-11-13_1302_prompt_merge_jjtl-book-findings.md`, a direct merge by `lane-run merge --direct`, no session: `jjtl-book-findings` at `6036d30b5` into `alfonso-frontend-jjtl`, merge base `d648c4a02`, 4 commits on the branch side.
+**Files touched**: merge `d20dc194e`: 6 files from the branch side (`docs/discovery/discovery_2026-11-13_jjtl_book_findings.md`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-13_1245_prompt_jjtl_book_findings.md`, `frontend/src/jjtl/executor/__tests__/binding-invertibility.test.ts`, `frontend/src/jjtl/executor/__tests__/creation-blocks-accumulate.test.ts`, `frontend/src/jjtl/executor/executor.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d20dc194e` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16251 tests in 620 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato — chat, unattended: Gates green on the merge tip. No smoke scene loads a JjTL program with two creation blocks or a trace; covered by binding-invertibility.test.ts and creation-blocks-accumulate.test.ts with negative controls. Alfonso visual GO owed on localhost:3000: trace panel, invertible icon and Invertible figure on name := name; the generated Table keeps its _tid key column first in cols.
+**Notes**: Rollback tag `pre-jjtl-book-findings` on `3df726197` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-13-1302/result.json`.
+**Prompt document name**: 2026-11-13 13:02
+
+## 2026-11-13 — fix(jjel): and/or short-circuit as SPEC says, and the oclIsTypeOf hint (P-2026-11-13-1246)
+**Prompt**: `claude_2026-11-13_1246_prompt_jjel_and_or_hint.md`, full lane, Phase 2 after the chat's GO (Q1, Q2, Q4, Q5, Q6 yes; Q3 no), resumed after a context ceiling: `and`/`or` decided by a non-bit-vector left operand leave the right one unevaluated (evaluator, JS target, subset checker together), every input that had a value keeps it; the `oclIsTypeOf` hint names the exact-class test; documents aligned.
+**Files touched**: `1aa3dba00`: `docs/discovery/discovery_2026-11-13_jjel_and_or_short_circuit.md`. `1daf90c86`: `frontend/src/jjel/evaluator/evaluator.ts`, `frontend/src/codegen/target/js/printer.ts`, `frontend/src/model/simulation/subsetChecker.ts`, `frontend/scripts/probe/codegen-runner.ts`, tests `jjel/__tests__/and-or-short-circuit.test.ts` (new), `jjel/__tests__/bitvector.test.ts`, `codegen/target/js/__tests__/printer.test.ts`, `model/simulation/__tests__/subsetChecker.test.ts`, `model/simulation/__tests__/guardEvaluator.test.ts`, `codegen/engine/__tests__/textMode.test.ts`. `971e866df`: `frontend/src/jjel/lexer/lexer.ts`, `jjel/__tests__/lexer-own-keys.test.ts`, `jjel/__tests__/parser.test.ts`. This commit: `frontend/src/jjel/SPEC.md`, `docs/help/simulation/simulation-guide.md`, `docs/help/simulation/simulation-semantics.md`, `frontend/src/codegen/examples/turnstile/README.md`, `docs/jjtl-jjel-paper.tex`, this inbox, the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: More than 5 files, approved by the GO. Out of the declared list: `textMode.test.ts` (goldens hash the embedded `$and`/`$or` runtime; base hashes reproduced, then re-measured) and `parser.test.ts:536` (pinned the old hint). Gates: typecheck exit 0, build green, check:scripts PASS, vitest: 3 known import failures plus `contextCeiling.test.ts`, red on the clean tip too (ticket below). `unknown`: the worker probe was updated, not run (needs a dev server).
+**Prompt document name**: 2026-11-13 12:46
+
+## 2026-11-13 — ticket: JjEL: and/or on a bit-vector stay a defect; bitwise is x.and(y)
+**Ticket**: After P-2026-11-13-1246, `and`/`or` with a bit-vector operand that is reached remain a defect, on the evaluator and on the JS target alike (`'and' needs booleans ... a bit-vector has no truth value`); `false and x` and `true or x` with a vector `x` are now `false` and `true`, by short-circuit. Bitwise conjunction and disjunction are the methods `x.and(y)` and `x.or(y)`. The book and any text that shows `bits(...) and bits(...)` as bitwise should say so.
+**Priority**: low
+**Found in**: P-2026-11-13-1246
+**Detail**: docs/discovery/discovery_2026-11-13_jjel_and_or_short_circuit.md
+
+## 2026-11-13 — ticket: contextCeiling.test.ts fails on the clean tip
+**Ticket**: `frontend/scripts/hooks/__tests__/contextCeiling.test.ts`, "transcript_path wins over JJODEL_LANE_LOG: the lane log above soft fires over a transcript below", fails on `1aa3dba00` in a clean temporary worktree, with and without `JJODEL_LANE_LOG` in the environment (measured 2026-11-13 during P-2026-11-13-1246). An earlier run of the same file on the same tip passed, so the test depends on something outside its fixture (time, or a file it reads from the real lane directory). Not touched by the lane.
+**Priority**: medium
+**Found in**: P-2026-11-13-1246
+
+## 2026-11-13 — merge: jjel-and-or into alfonso-frontend-jjtl (P-2026-11-13-1310)
+**Prompt**: `claude_2026-11-13_1310_prompt_merge_jjel-and-or.md`, a direct merge by `lane-run merge --direct`, no session: `jjel-and-or` at `78966fafc` into `alfonso-frontend-jjtl`, merge base `d648c4a02`, 4 commits on the branch side.
+**Files touched**: merge `6ac8a1bfd`: 21 files from the branch side (`docs/discovery/discovery_2026-11-13_jjel_and_or_short_circuit.md`, `docs/help/simulation/simulation-guide.md`, `docs/help/simulation/simulation-semantics.md`, `docs/jjtl-jjel-paper.tex`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-13_1246_prompt_jjel_and_or_hint.md`, `frontend/scripts/probe/codegen-runner.ts`, `frontend/src/codegen/engine/__tests__/textMode.test.ts`, and 13 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6ac8a1bfd` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16263 tests in 621 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: non applicabile — chat, unattended: Gates green on the merge tip. No visual change: evaluator, generated JavaScript and subset checker of JjEL and/or, one lexer message, documents.
+**Notes**: Rollback tag `pre-jjel-and-or` on `6820fd573` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-13-1310/result.json`.
+**Prompt document name**: 2026-11-13 13:10
+
+## 2026-11-13 — fix: JjEL is is kind-of on model instances (P-2026-11-13-1305)
+**Prompt**: `claude_2026-11-13_1305_prompt_jjel_is_on_instances_discovery.md`, Phase 2 after the GO of 2026-11-13 13:31 (jjodel-lanes#912): `x is T` on a model instance walks its class and the transitive supertypes by name; W-IS retired; JjTL `is` stays exact; `x is Null` gets a SPEC note and a ticket.
+**Files touched**: `b55bd43aa` discovery report; `a065ce9c0` `frontend/src/jjel/evaluator/context.ts`, `frontend/src/model/simulation/subsetChecker.ts`, `frontend/src/jjel/__tests__/is-kind-of.test.ts` (new), `guardEvaluator.test.ts`, `subsetChecker.test.ts`, `codegen/target/js/__tests__/printer.test.ts`; `992bfeb4d` `frontend/src/jjel/SPEC.md`; `ad6a7545a` `docs/help/simulation/simulation-semantics.md`; this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: gates green on a065ce9c0 (typecheck 0, build 0, vitest same four known files as the base), is-kind-of.test.ts red before and green after, mutation bench M1..M5 caught. The app was not driven. Alfonso check owed on localhost:3000, Console in JjEL mode with a state selected: self is State and self is NamedElement both true.
+**Notes**: Nine files over four commits, all named in the GO (RC-11). Tests first: 5 red on the unfixed code. Mutation bench in the body of `a065ce9c0`: M1-M5 killed, M6 survives as declared intent. Gates: typecheck 0, build 0, test 4 red files / 618 passed, the baseline set (3 known window files plus contextCeiling.test.ts, already ticketed). SPEC and help split in two commits: the guard reads `frontend/src/jjel/SPEC.md` as code. Console check in the app not run: this lane did not drive the app.
+**Prompt document name**: 2026-11-13 13:05
+
+## 2026-11-13 — ticket: JjTL is on source elements stays exact-class
+**Ticket**: After P-2026-11-13-1305, JjEL `is` is kind-of on model instances, but the objects a JjTL rule matches still answer `is` by exact class, so a JjTL `where` clause or binding reads `x is Base` as false on an instance of `Sub`. SPEC §2 and §5.8 state the limit. Aligning it touches JjTL matching, which the prompt kept out of scope.
+**Priority**: medium
+**Found in**: P-2026-11-13-1305
+**Detail**: docs/discovery/discovery_2026-11-13_jjel_is_on_model_instances.md
+
+## 2026-11-13 — ticket: JjEL x is Null does not parse
+**Ticket**: SPEC §2 lists `Null` among the types of the `is` operator, but `x is Null` does not parse (measured during P-2026-11-13-1305). SPEC now says to write `x == null`. Either the parser accepts `Null` after `is` or the type leaves the list; a grammar change, out of the lane's scope.
+**Priority**: low
+**Found in**: P-2026-11-13-1305
+**Detail**: docs/discovery/discovery_2026-11-13_jjel_is_on_model_instances.md
+
+## 2026-11-13 — merge: jjel-is-instances into alfonso-frontend-jjtl (P-2026-11-13-1616)
+**Prompt**: `claude_2026-11-13_1616_prompt_merge_jjel-is-instances.md`, a direct merge by `lane-run merge --direct`, no session: `jjel-is-instances` at `21f8393fa` into `alfonso-frontend-jjtl`, merge base `171d8d079`, 5 commits on the branch side.
+**Files touched**: merge `18b4db198`: 11 files from the branch side (`docs/discovery/discovery_2026-11-13_jjel_is_on_model_instances.md`, `docs/help/simulation/simulation-semantics.md`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-13_1305_prompt_jjel_is_on_instances_discovery.md`, `frontend/src/codegen/target/js/__tests__/printer.test.ts`, `frontend/src/jjel/SPEC.md`, `frontend/src/jjel/__tests__/is-kind-of.test.ts`, `frontend/src/jjel/evaluator/context.ts`, and 3 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `18b4db198` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16274 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato — chat, unattended: Gates green on the merge tip. No smoke scene evaluates is in the Console; covered by is-kind-of.test.ts and the mutation bench of a065ce9c0. Alfonso check owed on localhost:3000, Console in JjEL mode with a state selected: self is State and self is NamedElement both true.
+**Notes**: Rollback tag `pre-jjel-is-instances` on `171d8d079` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-13-1616/result.json`.
+**Prompt document name**: 2026-11-13 16:16
+
+## 2026-11-14 — fix(ui): «Depends on models», three book-review checks (P-2026-11-14-1235)
+**Prompt**: `claude_2026-11-14_1235_prompt_book_review_trunk_checks.md`, full lane: Part 1 read-only, three questions of the book review (Q17 JjGen `forall`, Q18 JjScript `create instance ... "red"`, Q19 JjTL `:=` coercion) answered from the code and by probes; Part 2 the label «Depends from models» becomes «Depends on models», wording only.
+**Files touched**: `e07d6b0f0` `docs/discovery/discovery_2026-11-14_book_review_trunk_checks.md`; `c3b2d06df` `frontend/src/components/editors/Info.tsx` (line 554), `frontend/src/view/viewElement/view.tsx` (line 1486, info text of `storeSize`); this entry and the Status line of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — typecheck exit 0, no `error TS`; build exit 0; `npx vitest run` 3 failed files, the three `window is not defined` of §17, 619 passed, 16271 tests passed.
+**Out-of-scope changes**: no — `view.tsx` is the one other user-visible «depends from», which the prompt's search includes; the comment at `info-improvements.scss:861` quoting the old label is left as is (not shown, not asserted).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: gates green on c3b2d06df (typecheck 0, build 0, vitest with the three known import failures). Two user-visible strings changed, no identifier. Alfonso check owed on localhost:3000: the Dependencies section of the properties panel of a model with a dependency reads Depends on models.
+**Notes**: Findings: Q17 forall keeps order and repetitions in JjEL and in a JjGen hole (no set; SPEC.md:221-223 labels it Set); Q18 the string is the object's name plus a run handle, no `name` slot write, no check for a missing `name` attribute; Q19 bindings stored unconverted, no warning, both parse paths. No test asserted the label. Probes deleted, logs in `.agent-logs/q1{7,8,9}-*`.
+**Prompt document name**: 2026-11-14 12:35
+
+## 2026-11-14 — merge: book-review-checks into alfonso-frontend-jjtl (P-2026-11-14-1309)
+**Prompt**: `claude_2026-11-14_1309_prompt_merge_book-review-checks.md`, a direct merge by `lane-run merge --direct`, no session: `book-review-checks` at `8b1ee3cb9` into `alfonso-frontend-jjtl`, merge base `8252a8aa4`, 3 commits on the branch side.
+**Files touched**: merge `0b52cf6c7`: 5 files from the branch side (`docs/discovery/discovery_2026-11-14_book_review_trunk_checks.md`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-14_1235_prompt_book_review_trunk_checks.md`, `frontend/src/components/editors/Info.tsx`, `frontend/src/view/viewElement/view.tsx`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0b52cf6c7` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16274 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato — chat, unattended: Gates green on the merge tip. Two user-visible strings. Alfonso check owed on localhost:3000: Dependencies section of the properties panel reads Depends on models.
+**Notes**: Rollback tag `pre-book-review-checks` on `8252a8aa4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-14-1309/result.json`.
+**Prompt document name**: 2026-11-14 13:09
+
+## 2026-11-14 — ticket: JjTL: a binding stores a value of another primitive type unconverted, with no warning
+**Ticket**: A JjTL binding stores the value its expression computes without converting it to the primitive type of the target feature, and says nothing: no refusal, no warning, on both parse paths (17 cases probed by lane P-2026-11-14-1235, report `docs/discovery/discovery_2026-11-14_book_review_trunk_checks.md`, question 3). The value is converted only when the model reads it back, and some readings surprise: `"abc"` in an EInt feature reads as 0, `true` in an EInt reads as NaN, `0` or `false` in an EString read as `""`.
+
+Expected, at the least: a warning in the transformation's diagnostics when the primitive type of a binding's value differs from the type of the target feature. Whether the executor should convert, or refuse, is a design decision.
+
+Found while checking a question of the second external review of the Jjodel book. The book now states the present behaviour in its chapter on JjTL and names the explicit helper as the way to convert.
+**Priority**: medium
+**Found in**: P-2026-11-14-1235
+
+## 2026-11-14 — ticket: JjEL SPEC: the forall forms are labelled Set, the evaluator returns an ordered collection
+**Ticket**: `frontend/src/jjel/SPEC.md:221-223` labels the result of the `forall` forms `Set`. The evaluator returns an ordered collection that keeps repetitions (`evaluator.ts:1178-1194`; probe of lane P-2026-11-14-1235, report `docs/discovery/discovery_2026-11-14_book_review_trunk_checks.md`, question 1), in JjEL and in a hole of JjGen alike. The label is misleading; the wording of SPEC should say ordered collection, or the name should be explained.
+**Priority**: low
+**Found in**: P-2026-11-14-1235
+
+## 2026-11-14 — docs: forall returns a collection in the JjEL SPEC and in the rules dialog hint
+**Prompt**: P-2026-11-14-1815, closes ticket #932: SPEC 5.1 labels the forall forms Set; the evaluator returns an ordered collection with repetitions. Correct the wording, no behaviour change.
+**Files touched**: `frontend/src/jjel/SPEC.md` (Returns column Set and Set + Map to Collection; one sentence under the table on order, repetitions and `distinct()`), `frontend/src/components/validation/ValidationRulesModal.tsx` (hint: returns a collection), commit `f79f13bc1`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck exit 0, build exit 0 (chunk-size warning only). No test: nothing behaves differently.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — one user-visible word in a hint; the visual line is closed by the chat
+**Notes**: Commit subject shortened from the prompt's 79 characters to fit the 72 of §6.2 (bash-guard refused it). Other texts that say forall returns a set, not edited and listed for the chat: `frontend/src/jjel/types/ast.ts:259`, `docs/jjtl-jjel-paper.tex:297,376,436`; SPEC line 19 says "selects sets", kept with line 35.
+**Prompt document name**: 2026-11-14 18:15
+
+## 2026-11-14 — merge: spec-forall into alfonso-frontend-jjtl (P-2026-11-14-1816)
+**Prompt**: `claude_2026-11-14_1816_prompt_merge_spec-forall.md`, a direct merge by `lane-run merge --direct`, no session: `spec-forall` at `3d8b3ff7b` into `alfonso-frontend-jjtl`, merge base `253d60d07`, 2 commits on the branch side.
+**Files touched**: merge `4bcd96b88`: 3 files from the branch side (`docs/log-inbox/maintenance.md`, `frontend/src/components/validation/ValidationRulesModal.tsx`, `frontend/src/jjel/SPEC.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `4bcd96b88` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16274 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato, chat unattended: gates green on 4bcd96b88 (typecheck 0, build 0, vitest with the three known import failures). Wording only: SPEC.md 5.1 and one word of the hint in the validation rules dialog (set becomes collection), no identifier, no behaviour. Alfonso check owed on localhost:3000: the hint under a rule in the Validation Rules dialog reads returns a collection and produces no verdict.
+**Notes**: Rollback tag `pre-spec-forall-P-2026-11-14-1816` on `253d60d07` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-14-1816/result.json`.
+**Prompt document name**: 2026-11-14 18:16
+
+## 2026-11-14 — merge: spec-forall into alfonso-frontend-jjtl (P-2026-11-14-1828)
+**Prompt**: `claude_2026-11-14_1828_prompt_merge_spec-forall.md`, a direct merge by `lane-run merge --direct`, no session: `spec-forall` at `4d69ba32d` into `alfonso-frontend-jjtl`, merge base `3d8b3ff7b`, 1 commit on the branch side.
+**Files touched**: merge `3a49e0db8`: 1 files from the branch side (`docs/prompts/claude_2026-11-14_1815_prompt_jjel_spec_forall_collection.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3a49e0db8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16274 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato, chat unattended: docs only, the Status flip of P-2026-11-14-1815; gates green on 3a49e0db8.
+**Notes**: Rollback tag `pre-spec-forall-P-2026-11-14-1828` on `599b43fe0` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-14-1828/result.json`.
+**Prompt document name**: 2026-11-14 18:28
+
+## 2026-11-14 — ticket: JjEL SPEC: the do form of forall is labelled JjTL only, it runs only in JjScript
+**Ticket**: `frontend/src/jjel/SPEC.md` says the `do` form of `forall` is "JjTL only" (lines 214, 224, 234, 255-256, 785 as read on `c32e79c98`). On the trunk `forall x in S do ...` runs only in JjScript; the JjEL parser and JjTL reject it everywhere (probes of book lane P-2026-11-14-2100, report `author/discovery/discovery_2026-11-14_gpt_review_third_part.md` in the book repository). `frontend/src/jjtl/SPEC.md` lists `do {}` blocks under Phase 4, which agrees with the code.
+
+Expected: the JjEL SPEC says that the `do` form belongs to JjScript, and that JjTL creates per element with `forall ... -> Class`. Wording only.
+
+Found while verifying the third part of the second external review of the Jjodel book. Chapter 7 of the book said the same wrong thing in four places and is corrected.
+**Priority**: low
+**Found in**: P-2026-11-14-2100
+
+## 2026-11-14 — ticket: JjTL SPEC: a literal binding is listed as not invertible, the analysis and its test say invertible
+**Ticket**: `frontend/src/jjtl/SPEC.md:813` says a `Literal` expression in a binding is not invertible ("No source to reverse"). The invertibility analysis returns invertible for a bare literal, and `binding-invertibility.test.ts` pins that answer, noting that the SPEC table says no (probe of book lane P-2026-11-14-2100, report `author/discovery/discovery_2026-11-14_gpt_review_third_part.md` in the book repository). The same analysis marks `a + 1` invertible.
+
+Expected: SPEC and code agree. Which one changes is a design decision: the book now states what the code does (Section 11.6, Appendix C, Table C.6) and explains the literal as the case with nothing of the source to recover.
+
+Found while verifying the third part of the second external review of the Jjodel book.
+**Priority**: low
+**Found in**: P-2026-11-14-2100
+
+## 2026-11-14 — ticket: JjScript: create instance does not check the name, a script can create instances it cannot address
+**Ticket**: The canvas refuses two instances with the same name in one container. `create instance` in a JjScript script does not check the name against the model, while `rename instance` checks the whole model, and the resolver of instance names searches all the instances of the model and refuses a shared name with `AMBIGUOUS_INSTANCE`. A script can therefore create two instances with one name that no later command (`set`, `delete instance`, `rename instance`) can address by name (probe of book lane P-2026-11-14-2100, report `author/discovery/discovery_2026-11-14_gpt_review_third_part.md` in the book repository).
+
+Expected, at the least: `create instance` applies a name check and refuses or warns. Which scope the check has (the container, as on the canvas, or the whole model, as `rename instance`) is a design decision.
+
+Found while verifying the third part of the second external review of the Jjodel book. The book now lists the present behaviour among the limitations of JjScript (Appendix B).
+**Priority**: medium
+**Found in**: P-2026-11-14-2100
+
+## 2026-11-14 — ticket: JjTL: forall ... do at rule level is dropped silently, no error and nothing created
+**Ticket**: In a JjTL transformation, `forall c in classes do createTable(c)` written at rule level gives no error and no warning: the parse produces `mappings: []`, the run reports `success: true`, and nothing is created (probe of lane P-2026-11-14-2145). Inside a rule body the same form is refused with `Expected '->' for object creation in forall`.
+
+Expected: the rule-level form is refused with a diagnostic, as in a rule body, until `do {}` blocks exist (Phase 4 of the JjTL SPEC).
+**Priority**: medium
+**Found in**: P-2026-11-14-2145
+
+## 2026-11-14 — ticket: JjTL invertibility: any + with a literal is invertible, no inverse for numbers, other operand unchecked
+**Ticket**: The invertibility analysis of a JjTL binding (`executor.ts:2186-2192`, `:2223`) marks any `+` with one literal operand invertible. Two consequences, from the probe of lane P-2026-11-14-2145: for a numeric literal (`b := a + 1`, `b := 1 + a`) the verdict is invertible but no `inverseExpression` is recorded; and, read in the code and not probed, the other operand is not inspected, so `name.toUpper() + "x"` would be marked invertible although `toUpper` loses information.
+
+Expected: the verdict and the recorded inverse agree (an inverse for the numeric case, or a verdict of not invertible), and the other operand of `+` is itself required to be invertible. A design decision before a fix. There is no backward executor today, so nothing misbehaves at run time: the verdict is shown in the mapping panel and the book quotes it.
+**Priority**: low
+**Found in**: P-2026-11-14-2145
+
+## 2026-11-14 — ticket: Wording: CLAUDE.md 12.6 on do, JjTL SPEC line 11 on running in either direction
+**Ticket**: Two texts contradict what the code does (lane P-2026-11-14-2145): the root `CLAUDE.md` §12.6 says "`do` — only in JjEL `with...do`. Nowhere else.", while `forall ... do` is a JjScript command; `frontend/src/jjtl/SPEC.md:11` says the engine "can execute transformations in either direction", while JjTL has no backward executor (`inverseExpression` is stored in the trace "for future reverse execution", `traceModel.ts:53`, and nothing reads it; SPEC §6.3 says so).
+
+Expected: both texts corrected. `CLAUDE.md` is normative: the change needs Alfonso's word.
+**Priority**: low
+**Found in**: P-2026-11-14-2145
+
+## 2026-11-14 — docs: forall do is JjScript's; a literal binding is invertible (SPEC)
+**Prompt**: P-2026-11-14-2145. Correct the JjEL SPEC on the `do` form of `forall` (ticket #936) and the JjTL SPEC §5.4 on a literal binding (ticket #937), after probes of the three parsers and of the trace on four bindings. Closes #936 and #937.
+**Files touched**: `frontend/src/jjel/SPEC.md`, `frontend/src/jjtl/SPEC.md` (`7fa09dfe3`); `docs/log-inbox/maintenance.md` (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probes in gitignored `frontend/scripts/smoke/_tmp_*`, deleted. JjEL rejects `forall ... do`; JjScript parses it as the `forall` command; JjTL rejects it in a rule body and drops it at rule level with no error. All four bindings trace invertible; only `a + "suffix"` records an inverse. No backward run exists (§6.3). Gates: check:docs and typecheck exit 0.
+**Prompt document name**: 2026-11-14 21:45
+
+## 2026-11-14 — merge: spec-do-literal into alfonso-frontend-jjtl (P-2026-11-14-2159)
+**Prompt**: `claude_2026-11-14_2159_prompt_merge_spec-do-literal.md`, a direct merge by `lane-run merge --direct`, no session: `spec-do-literal` at `d89d35529` into `alfonso-frontend-jjtl`, merge base `22cf59a25`, 3 commits on the branch side.
+**Files touched**: merge `b153c8027`: 4 files from the branch side (`docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-14_2145_prompt_spec_forall_do_literal_invertible.md`, `frontend/src/jjel/SPEC.md`, `frontend/src/jjtl/SPEC.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b153c8027` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16274 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato, chat unattended: wording of two SPEC files, gates green on b153c8027. Nothing to see in the app.
+**Notes**: Rollback tag `pre-spec-do-literal` on `065f14bd5` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-14-2159/result.json`.
+**Prompt document name**: 2026-11-14 21:59
+
+## 2026-11-14 — ticket: JjScript: set x.name writes an instance name with no name check, a script can still create unaddressable twins
+**Ticket**: `set x.name = "..."` writes the name of an M1 instance with no name check, so a script can still give two instances one name after #938 closed the `create instance` path. `create instance` and `rename instance` refuse a name another instance of the model holds (`NAME_CONFLICT`, `commands/instance.ts`), but the `HANDLE_IN_USE` text at `commands/instance.ts:700` says outright that "the 'name' attribute can still be set to any (even duplicate) value afterwards". The handle of the run keeps pointing at the renamed instance, so a later `create instance ... "y"` in the same run can also slip past the model lookup while the store has not committed the write.
+
+Expected: `set <inst>.name = ...` either routes through the same model-wide check as `rename instance` or is refused in favour of `rename instance`. Which one is a design decision.
+
+Found while closing #938 (discovery report `docs/discovery/discovery_2026-11-14_create_instance_name_check.md`, section Dependencies and risks).
+**Priority**: low
+**Found in**: P-2026-11-14-2146
+**Detail**: docs/discovery/discovery_2026-11-14_create_instance_name_check.md
+
+## 2026-11-14 — fix(jjscript): create instance refuses a name the model holds (P-2026-11-14-2146)
+**Prompt**: `claude_2026-11-14_2146_prompt_jjscript_create_instance_name_check.md`, full lane, two phases: Phase 1 read-only discovery of how `create instance` names an instance and what `rename instance` and the canvas check; Phase 2, after the chat's GO, `create instance` refuses a name another instance of the model holds, with `NAME_CONFLICT`, in the executor and in the effects planner. Closes ticket #938.
+**Files touched**: `e1e4aa3f9` `docs/discovery/discovery_2026-11-14_create_instance_name_check.md`; `b240b96b3` `frontend/src/jjscript/executor/commands/instance.ts`, `frontend/src/jjscript/executor/effectsPlanner.ts`, `frontend/src/components/Jodie/consumerProposalModel.ts`, `frontend/src/constants/defaultPrompts.ts`, `frontend/src/jjscript/executor/__tests__/m1Containment.test.ts`, `frontend/src/jjscript/executor/__tests__/effectsPlanner.test.ts`, `frontend/src/components/Jodie/__tests__/consumerProposal.test.ts`; `c4c9095f3` ticket #945 in this inbox; this entry and the Status line of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — typecheck exit 0, no `error TS`; build exit 0; `npx vitest run src/jjscript src/components/Jodie` 1104 tests passed, 1 failed file, `context-binding.test.ts` at import (`window is not defined`, §17); `check:docs` exit 0.
+**Out-of-scope changes**: yes — seven files, above five (rule 19), all listed in the report and confirmed by the chat's GO; `consumerProposalModel.ts` is a Jodie UI file outside the named layers (rule 20), included by the GO's answer 4.
+**Layer Impact Report**: produced
+**Smoke visivo**: passato — chat, unattended: gates green on b240b96b3 (typecheck 0, build 0, JjScript and Jodie tests green, the known import failure aside). Alfonso check owed on localhost:3000: in the Console of an M1 model with an instance idle of State, create instance of State "idle" answers An instance named idle already exists: State (id) and nothing appears on the canvas; the same line in the script panel of Jodie is marked in the preview and refused by Apply.
+**Notes**: The check runs after the same-run HANDLE_IN_USE check, so a duplicate within one script keeps that code; the holder is named Class (id), as describeAmbiguity does. Mutation bench: disabling the executor check, the planner check and the subject fallback kills 4 tests. No in-repo JjScript SPEC exists; the book appendix is the reference. The ticket #945 block went in its own docs commit before this closure, a second docs commit of the lane.
+**Prompt document name**: 2026-11-14 21:46
+
+## 2026-11-14 — merge: create-instance-name into alfonso-frontend-jjtl (P-2026-11-14-2215)
+**Prompt**: `claude_2026-11-14_2215_prompt_merge_create-instance-name.md`, a direct merge by `lane-run merge --direct`, no session: `create-instance-name` at `a5220748e` into `alfonso-frontend-jjtl`, merge base `22cf59a25`, 4 commits on the branch side.
+**Files touched**: merge `aea148e92`: 10 files from the branch side (`docs/discovery/discovery_2026-11-14_create_instance_name_check.md`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-14_2146_prompt_jjscript_create_instance_name_check.md`, `frontend/src/components/Jodie/__tests__/consumerProposal.test.ts`, `frontend/src/components/Jodie/consumerProposalModel.ts`, `frontend/src/constants/defaultPrompts.ts`, `frontend/src/jjscript/executor/__tests__/effectsPlanner.test.ts`, `frontend/src/jjscript/executor/__tests__/m1Containment.test.ts`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `aea148e92` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16281 tests in 622 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passato, chat unattended: gates green on aea148e92. Alfonso check owed on localhost:3000: create instance of State "idle" in the Console of a model that has idle is refused with An instance named idle already exists.
+**Notes**: Rollback tag `pre-create-instance-name-P-2026-11-14-2215` on `0e5f64b04` (RC-31). Union: `docs/log-inbox/maintenance.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-14-2215/result.json`.
+**Prompt document name**: 2026-11-14 22:15
+
+## 2026-11-15 — merge: jjel-multivalued into alfonso-frontend-jjtl (P-2026-10-12-0120)
+**Prompt**: chat request of Alfonso (book screenshots, Fig. 17.2 needs multi-valued navigation on the trunk): merge `jjel-multivalued` at `796839cc8` into `alfonso-frontend-jjtl` at `97de6d1fb`, 2 commits on the branch side, no textual conflict.
+**Files touched**: from the branch side `frontend/src/jjel/evaluator/modelContext.ts`, `frontend/src/jjel/__tests__/multivalued-navigation.test.ts`, `docs/discovery/discovery_2026-10-12_jjel_multivalued_navigation.md`; resolution in the merge: `frontend/src/jjel/evaluator/evaluator.ts` kept as on the trunk, and the block of `multivalued-navigation.test.ts` that expected an error from `forall`/`exists` on a non-collection rewritten to expect `[]` and `false`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on the merged tree: typecheck 0; vitest 16301 tests in 623 files, the 3 known import failures plus `scripts/hooks/__tests__/bashGuard.test.ts` red when run from an osascript shell (environment, untouched by this merge); `src/jjel` 640/640.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat: JjEL mode in Jodie, `self.ownedTransitions.size` on Green of the traffic light answers `1 Integer` (book Fig. 17.2).
+**Notes**: Fixes book defect 1 of P-2026-11-15-1010 (a `[0..*]` feature with one element is an array). Semantic conflict: the branch made `forall`/`exists` raise on a non-collection, `forallMultivar.test.ts` (R-FA) wants `[]`/`false`; the trunk rule stays, decided in chat on Alfonso's delegation.
+**Prompt document name**: 2026-11-15 16:50
+
+## 2026-11-15 — ticket: Co-evolution test suite fails headless: missing updateDebuggerComponent stub
+**Ticket**: The headless co-evolution suite of the trunk fails, all four tests, because the test DOM setup has no `updateDebuggerComponent` hook on `window`. Found by lane P-2026-11-15-2245 while exercising the class-deletion cascade for the book (report: jjodel-book `author/discovery/discovery_2026-11-15_cross_metamodel_class_deletion.md`). The lane ran its probe with a one-line stub and the cascade behaved as expected, so the product code is not implicated; the tests that guard orphaning, slot removal and re-attachment are simply not running.
+
+Proposed fix: add a no-op `updateDebuggerComponent` to `coevolution-tests/stubs/dom-setup.ts`, then confirm the four tests run green headless.
+
+Scope: test stubs only. No product file changes.
+**Priority**: medium
+**Found in**: P-2026-11-15-2245
+
+## 2026-11-15 — ticket: Canvas class deletion duplicates inherited features on the subclass
+**Ticket**: Deleting a class on the canvas copies down into its direct subclasses both the features the class declares and the ones it inherits. The subclass is then re-attached to the supertypes of the deleted class, so an inherited feature (e.g. NamedElement.name) ends up twice on the subclass, and every instance carries two slots for it, one with the value and one empty. The conformance check reports nothing. Decision of Alfonso, 2026-11-15: the trunk changes, the book text stays. Expected: copy down only the features the deleted class declares itself; inherited ones reach the subclass through the re-attachment. Scope: the copy-down of useClassRemoval; canvasToJjom.ts is critical zone and should not need to change.
+
+Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjodel-book author/discovery/discovery_2026-11-15_canvas_subclass_reattachment.md, with the probe source.
+**Priority**: high
+**Found in**: P-2026-11-15-2305
+
+## 2026-11-15 — ticket: Regression test: canvas class deletion re-attaches subclasses
+**Ticket**: On the canvas path the re-attachment of subclasses works only because the proxy of the deleted class is taken in syncDeleteVertex (canvasToJjom.ts, near line 414) before the inheritance edge is stripped (near lines 445-451). A control run that strips first and deletes through a fresh proxy does not re-attach. No test covers it. Wanted: a regression test pinning TimedEvent.extends = [NamedElement] after handleClassRemoval on the hierarchy NamedElement <- Event <- TimedEvent. Test only; no product change.
+
+Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjodel-book author/discovery/discovery_2026-11-15_canvas_subclass_reattachment.md, with the probe source.
+**Priority**: medium
+**Found in**: P-2026-11-15-2305
+
+## 2026-11-15 — ticket: extendedBy index stale after class deletion via script and classic editor
+**Ticket**: After deleting a class through the script path or the classic editor, the subclass is re-attached but the reverse index is not: NamedElement.extendedBy stays [] although TimedEvent now extends it. The canvas path leaves it consistent. By reading, this could affect the final and singleton guards and a later deletion of NamedElement; not run. First step: one probe that, after the script path, deletes NamedElement and sets it final, then decide the fix.
+
+Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjodel-book author/discovery/discovery_2026-11-15_canvas_subclass_reattachment.md, with the probe source.
+**Priority**: medium
+**Found in**: P-2026-11-15-2305
+
+## 2026-11-15 — ticket: Headless coevolution config: app class-field transform and init_editor seeding
+**Ticket**: The headless coevolution test config does not build the D-classes the way the app does: a feature created headless gets no father, so the canvas copy-down silently produces nothing, and the state has no primitive types. Wanted in coevolution-tests/: the class-field transform the app uses (vite.config.ts:34-40) and seeding through DState.init_editor(). Companion of issue 954. Test infrastructure only.
+
+Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjodel-book author/discovery/discovery_2026-11-15_canvas_subclass_reattachment.md, with the probe source.
+**Priority**: low
+**Found in**: P-2026-11-15-2305
+
+## 2026-11-17 — fix: JjEL equality of model objects decides by identity (P-2026-11-17-2219)
+**Prompt**: `claude_2026-11-17_2219_prompt_jjel_object_identity.md`: two references to the same model object compared as different (`self.parent.father == self` false on the father; a JjTL guard `parent.mother == self` never true, Families2Persons mapped every Member to Male). Confirm the cause in the evaluator, then `==`, `!=` and the operations that rely on equality decide by the id of the underlying object.
+**Files touched**: `e74d77994` `frontend/src/jjel/__tests__/object-identity.test.ts` (new), `frontend/src/jjtl/executor/__tests__/source-object-identity.test.ts` (new); `29aab5059` `frontend/src/jjel/evaluator/identity.ts` (new), `frontend/src/jjel/evaluator/evaluator.ts`, `frontend/src/jjel/evaluator/builtins/collections.ts`; `aa39e1c81` `frontend/src/jjel/SPEC.md`; the discovery report, the prompt file and this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — Alfonso, 2026-11-18, on :3002 (branch jjel-object-identity): Families2Persons with guards on objects gives 4 Female and 5 Male; his further checks fine.
+**Notes**: Not a regression: same code at 3.0.0, 3.1.0, 3.1.2; October compared a quantifier variable (pool handle), November `self` (a separate record). Tests first, 12 of 20 red; bench in `29aab5059`, one mutant survives as declared intent. Typecheck 0; vitest 20 red in 6 tooling and Chromium files, red the same way on `e30274962` here, plus the 3 known. Run by the chat in a cloud checkout. Also fixed: `distinct` threw on handles. Details: the report.
+**Prompt document name**: 2026-11-17 22:19
+
+## 2026-11-18 — fix(jjtl): parent as a property of source objects, lexical helper scope (P-2026-11-18-1815)
+**Prompt**: `claude_2026-11-18_1815_prompt_jjtl_parent_helper_scope.md`, full lane, two-phase, worktree `~/jjodel-w-jjtl-parent` on `jjtl-parent-scope`. A: `x.parent` yields the container of any source object (alias, helper parameter, `forall` element, `{ __ref }` handle), bare `parent` unchanged. B: a helper body sees its parameters, builtins, helpers and `data`, nothing from the caller's instance context. Phase 2 on Alfonso's GO with the answers to report §10.
+**Files touched**: `bf6005d37` `docs/discovery/discovery_2026-11-18_jjtl_parent_and_helper_scope.md`; `94c1c4d47` `frontend/src/jjtl/executor/__tests__/parent-and-helper-scope.test.ts` (16/20 red on base); `6730df10b` (A) `frontend/src/jjtl/executor/executor.ts`, the new test file, `frontend/src/jjtl/executor/__tests__/class2relational.test.ts`, `frontend/src/jjtl/__tests__/fixtures/class2relational.ts`; `cbc8f5c86` (B) `executor.ts`; `0e59c274c` `frontend/src/jjtl/SPEC.md` §3.4, §4.2, §7.3. This commit: this inbox, the report's §0, the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — `npx vitest run src/jjtl src/jjel` 1574 passed, one file red at import (`ai-prompt-sanitization`, the known window-not-defined), base `4bfd26add` 1553 passed with the same red file; typecheck exit 0, 0 `error TS`; build exit 0, only the chunk warnings.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — executor semantics, covered by the new tests on both parse paths; no UI change.
+**Notes**: Nine files, above five (rule 19): the six of DOVE plus `class2relational.test.ts` and its fixture, widened by Alfonso in the GO (§10.1), and this inbox. W2 retired from WORKAROUNDS, 10 to 7 (ownerColumn needed a new W3 edit). Father fallback skipped for serialized source elements (§10.2). Free names in a helper read null (§10.3). Mutation bench in the report and the A commit. Ticket below: `data` elements (§10.4).
+**Prompt document name**: 2026-11-18 18:15
+
+## 2026-11-18 — ticket: JjTL data elements carry no parent getter
+**Ticket**: `data.filter(...).first().parent` stays null after P-2026-11-18-1815: `data` is bound in `initializeContext` (`frontend/src/jjtl/executor/executor.ts:1405`) as `shallowToJjelValue(sourceModel)`, the raw source array, so its elements never pass through `sourceView` and get no `parent` getter. Only objects reached through an instance, alias, parameter, `forall` element or `{ __ref }` handle have it. Left out by Alfonso's answer to report §10.4.
+**Priority**: low
+**Found in**: P-2026-11-18-1815
+**Detail**: `docs/discovery/discovery_2026-11-18_jjtl_parent_and_helper_scope.md` (§8, §10.4)
+
+## 2026-11-18 — merge: jjtl-parent-scope into alfonso-frontend-jjtl (P-2026-11-18-2211)
+**Prompt**: `claude_2026-11-18_2211_prompt_merge_jjtl-parent-scope.md`, a direct merge by `lane-run merge --direct`, no session: `jjtl-parent-scope` at `0220f0628` into `alfonso-frontend-jjtl`, merge base `4bfd26add`, 6 commits on the branch side.
+**Files touched**: merge `a4f62729e`: 8 files from the branch side (`docs/discovery/discovery_2026-11-18_jjtl_parent_and_helper_scope.md`, `docs/log-inbox/maintenance.md`, `docs/prompts/claude_2026-11-18_1815_prompt_jjtl_parent_helper_scope.md`, `frontend/src/jjtl/SPEC.md`, `frontend/src/jjtl/__tests__/fixtures/class2relational.ts`, `frontend/src/jjtl/executor/__tests__/class2relational.test.ts`, `frontend/src/jjtl/executor/__tests__/parent-and-helper-scope.test.ts`, `frontend/src/jjtl/executor/executor.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a4f62729e` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16485 tests in 630 files, 3 red at import, hooks 985; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no UI in scope; the chat checked the merge commit a4f62729e on the trunk and the lane P-2026-11-18-1815 gates (JjTL and JjEL suites, typecheck, build green)
+**Notes**: Rollback tag `pre-jjtl-parent-scope` on `4bfd26add` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-18-2211/result.json`.
+**Prompt document name**: 2026-11-18 22:11

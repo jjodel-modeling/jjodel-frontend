@@ -7,12 +7,16 @@
  * attribute slot is recorded with the TRANSACTION it ran in: the store's undo restores what one
  * TRANSACTION wrote, and the store itself is not simulated here (`window is not defined` through
  * the real joiner), so «undo restores» is measured as «one write, inside one TRANSACTION».
+ *
+ * A list is written as the whole-array `SetFieldAction` on the slot's `values` (#211), recorded as
+ * `via: 'values'`; the proxy's `values` setter, whose shrink path the reducer drops (model/AGENTS.md
+ * §9.3), is recorded apart as `proxyValues` and no test expects it.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
     store: new Map<string, any>(),
-    writes: [] as Array<{ slot: string; via: 'value' | 'values'; v: any; tx: number }>,
+    writes: [] as Array<{ slot: string; via: 'value' | 'values' | 'proxyValues'; v: any; tx: number }>,
     tx: 0,
     open: 0,
     project: null as any,
@@ -26,7 +30,11 @@ vi.mock('../../../joiner', () => {
         DObject: { new: () => null },
         DModel,
         DValue,
-        SetFieldAction: { new: () => undefined },
+        SetFieldAction: {
+            new: (id: string, field: string, value: any, op: any) => {
+                if (field === 'values' && op === '') h.writes.push({ slot: id, via: 'values', v: [...value], tx: h.open });
+            },
+        },
         TRANSACTION: (_: string, fn: () => void) => { h.tx++; h.open++; try { fn(); } finally { h.open--; } },
         LModel: class {},
         LProject: class {},
@@ -76,7 +84,7 @@ function card(id: string, name: string): any {
     for (const a of Card.attributes) {
         const slot: any = { id: `${id}_${a.name}` };
         Object.defineProperty(slot, 'value', { set(v: any) { h.writes.push({ slot: slot.id, via: 'value', v, tx: h.open }); } });
-        Object.defineProperty(slot, 'values', { set(v: any) { h.writes.push({ slot: slot.id, via: 'values', v: [...v], tx: h.open }); } });
+        Object.defineProperty(slot, 'values', { set(v: any) { h.writes.push({ slot: slot.id, via: 'proxyValues', v: [...v], tx: h.open }); } });
         o['$' + a.name] = slot;
     }
     h.store.set(id, o);

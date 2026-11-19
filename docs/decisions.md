@@ -5768,7 +5768,11 @@ listed once, and one undo puts it back in the slot. The refusal stays in the cod
 unbounded, below its upper bound, or an empty single-valued slot. A single-valued slot holding another element, and
 a bounded slot at its bound, refuse with `MULTIPLICITY_EXCEEDED` (the single-valued one names `=`); a single-valued
 slot already holding the target succeeds with no write. `=` is unchanged (#168 C1: single replaces, multi appends).
-`+=`/`-=` on an attribute: `OPERATOR_NOT_SUPPORTED`. Code `cb02e6a2b`.
+`+=`/`-=` on an attribute: `OPERATOR_NOT_SUPPORTED`. Code `cb02e6a2b`. **Amended 2026-11-10 by #211 (ratified in the
+lane):** `+=`/`-=` are enabled on **multi-valued** attributes (upper bound > 1 or `*`): `= [a, b]` replaces the whole
+vector, `= []` / `= null` clear it, `+=` appends while there is room and keeps duplicates, `-=` takes the element out
+by value, every copy, and refuses when absent (`NOT_SET`); elements must be primitive literals (a name, `null` or an
+enum literal is `TYPE_MISMATCH`). The refusal on **single-valued** attributes stands. Code `5cc22bb00`.
 
 **R-JS-14** (2026-10-07, provisional) — **A link is type-checked in the JjScript executor, not in the core.** `=`
 and `+=` write only an instance of the reference type or of a subclass (`isExtending`, the test of R-JS-9's
@@ -6228,6 +6232,12 @@ Evidence: the design discussion in chat `C-2026-10-10-0046`, written as
   with the panel reduced to a launcher and two-way provenance, G4 the left-bar section.** Each slice is its own lane
   in one chain.
 
+- **R-GEN-44** (2026-11-15, ratified by Alfonso 2026-11-15 18:53 «ok alle raccomandazioni», registered by P-2026-11-15-1730, evidence: read, verified: none, reversible: trunk). Amends R-GEN-2.
+  **With the build flag on, textual notation and code generation are available in Advanced mode by default.** In Basic
+  mode they stay hidden, the Code pill included. Settings → Advanced keeps an opt-out switch (group «Code generation»,
+  checkbox «Textual notation and code generation»), no longer labelled Experimental: only a stored `'false'` turns it
+  off, no storage reads as on, a storage that throws reads as off. With the flag off no module of the generator loads,
+  as R-GEN-2 required; that half of R-GEN-2 stands. Discovery: `docs/discovery/discovery_2026-11-15_advanced_default_text_codegen.md`.
 ## R-GV — graphVertex containment: channel, layout, membership (ratifiche 2026-10-10)
 
 Source: `docs/discovery/discovery_2026-10-10_graphvertex_bpmn_lanes.md` (P-2026-10-10-0105 Phase 1, §H and §I), spec
@@ -6575,6 +6585,9 @@ P-2026-10-20-1835.
   **Two ontological levels inside one linguistic level.** One M1 model holds both the classes and their instances
   (UML `InstanceSpecification` and `Slot` style): a class diagram and an object diagram are two views of the same
   model. Deep instantiation, potency and a third ontological level are out of scope; the design must not preclude them.
+  Amendment (2026-11-16, Alfonso in chat C-2026-10-25-2159, 01:53 to 02:00): the third ontological level and beyond are
+  in scope, through the potency roles of the instantiation STC (`_state.ontoBindings`, R-OI-25..28). That STC stays
+  separate from the simulator's: no shared catalog of roles.
 - **R-OI-2** (2026-10-20, ratified by Alfonso 2026-10-20 18:30 «procedi», evidence: read, verified: none, reversible: trunk).
   **The ontological instantiation is a relation declared on the metamodel and known to Jjodel as such**, not a set of
   roles serving one palette. Its roles: the type reference (instance to class), the feature container (class to
@@ -6664,6 +6677,143 @@ P-2026-10-20-1835.
   the left and middle buttons; wheel and pinch are not read through `panOnDrag`'s buttons. Measured (P-2026-11-07-1235):
   probe S2-1m, a right click moving 3 px, red with `[0, 1, 2]` and green with `[0, 1]`. Rejected: a movement threshold
   around xyflow's handler (more code, fragile against xyflow updates).
+- **R-OI-18** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **The M1 rail holds an «Instances of» section, a creation surface beside R-OI-10's pane menu.** Decided by the chat
+  `C-2026-10-25-2159` on Alfonso's «rail e dichiarazione» (2026-11-08 00:35). It lists the classes
+  the `object` record offers (`ontoRailSections`, the set of `creationOptions`) below the linguistic «Instances» block;
+  a drag carries its own key, `ONTO_DRAG_MIME`, with the record by name, and a drop or a click re-reads the record from
+  the store and runs `runInstantiate` (queue, deadline, one undo step, the tab's layout). Clauses, the discovery's
+  questions adopted as recommended (P-2026-11-08-0212): (Q1) the `link` record's associations are listed, disabled,
+  tooltip «A link is drawn between two instances (S4)»; no drop of an unconnected link (R-OI-5); (Q2) in Basic the
+  section shows only when a binding is declared, the empty state with «Declare binding…» in Advanced only; (Q4) the
+  section is titled «Instances of», the linguistic block keeps «Instances»; (Q5) «Declare binding…» opens
+  `OntoBindingModal`, the dialog of `Info.tsx`'s «Ontological binding…» row.
+- **R-OI-19** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A viewpoint declares its ontological level: `_state.ontoLevel`, one of `class`, `instance`, `both`, absent reads as
+  `both`.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). The key lives in the
+  viewpoint's `_state`; absent keeps the behaviour from before the key existed. `ontoLevelOf(get, viewpointId)` reads it
+  through the tab's viewpoint (R-MT), never `useIRInteractionPlan`, which follows the root. The control is a select in
+  `ViewpointProperties.tsx`, one undo entry per change; choosing the current value writes nothing and the control never
+  deletes the key. It shows in Advanced only, gated on Redux `state.advanced` and not on `useInterfaceMode`, which goes
+  stale after the `BottomBar.tsx` toggle (P-2026-11-08-1658).
+- **R-OI-20** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class` a viewpoint's canvas offers no instance surface; at `instance` and `both` nothing changes.** Decided by the
+  chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). Five gating points in `EditorV2.tsx`: the pane menu
+  «New instance of ▸», the class node menu «New instance», the «Instances of» section, its drop and its click, the last
+  two sharing one guard read at the drop. Amends R-OI-10 on the pane menu and the class node menu. Amends R-OI-18 on the
+  section. At `class` the pane menu shows nothing and the «Declare binding…» empty state is hidden, both until lane 2 gives
+  them a home (discovery 2026-11-08, Q2).
+- **R-OI-21** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class`, with a binding, the rail's section is titled «Elements» and lists four groups read from the binding:
+  Classifiers, Associations, Attributes, Generalizations.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu»
+  (2026-11-08 16:03). Classifiers are the concrete conformers of the `object` record's type reference; an association is
+  told apart by the `link` record (a classifier conforming to the owner of `link.featureContainer`), and with no `link`
+  record it stays a classifier, enabled. Attributes need a selected class. Associations and Generalizations are listed
+  disabled with a tooltip. With a binding at `class` the linguistic «Instances» block is hidden; with none it shows as
+  before, and «No rootable classes found» stays (discovery 2026-11-08 §4, a design choice). Measured (P-2026-11-08-1822):
+  the class view's edge drag Book → Publication creates a Generalization (specific Book, general Publication, one undo
+  entry, a root object of the model and not in `Book.generalizations`); the rail item stays disabled regardless.
+- **R-OI-22** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A class-level element goes in the composition reference that accepts it when exactly one pair (composition reference,
+  sole owner in the model) qualifies; otherwise it is a root.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi
+  tu» (2026-11-08 16:03). Two qualifying pairs do not guess (`containerFor`, `model/ontological/classRail.ts`). On the UML
+  fixture a Class lands in `Package.packagedElements`. An attribute goes in the `object` record's feature container of the
+  selected class, `Class.ownedAttributes`. A classifier keeps the capital (`Class1`), a property goes through
+  `instanceName` (`property1`). One undo entry each; only the position of the new vertex is written, because a fixed height
+  would clip the rows added later.
+  Amended 2026-11-08 (P-2026-11-08-2146, P-2026-11-08-2214): a Generalization drawn at `class` with a declared
+  `generalization.via` goes in that feature of its source classifier (`Class.generalizations`), not through the container
+  chain (`generalizationSlot`, `instantiate.ts`); one undo entry, through the reducer's undo group.
+- **R-OI-23** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class`, with a binding, a right click on the empty pane opens «New ▸» with the rail's items, and a classifier lands
+  at the click.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). Disabled entries keep
+  the rail's hints; Property is enabled only with a class selected when the menu opens. Without a binding the pane menu
+  stays absent. Amends R-OI-20 on the pane menu and on the «Declare binding…» empty state, which it left without a home at
+  `class`.
+- **R-OI-24** (2026-11-08, provisional, evidence: measured, verified: probe, reversible: branch).
+  **At `instance` and `both`, an edge dragged from one instance to another makes a link of an association whose two ends
+  accept them; at `class` the drag stays as it was.** Go-ahead by Alfonso, 2026-11-08 20:11 («1 yes» to the lane and its
+  critical zone; «2 drawing it from the source to the target object»); the rest decided by the lane and the chat
+  `C-2026-10-25-2159`. The menu lists the associations of R-OI-5 as `New <association>`, with the pair's references and
+  connect rules when it has any; no match writes nothing, and a sole link auto-selects. An association takes exactly two
+  member ends; the slots keep `memberEnds` order whichever way the drag ran, and when both orders fit the source takes the
+  first end. The end type is read through `link.featureType ?? object.featureType` and the value kinds through
+  `link.valueKinds ?? object.valueKinds`; the closure and the classifier come from the `object` record, and both ends must
+  be under it, so a link or a class is no end. The link, its two slots and their instance values are one undo entry, in the
+  queue of `instantiate`, and no vertex is written: the link draws as one edge. It goes in the container of R-OI-22 for its
+  metaclass, on the UML fixture `Package.packagedElements`, and a root without one. A second link between the same pair is
+  allowed: UML allows it unless the association is unique.
+- **R-OI-25** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A record declares the levels with two optional single-id roles, `potency` and `featurePotency`, written after
+  `featureSources`; the level itself is derived, and there is no `level` role.** `potency` is an attribute the owner of
+  the type reference owns or inherits; `featurePotency` one the type of the feature container owns or inherits. With
+  `featurePotency` the owner of the feature container conforms to the owner of the type reference, else no feature is
+  ever due more than one level below its classifier. `featurePotency` together with `featureSources` is a check defect
+  until a front gives the pair a meaning. The placement keeps today's UML and DCN bags byte-equal, and an older build's
+  re-encode of a new record byte-equal (`bindingCodec.test.ts` pins both bags' length and sha-256); a non-id value under
+  either key is a shape defect. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the
+  discovery's recommended answers adopted). Discovery P-2026-11-16-0205 §3.1, questions 2, 3 and 12; code P-2026-11-16-0232.
+- **R-OI-26** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Deep instantiation is exact-level, as in DeepJava: a feature of potency p becomes a slot exactly p levels below its
+  classifier.** For an instance of t1, with t2, t3, ... the type chain of t1, every feature of the closure of t_k whose
+  potency is k is due, each once (`dueFeatures`); `slotDiff` judges on it. An unset potency reads 1, and a record without
+  `featurePotency` walks nothing and reads `featureClosure` of t1: the default reproduces R-OI-3, two levels exactly as
+  today, and the DCN's dormant slots (R-DCN-3) are unchanged. A feature of potency below 1, or above its classifier's
+  potency, is never due, and `checkLevels` reports it as a `potency` warning. Durability, as in Melanee, is left out and
+  can come later as its own role. Decided as R-OI-25. Discovery P-2026-11-16-0205, questions 1 and 7.
+- **R-OI-27** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The level of an object is the length of its type chain, from 0 at the top**: a root, with no classifier, is 0, its
+  instances 1, and so on; UML's classes are 0 and its instances 1. It is derived, never written, and cannot drift. The
+  chain stops at a root or at the first repeat: a type cycle is data in the reader (`typeChain`) and one error per cycle
+  in `checkLevels`. Decided as R-OI-25. Discovery P-2026-11-16-0205, question 2.
+- **R-OI-28** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The potency of a clabject is derived from its type**: its own integer value when it holds one, else its classifier's
+  minus 1, never below 0. A root without a value, and every object under a record without `potency`, is unbounded. A
+  clabject of potency 0 is not instantiable: `instantiableClassifiers` leaves it out of the creation options. Decided as
+  R-OI-25. Discovery P-2026-11-16-0205 §3.1.
+- **R-OI-29** (2026-11-16, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A viewpoint's `ontoLevel` names a set of ontological levels, and the instance surfaces offer only the classifiers
+  whose instances land in it.** The key stays a string in `_state` (R-OI-19): absent, `both` or unknown is every level;
+  `class` is {0}; `instance` every level below the top; `'n'` and `'n,m'` those levels (`ontoLevelsOf`). A classifier c
+  is offered when `ontoLevel(c) + 1` (R-OI-27) is in the set, by the rail «Instances of», the pane «New instance of ▸»,
+  the node «New instance» and the drop, which re-checks the level (R-OI-20). `ontoLevelOf` reads `class` exactly at {0},
+  `instance` when the set leaves out the top, `both` otherwise: on two levels `instance` is {1}, and UML reads as
+  before. The level select adds «Level 0» to «Level 4» beside the three aliases only when a binding declares `potency`
+  or `featurePotency` (R-OI-25); a stored list reads «Levels 1, 2». Three clauses decided by the lane and accepted by the
+  chat: (1) the clabject Attributes group, at a level ≥ 1, is wired through `EditorV2.tsx` (a selector, a memo, an
+  enabled flag) and two optional props of `PalettePanel.tsx`, beyond the option lists and drop guard the prompt allowed
+  there; (2) the select's potency check reads every metamodel of the project, a viewpoint having no metamodel link;
+  (3) the link record's rail section is filtered by the same rule, through the link record's own type chain. Decided by
+  the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the discovery's recommended answers adopted).
+  Discovery P-2026-11-16-0205 §3.3 and §7; code P-2026-11-16-0340, probes P-2026-11-16-0410.
+- **R-OI-30** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A link joins two instances at one ontological level, and its association sits one level above them; the instance
+  problems gain two kinds, `type-cycle` and `potency`.** `linkOptions` offers no association when the levels of the two
+  ends (R-OI-27) differ. The association's place follows from its ends' types being the instances' classifiers
+  (`linkEnds`, R-OI-5) and is not checked on its own. On UML both ends are always at level 1, so the menu is today's.
+  The two kinds come from `checkLevels`: `type-cycle`, an error once per cycle, anchored on its members; `potency`, a
+  warning on a field that is never due (R-OI-26), anchored on the field. The «Sync slots» action stays on `missing`
+  alone. An orphan slot whose feature is due at another level of the type chain reads «… is due N levels below» (or
+  above) the instance, in the problem and on the node's orphan mark alike (`orphanReason`); a feature never due keeps
+  the plain text. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the discovery's
+  recommended answers adopted, critical-zone go-ahead for this front's planned lanes). Discovery P-2026-11-16-0205 §3.2,
+  questions 7 and 11; code P-2026-11-16-0300.
+- **R-OI-31** (2026-11-16, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **The clabject fixture `MLM` and its probe `onto-mlm.ts` are the acceptance of multilevel.** The fixture
+  (`scripts/probe/mlm-clabject-fixture.ts`) builds the metamodel `MLM` (Clabject, Field, Slot, values), the binding with
+  `potency` and `featurePotency`, the model ProductType → Book / DVD → mobyDick, and exports
+  `~/jjodel-demo-exports/mlm-clabject/mlm-clabject.jjodel` (not committed). Its viewpoints are «MLM / level 0», «MLM /
+  level 1», «MLM / level 2» (`ontoLevel` `'0'`, `'1'`, `'2'`); the default viewpoint stays `both`. Each holds the same
+  views: Clabject typed (name and type name, two top labels) and root (name), DataType, the Slot row `field = value`,
+  the Field rows `name^p : type` and `name : type`, Field, Slot and the values hidden as nodes. `Clabject.slots` is
+  declared before `Clabject.fields`, so the slots compartment comes first (discovery §7 Q9). Only ProductType's potency
+  (2), taxRate's (1) and price's (2) are written; Book's, DVD's and mobyDick's potency and isbn's feature potency stay
+  unset and are derived (an unset `EInt` reads `undefined`). The instance levels are made through `instantiate` and
+  `createInstance`. The probe's checks M0..M9: at level 0 the rail and the pane menu offer the linguistic Elements
+  (Clabject, Field) and no clabject of the model (R-OI-29); `mobyDick` is offered nowhere; the orphan text reads «price
+  is due 1 level below Book», singular for one level. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction
+  (2026-11-16 02:00, the discovery's recommended answers adopted). Discovery P-2026-11-16-0205 §3.4; fixture and probe
+  P-2026-11-16-0430, P-2026-11-16-0500.
 
 ## R-BV: fixed-width bit-vector values in JjEL (decisions 2026-10-20)
 
@@ -6947,6 +7097,8 @@ Chromium 151 only), verified: none, reversible: trunk (docs only, no code yet).
 - **R-PLG-11** (2026-10-31). **The first slice re-hosts the instance-of semantics** (`bindingReader`, `bindingCheck`)
   as a worker plugin bound through `ontoBindings v1` and writing `set` lines through `applyAsOneStep`; the JavaScript
   generator of the codegen pilot is not the first slice.
+  Amended 2026-11-08 by R-EXP-1: the first plugin is the expression catalog, made of data; instance-of follows on the
+  same catalog format.
 
 ## R-TXT: a default textual notation for every model (decisions 2026-11-01)
 
@@ -7943,6 +8095,83 @@ recommendations of R-MT-2..4), `docs/harness/fronts.json` (front `multi-tab`). D
   **Order of the remaining multi-tab work.** (1) L6b, the beside layout only (side panels over the left canvas, the 710 px cap of `style.scss:1055`, overlapping toolbar labels, the app bar missing the right tab); the maximized fallback stays a known limit. (2) L7, the selection highlight in every tab (R-MT-2). (3) L8, two small readers of the tab: the console's tab-id lookup and `publishedChannelSlots` (`useIRContainment.ts:61`) per canvas. (4) L4c, the sync registries keyed by model so that the last tab of one model no longer clears another model's entries (critical zone, go-ahead given by this delegation, Layer Impact Report first). Not now: a second tab on a metamodel (no use case yet, the menu is shared with class and package rows). Filed to their owners, no lane here: Refactoring finding no M1 target on the demo (`projectTargetCandidates`, refactoring front) and the merge template's reset sha (harness). One lane at a time, each with its app check and Alfonso's look at the crops before the merge.
 - **R-MT-27** (2026-11-08, provisional, evidence: measured, verified: none, reversible: branch). Decided by the chat on Alfonso's delegation.
   **The split lives inside the tab: the open questions of the L6e discovery, as recommended by the chat** (`docs/discovery/discovery_2026-11-08_l6e_split_toggle.md`, prompt P-2026-11-08-2235). Q1 an inactive text pane: a press without movement activates at mouseup, a drag selects and leaves it inactive (L6h). Q2 the tab id stays when the left pane changes model, the title follows the left pane (L6g). Q3 the 1730 view is «Open beside» on another model, no separate command, E9 stays (L6i). Q4 «a textual syntax exists» is the picker's rule (L6g, L6h). Q5 L4c runs immediately before L6g, L7 and L8 after the L6 series. Q6 a held text that later parses after a diagram edit stays `stale` (L6h). Q7 the split is not persisted across reloads in this round. Q8 the left fit criterion stays «all nodes in view», ratio reviewed at the app with a measured number (L6i). Q9 the viewpoint picker keeps its cyan accent. Choices of the lane, not asked, revisit at the visual check: a closed pane keeps the ratio, so a reopened split has the last one; the ratio is clamped to 0.15..0.85; the cross stays in the toolbar until L6g's pane header. Provisional until Alfonso's visual check of L6f.
+
+## R-NT: notices and tips (decisions 2026-11-08)
+
+- **R-NT-1** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): a tip counts as seen when it is displayed, and stays seen forever. No expiry window. Existing entries of `jjodel-quick-tips-state.seen` (keyed by Notion page id) stay valid; no migration. Evidence: `docs/discovery/discovery_2026-11-08_notices_and_tips.md` F3.
+- **R-NT-2** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): at most one tip is shown automatically per browser session (`sessionStorage`); "Next tip" shows another unseen tip on demand. When every tip in the payload is seen, the card does not appear. A tip added later in Notion appears once.
+- **R-NT-3** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: read, verified: none, reversible: trunk): "Show tips" is a per-browser preference in localStorage, toggled from the card ("Turn off tips") and from Settings, Notifications section. Cross-device storage is deferred (the persistence backend is outside this repo). `DUser` is not changed.
+- **R-NT-4** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): tips card at the bottom left of the work area, 16 px right of the Jjodie button and aligned with its bottom edge; announcements as a banner at the top of the work area, in the editor and on the dashboard, one at a time, with precedence over the tip as today.
+- **R-NT-5** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: read, verified: none, reversible: trunk): the announcement link and date window need new Notion columns and a Worker change; deferred until the Worker source is in the repo (Alfonso exports it from Cloudflare). Severity reuses `priority`.
+
+## R-EXP: the expression role catalog, textual projection of expression subtrees (decisions 2026-11-08)
+
+Evidence: the project chat C-2026-11-01-1434 of 2026-11-08 (23:01-23:04: expression subtrees are not canvas nodes; no
+single expression language but a role catalog with a generic printer; the catalog is born as the first concrete plugin;
+for the hardware Brief the printed text is the same as the kernel's own view; 23:39 «ok alle raccomandazioni» on the
+twelve questions of the discovery), `docs/discovery/discovery_2026-11-08_expression_catalog.md` (P-2026-11-08-2310),
+front `plugins`. Measured case: `ddr4_closed_v.xmi` from the Micron prototype, 4269 objects of which 4020 fold under 246
+roots, 249 nodes left.
+
+- **R-EXP-1** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk).
+  **The expression catalog is the first plugin of R-PLG, made of data interpreted by the host.** It runs no plugin code
+  and does not engage the R-PLG-2 worker: render needs the text synchronously. It amends R-PLG-11: instance-of follows
+  on the same catalog format. Stored JjGen templates are budgeted JjEL, not `new Function`, so the unrun R-PLG-6 lane
+  does not block it.
+- **R-EXP-2** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Roles:** infix {symbol, precedence, assoc, operands}, n-ary, unary,
+  literal, reference, call, conditional, case, bracket, pattern; a per-metaclass template is the escape hatch for what the
+  roles do not cover.
+- **R-EXP-3** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The binding lives on the metamodel**, as a versioned record list in its
+  `_state`, key `exprBinding`, like `ontoBindings`; an unknown version is refused, unknown keys are preserved. It travels
+  with the metamodel (the intent of R-VAL-10).
+- **R-EXP-4** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A viewpoint activates the fold; it does not own the binding.** This
+  corrects the chat's wording of 23:02 («the viewpoint declares the binding»).
+- **R-EXP-5** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk). **The unit of folding is a slot, closed downward**
+  (`Register.next`, `Wire.expr`, `Property.expr`, ...); a metaclass alone does not decide, because a class such as
+  `ForEach` is both a design element and an expression.
+- **R-EXP-6** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The printer takes `parens: minimal | always` on the binding**, with a
+  per-row override, and a sharing pass that names repeated subexpressions (`D1`, `D2`, ...).
+- **R-EXP-7** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Text is computed in one batch and memoised** on D-record identity; render
+  reads it and never calls a template per node.
+- **R-EXP-8** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk). **For the Brief metamodel the reference is
+  `brief_view.py`, with `parens: always`**, held by a golden test on the 246 slots of `ddr4_closed_v`; `syncrtl-text.md`
+  becomes the SyncRTL metamodel's own binding. «Decision 34» of the Micron prototype has no record; `brief_view.py` is
+  normative until one appears. A change of the kernel view is followed by flipping the binding.
+- **R-EXP-9** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A problem or a selection on a folded object maps to its owner**, the
+  message prefixed with the slot (`Register.next:`).
+- **R-EXP-10** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The first slice hides folded nodes and keeps their vertex records**;
+  removing them comes later, only if a measure asks for it, under a Layer Impact Report.
+- **R-EXP-11** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Automatic binding proposes and never chooses** among candidates
+  (protocol of `profileBinder`).
+- **R-EXP-12** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A missing or invalid binding degrades explicitly** (R-PLG-7): the objects
+  stay nodes and authoring says why.
+- **R-EXP-13** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Implementation choices of the discovery's questions 7, 8, 11, 12:** a new
+  `TextSource` union member `{from:'expression', slot}` is allowed (additive, compiler-checked, rule 11); a small
+  separate printer now, converging with `printer.ts` and `textSyntax` when editing arrives (R-TXT); parameters and
+  properties as rows come in a later slice, not the first; no Ecore mirror of the binding yet, the Brief binding ships as
+  a JSON import.
+- **R-EXP-14** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Slices in order:** S1 DDR4 readable (binding codec, printer, batch memo,
+  slot fold by hide, `TextSource` kind, viewpoint activation, JSON import, golden test); S2 problems and selection on the
+  owner; S3 expand and collapse with local layout; S4 removal of folded vertices, only on a measure, critical zone; S5
+  rows for parameters and properties; S6 automatic binding and a binding panel (R-PLG-3); S7 editing through R-TXT.
+
+## R-IPC: IR coverage of the view properties panel (decisions 2026-11-11)
+
+Evidence: `docs/discovery/discovery_2026-11-11_ir_view_panel_coverage.md` (P-2026-11-11-1925, front `maintenance`), 157 IR
+paths over vertex, graphVertex, edge and row: 82 covered, 38 partial, 21 missing, 15 out of scope, 1 in progress. Alfonso
+answered «ok alle raccomandazioni» on the ten questions of §Questions in the project chat C-2026-11-11-1925 at 20:15.
+
+- **R-IPC-1** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `irVersion` and `generated` are not authored in the view panel.
+- **R-IPC-2** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `form.order`, `form.labels`, `form.hidden`, `hosts.manager` and `table.columns` stay out of the view panel of a diagrammatic viewpoint, by R-DMV-2, R-DMV-3, R-DMV-4 and R-DMV-7.
+- **R-IPC-3** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the graphVertex `form` stays classed `missing` until slice S5 decides whether it enters the panel.
+- **R-IPC-4** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): where `form` lives (FRM addendum §2 says row view, `irTypes.ts` says edge view, `irTabs.tsx:65-66` says neither) is settled before any Form tab for edge or row is built.
+- **R-IPC-5** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `bar` does not enter the Shape select while the R-VP-16 freeze holds.
+- **R-IPC-6** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): edge `exclusive` stays out of the panel (ratifica E-ref R-5) until the resolver gives edges an `exclusive` semantics.
+- **R-IPC-7** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): slice S0 runs alone, before S1, and fixes both data losses: `FieldSegmentEditor.tsx:64` dropping a persisted `literal.style`, and the graphVertex `cornerRadius` control reading a persisted `Conditional<number>` as default and overwriting it on the first edit (G-14).
+- **R-IPC-8** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the v1.1 base keys absent from code (report §3.1, §3.2: `id`, `migratedFrom`, field segments `value.path`, `multiplicity`, `badge`) are recorded as an erratum against v1.2 §3-§4, not as panel gaps.
+- **R-IPC-9** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): multi-hop PathBuilder and the `marked` predicate operator stay with slice M2 of R-MK-9, not with the panel slices.
+- **R-IPC-10** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `collapsed.*` and the widget-object `editable` get Conditional or widget authoring only on a user request.
+- **R-IPC-11** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the Phase 2 slices run in the order of report §6: S0, S1, S2, S3, S4 (after P-2026-11-11-1110 lands), S5 (decision-gated).
 
 ## Superate
 

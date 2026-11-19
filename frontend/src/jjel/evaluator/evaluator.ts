@@ -55,6 +55,7 @@ import {
     getDateMethod,
     getDateConstructor
 } from './builtins';
+import { modelObjectsEqual } from './identity';
 import { joinWithTextHost } from './builtins/collections';
 import {
     BITVECTOR_METHOD_NAMES,
@@ -451,6 +452,14 @@ export class JjelEvaluator {
                 () => this.evaluate(expr.right, ctx),
                 (left, right) => this.applyBinaryOperator('+', left, right),
             );
+        }
+
+        // `and`/`or` short-circuit (SPEC §Operators): a non-bit-vector left operand that decides
+        // the result leaves the right one unevaluated; otherwise both reach the usual path.
+        if (expr.operator === 'and' || expr.operator === 'or') {
+            const left = this.evaluate(expr.left, ctx);
+            if (!isBitVector(left) && this.isTruthy(left) === (expr.operator === 'or')) return expr.operator === 'or';
+            return this.applyBinaryOperator(expr.operator, left, this.evaluate(expr.right, ctx));
         }
 
         const left = this.evaluate(expr.left, ctx);
@@ -1370,6 +1379,10 @@ export class JjelEvaluator {
         if (isBitVector(a) || isBitVector(b)) {
             return isBitVector(a) && isBitVector(b) && bitVectorsEqual(a, b);
         }
+
+        // Model objects: identity of the underlying object, never a walk of the keys.
+        const sameModelObject = modelObjectsEqual(a, b);
+        if (sameModelObject !== undefined) return sameModelObject;
 
         if (typeof a !== typeof b) return false;
 

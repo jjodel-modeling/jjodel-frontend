@@ -60,6 +60,7 @@ import {
     forgetPendingChild,
 } from '../handleRegistry';
 import { isManyValued, linkedIds, planLink, planUnlink, planAdd, planRemove } from '../referenceWrite';
+import { resolveInstanceAddress, elsewhereSuggestion } from '../instanceAddress';
 
 // ============================================
 // SHARED HELPERS
@@ -400,6 +401,56 @@ const SETTLE_IN_FLIGHT_BOUND_MS = 1000;
 let settleBoundLogged = false;
 
 /**
+ * #211 — write a whole vector into an attribute slot.
+ *
+ * The plain whole-array set the reducer replaces (`reducer.ts deepCopyButOnlyFollowingPath`):
+ * it grows and shrinks, so `= [a, b]`, `= []`, `= null` and a full `+=` all take this one form.
+ * The proxy's `slot.values = [...]` setter is deliberately not used: its shrink path issues the
+ * valueless `'-='` the reducer drops (model/AGENTS.md §9.3), so a shorter write would keep the
+ * excess. Primitives carry no containment and no `pointedBy`, `isPtr` is false.
+ */
+function writeVector(
+    lObject: any,
+    property: string,
+    values: (string | number | boolean | null)[],
+    message: string,
+    data: Record<string, any>
+): Promise<ExecutionResult> {
+    return new Promise((resolve) => {
+        try {
+            TRANSACTION('JjScript: Set instance attribute', () => {
+                const slot = (lObject as any)['$' + property];
+                if (!slot?.id) {
+                    resolve({
+                        success: false,
+                        command: 'set',
+                        message: `Feature proxy for '${property}' is not available on instance`,
+                        errors: [{ code: 'NO_FEATURE_PROXY', message: 'Internal: $-proxy missing' }]
+                    });
+                    return;
+                }
+                SetFieldAction.new(slot.id, 'values', values, '', false);
+                resolve({
+                    success: true,
+                    command: 'set',
+                    message,
+                    data,
+                    affectedElements: [lObject.id],
+                    undoable: true
+                });
+            });
+        } catch (error) {
+            resolve({
+                success: false,
+                command: 'set',
+                message: `Failed to set attribute: ${(error as Error).message}`,
+                errors: [{ code: 'SET_INSTANCE_ATTR_ERROR', message: (error as Error).message }]
+            });
+        }
+    });
+}
+
+/**
  * Let every write already queued reach the store before a reference slot is read.
  *
  * The app keeps a transaction block open and commits it every `U.UpdatingTimer` (300 ms,
@@ -463,6 +514,22 @@ function removeLinked(refProxy: any, ids: readonly string[], containment: boolea
 function isListedAtRoot(model: LModel, id: string): boolean {
     const objects: any[] = (model as any).__raw?.objects ?? [];
     return objects.some((o: any) => (typeof o === 'string' ? o : o?.id) === id);
+}
+
+/**
+ * Record a cross-model link as a model dependency (#213 follow-up): the caller model lists the
+ * target model in its `dependencies` ("Include other models as prerequisite for this model",
+ * `LModelElement.tsx:5155-5159`), so it is set when a link to an instance of another model is
+ * written, if not already. The committed write forms of the field: the Info panel «Depends
+ * from models» (`Info.tsx:533`, whole-list `l.dependencies = [ids]`) and the delete cascade
+ * (`Dummy.ts`, `case 'dependencies'`, `'-='` by id) — a pointer-list field of DModel driven by
+ * `SetFieldAction` ops, the `'+='` the `pointedBy` writes use. Must run inside the caller's
+ * TRANSACTION, so the undo of the link takes the dependency with it.
+ */
+function ensureModelDependency(callerModel: LModel, targetModelId: string): void {
+    const deps: any[] = (callerModel as any).__raw?.dependencies ?? [];
+    if (deps.some((p: any) => (typeof p === 'string' ? p : p?.id) === targetModelId)) return;
+    SetFieldAction.new(callerModel.id, 'dependencies', targetModelId as any, '+=', true);
 }
 
 /**
@@ -699,6 +766,23 @@ export async function executeCreateInstance(
                 code: 'HANDLE_IN_USE',
                 message: `The instance handle '${instanceName}' is already bound in this run. Use a different handle; the 'name' attribute can still be set to any (even duplicate) value afterwards.`
             }]
+        };
+    }
+
+    // Name conflict check (#938): the scope and code of `rename instance`, the whole model.
+    // A script addresses an instance by its bare name over the model, so a name another
+    // instance holds would leave both unaddressable (AMBIGUOUS_INSTANCE). An instance this
+    // run created is not in the model yet; the handle check above covers it. Never fires on
+    // a generated name, which is chosen free of the model.
+    const holders = findInstanceByName(targetModel, instanceName);
+    if (holders.length > 0) {
+        const holder = toCandidate(holders[0]);
+        return {
+            success: false,
+            command: 'create',
+            message: `An instance named '${instanceName}' already exists: `
+                + (holder.className ? `${holder.className} (${holder.id})` : holder.id),
+            errors: [{ code: 'NAME_CONFLICT', message: `Pick a different name` }]
         };
     }
 
@@ -1076,10 +1160,16 @@ export async function executeSetInstance(
 
     const operator = args.operator ?? '=';
 
-    // Attribute branch — write a primitive
+    // Attribute branch — write a primitive, or, on a vector attribute, act on its elements (#211)
     if (kind === 'attribute') {
-        // #175: the branch writes the value as given, so `+= 1` would store 1. Refused instead.
-        if (operator !== '=') {
+        const metaclassAttrs: any[] = (metaclass as any).allAttributes ?? (metaclass as any).attributes ?? [];
+        const attrMeta = metaclassAttrs.find((a: any) => a?.name === args.property);
+        const many = isManyValued(attrMeta?.upperBound);
+        const label = `${instanceName}.${args.property}`;
+
+        // #175 / R-JS-13, amended by #211: `+=` and `-=` act on a vector; a single-valued
+        // attribute holds none, so the refusal stands there.
+        if (operator !== '=' && !many) {
             return {
                 success: false,
                 command: 'set',
@@ -1091,20 +1181,171 @@ export async function executeSetInstance(
             };
         }
         const shape = attributeShape(metaclass, args.property);
+        // #211: a list element is a primitive, or a literal of the attribute's enumeration
+        // (R-TXT-25 (2)); `null` and a name on a plain attribute name nothing the slot can hold.
+        // Every refusal is decided before any write.
+        if (isLiteralValue(args.value) && args.value.kind === 'array' && many) {
+            for (const v of args.value.values) {
+                const isNull = isLiteralValue(v) && (v as LiteralValue).kind === 'null';
+                const isName = !isLiteralValue(v) || (v as LiteralValue).kind === 'enumLiteral';
+                if (isNull || (isName && !shape.enumeration)) {
+                    const bare = isLiteralValue(v) && (v as LiteralValue).kind === 'enumLiteral' && !(v as any).enum?.segments?.length;
+                    const shown = bare ? String((v as any).literal)
+                        : isLiteralValue(v) ? literalValueToString(v as LiteralValue) : qualifiedNameToString(v as QualifiedName);
+                    return {
+                        success: false,
+                        command: 'set',
+                        message: `'${shown}' is not a value ${label} can hold`,
+                        errors: [{
+                            code: 'TYPE_MISMATCH',
+                            message: `${label} holds primitives; to clear it: set ${label} = null`
+                        }]
+                    };
+                }
+            }
+        }
         const written = attributeWrite(shape, args.value);
         if (!written.ok) {
             return {
                 success: false,
                 command: 'set',
                 message: written.code === 'TYPE_MISMATCH' ? `Attribute '${args.property}' expects a literal value` : written.message,
-                errors: [{ code: written.code, message: written.message }]
+                errors: [{
+                    code: written.code,
+                    message: written.message,
+                    ...(written.code === 'LIST_ON_SINGLE_VALUED' ? { suggestion: `Write one value: set ${label} = <value>` } : {})
+                }]
             };
         }
         const isList = 'values' in written;
-        const primitive = isList ? written.values : written.value;
+        const lit = isLiteralValue(args.value) ? (args.value as LiteralValue) : null;
         const shownValue = isList
             ? `[${written.values.map((v) => (typeof v === 'string' && !shape.enumeration ? `"${v}"` : String(v))).join(', ')}]`
-            : (isLiteralValue(args.value) && args.value.kind !== 'enumLiteral' ? literalValueToString(args.value) : String(primitive));
+            : (lit && lit.kind !== 'enumLiteral' ? literalValueToString(lit) : String(written.value));
+
+        // #211: `= [a, b]` replaces the whole vector, order as written; `= []` clears it. The
+        // whole-array set, not the proxy's `values` setter: its shrink path issues the valueless
+        // `'-='` the reducer drops (model/AGENTS.md §9.3), so a shorter list would keep the excess.
+        if (isList) {
+            if (operator !== '=') {
+                return {
+                    success: false,
+                    command: 'set',
+                    message: `'${operator}' takes a single element of ${label}, not a list`,
+                    errors: [{
+                        code: 'TYPE_MISMATCH',
+                        message: `Write one element: set ${label} ${operator} <value>`
+                    }]
+                };
+            }
+            return writeVector(lObject, args.property, written.values,
+                `Set ${label} = ${shownValue}`,
+                { id: lObject.id, instance: instanceName, property: args.property, newValue: written.values, kind: 'attribute' });
+        }
+
+        // #211: `= null` on a vector clears it, as on a reference; single-valued keeps the
+        // committed single write below.
+        if (lit?.kind === 'null' && many && operator === '=') {
+            return writeVector(lObject, args.property, [],
+                `Cleared ${label}`,
+                { id: lObject.id, instance: instanceName, property: args.property, cleared: true, kind: 'attribute' });
+        }
+
+        // One value: an enumeration literal is written by its name (R-TXT-25 (2)).
+        const primitive = written.value;
+
+        // #211: `+=` / `-=` on the vector (a single-valued attribute was refused above).
+        if (operator === '+=' || operator === '-=') {
+            if (lit?.kind === 'null') {
+                return {
+                    success: false,
+                    command: 'set',
+                    message: `'${operator}' needs a value`,
+                    errors: [{
+                        code: 'TYPE_MISMATCH',
+                        message: operator === '+='
+                            ? `Add an element: set ${label} += <value>`
+                            : `Take an element out: set ${label} -= <value>`
+                    }]
+                };
+            }
+            // Read the slot only after the queued writes have landed, as the reference branch does.
+            await settlePendingWrites();
+            const slot = (lObject as any)['$' + args.property];
+            if (!slot?.id) {
+                return {
+                    success: false,
+                    command: 'set',
+                    message: `Feature proxy for '${args.property}' is not available on instance`,
+                    errors: [{ code: 'NO_FEATURE_PROXY', message: 'Internal: $-proxy missing' }]
+                };
+            }
+            const raw: any[] = slot.__raw?.values ?? [];
+            const current = raw.filter((v: any) => v != null && v !== '');
+            if (operator === '+=') {
+                const bound = attrMeta?.upperBound;
+                const capacity = bound === -1 || bound === '*' ? Infinity : (bound as number);
+                if (current.length >= capacity) {
+                    return {
+                        success: false,
+                        command: 'set',
+                        message: `'${label}' is full (at most ${capacity})`,
+                        errors: [{
+                            code: 'MULTIPLICITY_EXCEEDED',
+                            message: `${label} holds at most ${capacity} elements`
+                        }]
+                    };
+                }
+                // Duplicates are kept, as in the reference vectors (#175): the slot may hold the
+                // element more than once, and `+=` appends rather than checks.
+                const vector = [...current, primitive];
+                return writeVector(lObject, args.property, vector,
+                    `Added ${shownValue} to ${label}`,
+                    { id: lObject.id, instance: instanceName, property: args.property, newValue: vector, kind: 'attribute' });
+            }
+            if (!current.includes(primitive)) {
+                const shown = shownValue;
+                return {
+                    success: false,
+                    command: 'set',
+                    message: `${shown} is not in ${label}`,
+                    errors: [{
+                        code: 'NOT_SET',
+                        message: `Nothing to remove: ${label} does not hold ${shown}`
+                    }]
+                };
+            }
+            return new Promise((resolve) => {
+                try {
+                    TRANSACTION('JjScript: Remove from attribute', () => {
+                        // By value, every copy — the reducer's own removal, the one `removeLinked`
+                        // makes (R-DEL-4). A valueless `'-='` would be dropped by the reducer.
+                        SetFieldAction.new(slot.id, 'values', primitive, '-=', false);
+                        resolve({
+                            success: true,
+                            command: 'set',
+                            message: `Removed ${shownValue} from ${label}`,
+                            data: {
+                                id: lObject.id,
+                                instance: instanceName,
+                                property: args.property,
+                                removed: true,
+                                kind: 'attribute'
+                            },
+                            affectedElements: [lObject.id],
+                            undoable: true
+                        });
+                    });
+                } catch (error) {
+                    resolve({
+                        success: false,
+                        command: 'set',
+                        message: `Failed to remove from attribute: ${(error as Error).message}`,
+                        errors: [{ code: 'SET_INSTANCE_ATTR_ERROR', message: (error as Error).message }]
+                    });
+                }
+            });
+        }
 
         return new Promise((resolve) => {
             try {
@@ -1119,10 +1360,9 @@ export async function executeSetInstance(
                         });
                         return;
                     }
-                    // A list replaces every value (`LValue.set_values` drops the excess); one value
-                    // goes to the first position, as before.
-                    if (isList) featureProxy.values = primitive;
-                    else featureProxy.value = primitive;
+                    // One value goes to the first position, as before; a list took the
+                    // whole-array write above (#211).
+                    featureProxy.value = primitive;
                     resolve({
                         success: true,
                         command: 'set',
@@ -1219,29 +1459,108 @@ export async function executeSetInstance(
         targetInstanceName = (args.value as QualifiedName).raw;
     }
 
-    const resolvedTarget = resolveInstanceHandle(targetModel, targetInstanceName);
-    // Ambiguous → REFUSE. This is the case the census calls out as the worst of the five:
-    // the link would be WRITTEN, pointing at whichever homonym came first in `objects`, and
-    // nothing downstream would ever report that the target was chosen rather than named.
-    if (!resolvedTarget.ok && resolvedTarget.candidates) {
+    // #213: `<Model>::<instance>` addresses an instance of another M1 model of the project.
+    // The decision is pure (instanceAddress.ts); `consultRegistry` carries the registry-skip
+    // rule as data: a run-local handle is an instance of the ACTIVE model, and `Other::p`
+    // must never silently resolve to the run-local p. A qualifier naming the active model is
+    // not cross-model — the address keeps today's path exactly, the registry included.
+    const m1Models: LModel[] = (((project as any).models ?? []) as LModel[]).filter((m) => !m.isMetamodel);
+    const resolution = resolveInstanceAddress(
+        targetInstanceName,
+        { id: targetModel.id, name: (targetModel as any).name ?? '' },
+        m1Models.map((m) => ({ id: m.id, name: (m as any).name ?? '' })),
+    );
+
+    let targetInstance: any;
+    // #213 follow-up: the model of a cross-model target, so the write below can record it as a
+    // dependency of the caller model. Null for a local target (a model does not depend on itself).
+    let crossModel: LModel | null = null;
+    if (resolution.kind === 'model-absent') {
         return {
             success: false,
             command: 'set',
-            message: `Cannot link to '${targetInstanceName}': the name is ambiguous`,
-            errors: [{ code: 'AMBIGUOUS_INSTANCE', message: resolvedTarget.reason! }]
-        };
-    }
-    const targetInstance = resolvedTarget.value;
-    if (!targetInstance) {
-        return {
-            success: false,
-            command: 'set',
-            message: `Target instance '${targetInstanceName}' not found in active model`,
+            message: `No model named '${resolution.qualifier}' in the project`,
             errors: [{
-                code: 'INSTANCE_NOT_FOUND',
-                message: `No instance named '${targetInstanceName}' to link to`
+                code: 'MODEL_NOT_FOUND',
+                message: `No model named '${resolution.qualifier}' to take the instance from`,
+                suggestion: `Models in the project: ${resolution.models.map((m) => `'${m.name}'`).join(', ')}`
             }]
         };
+    }
+    if (resolution.kind === 'model-ambiguous') {
+        return {
+            success: false,
+            command: 'set',
+            message: `Cannot link to '${targetInstanceName}': the model name is ambiguous`,
+            errors: [{
+                code: 'AMBIGUOUS_MODEL',
+                message: `Ambiguous model name '${resolution.qualifier}': ${resolution.matches.length} candidates — ${resolution.matches.map((m) => m.id).join(', ')}. Rename one of the models.`
+            }]
+        };
+    }
+
+    if (resolution.kind === 'local') {
+        const resolvedTarget = resolveInstanceHandle(targetModel, resolution.name);
+        // Ambiguous → REFUSE. This is the case the census calls out as the worst of the five:
+        // the link would be WRITTEN, pointing at whichever homonym came first in `objects`, and
+        // nothing downstream would ever report that the target was chosen rather than named.
+        if (!resolvedTarget.ok && resolvedTarget.candidates) {
+            return {
+                success: false,
+                command: 'set',
+                message: `Cannot link to '${targetInstanceName}': the name is ambiguous`,
+                errors: [{ code: 'AMBIGUOUS_INSTANCE', message: resolvedTarget.reason! }]
+            };
+        }
+        targetInstance = resolvedTarget.value;
+        if (!targetInstance) {
+            // #213: the name is not in the active model, but one or more other models of the
+            // project hold it. Bare names stay active-model-only (no fallback); the suggestion
+            // points at the qualified spelling.
+            const elsewhere = m1Models
+                .filter((m) => m.id !== targetModel.id && findInstanceByName(m, resolution.name).length > 0)
+                .map((m) => (m as any).name ?? '');
+            return {
+                success: false,
+                command: 'set',
+                message: `Target instance '${targetInstanceName}' not found in active model`,
+                errors: [{
+                    code: 'INSTANCE_NOT_FOUND',
+                    message: `No instance named '${targetInstanceName}' to link to`,
+                    ...(elsewhere.length > 0 ? { suggestion: elsewhereSuggestion(resolution.name, elsewhere) } : {})
+                }]
+            };
+        }
+    } else {
+        // Cross-model: the instance the model named holds, model-wide (roots and contained),
+        // through the same lookup as the local path. The run's handle registry is deliberately
+        // not consulted (consultRegistry is false above).
+        const otherModel = m1Models.find((m) => m.id === resolution.model.id);
+        const matches = otherModel ? findInstanceByName(otherModel, resolution.instance) : [];
+        if (matches.length > 1) {
+            return {
+                success: false,
+                command: 'set',
+                message: `Cannot link to '${targetInstanceName}': the name is ambiguous`,
+                errors: [{ code: 'AMBIGUOUS_INSTANCE', message: describeAmbiguity(targetInstanceName, matches.map(toCandidate)) }]
+            };
+        }
+        targetInstance = matches[0];
+        if (!targetInstance) {
+            return {
+                success: false,
+                command: 'set',
+                message: `Target instance '${targetInstanceName}' not found in model '${resolution.model.name}'`,
+                errors: [{
+                    code: 'INSTANCE_NOT_FOUND',
+                    message: `No instance named '${resolution.instance}' in model '${resolution.model.name}'`
+                }]
+            };
+        }
+        // TODO(#213): the slot is written below as the canvas writes it (refProxy.values / the
+        // by-value removal); the composition policy for cross-model containment slots (father,
+        // orphaning on removal) is off-topic until decided.
+        if (otherModel) crossModel = otherModel;
     }
 
     // Read the slot only after the queued writes have landed.
@@ -1254,7 +1573,7 @@ export async function executeSetInstance(
         if (mismatch) return mismatch;
     }
     if (operator !== '=') {
-        return applyCollectionUpdate(operator, lObject, args.property, instanceName, targetInstance.id, targetInstanceName, targetModel);
+        return applyCollectionUpdate(operator, lObject, args.property, instanceName, targetInstance.id, targetInstanceName, targetModel, crossModel);
     }
 
     return new Promise((resolve) => {
@@ -1275,6 +1594,10 @@ export async function executeSetInstance(
                 const plan = planLink(linkedIds(refProxy.__raw?.values), targetInstance.id, isManyValued(meta?.upperBound));
                 removeLinked(refProxy, plan.remove, !!meta?.containment, targetModel.id);
                 if (plan.write) refProxy.values = plan.write;
+                // #213 follow-up: a link that adds a cross-model target records the target model
+                // as a dependency of the caller model, if not already (same TRANSACTION: the undo
+                // takes it back with the link).
+                if (plan.write && crossModel) ensureModelDependency(targetModel, crossModel.id);
                 resolve({
                     success: true,
                     command: 'set',
@@ -1319,7 +1642,8 @@ function applyCollectionUpdate(
     instanceName: string,
     targetId: string,
     targetName: string,
-    targetModel: LModel
+    targetModel: LModel,
+    crossModel: LModel | null = null
 ): Promise<ExecutionResult> | ExecutionResult {
     const fail = (code: string, message: string, detail: string, suggestion?: string): ExecutionResult => ({
         success: false,
@@ -1380,6 +1704,10 @@ function applyCollectionUpdate(
             TRANSACTION(operator === '+=' ? 'JjScript: Add to reference' : 'JjScript: Remove from reference', () => {
                 removeLinked(refProxy, remove, containment, targetModel.id);
                 if (write) refProxy.values = write;
+                // #213 follow-up: an append that adds a cross-model target records the target
+                // model as a dependency of the caller model, if not already. A removal (`-=`)
+                // adds nothing: taking a link out is not an addition.
+                if (operator === '+=' && write && crossModel) ensureModelDependency(targetModel, crossModel.id);
                 resolve({
                     success: true,
                     command: 'set',

@@ -684,8 +684,8 @@ export class Parser {
             operator = '=';
         }
 
-        // Value
-        const value = this.parseValueOrQualified();
+        // Value — an array literal `[a, b]` (#211) or the usual value-or-qualified-name
+        const value = this.parseSetValue();
 
         return { command: 'set', target, property, value, operator };
     }
@@ -1406,6 +1406,15 @@ export class Parser {
         }
 
         throw new Error(`Expected literal value, found '${token.value}'`);
+    }
+
+    /**
+     * The value of a `set` (#211, R-TXT-25 (2)): a list `[v1, v2, ...]` over the vector the
+     * attribute holds, or the usual value-or-qualified-name. The list itself is read by
+     * `parseListValue`, which also takes the one-number list the lexer reads as MULTIPLICITY.
+     */
+    private parseSetValue(): LiteralValue | QualifiedName {
+        return this.parseValueOrQualified();
     }
 
     private parseValueOrQualified() {

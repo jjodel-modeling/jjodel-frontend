@@ -3342,3 +3342,85 @@ In a single-user session the two lengths were equal in every measure of the #682
 **Smoke visivo**: passato — chat, unattended: T8e crops 1-swap, 2-offscreen in ~/.jjodel-lanes/P-2026-11-08-1927/; 1-swap 20 runs, 0 holes, pairing 100%
 **Notes**: Rollback tag `pre-textual-t8e-match` on `7be5a7c57` (RC-31). Union: `docs/log-inbox/codegen.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-08-2002/result.json`.
 **Prompt document name**: 2026-11-08 20:02
+
+## 2026-11-09 — feat(codegen): D6, the pinned hover card of the Text tab (P-2026-11-08-2330, P-2026-11-09-0020)
+**Prompt**: `claude_2026-11-08_2330_prompt_textual_d6_pinned_hover.md`, the card that stays open of R-TXT-42, and its continuation `claude_2026-11-09_0020_prompt_textual_d6_placement_closure.md`: diagnose the card measured left of the editor, fix the probe, app check, gates, closure.
+**Files touched**: code `e536fc071`: `frontend/src/codegen/textual/hoverCard.ts`, `frontend/src/codegen/textual/__tests__/hoverCard.test.ts`, `frontend/src/codegen/textual/ui/PinnedHoverCard.tsx`, `frontend/src/codegen/textual/ui/textualMonaco.ts`, `frontend/src/codegen/textual/ui/TextualTab.tsx`, `frontend/src/codegen/textual/ui/TextualTab.scss`. Hover fix `0d9fd1fa9`, `34a586c28`: `PinnedHoverCard.tsx`, `hoverCard.ts`, `hoverCard.test.ts`. Report `53680294f`. Uncommitted (RC-17): this entry, the Status of both prompts.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. On `34a586c28`: typecheck exit 0; vitest 15565 passed in 586 files, 3 red at import (context-binding, ai-prompt-sanitization, UDComparator); build exit 0; mutation bench on `hoverCard.ts` 29 of 30 killed
+**Out-of-scope changes**: no; above five files: the six of report §6, listed above
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — lane probe on `34a586c28`, 44 of 44, raw mouse on × and links, page errors 0; crops 1-hover, 2-pinned, 2b-hover-over-card, 3-link, 4-escape, 5-edit, 6-edge, wheel, ebnf-return in `~/.jjodel-lanes/P-2026-11-09-0020/`; the physical Option+H is for the chat
+**Notes**: Hover fix: from the Pin link, hover enabled and sticky off; restored on close, unmount or a move over 400 px. The -180/-250 px were a probe artefact: scrollLeft 335 from Playwright's retried click. Discovery §5.2 / H7 wrong: React 18.3.1 also listens on the portal container; the native listeners stay. Open: with no movement after Pin the hover stays until the first pixel; restore on unmount not measured. Line-out-of-view ran in a 240 px editor.
+**Prompt document name**: 2026-11-09 00:20
+
+**Ticket** (low): the mutation `referencesAt(offset, true)` survives `hoverCard.test.ts`, whose mock ignores the argument: nothing pins the exclusion of the declaration from the use lines.
+
+## 2026-11-09 — fix(codegen): D6b, the pinned card binds a chord, not Option+H (P-2026-11-09-0950)
+**Prompt**: `claude_2026-11-09_0950_prompt_textual_d6b_chord.md`: on the Mac Italian layout Option+H types «∆» instead of pinning the card; replace it with the chord Cmd+K Cmd+P (Ctrl+K Ctrl+P off the Mac) and update its label.
+**Files touched**: code `5221842dd`: `frontend/src/codegen/textual/ui/PinnedHoverCard.tsx`, `frontend/src/codegen/textual/ui/textualMonaco.ts`. Uncommitted (RC-17): this entry, the Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-08 23:30 (P-2026-11-08-2330, Alt+H chosen in its discovery §2, risk 2)
+**Causa**: (c)
+**Regressions**: no. Typecheck exit 0; vitest on `src/codegen/textual` 1389 passed, 3 skipped, 36 files; build exit 0; the full suite not run, no file outside it changed
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — lane probe, 12 of 12, real keys and mouse, page errors 0: the chord pins at the caret, the first stroke alone pins nothing, the second is consumed, Option+H pins nothing, the hover shows `⌘K ⌘P`; crop `1-hover-chord.png` in `~/.jjodel-lanes/P-2026-11-09-0950/`; the physical chord on the Italian layout is for the chat
+**Notes**: Why Alt failed: on macOS, Option with a letter produces a dead or composed character on most layouts (here «∆» on Italian), so no Option+letter shortcut is safe in a text editor. Discovery §2 missed the Cmd+K listener at `Catalog.tsx:190`: only dashboard pages mount it, and the chord passed in the project. Not run: the real Italian layout (Playwright sends no composed character), Ctrl+K Ctrl+P off the Mac. No test asserts the label, so no red step.
+**Prompt document name**: 2026-11-09 09:50
+
+## 2026-11-09 — merge: textual-d6-pinned-hover into alfonso-frontend-jjtl (P-2026-11-09-1001)
+**Prompt**: `claude_2026-11-09_1001_prompt_merge_textual-d6-pinned-hover.md`, a direct merge by `lane-run merge --direct`, no session: `textual-d6-pinned-hover` at `dc070e33d` into `alfonso-frontend-jjtl`, merge base `788bb6e71`, 11 commits on the branch side.
+**Files touched**: merge `7255e5c36`: 11 files from the branch side (`docs/discovery/discovery_2026-11-08_textual_d6_pinned_hover.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-11-08_2330_prompt_textual_d6_pinned_hover.md`, `docs/prompts/claude_2026-11-09_0020_prompt_textual_d6_placement_closure.md`, `docs/prompts/claude_2026-11-09_0950_prompt_textual_d6b_chord.md`, `frontend/src/codegen/textual/__tests__/hoverCard.test.ts`, `frontend/src/codegen/textual/hoverCard.ts`, `frontend/src/codegen/textual/ui/PinnedHoverCard.tsx`, and 3 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7255e5c36` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 15865 tests in 599 files, 3 red at import, hooks 967; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: D6 crops of P-2026-11-09-0020 GO by Alfonso 09:45; D6b chord checked by the chat on DOM checks 12/12, crop 1-hover-chord.png in ~/.jjodel-lanes/P-2026-11-09-0950/
+**Notes**: Rollback tag `pre-textual-d6-pinned-hover` on `733a67020` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-09-1001/result.json`.
+**Prompt document name**: 2026-11-09 10:01
+
+## 2026-11-15 — feat(codegen): text and codegen on by default in Advanced (P-2026-11-15-1730)
+**Prompt**: `claude_2026-11-15_1730_prompt_advanced-default-text-codegen.md`, two phases: Phase 1 discovery (report `9fe733b56`), Phase 2 after the GO on its six recommendations: with `VITE_CODEGEN=true` textual notation and code generation are available in Advanced mode unless `'false'` is stored, hidden in Basic; Settings switch relabelled.
+**Files touched**: `9fe733b56`: `docs/discovery/discovery_2026-11-15_advanced_default_text_codegen.md`; `fd7adaf0d`: `frontend/src/codegen/setting.ts`, `frontend/src/codegen/__tests__/setting.test.ts`, `frontend/src/components/editor-v2/Toolbar.tsx`, `frontend/src/components/editor-v2/__tests__/textualPicker.test.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/project/ProjectEditor.tsx`, `frontend/src/pages/components/LeftBar.tsx`, `frontend/src/pages/settings/AdvancedSettings.tsx`, `frontend/scripts/probe/codegen-panel.ts`, `frontend/scripts/probe/codegen-examples.ts`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `fd7adaf0d`'s tree: typecheck exit 0; build passed; check:codegen-lazy ALL GREEN (off, on); check:scripts PASS 152 files; vitest codegen + textualPicker 3780 passed in 81 files; full vitest 16301 passed, 3 files red at import (the §17 set) and 1 test red in `contextCeiling.test.ts`, green 32/32 without the lane env (ticket below). Visual check not yet done.
+**Out-of-scope changes**: yes. 10 code files (over 5, confirmed at the GO, rule 19); the two Playwright probes are a declared scope expansion, edited and not run.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — not run by this lane; owed to Alfonso on a probe port: Advanced with a clean localStorage, textual entry in the picker of a model tab and the Code pill; Basic, neither.
+**Notes**: Advanced is read in each caller from Redux `state.advanced` through the new pure `codegenAvailable`; `setting.ts` stays storage-only, so the lazy gate is unchanged. The Code pill's Basic-with-templates branch is now unreachable by gating its first argument, body untouched. R-GEN-2 «off by default» is amended by the chat. Mutation bench in the commit body (4 mutations, all red).
+**Prompt document name**: 2026-11-15 17:30
+
+**Ticket** (low): `frontend/scripts/hooks/__tests__/contextCeiling.test.ts` «transcript_path wins over JJODEL_LANE_LOG» fails inside a lane-run session (`expected null to be 'deny'`) and passes 32/32 with `JJODEL_LANE_LOG`, `JJODEL_LANE_LOG_FROM` and `JJODEL_LANES_DIR` unset: the test reads the lane env of the process that runs it.
+
+## 2026-11-15 — docs: closure of P-2026-11-15-1730, visual check passed
+**Prompt**: GO of chat C-2026-11-15-1901 after the visual check of `fd7adaf0d` on localhost:3087 (23:30): Status flip and closure commit, as P13 prescribes.
+**Files touched**: `docs/prompts/claude_2026-11-15_1730_prompt_advanced-default-text-codegen.md` (Status line), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Visual check passed: Advanced with no `jjodel.experimental.codegen` key shows the textual entry, the Code pill and GENERATORS; Basic shows neither entry nor pill. Gates as in the lane entry above.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-11-15-1901, built-in browser on localhost:3087, clean localStorage, StateMachine template clone; menu entries read from the DOM.
+**Notes**: The lane entry was committed on its own in `ee13eb679`, before the GO, not held for the closure commit as P13 asks; the log is add-only, so its `Smoke visivo: non applicabile` and `Regressions: unknown` stand and this entry records the outcome. The R-GEN-2 amendment row is the chat's.
+**Prompt document name**: 2026-11-15 17:30
+
+## 2026-11-16 — merge: advanced-default-text-codegen into alfonso-frontend-jjtl (P-2026-11-15-2342)
+**Prompt**: merge `advanced-default-text-codegen` at `67abe1d52` into the trunk with one `--no-ff` merge commit (RC-14), gates, smoke on 3001, closure.
+**Files touched**: merge `9b04cdc53` (the 13 branch-side files of P-2026-11-15-1730); this closure: `docs/prompts/claude_2026-11-15_2342_prompt_merge_advanced-default-text-codegen.md` (Status line), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Zero conflicts, tree `6124855e4` equal to the measured merge-tree; 9 probes as expected. Gates on `9b04cdc53`: typecheck and typecheck:scripts exit 0; vitest 16302 passed, 3 skipped, the 3 files of §17 red at import (trunk 16298 + 4 of the branch); hooks 985/22; build exit 0; check:docs 5/5, check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-11-15-1901, built-in browser on localhost:3001 at `9b04cdc53`, 2026-11-16 00:01, no codegen key in localStorage: Advanced shows GENERATORS, the textual entry and the Code pill; Basic neither entry nor pill; read from the DOM.
+**Notes**: The trunk tip moved from `da37b5548` to `a35346193` (docs-only prompt re-render), accepted. check:docs now runs 5 checks (E added), not the 4 the prompt expected. 3001 was down at the hard stop and was started by the chat.
+**Prompt document name**: 2026-11-15 23:42

@@ -44,7 +44,7 @@ import { makeReadCtx } from './viewpoint/ir/irReadCtxLproxy';
 import { descendantsOf, setDragPointer } from './viewpoint/ir/irContainment';
 import {
     compositionSlotFor, containedInSlot, createOwnerSlotOf, isRootFathered, nextValues, ownerSlotForNewObject, planDrop,
-    resolveDropTarget, slotAccepts, terminalSlotOf, type DropCandidate, type MembershipEnd, type MembershipOp,
+    resolveDropTarget, slotAccepts, slotRefOf, terminalSlotOf, type DropCandidate, type MembershipEnd, type MembershipOp,
 } from './viewpoint/ir/irMembership';
 import { useActiveEditor, CLASSIC_ZOOM_MIN, CLASSIC_ZOOM_MAX, type ZoomController } from './ActiveEditorContext';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu';
@@ -79,7 +79,9 @@ import { useCustomPaletteStyleSheet } from './hooks/useCustomPaletteStyleSheet';
 import { useJjomSelection } from './hooks/useJjomSelection';
 import { useEditorMode, type MetaclassInfo, type MetaclassReference } from './hooks/useEditorMode';
 import { useClassRemoval } from './hooks/useClassRemoval';
-import { creationOptions, instanceObjectRecord, instantiate, objectRecord, syncSlots, syncSlotsPlan, viewCentre, type CreationOption } from './hooks/instantiate';
+import { clabjectPropertyGroup, classDragPayload, classDropRequest, classElementPlan, classRail, createClassElement, creationOptions, generalizationSlot, instanceObjectRecord, instantiate, instantiateLink, linkOptions, linkRecord, objectRecord, ONTO_DRAG_MIME, ontoDragPayload, ontoDropRequest, ontoLevelOf, ontoRailSections, propertyPlan, selectionTakesProperty, syncSlots, syncSlotsPlan, viewCentre, type ClassElementPlan, type CreationOption, type LinkOption, type PropertyPlan } from './hooks/instantiate';
+import { CLASS_RAIL_HINTS, type ClassRailGroup, type ClassRailKind } from '../../model/ontological/classRail';
+import OntoBindingModal from './onto/OntoBindingModal';
 import type { OntoBinding } from '../../model/ontological/bindingCodec';
 import { useConformanceGuard } from '../../model/conformance/useConformanceGuard';
 import { useOrphanFeatures } from './hooks/useOrphanFeatures';
@@ -110,6 +112,7 @@ import {
     syncCreateObject,
     syncCreateCompositionLink,
     syncCreateReferenceLink,
+    planSlotAppend,
     syncEdgeRefKind,
     syncRemoveAttribute,
     syncRemoveOperation,
@@ -119,12 +122,13 @@ import {
     setModelUri,
     reconcileJjomAfterUndoRedo,
 } from './sync/canvasToJjom';
-import { computeElkLayout, computeElkAutoLayout, setElkRoutes, measureOutsideLabels, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput, type ElkRoute } from './utils/elkLayout';
+import { computeElkLayout, computeElkAutoLayout, setElkRoutes, measureOutsideLabels, labelPathSamples, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput, type ElkRoute } from './utils/elkLayout';
 import { computeContainedAutoLayout } from './utils/elkContainers';
 import { DERIVED_LAYOUT_KEY, DERIVED_ROLE_PREFIX } from './viewpoint/derive/notations';
 import { rafThrottle, cancelThrottle } from '../../utils/DragThrottle';
 import { getCompositionChildOptions, getCompatibleReferences, getCompatibleContainmentRefs, isDropCompatible, type CompatibleReference } from './utils/compositionCompat';
 import { LPointerTargetable, store, DState, SetRootFieldAction, DVertex, GraphSize, GraphPoint, SetFieldAction, TRANSACTION, U, DUser, UndoAction, RedoAction, statehistory } from '../../joiner';
+import { beginUndoGroup, endUndoGroup } from '../../redux/reducer/reducer';
 import { jjomVertexToRFNode } from './utils/jjomTransformers';
 import { getDraggedMetaclassId } from './utils/dragState';
 import { nextPaneContent, paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
@@ -144,7 +148,7 @@ import { appendPreview, buildPreviewElements, drawnNodes, isPreviewId, measureOb
 import { PreviewEdge } from './preview/PreviewEdge';
 import { installScriptPreviewListener, useScriptPreview } from './preview/scriptPreviewStore';
 import { PreviewBar } from './preview/PreviewBar';
-import { codePillVisible, useCodegenEnabled } from '../../codegen/setting';
+import { codegenAvailable, codePillVisible, useCodegenEnabled } from '../../codegen/setting';
 import { isConsumerMode } from '../environment/consumerMode';
 // BottomDrawer import removed — bottom property drawer disabled (duplicates right Properties panel)
 // ElementPropertiesDrawer import removed — bottom drawer disabled (see BottomDrawer removal)
@@ -375,6 +379,8 @@ interface ContextMenuState {
     selectedCount?: number;
     /** Pane menu of the ontological instantiation: the record and its classifiers. */
     pane?: { record: OntoBinding; options: CreationOption[] };
+    /** Pane menu at the `class` level (R-OI-23): the groups of the rail, and whether the selection takes a property. */
+    classPane?: { groups: ClassRailGroup[]; propertyEnabled: boolean };
 }
 
 // Clipboard state type
@@ -694,9 +700,34 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // The Simulation pill: Advanced mode and the metamodel's Simulation toggle (P-2026-09-29-1225, R-SIM-99). A boolean
     // per dispatch; Redux `advanced`, not isAdvancedMode(), which reads localStorage and is not reactive in this tab.
     const simPill = useSelector((state: any) => !!modelid && simPillVisible(!!state.advanced, state.idlookup ?? {}, modelid, isModelMode));
-    // The Code pill (R-GEN-2): the experimental setting, then the rule of codegen/setting.ts, a boolean per dispatch.
+    // The Code pill (R-GEN-2): the setting in Advanced mode (3.2, P-2026-11-15-1730, so hidden in Basic whatever the
+    // metamodel holds), then the rule of codegen/setting.ts, a boolean per dispatch.
     const codegenEnabled = useCodegenEnabled();
-    const codePill = useSelector((state: any) => !!modelid && codePillVisible(codegenEnabled, !!state.advanced, state.idlookup ?? {}, modelid, isModelMode));
+    const codePill = useSelector((state: any) => !!modelid && codePillVisible(codegenAvailable(codegenEnabled, !!state.advanced), !!state.advanced, state.idlookup ?? {}, modelid, isModelMode));
+    // The «Instances of» rail (R-OI-18): a string per dispatch, the groups rebuilt only when it changes; Redux
+    // `advanced` gates the empty state with «Declare binding…», so Basic shows no section without a binding.
+    const ontoRailSig = useSelector((state: any) => isModelMode && !!modelid ? ontoRailSections((id: string) => state.idlookup?.[id], modelid, viewpointId).signature : '');
+    // The level of the tab's viewpoint (R-OI-19): at `class` no instance surface, the empty state included (R-OI-20).
+    const ontoClassLevel = useSelector((state: any) => ontoLevelOf((id: string) => state.idlookup?.[id], viewpointId) === 'class');
+    const ontoSections = useMemo(
+        () => (isModelMode && modelid && !ontoClassLevel ? ontoRailSections((id: string) => (store.getState() as any)?.idlookup?.[id], modelid, viewpointId).sections : []),
+        [ontoRailSig, isModelMode, modelid, ontoClassLevel, viewpointId]
+    );
+    // The «Attributes» group below the top level, for a clabject (R-OI-29): `null` at `class` and on UML.
+    const ontoPropertySig = useSelector((state: any) => isModelMode && !!modelid
+        ? clabjectPropertyGroup(state.idlookup ?? {}, modelid, viewpointId)?.items.map(i => `${i.metaclass}=${i.name}`).join(',') ?? '' : '');
+    const ontoPropertyGroup = useMemo(
+        () => (isModelMode && modelid && ontoPropertySig ? clabjectPropertyGroup((store.getState() as any)?.idlookup ?? {}, modelid, viewpointId) : null),
+        [ontoPropertySig, isModelMode, modelid, viewpointId]
+    );
+    // The groups of the `class` level (R-OI-21), `null` at any other: the same string-per-dispatch shape as «Instances of».
+    const classRailSig = useSelector((state: any) => isModelMode && !!modelid && ontoClassLevel ? classRail(state.idlookup ?? {}, modelid)?.signature ?? '' : '');
+    const classGroups = useMemo(
+        () => (isModelMode && modelid && ontoClassLevel ? classRail((store.getState() as any)?.idlookup ?? {}, modelid)?.groups ?? [] : null),
+        [classRailSig, isModelMode, modelid, ontoClassLevel]
+    );
+    const advancedMode = useSelector((state: any) => !!state.advanced);
+    const [bindingMetamodel, setBindingMetamodel] = useState<string | null>(null);
 
     // Orphan feature co-evolution: soft-delete + restore by attribute name
     useOrphanFeatures(modelid, nodes);
@@ -1147,7 +1178,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         compatibleRefs: CompatibleReference[];
         /** IR connect rules applicable to this pair (object-as-edge creation entries). */
         objectEdgeMatches?: IRConnectRuleMatch[];
+        /** Associations a link can be made of between the pair (S4, R-OI-24). */
+        linkMatches?: LinkOption[];
     } | null>(null);
+    const runLinkRef = useRef<(option: LinkOption) => void>(() => {});
     const handleM1ReferenceSelectedRef = useRef<(ref: MetaclassReference, conn?: Connection) => void>(() => {});
     const handleObjectEdgeSelectedRef = useRef<(match: IRConnectRuleMatch, conn?: Connection) => void>(() => {});
     // Mirror of the IR interaction plan for stable-dep callbacks (same pattern as modeInfoRef).
@@ -1719,6 +1753,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const lastSelectedModelElement = useSelector((s: DState) =>
         (s as any)._lastSelected?.modelElement as string | undefined
     );
+    const classPropertyEnabled = useSelector((state: any) =>
+        isModelMode && !!modelid && ontoClassLevel && selectionTakesProperty(state.idlookup ?? {}, modelid, lastSelectedModelElement));
+    const ontoPropertyEnabled = useSelector((state: any) =>
+        !!modelid && !!ontoPropertySig && selectionTakesProperty(state.idlookup ?? {}, modelid, lastSelectedModelElement));
 
     // ── Reference stabilizer for ReactFlow props ─────────────────────
     // StoreUpdater compares nodes/edges by REFERENCE. If the reference
@@ -2032,17 +2070,29 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                             mi.allClasses,
                         );
 
+                        // S4 (R-OI-24): at `instance` and `both` a drag between two instances also offers a link
+                        // of every association whose ends accept them. At `class` the drag stays as it was.
+                        const get = (id: string) => (store.getState() as any)?.idlookup?.[id];
+                        const linkMatches = ontoLevelOf(get, viewpointIdRef.current) === 'class'
+                            ? []
+                            : linkOptions(get, get(connection.source)?.model, get(connection.target)?.model);
+
                         if (compatibleRefs.length === 0 && connectMatches.length === 0) {
-                            return; // no compatible refs — ignore
+                            // No match opens nothing; one is auto-selected (Q7); two up go to the popup below.
+                            if (linkMatches.length === 0) return; // no compatible refs — ignore
+                            if (linkMatches.length === 1) {
+                                runLinkRef.current(linkMatches[0]);
+                                return;
+                            }
                         }
 
-                        if (compatibleRefs.length === 1 && connectMatches.length === 0) {
+                        if (compatibleRefs.length === 1 && connectMatches.length === 0 && linkMatches.length === 0) {
                             // Auto-select: skip popup, create edge directly
                             handleM1ReferenceSelectedRef.current(compatibleRefs[0].ref, connection);
                             return;
                         }
 
-                        if (compatibleRefs.length === 0 && connectMatches.length === 1) {
+                        if (compatibleRefs.length === 0 && connectMatches.length === 1 && linkMatches.length === 0) {
                             // Auto-create: single applicable IR rule, no direct reference
                             handleObjectEdgeSelectedRef.current(connectMatches[0], connection);
                             return;
@@ -2054,6 +2104,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                             position: { x: clientX, y: clientY },
                             compatibleRefs,
                             objectEdgeMatches: connectMatches,
+                            linkMatches,
                         });
                     }
                     return;
@@ -2347,6 +2398,16 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
             takeSnapshot();
 
+            // At `class` the drag is one undo entry with an exact inverse (R-OI-22): outside a group the reducer's legacy
+            // merge of the deferred writes leaves the new object in the store after the undo (S2-L28).
+            const grouped = !!generalizationSlot((store.getState() as any).idlookup ?? {}, viewpointIdRef.current, match.edgeClass.id, srcObjectId);
+            if (grouped) beginUndoGroup();
+            const closeGroup = (landed: () => boolean, attempt = 0) => {
+                if (!grouped) return;
+                if (landed() || attempt >= 80) endUndoGroup();
+                else setTimeout(() => closeGroup(landed, attempt + 1), 100);
+            };
+
             // Hidden vertex position: midpoint between the two endpoint nodes
             const currentNodes = getNodes();
             const sn = currentNodes.find(n => n.id === conn.source);
@@ -2357,6 +2418,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             const vertexId = syncCreateObject(graphId, match.edgeClass.id, midX, midY);
             if (!vertexId) {
                 console.warn('[EditorV2] Failed to create object-as-edge instance');
+                closeGroup(() => true);
                 return;
             }
             markDropCreated(vertexId);
@@ -2372,9 +2434,9 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             const writeSlot = (lObject: any, featName: string, objId: string) => {
                 const slot = lObject['$' + featName];
                 if (!slot) return;
-                const meaningful = (slot.__raw?.values ?? []).filter((v: any) => v != null && v !== '');
-                slot.values = [...meaningful, objId];
+                slot.values = planSlotAppend(slot, objId);
             };
+            let landed = () => true;
             const writeSlotsAndMount = (attempt: number) => {
                 const lObject = (LPointerTargetable.fromPointer(vertexId) as any)?.model;
                 const ready = lObject
@@ -2390,12 +2452,19 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     // The edge object belongs where its source's container chain says (R-GV-8, spec addendum §6.1;
                     // S3): a SequenceFlow in its Process's flowElements, not at the root. SetField-only, no creator.
                     const idl = (store.getState() as any).idlookup ?? {};
-                    const owner = ownerSlotForNewObject(idl, irContainmentRef.current.model, srcObjectId);
+                    // At `class` with a declared binding a Generalization is owned by its specific classifier
+                    // (R-OI-22); every other notation and level keeps the container chain.
+                    const classSlot = generalizationSlot(idl, viewpointIdRef.current, match.edgeClass.id, srcObjectId);
+                    const owner = classSlot
+                        ? slotRefOf(idl, classSlot.ownerId, classSlot.feature)
+                        : ownerSlotForNewObject(idl, irContainmentRef.current.model, srcObjectId);
                     const edgeObjectId: string | undefined = lObject?.id;
                     if (owner && edgeObjectId && slotAccepts(idl, owner, match.edgeClass.id)) {
                         TRANSACTION('graphVertex edge object owner', () => {
                             applyMembershipOps([{ op: 'append', slot: owner, value: edgeObjectId }]);
                         });
+                        // The owner's write is the last one queued: once it is in the store, the slots' are.
+                        if (classSlot) landed = () => !!(LPointerTargetable.fromPointer(classSlot.ownerId) as any)?.['$' + classSlot.feature]?.__raw?.values?.includes(edgeObjectId);
                     }
                 }
                 const createdName = (LPointerTargetable.fromPointer(vertexId) as any)?.model?.name ?? match.edgeClass.name;
@@ -2411,6 +2480,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     } as ObjectNodeData,
                 };
                 setNodes(nds => nds.some(n => n.id === vertexId) ? nds : [...nds, newNode]);
+                closeGroup(landed);
             };
             setTimeout(() => writeSlotsAndMount(0), 0);
         },
@@ -2782,10 +2852,19 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         [screenToFlowPosition, setNodes, takeSnapshot, isJjomMode, graphId, getNodes, applyMembershipOps, scheduleLayoutSave]
     );
 
+    const runOntoPayloadRef = useRef<(payload: string, click: { x: number; y: number }) => void>(() => {});
+
     // Handle drop from palette
     const onDrop = useCallback(
         (event: React.DragEvent) => {
             event.preventDefault();
+
+            // A drag from «Instances of» (R-OI-18): its own key, the pane menu's path (runInstantiate, defined below).
+            const ontoPayload = event.dataTransfer.getData(ONTO_DRAG_MIME);
+            if (ontoPayload) {
+                if (paneAcceptsDropRef.current) runOntoPayloadRef.current(ontoPayload, { x: event.clientX, y: event.clientY });
+                return;
+            }
 
             const rawType = event.dataTransfer.getData('application/reactflow');
             if (!rawType || !paneAcceptsDropRef.current) return;
@@ -2809,7 +2888,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // Allow drop — with M1 cursor feedback for non-rootable classes
     const onDragOver = useCallback((event: React.DragEvent) => {
         // In a split only the active pane takes a palette drop (L6c): no preventDefault, no drop, no-drop cursor.
-        if (!paneAcceptsDropRef.current && event.dataTransfer.types.includes('application/reactflow')) {
+        if (!paneAcceptsDropRef.current && (event.dataTransfer.types.includes('application/reactflow') || event.dataTransfer.types.includes(ONTO_DRAG_MIME))) {
             event.dataTransfer.dropEffect = 'none';
             return;
         }
@@ -3279,19 +3358,28 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     );
 
     // Pane menu of the ontological instantiation (R-OI-10, hooks/instantiate.ts). It opens
-    // only when the metamodel's bag declares an `object` record; without one the pane right
-    // click is left alone, as before.
+    // only when the metamodel's bag declares an `object` record and the tab's viewpoint is not at
+    // `class` (R-OI-20); otherwise the pane right click is left alone, as before.
     const onPaneContextMenu = useCallback(
         (event: MouseEvent | React.MouseEvent) => {
             if (!isModelMode || !modelid) return;
             const get = (id: string) => (store.getState() as any)?.idlookup?.[id];
             const record = objectRecord(get, modelid);
             if (!record) return;
+            if (ontoLevelOf(get, viewpointIdRef.current) === 'class') {
+                const lookup = (store.getState() as any)?.idlookup ?? {};
+                const groups = classRail(lookup, modelid)?.groups ?? [];
+                if (groups.length === 0) return;
+                event.preventDefault();
+                const propertyEnabled = selectionTakesProperty(lookup, modelid, (store.getState() as any)?._lastSelected?.modelElement);
+                setContextMenu({ x: event.clientX, y: event.clientY, classPane: { groups, propertyEnabled } });
+                return;
+            }
             event.preventDefault();
             setContextMenu({
                 x: event.clientX,
                 y: event.clientY,
-                pane: { record, options: creationOptions(get, record, modelid) },
+                pane: { record, options: creationOptions(get, record, modelid, viewpointIdRef.current) },
             });
         },
         [isModelMode, modelid]
@@ -3303,21 +3391,91 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // layout that draws it and when there is no click (ticket (a), P-2026-10-21-1016). The
     // viewports and the pane are read at the click, not when the write lands. The layout in force is the tab's
     // (P-2026-11-07-1620): its viewpoint goes to instantiate, its key decides where the click lands.
-    const runInstantiate = useCallback((classifierId: string, record: OntoBinding, click?: { x: number; y: number }) => {
+    const placementAt = useCallback((click?: { x: number; y: number }) => {
         const activeKey = tabLayoutKey();
         const clickAt = click ? screenToFlowPosition(click) : null;
         const current = getViewport();
         const el = editorContainerRef.current;
         const pane = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 };
-        const placeAt = (layoutKey: string) => {
+        return (layoutKey: string) => {
             if (layoutKey === activeKey && clickAt) return clickAt;
             if (pane.width <= 0 || pane.height <= 0) return null;
             return viewCentre((layoutKey === activeKey ? null : readStoredViewport(modelid, layoutKey)) ?? current, pane);
         };
-        void instantiate(classifierId, record, placeAt, viewpointIdRef.current).then(result => {
+    }, [screenToFlowPosition, getViewport, modelid]);
+
+    const runInstantiate = useCallback((classifierId: string, record: OntoBinding, click?: { x: number; y: number }) => {
+        void instantiate(classifierId, record, placementAt(click), viewpointIdRef.current).then(result => {
             if (!result.ok) console.warn('[EditorV2] instantiate:', result.problems);
         });
-    }, [screenToFlowPosition, getViewport, modelid]);
+    }, [placementAt]);
+
+    // A link between two instances (R-OI-24): the record re-read from the store, the queue of instantiate, one undo entry.
+    const runLink = useCallback((option: LinkOption) => {
+        if (!modelid) return;
+        const record = linkRecord((id: string) => (store.getState() as any)?.idlookup?.[id], modelid);
+        if (!record) return;
+        void instantiateLink(option.id, record, option.ends, viewpointIdRef.current).then(result => {
+            if (!result.ok) console.warn('[EditorV2] link:', result.problems);
+        });
+    }, [modelid]);
+    runLinkRef.current = runLink;
+
+    // A class-level element (R-OI-21): one undo entry, the queue of instantiate, the plan read at the gesture.
+    const runClassPlan = useCallback((plan: ClassElementPlan | PropertyPlan | { error: string }, click?: { x: number; y: number }) => {
+        if ('error' in plan) { console.warn('[EditorV2] class element:', plan.error); return; }
+        void createClassElement(plan, click ? placementAt(click) : undefined, viewpointIdRef.current).then(result => {
+            if (!result.ok) console.warn('[EditorV2] class element:', result.problems);
+        });
+    }, [placementAt]);
+
+    const runClassifier = useCallback((metaclassId: string, click: { x: number; y: number }) => {
+        if (!modelid) return;
+        runClassPlan(classElementPlan((store.getState() as any)?.idlookup ?? {}, modelid, metaclassId), click);
+    }, [modelid, runClassPlan]);
+
+    // An attribute of the selected class: the row draws inside its node, so no position is written.
+    const runProperty = useCallback((metaclassId: string) => {
+        if (!modelid) return;
+        const state = store.getState() as any;
+        runClassPlan(propertyPlan(state?.idlookup ?? {}, modelid, metaclassId, state?._lastSelected?.modelElement));
+    }, [modelid, runClassPlan]);
+
+    // A drop or a click on «Instances of» (R-OI-18): the record re-read from the store by name, then the pane menu's
+    // path, so the queue, the deadline, the one undo entry and the tab's layout come with it. The click lands where a
+    // linguistic palette click does, the centre of the canvas the overlay leaves visible.
+    const runOntoPayload = useCallback((payload: string, click: { x: number; y: number }) => {
+        if (!isModelMode || !modelid) return;
+        const get = (id: string) => (store.getState() as any)?.idlookup?.[id];
+        // The level read at the drop (R-OI-20, R-OI-21): a drag can be held across a tab switch, so a payload of the other
+        // level writes nothing.
+        if (ontoLevelOf(get, viewpointIdRef.current) === 'class') {
+            const metaclass = classDropRequest((store.getState() as any)?.idlookup ?? {}, modelid, payload);
+            if (metaclass) runClassifier(metaclass, click);
+            return;
+        }
+        const request = ontoDropRequest(get, modelid, payload, viewpointIdRef.current);
+        if (request) runInstantiate(request.classifierId, request.record, click);
+    }, [isModelMode, modelid, runInstantiate, runClassifier]);
+    runOntoPayloadRef.current = runOntoPayload;
+
+    const onOntoActivate = useCallback((record: OntoBinding, classifierId: string) => {
+        const canvas = editorContainerRef.current;
+        if (!canvas) return;
+        runOntoPayload(ontoDragPayload(record, classifierId), clientCentre(canvas.getBoundingClientRect(), paneRightInset()));
+    }, [runOntoPayload]);
+
+    const onClassActivate = useCallback((kind: ClassRailKind, metaclassId: string) => {
+        if (kind === 'property') { runProperty(metaclassId); return; }
+        const canvas = editorContainerRef.current;
+        if (!canvas) return;
+        runOntoPayload(classDragPayload(metaclassId), clientCentre(canvas.getBoundingClientRect(), paneRightInset()));
+    }, [runProperty, runOntoPayload]);
+
+    const onDeclareBinding = useCallback(() => {
+        const metamodel = modelid ? (store.getState() as any)?.idlookup?.[modelid]?.instanceof : undefined;
+        if (typeof metamodel === 'string' && metamodel !== '') setBindingMetamodel(metamodel);
+    }, [modelid]);
 
     const onPaneClick = useCallback(() => {
         selectedEdgeIdRef.current = null;  // Clear edge selection
@@ -3379,10 +3537,15 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         setContextMenu(null);
     }, []);
 
-    // Listen for child-element context menu events from ClassNode
+    // Listen for child-element context menu events from ClassNode.
+    // The event is global (window) and hidden dock tabs keep their EditorV2
+    // mounted, so every mounted editor would otherwise open a stacked copy of
+    // the same menu (issue #216): only the editor whose canvas owns the node
+    // may open it.
     useEffect(() => {
         const handler = (e: Event) => {
             const { childId, childKind, nodeId, x, y } = (e as CustomEvent).detail;
+            if (!nodeId || !getFlowNodes().some(n => n.id === nodeId)) return;
             setContextMenu({
                 x,
                 y,
@@ -3393,7 +3556,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         };
         window.addEventListener(JjodelEvents.CHILD_CONTEXT_MENU, handler);
         return () => window.removeEventListener(JjodelEvents.CHILD_CONTEXT_MENU, handler);
-    }, []);
+    }, [getFlowNodes]);
 
     // Shared helper: create a composition child on a parent node
     // Containment drop entry point (wiring cantiere 2026-07-20): upper-bound
@@ -3606,13 +3769,13 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 && ((node as any).width != null || (node as any).height != null);
 
             // «New instance» on a node whose object is a classifier the metamodel's `object`
-            // record lets be instantiated (R-OI-10).
+            // record lets be instantiated (R-OI-10), except under a viewpoint at `class` (R-OI-20).
             if (isModelMode && modelid && node) {
                 const get = (id: string) => (store.getState() as any)?.idlookup?.[id];
                 const record = objectRecord(get, modelid);
                 const objectId: unknown = get(node.id)?.model;
-                if (record && typeof objectId === 'string'
-                    && creationOptions(get, record, modelid).some(o => o.id === objectId)) {
+                if (record && typeof objectId === 'string' && ontoLevelOf(get, viewpointIdRef.current) !== 'class'
+                    && creationOptions(get, record, modelid, viewpointIdRef.current).some(o => o.id === objectId)) {
                     items.push(
                         { label: 'New instance', icon: 'bi-plus-square', onClick: () => runInstantiate(objectId, record) },
                         { divider: true },
@@ -4005,6 +4168,21 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             ];
         }
 
+        // Pane menu at the `class` level: «New ▸ <metaclass>», the items of the rail (R-OI-23).
+        if (contextMenu?.classPane) {
+            const { groups, propertyEnabled } = contextMenu.classPane;
+            const click = { x: contextMenu.x, y: contextMenu.y };
+            return [{
+                label: 'New',
+                icon: 'bi-plus-square',
+                children: groups.flatMap(group => group.items.map((item): ContextMenuItem => {
+                    if (group.kind === 'classifier') return { label: item.name, icon: 'bi-box', onClick: () => runClassifier(item.metaclass, click) };
+                    if (group.kind === 'property' && propertyEnabled) return { label: item.name, icon: 'bi-list-ul', onClick: () => runProperty(item.metaclass) };
+                    return { label: item.name, disabled: true, tooltip: CLASS_RAIL_HINTS[group.kind] };
+                })),
+            }];
+        }
+
         // Pane menu: the cascade «New instance of ▸ <Class>» (R-OI-10).
         if (contextMenu?.pane) {
             const { record, options } = contextMenu.pane;
@@ -4240,7 +4418,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     const p = g.querySelector<SVGPathElement>('path.reference-edge, path.inheritance-edge');
                     if (!id || !p) return;
                     const len = p.getTotalLength();
-                    const n = Math.max(2, Math.ceil(len / 6));
+                    const n = labelPathSamples(len);
                     const m = p.getScreenCTM();
                     if (!m) return;
                     const pts: DOMPoint[] = [];
@@ -4285,7 +4463,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 containment: irContainmentRef.current.model,
                 storedOf: v => { const r = readVertexLayout(lookup[v] ?? {}, layoutKey); return { w: r.w, h: r.h, isResized: !!r.isResized }; },
             });
-            const placed = currentNodes.map(n => {
+            // ELK ran in a worker and the canvas stayed live: what changed meanwhile is kept, only what is still there moves.
+            const placed = getNodes().map(n => {
                 const p = result.positions.get(n.id);
                 return p ? { ...n, position: p } : n;
             });
@@ -4408,12 +4587,23 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     autoLayoutRef.current = handleAutoLayout;
     // The toolbar's button runs the full layout; the first open and the re-layout keep autoLayoutRef's (P-2026-10-01-2215).
     // A layout ELK cannot finish is reported, not thrown into the page (P-2026-11-04-1443): nothing moved.
-    const handleToolbarAutoLayout = useCallback(() => handleAutoLayout({ full: true }).catch((err: unknown) => {
-        console.warn('[EditorV2] auto layout failed:', err);
-        toast.error(err instanceof RangeError
-            ? 'Auto layout: this diagram is too large for the layout engine. Nothing was moved.'
-            : 'Auto layout failed. Nothing was moved.');
-    }), [handleAutoLayout]);
+    // ELK runs in a worker, so the page can click again meanwhile: the ref drops that click before the toolbar is disabled.
+    const [autoLayoutBusy, setAutoLayoutBusy] = useState(false);
+    const autoLayoutBusyRef = useRef(false);
+    const handleToolbarAutoLayout = useCallback(() => {
+        if (autoLayoutBusyRef.current) return;
+        autoLayoutBusyRef.current = true;
+        setAutoLayoutBusy(true);
+        handleAutoLayout({ full: true }).catch((err: unknown) => {
+            console.warn('[EditorV2] auto layout failed:', err);
+            toast.error(err instanceof RangeError
+                ? 'Auto layout: this diagram is too large for the layout engine. Nothing was moved.'
+                : 'Auto layout failed. Nothing was moved.');
+        }).finally(() => {
+            autoLayoutBusyRef.current = false;
+            setAutoLayoutBusy(false);
+        });
+    }, [handleAutoLayout]);
 
     // ── Re-run auto-layout once late M1 edges materialize (S4b) ──────────────
     // handleAutoLayout runs ~50ms after mount, before the async M1 reference edges reach
@@ -5261,11 +5451,20 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     options={pendingM1Connection.compatibleRefs}
                     onSelect={(ref) => handleM1ReferenceSelected(ref)}
                     onCancel={() => setPendingM1Connection(null)}
-                    objectEdgeOptions={(pendingM1Connection.objectEdgeMatches ?? []).map((m, i) => ({
-                        key: `${m.edgeClass.id}_${i}`,
-                        label: `New ${m.edgeClass.name}`,
-                    }))}
+                    objectEdgeOptions={[
+                        ...(pendingM1Connection.objectEdgeMatches ?? []).map((m, i) => ({
+                            key: `${m.edgeClass.id}_${i}`,
+                            label: `New ${m.edgeClass.name}`,
+                        })),
+                        ...(pendingM1Connection.linkMatches ?? []).map(o => ({ key: `link:${o.id}`, label: `New ${o.name}` })),
+                    ]}
                     onSelectObjectEdge={(key) => {
+                        const link = (pendingM1Connection.linkMatches ?? []).find(o => `link:${o.id}` === key);
+                        if (link) {
+                            setPendingM1Connection(null);
+                            runLink(link);
+                            return;
+                        }
                         const matches = pendingM1Connection.objectEdgeMatches ?? [];
                         const idx = matches.findIndex((m, i) => `${m.edgeClass.id}_${i}` === key);
                         if (idx >= 0) handleObjectEdgeSelected(matches[idx]);
@@ -5300,6 +5499,14 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             selectedDObjectId={lastSelectedModelElement ?? null}
             onItemActivate={onPaletteActivate}
             collapsed={!!scriptPreview?.owner}
+            ontoSections={ontoSections}
+            onOntoActivate={onOntoActivate}
+            onDeclareBinding={advancedMode ? onDeclareBinding : undefined}
+            classGroups={classGroups}
+            onClassActivate={onClassActivate}
+            classPropertyEnabled={classPropertyEnabled}
+            ontoPropertyGroup={ontoPropertyGroup}
+            ontoPropertyEnabled={ontoPropertyEnabled}
             viewpointName={inCanvasSplit ? (viewpointId ? (LPointerTargetable.fromPointer(viewpointId) as any)?.name : 'Abstract syntax') : undefined}
         />
     );
@@ -5345,9 +5552,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 <ValidationFreshnessSync modelid={modelid} />
                 <div className="editor-v2-palette-slot" />
                 {inCanvasSplit ? (paletteSlot && createPortal(palette, paletteSlot)) : palette}
+                {bindingMetamodel && <OntoBindingModal modelId={bindingMetamodel} onClose={() => setBindingMetamodel(null)} />}
                 <div className="editor-v2__main" onPointerDownCapture={activatePane} onFocusCapture={activatePane}>
                     <Toolbar
-                        commandsDisabled={paneEl !== null && paneIsInactive(canvasSplit, paneEl)}
+                        commandsDisabled={autoLayoutBusy || (paneEl !== null && paneIsInactive(canvasSplit, paneEl))}
                         splitOpen={splitOpen}
                         onToggleSplit={splitPane ? toggleSplit : undefined}
                         onClosePane={closeThisPane}

@@ -615,6 +615,8 @@ interface TargetFeatureInfo {
     /** Name of the referenced class; references only. */
     typeName?: string;
     composition?: boolean;
+    /** From `upperBound` (-1 or above 1); undefined when the metamodel does not say. References only. */
+    many?: boolean;
 }
 
 /** The feature a binding's value is reached through, and its declared type when known. */
@@ -947,6 +949,7 @@ export class JjtlExecutor {
                     isReference: true,
                     typeName: nameOf(r.type),
                     composition: !!(r.composition || r.containment),
+                    many: typeof r.upperBound === 'number' ? (r.upperBound === -1 || r.upperBound > 1) : undefined,
                 });
             }
             const supers: any[] = el.allSuperClasses || el.superclasses || el.extends || [];
@@ -1275,6 +1278,7 @@ export class JjtlExecutor {
                 },
             });
         }
+        if (target !== value) this.defineParentGetter(handle, target);
         this.sourceRefHandles.set(id, handle);
         return handle;
     }
@@ -1331,6 +1335,49 @@ export class JjtlExecutor {
         return typeof id === 'string' && this.sourceIndexById.get(id) === obj;
     }
 
+    /**
+     * The container of a source object, the object `parent` names (SPEC §4.2, §7.3), or
+     * undefined. An element of the serialized source array (a string `id`, and a
+     * `className` or `__type`) is contained through `_containerId` only, so a root has no
+     * container: its own feature `father` (Families) is not read as one. Anything else,
+     * L-layer proxies and test objects without that shape, falls back to `father` /
+     * `eContainer` / `owner`, a `{ __ref: id }` dereferenced. A user feature named
+     * `parent` is checked by the callers, before this.
+     */
+    private sourceContainerOf(obj: any): any {
+        const isElement = this.isSourceElement(obj);
+        const containerId = obj._containerId;
+        if (containerId && typeof containerId === 'string') {
+            // First match, as in derefSourceRef: the index isSourceElement builds.
+            const found = this.sourceIndexById?.get(containerId);
+            if (found !== undefined) return found;
+        }
+        if (isElement && (typeof obj.className === 'string' || typeof obj.__type === 'string')) {
+            return undefined;
+        }
+        const container = obj.father ?? obj.eContainer ?? obj.owner ?? null;
+        return container === null || container === undefined ? undefined : this.derefSourceRef(container);
+    }
+
+    /**
+     * Give a view or a handle of `obj` the property `parent`, its container, when `obj`
+     * has a container and no feature of that name. The getter is non-enumerable, like the
+     * features of a handle, so Object.keys, JSON and fromJjelValue see the same keys as
+     * before; it is lazy, so a cycle (`m.parent.daughters.first().parent`) is followed one
+     * read at a time. Returns whether it was defined.
+     */
+    private defineParentGetter(target: any, obj: any): boolean {
+        if (Object.prototype.hasOwnProperty.call(obj, 'parent')) return false;
+        const container = this.sourceContainerOf(obj);
+        if (container === undefined) return false;
+        Object.defineProperty(target, 'parent', {
+            get: () => this.bindSourceValue(container),
+            enumerable: false,
+            configurable: true,
+        });
+        return true;
+    }
+
     private sourceView(obj: any): any {
         const cached = this.sourceViews.get(obj);
         if (cached) return cached;
@@ -1341,6 +1388,8 @@ export class JjtlExecutor {
             if (lifted !== value) changed = true;
             view[key] = lifted;
         }
+        // A contained element always gets a view: the input object is never mutated.
+        if (this.defineParentGetter(view, obj)) changed = true;
         const result = changed ? view : obj;
         this.sourceViews.set(obj, result);
         return result;
@@ -1483,14 +1532,18 @@ export class JjtlExecutor {
         // (SPEC §3.4); a helper called from here sees its own parameters only
         const shadowed: ReadonlySet<string> = new Set(paramNames);
 
-        return createFunction(paramNames, (args: JjelValue[], ctx: EvaluationContext) => {
+        return createFunction(paramNames, (args: JjelValue[]) => {
             // Create child context with parameter bindings
             const bindings: Record<string, JjelValue> = {};
             paramNames.forEach((name, i) => {
                 bindings[name] = args[i] ?? null;
             });
 
-            const childCtx = ctx.child(bindings);
+            // Lexical scope (SPEC §3.4): a child of the root context, never of the caller's,
+            // so the body sees its parameters, the builtins and helpers, and the root
+            // bindings (`data`, `source` as the whole model), and nothing of the instance,
+            // `let` or `forall` it is called from (P-2026-11-18-1815).
+            const childCtx = this.context.evalContext.child(bindings);
             childCtx.shadowedBuiltins = shadowed;
             return this.evaluateExpression(helper.body, childCtx);
         });
@@ -2199,6 +2252,25 @@ export class JjtlExecutor {
                 // Constant values are technically invertible (always same)
                 return true;
 
+            case 'JjelExpression':
+                // The app's parse path (source text) wraps every expression (#897)
+                return this.isJjelExpressionInvertible((expr as JjelExpressionWrapperAST).expression);
+
+            default:
+                return false;
+        }
+    }
+
+    /** The cases of isExpressionInvertible on the JjEL AST, one for one, so both parse paths agree. */
+    private isJjelExpressionInvertible(expr: JjelExpression): boolean {
+        switch (expr.type) {
+            case 'Identifier':
+            case 'MemberAccess':
+            case 'NullSafeMemberAccess':
+            case 'Literal':
+                return true;
+            case 'Binary':
+                return expr.operator === '+' && (expr.left.type === 'Literal' || expr.right.type === 'Literal');
             default:
                 return false;
         }
@@ -2211,9 +2283,13 @@ export class JjtlExecutor {
         const inverseExpr = mapping.expression ?? mapping.conversion?.expression;
 
         if (inverseExpr) {
+            // The JjEL wrapper of the app's parse path: its Binary has the same left/right/operator (#897)
+            const bin = inverseExpr.type === 'JjelExpression'
+                ? (inverseExpr as JjelExpressionWrapperAST).expression
+                : inverseExpr;
             // Handle name + '_suffix' -> strip suffix
-            if (inverseExpr.type === 'BinaryExpression') {
-                const binExpr = inverseExpr as BinaryExpressionAST;
+            if (bin.type === 'BinaryExpression' || bin.type === 'Binary') {
+                const binExpr = bin as unknown as BinaryExpressionAST;
                 if (binExpr.operator === '+' && binExpr.right.type === 'Literal') {
                     const suffix = (binExpr.right as LiteralAST).value;
                     if (typeof suffix === 'string') {
@@ -2952,29 +3028,13 @@ export class JjtlExecutor {
         // Resolution order:
         //   1. User-defined feature named "parent" (already in bindings from proxyEntries)
         //   2. _containerId → look up the containing DObject in the source model
-        //   3. Fallback to .father / .eContainer / .owner (for L-layer proxies or tests)
+        //   3. Fallback to .father / .eContainer / .owner (for L-layer proxies or tests),
+        //      never for an element of the serialized source array (sourceContainerOf)
+        // The same lookup backs `x.parent` on views and handles (defineParentGetter).
         if (sourceInstance && typeof sourceInstance === 'object' && bindings.parent === undefined) {
-            let resolved = false;
-            const containerId = (sourceInstance as any)._containerId;
-            if (containerId && typeof containerId === 'string') {
-                const sourceArr = Array.isArray(this.context.sourceModel) ? this.context.sourceModel : [];
-                const parentObj = sourceArr.find((o: any) => o.id === containerId);
-                if (parentObj) {
-                    bindings.parent = this.bindSourceValue(parentObj);
-                    resolved = true;
-                }
-            }
-            if (!resolved) {
-                const container =
-                    (sourceInstance as any).father ??
-                    (sourceInstance as any).eContainer ??
-                    (sourceInstance as any).owner ??
-                    null;
-                if (container !== null && container !== undefined) {
-                    // Same dereference as inside a forall: a container arriving as
-                    // { __ref: id } is resolved to the source object it names.
-                    bindings.parent = this.bindSourceValue(this.derefSourceRef(container));
-                }
+            const container = this.sourceContainerOf(sourceInstance);
+            if (container !== undefined) {
+                bindings.parent = this.bindSourceValue(container);
             }
         }
 
@@ -3926,19 +3986,29 @@ export class JjtlExecutor {
     }
 
     /**
-     * Objects created into `owner.feature` by `-> feature { ... }`, after the rule targets
-     * that an earlier binding placed there. Without placed targets the value is `created`,
-     * as before: the feature is overwritten.
+     * Objects created into `owner.feature` by `-> feature { ... }`, after what the feature
+     * already holds: the rule targets an earlier binding placed there, and the objects an
+     * earlier creation block made (`__nested`), in their order (#898). On a feature known
+     * single-valued the objects of an earlier block are replaced, with a warning. With
+     * nothing kept the value is `created`, as before.
      */
     private afterPlacedTargets(owner: any, feature: string, created: any): any {
         const prior = owner[feature];
         const priorItems: any[] = Array.isArray(prior) ? prior : prior != null ? [prior] : [];
-        const placed = priorItems.filter(el => {
+        const className = owner?.__type || owner?.className || '';
+        const single = this.resolveTargetFeature(className, feature)?.many === false;
+        const kept = priorItems.filter(el => {
             const claim = this.containerOf.get(el);
-            return !!claim && claim.container === owner && claim.feature === feature;
+            if (claim && claim.container === owner && claim.feature === feature) return true;
+            return !single && !!el && typeof el === 'object' && !!el.__nested;
         });
-        if (placed.length === 0) return created;
-        return [...placed, ...(Array.isArray(created) ? created : [created])];
+        if (single && priorItems.some(el => el && typeof el === 'object' && el.__nested)) {
+            const msg = `Feature '${feature}' of '${className}' holds one object: a second '-> ${feature} { ... }' ` +
+                `replaced the object created by an earlier block.`;
+            if (!this.warnings.includes(msg)) this.warnings.push(msg);
+        }
+        if (kept.length === 0) return created;
+        return [...kept, ...(Array.isArray(created) ? created : [created])];
     }
 
     /** `Class 'name'` for a target-side object, by its bound name or its source id. */

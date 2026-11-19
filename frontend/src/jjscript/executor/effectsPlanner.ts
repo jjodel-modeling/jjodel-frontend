@@ -186,7 +186,7 @@ export interface PlannedFeature {
     ownerId: string;
     feature: string;
     value: string | number | boolean | null;
-    /** A multi-valued attribute: `=` replaces its first value. */
+    /** A multi-valued attribute: `=` on a vector replaces the whole vector (#211). */
     many: boolean;
     /** A list written on a multi-valued attribute: it replaces every value (`value` is then null). */
     values?: Array<string | number | boolean | null>;
@@ -447,6 +447,11 @@ function planCreate(sim: Simulation, args: CreateArgs, line: number): LineResult
 
     const name = explicitName ?? generateName(sim, className);                                                       // :583
     if (sim.handles.has(name)) return fail('HANDLE_IN_USE', `Handle '${name}' already used in this script`);         // :588-598
+    const holder = sim.live().find((e) => e.name === name);                                                           // #938 name conflict
+    if (holder) {
+        return fail('NAME_CONFLICT', `An instance named '${name}' already exists: `
+            + (holder.className ? `${holder.className} (${holder.id})` : holder.id));
+    }
 
     const id = sim.nextId();
     sim.elements.push({
@@ -477,15 +482,30 @@ function planSet(sim: Simulation, args: SetArgs, line: number): LineResult {
     const operator = args.operator ?? '=';
 
     if (attribute) {
-        if (operator !== '=') return fail('OPERATOR_NOT_SUPPORTED', `'${operator}' is not available on the attribute '${args.property}'`); // :977-987
+        // #211 and R-TXT-25 (2): `=` writes one value or, on a vector (upper > 1), a list; `+=` and
+        // `-=` act on one element of a vector. The simulation does not track attribute slots, so it
+        // cannot check capacity or absence, the way it can for reference slots; the executor does.
+        const many = isManyValued(attribute.upper);
+        if (operator !== '=' && !many) return fail('OPERATOR_NOT_SUPPORTED', `'${operator}' is not available on the attribute '${args.property}'`); // :977-987
+        const listed = isLiteral(args.value) && (args.value as LiteralValue).kind === 'array' ? (args.value as LiteralValue & { kind: 'array' }).values : null;
+        if (listed && many && listed.some((v) => isLiteral(v) && (v as LiteralValue).kind === 'null')) {
+            return fail('TYPE_MISMATCH', `An element of '${ownerName}.${args.property}' must be a value, not null`);
+        }
         const written = attributeWrite(attribute, args.value);                                                       // `attributeWrite`
         if (!written.ok) return fail(written.code, written.code === 'TYPE_MISMATCH' ? `Attribute '${args.property}' expects a literal value` : written.message);
-        const feature: PlannedFeature = {
-            line, owner: ownerName, ownerId: source.id, feature: args.property,
-            value: 'values' in written ? null : written.value, many: isManyValued(attribute.upper),
-        };
-        if ('values' in written) feature.values = written.values;
-        return ok({ kind: 'feature', value: feature });
+        const base = { line, owner: ownerName, ownerId: source.id, feature: args.property };
+        if ('values' in written) {
+            if (operator !== '=') return fail('TYPE_MISMATCH', `'${operator}' takes a single element, not a list`);
+            return ok({ kind: 'feature', value: { ...base, value: null, many: true, values: written.values } });
+        }
+        const lit = isLiteral(args.value) ? (args.value as LiteralValue) : null;
+        if (lit?.kind === 'null' && many && operator === '=') {
+            return ok({ kind: 'feature', value: { ...base, value: null, many: true, values: [] } });
+        }
+        if (operator !== '=' && lit?.kind === 'null') {
+            return fail('TYPE_MISMATCH', `'${ownerName}.${args.property}' holds primitives, not null`);
+        }
+        return ok({ kind: 'feature', value: { ...base, value: written.value, many } });
     }
 
     const ref = reference!;

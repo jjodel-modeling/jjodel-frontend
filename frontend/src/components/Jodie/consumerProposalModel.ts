@@ -135,7 +135,9 @@ function literalText(value: LiteralValue): string {
         case 'number': return String(value.value);
         case 'boolean': return value.value ? 'yes' : 'no';
         case 'null': return 'nothing';
-        case 'array': return value.values.map(literalText).join(', ');
+        case 'array':
+            // #211: an element may be a name, not a literal.
+            return value.values.map((v: any) => isLiteral(v) ? literalText(v) : (v as QualifiedName).raw).join(', ');
         case 'enumLiteral': return value.literal;
         default: return '';
     }
@@ -339,7 +341,7 @@ export function failureText(step: ProposalStep, result: ProposalResult, world: P
         case 'ABSTRACT_CLASS': return `"${step.className}" is too general to create: choose a more specific kind.`;
         case 'SINGLETON_CLASS': return `There can be only one ${step.className}, and it already exists.`;
         case 'SINGLETON_INSTANCE': return `${step.subject} can't be deleted: there must always be one.`;
-        case 'NAME_CONFLICT': return `Another element is already called "${step.newName}".`;
+        case 'NAME_CONFLICT': return `Another element is already called "${step.newName ?? step.subject}".`;
         case 'HANDLE_IN_USE': return `This proposal creates two elements called "${step.subject}".`;
         default: return GENERIC_FAILURE_TEXT;
     }

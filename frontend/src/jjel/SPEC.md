@@ -67,6 +67,7 @@ The `is` operator checks type membership including supertypes:
 - `Object`, `Null`
 - `BitVector` (not an `Object`)
 - JjOM types: `DClass`, `DPackage`, `DEnumerator`, etc.
+- Model classes: a model instance is a `T` when its class (`instanceOf`), or a class it inherits from transitively (`superTypes`, or `extends` on an L proxy), is named `T`. Source elements matched by a JjTL rule are still checked by exact class for now. `x is Null` does not parse: write `x == null`.
 
 ---
 
@@ -210,17 +211,21 @@ action         = postfix ':=' expression      -- parseAction only (§5.10)
 
 **Syntax:**
 ```
-forall <var> in <collection> [such that <condition>] [: <projection>] [do <action>]
+forall <var> in <collection> [such that <condition>] [: <projection>]
 ```
 
 **Forms:**
 
 | Form | Returns | Description |
 |------|---------|-------------|
-| `forall x in S such that P` | Set | Filter: elements where P is true |
-| `forall x in S: expr` | Set | Map: transform each element |
-| `forall x in S such that P: expr` | Set + Map | Filter then transform |
-| `forall x in S do action` | — | Imperative: execute action per element (JjTL only) |
+| `forall x in S such that P` | Collection | Filter: elements where P is true |
+| `forall x in S: expr` | Collection | Map: transform each element |
+| `forall x in S such that P: expr` | Collection | Filter then transform |
+| `forall x in S do action` | — | Not JjEL: a JjScript command, run once per element (JjScript only) |
+
+The `do` form is JjScript's. The JjEL parser rejects it (`forall requires 'such that' / '|' clause, ':' projection, or both`), and JjTL does not run it: in a rule body its parser rejects it (`Expected '->' for object creation in forall`), and JjTL creates per element with `forall x in S -> Class { ... }` instead.
+
+The set comprehension is how a `forall` is read; its value is a collection in the order of the collection it ranges over, repetitions kept (`forall s in State.instances : s.isFinal` on three non-final states is `[false, false, false]`). `distinct()` gives the set when a set is wanted.
 
 **The separator roles:**
 
@@ -228,7 +233,7 @@ forall <var> in <collection> [such that <condition>] [: <projection>] [do <actio
 |-----------|------|-----------|
 | `such that` | Filter | A boolean condition |
 | `:` | Projection | A value expression |
-| `do` | Action | An imperative command (JjTL context) |
+| `do` | Action | A JjScript command run per element (JjScript only) |
 
 Note: `such that` and `:` are **not** synonyms. They have distinct roles.
 
@@ -249,8 +254,11 @@ forall a in attributes: a.name + " " + a.type.toUpper()
 -- filter + map + chaining
 (forall a in attributes such that a.isPublic: a.salary).sum()
 
--- imperative (in JjTL context only)
-forall a in attributes do createColumn(a)
+-- not JjEL: the do form is a JjScript command
+forall c in classes do set c.abstract = true
+
+-- not JjEL: JjTL creates per element with ->
+forall a in attributes -> Column { name := a.name }
 ```
 
 #### 5.1.1 Several variables
@@ -418,7 +426,7 @@ element?.container?.package?.name ?? "default"
 <expression> is <TypeName>
 ```
 
-Checks whether the value is an instance of the given type, including subtypes (kind-of semantics).
+Checks whether the value is an instance of the given type, including subtypes (kind-of semantics). On a model instance the check walks `instanceOf` and then its supertypes by name, so an instance of a subclass satisfies `is`; JjTL source elements are still exact, and `x is Null` does not parse (§2).
 
 **Examples:**
 ```
@@ -512,7 +520,7 @@ In order of priority:
 - `+`: string concatenation if either operand is string; numeric addition if both numbers; array concatenation if both arrays
 - `*`: string repetition if string × number; numeric multiplication if both numbers
 - `/`, `%`: return `null` on division by zero
-- `==`: deep equality for arrays and objects
+- `==`, `!=`: by value for primitives; element by element for arrays; key by key for records. Two **model objects** are equal when they are the same object of the model, whatever path each reference came from: `self.parent.father == self` is true on the father, and so is `m == self` for the `m` of a `forall` that reaches the selected element. The comparison reads the identifier of the underlying object, never its features: two objects with the same class and the same values are different, and a model object is equal to no record, primitive or `null`. A model object is an element of a model or metamodel (an instance, a class, a JjTL source object or a reference to one); a record written in an expression is not one, even with an `id` key, and an object a JjTL rule is still creating compares key by key
 - `and`, `or`: **short-circuit** evaluation; return boolean
 - `implies`: short-circuit; `P implies Q` ≡ `not P or Q`
 
@@ -563,6 +571,8 @@ With `forall` replacing `filter` and `map`, the remaining collection methods are
 **Join:** `join(separator)`
 **Boolean:** `all(fn)`, `any(fn)`, `none(fn)`
 
+`contains`, `indexOf`, `distinct`, `distinctBy` and `groupBy` use the equality of `==` (§6.3): a model object is found, and counted once, by its identity. `members.contains(self)` is true when `self` is one of them; `[self, self.parent.father].distinct()` has one element on the father.
+
 Note: `filter` and `map` are **removed** — replaced by `forall` construct.
 
 **Global function:** `range(n)` is the list `[0, 1, ..., n-1]` and `range(a, b)` is `[a, ..., b-1]`; both are empty when the end is not above the start (`range(0)`, `range(-2)`, `range(5, 2)`, `range(2, 2)`). It iterates numbers where `forall` iterates model elements: `forall i in range(nregs) -> Register { name := "x" + i }`. Integers only: a fraction, a string, `null`, a boolean, a list or a bit-vector is an error naming `range()`, as is a wrong number of arguments or a result above 1,000,000 elements; nothing is truncated or converted. Being a builtin, `range` shadows a context variable of the same bare name, like `bits`: read a model feature called `range` as `self.range`. Available wherever `JjelEvaluator` registers its globals (expressions, code generator templates) and in JjTL; not in the simulator's guard context, which takes the bit-vector constructors only (R-BV-8).
@@ -586,7 +596,7 @@ A bit-vector is a fixed-width, two-state value: a width `w` from 1 to 1024, a si
 
 **Global constructors:** `bits(w, v)` (unsigned) and `sbits(w, v)` (signed), the only bit-vector globals. `v` is a safe integer or a decimal string (`'-12'`), which is a value and must be in range (`0 ≤ v < 2^w` for `bits`, `-2^(w-1) ≤ v < 2^(w-1)` for `sbits`); or a `0x`/`0b` string, which is a bit pattern that must fit in `w` bits (`sbits(8, '0xff')` is -1). Anything else is a defect, never a truncation. Being builtins, `bits` and `sbits` shadow a context variable of the same bare name: read a model feature called `bits` as `self.bits`.
 
-**Operators.** `+`, `-`, `*` compute modulo 2^w; `<`, `<=`, `>`, `>=` follow the signedness; `==`, `!=` compare the bits; unary `-` negates modulo 2^w. Both operands must be vectors of the same width **and** the same signedness (stricter than Verilog, R-BV-3); widen with `zext`/`sext`/`trunc` and cast with `asSigned()`/`asUnsigned()`. Any other operand is a defect naming both kinds: `bits(8, 1) + 1` gives `'+' needs two bit-vectors of the same width and signedness, got 8-bit unsigned and number`; write `bits(8, 1) + bits(8, 1)`. Exceptions: `x == null` is `false` and `x != null` is `true`; `+` with a string concatenates the Verilog form. `/` and `%` are defects (R-BV-4). A vector has no truth value: `not x`, `if x`, `x and y`, `Boolean(x)` and a lambda predicate returning a vector are defects; compare explicitly, `x != bits(8, 0)`. Inside a collection, `==` of two vectors of different width or signedness is `false`, not a defect.
+**Operators.** `+`, `-`, `*` compute modulo 2^w; `<`, `<=`, `>`, `>=` follow the signedness; `==`, `!=` compare the bits; unary `-` negates modulo 2^w. Both operands must be vectors of the same width **and** the same signedness (stricter than Verilog, R-BV-3); widen with `zext`/`sext`/`trunc` and cast with `asSigned()`/`asUnsigned()`. Any other operand is a defect naming both kinds: `bits(8, 1) + 1` gives `'+' needs two bit-vectors of the same width and signedness, got 8-bit unsigned and number`; write `bits(8, 1) + bits(8, 1)`. Exceptions: `x == null` is `false` and `x != null` is `true`; `+` with a string concatenates the Verilog form. `/` and `%` are defects (R-BV-4). A vector has no truth value: `not x`, `if x`, `x and y`, `Boolean(x)` and a lambda predicate returning a vector are defects (an operand of `and`/`or` only when it is reached: `false and x` is `false`, `true or x` is `true`, by short-circuit); bitwise is the method `x.and(y)`; compare explicitly, `x != bits(8, 0)`. Inside a collection, `==` of two vectors of different width or signedness is `false`, not a defect.
 
 **Methods** (dispatched on the vector, like string and number methods):
 
@@ -779,4 +789,4 @@ forall a in (forall p in packages: p.attributes) such that a.isPublic: a.name
 | `filter()` / `map()` | Collection methods | **Replaced by `forall`** |
 | `:` role | Lambda parameter separator | Projection in `forall`, predicate in `exists` |
 | `such that` | — | Filter condition in `forall` |
-| `do` | — | Imperative action in `forall`, body in `with` |
+| `do` | — | Body in `with`; the `forall ... do` command is JjScript's |

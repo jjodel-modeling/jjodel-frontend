@@ -19,7 +19,8 @@
  * ── The synthesis ─────────────────────────────────────────────────────────────────────────────────────────────────
  *
  * One instance of the record's instance metaclass (the owner of `typeReference`) with `typeReference = classifier`;
- * then, for each feature of `featureClosure` in order, one slot (the type of `slotContainer`) whose `definingFeature`
+ * then, for each feature of `dueFeatures` in order (the closure itself without a feature potency, R-OI-26), one slot
+ * (the type of `slotContainer`) whose `definingFeature`
  * is the feature; then, when the feature has a `defaultValue` and `valueKinds` an entry for its type, one value object
  * in the slot's `valueHolder`. Every create is contained, so each waits for its owner's slot to exist: the DValues of a
  * new object come from its constructor actions, which have not run when `addObject` returns (`createAdapter.ts`
@@ -45,7 +46,12 @@
  */
 
 import { decodeOntoBindings, ONTO_BINDINGS_KEY, type OntoBinding, type OntoValueKind } from '../../../model/ontological/bindingCodec';
-import { featureClosure, instantiableClassifiers, recordFor, slotDiff, type OntoReadView } from '../../../model/ontological/bindingReader';
+import {
+    clabjectPotency, dueFeatures, featureClosure, featurePotencyOf, instantiableClassifiers, linkEnds, ontoLevel, recordFor, slotDiff,
+    typeChain, type OntoReadView,
+} from '../../../model/ontological/bindingReader';
+import { classRailGroups, containerFor, type ClassRailGroup } from '../../../model/ontological/classRail';
+import { sketchOfMetamodel } from '../sim/metamodelSketch';
 import { authoredDefaultSize } from '../nodes/nodeSizing';
 import type { VertexLayoutWrite } from '../viewpoint/layout/vertexLayout';
 
@@ -138,16 +144,320 @@ export interface CreationOption {
     name: string;
 }
 
-/** The classifiers the record lets an instance be made of, sorted by name. */
-export function creationOptions(get: DGet, binding: OntoBinding, modelId: string): CreationOption[] {
-    const ids = instantiableClassifiers(ontoReadView(get), binding, modelObjectIds(get, modelId));
+/**
+ * The classifiers the record lets an instance be made of, sorted by name; with a viewpoint, only those whose instances
+ * land at one of its levels (R-OI-29). No viewpoint reads `both`, as `ontoLevelOf` does: every classifier.
+ */
+export function creationOptions(get: DGet, binding: OntoBinding, modelId: string, viewpointId?: string | null): CreationOption[] {
+    const view = ontoReadView(get);
+    const ids = atLevels(view, binding, instantiableClassifiers(view, binding, modelObjectIds(get, modelId)), ontoLevelsOf(get, viewpointId));
     return ids
         .map(id => ({ id, name: String(get(id)?.name ?? id) }))
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+/** The record of the links between two instances (R-OI-8, S4): the rail lists it, not instantiable (R-OI-18). */
+export const LINK_RECORD = 'link';
+
+/** The dataTransfer key of a drag from the «Instances of» rail (R-OI-18). Not `application/reactflow`, which routes a
+ *  drop into the linguistic palette and the ClassNode/EnumNode drop handlers; a module constant, not an event. */
+export const ONTO_DRAG_MIME = 'application/jjodel-onto';
+
+export interface OntoRailSection {
+    record: OntoBinding;
+    options: CreationOption[];
+    /** The `link` record before S4: a link is drawn between two instances, never dropped alone (R-OI-5). */
+    disabled: boolean;
+}
+
+/**
+ * The «Instances of» groups of the rail (R-OI-18): the `object` record, then the `link` record disabled, each with the
+ * options of `creationOptions`; none without a binding. The signature is `''` with no group and changes with any
+ * record or option, id or name: the rail's selector compares it, so the scan below runs once per dispatch.
+ */
+export function ontoRailSections(get: DGet, modelId: string, viewpointId?: string | null): { sections: OntoRailSection[]; signature: string } {
+    const bindings = memoBindings(get, modelId);
+    const records = [OBJECT_RECORD, LINK_RECORD].map(name => bindings.find(b => b.name === name)).filter((b): b is OntoBinding => !!b);
+    if (records.length === 0) return { sections: [], signature: '' };
+    const view = ontoReadView(get);
+    const ids = modelObjectIds(get, modelId);
+    const levels = ontoLevelsOf(get, viewpointId);
+    const sections = records.map(record => ({
+        record,
+        options: atLevels(view, record, instantiableClassifiers(view, record, ids), levels)
+            .map(id => ({ id, name: String(get(id)?.name ?? id) }))
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+        disabled: record.name !== OBJECT_RECORD,
+    }));
+    const signature = sections.map(s => `${JSON.stringify(s.record)}|${s.options.map(o => `${o.id}=${o.name}`).join(',')}`).join(';');
+    return { sections, signature };
+}
+
+/** The ontological level a viewpoint authors (R-OI-19): the classes, the instances, or both of one model's two (R-OI-1). */
+export type OntoLevel = 'class' | 'instance' | 'both';
+
+/** The key of a viewpoint's `_state` that holds its level. */
+export const ONTO_LEVEL_KEY = 'ontoLevel';
+
+/**
+ * The levels a viewpoint authors (R-OI-29), numbered from the top (R-OI-27): `levels`, and with `from` every level from it
+ * down. The stored value stays a string: absent, `both` or unknown is every level; `class` is {0}; `instance` every level
+ * below the top; `'n'` and `'n,m'` those levels. On two levels `instance` is {1}, so R-OI-19 and R-OI-20 read the same.
+ */
+export interface OntoLevelSet {
+    levels: readonly number[];
+    from?: number;
+}
+
+const ALL_LEVELS: OntoLevelSet = { levels: [], from: 0 };
+
+/** The sorted, distinct whole numbers of a stored `'n'` or `'n,m'`; `null` for anything else. */
+function levelList(raw: unknown): number[] | null {
+    if (typeof raw !== 'string') return null;
+    const parts = raw.split(',').map(p => p.trim());
+    if (parts.some(p => !/^\d+$/.test(p))) return null;
+    return [...new Set(parts.map(Number))].sort((a, b) => a - b);
+}
+
+/** The stored level of `viewpointId`, `undefined` with no viewpoint (`undefined` no tab, `null` abstract syntax). */
+function storedLevel(get: DGet, viewpointId: string | null | undefined): unknown {
+    return isId(viewpointId) ? get(viewpointId)?._state?.[ONTO_LEVEL_KEY] : undefined;
+}
+
+/** The levels of the viewpoint `viewpointId` (R-OI-29): every level when the key is absent or unknown, and with no viewpoint. */
+export function ontoLevelsOf(get: DGet, viewpointId: string | null | undefined): OntoLevelSet {
+    const raw = storedLevel(get, viewpointId);
+    if (raw === 'class') return { levels: [0] };
+    if (raw === 'instance') return { levels: [], from: 1 };
+    const list = levelList(raw);
+    return list ? { levels: list } : ALL_LEVELS;
+}
+
+/** Whether `level` is one of `set`. */
+export function ontoLevelIn(set: OntoLevelSet, level: number): boolean {
+    return set.levels.includes(level) || (set.from !== undefined && level >= set.from);
+}
+
+/** The stored level in its canonical form, for the select (R-OI-29): an alias, or the sorted integers joined by commas. */
+export function ontoLevelKeyOf(get: DGet, viewpointId: string | null | undefined): string {
+    const raw = storedLevel(get, viewpointId);
+    if (raw === 'class' || raw === 'instance') return raw;
+    return levelList(raw)?.join(',') ?? 'both';
+}
+
+/**
+ * The level of the viewpoint `viewpointId` (R-OI-19): `class` exactly when its levels are {0}, `instance` when they leave
+ * out the top, `both` otherwise, so the aliases read as before (R-OI-29). The id comes from the caller, the tab's:
+ * `useIRInteractionPlan` follows the root.
+ */
+export function ontoLevelOf(get: DGet, viewpointId: string | null | undefined): OntoLevel {
+    const set = ontoLevelsOf(get, viewpointId);
+    if (set.from === undefined && set.levels.length === 1 && set.levels[0] === 0) return 'class';
+    return ontoLevelIn(set, 0) ? 'both' : 'instance';
+}
+
+/**
+ * The classifiers of `ids` whose instances land at one of `set`'s levels, `ontoLevel(c) + 1` (R-OI-29), in their order.
+ * From level 0 or 1 down every classifier passes, so no type chain is walked: UML's two levels cost what they did.
+ */
+function atLevels(view: OntoReadView, binding: OntoBinding, ids: string[], set: OntoLevelSet): string[] {
+    if (set.from !== undefined && set.from <= 1) return ids;
+    return ids.filter(id => ontoLevelIn(set, ontoLevel(view, binding, id) + 1));
+}
+
+/**
+ * True when a binding of one of the metamodels `metamodelIds` declares `potency` or `featurePotency` (R-OI-25): the
+ * level select then offers «Level 0» to «Level 4» beside the aliases (R-OI-29).
+ */
+export function bindingsDeclarePotency(get: DGet, metamodelIds: readonly unknown[]): boolean {
+    return metamodelIds.some(mm => {
+        if (!isId(mm)) return false;
+        const decoded = decodeOntoBindings(get(mm)?._state?.[ONTO_BINDINGS_KEY]);
+        return decoded.ok && decoded.value.bindings.some(b => b.potency !== undefined || b.featurePotency !== undefined);
+    });
+}
+
+/** The payload of a rail drag or click: the record by name and the classifier, never the record itself, so a binding
+ *  edited between the drag and the drop cannot run a stale record. */
+export function ontoDragPayload(record: OntoBinding, classifierId: string): string {
+    return JSON.stringify({ record: record.name, classifier: classifierId });
+}
+
+/** The instantiation a rail payload asks for, its record re-read from the store by name: `null` when it does not
+ *  parse, names no `object` record (no link without its two ends, R-OI-5), or the classifier is no longer offered. */
+export function ontoDropRequest(
+    get: DGet, modelId: string, payload: string, viewpointId?: string | null,
+): { classifierId: string; record: OntoBinding } | null {
+    let parsed: { record?: unknown; classifier?: unknown } | null;
+    try { parsed = JSON.parse(payload); } catch { return null; }
+    const classifierId = parsed?.classifier;
+    if (parsed?.record !== OBJECT_RECORD || !isId(classifierId)) return null;
+    const record = objectRecord(get, modelId);
+    // The level read at the drop (R-OI-20, R-OI-29): a payload dragged from a viewpoint of another level writes nothing.
+    if (!record || !creationOptions(get, record, modelId, viewpointId).some(o => o.id === classifierId)) return null;
+    return { classifierId, record };
+}
+
+/**
+ * What the rail and the pane menu offer at the `class` level (R-OI-21), from the `object` record; `null` without one. The
+ * signature changes with any group or item: the rail's selector compares it.
+ */
+export function classRail(lookup: Record<string, any>, modelId: string): { groups: ClassRailGroup[]; signature: string } | null {
+    const get: DGet = id => lookup[id];
+    const bindings = memoBindings(get, modelId);
+    const record = bindings.find(b => b.name === OBJECT_RECORD);
+    const metamodel = get(modelId)?.instanceof;
+    if (!record || !isId(metamodel)) return null;
+    const link = bindings.find(b => b.name === LINK_RECORD) ?? null;
+    const groups = classRailGroups(sketchOfMetamodel(lookup, metamodel), record, link);
+    return { groups, signature: groups.map(g => `${g.kind}:${g.items.map(i => `${i.metaclass}=${i.name}`).join(',')}`).join(';') };
+}
+
+/**
+ * The «Attributes» group of the rail below the top (R-OI-29): `classRail`'s `property` group when the viewpoint authors a
+ * level ≥ 1 and the record's instance metaclass, the owner of `typeReference`, conforms to the owner of
+ * `featureContainer`, so an instance is a classifier too (a clabject); `null` otherwise, and on UML, whose
+ * `InstanceSpecification` is no `Class`.
+ */
+export function clabjectPropertyGroup(lookup: Record<string, any>, modelId: string, viewpointId: string | null | undefined): ClassRailGroup | null {
+    const get: DGet = id => lookup[id];
+    const set = ontoLevelsOf(get, viewpointId);
+    if (set.from === undefined && !set.levels.some(l => l >= 1)) return null;
+    const record = memoBindings(get, modelId).find(b => b.name === OBJECT_RECORD);
+    if (!record || !isId(record.featureContainer)) return null;
+    const view = ontoReadView(get);
+    const instanceMeta = view.ownerOf(record.typeReference);
+    const classifierMeta = view.ownerOf(record.featureContainer);
+    if (instanceMeta === undefined || classifierMeta === undefined || !view.conformsTo(instanceMeta, classifierMeta)) return null;
+    return classRail(lookup, modelId)?.groups.find(g => g.kind === 'property') ?? null;
+}
+
+/** The payload of a class-level drag or click, under `ONTO_DRAG_MIME`: the metaclass by id, read again at the drop. */
+export function classDragPayload(metaclassId: string): string {
+    return JSON.stringify({ classElement: metaclassId });
+}
+
+/** The metaclass a class-level payload asks for: `null` when it does not parse or is no longer a classifier of the rail. */
+export function classDropRequest(lookup: Record<string, any>, modelId: string, payload: string): string | null {
+    let parsed: { classElement?: unknown } | null;
+    try { parsed = JSON.parse(payload); } catch { return null; }
+    const metaclass = parsed?.classElement;
+    if (!isId(metaclass)) return null;
+    const classifiers = classRail(lookup, modelId)?.groups.find(g => g.kind === 'classifier')?.items ?? [];
+    return classifiers.some(i => i.metaclass === metaclass) ? metaclass : null;
+}
+
+/** True when `selectedId` is an object of the model that can hold a property: it conforms to the owner of `featureContainer`. */
+export function selectionTakesProperty(lookup: Record<string, any>, modelId: string, selectedId: string | null | undefined): boolean {
+    if (!isId(selectedId)) return false;
+    const get: DGet = id => lookup[id];
+    const container = memoBindings(get, modelId).find(b => b.name === OBJECT_RECORD)?.featureContainer;
+    if (!isId(container) || get(selectedId)?.className !== 'DObject' || modelOf(get, selectedId) !== modelId) return false;
+    const view = ontoReadView(get);
+    const metaclass = view.metaclassOf(selectedId);
+    const owner = view.ownerOf(container);
+    return metaclass !== undefined && owner !== undefined && view.conformsTo(metaclass, owner);
+}
+
+/** One element `createClassElement` makes. */
+export interface ClassElementPlan {
+    modelId: string;
+    /** The metaclass by name, as `createInstance` takes it. */
+    metaclass: string;
+    ownerId: string | null;
+    childKey: string | null;
+    seed: Record<string, string>;
+}
+
+/** The metaclass name, its capital kept, then the first integer from 1 no object of the model has. */
+function classifierName(get: DGet, modelId: string, metaclassName: string): string {
+    const taken = new Set(modelObjectIds(get, modelId).map(id => get(id)?.name));
+    let n = 1;
+    while (taken.has(`${metaclassName}${n}`)) n++;
+    return `${metaclassName}${n}`;
+}
+
+/** A classifier of the rail, in the container of `containerFor` (R-OI-22), or why it cannot be made. Pure. */
+export function classElementPlan(lookup: Record<string, any>, modelId: string, metaclassId: string): ClassElementPlan | { error: string } {
+    const get: DGet = id => lookup[id];
+    const metamodel = get(modelId)?.instanceof;
+    const metaclass = get(metaclassId)?.name;
+    if (!isId(metamodel) || !isId(metaclass)) return { error: 'the metaclass does not resolve' };
+    const objects = modelObjectIds(get, modelId).flatMap(id => {
+        const m = get(id)?.instanceof;
+        return isId(m) ? [{ id, metaclass: m }] : [];
+    });
+    const slot = containerFor(sketchOfMetamodel(lookup, metamodel), metaclassId, objects);
+    const seed: Record<string, string> = hasFeatureNamed(get, metaclassId, 'name') ? { name: classifierName(get, modelId, metaclass) } : {};
+    return { modelId, metaclass, ownerId: slot?.owner ?? null, childKey: slot?.reference.name ?? null, seed };
+}
+
+/** A property's plan: a class element whose seed also holds the numbers of its multiplicity. */
+export type PropertyPlan = Omit<ClassElementPlan, 'seed'> & { seed: Record<string, string | number> };
+
+/** A property of the selected class, in the record's `featureContainer`, or why it cannot be made. Pure. */
+export function propertyPlan(lookup: Record<string, any>, modelId: string, metaclassId: string, ownerId: string | null | undefined): PropertyPlan | { error: string } {
+    if (!selectionTakesProperty(lookup, modelId, ownerId)) return { error: 'the selection takes no attribute' };
+    const get: DGet = id => lookup[id];
+    const record = memoBindings(get, modelId).find(b => b.name === OBJECT_RECORD);
+    const container = record?.featureContainer;
+    const childKey = isId(container) ? get(container)?.name : undefined;
+    const metaclass = get(metaclassId)?.name;
+    if (!isId(childKey) || !isId(metaclass)) return { error: 'the feature container does not resolve' };
+    const seed: Record<string, string> = hasFeatureNamed(get, metaclassId, 'name') ? { name: instanceName(get, modelId, metaclass) } : {};
+    return { modelId, metaclass, ownerId: ownerId!, childKey, seed: { ...seed, ...propertyDefaults(get, modelId, metaclassId, record?.featureType) } };
+}
+
+/**
+ * The UML defaults of a new attribute, each only where the metaclass has the feature: multiplicity 1..1, visibility
+ * `public`, and for the binding's `featureType` the model's `String` PrimitiveType, untyped when it has none. Pure.
+ */
+function propertyDefaults(get: DGet, modelId: string, metaclassId: string, featureType: unknown): Record<string, string | number> {
+    const seed: Record<string, string | number> = {};
+    for (const bound of ['lower', 'upper']) if (hasFeatureNamed(get, metaclassId, bound)) seed[bound] = 1;
+    const visibility = featureNamed(get, metaclassId, 'visibility');
+    const literals: unknown[] = (visibility !== undefined ? get(get(visibility)?.type)?.literals : undefined) ?? [];
+    const open = literals.find(l => isId(l) && get(l)?.name === 'public');
+    if (isId(open)) seed.visibility = open;
+    const typeKey = isId(featureType) ? get(featureType)?.name : undefined;
+    if (isId(typeKey) && hasFeatureNamed(get, metaclassId, typeKey)) {
+        const primitive = modelObjectIds(get, modelId).find(id => get(id)?.name === 'String' && get(get(id)?.instanceof)?.name === 'PrimitiveType');
+        if (primitive !== undefined) seed[typeKey] = primitive;
+    }
+    return seed;
+}
+
+/**
+ * The slot a new generalization goes in when the class view's edge drag draws it, at a tab at `class` with a declared
+ * binding: `generalization.via` of its source, the specific classifier (R-OI-22). `null` anywhere else, and the edge
+ * path shared by every notation decides. Pure.
+ */
+export function generalizationSlot(
+    lookup: Record<string, any>, viewpointId: string | null | undefined, edgeClassId: string, sourceId: string,
+): { ownerId: string; feature: string } | null {
+    const get: DGet = id => lookup[id];
+    if (ontoLevelOf(get, viewpointId) !== 'class') return null;
+    const modelId = modelOf(get, sourceId);
+    const generalization = modelId !== undefined ? objectRecord(get, modelId)?.generalization as { via?: string } | undefined : undefined;
+    const via = generalization?.via;
+    const feature = isId(via) ? get(via)?.name : undefined;
+    if (!isId(via) || !isId(feature)) return null;
+    const view = ontoReadView(get);
+    const source = view.metaclassOf(sourceId);
+    const owner = view.ownerOf(via);
+    const accepted = get(via)?.type;
+    return source !== undefined && owner !== undefined && isId(accepted) && view.conformsTo(source, owner) && view.conformsTo(edgeClassId, accepted)
+        ? { ownerId: sourceId, feature }
+        : null;
+}
+
 /** True when the M2 class `classId`, or one of its ancestors, has a feature named `name`. */
 function hasFeatureNamed(get: DGet, classId: string, name: string): boolean {
+    return featureNamed(get, classId, name) !== undefined;
+}
+
+/** The feature named `name` of the M2 class `classId` or of one of its ancestors. */
+function featureNamed(get: DGet, classId: string, name: string): string | undefined {
     const seen = new Set<string>();
     const stack = [classId];
     while (stack.length > 0) {
@@ -155,10 +465,10 @@ function hasFeatureNamed(get: DGet, classId: string, name: string): boolean {
         if (seen.has(c)) continue;
         seen.add(c);
         const cls = get(c);
-        for (const f of [...(cls?.attributes ?? []), ...(cls?.references ?? [])]) if (get(f)?.name === name) return true;
+        for (const f of [...(cls?.attributes ?? []), ...(cls?.references ?? [])]) if (get(f)?.name === name) return f;
         for (const s of cls?.extends ?? []) if (isId(s)) stack.push(s);
     }
-    return false;
+    return undefined;
 }
 
 /** The classifier name with its first letter lowered, then the first integer from 1 no object of the model has. */
@@ -290,13 +600,54 @@ export function synthesisPlan(get: DGet, binding: OntoBinding, classifierId: str
     const roles = slotRoles(get, binding);
     if (!roles) return { error: 'the slot roles do not resolve' };
 
-    const { features, cycles } = featureClosure(view, binding, classifierId);
+    const { features, cycles } = dueFeatures(view, binding, classifierId);
     plan.slotKey = roles.slotKey;
     plan.slotMetaclass = roles.slotMetaclass;
     plan.valueKey = roles.valueKey;
     plan.cycles = cycles;
     plan.slots = features.map(feature => plannedSlot(get, view, binding, modelId, roles, feature));
     return plan;
+}
+
+/** An association a link can be made of between two instances: `ends` are the two instances, in `memberEnds` order. */
+export interface LinkOption extends CreationOption {
+    ends: [string, string];
+}
+
+/** The `link` record of the model's metamodel, `null` without one. */
+export function linkRecord(get: DGet, modelId: string): OntoBinding | null {
+    return readOntoBindings(get, modelId).find(b => b.name === LINK_RECORD) ?? null;
+}
+
+/** The associations whose two ends accept the classifiers of the two instances, generalizations included (R-OI-5), sorted
+ *  by name. Empty unless both are instances under the `object` record of one model, at one ontological level (R-OI-30). */
+export function linkOptions(get: DGet, sourceId: unknown, targetId: unknown): LinkOption[] {
+    if (!isId(sourceId) || !isId(targetId)) return [];
+    const modelId = modelOf(get, sourceId);
+    if (modelId === undefined || modelOf(get, targetId) !== modelId) return [];
+    const link = linkRecord(get, modelId);
+    const object = objectRecord(get, modelId);
+    if (!link || !object || !instanceObjectRecord(get, modelId, sourceId) || !instanceObjectRecord(get, modelId, targetId)) return [];
+    const view = ontoReadView(get);
+    if (ontoLevel(view, object, sourceId) !== ontoLevel(view, object, targetId)) return [];
+    return creationOptions(get, link, modelId).flatMap(({ id, name }) => {
+        const ends = linkEnds(view, link, object, id, sourceId, targetId);
+        return ends ? [{ id, name, ends }] : [];
+    });
+}
+
+/** What `instantiateLink` will create: `synthesisPlan` for the association, each end's slot holding one instance value
+ *  that names its instance, the slots in `memberEnds` order. Pure. */
+export function linkPlan(get: DGet, link: OntoBinding, associationId: string, ends: readonly [string, string]): SynthesisPlan | { error: string } {
+    const plan = synthesisPlan(get, link, associationId);
+    if ('error' in plan) return plan;
+    if (plan.slots.length !== 2 || plan.valueKey === null) return { error: 'a link needs two ends and a value holder' };
+    // A record without value kinds reads those of `object` (R-OI-8: the same relation).
+    const kind = (link.valueKinds ?? objectRecord(get, plan.modelId)?.valueKinds ?? []).find(k => k.when === 'instance');
+    const metaclass = kind ? get(kind.create)?.name : undefined;
+    const field = kind ? get(kind.field)?.name : undefined;
+    if (!isId(metaclass) || !isId(field)) return { error: 'the record has no instance value kind' };
+    return { ...plan, slots: plan.slots.map((slot, i) => ({ ...slot, value: { metaclass, seed: { [field]: ends[i] } } })) };
 }
 
 /** The names the slot roles of `binding` resolve to: the container on the instance, its type, the defining feature and
@@ -385,6 +736,34 @@ function memoBindings(get: DGet, modelId: string): OntoBinding[] {
     return bindingsMemo.bindings;
 }
 
+/** How many levels below `instanceId` (above, when negative) `feature` is due, met on the instance's type chain at the
+ *  nearest type whose closure holds it (R-OI-26); 0 when no type holds it, or it is due there or never. */
+function levelsOff(view: OntoReadView, binding: OntoBinding, instanceId: string, feature: string): number {
+    const { chain } = typeChain(view, binding, instanceId);
+    for (let k = 1; k <= chain.length; k++) {
+        if (!featureClosure(view, binding, chain[k - 1]).features.includes(feature)) continue;
+        const p = featurePotencyOf(view, binding, feature);
+        return p < 1 || p > clabjectPotency(view, binding, chain[k - 1]) ? 0 : p - k;
+    }
+    return 0;
+}
+
+/**
+ * Why the slot of `instanceId` that `feature` defines is an orphan (S3a): the feature is gone; with a feature potency it
+ * is due at another level of the type chain, «due N levels below» or «above» the instance (R-OI-26); else it is not a
+ * feature of `classifier`. The text of the S3a problem and of the node's orphan mark alike. Pure.
+ */
+export function orphanReason(
+    get: DGet, view: OntoReadView, binding: OntoBinding, instanceId: string, classifier: string, feature: string | null,
+): string {
+    const name = (id: string) => String(get(id)?.name ?? id);
+    if (feature === null) return 'Its feature is gone';
+    const off = binding.featurePotency !== undefined ? levelsOff(view, binding, instanceId, feature) : 0;
+    if (off === 0) return `${name(feature)} is not a feature of ${name(classifier)}`;
+    const n = Math.abs(off);
+    return `${name(feature)} is due ${n} level${n === 1 ? '' : 's'} ${off > 0 ? 'below' : 'above'} ${name(instanceId)}`;
+}
+
 /**
  * The ghost rows and the orphan marks of `instanceId` under its `object` record (S3a D4), `null` when the model has no
  * bindings or the instance is not under that record (a link, S4). While a run is in flight on the instance (`flight`),
@@ -407,9 +786,9 @@ export function instanceRows(get: DGet, instanceId: string, flight: InstanceFlig
     const runSlots = flight?.slots ?? {};
     const writing = flight?.materializing ?? null;
 
-    // The ghost being written stays where it was once its slot has landed: the closure gives its place.
+    // The ghost being written stays where it was once its slot has landed: the due features give its place.
     const missing = writing && !diff.missing.includes(writing.feature)
-        ? featureClosure(view, record, classifier).features.filter(f => f === writing.feature || diff.missing.includes(f))
+        ? dueFeatures(view, record, classifier).features.filter(f => f === writing.feature || diff.missing.includes(f))
         : diff.missing;
     const ghosts = missing
         .filter(f => f === writing?.feature || !running.includes(f))
@@ -417,7 +796,7 @@ export function instanceRows(get: DGet, instanceId: string, flight: InstanceFlig
     const orphans: Record<string, string> = {};
     for (const { slot, feature } of diff.orphans) {
         if (slot in runSlots) continue;
-        orphans[slot] = feature === null ? 'Its feature is gone' : `${name(feature)} is not a feature of ${name(classifier)}`;
+        orphans[slot] = orphanReason(get, view, record, instanceId, classifier, feature);
     }
     const hidden = Object.keys(runSlots).filter(slot => runSlots[slot] === writing?.feature
         || view.referenceTargets(slot, record.definingFeature!)[0] !== runSlots[slot]);
@@ -605,6 +984,7 @@ interface WriteModules {
     joiner: typeof import('../../../joiner');
     ir: typeof import('../viewpoint/ir/irResolveCore');
     readCtx: typeof import('../viewpoint/ir/irReadCtxLproxy');
+    containment: typeof import('../viewpoint/ir/irContainment');
     layoutKey: typeof import('../viewpoint/layout/vertexLayoutAdapter');
     layout: typeof import('../viewpoint/layout/vertexLayout');
 }
@@ -630,7 +1010,7 @@ function verticesOf(lookup: Record<string, any>, objectId: string): string[] {
  * write never lands; nothing when no layout has a size or a position to take.
  */
 async function layoutInstanceNode(
-    m: WriteModules, get: DGet, instance: string, slots: number, until: number, placeAt?: InstancePlacement, growOnly = false,
+    m: WriteModules, get: DGet, instance: string, slots: number | 'rows' | null, until: number, placeAt?: InstancePlacement, growOnly = false,
     viewpoint?: string | null,
 ): Promise<string | null> {
     const state: any = m.joiner.store.getState();
@@ -649,7 +1029,10 @@ async function layoutInstanceNode(
         const compiled = index ? m.ir.resolveIRView(instance, metaclass, index, readCtx, lookup) : null;
         const view = compiled?.kind === 'vertex' && (compiled.ir as SizedViewIR).visible !== false ? compiled.ir as SizedViewIR : null;
         if (!target.active && !view) continue;
-        const size = instanceBoxSize(view, slots);
+        // `null` for a class-level element: its box hugs its rows, which a fixed size would clip as they are added.
+        // `'rows'` for the owner of a new row: the box of the rows its view draws now, the new one included.
+        const count = slots === 'rows' ? (view ? m.containment.rowRenderedChildren(compiled!, readCtx, instance, lookup).length : null) : slots;
+        const size = count === null ? null : instanceBoxSize(view, count);
         const point = placeAt?.(target.layoutKey) ?? null;
         if (!size && !point) continue;
         patches.push({
@@ -668,7 +1051,8 @@ async function layoutInstanceNode(
     const grown = (vid: string, layoutKey: string, patch: typeof patches[number]['patch']) => {
         if (!growOnly || patch.w === undefined || patch.h === undefined) return patch;
         const now = m.layout.readVertexLayout(get(vid), layoutKey);
-        const w = now.isResized ? Math.max(now.w, patch.w) : patch.w;
+        // A new row asks for height only: a box already drawn keeps its width.
+        const w = now.isResized ? (slots === 'rows' ? now.w : Math.max(now.w, patch.w)) : patch.w;
         const h = now.isResized ? Math.max(now.h, patch.h) : patch.h;
         return now.isResized && w === now.w && h === now.h ? null : { ...patch, w, h };
     };
@@ -745,16 +1129,17 @@ const flightSlot = (instance: string) => (slot: string, feature: string): void =
 
 /** The modules of the write half, loaded on first use. */
 async function writeModules() {
-    const [joiner, adapter, ir, readCtx, layoutKey, layout, history] = await Promise.all([
+    const [joiner, adapter, ir, readCtx, containment, layoutKey, layout, history] = await Promise.all([
         import('../../../joiner'),
         import('./createAdapter'),
         import('../viewpoint/ir/irResolveCore'),
         import('../viewpoint/ir/irReadCtxLproxy'),
+        import('../viewpoint/ir/irContainment'),
         import('../viewpoint/layout/vertexLayoutAdapter'),
         import('../viewpoint/layout/vertexLayout'),
         import('../../../redux/reducer/reducer'),
     ]);
-    const modules: WriteModules = { joiner, ir, readCtx, layoutKey, layout };
+    const modules: WriteModules = { joiner, ir, readCtx, containment, layoutKey, layout };
     const get: DGet = id => (joiner.store.getState() as any)?.idlookup?.[id];
     return { modules, createInstance: adapter.createInstance, history, get };
 }
@@ -782,13 +1167,23 @@ export function instantiate(
     return queued(() => instantiateNow(classifierId, record, placeAt, viewpoint));
 }
 
-/** One instantiation of `instantiate`, its undo group open while it writes. */
+/**
+ * Make the link of `associationId` between `ends` (R-OI-5, R-OI-24): the instance, one slot per end and the value naming
+ * its instance, in the queue and the one undo group of `instantiate`. A link draws as an edge, so no position is written.
+ */
+export function instantiateLink(
+    associationId: string, record: OntoBinding, ends: readonly [string, string], viewpoint?: string | null,
+): Promise<InstantiateResult> {
+    return queued(() => instantiateNow(associationId, record, () => null, viewpoint, ends));
+}
+
+/** One instantiation of `instantiate`, or with `ends` of `instantiateLink`, its undo group open while it writes. */
 async function instantiateNow(
-    classifierId: string, record: OntoBinding, placeAt?: InstancePlacement, viewpoint?: string | null,
+    classifierId: string, record: OntoBinding, placeAt?: InstancePlacement, viewpoint?: string | null, ends?: readonly [string, string],
 ): Promise<InstantiateResult> {
     const { modules, createInstance, history, get } = await writeModules();
     const result: InstantiateResult = { ok: false, instance: null, slots: [], values: [], problems: [] };
-    const plan = synthesisPlan(get, record, classifierId);
+    const plan = ends ? linkPlan(get, record, classifierId, ends) : synthesisPlan(get, record, classifierId);
     if ('error' in plan) {
         result.problems.push(plan.error);
         return result;
@@ -797,13 +1192,52 @@ async function instantiateNow(
     history.beginUndoGroup();
     const until = Date.now() + INSTANTIATE_DEADLINE_MS;
     try {
-        await synthesize(modules, createInstance, get, plan, record, result, until, placeAt, viewpoint);
+        const container = ends ? linkContainer(modules, get, plan.modelId, record) : null;
+        await synthesize(modules, createInstance, get, plan, record, result, until, placeAt, viewpoint, container);
     } finally {
         // After the last write has landed (`seedLanded`, `layoutLanded`): the store sends actions on its update timer,
         // so one macrotask (P-2026-10-21-1041) was not enough and the node layout pushed an entry of its own. Or once
         // `until` has passed: then the waits left test once each and the group closes all the same.
         history.endUndoGroup();
         if (result.instance) setFlight(result.instance, null);
+        inFlight--;
+    }
+    result.ok = result.problems.length === 0;
+    return result;
+}
+
+/**
+ * Make one class-level element and, with `placeAt`, put its node there (R-OI-21, R-OI-22): one undo entry, in the queue of
+ * `instantiate`. Only the position is written. `viewpoint` as in `instantiate`.
+ */
+export function createClassElement(plan: ClassElementPlan | PropertyPlan, placeAt?: InstancePlacement, viewpoint?: string | null): Promise<InstantiateResult> {
+    return queued(() => createClassElementNow(plan, placeAt, viewpoint));
+}
+
+async function createClassElementNow(plan: ClassElementPlan | PropertyPlan, placeAt?: InstancePlacement, viewpoint?: string | null): Promise<InstantiateResult> {
+    const { modules, createInstance, history, get } = await writeModules();
+    const result: InstantiateResult = { ok: false, instance: null, slots: [], values: [], problems: [] };
+    inFlight++;
+    history.beginUndoGroup();
+    const until = Date.now() + INSTANTIATE_DEADLINE_MS;
+    try {
+        const made = createInstance(plan.modelId, plan.metaclass, plan.ownerId, plan.childKey, plan.seed);
+        if (!made.ok || !made.id) {
+            result.problems.push(`element: ${made.reason ?? 'not created'}`);
+            return result;
+        }
+        result.instance = made.id;
+        await waitSeeded(get, [[made.id, plan.seed]], result, until);
+        const laid = await layoutInstanceNode(modules, get, made.id, null, until, placeAt, false, viewpoint);
+        if (laid) result.problems.push(laid);
+        // An attribute draws as a row of its owner's node: the owner's box holds it, grow-only, in this group (R-OI-16).
+        const container = memoBindings(get, plan.modelId).find(b => b.name === OBJECT_RECORD)?.featureContainer;
+        if (plan.ownerId !== null && isId(container) && get(container)?.name === plan.childKey) {
+            const grown = await layoutInstanceNode(modules, get, plan.ownerId, 'rows', until, undefined, true, viewpoint);
+            if (grown) result.problems.push(grown);
+        }
+    } finally {
+        history.endUndoGroup();
         inFlight--;
     }
     result.ok = result.problems.length === 0;
@@ -951,10 +1385,18 @@ async function createSlots(
     }
 }
 
+/** Where a link goes: the container of R-OI-22 for its metaclass, `null` the model root. */
+function linkContainer(m: WriteModules, get: DGet, modelId: string, record: OntoBinding): ClassElementPlan | null {
+    const metaclassId = ontoReadView(get).ownerOf(record.typeReference);
+    const placed = metaclassId !== undefined ? classElementPlan((m.joiner.store.getState() as any)?.idlookup ?? {}, modelId, metaclassId) : null;
+    return placed && !('error' in placed) ? placed : null;
+}
+
 /** The creates, the wait for their seeding and the node layout of `instantiate`, inside its undo group. */
 async function synthesize(
     m: WriteModules, createInstance: typeof import('./createAdapter').createInstance, get: DGet, plan: SynthesisPlan,
     record: OntoBinding, result: InstantiateResult, until: number, placeAt?: InstancePlacement, viewpoint?: string | null,
+    container?: ClassElementPlan | null,
 ): Promise<void> {
     const seeded: Seeded = [];
     const settle = async (slots: number) => {
@@ -963,7 +1405,7 @@ async function synthesize(
         if (laid) result.problems.push(laid);
     };
 
-    const made = createInstance(plan.modelId, plan.instanceMetaclass, null, null, plan.instanceSeed);
+    const made = createInstance(plan.modelId, plan.instanceMetaclass, container?.ownerId ?? null, container?.childKey ?? null, plan.instanceSeed);
     if (!made.ok || !made.id) {
         result.problems.push(`instance: ${made.reason ?? 'not created'}`);
         return;
