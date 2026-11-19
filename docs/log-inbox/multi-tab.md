@@ -382,3 +382,16 @@ active log is not touched by this lane.
 **Priority**: medium
 **Found in**: P-2026-11-08-2350
 **Detail**: docs/discovery/discovery_2026-11-08_l6f_split_in_tab.md
+
+## 2026-11-19 — merge: multi-tab-split-n takes alfonso-frontend-jjtl (P-2026-11-19-0104)
+**Prompt**: `claude_2026-11-19_0104_prompt_multi-tab-split-n_take_trunk.md`, lane full (trunk into branch, 2 conflicts measured): bring the trunk at 99d00399c into `multi-tab-split-n` with one `--no-ff` merge commit (RC-14), merge base 5a9887622; union of the inbox, the one authorised `EditorV2.tsx` hunk with both sides kept, probes, gates, hard stop for the chat's GO.
+**Files touched**: f90ccb8a2 (merge), the trunk side's 390 files; resolved by hand `docs/log-inbox/multi-tab.md` (union) and `frontend/src/components/editor-v2/EditorV2.tsx` (the `<Toolbar>` hunk: the trunk's `autoLayoutBusy ||` in `commandsDisabled` and L6f's `splitOpen`, `onToggleSplit`, `onClosePane`); docs commit: this entry and the Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on the merge: typecheck exit 0 (0 `error TS`), typecheck:scripts exit 0, vitest 3 failed | 628 passed files, 16501 passed, 0 failed, 3 skipped (expected 16482 + 19): the known 3 red at import; hooks 22 files 985/985 (expected 985 + 0); build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat check 2026-11-19 01:19 on f90ccb8a2, unattended; no visual change expected from a trunk-into-branch merge; Alfonso in the morning digest)
+**Notes**: Re-measure matched lane-run: 2 conflicts. Probes 46 rows + R-IPC-12 control absent, 124 headings once. Step 5: both sides' diffs read in full, the five files checked whole by script (TS parse, Sass compile, duplicate scans), not line by line; declared in the merge body. check:docs 5/5, not the prompt's 4/4 (check E). Rule 16: active log not read at session start.
+**Prompt document name**: 2026-11-19 01:04

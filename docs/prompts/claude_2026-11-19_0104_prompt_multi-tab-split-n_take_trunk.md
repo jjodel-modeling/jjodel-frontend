@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-19-0104
 Chat: C-2026-11-18-2337
 Request: https://claude.ai/code/session_01DQt9R5BmL7gprPWEQuuqbP (merge of multi-tab-split-n launched by chat C-2026-11-18-2337)
 Lane: full (merge of the trunk into the branch; 2 conflicts: `docs/log-inbox/multi-tab.md`, `frontend/src/components/editor-v2/EditorV2.tsx` measured)
-Status: da eseguire
+Status: eseguito 2026-11-19 · lane multi-tab-split-n · f90ccb8a2 · verifica visiva passata 2026-11-19 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-mtsplitn`, branch `multi-tab-split-n`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-mtsplitn`, branch `multi-tab-split-n`, `git log -1` is the commit that adds this file (its parent `f3c0f6d47`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-19-0104 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
