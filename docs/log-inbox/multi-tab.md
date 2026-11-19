@@ -395,3 +395,9 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (chat check 2026-11-19 01:19 on f90ccb8a2, unattended; no visual change expected from a trunk-into-branch merge; Alfonso in the morning digest)
 **Notes**: Re-measure matched lane-run: 2 conflicts. Probes 46 rows + R-IPC-12 control absent, 124 headings once. Step 5: both sides' diffs read in full, the five files checked whole by script (TS parse, Sass compile, duplicate scans), not line by line; declared in the merge body. check:docs 5/5, not the prompt's 4/4 (check E). Rule 16: active log not read at session start.
 **Prompt document name**: 2026-11-19 01:04
+
+## 2026-11-19 — ticket: editorPrefs keyed by model only, a duplicated project shares them
+**Ticket**: the per-model editor preferences (`editorPrefs`) are keyed by model id alone, with no project in the key. A duplicated project keeps its model ids, so the copy and the original read and write the same preferences: a change in one shows in the other. The persisted splits of R-MT-28 are keyed by user and project and do not share the defect. Filed under Q10 of the GO of 2026-11-19 01:04, not fixed.
+**Priority**: low
+**Found in**: P-2026-11-19-0110
+**Detail**: docs/discovery/discovery_2026-11-18_multi_tab_split_n.md
