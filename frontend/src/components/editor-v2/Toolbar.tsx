@@ -45,6 +45,8 @@ interface ToolbarProps {
     commandsDisabled?: boolean;
     /** The tab's split (multi-tab L6f): the toggle, shown when given, and the cross of this pane while there are two. */
     splitOpen?: boolean;
+    /** No room for one more pane in the tab (R-MT-28, 280 px): the split icon is disabled and says so. */
+    splitDisabled?: boolean;
     onToggleSplit?: () => void;
     onClosePane?: () => void;
     snapEnabled: boolean;
@@ -259,6 +261,7 @@ export function pickableViewpoints(viewpointPointers: string[] | undefined): Arr
 function Toolbar({
     commandsDisabled,
     splitOpen,
+    splitDisabled,
     onToggleSplit,
     onClosePane,
     snapEnabled,
@@ -865,7 +868,7 @@ function Toolbar({
             {/* Before the fieldset: the split's own controls work on an inactive pane too. */}
             {onToggleSplit && (
                 <div className="toolbar-group editor-v2-toolbar__split">
-                    <button className={`toolbar-btn ${splitOpen ? 'active' : ''}`} onClick={onToggleSplit} aria-pressed={!!splitOpen} title={splitOpen ? 'Close the split, keeping the active pane' : 'Split the canvas'}>
+                    <button className="toolbar-btn" onClick={onToggleSplit} disabled={!!splitDisabled} title={splitDisabled ? 'No room for another pane' : 'Split the canvas: a new pane at the right of this one'}>
                         <i className="bi bi-layout-split" />
                     </button>
                     {splitOpen && (

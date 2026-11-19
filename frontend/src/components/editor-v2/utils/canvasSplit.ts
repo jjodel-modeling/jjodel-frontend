@@ -69,7 +69,15 @@ export function paneEventVerdict<P>(split: CanvasSplit<P>, pane: P, activation: 
     }
 }
 
-/** What the second pane of a split opens on (multi-tab L6f): another named viewpoint, else abstract syntax, which is the same pane again when the first is on it. */
-export function nextPaneContent(left: string | null, viewpoints: readonly string[]): string | null {
-    return viewpoints.find(viewpoint => viewpoint !== left) ?? null;
+/**
+ * What a new pane of a split opens on (multi-tab L6f, D2 of P-2026-11-18-2337 for N panes): the first named viewpoint no
+ * pane of the tab shows, else abstract syntax if no pane shows it, else the viewpoint of the source pane (shared layout).
+ * `shown` is what the panes show, left to right, or the left pane alone as in L6f; `source` defaults to the first pane.
+ */
+export function nextPaneContent(shown: string | null | readonly (string | null)[], viewpoints: readonly string[], source?: string | null): string | null {
+    const panes: readonly (string | null)[] = Array.isArray(shown) ? shown : [shown as string | null];
+    const named = viewpoints.find(viewpoint => !panes.includes(viewpoint));
+    if (named !== undefined) return named;
+    if (!panes.includes(null)) return null;
+    return source !== undefined ? source : panes[0] ?? null;
 }

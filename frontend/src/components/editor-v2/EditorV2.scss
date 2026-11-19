@@ -1238,7 +1238,7 @@ html[data-mode="advanced"] .editor-v2-toolbar {
     // No rail lies under the first pane: its cell is not a column header, only the badge
     // of the model, with the name in the `title` of `.toolbar-identity`.
     > .dock-panel:first-child,
-    > .split-stage__pane:first-child {
+    > .split-stage__pane:not(:last-child) {
         .toolbar-rail-cell {
             width: auto;
             margin-left: 2px;
@@ -4660,7 +4660,7 @@ body.header-variant-c {
 // Two canvases side by side (R-MT-24, P-2026-11-08-1633): the inline `right` adds the rail's
 // inset, and no rail lies over the first canvas (P-2026-11-08-1729).
 .not-strip > .dock-layout > .dock-hbox:not(:has(> .dock-panel .script-tab--beside)):has(> .dock-panel.dock-style-models ~ .dock-panel.dock-style-models .editor-v2) > .dock-panel:first-child .react-flow__minimap,
-.split-stage--two > .split-stage__pane:first-child .react-flow__minimap {
+.split-stage--two > .split-stage__pane:not(:last-child) .react-flow__minimap {
     right: 16px !important;
 }
 

@@ -1,11 +1,12 @@
 import {BoxData, DockLayout, PanelData, TabData} from 'rc-dock';
 import { JjodelEvents } from '../../events/registry';
 import type {GObject, DViewPoint, LViewPoint} from '../../joiner';
-import {LModel, LProject, RuntimeAccessible, SetRootFieldAction, U, store} from '../../joiner';
+import {Defaults, DUser, isDataManagerViewpointId, LModel, LProject, RuntimeAccessible, SetRootFieldAction, U, store} from '../../joiner';
 import TabDataMaker from "./tabs/TabDataMaker";
 import { managerTabId } from "./tabs/instanceManagerModel";
 import { layoutTabIds, modelOfTabId, nextModelTabId } from "./tabs/modelTabId";
-import { activateTabPane, getTabSplit, retainTabSplits } from "./tabs/splitTabs";
+import { activateTabPane, getTabSplit, retainTabSplits, setSplitPersister, setSplitRestorer } from "./tabs/splitTabs";
+import { persistsTab, readModelSplit, splitStorageKey, writeModelSplit, type SplitCheck } from "./tabs/splitPersistence";
 import { isConsumerMode } from '../environment/consumerMode';
 import { besideAction, splitSizes, type BesidePanel } from '../scripts/refactoringBeside';
 import { activateCanvasPane, NO_CANVAS_SPLIT, reconcileCanvasSplit, type CanvasSplit } from '../editor-v2/utils/canvasSplit';
@@ -16,6 +17,23 @@ import { JjtlTransformation, TransformationAST } from '../../jjtl/types';
 import { MetamodelElement } from '../../jjtl/views/MetamodelTreeView';
 import type { ExecutionResult } from '../../jjtl/executor';
 import type { RunRecord } from '../../jjtl/components/sourceSelection';
+
+// The split of a model's bare tab across reloads (R-MT-28, D6): a user preference in localStorage, per user and project.
+// A closed tab keeps its record (Q6): `retainTabSplits` forgets the memory only, and no write follows it.
+const splitStorageKeyNow = (): string | null => splitStorageKey(DUser.current, U.getProjectID_URL());
+const splitCheck: SplitCheck = {
+    modelExists: modelId => !!(store.getState() as any).idlookup?.[modelId],
+    viewpointExists: viewpointId => ((store.getState() as any).viewpoints ?? []).includes(viewpointId)
+        && !Defaults.isSystemViewpoint(viewpointId) && !isDataManagerViewpointId(viewpointId),
+};
+setSplitPersister((tabId, split) => {
+    const key = splitStorageKeyNow();
+    if (key && persistsTab(tabId)) writeModelSplit(localStorage, key, tabId, split);
+});
+setSplitRestorer((tabId) => {
+    const key = splitStorageKeyNow();
+    return key && persistsTab(tabId) ? readModelSplit(localStorage, key, tabId, splitCheck) : undefined;
+});
 
 @RuntimeAccessible('DockManager')
 class DockManager {

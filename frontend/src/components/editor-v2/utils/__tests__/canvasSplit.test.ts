@@ -115,5 +115,14 @@ describe('nextPaneContent', () => {
     });
     it('opens the same abstract syntax when there is no named viewpoint', () => {
         expect(nextPaneContent(null, [])).toBeNull();
+    });    it('over N panes: the first named viewpoint no pane shows, then abstract syntax, then the source pane (R-MT-28)', () => {
+        expect(nextPaneContent(['a', 'b'], ['a', 'b', 'c'])).toBe('c');
+        expect(nextPaneContent(['b', null], ['a', 'b'])).toBe('a');
+        expect(nextPaneContent(['a', 'b'], ['a', 'b'], 'b')).toBeNull();
+        expect(nextPaneContent(['a', null, 'b'], ['a', 'b'], 'b')).toBe('b');
+        expect(nextPaneContent([null], [])).toBeNull();
+    });
+    it('over N panes without a source given, falls back to the first pane', () => {
+        expect(nextPaneContent(['a', null], ['a'])).toBe('a');
     });
 });

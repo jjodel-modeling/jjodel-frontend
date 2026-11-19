@@ -134,7 +134,7 @@ import { getDraggedMetaclassId } from './utils/dragState';
 import { nextPaneContent, paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
 import { useCanvasSplit } from './hooks/useCanvasSplit';
 import { SplitPaneContext } from '../abstract/tabs/SplitStage';
-import { closeInactiveTabPane, closeTabPane, getTabSplit, openTabPane, subscribeSplitTabs } from '../abstract/tabs/splitTabs';
+import { closeTabPane, getTabSplit, openTabPane, subscribeSplitTabs } from '../abstract/tabs/splitTabs';
 import { PolymetricView } from '../polymetric';
 import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polymetric/polymetricMetrics';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
@@ -607,13 +607,16 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const paneActivationRef = useRef<PaneActivation>('none');
     const paneAcceptsDropRef = useRef(true);
     paneAcceptsDropRef.current = paneEl === null || paneAcceptsPaletteDrop(canvasSplit, paneEl);
-    // The tab's split (multi-tab L6f): the toggle opens a pane on `splitTabs`, and closes the inactive one.
+    // The tab's split (multi-tab L6f, repeatable since R-MT-28): every click opens one more pane on `splitTabs`, right of
+    // this one, on the first viewpoint no pane of the tab shows (D2); the stage says when there is no room left (280 px).
     const splitPane = useContext(SplitPaneContext);
     const splitOpen = useSyncExternalStore(subscribeSplitTabs, () => !!splitPane && (getTabSplit(splitPane.tabId)?.panes.length ?? 1) > 1);
+    const splitDisabled = splitPane?.canSplit === false;
     const toggleSplit = () => {
-        if (!splitPane || !modelid) return;
-        if (splitOpen) closeInactiveTabPane(splitPane.tabId);
-        else openTabPane(splitPane.tabId, modelid, isModelMode ? nextPaneContent(viewpointIdRef.current ?? null, pickableViewpoints(store.getState().viewpoints).map(viewpoint => viewpoint.id)) : null);
+        if (!splitPane || !modelid || splitDisabled) return;
+        const own = viewpointIdRef.current ?? null;
+        const shown = (getTabSplit(splitPane.tabId)?.panes ?? []).map(p => (p.key === splitPane.paneKey ? own : p.content ?? null));
+        openTabPane(splitPane.tabId, modelid, isModelMode ? nextPaneContent(shown.length > 0 ? shown : [own], pickableViewpoints(store.getState().viewpoints).map(viewpoint => viewpoint.id), own) : null, splitPane.paneKey);
     };
     const closeThisPane = () => { if (splitPane) closeTabPane(splitPane.tabId, splitPane.paneKey); };
     // The rail covers only the last pane of a split (P-2026-11-08-1729): any other canvas reserves nothing for it (D6).
@@ -5557,6 +5560,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     <Toolbar
                         commandsDisabled={autoLayoutBusy || (paneEl !== null && paneIsInactive(canvasSplit, paneEl))}
                         splitOpen={splitOpen}
+                        splitDisabled={splitDisabled}
                         onToggleSplit={splitPane ? toggleSplit : undefined}
                         onClosePane={closeThisPane}
                         snapEnabled={snapEnabled}
