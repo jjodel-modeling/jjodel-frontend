@@ -63,7 +63,14 @@ function run(opts: { lines?: string[]; payload?: unknown; tool?: unknown; sessio
     else base.transcript_path = opts.transcriptPath ?? transcript;
     const payload = opts.payload ?? base;
     const env: Record<string, string> = { JJODEL_LANES_DIR: lanes, TMPDIR: tmp, JJODEL_LANE_LOG: '', JJODEL_CONTEXT_SOFT: '', JJODEL_CONTEXT_HARD: '', ...(opts.env ?? {}) };
-    return runScript('context-ceiling.mjs', payload, env);
+    const inheritedOffset = process.env.JJODEL_LANE_LOG_FROM;
+    delete process.env.JJODEL_LANE_LOG_FROM;
+    try {
+        return runScript('context-ceiling.mjs', payload, env);
+    } finally {
+        if (inheritedOffset === undefined) delete process.env.JJODEL_LANE_LOG_FROM;
+        else process.env.JJODEL_LANE_LOG_FROM = inheritedOffset;
+    }
 }
 const markers = () => readdirSync(tmp).filter((n) => n.startsWith('jjodel-context-ceiling-'));
 const allowed = (r: ReturnType<typeof run>) => r.status === 0 && r.decision === null && r.stdout === '';
@@ -225,6 +232,22 @@ describe('source precedence', () => {
         const r = run({ lines: [ev(1000)], env: { JJODEL_LANE_LOG: laneLog } });
         expect(r.decision).toBe('deny');
         expect(r.reason).toContain(md());
+    });
+
+    test('kills "an inherited continuation offset hides a fixture", "explicit fixture offsets ignored", "parent offset lost": fixture offsets stay isolated', () => {
+        const previous = process.env.JJODEL_LANE_LOG_FROM;
+        process.env.JJODEL_LANE_LOG_FROM = '4096';
+        try {
+            const laneLog = join(lane, 'log.jsonl');
+            writeLog(laneLog, [ev({ total: HARD, parent: null })]);
+            expect(run({ lines: [ev(1000)], env: { JJODEL_LANE_LOG: laneLog } }).decision).toBe('deny');
+            expect(process.env.JJODEL_LANE_LOG_FROM).toBe('4096');
+            expect(allowed(run({ env: { JJODEL_LANE_LOG: laneLog, JJODEL_LANE_LOG_FROM: '4096' } }))).toBe(true);
+            expect(process.env.JJODEL_LANE_LOG_FROM).toBe('4096');
+        } finally {
+            if (previous === undefined) delete process.env.JJODEL_LANE_LOG_FROM;
+            else process.env.JJODEL_LANE_LOG_FROM = previous;
+        }
     });
 
     test('kills "the transcript is read even when the lane log is set": the lane log below soft wins over a transcript above', () => {
