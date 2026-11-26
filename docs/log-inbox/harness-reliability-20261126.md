@@ -86,3 +86,17 @@ now, with current evidence; it does not finish B2 or establish A/B savings, and
 does not pretend that this chat's additional review labor was captured in the
 original lane's technical counters. B remains open. No new provider session is
 part of this task.
+
+
+## 2026-11-26 — merge: integrate reliability fixes and record independent acceptance
+**Prompt**: Close the approved reliability implementation under RC-53 and adopt explicit acceptance using existing objective accounting.
+**Files touched**: local merge a64219cde into alfonso-frontend-jjtl, five approved files only; this same inbox records integration and objective acceptance.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no product rendering changes; rendered rollback commands verified in Git fixtures)
+**Notes**: Receiver baseline typecheck 0; merged frontend equals the verified implementation. check:addonly passes. Concurrent Tack commit 292a1949a preserved. Explicit acceptance of lane-size-20261111-A recorded 2026-11-26T22:14:46.368Z with reviewer and merge/test evidence; B stays open. Additional architect consumption unknown, no A/B savings claim. Temporary dependency symlink removed; release's permanent link intact. No provider launch or push.
+**Prompt document name**: 2026-11-26 23:10
