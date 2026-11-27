@@ -6,7 +6,7 @@
 
 The nuXmv input language is a good target for proofs and a poor language for writing systems: it has modules but no classes, no inheritance, and no notion of an object with an identity. This note defines an object layer (classes, objects, operations as guarded commands) and a translation scheme from that layer to the current nuXmv language.
 
-The layer is meant as a bridge between the Jjodel meta-metamodel and nuXmv. A Jjodel model with a semantics attached through the STC becomes a program in the object layer; the program is translated to a `.smv` file. The note fixes the kernel and the translation rules. Concrete syntax is deliberately left provisional: the notation used in the examples exists only to make the rules readable.
+The layer is meant as a bridge between the Jjodel meta-metamodel and nuXmv. A Jjodel model with a semantics attached through the STC becomes a program in the object layer; the program is translated to a `.smv` file. The note fixes the kernel and the translation rules. The object layer is a semantic domain, not a language anybody writes systems in: a processor is written in a hardware notation, a Petri net in its own, and each reaches the object layer through a front end (§9.3). It therefore has no concrete syntax. The notation used in the examples exists only to make the rules readable; a read-only textual print of a program (§9.1) serves the debugging of the translator.
 
 Out of scope for this note: dynamic creation and deletion of objects, unbounded integers, reals, strings, time, true concurrency between objects, aggregates (`size()` and similar).
 
@@ -171,9 +171,9 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 ## 7. Validation plan
 
 1. Hand translation of two cases the simulator already runs (the Petri demo and the microwave), checked in nuXmv, with traces compared to the simulator. First round done on 2026-11-27 in `docs/pilots/nuxmv-object-layer/` (Petri net, word counter with extension, shift register under both steps); the microwave and the trace comparison are still open.
-2. The object layer defined as a metamodel in Jjodel; the translator as a generator.
+2. The back end on test fixtures written as `OlProgram` values, then front end C on the cases of step 1.
 3. The DCN expressed in the object layer, as a test of expressiveness and of the layer as a way to give semantics.
-4. A RISC-V subset (RV32I, no external memory) as a real case.
+4. A RISC-V subset (RV32I, no external memory) as a real case, written in the hardware notation and reaching the object layer through its own front end, with the SyncRTL generator as second oracle.
 
 ## 8. Open questions
 
@@ -195,7 +195,7 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 **Q9.** A place that is both in `pre` and `post` of the same transition is a double assignment under §3.4. Accept it as a defect, or define the net effect for this case?
 
-**Q10.** OL-Core (§9.2) is normative as a TypeScript IR, and the `ObjectLayer` metamodel mirrors it. The alternative is the metamodel as the normative form and the IR derived from it; the proposal keeps the IR first because the back end and its tests must run without the editor.
+**Q10.** *Settled on 2026-11-27 with Alfonso (14:15): nobody writes systems in the object layer.* OL-Core is normative as a TypeScript IR and has no user-facing metamodel; an `ObjectLayer` metamodel comes back only if a real case needs one.
 
 **Q11.** Front end C (§9.3) reads the compiled net plus the guard and action expressions of its sites. The alternative is a front end that rereads the model and the STC directly; it would duplicate the compiler and lose the parity by construction.
 
@@ -207,7 +207,7 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 ### 9.1 Placement
 
-One kernel, OL-Core, defined as a TypeScript IR `OlProgram` in a pure module (proposed path `frontend/src/model/objectLayer/`, to be checked against the tree when the lane opens). One back end, a pure function from `OlProgram` to `.smv` text, which prints expressions through `bvToSmv`. Three front ends produce an `OlProgram`. A Jjodel metamodel `ObjectLayer` mirrors OL-Core one to one, so a program can also be written directly (front end A). No front end writes to a model.
+One kernel, OL-Core, defined as a TypeScript IR `OlProgram` in a pure module (proposed path `frontend/src/model/objectLayer/`, to be checked against the tree when the lane opens). One back end, a pure function from `OlProgram` to `.smv` text, which prints expressions through `bvToSmv`. Front ends produce an `OlProgram`, one per kind of source. There is no user-facing metamodel of OL-Core and no concrete syntax (§1): the only textual form is a read-only print of an `OlProgram`, for debugging the translator and reading test failures. No front end writes to a model.
 
 ### 9.2 OL-Core
 
@@ -269,7 +269,7 @@ class WordType    extends OlType { width : Integer; isSigned : Boolean }   // R-
 
 **C, the simulator (first).** From a run's `CompiledNet` (`frontend/src/model/simulation/netTypes.ts`) plus the guard and action expressions of its sites, read from the model. The Petri nucleus maps to one class per role (place, transition) with the operation `fire` on transitions; the DCN nucleus maps as in §9.4. This front end is the `.smv` exporter of the simulator plan (computational model spec §9, steps 4 to 6), and it gives the parity oracle on models that already run: the Petri demo, the microwave. It has to cover what the simulator does beyond the kernel: event instances and the discard step (R-SIM-16), `else` guards (R-SIM-25), inhibitors, weights, the bound and the halting states (Q13).
 
-**A, direct.** A model of the `ObjectLayer` metamodel read into `OlProgram`. For tests of the back end and for writing programs that have no other notation.
+**A, fixtures.** `OlProgram` values written in TypeScript or JSON, for the tests of the back end. Not a user-facing front end.
 
 **B, ontological.** Any metamodel that declares the R-OI instantiation relation (`_state.ontoBindings`, R-OI-2, R-OI-6) plus operation roles still to be named: operation container, `pre`, `body`, `replaces`, and the frozen flag of a feature (UML `isReadOnly` is the natural binding). The UML metamodel of the instance-of front is the first client. It needs R-OI in the trunk.
 
@@ -290,4 +290,4 @@ The redefinition row is the test of R-OL-2: a dynamic class adds effects while i
 
 ### 9.5 Order
 
-C with the back end first, measured by parity on the Petri demo and the microwave; then A, which the back end's own tests need; then B after R-OI reaches the trunk; then the DCN through C, and RISC-V through A or B with SyncRTL as second oracle.
+The back end on the fixtures of A, then C, measured by parity on the Petri demo and the microwave; then B after R-OI reaches the trunk; then the DCN through C. RISC-V comes through the front end of the hardware notation (B if that notation declares the R-OI relation, otherwise one of its own), with the SyncRTL generator as second oracle.
