@@ -37,3 +37,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: 13 code files, all declared by the prompt, none existing modified. Gates: typecheck 0, build 0, vitest 43/43; mutation bench 23/23 killed after two tests added for the first-run survivors. nuXmv verdicts match the pilot README on all four goldens; halted reachable over the bound; Sync obligation as LTLSPEC accepted. Session resumed once after a context ceiling. Detail: report §7.
 **Prompt document name**: 2026-11-27 16:30
+
+## 2026-11-27 — feat: object layer slice 2, front end C for the Petri nucleus (P-2026-11-27-1705)
+**Prompt**: P-2026-11-27-1705, slice 2 of the object-layer discovery §11: front end C from a compiled Petri run to an `OlProgram`, naming, fold over the frozen model, goldens of the two lecture examples, nuXmv parity by hand; Phase 1 report then Phase 2 in cascade.
+**Files touched**: `307ae4482` the Phase 1 report (new); `dc1c9f93b` 7 new files under `frontend/src/model/objectLayer/` (`smvNames.ts`, `olFold.ts`, `fromCompiledNet.ts`, 2 tests, 2 goldens) and 2 existing ones widened (`olTypes.ts`, `olToSmv.ts`); docs commit: report §8, this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 9 code files; `olTypes.ts` and `olToSmv.ts` were outside the prompt's scope, widened additively by chat C-2026-11-27-1430 (halt flag, per-instance comments). Gates: typecheck 0, build 0, vitest 83/83; mutation bench 18/18 after one test added. nuXmv: both scenarios are traces, reachable sets equal (12, 10), invariants as expected, no mismatch. Fold parity by value, not text. Two context ceilings. Detail: report §8.
+**Prompt document name**: 2026-11-27 17:05

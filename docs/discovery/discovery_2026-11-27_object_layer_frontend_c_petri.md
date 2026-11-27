@@ -145,4 +145,48 @@ None: no item of the RC-26 list is touched.
 
 ## 8. Phase 2 results
 
-To be written at the close of Phase 2.
+Code: `dc1c9f93b`. Gates: `npm run typecheck` exit 0, `npm run build` exit 0, `vitest src/model/objectLayer` 83/83.
+
+### 8.1 Deviations from §3 and §6
+
+1. **Scope widened by the chat (C-2026-11-27-1430).** `olTypes.ts` and `olToSmv.ts` were changed, additively: §3.2
+   and §3.3 did not hold. The out-of-domain `:=` of §3.2 is refused before printing by the back end's own checks,
+   and the comment of §3.3 cannot be placed by text insertion when the line order depends on the flattening.
+2. **Halt is a flag on the operation**, `OlOperation.halt?: boolean`, not an `OlAction` member: a new union member
+   breaks `olFlatten.ts` (`collectWrites` reads `a.target`), outside the widened scope. `olToSmv.ts` reads it through
+   `instanceExtras` from the declaring class's operation; the halting condition becomes `TRUE` and the branch keeps
+   every variable. A halt on an extending contribution is the defect `halt-extension`. Acknowledged in the chat.
+3. **Comments per instance**: `OlObject.comments?: Record<operation, string>`, printed as `-- <text>` before
+   `en_<inst> :=`. File-level notes are inserted by `compiledNetToSmv` after line 1.
+4. **Fold parity by value, not by text** (§6 last paragraph). The printer does not simplify `false and …`, keeps
+   `event` in the step, and reads a derived attribute as `$read`; `olFold` simplifies, folds a known event, and the
+   front end inlines derived reads. `olFold.test.ts` therefore renders the fold's residual in the printer's runtime
+   (state reads as marker leaves, not inlined) and runs both on the scenario states and their ±1 perturbations: same
+   value, or both throw. Inlining of derived reads is covered by the goldens.
+
+### 8.2 nuXmv parity (`~/.local/bin/nuXmv`, on the goldens)
+
+[measured] Replay: each scenario, run in the simulator core through `simulate` (`codegen/oracle/oracle.ts`, D7), was
+written as `LTLSPEC !(σ0 & in0 & X(σ1 & in1 & X(…)))`. petri: **false** (counterexample = the scenario, so the
+scenario is a trace); turnstile: **false**, same. Control: the same spec with the last state one token off is
+**true** on both.
+
+| Example | Property | Verdict |
+|---|---|---|
+| petri | `INVARSPEC !halted` | true (bound 4 never reached) |
+| petri | `ready.tokens + produced.tokens = 1` | true |
+| petri | `buffer.tokens <= 2` | true |
+| petri | `idle_.tokens + busy.tokens = 1` | true |
+| turnstile | `INVARSPEC !halted` | **false**: counterexample `coin` ×4 while locked, `coins` 3 → 4, the domain halt (§5) |
+| turnstile | `locked + unlocked + off = 1` | true |
+
+Reachable sets: simulator BFS over every `(event, selector, kind)` against `print_reachable_states -v`: petri 12 = 12,
+turnstile 10 = 10 (one halted), equal state by state. `check_fsm`: total, no deadlock. **No mismatch found.**
+
+### 8.3 Mutation bench
+
+Each rule sedded out, `vitest src/model/objectLayer`, restored: 18/18 killed. fromCompiledNet: preset weight, postset
+weight, inhibitor, `else` negation, `terminated`, halt flag, double target, `actionRoles`, guard-defect `pre`,
+derived inlining. olFold: and/or short-circuit, conditional right operand, `exists` over empty, `not` of a folded
+operand, `implies` on a constant left. olToSmv: halt `TRUE` splice, comment line, `halt-extension`. The first run
+left `not` of a folded operand alive; `olFold.test.ts` gained `not (false and self.[a])`.

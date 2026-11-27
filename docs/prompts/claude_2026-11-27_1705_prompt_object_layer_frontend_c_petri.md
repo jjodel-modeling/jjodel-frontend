@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-27-1705
 Chat: C-2026-11-27-1430
-Status: da eseguire
+Status: eseguito 2026-11-27 · lane object-layer · dc1c9f93b
 Lane: full (new files in the object-layer module, reads the simulator, no critical zone, no existing file modified)
 Depends: P-2026-11-27-1630
 Request: https://claude.ai/code/session_01DQt9R6Nqck63bNfjwzaS2Q
