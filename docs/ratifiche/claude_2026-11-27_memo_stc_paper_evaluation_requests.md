@@ -51,10 +51,12 @@ The `dynamicClassification` profile is outside the paper. Say only whether its n
 Measured at `8dbba62ff`: `ProfileConstraint` (`noEpsilon`, `deterministic`, `singleToken`) is declared in
 `frontend/src/model/simulation/simProfiles.ts` (line 21) and attached to six system profiles (lines 188
 to 208); `profileCodec.ts` serialises it. No other file under `frontend/src` outside `__tests__` mentions
-any of the three. The documentation lane of 2026-10-20 reported the same.
+any of the three; the only reader of `profile.constraints` is `simRolesDraft.ts` (line 339), which
+copies it into the draft of the roles dialog. The documentation lane of 2026-10-20 reported the same.
 
-The profiles table of the paper lists them as constraints on models. As things stand, the DFA profile
-runs a model with two transitions on the same event from one state, and a reviewer who tries it will see
+The profiles table of the paper lists them as constraints on models. Read from the code, not run: under
+the DFA profile a model with two transitions on the same event from one state would start, and the panel
+would offer a nondeterministic choice instead of reporting a violation. A reviewer who tries it will see
 it.
 
 Asked of the owner:
