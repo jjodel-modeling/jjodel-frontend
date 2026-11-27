@@ -16,13 +16,21 @@ The simulator spec (`docs/spec/claude_spec_2026-09-13_computational_model.md`, R
 
 This note adopts that semantics unchanged as the semantics of the object layer. The requirement is identity, not similarity: for every program, the transition system produced by the translation and the one executed by the simulator must coincide. If they diverge, Jjodel ends up with two semantics for the same model. The simulator becomes the interpreter of the object layer and the translator its compiler, and each is the parity oracle of the other.
 
+### 2.1 Pieces that already exist
+
+Three pieces in the trunk overlap with this note and are reused, not rewritten.
+
+- **Bit-vectors in JjEL** (R-BV-1..10): `unsigned word[N]` and `signed word[N]` with N from 1 to 128, operator semantics checked against Verilator (R-BV-10), and the simulator's word domain read per element (R-BV-8).
+- **`bvToSmv`** (`frontend/src/model/simulation/bvToSmv.ts`, R-BV-8 (4)): prints a bit-vector JjEL expression as nuXmv text, casting operands where nuXmv reads signedness differently. Its own header states that no `.smv` exporter exists yet and that it is meant for one. The translator of this note is that consumer: guards and right-hand sides go through `bvToSmv` (extended to the boolean and range fragment), not through a second expression printer.
+- **The SyncRTL generator** (`frontend/src/codegen/engine/__tests__/fixtures/generator-smv.json`): a code generator that prints a synchronous RTL model as nuXmv and as Verilog from the same templates. It is a direct, synchronous translation for one metamodel. The object layer generalizes it; the RISC-V case (§7) has to reproduce what SyncRTL prints for the same design, which gives a second oracle besides the simulator.
+
 Open point: synchronous composition (Q6 in §8). The Petri nucleus has no synchronous step; the DCN nucleus has one (Sync mode, R-DCN-22, with W6 in R-DCN-23 guaranteeing it is always defined). Whatever the object layer adopts must match one of these, or enter the simulator together with the translator.
 
 ## 3. Kernel
 
 ### 3.1 Types
 
-Attribute types are `boolean`, enumerations, and bounded integer ranges `a..b`, consistent with the decision of 2026-10-10 on simulator state attributes. A reference type is a class name; its values are the objects of that class (and of its subclasses) in the fixed universe.
+Attribute types are `boolean`, enumerations, bounded integer ranges `a..b`, consistent with the decision of 2026-10-10 on simulator state attributes, and words `unsigned word[N]` / `signed word[N]` with literal N from 1 to 128 (R-BV-8). Words are required for the RISC-V case. A reference type is a class name; its values are the objects of that class (and of its subclasses) in the fixed universe.
 
 ### 3.2 Classes
 
