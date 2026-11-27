@@ -684,3 +684,24 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-27 20:58
 
 **Ticket** (high, for the first implementation lane): `pickViewpoint` (`bpmn-lanes-fixture.ts:331-336`) clicks `.toolbar-viewpoint-trigger`, removed by R-MT-39; the picker is `button.syntax-chip` (`Toolbar.tsx:1285`). Measured: a 30 s timeout. `dcn-drone-fixture.ts:1084` (O-7, O-8, RT-1) and `uml-class-object-fixture.ts` fail at their viewpoint step on the current trunk.
+
+## 2026-11-28 — feat: partitions below the container's own content, `content: 'above'` (P-2026-11-27-2340)
+**Prompt**: `claude_2026-11-27_2340_prompt_ir_partitions_below_content.md`, lane full: an additive `ContainmentLayout` key that starts the partitions of a vertical `partitions` container under its measured content (R-DCN-39), plus `pickViewpoint` of `bpmn-lanes-fixture.ts` on the syntax chip. Two continuations after the context ceiling.
+**Files touched**: `b30dfd607` discovery `docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`; `e8268764f` and `348c6a61f` `frontend/scripts/probe/bpmn-lanes-fixture.ts`; `cac807bdd` under `frontend/src/components/editor-v2/viewpoint/ir/`: `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irPartitions.ts`, `irContainment.ts`, `useIRContainment.ts`, `IRNodeContent.tsx`, `irContainerContent.ts` (new), `__tests__/ir.test.ts`, `__tests__/irContainerLayout.test.ts`, `__tests__/irPartitions.test.ts`, `__tests__/irValidate.test.ts`; `a90c93adc` `docs/spec/claude_spec_2026-10-10_ir_graphvertex_containment_addendum.md` §13, `docs/decisions.md` R-GV-19; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown: vitest `viewpoint/ir` 60 files, 1334 passed, and `bpmn-lanes-fixture.ts` 12 of 12 with its pools unchanged; the two other fixtures now pass their viewpoint step and fail later, not diagnosed (tickets below).
+**Out-of-scope changes**: no. Above five files (RC-11): the 12 of `cac807bdd`, the exact list of discovery §4, listed in Files touched.
+**Layer Impact Report**: produced (in chat, first session: Canvas v2-flow only; no §3.1 sync file touched, `viewpoint/ir/` is in the §3.1 table)
+**Smoke visivo**: passato (probe on port 3147, light theme, three crops in `~/.jjodel-lanes/P-2026-11-27-2340/crops/`, measured from the DOM; not checked by Alfonso)
+**Notes**: Decisions in R-GV-19, provisional, unattended. Mutation bench M1..M8 killed, in the body of `cac807bdd`. Probe `_tmp_dcn_content_above.ts`, gitignored: Mode of Drone from y 187 under the last row at 182.8, at rest, after a drag of (196, 116) and after a reload; WAU label to 459.9, Alert from 460. Gates: typecheck, typecheck:scripts, build exit 0; check:docs on this commit.
+**Prompt document name**: 2026-11-27 23:40
+
+**Ticket** (medium): `dcn-drone-fixture.ts` on `348c6a61f`: 30 PASS, 2 FAIL (EX-1, EX-2, no `GV_SAVE`), O-8 passes through the fixed `pickViewpoint`; then `pickViewpoint(page, 'Abstract syntax')` at `:1100` times out waiting for the option: the chip click returned, the listbox showed no such option. Log `~/.jjodel-lanes/P-2026-11-27-2340/probe-dcn-drone-fixture.log`. Hypothesis, not measured: `.dock-tabpane-active` matches one pane per dock box, so `.first()` may pick another box's chip, or toggle a listbox that was already open.
+
+**Ticket** (medium): `uml-class-object-fixture.ts` on `348c6a61f`: CD checks pass, then the object diagram draws no node (OD-1, OD-2, OD-4 FAIL, `object nodes []`) and the run crashes at `:806`: `check` receives `dune?.rows` undefined and `JSON.stringify(undefined).slice` throws (`:58`). Log `~/.jjodel-lanes/P-2026-11-27-2340/probe-uml-class-object-fixture.log`.
+
+**Ticket** (low): `.toolbar-viewpoint-trigger`, removed by R-MT-39, is still read by 13 files under `frontend/scripts/probe/` (grep on `348c6a61f`): `bpmn-lanes-fixture.ts:728,733` (other scenes), `gv-right-margin.ts`, `library-gallery-clone.ts`, `lost-containment-write.ts`, `new-model-instantiate.ts`, `onto-binding-editor.ts`, `onto-mlm.ts`, `onto-s2-instantiate.ts`, `onto-s3a-slot-problems.ts`, `onto-s3b-ghost-rows.ts`, `onto-s4-links.ts`, `onto-split-rail.ts`, `uml-class-object-fixture.ts:931` (the round trip's open guard).
+
+**Ticket** (low): R-GV-19 limits. The toolbar Auto layout (`utils/elkContainers.ts`, its `layoutPartitions` call near `:267`) does not pass the content, so it lays a `content: 'above'` stack out as without the key; the authoring form keeps `content` across a switch of mode or axis, which `validateIR` then refuses; an `n` band overlaps the content (spec addendum §13.6).
