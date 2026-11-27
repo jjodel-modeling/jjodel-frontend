@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-27-1750
 Chat: C-2026-11-27-1430
-Status: da eseguire
+Status: eseguito 2026-11-27 · lane full · 8f3cdd3ed · gates green, mutation bench 5/5 · log entry in docs/log-inbox/object-layer.md
 Lane: full (one script, fixtures and a test; one script line in frontend/package.json, no dependency)
 Depends: P-2026-11-27-1705
 Request: https://claude.ai/code/session_01DQt9R6Nqck63bNfjwzaS2Q
