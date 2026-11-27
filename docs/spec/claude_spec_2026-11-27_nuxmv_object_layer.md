@@ -1,0 +1,180 @@
+# Object layer over nuXmv: design note
+
+**Status**: draft, not ratified. **Date**: 2026-11-27. **Target path**: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`.
+
+## 1. Purpose and scope
+
+The nuXmv input language is a good target for proofs and a poor language for writing systems: it has modules but no classes, no inheritance, and no notion of an object with an identity. This note defines an object layer (classes, objects, operations as guarded commands) and a translation scheme from that layer to the current nuXmv language.
+
+The layer is meant as a bridge between the Jjodel meta-metamodel and nuXmv. A Jjodel model with a semantics attached through the STC becomes a program in the object layer; the program is translated to a `.smv` file. The note fixes the kernel and the translation rules. Concrete syntax is deliberately left provisional: the notation used in the examples exists only to make the rules readable.
+
+Out of scope for this note: dynamic creation and deletion of objects, unbounded integers, reals, strings, time, true concurrency between objects, aggregates (`size()` and similar).
+
+## 2. Relation to the simulator computational model
+
+The simulator spec (`docs/spec/claude_spec_2026-09-13_computational_model.md`, R-SIM-7 onwards) already defines a step semantics: fixed model M, engine state, interleaving with one firing per step, a selector as input of the step, a progress constraint, parallel assignments read on the previous state, finite domains only.
+
+This note adopts that semantics unchanged as the semantics of the object layer. The requirement is identity, not similarity: for every program, the transition system produced by the translation and the one executed by the simulator must coincide. If they diverge, Jjodel ends up with two semantics for the same model. The simulator becomes the interpreter of the object layer and the translator its compiler, and each is the parity oracle of the other.
+
+Open point: synchronous composition (Q6 in §8). The Petri nucleus has no synchronous step; the DCN nucleus has one (Sync mode, R-DCN-22, with W6 in R-DCN-23 guaranteeing it is always defined). Whatever the object layer adopts must match one of these, or enter the simulator together with the translator.
+
+## 3. Kernel
+
+### 3.1 Types
+
+Attribute types are `boolean`, enumerations, and bounded integer ranges `a..b`, consistent with the decision of 2026-10-10 on simulator state attributes. A reference type is a class name; its values are the objects of that class (and of its subclasses) in the fixed universe.
+
+### 3.2 Classes
+
+A class has a name, an optional `abstract` flag, zero or more superclasses, and three kinds of members:
+
+- **frozen features**: attributes and references whose value is fixed by the model and never changes during a run;
+- **state attributes**: attributes whose value changes through operations;
+- **operations**: guarded commands (§3.4).
+
+### 3.3 Objects
+
+The universe of objects is fixed by the model. Every object has a class, an identity, a value for each frozen feature, and an initial value for each state attribute. No object is created or deleted at run time.
+
+### 3.4 Operations as guarded commands
+
+An operation has a name, a guard, and a parallel assignment:
+
+```
+op <name>
+  when <guard>
+  do   <target> := <expr>, ..., <target> := <expr>
+```
+
+The guard is a boolean JjEL expression in the guard core (negation, conjunction, disjunction, comparisons, arithmetic on ranges, navigation). A missing guard is `true`. A target is a state attribute of `self` or of an object reached from `self` through frozen references. Every right-hand side is evaluated on the state before the step. Assigning the same target twice in one step is a defect, as in R-SIM-17.
+
+### 3.5 Static quantification
+
+Quantifiers are allowed only over collections reached through frozen references (`forall p in self.pre : ...`, `for p in self.post : ...`). Since the structure is fixed, the translator unrolls them; they never reach nuXmv. Quantification over state is not part of the kernel.
+
+### 3.6 Inheritance of operations
+
+A subclass operation with the same name as an inherited one **extends** it by default: the resulting operation has guard `G_super and G_sub`, and its assignment is the union of the two assignments. A target assigned by both is a defect at translation time.
+
+**Replacement** is an explicit choice, marked in the subclass (`op <name> replaces`): the subclass body is the whole operation.
+
+Since classes and objects are fixed, dispatch is resolved at translation time: for each object the translator computes the flattened body of each operation. No dispatch survives in the generated `.smv`.
+
+### 3.7 Step semantics
+
+A configuration is the value of all state attributes. An operation instance is a pair (object, operation). A step chooses one enabled operation instance and applies its assignment. If no instance is enabled, the step is idle and the configuration does not change. Idle is allowed only when nothing is enabled (progress constraint).
+
+## 4. Translation to nuXmv
+
+### 4.1 Structure
+
+Frozen structure is compiled away. References are used during unrolling and disappear; frozen attributes become `DEFINE` constants only if a property or a guard needs them.
+
+### 4.2 State
+
+Each (object, state attribute) pair becomes a flat `VAR` named `<object>_<attribute>`. Flat variables are preferred over arrays because they keep counterexamples readable and leave the solver nothing to abstract (alternative in Q2).
+
+### 4.3 Selector and enabledness
+
+The choice of the operation instance is an `IVAR sel` whose values are `<object>_<operation>` for every instance plus `idle`. Each instance gets `DEFINE en_<object>_<operation> := <unrolled guard>`, and `any_enabled` is their disjunction.
+
+### 4.4 Transition relation
+
+`TRANS` is a `case` over `sel`. The branch of an instance requires its enabledness, sets `next(v)` for every target, and states the frame condition `next(v) = v` for every other state variable. The `idle` branch requires `!any_enabled` and keeps every variable unchanged.
+
+### 4.5 Properties
+
+Properties (`INVARSPEC`, `LTLSPEC`, `CTLSPEC`) are written over object-layer names (`p1.tokens`) and translated with the same naming rule (`p1_tokens`). Counterexample traces are mapped back to object-layer names for display in Jjodel.
+
+## 5. Example: a two-place Petri net
+
+Object layer, provisional notation:
+
+```
+class Place {
+  state tokens : 0..3;
+}
+
+class Transition {
+  frozen pre  : Place[*];
+  frozen post : Place[*];
+
+  op fire
+    when (forall p in pre : p.tokens > 0) and (forall q in post : q.tokens < 3)
+    do   for p in pre  : p.tokens := p.tokens - 1,
+         for q in post : q.tokens := q.tokens + 1;
+}
+```
+
+Model: `p1, p2 : Place`; `t1 : Transition { pre = {p1}, post = {p2} }`; `t2 : Transition { pre = {p2}, post = {p1} }`; initially `p1.tokens = 1`, `p2.tokens = 0`.
+
+The second conjunct of the guard is a capacity check. Without it, `tokens + 1` can leave the range `0..3`, and nuXmv rejects out-of-range assignments. Whether the bound belongs in the guard written by the user or is added by the translator is Q8.
+
+Generated `.smv`:
+
+```
+MODULE main
+IVAR
+  sel : {t1_fire, t2_fire, idle};
+VAR
+  p1_tokens : 0..3;
+  p2_tokens : 0..3;
+DEFINE
+  en_t1_fire  := p1_tokens > 0 & p2_tokens < 3;
+  en_t2_fire  := p2_tokens > 0 & p1_tokens < 3;
+  any_enabled := en_t1_fire | en_t2_fire;
+INIT
+  p1_tokens = 1 & p2_tokens = 0;
+TRANS
+  case
+    sel = t1_fire : en_t1_fire & next(p1_tokens) = p1_tokens - 1 & next(p2_tokens) = p2_tokens + 1;
+    sel = t2_fire : en_t2_fire & next(p2_tokens) = p2_tokens - 1 & next(p1_tokens) = p1_tokens + 1;
+    sel = idle    : !any_enabled & next(p1_tokens) = p1_tokens & next(p2_tokens) = p2_tokens;
+  esac;
+INVARSPEC p1_tokens + p2_tokens = 1;
+```
+
+The classes, the references and the quantifiers are gone: only the marking is state. This is the property that keeps the state space proportional to the dynamic part of the model.
+
+## 6. Example: extension
+
+```
+class Counter {
+  state n : 0..9;
+  op inc when n < 9 do n := n + 1;
+}
+
+class LoggedCounter extends Counter {
+  state last : {none, up};
+  op inc do last := up;
+}
+```
+
+For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and assigns both `c_n` and `c_last`. If `LoggedCounter.inc` also assigned `n`, translation would stop with a double-assignment defect; the user would have to write `op inc replaces`.
+
+## 7. Validation plan
+
+1. Hand translation of two cases the simulator already runs (the Petri demo and the microwave), checked in nuXmv, with traces compared to the simulator.
+2. The object layer defined as a metamodel in Jjodel; the translator as a generator.
+3. The DCN expressed in the object layer, as a test of expressiveness and of the layer as a way to give semantics.
+4. A RISC-V subset (RV32I, no external memory) as a real case.
+
+## 8. Open questions
+
+**Q1.** Identity with the simulator semantics (§2): confirmed as a requirement?
+
+**Q2.** Flat variables or arrays indexed by object? Flat is the proposal; arrays shorten the file and may help if the universe grows.
+
+**Q3.** Operation parameters over finite domains, translated as extra `IVAR`s (as for event attributes, R-SIM-144)?
+
+**Q4.** Is static quantification (§3.5) enough, or is quantification over state needed for some case?
+
+**Q5.** External events: a separate concept (an `IVAR` for the environment, with discard as in R-SIM-16) or operations that the environment selects?
+
+**Q6.** Synchronous steps. Interleaving with one firing per step fits Petri nets and state machines, not hardware: a RISC-V pipeline advances all its stages at the same clock edge. The RISC-V case needs a synchronous step where every object fires its enabled operation together, with double assignment across objects as a defect. The DCN nucleus already has this step (Sync, R-DCN-22) together with a well-formedness rule that keeps it defined (W6, R-DCN-23: no two contributors write the same property). The proposal is to reuse Sync and W6 as they are rather than define a third semantics.
+
+**Q7.** Extension as guard conjunction (§3.6) is a refinement reading. Is it the intended one, or should the subclass guard only constrain its own assignments?
+
+**Q8.** Range overflow: guard written by the user (as in §5), guard added by the translator, or saturation?
+
+**Q9.** A place that is both in `pre` and `post` of the same transition is a double assignment under §3.4. Accept it as a defect, or define the net effect for this case?
