@@ -178,6 +178,16 @@
       "ownerChat": "C-2026-11-07-0425",
       "ownerSince": "2026-11-07",
       "milestone": 19
+    },
+    {
+      "slug": "object-layer",
+      "title": "Object layer over nuXmv: OL-Core IR, one .smv back end, front ends from the simulator, R-OI metamodels and the hardware notation (R-OL)",
+      "exit": "the back end and front end C of docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md §9.5 are merged into alfonso-frontend-jjtl with nuXmv parity on the Petri demo and the microwave, or a decision row defers the rest",
+      "state": "open",
+      "openedOn": "2026-11-27",
+      "ownerChat": "C-2026-11-27-1430",
+      "ownerSince": "2026-11-27",
+      "milestone": null
     }
   ]
 }
