@@ -80,6 +80,12 @@ export interface OlOperation {
     /** R-OL-3: event names, any-of; empty means ε. */
     readonly triggers?: readonly string[];
     readonly params?: readonly OlParameter[];
+    /**
+     * The explicit halt: every firing of an instance sets `halted` and keeps
+     * every variable, whatever the body writes. Allowed on the operation an
+     * instance takes its guard from, not on an extending contribution.
+     */
+    readonly halt?: boolean;
 }
 
 /** `<target> := <value>` or, R-OL-4, `<target> += <value>`. The target is a `StateAccess`. */
@@ -106,6 +112,8 @@ export interface OlObject {
     readonly class: string;
     /** Frozen values and initial state. */
     readonly values?: readonly OlValue[];
+    /** A comment per operation instance, by operation name, printed before its enabledness. */
+    readonly comments?: Readonly<Record<string, string>>;
 }
 
 /** An attribute value (`expr`, a literal) or a reference value (`objects`, by name). */

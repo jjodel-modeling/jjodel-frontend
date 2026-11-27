@@ -19,6 +19,9 @@
  * - a step that would assign a range attribute outside its domain sets
  *   `halted` and keeps every variable (§10.2, §10.3); the over-bound value is
  *   only tested, never assigned; `INVARSPEC !halted` is emitted in addition;
+ * - an operation marked `halt` sets `halted` on every firing and keeps every
+ *   variable; an object's comment for an instance is printed before its
+ *   enabledness;
  * - the user properties with the same naming (§4.6).
  *
  * Every identifier and constant it emits is checked against every other:
@@ -207,7 +210,41 @@ function temporalKinds(f: OlFormula): string[] {
     }
 }
 
-function print(p: OlFlatProgram, defects: OlDefect[]): { smv: string; names: ReadonlyMap<string, OlSmvName> } | null {
+/** What the flattening does not carry, per operation instance: the explicit halt and the comment. */
+interface OlInstanceExtra {
+    readonly halt: boolean;
+    readonly comment: string | null;
+}
+
+/**
+ * The halt flag of the operation an instance takes its guard from, and the
+ * comment its object gives it. A halt on an extending contribution (a class
+ * below the declaring one in the instance's hierarchy) is a defect.
+ */
+function instanceExtras(program: OlProgram, flat: OlFlatProgram, defects: OlDefect[]): ReadonlyMap<string, OlInstanceExtra> {
+    const classes = new Map(program.classes.map(c => [c.name, c]));
+    const objects = new Map(program.objects.map(o => [o.name, o]));
+    const haltsIn = (cls: string, operation: string): boolean => classes.get(cls)?.operations?.find(x => x.name === operation)?.halt === true;
+    const ancestors = (cls: string, out: Set<string> = new Set()): Set<string> => {
+        if (out.has(cls)) return out;
+        out.add(cls);
+        for (const s of classes.get(cls)?.supers ?? []) ancestors(s, out);
+        return out;
+    };
+    const out = new Map<string, OlInstanceExtra>();
+    for (const op of flat.operations) {
+        const object = objects.get(op.object);
+        for (const c of ancestors(object?.class ?? op.declaredBy)) {
+            if (c !== op.declaredBy && ancestors(c).has(op.declaredBy) && haltsIn(c, op.operation)) {
+                defects.push({ code: 'halt-extension', message: `${op.object}.${op.operation}: the halt of ${c} is on an extending contribution; write replaces` });
+            }
+        }
+        out.set(instanceName(op), { halt: haltsIn(op.declaredBy, op.operation), comment: object?.comments?.[op.operation] ?? null });
+    }
+    return out;
+}
+
+function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string, OlInstanceExtra>): { smv: string; names: ReadonlyMap<string, OlSmvName> } | null {
     const ns = new Namespace(defects);
     const interleave = p.stepMode === 'interleave';
     const hasEvents = p.events.length > 0;
@@ -256,6 +293,8 @@ function print(p: OlFlatProgram, defects: OlDefect[]): { smv: string; names: Rea
                 if (out) hs.push(w.guard ? `(${boolText(w.guard, where)} & ${out})` : out);
             }
         });
+        // The explicit halt: every firing halts, so the condition is constant.
+        if (extras.get(instanceName(op))?.halt) hs.splice(0, hs.length, 'TRUE');
         values.set(op, vs);
         halts.set(op, hs);
         if (interleave && hs.length > 0) ns.identifier(haltName(op), { kind: 'halt', object: op.object, operation: op.operation });
@@ -317,7 +356,11 @@ function print(p: OlFlatProgram, defects: OlDefect[]): { smv: string; names: Rea
     lines.push(`  ${HALTED} : boolean;`);
 
     const defines: string[] = [];
-    for (const op of p.operations) defines.push(`${enabledName(op)} := ${enabled.get(op)};`);
+    for (const op of p.operations) {
+        const comment = extras.get(instanceName(op))?.comment;
+        if (comment) defines.push(`-- ${comment.replace(/\s+/g, ' ').trim()}`);
+        defines.push(`${enabledName(op)} := ${enabled.get(op)};`);
+    }
     if (interleave) defines.push(`any_enabled := ${disj(p.operations.map(enabledName))};`);
     if (interleave) for (const op of p.operations) { const hs = halts.get(op)!; if (hs.length > 0) defines.push(`${haltName(op)} := ${disj(hs)};`); }
     if (!interleave && syncHalts.length > 0) defines.push(`halting := ${disj(syncHalts)};`);
@@ -379,7 +422,8 @@ export function olToSmv(program: OlProgram): OlSmvResult {
     const flat = olFlatten(program);
     if (!flat.ok) return flat;
     const defects: OlDefect[] = [];
-    const out = print(flat.program, defects);
+    const extras = instanceExtras(program, flat.program, defects);
+    const out = print(flat.program, defects, extras);
     if (!out) return { ok: false, defects };
     return { ok: true, smv: out.smv, names: out.names };
 }
