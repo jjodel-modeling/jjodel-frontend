@@ -194,3 +194,100 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 **Q8.** Range overflow: guard written by the user (as in §5), guard added by the translator, or saturation?
 
 **Q9.** A place that is both in `pre` and `post` of the same transition is a double assignment under §3.4. Accept it as a defect, or define the net effect for this case?
+
+**Q10.** OL-Core (§9.2) is normative as a TypeScript IR, and the `ObjectLayer` metamodel mirrors it. The alternative is the metamodel as the normative form and the IR derived from it; the proposal keeps the IR first because the back end and its tests must run without the editor.
+
+**Q11.** Front end C (§9.3) reads the compiled net plus the guard and action expressions of its sites. The alternative is a front end that rereads the model and the STC directly; it would duplicate the compiler and lose the parity by construction.
+
+**Q12.** State references (a reference whose target changes during a run) are out of the kernel, as dynamic structure is out of the simulator. Needed later for pointer-like hardware state (a register selecting another), where an enumeration of object ids would encode them.
+
+**Q13.** Halting states of the simulator (unsafe over the bound, R-SIM-23; Halted, R-SIM-29) map to an absorbing boolean `halted` in the `.smv`, set by the step that would leave a domain, so the two transition systems stay identical. The alternative, a proof obligation that no step leaves a domain, is stronger but no longer identical to the simulator.
+
+## 9. Abstract syntax and front ends
+
+### 9.1 Placement
+
+One kernel, OL-Core, defined as a TypeScript IR `OlProgram` in a pure module (proposed path `frontend/src/model/objectLayer/`, to be checked against the tree when the lane opens). One back end, a pure function from `OlProgram` to `.smv` text, which prints expressions through `bvToSmv`. Three front ends produce an `OlProgram`. A Jjodel metamodel `ObjectLayer` mirrors OL-Core one to one, so a program can also be written directly (front end A). No front end writes to a model.
+
+### 9.2 OL-Core
+
+Names follow the DCN metamodel where the concept is the same (`pre`, `body`, `defaultValue`), so that the DCN mapping of §9.4 is a renaming.
+
+```
+class Program extends NamedElement {
+  stepMode   : StepMode = interleave    // R-OL-1
+  classes    : OlClass[*]      (containment)
+  objects    : OlObject[*]     (containment)
+  inputs     : Input[*]        (containment)   // environment, IVARs
+  properties : Spec[*]         (containment)
+}
+enum StepMode { interleave, sync }
+
+class OlClass extends NamedElement {
+  isAbstract : Boolean
+  supers     : OlClass[*]
+  features   : Feature[*]      (containment)
+  operations : OlOperation[*]  (containment)
+}
+
+abstract class Feature extends NamedElement { lower, upper : Integer }
+class Attribute extends Feature {
+  type         : OlType
+  isFrozen     : Boolean        // frozen feature or state attribute (§3.2)
+  defaultValue : Expression[0..1]
+}
+class Reference extends Feature {
+  target : OlClass              // always frozen (§3.3, Q12)
+}
+
+class OlOperation extends NamedElement {
+  pre      : Expression[0..1]   // absent = true
+  body     : Action[*]          // `<target> := <Expression>`, parallel assignment
+  replaces : Boolean = false    // R-OL-2: false = extension
+}
+
+class OlObject extends NamedElement {
+  class  : OlClass
+  values : Value[*]             (containment)   // frozen values and initial state
+}
+class Value { feature : Feature;  expr : Expression[0..1];  objects : OlObject[*] }
+
+class Input extends NamedElement { type : OlType }
+class Spec  { kind : SpecKind;  formula : Expression }   // over OL names, §4.6
+enum SpecKind { invar, ltl, ctl }
+
+abstract class OlType
+class BooleanType extends OlType
+class EnumType    extends OlType { literals : String[1..*] }
+class RangeType   extends OlType { lo, hi : Integer }
+class WordType    extends OlType { width : Integer; isSigned : Boolean }   // R-BV-8, 1..128
+```
+
+`Expression` and `Action` are the core types of R-SIM-17. A guard or a right-hand side reads `self`, frozen references, inputs as `input.x`, and nothing else.
+
+### 9.3 Front ends
+
+**C, the simulator (first).** From a run's `CompiledNet` (`frontend/src/model/simulation/netTypes.ts`) plus the guard and action expressions of its sites, read from the model. The Petri nucleus maps to one class per role (place, transition) with the operation `fire` on transitions; the DCN nucleus maps as in §9.4. This front end is the `.smv` exporter of the simulator plan (computational model spec §9, steps 4 to 6), and it gives the parity oracle on models that already run: the Petri demo, the microwave. It has to cover what the simulator does beyond the kernel: event instances and the discard step (R-SIM-16), `else` guards (R-SIM-25), inhibitors, weights, the bound and the halting states (Q13).
+
+**A, direct.** A model of the `ObjectLayer` metamodel read into `OlProgram`. For tests of the back end and for writing programs that have no other notation.
+
+**B, ontological.** Any metamodel that declares the R-OI instantiation relation (`_state.ontoBindings`, R-OI-2, R-OI-6) plus operation roles still to be named: operation container, `pre`, `body`, `replaces`, and the frozen flag of a feature (UML `isReadOnly` is the natural binding). The UML metamodel of the instance-of front is the first client. It needs R-OI in the trunk.
+
+### 9.4 DCN in OL-Core
+
+| DCN | OL-Core |
+|---|---|
+| static class, attribute, operation | `OlClass`, `Attribute`, `OlOperation` |
+| dynamic class D of viewpoint V | no class of its own: its attributes join the static class (dormant slots, R-DCN-3) |
+| classification `self.in(V::D)` | a `DEFINE`, the invariant of D on the object |
+| redefinition of F in D | an extension of F whose contribution is gated by `invariant_D and pre` (R-OL-2) |
+| monitor of D | an operation triggered by the tick input, gated by `invariant_D` |
+| Interleave, Sync of R-DCN-22 | `stepMode` (R-OL-1) |
+| W6 of R-DCN-23 | the W6 of §3.7 |
+| `Integer` attribute | not exported (R-DCN-6) |
+
+The redefinition row is the test of R-OL-2: a dynamic class adds effects while it is active and never blocks the static operation, which is the guarded contribution and not a guard conjunction. The table replaces DCN spec §9 once ratified.
+
+### 9.5 Order
+
+C with the back end first, measured by parity on the Petri demo and the microwave; then A, which the back end's own tests need; then B after R-OI reaches the trunk; then the DCN through C, and RISC-V through A or B with SyncRTL as second oracle.
