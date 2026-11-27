@@ -711,6 +711,13 @@ describe('validateIR: R-GV keys of a graphVertex (spec addendum 2026-10-10 §2)'
         expect(errorOf('f_e3', gv({ layout: { mode: 'free', separator: 'dashed' } }))).toContain('containment.layout.separator applies to partitions only');
         expect(errorOf('f_e4', gv({ layout: { mode: 'partitions', separator: 'dotted' } }))).toContain('containment.layout.separator must be one of solid | dashed');
     });
+    it('checks content on vertical partitions only, in its vocabulary (R-GV-19)', () => {
+        expect(check('c_ok1', gv({ layout: { mode: 'partitions', content: 'above' } }))).toEqual({ ok: true });
+        expect(check('c_ok2', gv({ layout: { mode: 'partitions', axis: 'vertical', separator: 'dashed', content: 'above' } }))).toEqual({ ok: true });
+        expect(errorOf('c_e1', gv({ layout: { mode: 'free', content: 'above' } }))).toContain('containment.layout.content applies to partitions only');
+        expect(errorOf('c_e2', gv({ layout: { mode: 'partitions', axis: 'horizontal', content: 'above' } }))).toContain("containment.layout.content 'above' needs a vertical stack");
+        expect(errorOf('c_e3', gv({ layout: { mode: 'partitions', content: 'below' } }))).toContain('containment.layout.content must be one of above');
+    });
     it('checks the membership vocabulary, the channel a reference needs, and create', () => {
         expect(check('m_ok1', gv({ children: '$flowNodeRefs.values', membership: { mode: 'reference', create: { ownerKind: 'Process', feature: 'flowElements' } } }))).toEqual({ ok: true });
         expect(check('m_ok2', gv({ membership: { mode: 'reparent' } }))).toEqual({ ok: true });

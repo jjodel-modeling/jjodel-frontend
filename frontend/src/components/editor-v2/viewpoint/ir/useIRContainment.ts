@@ -36,6 +36,7 @@ import { decorateReferenceEdges, synthesizeObjectAsEdges } from './irEdgeViews';
 import { resetBarOrientations } from './barOrientation';
 import { deriveIRInteraction, type IRInteractionPlan } from './irInteraction';
 import { getCollapsedSet, useCollapseVersion } from './irCollapseState';
+import { containerContentOf, useContainerContentVersion } from './irContainerContent';
 import { getIREdgeAnchorOverride, isSyntheticEdgeSelected, useEdgeInteractionVersion } from './irEdgeInteraction';
 import {
     crossDepsSignature,
@@ -101,6 +102,8 @@ export function useIRInteractionPlan(viewpointId?: string | null): IRInteraction
 /** `viewpointId` is the tab's (L5), passed for the same reason as in useIRInteractionPlan; `undefined` is the root. */
 export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: string | null): IRContainmentDecoration {
     const collapseVersion = useCollapseVersion();
+    // R-GV-19: the content readings of the containers that declare `content: 'above'` (0 while none has published).
+    const contentVersion = useContainerContentVersion();
     const edgeInteractionVersion = useEdgeInteractionVersion();
     const vp = irViewpointArg(viewpointId);
     const irSig = useSelector((state: any) => computeIRSignature(state, vp));
@@ -229,7 +232,7 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
             outNodes = decorateNodes(outNodes, model, hidden);
             // R-GV-5..7 (S2): the containers that declare a layout go under the edges, and partitions fill theirs,
             // in session only (the boxes are derived, R-LAY-4). Same array when no container declares one.
-            outNodes = applyContainerLayout(outNodes, model, state.idlookup, viewpointId === undefined ? getLayoutKeyOf(state) : getLayoutKeyFor(state, viewpointId), hidden);
+            outNodes = applyContainerLayout(outNodes, model, state.idlookup, viewpointId === undefined ? getLayoutKeyOf(state) : getLayoutKeyFor(state, viewpointId), hidden, containerContentOf);
             outEdges = decorateEdges(outEdges, model, hidden, outNodes);
             // R-GV-4: the edges that draw a channel itself, flagged hidden like the rows and the collapsed children.
             outEdges = suppressChannelEdges(outEdges, model);
@@ -279,9 +282,10 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
         // invalidation signals for collapse state, anchors+selection, and
         // object-as-edge endpoint slots respectively; markDep is the declared
         // channel (0, hence inert, when no view of the index declares it);
-        // channelSig the slots of the declared children channels ('' without one).
+        // channelSig the slots of the declared children channels ('' without one);
+        // contentVersion the content readings of R-GV-19 (0 without the key).
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [nodes, edges, irSig, collapseVersion, edgeInteractionVersion, oaeSlotsSig, markDep, channelSig, foldDep]);
+    }, [nodes, edges, irSig, collapseVersion, edgeInteractionVersion, oaeSlotsSig, markDep, channelSig, foldDep, contentVersion]);
 
     // Problems (R-GV-2): the objects claimed twice and those claimed by no one, on their nodes, owned by this canvas's
     // graph (the father of its vertices). Reconciled only when the set changes (containmentToProblems.ts).

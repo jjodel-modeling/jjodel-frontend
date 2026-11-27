@@ -25,6 +25,7 @@ import type {
     ChannelEdges,
     Conditional,
     ContainerFrame,
+    ContainmentContent,
     ContainmentMembership,
     FieldSegment,
     FontFamilyToken,
@@ -419,6 +420,7 @@ export const PARTITION_AXES: Record<CompiledContainmentLayout['axis'], true> = {
 export const HEADER_SIDES: Record<NonNullable<CompiledContainmentLayout['header']>['side'], true> = { w: true, n: true };
 export const CONTAINER_FRAMES: Record<ContainerFrame, true> = { hull: true, self: true };
 export const PARTITION_SEPARATORS: Record<PartitionSeparator, true> = { solid: true, dashed: true };
+export const CONTAINMENT_CONTENTS: Record<ContainmentContent, true> = { above: true };
 export const MEMBERSHIP_MODES: Record<MembershipMode, true> = { none: true, forbid: true, reference: true, reparent: true };
 export const CHANNEL_EDGES: Record<ChannelEdges, true> = { show: true, hide: true };
 
@@ -446,6 +448,8 @@ export function compileContainmentLayout(raw: unknown): CompiledContainmentLayou
     };
     if (out.mode === 'free' && r.frame === 'self') out.frame = 'self';
     if (out.mode === 'partitions' && r.separator === 'dashed') out.separator = 'dashed';
+    // R-GV-19: the partitions start under the container's own content, on a vertical stack only.
+    if (out.mode === 'partitions' && out.axis === 'vertical' && r.content === 'above') out.content = 'above';
     return out;
 }
 

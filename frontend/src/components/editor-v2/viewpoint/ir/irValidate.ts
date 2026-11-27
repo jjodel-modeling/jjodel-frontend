@@ -13,7 +13,7 @@
 import {
     compileView, compileEdgeView, compileRowView, LABEL_ANCHORS, TEXT_TRANSFORMS,
     CHANNEL_EDGES, HEADER_SIDES, LABEL_ORIENTATIONS, LAYOUT_MODES, MEMBERSHIP_MODES, PARTITION_AXES,
-    CONTAINER_FRAMES, PARTITION_SEPARATORS,
+    CONTAINER_FRAMES, PARTITION_SEPARATORS, CONTAINMENT_CONTENTS,
 } from './irCompile';
 import { CONTAINER_ENDPOINT } from './irTypes';
 import { parsePathExpr } from './pathExpr';
@@ -374,6 +374,12 @@ function containmentKeysError(ir: AnyViewIR): string | null {
         if (layout.separator !== undefined) {
             if (layout.mode !== 'partitions') return `[ir] containment.layout.separator applies to partitions only, read on ${readOf(layout.mode)}`;
             if (!has(PARTITION_SEPARATORS, layout.separator)) return `[ir] containment.layout.separator must be one of ${Object.keys(PARTITION_SEPARATORS).join(' | ')}, or absent for solid, read ${readOf(layout.separator)}`;
+        }
+        // R-GV-19: `content: 'above'` starts the partitions under the container's own content, on a vertical stack.
+        if (layout.content !== undefined) {
+            if (layout.mode !== 'partitions') return `[ir] containment.layout.content applies to partitions only, read on ${readOf(layout.mode)}`;
+            if (!has(CONTAINMENT_CONTENTS, layout.content)) return `[ir] containment.layout.content must be one of ${Object.keys(CONTAINMENT_CONTENTS).join(' | ')}, or absent for the partitions over the content, read ${readOf(layout.content)}`;
+            if (layout.axis === 'horizontal') return `[ir] containment.layout.content 'above' needs a vertical stack (the content sits over the partitions), read axis ${readOf(layout.axis)}`;
         }
     }
 

@@ -107,6 +107,7 @@ function useCornerBox(
 const SEL_RING_STROKE_WIDTH = 10;
 const SEL_BAND_STROKE_WIDTH = 6;
 import { useContentDrivenSize } from './useContentSize';
+import { useContainerContentReading } from './irContainerContent';
 import { getMarkerDef, MARKER_STROKE_WIDTH, MARKER_VIEWBOX } from './markerRegistry';
 import IRRow from './IRRow';
 import { instanceFlight, instanceRows, materializeSlot, subscribeInstanceFlights, type InstanceRows } from '../../hooks/instantiate';
@@ -315,6 +316,9 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
     // fill their box and on a vertex resized by hand. See useContentSize.ts.
     const contentRef = useRef<HTMLDivElement>(null);
     useContentDrivenSize(vertexId, form, contentRef, 'defaultSize' in compiled.ir ? compiled.ir.defaultSize : undefined);
+    // R-GV-19: a partitions container whose content sits above its partitions publishes that content's size, so the
+    // layout pass starts the partitions under it. Inert on every other view.
+    useContainerContentReading(vertexId, compiled.kind === 'graphVertex' && compiled.containment?.layout?.content === 'above', contentRef);
     // Q9a: the view's choice for a slot with no value; only 'hide' changes the IR compartment (the dash otherwise).
     const hideEmptyRows = 'structure' in compiled.ir && compiled.ir.structure?.emptyBehavior === 'hide';
 
