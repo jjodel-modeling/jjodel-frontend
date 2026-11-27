@@ -203,6 +203,8 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 **Q13.** *Answered by R-OL-5 (§10).* Halting states of the simulator (unsafe over the bound, R-SIM-23; Halted, R-SIM-29) map to an absorbing boolean `halted` in the `.smv`, set by the step that would leave a domain, so the two transition systems stay identical. The alternative, a proof obligation that no step leaves a domain, is stronger but no longer identical to the simulator.
 
+**Q14.** Compositional verification (raised by Alfonso on 2026-11-27, open, not decided). nuXmv verifies the flat model; contract-based reasoning in the OCRA style needs a component boundary (which objects are inside), its interface (what it reads from outside and what it writes) and a contract on that interface (assumption over inputs, guarantee over outputs, both temporal formulas over interface variables only). The candidate design: reads and writes derived from the flattened bodies, as W6 derives writes; the grouping declared through a separate verification STC with roles such as component, port, assumption and guarantee, bound to whatever the DSL offers as a boundary (a containing metaclass), so that no metamodel changes; components printed as nuXmv `MODULE`s with their interface as parameters. To be reopened when the flat RISC-V model does not scale.
+
 ## 9. Abstract syntax and front ends
 
 ### 9.1 Placement
