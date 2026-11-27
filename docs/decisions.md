@@ -7997,6 +7997,34 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
 - **R-DCN-32** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto», evidence: read, verified: none, reversible: trunk).
   No new test dependency for the Simulation panel: its rendering is asserted by the probes (`dcn-drone-run.ts`), not
   by a jsdom or testing-library unit test.
+- **R-DCN-38** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **The class level of a DCN model has its own viewpoint, `DCN class diagram`.** It is a superset of `UML class
+  diagram`: it imports `CLASS_VIEWS` instead of copying it, declares `ontoLevel: class`, and draws every element that
+  is not specific to the DCN as the UML viewpoint does. Shape before color: every distinction reads in greyscale, and
+  color comes from the color scheme of the tab. Spec: `docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md`.
+- **R-DCN-39** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A viewpoint is a partition of its static class.** The partitions are stacked top to bottom below the class's own
+  rows, separated by dashed lines, each with a header band that holds the name and the property string as two labels.
+  The property string always writes both tokens, from `isComplete` and `isOverlapping`. The partitions start below the
+  container's content through an additive IR key, owed by its own lane with its own R-GV row, not through a band of
+  fixed height on the static class.
+- **R-DCN-40** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A dynamic class is a rounded vertex, corner radius 8, inside its viewpoint.** Its invariant is one `inv:` row in
+  the monospace family, shown in full and wrapped at a maximum width through an additive IR key, owed by its own lane.
+  Attributes, operations and monitors share one compartment in model order; a monitor reads `«monitor» name` and a
+  range reads `Integer [lo..hi]`.
+- **R-DCN-41** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **The creation class carries the UML initial dot outside its box.** `shape.entry: dot`, through two `DynamicClass`
+  views told apart by a predicate on `isCreation`. A mark inline in the name is not expressible by a label and is not
+  asked of the engine.
+- **R-DCN-42** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **Preconditions and bodies are not drawn, and a redefinition reads `name(...) {redefines}`.** One row view by a
+  predicate on `redefines`, not the variants of `operationRows`: W3 gives a redefinition the signature of the operation
+  it redefines.
+- **R-DCN-43** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
+  `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
+  line needs a reference-edge style the views do not have, a separate lane if wanted.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
