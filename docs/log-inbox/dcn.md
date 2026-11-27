@@ -669,3 +669,18 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito su 3001 — GO della chat, unattended, per probe sul branch fuso (P-2026-11-09-1358): forced arms true/true 5/5, burst lost [0,0,0,0,0], two drops same tick/60 ms/700 ms kept 2 of 2. Families.ecore import, open, save and reopen on 3001 left to Alfonso.
 **Notes**: No union resolution. Probe on the merge-tree `9569c8642`: the fix heading once in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks now (A to E), all pass. A first hook-test run failed with MODULE_NOT_FOUND from a working-directory race between parallel calls; the solo rerun was green. The Status line carries the template's wording, the acceptance actually given is the one in Smoke visivo. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-11-09 14:20
+
+## 2026-11-27 — discovery: the class-level DCN viewpoint «DCN class diagram» (P-2026-11-27-2058)
+**Prompt**: `claude_2026-11-27_2058_prompt_dcn_class_viewpoint_discovery.md`, read-only discovery: what the drone class level draws today, the draft `claude_spec_2026-11-27_dcn_concrete_syntax.md` §3 mapped onto the IR, reuse of `CLASS_VIEWS`, other surfaces, critical zone, lane plan.
+**Files touched**: `docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md` (`e8b8c40d0`); this commit: this entry and the Status of the prompt file. Throwaway probe `frontend/scripts/smoke/_tmp_dcn_classvp.ts`, gitignored, not committed.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no (no code changed)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Measured on port 3147, three probe runs: 73 views validate clean, the 20 DCN elements are drawn once each, and the two-level nesting holds at rest and after a reload. Partitions overlap the static class's rows. Not measured: the drag (the node was off-screen), the crops (the viewport was off the nodes), the full Q1 census (`onlyRenderVisible`) and the creation dot. Causa (g): probe viewport; run 2 also had a probe `eq` bug. The 60-minute limit was reached. Details are in the report §0 and §2.
+**Prompt document name**: 2026-11-27 20:58
+
+**Ticket** (high, for the first implementation lane): `pickViewpoint` (`bpmn-lanes-fixture.ts:331-336`) clicks `.toolbar-viewpoint-trigger`, removed by R-MT-39; the picker is `button.syntax-chip` (`Toolbar.tsx:1285`). Measured: a 30 s timeout. `dcn-drone-fixture.ts:1084` (O-7, O-8, RT-1) and `uml-class-object-fixture.ts` fail at their viewpoint step on the current trunk.
