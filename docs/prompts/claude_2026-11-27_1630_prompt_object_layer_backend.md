@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-27-1630
 Chat: C-2026-11-27-1430
-Status: da eseguire
+Status: eseguito 2026-11-27 · lane object-layer · b0f76a11d
 Lane: full (new pure module, no critical zone, no existing file modified)
 Depends: P-2026-11-27-1430
 Request: https://claude.ai/code/session_01DQt9R6Nqck63bNfjwzaS2Q
