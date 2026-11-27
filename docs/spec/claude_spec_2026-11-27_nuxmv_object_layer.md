@@ -1,6 +1,6 @@
 # Object layer over nuXmv: design note
 
-**Status**: draft; Q6 and Q7 decided as R-OL-1 and R-OL-2 (`docs/decisions.md`), the rest open. **Date**: 2026-11-27. **Target path**: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`.
+**Status**: draft; Q6 and Q7 decided as R-OL-1 and R-OL-2, the findings of the discovery `docs/discovery/discovery_2026-11-27_object_layer_backend_and_simulator_frontend.md` applied by R-OL-3..R-OL-8 in §10 (`docs/decisions.md`). Where §10 and an earlier section disagree, §10 wins. **Date**: 2026-11-27. **Target path**: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`.
 
 ## 1. Purpose and scope
 
@@ -54,7 +54,7 @@ op <name>
   do   <target> := <expr>, ..., <target> := <expr>
 ```
 
-The guard is a boolean JjEL expression in the guard core (negation, conjunction, disjunction, comparisons, arithmetic on ranges, navigation). A missing guard is `true`. A target is a state attribute of `self` or of an object reached from `self` through frozen references. Every right-hand side is evaluated on the state before the step. Assigning the same target twice in one step is a defect, as in R-SIM-17.
+The guard is a boolean JjEL expression in the guard core (negation, conjunction, disjunction, comparisons, arithmetic on ranges, navigation). A missing guard is `true`. A target is a state attribute of `self` or of an object reached from `self` through frozen references. Every right-hand side is evaluated on the state before the step. Assigning the same target twice in one step is a defect, as in R-SIM-17 (amended by §10.4: additive effects combine, and front end C halts at run time).
 
 ### 3.5 Static quantification
 
@@ -124,7 +124,7 @@ class Transition {
 
 Model: `p1, p2 : Place`; `t1 : Transition { pre = {p1}, post = {p2} }`; `t2 : Transition { pre = {p2}, post = {p1} }`; initially `p1.tokens = 1`, `p2.tokens = 0`.
 
-The second conjunct of the guard is a capacity check. Without it, `tokens + 1` can leave the range `0..3`, and nuXmv rejects out-of-range assignments. Whether the bound belongs in the guard written by the user or is added by the translator is Q8.
+*Superseded by §10.3: for parity the capacity check is not a guard but a halting branch.* The second conjunct of the guard is a capacity check. Without it, `tokens + 1` can leave the range `0..3`, and nuXmv rejects out-of-range assignments. Whether the bound belongs in the guard written by the user or is added by the translator is Q8.
 
 Generated `.smv`:
 
@@ -179,29 +179,29 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 **Q1.** Identity with the simulator semantics (§2): confirmed as a requirement?
 
-**Q2.** Flat variables or arrays indexed by object? Flat is the proposal; arrays shorten the file and may help if the universe grows.
+**Q2.** *Answered by R-OL-8 (§10).* Flat variables or arrays indexed by object? Flat is the proposal; arrays shorten the file and may help if the universe grows.
 
-**Q3.** Operation parameters over finite domains, translated as extra `IVAR`s (as for event attributes, R-SIM-144)?
+**Q3.** *Answered by R-OL-8 (§10).* Operation parameters over finite domains, translated as extra `IVAR`s (as for event attributes, R-SIM-144)?
 
 **Q4.** Is static quantification (§3.5) enough, or is quantification over state needed for some case?
 
-**Q5.** External events: a separate concept (an `IVAR` for the environment, with discard as in R-SIM-16) or operations that the environment selects?
+**Q5.** *Answered by R-OL-3 (§10).* External events: a separate concept (an `IVAR` for the environment, with discard as in R-SIM-16) or operations that the environment selects?
 
 **Q6.** *Decided by R-OL-1.* Synchronous steps. Interleaving with one firing per step fits Petri nets and state machines, not hardware: a RISC-V pipeline advances all its stages at the same clock edge. The RISC-V case needs a synchronous step where every object fires its enabled operation together, with double assignment across objects as a defect. The DCN nucleus already has this step (Sync, R-DCN-22) together with a well-formedness rule that keeps it defined (W6, R-DCN-23: no two contributors write the same property). The proposal is to reuse Sync and W6 as they are rather than define a third semantics.
 
 **Q7.** *Decided by R-OL-2: guarded contribution, not conjunction.* Extension as guard conjunction (§3.6) is a refinement reading. Is it the intended one, or should the subclass guard only constrain its own assignments?
 
-**Q8.** Range overflow: guard written by the user (as in §5), guard added by the translator, or saturation?
+**Q8.** *Answered by R-OL-5 (§10).* Range overflow: guard written by the user (as in §5), guard added by the translator, or saturation?
 
-**Q9.** A place that is both in `pre` and `post` of the same transition is a double assignment under §3.4. Accept it as a defect, or define the net effect for this case?
+**Q9.** *Answered by R-OL-4 (§10).* A place that is both in `pre` and `post` of the same transition is a double assignment under §3.4. Accept it as a defect, or define the net effect for this case?
 
 **Q10.** *Settled on 2026-11-27 with Alfonso (14:15): nobody writes systems in the object layer.* OL-Core is normative as a TypeScript IR and has no user-facing metamodel; an `ObjectLayer` metamodel comes back only if a real case needs one.
 
-**Q11.** Front end C (§9.3) reads the compiled net plus the guard and action expressions of its sites. The alternative is a front end that rereads the model and the STC directly; it would duplicate the compiler and lose the parity by construction.
+**Q11.** *Answered by R-OL-8 (§10).* Front end C (§9.3) reads the compiled net plus the guard and action expressions of its sites. The alternative is a front end that rereads the model and the STC directly; it would duplicate the compiler and lose the parity by construction.
 
-**Q12.** State references (a reference whose target changes during a run) are out of the kernel, as dynamic structure is out of the simulator. Needed later for pointer-like hardware state (a register selecting another), where an enumeration of object ids would encode them.
+**Q12.** *Answered by R-OL-8 (§10).* State references (a reference whose target changes during a run) are out of the kernel, as dynamic structure is out of the simulator. Needed later for pointer-like hardware state (a register selecting another), where an enumeration of object ids would encode them.
 
-**Q13.** Halting states of the simulator (unsafe over the bound, R-SIM-23; Halted, R-SIM-29) map to an absorbing boolean `halted` in the `.smv`, set by the step that would leave a domain, so the two transition systems stay identical. The alternative, a proof obligation that no step leaves a domain, is stronger but no longer identical to the simulator.
+**Q13.** *Answered by R-OL-5 (§10).* Halting states of the simulator (unsafe over the bound, R-SIM-23; Halted, R-SIM-29) map to an absorbing boolean `halted` in the `.smv`, set by the step that would leave a domain, so the two transition systems stay identical. The alternative, a proof obligation that no step leaves a domain, is stronger but no longer identical to the simulator.
 
 ## 9. Abstract syntax and front ends
 
@@ -291,3 +291,35 @@ The redefinition row is the test of R-OL-2: a dynamic class adds effects while i
 ### 9.5 Order
 
 The back end on the fixtures of A, then C, measured by parity on the Petri demo and the microwave; then B after R-OI reaches the trunk; then the DCN through C. RISC-V comes through the front end of the hardware notation (B if that notation declares the R-OI relation, otherwise one of its own), with the SyncRTL generator as second oracle.
+
+## 10. Amendments after the discovery of 2026-11-27
+
+The discovery (P-2026-11-27-1430) measured seven contradictions between this note and the simulator (its §12, C1 to C7). The rules below resolve them. Their decision rows are R-OL-3..R-OL-8.
+
+### 10.1 Events (C1, C2, C5; R-OL-3)
+
+OL-Core gains `Program.events : Event[*]` and `OlOperation.triggers : Event[*]`, an empty list meaning ε. Under Interleave the step has two inputs, as in R-SIM-16: an `IVAR ev` over the events plus `eps`, and the selector. Enabledness is per event: `en_<inst>` holds for `ev = e` when `e` is among the triggers of the operation (any-of) and its `pre` holds, and for `ev = eps` when the triggers are empty. `idle` covers both the discard of an event that enables nothing and quiescence. No stability is required before an event (R-SIM-20): the `.smv` does not constrain `ev`. Operations that the environment selects are event-triggered operations; there is no second concept.
+
+### 10.2 Halting (C3, C6, Q13; R-OL-5)
+
+The `.smv` carries a boolean `halted`, initially false and absorbing: once true, every variable keeps its value. A step sets it, and leaves the other variables unchanged, when it would assign a value outside a declared domain (the bound of a marking, R-SIM-23, or the domain of an attribute) or, in front end C, when it would assign one target twice. The translator emits the domain check itself; a user guard that excludes the case stays legal and makes the halt unreachable. `INVARSPEC !halted` is emitted in addition, as a property, without changing the transition system. Front ends A and B still refuse a static double assignment at translation time.
+
+### 10.3 The bound is not a guard (C3; R-OL-5)
+
+A transition whose firing would exceed the bound stays enabled, as in the simulator, and its branch sets `halted`. The example of §5 is amended accordingly: `en_t1_fire := p1_tokens > 0` alone, and the branch `sel = t1_fire` sets `next(halted) = TRUE` and keeps the marking when `p2_tokens + 1 > 3`, and applies the effect otherwise.
+
+### 10.4 Additive effects (C4, Q9; R-OL-4)
+
+`Action` gains a second form, `<target> += <Expression>`, for effects that commute. Several `+=` on one target in one step combine by summing; a `+=` and a `:=` on one target are a double assignment. The marking of front end C is written only with `+=` (`-w` on the preset, `+w` on the postset), so a place in both gives the net effect `M - pre + post`, as `netStep.ts` computes.
+
+### 10.5 Defective runs (decision 3 of the discovery; R-OL-6)
+
+A run with compile or declaration defects is exported, with each defective transition as `en := FALSE` and a comment naming the defect, so that the `.smv` reproduces the run the simulator would perform.
+
+### 10.6 Expressions and folding (decisions 1 and 2; R-OL-7)
+
+`bvToSmv.ts` stays untouched: it belongs to the simulator front. The object layer wraps it in `olExprToSmv.ts`, which handles enumerations, string literals, `if then else` and implication and delegates everything else to `bvToSmv` through its leaves hook. Constant folding over the frozen model is reimplemented in the object layer, with a parity test against the JS printer's fold on the example fixtures.
+
+### 10.7 Other answers (R-OL-8)
+
+Q2: flat variables. Q3: operation parameters are `IVAR`s read only by their operation. Q11: front end C reads the compiled run through `compileModelRun`, called by the caller, so `model/objectLayer/` imports `model/simulation/` only. Q12: state references stay out. C7, the DCN step mode as a property of the model, belongs to the DCN front and is filed there as a ticket; until it lands, Sync parity is measured on the bench only (`dcnStep.test.ts`).

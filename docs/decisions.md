@@ -8223,6 +8223,19 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   contribution preserves the superclass behaviour on its own attributes and only adds effects. It reverses the
   proposal of the first draft (§3.6). Resolves Q7.
 
+- **R-OL-3** (2026-11-27, decided by the chat on Alfonso's «procedi in /lane auto» of 16:19, provisional, unattended, evidence: measured, verified: none, reversible: trunk).
+  **Events are a concept of OL-Core.** `Program.events`, `OlOperation.triggers` (empty = ε); under Interleave an `IVAR ev` with `eps` beside the selector, enabledness per event, `idle` covering discard and quiescence, no stability constraint on `ev`. Note §10.1; discovery C1, C2, C5.
+- **R-OL-4** (2026-11-27, same provenance, evidence: measured, verified: none, reversible: trunk).
+  **Additive effects.** `Action` gains `<target> += <Expression>`; several `+=` on one target sum, a `+=` beside a `:=` is a double assignment. The marking is written only with `+=`, so a place in pre and post takes the net effect. Note §10.4; discovery C4, Q9.
+- **R-OL-5** (2026-11-27, same provenance, evidence: measured, verified: none, reversible: trunk).
+  **An absorbing `halted`.** Set by a step that would leave a declared domain, or, in front end C, assign one target twice; the bound is a halting branch, not a guard; `INVARSPEC !halted` emitted in addition. Note §10.2, §10.3; discovery C3, C6, Q8, Q13. Amends the static defect of §3.4 for front end C only.
+- **R-OL-6** (2026-11-27, same provenance, evidence: read, verified: none, reversible: trunk).
+  **Defective runs are exported**, each defective transition as `en := FALSE` with a comment. Note §10.5; discovery decision 3.
+- **R-OL-7** (2026-11-27, same provenance, evidence: read, verified: none, reversible: trunk).
+  **`bvToSmv.ts` stays untouched**; `olExprToSmv.ts` wraps it for enumerations, strings, conditionals and implication. Constant folding reimplemented in the object layer with a parity test against the JS printer. The discovery recommended the additive edit; the wrapper keeps the object layer off a file of the simulator front. Note §10.6.
+- **R-OL-8** (2026-11-27, same provenance, evidence: read, verified: none, reversible: trunk).
+  **Answers to Q2, Q3, Q11, Q12**: flat variables; parameters as `IVAR`s; front end C reads `compileModelRun` from its caller; no state references. The DCN step mode as a model property (C7) is a ticket of the DCN front. Note §10.7.
+
 ## Superate
 
 - R-RAIL-44 (2026-08-13, dark theme sospeso) — superata da D-UI-15 il 2026-10-04: il dark theme non esiste più. Il testo resta al suo posto nella serie R-RAIL perché altre righe lo citano per posizione.
