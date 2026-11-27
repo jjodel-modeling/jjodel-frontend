@@ -90,3 +90,22 @@ Phase 2.
 ## Decisions awaiting Alfonso
 
 None: no item of the RC-26 list is touched.
+
+## 9. Phase 2 results
+
+Code: `8f3cdd3ed`. Gates: `npm run typecheck` exit 0, `npm run build` exit 0, `vitest src/model/objectLayer`
+105/105 (22 new), `npm run check:scripts` exit 0.
+
+[measured] `npm run oracle:smv` with nuXmv 2.2.0: six goldens, every `check_fsm` total with no deadlock; verdicts as
+§6.2 expects; three counterexamples (petri `F G p1_tokens = 1`, lasso of 5 states, loop at 2; shift_interleave LTL,
+8 states, loop at 3; turnstile `!halted`, 5 states, the fourth `coin` halts); reachable 12 and 10; both scenario
+replays false, both controls true. Two regenerations byte-identical (sha256 `34a9c09f…`). Missing binary:
+`NUXMV=/nonexistent` and a `PATH` without nuXmv both exit 1 with a message.
+
+Mutation bench, each alone, `vitest src/model/objectLayer`, restored: 5/5 killed. Back end idle guard dropped
+(5 of 22 oracle tests fail, the interleave goldens); simulator range bound + 1 (counterexample replay and BFS of
+turnstile); fixture verdict flipped; fixture counterexample input altered (OL-Core replay); fixture reachable state
+dropped.
+
+Deviation from §5: none. From §6: the sync interpreter path has no counterexample to replay today (`shift_sync`
+holds), so it is unexercised, as §8.2 foresaw.

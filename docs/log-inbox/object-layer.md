@@ -50,3 +50,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: 9 code files; `olTypes.ts` and `olToSmv.ts` were outside the prompt's scope, widened additively by chat C-2026-11-27-1430 (halt flag, per-instance comments). Gates: typecheck 0, build 0, vitest 83/83; mutation bench 18/18 after one test added. nuXmv: both scenarios are traces, reachable sets equal (12, 10), invariants as expected, no mismatch. Fold parity by value, not text. Two context ceilings. Detail: report §8.
 **Prompt document name**: 2026-11-27 17:05
+
+## 2026-11-27 — feat: object layer slice 4, oracle:smv with nuXmv verdicts and traces as fixtures (P-2026-11-27-1750)
+**Prompt**: P-2026-11-27-1750, slice 4 of the object-layer discovery §11: `oracle:smv` runs nuXmv on the goldens and records verdicts, counterexamples, reachable states and scenario replays; `smvOracle.test.ts` replays them without nuXmv, both directions of D7; Phase 1 report then Phase 2 in cascade.
+**Files touched**: `90d7bf136` the Phase 1 report (new); `8f3cdd3ed` `frontend/scripts/oracle/smv-nuxmv.mjs`, `fixtures/smv-oracle.json`, `smvOracle.test.ts` (new), `frontend/package.json` (one script line); docs commit: report §9, this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Seven files over three commits, all named by the prompt. Gates: typecheck 0, build 0, vitest objectLayer 105/105 (22 new), check:scripts 0. nuXmv 2.2.0: verdicts as slices 1 and 2 recorded, reachable 12 and 10, replays false and controls true. Regeneration byte-identical. Mutation bench 5/5 killed. Sync interpreter path unexercised (no false sync property). Detail: report §9.
+**Prompt document name**: 2026-11-27 17:50
