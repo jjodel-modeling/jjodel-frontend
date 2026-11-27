@@ -228,3 +228,44 @@ P-2026-10-11-0040 (the right margin at rest). §1 to §11 are not edited.
 7. **Open** (tickets of P-2026-10-11-1156): regions packed edge to edge leave no room to grow across their shared border
    (point 3); a child moved out of a `none` container is not chased during the drag but framed again after it, the model
    being untouched (§6).
+
+## 13. Partitions below the container's own content (2026-11-27, P-2026-11-27-2340)
+
+**Decided**: unattended in lane P-2026-11-27-2340 under RC-25, on R-DCN-39 (a DCN viewpoint is a partition of its static
+class, drawn below the class's own rows); registered as R-GV-19, provisional. Discovery
+`docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`. Amends §7 points 2 and 4 for a container that
+declares the key; §1 to §12 are not edited.
+
+```typescript
+type ContainmentContent = 'above';
+
+interface ContainmentLayout {
+    // ... §2.2, §11
+    content?: ContainmentContent;  // partitions on a vertical stack only; absent = the partitions over the content
+}
+```
+
+1. **Order on the main axis.** With `content: 'above'` the region of the partitions starts after, in this order: the
+   header band, when on the main axis (`n`); the container's own measured content (its name labels and field
+   compartments); the padding. The stack follows, as in §7. Without the key the content only sets a floor on the
+   container's size (§7.2) and the partitions start at the band plus the padding, as before, to the pixel.
+2. **Size.** The container's main extent is the band, the content, twice the padding and the stack; its cross extent is
+   the larger of the content's width and the partitions' cross need, as in §7.2. A size set by hand stays a floor (§12.2).
+3. **Children unmoved.** The frame moves, never the children (R-GV-6, R-GV-17). The four-side cover of §12 is computed on
+   the region that starts below the content: the content offset counts in the stack start and in the origin test, so a
+   child that reaches above the region moves the container's origin up rather than the child down.
+4. **Validation.** `validateIR` refuses `content` on a `free` layout, outside `above`, and on a `horizontal` stack (the
+   content sits over the partitions; a content on the left is not defined). **Render permissive**: the compile keeps
+   `content` only as `above` on a vertical `partitions` layout and leaves it out otherwise. The pure geometry
+   (`layoutPartitions`, `viewpoint/ir/irPartitions.ts`) stays axis-generic: given `contentAbove` on x, the content comes
+   first on x, and a unit test pins it; no compiled layout reaches that path.
+5. **Reading the content.** The content is measured in the DOM (`viewpoint/ir/irContainerContent.ts`): `.ir-node-content`
+   read at `max-content`, the floors neutralised, by `offsetWidth` and `offsetHeight`, the procedure of `useContentSize.ts`.
+   One reading per vertex id, published only when it moves by `CONTENT_EPSILON` (0.5 px) or more, through a version hook,
+   so the layout pass that resizes the node does not feed the reading back. Readings survive unmount. Only a container
+   whose compiled layout declares the key is read, and the offset applies only once it has a reading.
+6. **Limits.** A header band on `n` is drawn absolutely over the top of the node, and the node does not shift its
+   content for it, so the content and an `n` band overlap; a view that uses the key draws its name as content, with no
+   band. The toolbar Auto layout (`utils/elkContainers.ts`, its `layoutPartitions` call) does not pass the content and
+   lays the stack out as without the key. The authoring form keeps `content` across a switch of mode or axis, which
+   `validateIR` then refuses until it is removed.

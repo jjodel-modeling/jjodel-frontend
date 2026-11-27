@@ -6357,6 +6357,19 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   declares `hide`. Implemented in `suppressChannelEdges` (`irContainment.ts`); tests in `irContainerLayout.test.ts`,
   mutation bench m1..m6 killed. Verified by the chat on the project «Jjodel harness», viewpoint «Harness / Lane process
   (BPMN)»: 107 edges before (42 flows, 24 `performer`, 41 `activities|controlNodes`), 42 after, all flows; 48 nodes.
+- **R-GV-19** (2026-11-27, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **With `containment.layout.content: 'above'` the partitions start below the container's own content** (R-DCN-39;
+  P-2026-11-27-2340, spec addendum §13, discovery `docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`).
+  On a vertical `partitions` stack the region starts after the band, then the container's measured content (name labels
+  and field compartments), then the padding; the frame grows by the content, the children keep their absolute
+  coordinates (R-GV-6, R-GV-17). Without the key the geometry is today's. `validateIR` refuses the key off `partitions`,
+  outside `above` and on a `horizontal` stack; the compile keeps it only on vertical partitions; `layoutPartitions` stays
+  axis-generic. The content is read in the DOM at `max-content` (`irContainerContent.ts`), one reading per vertex,
+  republished at 0.5 px or more, kept across unmount. Decided unattended: the name `content: 'above'`, the horizontal
+  refusal, the DOM reading duplicated from `useContentSize.ts` so that file stays untouched. Open: an `n` band overlaps
+  the content, Auto layout ignores the content, the authoring form keeps the key across a mode or axis switch. Verified
+  by probe on the DCN class viewpoint: `Mode` of `Drone` from y 187 under the last row at 182.8, at rest, after a drag
+  and after a reload; `bpmn-lanes-fixture.ts` 12 of 12, its pools unchanged.
 
 ## R-REL — release scope (decision 2026-10-11)
 
