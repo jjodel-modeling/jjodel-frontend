@@ -162,7 +162,7 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 ## 7. Validation plan
 
-1. Hand translation of two cases the simulator already runs (the Petri demo and the microwave), checked in nuXmv, with traces compared to the simulator.
+1. Hand translation of two cases the simulator already runs (the Petri demo and the microwave), checked in nuXmv, with traces compared to the simulator. First round done on 2026-11-27 in `docs/pilots/nuxmv-object-layer/` (Petri net, word counter with extension, shift register under both steps); the microwave and the trace comparison are still open.
 2. The object layer defined as a metamodel in Jjodel; the translator as a generator.
 3. The DCN expressed in the object layer, as a test of expressiveness and of the layer as a way to give semantics.
 4. A RISC-V subset (RV32I, no external memory) as a real case.
