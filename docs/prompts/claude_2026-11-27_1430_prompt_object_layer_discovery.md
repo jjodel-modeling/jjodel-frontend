@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-27-1430
 Chat: C-2026-11-27-1430
-Status: da eseguire
+Status: eseguito 2026-11-27 · lane full · 9c3ae99bb · hard stop after discovery, closure by the chat (context ceiling)
 Lane: full (discovery opening a new front; reads simulator internals, touches no code)
 Depends: none
 Request: https://claude.ai/code/session_01DQt9R6Nqck63bNfjwzaS2Q
