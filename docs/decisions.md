@@ -8197,6 +8197,32 @@ answered «ok alle raccomandazioni» on the ten questions of §Questions in the 
 - **R-IPC-10** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `collapsed.*` and the widget-object `editable` get Conditional or widget authoring only on a user request.
 - **R-IPC-11** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the Phase 2 slices run in the order of report §6: S0, S1, S2, S3, S4 (after P-2026-11-11-1110 lands), S5 (decision-gated).
 
+## R-OL: object layer over nuXmv (decisions 2026-11-27)
+
+Spec: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`. Pilot: `docs/pilots/nuxmv-object-layer/` (nuXmv 2.2.0).
+Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the chat decided as below.
+
+- **R-OL-1** (2026-11-27, decided by the chat on Alfonso's «decidi tu» of 14:04, evidence: measured, verified: none, reversible: trunk).
+  **Two step modes, Interleave and Sync, taken from the DCN nucleus (R-DCN-22, R-DCN-23); the mode is declared by the
+  program, Interleave by default.** The `.smv` is a function of the program alone, so the mode is not a free run toggle:
+  the simulator reads it from the program. Sync: every object fires every enabled operation in the same step, all
+  right-hand sides read on the previous state; a target nobody writes keeps its value; with nothing enabled the step
+  stutters, so the relation is total by construction. W6 in object-layer form: two distinct operation instances never
+  write the same target, deduced from the flattened, unrolled bodies, a well-formedness error. One relaxation, not in
+  R-DCN-23: two operations of the same object may write the same target if the translator emits the proof obligation
+  `INVARSPEC !(en_a & en_b)` and nuXmv proves it; a failed obligation is a defect. Measured by the pilot: a two-stage
+  shift register satisfies `G (s1 = 5 -> X s2 = 5)` under Sync and violates it under Interleave, so the RISC-V case
+  needs Sync. Resolves Q6.
+- **R-OL-2** (2026-11-27, decided by the chat on Alfonso's «decidi tu» of 14:04, evidence: read, verified: none, reversible: trunk).
+  **Extension is a guarded contribution, not a guard conjunction.** The enabledness of an extended operation is the
+  guard of the class that declares it (or of the nearest class that replaces it); the contribution of each extending
+  class applies only when its own guard holds, and otherwise its targets keep their value. A contribution may not write
+  a target written by an inherited contribution: that is a defect, and the subclass writes `replaces`. A subclass that
+  must restrict when the operation fires uses `replaces`. Rationale: a conjunction strengthens the precondition, so an
+  object of the subclass could refuse a step its superclass accepts, which breaks substitutability; the guarded
+  contribution preserves the superclass behaviour on its own attributes and only adds effects. It reverses the
+  proposal of the first draft (§3.6). Resolves Q7.
+
 ## Superate
 
 - R-RAIL-44 (2026-08-13, dark theme sospeso) — superata da D-UI-15 il 2026-10-04: il dark theme non esiste più. Il testo resta al suo posto nella serie R-RAIL perché altre righe lo citano per posizione.

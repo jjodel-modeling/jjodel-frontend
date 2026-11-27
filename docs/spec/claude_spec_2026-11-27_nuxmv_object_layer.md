@@ -1,6 +1,6 @@
 # Object layer over nuXmv: design note
 
-**Status**: draft, not ratified. **Date**: 2026-11-27. **Target path**: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`.
+**Status**: draft; Q6 and Q7 decided as R-OL-1 and R-OL-2 (`docs/decisions.md`), the rest open. **Date**: 2026-11-27. **Target path**: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`.
 
 ## 1. Purpose and scope
 
@@ -62,7 +62,7 @@ Quantifiers are allowed only over collections reached through frozen references 
 
 ### 3.6 Inheritance of operations
 
-A subclass operation with the same name as an inherited one **extends** it by default: the resulting operation has guard `G_super and G_sub`, and its assignment is the union of the two assignments. A target assigned by both is a defect at translation time.
+A subclass operation with the same name as an inherited one **extends** it by default, as a guarded contribution (R-OL-2). The enabledness of the operation is the guard of the class that declares it, or of the nearest class that replaces it. The contribution of each extending class applies only when its own guard holds; otherwise its targets keep their value. A contribution that writes a target already written by an inherited contribution is a defect at translation time. A subclass that must restrict when the operation fires writes `replaces`.
 
 **Replacement** is an explicit choice, marked in the subclass (`op <name> replaces`): the subclass body is the whole operation.
 
@@ -70,7 +70,11 @@ Since classes and objects are fixed, dispatch is resolved at translation time: f
 
 ### 3.7 Step semantics
 
-A configuration is the value of all state attributes. An operation instance is a pair (object, operation). A step chooses one enabled operation instance and applies its assignment. If no instance is enabled, the step is idle and the configuration does not change. Idle is allowed only when nothing is enabled (progress constraint).
+A configuration is the value of all state attributes. An operation instance is a pair (object, operation). The program declares one of two step modes (R-OL-1), Interleave by default.
+
+**Interleave.** A step chooses one enabled operation instance and applies its assignment. If no instance is enabled, the step is idle and the configuration does not change. Idle is allowed only when nothing is enabled (progress constraint).
+
+**Sync.** A step fires every enabled operation instance together, all right-hand sides read on the previous configuration. A target that no fired instance writes keeps its value. With nothing enabled the step stutters. Sync requires W6: two distinct operation instances never write the same target, deduced from the flattened, unrolled bodies. Two operations of the same object may share a target only if their guards are proved mutually exclusive (§4.5).
 
 ## 4. Translation to nuXmv
 
@@ -90,7 +94,11 @@ The choice of the operation instance is an `IVAR sel` whose values are `<object>
 
 `TRANS` is a `case` over `sel`. The branch of an instance requires its enabledness, sets `next(v)` for every target, and states the frame condition `next(v) = v` for every other state variable. The `idle` branch requires `!any_enabled` and keeps every variable unchanged.
 
-### 4.5 Properties
+### 4.5 Sync translation
+
+Under Sync there is no selector. Each state variable `v` with writers `w1..wk` (k is 1 under W6, more only within one object) gets `ASSIGN next(v) := case en_w1 : e1; ... en_wk : ek; TRUE : v; esac;`, and for every pair of writers of the same object the translator emits `INVARSPEC !(en_wi & en_wj)` as a proof obligation; a failed obligation is a defect. Environment inputs stay `IVAR`s. The extension of §3.6 translates in both modes as `next(t) = (G_sub ? e : t)` for each target of a contribution.
+
+### 4.6 Properties
 
 Properties (`INVARSPEC`, `LTLSPEC`, `CTLSPEC`) are written over object-layer names (`p1.tokens`) and translated with the same naming rule (`p1_tokens`). Counterexample traces are mapped back to object-layer names for display in Jjodel.
 
@@ -179,9 +187,9 @@ For an object `c : LoggedCounter`, the flattened `inc` has guard `c_n < 9` and a
 
 **Q5.** External events: a separate concept (an `IVAR` for the environment, with discard as in R-SIM-16) or operations that the environment selects?
 
-**Q6.** Synchronous steps. Interleaving with one firing per step fits Petri nets and state machines, not hardware: a RISC-V pipeline advances all its stages at the same clock edge. The RISC-V case needs a synchronous step where every object fires its enabled operation together, with double assignment across objects as a defect. The DCN nucleus already has this step (Sync, R-DCN-22) together with a well-formedness rule that keeps it defined (W6, R-DCN-23: no two contributors write the same property). The proposal is to reuse Sync and W6 as they are rather than define a third semantics.
+**Q6.** *Decided by R-OL-1.* Synchronous steps. Interleaving with one firing per step fits Petri nets and state machines, not hardware: a RISC-V pipeline advances all its stages at the same clock edge. The RISC-V case needs a synchronous step where every object fires its enabled operation together, with double assignment across objects as a defect. The DCN nucleus already has this step (Sync, R-DCN-22) together with a well-formedness rule that keeps it defined (W6, R-DCN-23: no two contributors write the same property). The proposal is to reuse Sync and W6 as they are rather than define a third semantics.
 
-**Q7.** Extension as guard conjunction (§3.6) is a refinement reading. Is it the intended one, or should the subclass guard only constrain its own assignments?
+**Q7.** *Decided by R-OL-2: guarded contribution, not conjunction.* Extension as guard conjunction (§3.6) is a refinement reading. Is it the intended one, or should the subclass guard only constrain its own assignments?
 
 **Q8.** Range overflow: guard written by the user (as in §5), guard added by the translator, or saturation?
 
