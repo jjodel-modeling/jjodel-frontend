@@ -103,3 +103,31 @@ anything about nuXmv or the object layer, any change to ratified behaviour.
 One discovery report, `docs/discovery/discovery_<date>_stc_paper_evaluation.md`, with the four answers
 and the commit they were measured at. The paper cites that report and that commit. Nothing in the paper
 is written as a result before the report exists.
+
+## Addendum, 2026-11-28: the source for request 1
+
+Alfonso drew up the role catalog following a textbook: M. Kunze and M. Weske, *Behavioural Models: From
+Modelling Finite Automata to Analysing Business Processes*, Springer, 2016
+(doi:10.1007/978-3-319-44960-9). The reference models of request 1 come from that book, one per system
+profile, from the section that introduces the formalism. The pairing below is a suggestion; adjust it where an
+example of the book does not fit the profile:
+
+| Profile | Section of the book |
+|---|---|
+| `dfa`, `nfa` | 3.1 Finite Automata |
+| `moore`, `mealy` | 3.2 Automata with Output |
+| `stateMachine` | 3.4 State Machines, triggers and guards only |
+| `extendedStateMachine` | 3.3 Extended Automata, 3.4 State Machines |
+| `petri` | 4.3 Petri Nets |
+| `flowchart` | 5.1 Workflow Patterns |
+
+The paper also sets the catalog against the book, section by section. Two additions to the deliverable
+follow. For 5.1, try each of the eleven workflow patterns and say which the engine expresses; the draft
+claims six (sequence, parallel split, synchronisation, exclusive choice, simple merge, deferred choice),
+one in part (cancel case, through `activityFinal`) and four not (multi-choice, structured
+synchronisation merge, structured discriminator, multiple instances), read from the index of the book
+and not yet run. And report as not expressible, with the missing ingredient, what the book presents and
+the catalog lacks: timed automata, time and variable triggers, submachines and composite states,
+orthogonal regions and signals, interacting systems, reset arcs, coloured nets.
+
+Alfonso has the book; the chat that wrote this memo had only its table of contents and index.
