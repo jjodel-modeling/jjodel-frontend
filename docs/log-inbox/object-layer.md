@@ -24,3 +24,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Priority**: medium
 **Found in**: P-2026-11-27-1430
 **Detail**: docs/discovery/discovery_2026-11-27_object_layer_backend_and_simulator_frontend.md
+
+## 2026-11-27 — feat: object layer slice 1, OL-Core IR and .smv back end on fixtures (P-2026-11-27-1630)
+**Prompt**: P-2026-11-27-1630, slice 1 of the object-layer discovery §11: OL-Core IR, flattener, nuXmv printer, expression wrapper over bvToSmv, debugging dump, four pilot fixtures with goldens; Phase 1 report then Phase 2 in cascade.
+**Files touched**: `5a631279b` the slice-1 discovery report (new); `b0f76a11d` 13 new files under `frontend/src/model/objectLayer/` (5 sources, 2 tests, 2 fixture modules, 4 goldens); docs commit: report §7, this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 13 code files, all declared by the prompt, none existing modified. Gates: typecheck 0, build 0, vitest 43/43; mutation bench 23/23 killed after two tests added for the first-run survivors. nuXmv verdicts match the pilot README on all four goldens; halted reachable over the bound; Sync obligation as LTLSPEC accepted. Session resumed once after a context ceiling. Detail: report §7.
+**Prompt document name**: 2026-11-27 16:30
