@@ -1064,3 +1064,16 @@ active log is not touched by this lane.
 **Ticket**: `UnifiedEdge.tsx:729-743` `endLabelTransforms` anchors the end labels at the source and target handles and ignores `selfLoopGeom`: TrafficLight's `Opposite` loop is drawn at the top-right corner while `opposite` sits on the left side and `oppositeOf` on the right. In the crossing it overlapped `ns` until the fixture spread the ports; the labels still read detached from their loop.
 **Priority**: low
 **Found in**: P-2026-11-28-2025
+
+## 2026-11-28 — merge: dcn-crossing into alfonso-frontend-jjtl (P-2026-11-28-2327)
+**Prompt**: `claude_2026-11-28_2327_prompt_merge_dcn-crossing.md`, lane full, merge rendered by `lane-run merge`: `dcn-crossing` at `59e7c7f45` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `b6c74fc47`, 10 commits on the branch side, 50 on the trunk side (this prompt's `c62fc57d9`, then docs-only `a3514b273` and `bc319d431` of another chat).
+**Files touched**: merge `0affd1895`, 8 files from the branch side: `docs/log-inbox/dcn.md`, the crossing discovery and spec, the 1510, 1655 and 2025 prompts, `frontend/scripts/probe/dcn-crossing-fixture.ts`, `frontend/scripts/probe/dcn-crossing-probe.ts`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0affd1895`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 644 passed files (647), 16815 passed, 3 skipped (16818), equal to the expected trunk tip 16818 plus the branch's 0 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L file touched; scripts and docs only)
+**Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): no frontend/src change; crossing probe 30/31 with the known scenario-replay failure, drone 40/0 on the branch; Alfonso visual check of the crossing crops at 23:12. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 11 entries and 1 ticket, then branch 3 entries and 2 tickets, verbatim; against trunk +49 -0 (the branch's diff), 81 headings, none duplicated. The merge body miscounts the trunk side as 12 entries and 1 ticket (11 and 1, 12 headings); the amend was refused by bash-guard, the commit stands. Docs-only `9b9773ef8` of another chat landed after the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 23:27
