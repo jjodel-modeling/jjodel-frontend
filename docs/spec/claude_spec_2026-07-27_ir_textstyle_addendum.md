@@ -162,3 +162,34 @@ Implementata in `4962a303a`, verificata a schermo (prove R1-R5) sul progetto «S
 - Additivi entrambi: nessun bump di `irVersion`, nessuna migrazione. Nessuna regola CSS nuova.
 - **Resta fuori**: TS3, la label di edge (`edge.labels.style`), ultima per il rischio E0b di
   sez. 10.
+
+## 13. Addendum 2026-11-28: righe che vanno a capo (R-GV-20)
+
+Deciso in modo non presidiato (P-2026-11-28-0105, R-DCN-40), implementato in `f68e8a572`, discovery
+`docs/discovery/discovery_2026-11-28_ir_row_wrap.md`.
+
+- **`TextStyle.wrap?: { maxWidth: number }`**, in px. Compilato in `CompiledTextStyle.wrap?` da
+  `compileTextStyle`; letto con `wrapMaxWidth(cs)` (`irCompile.ts`). Chiave assente: ogni riga si
+  rende come prima, al pixel (quattro digest di markup misurati prima dell'edit e fissati in
+  `irRowWrap.test.ts`).
+- **Superfici**: solo le due di riga, `rowFormat.style` e `RowViewIR.style`. `validateIR` la
+  rifiuta su `LabelSpec.style`, `shape.text`, gli stili dei segmenti letterali e delle label di
+  edge, e rifiuta una larghezza malformata (non un oggetto, non finita, <= 0). Il compile la scarta
+  in silenzio dove non vale, permissivo verso i dati persistiti (R-B9-bis).
+- **Resa**: il tetto sta su ogni riga, non sul compartimento, cosi' il separatore continua a
+  coprire il nodo: classe `ir-row ir-row--wrap` e `max-width` inline. Un compartimento `children`
+  passa la sua larghezza a `IRRow` (prop opzionale `wrapMaxWidth`); il `wrap` della row view del
+  figlio vince su quello del compartimento, come gli altri assi (sez. 12).
+- **CSS**: un nodo di testo nuovo, `ROW_WRAP_CSS`, accodato dopo `EXPRESSION_LABEL_CSS` in
+  `irStyle.ts`; `BASE_CSS` resta byte-identico (lo fissa `shapeRegistry.test.ts`). La riga passa da
+  flex a flusso inline (`display: block`, gli span inline salvo quelli vuoti); ogni span dentro la
+  riga, non solo i figli diretti, prende `white-space: normal; overflow-wrap: anywhere;
+  overflow: visible`, perche' il valore dipinto da R-STR-6 e' uno `span.mm-object__scalar` annidato,
+  `nowrap` in `instanceNode.scss`. `span + span` tiene il gap di 4px della riga flex.
+- **Misure intrinseche**: `useContentSize.ts` e `irContainerContent.ts` non cambiano. Misurano a
+  `max-content`, e il `max-width` della riga basta a far leggere la larghezza con il tetto e
+  l'altezza a capo (verificato a sonda sul contenitore di R-GV-19).
+- Additiva: nessun bump di `irVersion`, nessuna migrazione.
+- **Restano aperti**: lo spazio doppio dopo un letterale che finisce con uno spazio (`inv: ` piu'
+  il margine di 4px); la cella editabile vuota resta `inline-block` dentro la riga a capo; nessuna
+  superficie di authoring per la chiave.

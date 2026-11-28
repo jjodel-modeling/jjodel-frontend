@@ -6370,6 +6370,21 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   the content, Auto layout ignores the content, the authoring form keeps the key across a mode or axis switch. Verified
   by probe on the DCN class viewpoint: `Mode` of `Drone` from y 187 under the last row at 182.8, at rest, after a drag
   and after a reload; `bpmn-lanes-fixture.ts` 12 of 12, its pools unchanged.
+- **R-GV-20** (2026-11-28, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A row style may declare `wrap: { maxWidth }`, and the row then breaks at that width** (R-DCN-40; P-2026-11-28-0105,
+  textstyle addendum §13, discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`). `TextStyle.wrap`, in px, is
+  honoured on `rowFormat.style` and on a row view's `style` only; the row view's own `wrap` wins over its compartment's.
+  The row breaks between words and inside a token longer than the width, shows the text in full, and grows in height by
+  its line count; the node grows with it. The cap sits on each row (`ir-row--wrap`, inline `max-width`), not on the
+  compartment, so the separator keeps spanning the node and the `max-content` measures (`useContentSize.ts`,
+  `irContainerContent.ts`, untouched) read the capped width and the wrapped height. Without the key every row renders
+  as today, four markup digests pinned. `validateIR` refuses the key on labels, `shape.text`, literal segment styles and
+  edge label styles, and a width that is not a finite number above 0; the compile drops it silently. Decided
+  unattended: the name and shape, the two surfaces, the cap per row, the CSS in its own text node after `BASE_CSS`. Open:
+  a double gap after a literal ending in a space, the empty editable cell stays `inline-block`, no authoring surface.
+  Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
+  invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
+  outside its viewpoint.
 
 ## R-REL — release scope (decision 2026-10-11)
 
