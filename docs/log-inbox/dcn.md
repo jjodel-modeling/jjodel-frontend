@@ -880,15 +880,6 @@ active log is not touched by this lane.
 **Corregge**: —
 **Causa**: —
 **Regressions**: no
-**Out-of-scope changes**: no. Above five files (RC-11): the 7 of `f68e8a572`, all in discovery §3, listed in Files touched; `useContentSize.ts` and `irContainerContent.ts` not touched.
-**Layer Impact Report**: skipped (no §3.1 sync file touched, but `viewpoint/ir/` is in the §3.1 table and no report was written in chat in either session)
-**Smoke visivo**: passato (probe on port 3147, light theme, rest, Alert fitted, Mode fitted, page errors none; two crops in `~/.jjodel-lanes/P-2026-11-28-0105/crops/`, measured from the DOM; not checked by Alfonso)
-**Notes**: Decisions in R-GV-20, provisional, unattended. Mutation bench 11/11 killed, in the body of `f68e8a572`; the CSS is not covered by it. Absent key: four markup digests from `0f046464b` pinned unchanged. Probe `_tmp_dcn_rowwrap.ts`, gitignored, maxWidth 480: Alert 1716 px wide (was 4760), Safe/Moderate/Adverse 500 wide on 8/10/8 lines at 18.2 px. Gates: typecheck, typecheck:scripts, build exit 0; vitest viewpoint/ir 1348 passed.
-**Prompt document name**: 2026-11-28 01:05
-
-**Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
-
-**Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
