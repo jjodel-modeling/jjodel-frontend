@@ -815,3 +815,21 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0810/crops/`, light theme, looked at by eye; not run on 3001 (no UI change beyond the additive glyph).
 **Notes**: Load-time anchors come from vertex records (jjomTransformers computeOptimalHandles); a `frame: 'self'` viewpoint's own record was stale, so its edge left the class on the far side. The fixture now writes the drawn box to it. Sensor's first and last subclass stand beside it so no generalization runs through a sibling. ψ spacing (`persistence( … , 10 )`) is a 4 px flex gap between template spans (irStyle.ts), not fixable in the fixture: Q1 to Alfonso.
 **Prompt document name**: 2026-11-28 08:10
+
+## 2026-11-28 — feat: IR row gap, the DCN ψ and range rows run together (P-2026-11-28-1250)
+**Prompt**: `claude_2026-11-28_1250_prompt_ir_row_gap.md`, lane full, critical zone (go-ahead by Alfonso 10:31): an optional row `gap` in px on the row format and on a row view, absent = 4 px; `gap: 0` on the drone's ψ and range rows, the probe asserting the four strings
+**Files touched**: f9f96b135 — discovery note; d4a603cf4 — `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `irRowGap.test.ts`; 08188dc54 — `dcn-drone-fixture.ts`, `dcn-class-viewpoint-probe.ts`; 8985824f1 — `docs/decisions.md` (R-GV-23), discovery addendum; this inbox; exports in `~/jjodel-demo-exports/dcn/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Fingerprints of drone, UML and BPMN exports equal before/after except the ψ and range rows; drone fixture 40/0 with GV_SAVE, probe 14/0 (K-11 new), BPMN 12/12; typecheck, typecheck:scripts, vitest viewpoint/ir 62 files / 1361 tests, build, check:scripts exit 0.
+**Out-of-scope changes**: no. Twelve files, all named by the prompt (RC-11): the seven of d4a603cf4 under `viewpoint/ir/`, the fixture and the probe, the discovery note, decisions.md, this inbox. The prompt's Status is not flipped (status-flip is user-invoked).
+**Layer Impact Report**: produced
+**Smoke visivo**: passato — crop `~/.jjodel-lanes/P-2026-11-28-1250/crops/1-coherence-and-ranges.png`, light theme, looked at by eye; not run on 3001 (no UI surface beyond the IR row).
+**Notes**: A gap of 0 alone was not enough: a flex item drops the spaces at the ends of its text, so `' : '` painted `:`; the gap row's spans get `white-space: pre`. Also changed: `HumiditySensor.relative` (same range row view), and the two ψ coherence nodes 8 px narrower. Bench of 11 mutations, all killed, in d4a603cf4. Open: name; a wrapping row keeps its 4 px. Detail: discovery note addendum.
+**Prompt document name**: 2026-11-28 12:50
+
+## 2026-11-28 — ticket: the app writes exec-*.png into frontend/src/generated_images/, untracked and not gitignored
+**Ticket**: the app served on 3001 writes `exec-*.png` into `frontend/src/generated_images/`; no `.gitignore` rule covers the path (`git check-ignore` exit 1 on `frontend/src/generated_images/exec-test.png`, control `frontend/scripts/smoke/_tmp_x` matched), so the files show as untracked on the trunk and risk a stray commit. Moved out of the trunk at 12:33 to `~/jjodel-untracked-2026-11-28/`.
+**Priority**: low
+**Found in**: P-2026-11-28-1250
