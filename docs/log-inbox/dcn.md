@@ -815,3 +815,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0810/crops/`, light theme, looked at by eye; not run on 3001 (no UI change beyond the additive glyph).
 **Notes**: Load-time anchors come from vertex records (jjomTransformers computeOptimalHandles); a `frame: 'self'` viewpoint's own record was stale, so its edge left the class on the far side. The fixture now writes the drawn box to it. Sensor's first and last subclass stand beside it so no generalization runs through a sibling. ψ spacing (`persistence( … , 10 )`) is a 4 px flex gap between template spans (irStyle.ts), not fixable in the fixture: Q1 to Alfonso.
 **Prompt document name**: 2026-11-28 08:10
+
+## 2026-11-28 — merge: dcn-views into alfonso-frontend-jjtl (P-2026-11-28-1222)
+**Prompt**: `claude_2026-11-28_1222_prompt_merge_dcn-views.md`, lane full, merge rendered by `lane-run merge`: `dcn-views` at `6decc2be4` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `c89cd6881`, 12 commits on the branch side, 10 on the trunk side (this prompt's `df9ce185a` on top).
+**Files touched**: merge `93951f7fb`, 13 files from the branch side: `docs/decisions.md` (R-GV-22, R-DCN-44), `docs/log-inbox/dcn.md`, one discovery note, two prompts, one spec, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` (new) and `dcn-drone-fixture.ts`, `edgeEndGlyphs.ts`, `irTypes.ts`, `irValidate.ts` and two tests. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `93951f7fb`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 639 passed files (642), 16742 passed, 3 skipped (16745), equal to the expected trunk tip 16739 plus the branch's 6 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 13 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch's lane produced its own for P-2026-11-28-0810)
+**Smoke visivo**: passato — GO della chat 2026-11-28 12:49, unattended (RC-23): crops of P-2026-11-28-0810 viewed by Alfonso 11:23-12:22, probe 13/13, drone 40/40, BPMN 12/12. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2, verbatim; trunk file plus 26 lines, 60 headings. `decisions.md` auto-merged; probes R-GV-22, R-DCN-44, R-TACK-8 once, R-TACK-9 none. First start blocked on untracked `frontend/src/generated_images/` (4 PNGs written by the app on 3001); the chat moved them to `~/jjodel-untracked-2026-11-28/`. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted; 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 12:22
