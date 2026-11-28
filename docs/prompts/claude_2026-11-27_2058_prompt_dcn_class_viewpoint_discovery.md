@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-27-2058
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: discovery (read-only; one report; throwaway probe runs allowed, never committed)
-Status: da eseguire
+Status: eseguito (e8b8c40d0, report docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md)
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-27 20:38-20:48: a viewpoint for the concrete syntax of the class diagram with viewpoints; he states that the views support the nesting of class, viewpoint and dynamic class; «si procedi»)
 
 Worktree: `~/jjodel-w-dcn-notation`, branch `dcn-notation`, created from the trunk (`alfonso-frontend-jjtl`) at or after

@@ -20,7 +20,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type { ReadCtx } from './irReadCtx';
 import { findFeatureRaw, navigateRefHop } from './irReadCtx';
 import type { ChannelEdges, CompiledContainmentLayout, CompiledPathStep, CompiledView, ContainmentMembership } from './irTypes';
-import { layoutPartitions, MIN_PARTITION_EXTENT, partitionExtent, resizePartitionBorder, type PartitionSpec } from './irPartitions';
+import { layoutPartitions, MIN_PARTITION_EXTENT, partitionExtent, resizePartitionBorder, type PartitionLayoutInput, type PartitionSpec } from './irPartitions';
 import { frameBox } from './irFrame';
 import { readVertexLayout, type VertexLayoutSource } from '../layout/vertexLayout';
 import type { IRViewpointIndex } from './irResolveCore';
@@ -638,7 +638,8 @@ function depthIn(model: ContainmentModel, objectId: string): number {
  *   its node is now (a drag moves it, R-GV-6) and its record under `layoutKey` (`isResized` and its size, R-LAY-14).
  *   A partition sized by hand keeps its record's extent; one that is not takes what its own children need (their span
  *   plus `PARTITION_CONTENT_MARGIN` on both sides, its band included, or the stack of its own partitions). Outer
- *   containers first, so a nested one stacks inside the box its parent gave it.
+ *   containers first, so a nested one stacks inside the box its parent gave it. One that declares `content: 'above'`
+ *   (R-GV-19) starts its stack under its own content, as `contentOf` reads it from its node.
  * - Children of a partition (the flow nodes of a lane) are not moved: the gesture that moves them is slice S3.
  * - A `free` container that declares `frame: 'self'` (S2b, spec addendum §11) is the box of its visible children (an
  *   inner self-framing child counted by its own box), plus its padding and band, never smaller than a size set by hand
@@ -654,10 +655,20 @@ export function applyContainerLayout(
     idlookup: Idlookup,
     layoutKey: string | null,
     hidden: Set<string>,
+    contentOf?: (vertexId: string) => { w: number; h: number } | undefined,
 ): Node[] {
     const layoutContainers = [...model.containers.values()].filter(c => c.layout && !hidden.has(c.objectId));
     if (layoutContainers.length === 0) return nodes;
     const byId = new Map(nodes.map(n => [n.id, n] as const));
+    // R-GV-19: a `partitions` container that declares `content: 'above'` starts its partitions under its own content,
+    // as its node measured it (`contentOf`). Without the key, or before a reading, the input is the one of before.
+    const withContent = (objectId: string, input: PartitionLayoutInput): PartitionLayoutInput => {
+        const info = model.containers.get(objectId);
+        if (!contentOf || info?.layout?.mode !== 'partitions' || info.layout.content !== 'above') return input;
+        const r = contentOf(info.vertexId);
+        if (!r) return input;
+        return { ...input, container: { ...input.container, contentW: r.w, contentH: r.h }, contentAbove: true };
+    };
     const recOf = (vertexId: string) => readVertexLayout((idlookup[vertexId] ?? {}) as VertexLayoutSource, layoutKey);
     const visibleKids = (objectId: string): string[] =>
         (model.childrenOf.get(objectId) ?? []).filter(c => {
@@ -777,10 +788,10 @@ export function applyContainerLayout(
         const kids = visibleKids(objectId);
         let out: Need = { w: 0, h: 0 };
         if (layout?.mode === 'partitions') {
-            const l = layoutPartitions({
+            const l = layoutPartitions(withContent(objectId, {
                 container: { x: 0, y: 0 }, axis: layout.axis, header: layout.header, padding: layout.padding,
                 partitions: kids.map(k => specOf(k, layout.axis, seen)),
-            });
+            }));
             out = { w: l.container.w, h: l.container.h };
         } else if (kids.length > 0) {
             let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -838,10 +849,10 @@ export function applyContainerLayout(
         const rec = recOf(info.vertexId);
         const at = anchorOf(node, objectId);
         const from = crossFromOf(at, layout);
-        return layoutPartitions({
+        return layoutPartitions(withContent(objectId, {
             container: { x: at.x, y: at.y, w: rec.w, h: rec.h, isResized: !!rec.isResized }, axis: layout.axis, header: layout.header,
             padding: layout.padding, partitions: visibleKids(objectId).map(k => specOf(k, layout.axis, new Set(), from)),
-        }).container;
+        })).container;
     };
 
     const ordered = layoutContainers
@@ -899,7 +910,7 @@ export function applyContainerLayout(
             if (typeof liveExtent === 'number' && Number.isFinite(liveExtent)) {
                 // From the stack at rest: the border the gesture moves stays past the partition's own children and short
                 // of the next one's (R-GV-17: a resize never cuts a child), and the floor holds as before.
-                const l0 = layoutPartitions({ container: box, axis: layout.axis, header: layout.header, padding: layout.padding, partitions: specs });
+                const l0 = layoutPartitions(withContent(c.objectId, { container: box, axis: layout.axis, header: layout.header, padding: layout.padding, partitions: specs }));
                 const extents = l0.extents;
                 const vertical = layout.axis !== 'horizontal';
                 const startOf = (i: number) => (vertical ? l0.partitions[i].y : l0.partitions[i].x);
@@ -912,10 +923,10 @@ export function applyContainerLayout(
                 specs = specs.map((sp, i) => ({ ...sp, stored: next[i], isResized: true }));
             }
         }
-        const l = layoutPartitions({
+        const l = layoutPartitions(withContent(c.objectId, {
             container: box, axis: layout.axis, header: layout.header, padding: layout.padding,
             partitions: specs,
-        });
+        }));
         // Its origin moves up or left when a child needs it (R-GV-17); placed by a parent, it stays where it was put.
         patch.set(c.vertexId, { ...patch.get(c.vertexId), ...(placed ? {} : { x: l.container.x, y: l.container.y }), w: l.container.w, h: l.container.h });
         const axis = layout.axis === 'horizontal' ? 'horizontal' : 'vertical';

@@ -2606,6 +2606,14 @@ describe('R-GV keys compile (spec addendum 2026-10-10 §2)', () => {
         expect(compileView('gv_s2', gv({ layout: { mode: 'partitions', separator: 'solid' } })).containment!.layout!.separator).toBeUndefined();
         expect(compileView('gv_s3', gv({ layout: { mode: 'free', separator: 'dashed' } })).containment!.layout!.separator).toBeUndefined();
     });
+    it('keeps content only as above on vertical partitions, else leaves the key out (R-GV-19)', () => {
+        clearCompileCache();
+        expect(compileView('gv_c1', gv({ layout: { mode: 'partitions', content: 'above' } })).containment!.layout)
+            .toEqual({ mode: 'partitions', axis: 'vertical', header: null, padding: 0, content: 'above' });
+        expect(compileView('gv_c2', gv({ layout: { mode: 'partitions', axis: 'horizontal', content: 'above' } })).containment!.layout!.content).toBeUndefined();
+        expect(compileView('gv_c3', gv({ layout: { mode: 'free', content: 'above' } })).containment!.layout!.content).toBeUndefined();
+        expect(compileView('gv_c4', gv({ layout: { mode: 'partitions', content: 'below' } })).containment!.layout!.content).toBeUndefined();
+    });
     it('normalizes membership permissively and keeps a well-formed create', () => {
         clearCompileCache();
         expect(compileView('gv_m1', gv({ membership: { mode: 'reference', create: { ownerKind: 'Process', feature: 'flowElements' } } })).containment!.membership)

@@ -6357,6 +6357,34 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   declares `hide`. Implemented in `suppressChannelEdges` (`irContainment.ts`); tests in `irContainerLayout.test.ts`,
   mutation bench m1..m6 killed. Verified by the chat on the project «Jjodel harness», viewpoint «Harness / Lane process
   (BPMN)»: 107 edges before (42 flows, 24 `performer`, 41 `activities|controlNodes`), 42 after, all flows; 48 nodes.
+- **R-GV-19** (2026-11-27, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **With `containment.layout.content: 'above'` the partitions start below the container's own content** (R-DCN-39;
+  P-2026-11-27-2340, spec addendum §13, discovery `docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`).
+  On a vertical `partitions` stack the region starts after the band, then the container's measured content (name labels
+  and field compartments), then the padding; the frame grows by the content, the children keep their absolute
+  coordinates (R-GV-6, R-GV-17). Without the key the geometry is today's. `validateIR` refuses the key off `partitions`,
+  outside `above` and on a `horizontal` stack; the compile keeps it only on vertical partitions; `layoutPartitions` stays
+  axis-generic. The content is read in the DOM at `max-content` (`irContainerContent.ts`), one reading per vertex,
+  republished at 0.5 px or more, kept across unmount. Decided unattended: the name `content: 'above'`, the horizontal
+  refusal, the DOM reading duplicated from `useContentSize.ts` so that file stays untouched. Open: an `n` band overlaps
+  the content, Auto layout ignores the content, the authoring form keeps the key across a mode or axis switch. Verified
+  by probe on the DCN class viewpoint: `Mode` of `Drone` from y 187 under the last row at 182.8, at rest, after a drag
+  and after a reload; `bpmn-lanes-fixture.ts` 12 of 12, its pools unchanged.
+- **R-GV-20** (2026-11-28, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A row style may declare `wrap: { maxWidth }`, and the row then breaks at that width** (R-DCN-40; P-2026-11-28-0105,
+  textstyle addendum §13, discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`). `TextStyle.wrap`, in px, is
+  honoured on `rowFormat.style` and on a row view's `style` only; the row view's own `wrap` wins over its compartment's.
+  The row breaks between words and inside a token longer than the width, shows the text in full, and grows in height by
+  its line count; the node grows with it. The cap sits on each row (`ir-row--wrap`, inline `max-width`), not on the
+  compartment, so the separator keeps spanning the node and the `max-content` measures (`useContentSize.ts`,
+  `irContainerContent.ts`, untouched) read the capped width and the wrapped height. Without the key every row renders
+  as today, four markup digests pinned. `validateIR` refuses the key on labels, `shape.text`, literal segment styles and
+  edge label styles, and a width that is not a finite number above 0; the compile drops it silently. Decided
+  unattended: the name and shape, the two surfaces, the cap per row, the CSS in its own text node after `BASE_CSS`. Open:
+  a double gap after a literal ending in a space, the empty editable cell stays `inline-block`, no authoring surface.
+  Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
+  invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
+  outside its viewpoint.
 
 ## R-REL — release scope (decision 2026-10-11)
 
@@ -7997,6 +8025,34 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
 - **R-DCN-32** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto», evidence: read, verified: none, reversible: trunk).
   No new test dependency for the Simulation panel: its rendering is asserted by the probes (`dcn-drone-run.ts`), not
   by a jsdom or testing-library unit test.
+- **R-DCN-38** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **The class level of a DCN model has its own viewpoint, `DCN class diagram`.** It is a superset of `UML class
+  diagram`: it imports `CLASS_VIEWS` instead of copying it, declares `ontoLevel: class`, and draws every element that
+  is not specific to the DCN as the UML viewpoint does. Shape before color: every distinction reads in greyscale, and
+  color comes from the color scheme of the tab. Spec: `docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md`.
+- **R-DCN-39** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A viewpoint is a partition of its static class.** The partitions are stacked top to bottom below the class's own
+  rows, separated by dashed lines, each with a header band that holds the name and the property string as two labels.
+  The property string always writes both tokens, from `isComplete` and `isOverlapping`. The partitions start below the
+  container's content through an additive IR key, owed by its own lane with its own R-GV row, not through a band of
+  fixed height on the static class.
+- **R-DCN-40** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A dynamic class is a rounded vertex, corner radius 8, inside its viewpoint.** Its invariant is one `inv:` row in
+  the monospace family, shown in full and wrapped at a maximum width through an additive IR key, owed by its own lane.
+  Attributes, operations and monitors share one compartment in model order; a monitor reads `«monitor» name` and a
+  range reads `Integer [lo..hi]`.
+- **R-DCN-41** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **The creation class carries the UML initial dot outside its box.** `shape.entry: dot`, through two `DynamicClass`
+  views told apart by a predicate on `isCreation`. A mark inline in the name is not expressible by a label and is not
+  asked of the engine.
+- **R-DCN-42** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **Preconditions and bodies are not drawn, and a redefinition reads `name(...) {redefines}`.** One row view by a
+  predicate on `redefines`, not the variants of `operationRows`: W3 gives a redefinition the signature of the operation
+  it redefines.
+- **R-DCN-43** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
+  `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
+  line needs a reference-edge style the views do not have, a separate lane if wanted.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

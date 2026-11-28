@@ -25,6 +25,7 @@ import type {
     ChannelEdges,
     Conditional,
     ContainerFrame,
+    ContainmentContent,
     ContainmentMembership,
     FieldSegment,
     FontFamilyToken,
@@ -349,7 +350,16 @@ function compileTextStyle(style: TextStyle | undefined, deps: Set<string>): Comp
     // reaches the fallback; anything else that does resolves to "no override".
     if (style.letterSpacing !== undefined) out.letterSpacing = compileConditional<number | undefined>(style.letterSpacing, undefined, deps);
     if (style.textTransform !== undefined) out.textTransform = compileConditional<TextTransformToken | ''>(style.textTransform, '', deps);
+    // R-GV-20: permissive towards what is persisted, as the two axes above: a width that is not a
+    // finite number above 0 drops the wrap, the row renders as without the key.
+    const mw = (style.wrap as { maxWidth?: unknown } | undefined)?.maxWidth;
+    if (typeof mw === 'number' && Number.isFinite(mw) && mw > 0) out.wrap = { maxWidth: mw };
     return out;
+}
+
+/** The wrap width of a compiled row style (R-GV-20), or undefined when the style declares none. */
+export function wrapMaxWidth(cs: CompiledTextStyle | undefined): number | undefined {
+    return cs?.wrap?.maxWidth;
 }
 
 /**
@@ -419,6 +429,7 @@ export const PARTITION_AXES: Record<CompiledContainmentLayout['axis'], true> = {
 export const HEADER_SIDES: Record<NonNullable<CompiledContainmentLayout['header']>['side'], true> = { w: true, n: true };
 export const CONTAINER_FRAMES: Record<ContainerFrame, true> = { hull: true, self: true };
 export const PARTITION_SEPARATORS: Record<PartitionSeparator, true> = { solid: true, dashed: true };
+export const CONTAINMENT_CONTENTS: Record<ContainmentContent, true> = { above: true };
 export const MEMBERSHIP_MODES: Record<MembershipMode, true> = { none: true, forbid: true, reference: true, reparent: true };
 export const CHANNEL_EDGES: Record<ChannelEdges, true> = { show: true, hide: true };
 
@@ -446,6 +457,8 @@ export function compileContainmentLayout(raw: unknown): CompiledContainmentLayou
     };
     if (out.mode === 'free' && r.frame === 'self') out.frame = 'self';
     if (out.mode === 'partitions' && r.separator === 'dashed') out.separator = 'dashed';
+    // R-GV-19: the partitions start under the container's own content, on a vertical stack only.
+    if (out.mode === 'partitions' && out.axis === 'vertical' && r.content === 'above') out.content = 'above';
     return out;
 }
 

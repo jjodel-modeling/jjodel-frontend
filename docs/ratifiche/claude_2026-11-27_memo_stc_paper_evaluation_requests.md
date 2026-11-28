@@ -131,3 +131,12 @@ the catalog lacks: timed automata, time and variable triggers, submachines and c
 orthogonal regions and signals, interacting systems, reset arcs, coloured nets.
 
 Alfonso has the book; the chat that wrote this memo had only its table of contents and index.
+
+## Addendum, 2026-11-28 (later): target and dates changed
+
+Alfonso decided not to submit to ECMFA 2027. The paper goes to SoSyM as a paper on the mechanism. The four
+requests stand as written, with two changes: the date of 7 December no longer applies (no deadline is
+attached now; Alfonso will set one), and the paper will also need the nuXmv translation of the object
+layer reachable from the application and tested against the simulator on the same binding. That last
+point is a request for the owner of the object-layer front, not for the simulator front; it is recorded
+here so that both fronts see it.

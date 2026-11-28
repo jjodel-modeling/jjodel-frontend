@@ -13,6 +13,7 @@ import {
 // The drag pointer is module state (P11): no test inherits another's.
 beforeEach(() => setDragPointer(null));
 import type { CompiledContainmentLayout } from '../irTypes';
+import { containerContentOf, getContainerContentVersion, publishContainerContent } from '../irContainerContent';
 
 const partitions = (header: CompiledContainmentLayout['header'] = { side: 'w', size: 30 }): CompiledContainmentLayout =>
     ({ mode: 'partitions', axis: 'vertical', header, padding: 0 });
@@ -685,5 +686,62 @@ describe('applyContainerLayout: the pointer within a band of the box at rest (R-
         const { model, idlookup, nodes } = scWorld({ nodes: { Vf: { position: { x: 100, y: 280 }, dragging: true } } });
         const out = applyContainerLayout(nodes, model, idlookup, null, new Set());
         expect(scPick(out, 'Vrun')).toMatchObject({ x: 100 - 16 });
+    });
+});
+
+/**
+ * P-2026-11-27-2340 (R-GV-19, R-DCN-39): a `partitions` container that declares `content: 'above'` starts its
+ * partitions under its own content, as measured by the node (`contentOf`, by vertex). The children keep their absolute
+ * coordinates; a container without the key ignores any reading.
+ */
+describe('applyContainerLayout: partitions below the container content (R-GV-19)', () => {
+    // The lanes' flow nodes lower than in `world()`, so the content's 50 px fit above Sales's child.
+    const lowered = (shopLayout: CompiledContainmentLayout, extra: Partial<Record<string, Partial<Node>>> = {}) => {
+        const w = world({ nodes: { Vt1: { position: { x: 300, y: 260 } }, Vt2: { position: { x: 300, y: 440 } }, ...extra } });
+        (w.model.containers.get('shop') as any).layout = shopLayout;
+        return w;
+    };
+    const above: CompiledContainmentLayout = { ...partitions(), content: 'above' };
+    const reading = (h: number) => (v: string) => (v === 'Vshop' ? { w: 400, h } : undefined);
+    it('starts the first lane under the content; the children do not move', () => {
+        const { model, idlookup, nodes } = lowered(above);
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), reading(50));
+        expect(pick(out, 'Vshop')).toMatchObject({ x: 100, y: 100, w: 900, h: 416 });
+        expect(pick(out, 'Vsales')).toMatchObject({ x: 130, y: 150, w: 870, h: 186 });
+        expect(pick(out, 'Vwarehouse')).toMatchObject({ x: 130, y: 336, w: 870, h: 180 });
+        expect(out.find(n => n.id === 'Vt1')).toBe(nodes.find(n => n.id === 'Vt1'));
+    });
+    it('without the key, a reading is ignored: the geometry of before', () => {
+        const { model, idlookup, nodes } = lowered(partitions());
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), reading(600));
+        expect(pick(out, 'Vshop')).toMatchObject({ x: 100, y: 100, w: 900, h: 416 });
+        expect(pick(out, 'Vsales')).toMatchObject({ x: 130, y: 100, w: 870, h: 236 });
+        expect(applyContainerLayout(nodes, model, idlookup, null, new Set())).toEqual(out);
+    });
+    it('with the key and no reading yet, the geometry of before', () => {
+        const { model, idlookup, nodes } = lowered(above);
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), () => undefined);
+        expect(pick(out, 'Vsales')).toMatchObject({ x: 130, y: 100, w: 870, h: 236 });
+    });
+    it('a container dragged as a whole carries the content, the lanes and the children by the same offset', () => {
+        const { model, idlookup, nodes } = lowered(above, { Vshop: { position: { x: 140, y: 130 }, dragging: true } });
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), reading(50));
+        expect(pick(out, 'Vshop')).toMatchObject({ x: 140, y: 130, w: 900, h: 416 });
+        expect(pick(out, 'Vsales')).toMatchObject({ x: 170, y: 180, w: 870, h: 186 });
+        expect(pick(out, 'Vwarehouse')).toMatchObject({ x: 170, y: 366, w: 870, h: 180 });
+        expect(pick(out, 'Vt1')).toMatchObject({ x: 340, y: 290 });
+    });
+});
+
+describe('irContainerContent: a reading is published once, again only when it moves (R-GV-19)', () => {
+    it('tells the subscribers of a new reading and of a move of half a pixel, not of less', () => {
+        const v0 = getContainerContentVersion();
+        expect(publishContainerContent('Vcc', { w: 240, h: 110 })).toBe(true);
+        expect(containerContentOf('Vcc')).toEqual({ w: 240, h: 110 });
+        expect(publishContainerContent('Vcc', { w: 240.3, h: 110.4 })).toBe(false);
+        expect(publishContainerContent('Vcc', { w: 240, h: 110.5 })).toBe(true);
+        expect(publishContainerContent('Vcc', { w: Number.NaN, h: 3 })).toBe(false);
+        expect(getContainerContentVersion()).toBe(v0 + 2);
+        expect(containerContentOf('Vnone')).toBeUndefined();
     });
 });
