@@ -859,3 +859,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): crop of P-2026-11-28-1250 viewed by Alfonso 14:20, probe 14/0, drone 40/0, BPMN 12/12, render fingerprints unchanged without the key. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2 (task and ticket), verbatim; trunk file plus 18 lines, 63 headings, none duplicated. `decisions.md` auto-merged; probe R-GV-23 once, R-GV-24 none. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no file under `lane-board/` changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 14:20
+
+## 2026-11-28 — discovery: DCN crossing example, the four open points of spec §6 (P-2026-11-28-1510)
+**Prompt**: P-2026-11-28-1510, lane discovery read-only: answer the four open points of `claude_spec_2026-11-28_dcn_traffic_light_example.md` §6 (navigation over links, the other light, conditional assignment, ψ2 scenario) with measurements, and plan Phase 2
+**Files touched**: `docs/discovery/discovery_2026-11-28_dcn_crossing_example.md` (new), this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Tree read-only, nothing under `frontend/` changed; DCN unit tests 8 files, 188/188 green; throwaway bench outside the tree 10/10.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Navigation works in the simulator; W1 judges reads only on self and W2 counts class tests on any receiver; no nuXmv exporter exists (L6.2 never run, not critical zone). Spec §2 as written fails W6 and fires empty switch steps: five amendments proposed. ψ2 fires at step 27. Four questions for Alfonso, each with a recommendation. Continued after a context ceiling (sessions a63f6cf8, ddaf3a48). Detail: the discovery report.
+**Prompt document name**: 2026-11-28 15:10
