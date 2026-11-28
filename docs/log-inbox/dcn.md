@@ -1015,3 +1015,52 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): scripts and docs only, no visual change; partition-first-frame probe passes on the trunk. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries, then branch 1 entry and 1 ticket, verbatim; against trunk -9 +18 (the branch's diff), 75 headings, none duplicated. First merge `ab5e6ee23` red on check:addonly (the branch's 0110 Log-Repair, no trailer on the merge); reset refused by the deny list; the chat amended the unpushed message with `Log-Repair: 69f37ce14`, same tree, `30746573b`. Lane board not restarted; 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 20:20
+
+## 2026-11-28 — discovery: DCN crossing example, the four open points of spec §6 (P-2026-11-28-1510)
+**Prompt**: P-2026-11-28-1510, lane discovery read-only: answer the four open points of `claude_spec_2026-11-28_dcn_traffic_light_example.md` §6 (navigation over links, the other light, conditional assignment, ψ2 scenario) with measurements, and plan Phase 2
+**Files touched**: `docs/discovery/discovery_2026-11-28_dcn_crossing_example.md` (new), this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Tree read-only, nothing under `frontend/` changed; DCN unit tests 8 files, 188/188 green; throwaway bench outside the tree 10/10.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Navigation works in the simulator; W1 judges reads only on self and W2 counts class tests on any receiver; no nuXmv exporter exists (L6.2 never run, not critical zone). Spec §2 as written fails W6 and fires empty switch steps: five amendments proposed. ψ2 fires at step 27. Four questions for Alfonso, each with a recommendation. Continued after a context ceiling (sessions a63f6cf8, ddaf3a48). Detail: the discovery report.
+**Prompt document name**: 2026-11-28 15:10
+
+## 2026-11-28 — chore: DCN crossing fixture and probe, spec amendments 1..5 (P-2026-11-28-1655)
+**Prompt**: `claude_2026-11-28_1655_prompt_dcn_crossing_fixture.md`, lane full: the crossing example of the traffic-light spec as a fixture (class level, object level, both exports) and a probe (W1..W6, K-1..K-11, normal run, ψ2 hit, ψ3, φ1 demo, scenario round trip), crops in light theme
+**Files touched**: none committed by this lane: its two new scripts were committed by P-2026-11-28-2025 in 9ff329a9f
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no. Drone fixture 40/0 and `dcn-class-viewpoint-probe.ts` 14/0, measured by P-2026-11-28-2025 on the same scripts.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (the crops were taken by P-2026-11-28-2025)
+**Notes**: Three sessions, each stopped by the context ceiling; the last passed the 90-minute limit, so lane-run could not open a fourth and P-2026-11-28-2025 took over the work and its closure. Done here: fixture 34/0 with amendments 1..5, probe 17/19 on its only complete run, two causes fixed after it. Amendment 6, ψ3 in a real run, crops and gates went to 2025. Detail: ~/.jjodel-lanes/P-2026-11-28-1655/handoff.md.
+**Prompt document name**: 2026-11-28 16:55
+
+## 2026-11-28 — chore: DCN crossing fixture and probe closed, class diagram layout (P-2026-11-28-2025)
+**Prompt**: `claude_2026-11-28_2025_prompt_dcn_crossing_continue.md`, continuation of P-2026-11-28-1655: spec amendment 6 (`breakDown`, `repair`, `toggleNight`), ψ3 in a real run, the probe finished, three crops, drone non-regression; then Alfonso in chat: overlapping end labels Intersection↔TrafficLight, a stray dot left of Red, the Simulation panel covering ns in crop 2
+**Files touched**: 9ff329a9f — `frontend/scripts/probe/dcn-crossing-fixture.ts`, `frontend/scripts/probe/dcn-crossing-probe.ts` (new); this inbox; exports `~/jjodel-demo-exports/dcn/dcn-crossing.jjodel`, `dcn-crossing-objects.jjodel`; crops `~/.jjodel-lanes/P-2026-11-28-2025/crops/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Fixture 34/0, probe 30/31 (C-26 known-failing, ticket below); drone fixture 40/0 (exports to /tmp), `dcn-class-viewpoint-probe.ts` 14/0; typecheck:scripts, check:scripts, check:agents exit 0. No file under `frontend/src/`.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — the three crops looked at by eye, light theme; the Status flips wait for Alfonso's GO on them
+**Notes**: Viewpoint padding 52: the R-DCN-41 entry mark is 40 px outside its box and the frame boxes the children only. TrafficLight resized, Intersection 4 ports tall level with its ports 2..4: three straight associations, K-12 12 labels, no overlap. K-7b and K-12 went in after their fixes, never run on the bad layout (mutation-bench gap). ψ1 (k = 4) did not fire: trace 72, maxQueue 3. Crop 2 refits with room for the run cards (C-21). Small empty box under x1 in crop 2, not examined.
+**Prompt document name**: 2026-11-28 20:25
+
+## 2026-11-28 — ticket: a DCN scenario does not replay, it diverges at step 1
+**Ticket**: the crossing's ψ2 trace saved as a scenario replays to «Diverged at step 1: the choice ns.switch() + Aspect::Red is not offered», before and after a reload, while the panel offers that input. Likely site, by reading and not executed: `simScenarios.ts:86` (`checkScenarioStep` takes the offered choices from `netStep.candidates` over `run.net`; a DCN run steps through its nucleus, `simBridge.ts:868-887`). Probe check C-26 marked known-failing.
+**Priority**: medium
+**Found in**: P-2026-11-28-2025
+
+## 2026-11-28 — ticket: a self-association's end labels sit at its handles, away from its loop
+**Ticket**: `UnifiedEdge.tsx:729-743` `endLabelTransforms` anchors the end labels at the source and target handles and ignores `selfLoopGeom`: TrafficLight's `Opposite` loop is drawn at the top-right corner while `opposite` sits on the left side and `oppositeOf` on the right. In the crossing it overlapped `ns` until the fixture spread the ports; the labels still read detached from their loop.
+**Priority**: low
+**Found in**: P-2026-11-28-2025

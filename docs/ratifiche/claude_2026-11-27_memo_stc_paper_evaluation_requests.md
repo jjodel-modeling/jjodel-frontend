@@ -140,3 +140,81 @@ attached now; Alfonso will set one), and the paper will also need the nuXmv tran
 layer reachable from the application and tested against the simulator on the same binding. That last
 point is a request for the owner of the object-layer front, not for the simulator front; it is recorded
 here so that both fronts see it.
+
+## Addendum, 2026-11-28 (night): two verdict rules to align before any data, and a commit to freeze
+
+The paper went through nine rounds of review on 28 November and now stands at "minor revision". Alfonso
+decided (23:27) to run the evaluation first and to choose the venue, SoSyM or TOSEM, on the data. The
+verdicts that RQ2 and RQ4 measure are those of the checker, so code and paper have to say the same thing
+before the first datum is collected. Two requests are added; requests 1 to 4 stand.
+
+### Request 5: the reference-type and subclass tests against Definition 6 of the paper
+
+Measured on the trunk at `c62fc57d9`, `frontend/src/model/simulation/bindingCompat.ts`.
+
+| Test | Code | Paper (Definition 6) | Where they differ |
+|---|---|---|---|
+| owner (lines 231 to 240) | on the lineage: ok; on a proper subclass: warn; unrelated with a common concrete subclass: warn (R-SIM-89); else incompatible | the same | nowhere |
+| reference type (lines 249 to 253) | type is a kind of the target: ok; type wider than the target: warn; anything else: incompatible | incompatible only when the type and the target share no concrete descendant; ok when the type is a kind of the target; warn in between | a type unrelated to the target that shares a concrete descendant with it: incompatible in the code, warn in the paper |
+| subclass (lines 222 to 226) | proper kind of the parent: ok; the parent or a superclass of it: warn; anything else: incompatible | incompatible only when the class shares no concrete descendant with the parent; ok when it is a proper kind of it; warn otherwise | a class unrelated to the parent that shares a concrete descendant with it: incompatible in the code, warn in the paper |
+
+The owner test already has the treatment the paper gives to all three (`hasCommonConcreteSubclass`,
+R-SIM-89). The paper discloses the difference today, in §3.5, with a note to remove.
+
+Asked of the owner, one of two answers:
+
+1. Extend the treatment of R-SIM-89 to the two tests, with a test for the multiple-inheritance case of
+   each and a decision row. The paper then drops the disclosure and cites the commit.
+2. Keep the code as it is. The paper then states the stricter rule as the implemented one and keeps the
+   nominal rule as the definition.
+
+Either answer serves the paper. What it cannot have is the rule changing after the bindings of RQ2 have
+been judged. Recommendation of this chat: answer 1, since it is the rule R-SIM-89 already argues for and
+the change is three lines and two tests; but it touches ratified behaviour, and that is the owner's call
+with Alfonso.
+
+The same comparison is put to the instance-of front for its own checker, in P-2026-11-28-2340.
+
+### Request 6: a commit to freeze
+
+RQ1 to RQ4 are measured at one commit, named in the paper and deposited with the protocol before the
+data. It replaces `8dbba62ff` as the reference of requests 1 and 3. It should come after request 5 is
+settled, after the branch `onto-stc-graded` is merged (Alfonso's decision), and after the owner has said
+whether the two roles asked by the front `dcn`
+(`docs/ratifiche/claude_2026-11-28_memo_dcn_esm_simulator_roles.md`) enter the catalog: the paper prints
+28 roles, two shapes and eight profiles, and prints whatever is true at the frozen commit. A tag is
+enough; the owner proposes its name.
+
+### Request 4, extended: what the paper now states from the code
+
+Revisions 6 to 9 took the following from the code, read at `a38af06f3` and later, not run. Confirm or
+correct, one line each:
+
+- the bound is 1 when the role Bound is not set; a value that is not an integer of at least 1 gives no
+  net (`readBound`, `netStcFromRoles`);
+- the initial marking is the value of Initial marking on each place when that role is set, zero where a
+  place has none, and otherwise one token on each instance of Initial; a value outside 0..k is the
+  defect `initial-over-bound` and the place starts empty;
+- a compile defect leaves its element out and does not stop compilation (`bad-weight`, `else-twice`,
+  `else-position`, `pseudo-chain`, `pseudo-open`);
+- a guard that does not parse, or lies outside the core, keeps its transition out of the candidates; an
+  action in the same condition halts the step that would run it;
+- a transition made by fork or join fusion shows the outputs of the edges it fuses, in the order in
+  which they are visited (`outputsOf` over the action sites); the paper defines the output as a multiset
+  and calls the order a convention of the implementation;
+- state declarations can live on the model's own bag (R-SIM-94); when two declarations give an element
+  the same name the first holds and the second is a defect;
+- the sources of a transition are read through `simSource`, and through the converse of
+  `simOwnedTransitions` when it is not set. The paper presents the second as a fallback fixed by the
+  control-flow shape on the role Source; a profile that switches Source off is invalid, one that switches
+  Owned transitions off with Source bound is valid.
+
+### Request 1, updated
+
+RQ1 of the paper now also compares each reference model with its translation towards nuXmv: where the
+state space allows, the set of reachable module states (marking, valuation, halted flag) found by nuXmv
+against the one an exhaustive search with the step function finds, as `smvOracle.test.ts` does for the
+turnstile and the producer and consumer net; where it does not, two properties per scenario, a state the
+source says is reached and an observation the source forbids, first tried on two translations broken on
+purpose. This part belongs to the owner of the object-layer front and is recorded here so that both
+fronts see it.
