@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0239
 Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (merge of fixture-check launched by chat C-2026-11-27-2037)
 Lane: full (merge of the trunk into the branch; 1 conflict: `docs/log-inbox/dcn.md` measured)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane fixture-check · cfcde713d · verifica visiva passata 2026-11-28 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-fixcheck`, branch `fixture-check`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-fixcheck`, branch `fixture-check`, `git log -1` is the commit that adds this file (its parent `e442e3dbe`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-28-0239 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
