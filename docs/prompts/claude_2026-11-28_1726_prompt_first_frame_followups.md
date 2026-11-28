@@ -5,7 +5,7 @@ Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 17:25, after his visual check of the partition fix on 3001)
 Front: dcn
 Lane: fast (scripts and docs only)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane fast · b33f3029c
 
 Worktree: `/Users/alfonso/jjodel-w-fftickets`, branch `ff-tickets`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-fftickets` on `ff-tickets`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-28-1726 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task. No push. No file under `frontend/src/` changes.
 
