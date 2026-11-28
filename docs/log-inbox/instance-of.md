@@ -558,3 +558,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: A: per-kind owner holds; a bad field is reported only in the dialog; one field per literal class and one kind per `when` unchecked; the literal class gets the sort check only. B: owner agrees; reference type incompatible on the mixin (paper warns); subclass not applied. C: 9 ahead, 76 behind, merge-tree clean. The 157 of P-1200 counted dcnToProblems (7). Probe and two temp worktrees in /private/tmp, removed. Detail: the report.
 **Prompt document name**: 2026-11-28 23:40
+
+## 2026-11-29 — chore: probe of the binding editor follows the catalog lane, closes the ticket of P-2026-11-28-1200 (P-2026-11-29-0038)
+**Prompt**: P-2026-11-29-0038 (chat C-2026-11-27-1925), light lane: bring the expectations of B-2, B-3, B-4 of onto-binding-editor.ts to R-OI-32..42, rerun it and onto-s2-instantiate.ts; no application source changes
+**Files touched**: `34b7bd7ae`: frontend/scripts/probe/onto-binding-editor.ts (B-2 LINK_UNSEARCHED eight rows, R-OI-35/R-OI-32; B-3 owner-rule match naming the owner, R-OI-34; B-4 table with lower/upper/visibility on object and no record value kinds, R-OI-35/36/41, plus the ontoParameters check, R-OI-36/42). This entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 12:00
+**Causa**: (f)
+**Regressions**: no — onto-binding-editor 7/3 before, 10 PASS EXIT=0 after; onto-s2-instantiate 57 PASS EXIT=0; typecheck:scripts exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (probe script only)
+**Notes**: All three FAILs explained by ratified rows; no check removed. The default roles are looked up through the ancestors as Detect does: the first rerun failed B-4 on Property.lower/upper (own-feature lookup), so the new check can fail. onto-s2 wrote 17 assets into docs/discovery/assets/onto-s2 (its default OUT); reverted to HEAD. Closes the ticket «probe onto-binding-editor is out of date after the catalog lane».
+**Prompt document name**: 2026-11-29 00:38
