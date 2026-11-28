@@ -20,8 +20,9 @@
  *   decimal type warns). Visibility's type is not judged: the sketch records an enumeration-typed attribute's type as
  *   the bare enumerator id, which it does not list, so an enumeration cannot be told from any other pointer.
  * Per record, still incompatible as before:
- * - the four slot roles (slot container, defining feature, value holder, value kinds) all come or none does (R-OI-7),
- *   so a record may bind the type reference alone;
+ * - the three slot roles (slot container, defining feature, value holder) all come or none does (R-OI-7), so a record
+ *   may bind the type reference alone; the value kinds are a parameter of the service now (decision 6), judged where a
+ *   record still carries them;
  * - each path of `featureSources` (R-DCN-10) is a list of references, the type of hop i owns hop i+1 or inherits it,
  *   and, when the record has a defining feature, the type of the last hop conforms to the type that feature points to;
  * - with `featurePotency` the owner of the feature container conforms to the owner of the type reference (else a

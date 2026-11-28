@@ -12,6 +12,10 @@
  * assignment, one undo step; every other record of the bag and its unknown keys are kept (R-DCN-1). Remove takes the
  * two records out the same way.
  *
+ * The same assignment writes the service parameters (`ontoParameters`, decision 6): the value kinds the `object` record
+ * shows, the default feature type and the feature defaults, stored or proposed (`writeAfterConfirm`). Remove leaves
+ * them.
+ *
  * A bag that does not decode has nothing to edit: the dialog lists the decode errors and offers «Replace with
  * detected» behind a confirmation, never a silent overwrite (question 6).
  *
@@ -24,11 +28,11 @@ import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { DState, LPointerTargetable } from '../../../joiner';
 import { sketchOfMetamodel } from '../sim/metamodelSketch';
-import { ONTO_BINDINGS_KEY, decodeOntoBindings } from '../../../model/ontological/bindingCodec';
+import { ONTO_BINDINGS_KEY, ONTO_PARAMETERS_KEY, decodeOntoBindings, decodeOntoParameters } from '../../../model/ontological/bindingCodec';
 import { checkBindings } from '../../../model/ontological/bindingCheck';
 import {
-    EDITED_RECORDS, bagAfterConfirm, bagAfterRemove, detectOntoBindings, detectedRecord, editedRecords, editorBase, foreignRecords, keptKeys,
-    rolePaths, roleSorts, roleValue, withRoleValue,
+    EDITED_RECORDS, bagAfterRemove, detectOntoBindings, detectedRecord, editedRecords, editorBase, editorRecords, foreignRecords, keptKeys,
+    rolePaths, roleSorts, roleValue, withRoleValue, writeAfterConfirm,
 } from '../../../model/ontological/bindingDetect';
 import { ONTO_RECORD_LABEL, isOntoRoleId, ontoRole } from '../../../model/ontological/ontoCatalog';
 import type { OntoBinding, OntoBindings } from '../../../model/ontological/bindingCodec';
@@ -96,9 +100,11 @@ const stop = (e: SyntheticEvent) => e.stopPropagation();
 export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     const { modelId, onClose } = props;
     const raw = useSelector((s: DState) => (s as any)?.idlookup?.[modelId]?._state?.[ONTO_BINDINGS_KEY]);
+    const rawParameters = useSelector((s: DState) => (s as any)?.idlookup?.[modelId]?._state?.[ONTO_PARAMETERS_KEY]);
     const lookup = useSelector((s: DState) => (s as any)?.idlookup ?? {});
     const mmName: string = lookup[modelId]?.name ?? '';
     const sketch = useMemo(() => sketchOfMetamodel(lookup, modelId), [lookup, modelId]);
+    const proposal = useMemo(() => detectOntoBindings(sketch), [sketch]);
 
     const [draft, setDraft] = useState<OntoBinding[] | null>(null);
     const [detected, setDetected] = useState<DetectRow[] | null>(null);
@@ -108,14 +114,17 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     const dialogRef = useRef<HTMLDivElement>(null);
 
     const stored = useMemo(() => editorBase(raw), [raw]);
+    const storedParameters = useMemo(() => decodeOntoParameters(rawParameters), [rawParameters]);
+    const parameters = storedParameters.ok ? storedParameters.value : null;
     const base: OntoBindings | null = replacing ? EMPTY : stored.ok ? stored.base : null;
-    const storedRecords = useMemo(() => (base ? editedRecords(base) : []), [base]);
+    const storedRecords = useMemo(() => (base ? editorRecords(base, parameters, proposal) : []), [base, parameters, proposal]);
     const records = draft ?? storedRecords;
     const foreign = base ? foreignRecords(base) : [];
 
-    const after = base ? bagAfterConfirm(base, records) : null;
-    const afterDecode = after !== null ? decodeOntoBindings(after) : null;
-    const pending = after !== null && (replacing || after !== bagAfterConfirm(base as OntoBindings, storedRecords));
+    const after = base ? writeAfterConfirm(base, parameters, records, proposal) : null;
+    const afterDecode = after !== null ? decodeOntoBindings(after.bindings) : null;
+    const unchanged = base ? writeAfterConfirm(base, parameters, storedRecords, proposal) : null;
+    const pending = after !== null && (replacing || after.bindings !== unchanged?.bindings || after.parameters !== unchanged?.parameters);
     // The verdict on the bag as Confirm leaves it; the rows show the defects of the two records they edit.
     const verdict = checkBindings([...records, ...foreign], sketch);
     const mine = (d: BindingDefect) => records.some(r => r.name === d.binding);
@@ -130,15 +139,15 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     }, [onClose]);
     useEffect(() => { dialogRef.current?.focus(); }, []);
 
-    const write = (value: string): void => {
+    const write = (keys: Record<string, string>): void => {
         const lmm: any = LPointerTargetable.fromPointer(modelId);
         if (!lmm) return;
-        lmm.state = { [ONTO_BINDINGS_KEY]: value };
+        lmm.state = keys;
         onClose();
     };
 
     const detect = (from: OntoBindings): void => {
-        const result = detectOntoBindings(sketch);
+        const result = proposal;
         setDetected(result.rows);
         if (result.bindings.length === 0) {
             setNotice('No UML binding found in the names of this metamodel: declare the roles by hand.');
@@ -272,6 +281,11 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     ) : (
         <div className="onto-binding-modal__body">
             {notice && <div className="onto-binding-modal__warning">{notice}</div>}
+            {!storedParameters.ok && (
+                <div className="onto-binding-modal__warning onto-binding-modal__warning--error" title={storedParameters.errors.join('\n')}>
+                    <i className="bi bi-exclamation-circle-fill" />The stored service parameters cannot be read: Confirm writes them anew.
+                </div>
+            )}
             {records.length === 0 && !notice && (
                 <div className="onto-binding-modal__empty">
                     No binding is declared: the instances of this metamodel&apos;s classes are not recognised. Detect proposes the UML binding from
@@ -333,7 +347,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
                         </button>
                         <button
                             type="button" className="onto-binding-modal__btn onto-binding-modal__btn--ghost" disabled={!base || storedRecords.length === 0}
-                            onClick={() => base && write(bagAfterRemove(base))}
+                            onClick={() => base && write({ [ONTO_BINDINGS_KEY]: bagAfterRemove(base) })}
                             title="Take out the object and link records in one step; one undo reverts it. Other records are kept."
                         >
                             <i className="bi bi-trash" />Remove
@@ -351,7 +365,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
                             className="onto-binding-modal__btn onto-binding-modal__btn--primary"
                             disabled={!pending || decodeErrors.length > 0}
                             title={pending ? 'Write the binding in one step; one undo reverts it. Other records are kept.' : 'Nothing to write'}
-                            onClick={() => after !== null && write(after)}
+                            onClick={() => after !== null && write({ [ONTO_BINDINGS_KEY]: after.bindings, [ONTO_PARAMETERS_KEY]: after.parameters })}
                         >
                             Confirm
                         </button>

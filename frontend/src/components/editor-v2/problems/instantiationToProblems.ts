@@ -9,7 +9,8 @@
  *  - missing: the features of the closure with no slot (`slotDiff`), one finding per instance, a warning;
  *  - orphan: a slot whose defining feature is gone or not in the closure (`slotDiff`), one per slot, an error;
  *  - duplicate (O3): a defining feature a second slot of the instance repeats, one per feature, an error;
- *  - value-type (O5): a value whose metaclass is the `create` of one of the record's value kinds and is not the one
+ *  - value-type (O5): a value whose metaclass is the `create` of one of the value kinds (the service parameters', else
+ *    the record's own: `valueKindsOf`, P-2026-11-28-1200) and is not the one
  *    the feature's type asks for: the `primitive:<Type>` kind of the type's name, otherwise the `instance` kind, whose
  *    instance must be classified by the type or a descendant over the record's generalization. A value of any other
  *    metaclass (a `LiteralNull`) is not judged, as in the fixture's rule (`uml-class-object-fixture.ts:589`).
@@ -24,8 +25,10 @@
 
 import { featureClosure, recordFor, slotDiff, type OntoReadView } from '../../../model/ontological/bindingReader';
 import { checkLevels } from '../../../model/ontological/bindingCheck';
-import type { OntoBinding } from '../../../model/ontological/bindingCodec';
-import { modelObjectIds, OBJECT_RECORD, ontoReadView, orphanReason, readOntoBindings, type DGet } from '../hooks/instantiate';
+import type { OntoBinding, OntoValueKind } from '../../../model/ontological/bindingCodec';
+import {
+    modelObjectIds, OBJECT_RECORD, ontoReadView, orphanReason, readOntoBindings, readOntoParameters, valueKindsOf, type DGet,
+} from '../hooks/instantiate';
 
 export type InstantiationFindingKind = 'missing' | 'orphan' | 'duplicate' | 'value-type' | 'cycle' | 'type-cycle' | 'potency';
 
@@ -69,8 +72,7 @@ function specializes(view: OntoReadView, binding: OntoBinding, classifierId: str
 }
 
 /** Whether the value `valueId` fits a feature typed by `typeId` (see the module comment); `true` when not judged. */
-function valueFits(get: DGet, view: OntoReadView, binding: OntoBinding, valueId: string, typeId: string): boolean {
-    const kinds = binding.valueKinds ?? [];
+function valueFits(get: DGet, view: OntoReadView, binding: OntoBinding, kinds: readonly OntoValueKind[], valueId: string, typeId: string): boolean {
     const meta = view.metaclassOf(valueId);
     if (meta === undefined || !kinds.some(k => k.create === meta)) return true;
     const primitive = kinds.find(k => k.when === `primitive:${String(get(typeId)?.name ?? '')}`);
@@ -92,6 +94,7 @@ export function detectInstantiationProblems(get: DGet, modelId: string): Instant
     const view = ontoReadView(get);
     const nameOf = (id: string | null | undefined): string => (id ? String(get(id)?.name ?? id) : '?');
     const ids = modelObjectIds(get, modelId);
+    const params = readOntoParameters(get, modelId);
     const out: InstantiationFinding[] = [];
 
     const containerOwner = objectRecord.featureContainer !== undefined ? view.ownerOf(objectRecord.featureContainer) : undefined;
@@ -179,7 +182,7 @@ export function detectInstantiationProblems(get: DGet, modelId: string): Instant
             const type = feature !== undefined ? view.referenceTargets(feature, record.featureType)[0] : undefined;
             if (type === undefined) continue;
             for (const value of view.referenceTargets(slot, record.valueHolder)) {
-                if (valueFits(get, view, record, value, type)) continue;
+                if (valueFits(get, view, record, valueKindsOf(params, record), value, type)) continue;
                 out.push({
                     kind: 'value-type', key: value, severity: 'error', title: 'Wrong value type',
                     description: `${nameOf(feature)} : ${nameOf(type)} holds a ${nameOf(view.metaclassOf(value))}`,

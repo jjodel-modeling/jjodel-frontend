@@ -19,12 +19,19 @@
  * The records, the roles the editor lists, their order and sorts are the catalog's (ontoCatalog.ts); the UML name
  * table below is this file's own, the proposer's data.
  *
+ * The service parameters (decision 6, bindingCodec.ts `ontoParameters`): Detect proposes them for UML too (the object
+ * record's value kinds, the `String` PrimitiveType as a new feature's type, 1..1 and `public`), and the lower, upper
+ * and visibility roles they apply through. The editor shows the parameters' value kinds on the `object` record and, on
+ * a bag stored before the parameters, the three roles Detect finds where the record leaves them unset; Confirm writes
+ * both keys. A record keeps `valueKinds` only where its stored record had them: the DCN compile, its handles and the
+ * snapshot still read them there (P-2026-11-28-1200, unattended).
+ *
  * Pure: the imports are the codec, the catalog and a type.
  */
 
-import { decodeOntoBindings, encodeOntoBindings } from './bindingCodec';
+import { decodeOntoBindings, encodeOntoBindings, encodeOntoParameters } from './bindingCodec';
 import type { MetamodelSketch } from '../simulation/profileBinder';
-import type { OntoBinding, OntoBindings, OntoValueKind } from './bindingCodec';
+import type { OntoBinding, OntoBindings, OntoParameters, OntoValueKind } from './bindingCodec';
 import { ONTO_CATALOG, ONTO_RECORDS, isOntoRoleId, ontoRole, type OntoElementSort } from './ontoCatalog';
 
 /** The records the editor edits; any other record of the bag is kept as it is. */
@@ -56,6 +63,8 @@ export interface DetectResult {
     /** The proposed records, `object` then `link`; empty on a sketch that is not UML. */
     bindings: OntoBinding[];
     rows: DetectRow[];
+    /** The proposed service parameters; absent on a sketch that is not UML. */
+    parameters?: OntoParameters;
 }
 
 /** The id roles of the table, in the order a record is written. */
@@ -70,7 +79,13 @@ const OBJECT_ROLES: ReadonlyArray<[RolePath, string, string]> = [
     ['abstractFlag', 'Classifier', 'isAbstract'],
     ['featureType', 'TypedElement', 'type'],
     ['defaultValue', 'Property', 'defaultValue'],
+    ['lower', 'Property', 'lower'],
+    ['upper', 'Property', 'upper'],
+    ['visibility', 'Property', 'visibility'],
 ];
+
+/** The roles a new feature's defaults are applied through (decision 5). */
+const FEATURE_DEFAULT_ROLES = ['lower', 'upper', 'visibility'] as const;
 
 const LINK_ROLES: ReadonlyArray<[RolePath, string, string]> = [
     ['typeReference', 'InstanceSpecification', 'classifier'],
@@ -209,7 +224,14 @@ export function detectOntoBindings(sketch: MetamodelSketch): DetectResult {
     if (object.typeReference === undefined) return { bindings: [], rows };
     const bindings = [object];
     if (link.featureContainer !== undefined) bindings.push(link);
-    return { bindings, rows };
+    const primitiveType = classByName.get('PrimitiveType');
+    const parameters: OntoParameters = {
+        v: 1,
+        ...(object.valueKinds ? { valueKinds: object.valueKinds } : {}),
+        ...(primitiveType !== undefined ? { defaultFeatureType: { metaclass: primitiveType, name: 'String' } } : {}),
+        featureDefaults: { lower: 1, upper: 1, visibility: 'public' },
+    };
+    return { bindings, rows, parameters };
 }
 
 /** The keys a record has that the editor does not list (`featureSources`, any unknown key): kept as they are. */
@@ -269,4 +291,46 @@ export function bagAfterRemove(base: OntoBindings): string {
 export function editorBase(raw: unknown): { ok: true; base: OntoBindings } | { ok: false; errors: string[] } {
     const d = decodeOntoBindings(raw);
     return d.ok ? { ok: true, base: d.value } : { ok: false, errors: d.errors };
+}
+
+/**
+ * The records the editor shows of a stored bag: the `object` record carries the parameters' value kinds, where the
+ * dialog lists them; on a bag stored before the parameters (`params` null), it also carries the feature-default roles
+ * the proposal finds where it leaves them unset, so that Confirm keeps the defaults the service gave by name.
+ */
+export function editorRecords(base: OntoBindings, params: OntoParameters | null, proposal: DetectResult | null): OntoBinding[] {
+    const proposed = proposal?.bindings.find(b => b.name === 'object');
+    return editedRecords(base).map(r => {
+        if (r.name !== 'object') return r;
+        const out: OntoBinding = { ...r };
+        if (params?.valueKinds) out.valueKinds = params.valueKinds;
+        if (params === null && proposed) for (const role of FEATURE_DEFAULT_ROLES) if (out[role] === undefined && proposed[role] !== undefined) out[role] = proposed[role];
+        return out;
+    });
+}
+
+/**
+ * The two strings Confirm writes: the bag of `bagAfterConfirm`, and the parameters. Their value kinds are the `object`
+ * record's, else the `link` record's, else the stored ones; a record keeps its own only where the stored record of its
+ * name had them. The default feature type and the feature defaults are the stored ones, else the proposal's.
+ */
+export function writeAfterConfirm(
+    base: OntoBindings, stored: OntoParameters | null, records: readonly OntoBinding[], proposal: DetectResult | null,
+): { bindings: string; parameters: string } {
+    const valueKinds = records.find(r => r.name === 'object')?.valueKinds ?? records.find(r => r.name === 'link')?.valueKinds ?? stored?.valueKinds;
+    const had = new Set(editedRecords(base).filter(b => b.valueKinds !== undefined).map(b => b.name));
+    const out = records.map(r => {
+        if (r.valueKinds === undefined || had.has(r.name)) return r;
+        const moved: OntoBinding = { ...r };
+        delete moved.valueKinds;
+        return moved;
+    });
+    const parameters: OntoParameters = { ...(stored ?? {}), v: 1 };
+    if (valueKinds !== undefined) parameters.valueKinds = valueKinds;
+    else delete parameters.valueKinds;
+    const defaultFeatureType = stored?.defaultFeatureType ?? proposal?.parameters?.defaultFeatureType;
+    if (defaultFeatureType) parameters.defaultFeatureType = defaultFeatureType;
+    const featureDefaults = stored?.featureDefaults ?? proposal?.parameters?.featureDefaults;
+    if (featureDefaults) parameters.featureDefaults = featureDefaults;
+    return { bindings: bagAfterConfirm(base, out), parameters: encodeOntoParameters(parameters) };
 }

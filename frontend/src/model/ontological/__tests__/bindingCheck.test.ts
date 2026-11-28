@@ -120,16 +120,20 @@ describe('bindingCheck', () => {
         expect(roles(d)).toEqual(['definingFeature']);
     });
 
-    it('three of the four slot roles are refused, whichever one is missing', () => {
+    it('two of the three slot roles are refused, whichever one is missing', () => {
         const { slotContainer: _s, ...noContainer } = OBJECT;
         const { definingFeature: _d, ...noDefining } = OBJECT;
         const { valueHolder: _h, ...noHolder } = OBJECT;
-        const { valueKinds: _k, ...noKinds } = OBJECT;
-        for (const [b, missing] of [[noContainer, 'slotContainer'], [noDefining, 'definingFeature'], [noHolder, 'valueHolder'], [noKinds, 'valueKinds']] as const) {
+        for (const [b, missing] of [[noContainer, 'slotContainer'], [noDefining, 'definingFeature'], [noHolder, 'valueHolder']] as const) {
             const d = checkBinding(b as OntoBinding, SKETCH);
             expect(roles(d)).toEqual(['slotRoles']);
             expect(d[0].message).toContain(missing);
         }
+    });
+
+    it('the value kinds are a parameter of the service (decision 6): a record without them keeps its slot roles', () => {
+        const { valueKinds: _k, ...noKinds } = OBJECT;
+        expect(checkBinding(noKinds as OntoBinding, SKETCH)).toEqual([]);
     });
 
     it('one slot role alone is refused too; none of them is fine', () => {
@@ -468,7 +472,7 @@ describe('bindingCheck checkability (P-2026-11-28-1200)', () => {
         expect(v.ok).toBe(true);
         expect(v.checkability?.status).toBe('notCheckable');
         expect(v.checkability?.records[0].shape).toBe('multilevel');
-        expect(v.checkability?.records[0].missing).toEqual(['slotContainer', 'definingFeature', 'valueHolder', 'valueKinds']);
+        expect(v.checkability?.records[0].missing).toEqual(['slotContainer', 'definingFeature', 'valueHolder']);
     });
 
     it('a record that fits no shape is not checkable: potency with feature sources', () => {

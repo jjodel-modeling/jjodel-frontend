@@ -7,6 +7,9 @@
  * context, read by the owner rule), what its values are (its target), a cardinality, the roles it depends on, and the
  * group it belongs to. Codec, checker, detector and dialog read their role lists, sorts and labels from here.
  *
+ * `valueKinds` is in the `parameters` group (decision 6): the service reads it from its parameters (bindingCodec.ts,
+ * `ontoParameters`), a record that still carries it is read as before, and the dialog lists it on the `object` record.
+ *
  * There are no class roles of their own: the instance, classifier, feature and slot classes are derived, the owners and
  * types of bound references (`ONTO_CLASS_ROLES`), as the simulation derives its event class.
  *
@@ -41,7 +44,9 @@ export type OntoClassRole = 'instance' | 'classifier' | 'feature' | 'slot' | 'ge
 /** What a role's values are: a class role, a data type, or a value or type the catalog does not constrain. */
 export type OntoTarget = OntoClassRole | 'boolean' | 'integer' | 'enumeration' | 'value' | 'type';
 
-export type OntoGroup = 'core' | 'slots' | 'levels' | 'sources';
+/** `parameters` holds what a record stored before it became a parameter of the service (decision 6): no shape turns it on,
+ *  and a record's shape does not count it. */
+export type OntoGroup = 'core' | 'slots' | 'levels' | 'sources' | 'parameters';
 
 /** A part of a composite role, as the dialog lists it (`generalization.via`, `valueKinds.<i>.field`). */
 export interface OntoRolePart {
@@ -120,7 +125,7 @@ const DESCRIPTORS: { readonly [K in OntoRoleId]: Omit<OntoRoleDescriptor, 'id'> 
         label: 'Default value', help: 'The default value of a property',
     },
     valueKinds: {
-        value: 'valueKinds', sorts: [], cardinality: 'multi', required: false, group: 'slots', context: 'literal', target: 'value',
+        value: 'valueKinds', sorts: [], cardinality: 'multi', required: false, group: 'parameters', context: 'literal', target: 'value',
         dependsOn: ['valueHolder'], inDialog: true, label: 'Value kinds', help: 'How a primitive type becomes a literal value',
         parts: {
             create: { sorts: ['class'], context: null, target: 'literal', label: 'literal', help: 'The literal metaclass a value of this kind creates' },
@@ -140,16 +145,16 @@ const DESCRIPTORS: { readonly [K in OntoRoleId]: Omit<OntoRoleDescriptor, 'id'> 
         label: 'Feature potency', help: 'How many levels below its classifier a feature becomes a slot',
     },
     lower: {
-        ...id(['attribute']), group: 'core', context: 'feature', target: 'integer', dependsOn: ['featureContainer'], inDialog: false,
-        label: 'Lower bound', help: 'The lower bound of a property, set to 1 on a new one',
+        ...id(['attribute']), group: 'core', context: 'feature', target: 'integer', dependsOn: ['featureContainer'], inDialog: true,
+        label: 'Lower bound', help: 'The lower bound of a property, set on a new one',
     },
     upper: {
-        ...id(['attribute']), group: 'core', context: 'feature', target: 'integer', dependsOn: ['featureContainer'], inDialog: false,
-        label: 'Upper bound', help: 'The upper bound of a property, set to 1 on a new one',
+        ...id(['attribute']), group: 'core', context: 'feature', target: 'integer', dependsOn: ['featureContainer'], inDialog: true,
+        label: 'Upper bound', help: 'The upper bound of a property, set on a new one',
     },
     visibility: {
-        ...id(['attribute']), group: 'core', context: 'feature', target: 'enumeration', dependsOn: ['featureContainer'], inDialog: false,
-        label: 'Visibility', help: 'The visibility of a property, set to public on a new one',
+        ...id(['attribute']), group: 'core', context: 'feature', target: 'enumeration', dependsOn: ['featureContainer'], inDialog: true,
+        label: 'Visibility', help: 'The visibility of a property, set on a new one',
     },
 };
 
@@ -221,9 +226,9 @@ export function shapeRoles(shape: OntoShape): OntoRoleId[] {
     return ONTO_CATALOG.filter(d => shape.groups.includes(d.group)).map(d => d.id);
 }
 
-/** The roles of the catalog `record` binds, in catalog order. */
+/** The roles of the catalog `record` binds, in catalog order; a `parameters` role it still carries is not one. */
 export function boundRoles(record: Readonly<Record<string, unknown>>): OntoRoleId[] {
-    return ONTO_ROLE_IDS.filter(r => record[r] !== undefined);
+    return ONTO_CATALOG.filter(d => d.group !== 'parameters' && record[d.id] !== undefined).map(d => d.id);
 }
 
 /** The shape of a record: the first that turns on every role it binds; `null` when none does (an exclusion broken). */

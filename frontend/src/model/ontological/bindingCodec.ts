@@ -21,6 +21,12 @@
  * The roles, their order and which of them are one id are the catalog's (ontoCatalog.ts). `lower`, `upper` and
  * `visibility` (P-2026-11-28-1200, decision 5) are three more single-id roles, written last for the same reason.
  *
+ * The parameters of the instantiation service (P-2026-11-28-1200, decision 6) live beside the bindings, in a second key
+ * `ontoParameters`, so that a binding maps only into the metamodel: the value-kind table (its `when` names model content,
+ * a primitive type of M1), the default type of a new feature (an M1 object, by its metaclass id and its name), and the
+ * values a new feature's bound bounds and visibility are given. A record that still carries `valueKinds` decodes as
+ * before; the services read the parameters first. The same rules hold: unknown keys kept, an unknown `v` refused.
+ *
  * Pure: the import is the catalog. The `.ecore` export drops the whole bag, as it drops the Simulation roles.
  */
 
@@ -204,4 +210,84 @@ export function decodeOntoBindings(raw: unknown): DecodedOntoBindings {
 export function encodeOntoBindings(value: OntoBindings): string {
     const { v, bindings, ...rest } = value;
     return JSON.stringify({ v, bindings, ...rest });
+}
+
+// ---------------------------------------------------------------------------
+// The service parameters (decision 6)
+// ---------------------------------------------------------------------------
+
+/** The bag key of the instantiation service's parameters, on the metamodel. */
+export const ONTO_PARAMETERS_KEY = 'ontoParameters';
+
+/** The type a new feature is given: the M1 object of metaclass `metaclass` (an M2 class id) named `name`. */
+export interface OntoDefaultFeatureType {
+    metaclass: string;
+    name: string;
+    [unknown: string]: unknown;
+}
+
+/** The values a new feature's bound roles are given: the two bounds, and the name of the visibility literal. */
+export interface OntoFeatureDefaults {
+    lower?: number;
+    upper?: number;
+    visibility?: string;
+    [unknown: string]: unknown;
+}
+
+export interface OntoParameters {
+    v: 1;
+    valueKinds?: OntoValueKind[];
+    defaultFeatureType?: OntoDefaultFeatureType;
+    featureDefaults?: OntoFeatureDefaults;
+    [unknown: string]: unknown;
+}
+
+export type DecodedOntoParameters =
+    | { ok: true; value: OntoParameters | null }
+    | { ok: false; errors: string[] };
+
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+
+/** The parameters of the key; `undefined` and `null` are no key (`value: null`). Any defect makes the key unreadable. */
+export function decodeOntoParameters(raw: unknown): DecodedOntoParameters {
+    if (raw === undefined || raw === null) return { ok: true, value: null };
+    let parsed: unknown = raw;
+    if (typeof raw === 'string') {
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            return { ok: false, errors: ['The parameters are not JSON.'] };
+        }
+    }
+    if (!isRecord(parsed)) return { ok: false, errors: ['The parameters are not a record.'] };
+    if (parsed.v !== 1) return { ok: false, errors: [`Unknown version ${JSON.stringify(parsed.v)}: only 1 is read.`] };
+    const errors: string[] = [];
+    const out: OntoParameters = { v: 1 };
+    if (parsed.valueKinds !== undefined) {
+        const kinds = decodeValueKinds(parsed.valueKinds, 'valueKinds', errors);
+        if (kinds) out.valueKinds = kinds;
+    }
+    const t = parsed.defaultFeatureType;
+    if (t !== undefined) {
+        if (!isRecord(t) || !isId(t.metaclass) || !isId(t.name)) errors.push('defaultFeatureType: metaclass and name must be ids.');
+        else out.defaultFeatureType = { metaclass: t.metaclass, name: t.name, ...extrasOf(t, new Set(['metaclass', 'name'])) };
+    }
+    const d = parsed.featureDefaults;
+    if (d !== undefined) {
+        if (!isRecord(d)) errors.push('featureDefaults: not a record.');
+        else {
+            if (d.lower !== undefined && !isInt(d.lower)) errors.push('featureDefaults.lower: not an integer.');
+            if (d.upper !== undefined && !isInt(d.upper)) errors.push('featureDefaults.upper: not an integer.');
+            if (d.visibility !== undefined && !isId(d.visibility)) errors.push('featureDefaults.visibility: not a name.');
+            out.featureDefaults = { ...d } as OntoFeatureDefaults;
+        }
+    }
+    if (errors.length > 0) return { ok: false, errors };
+    return { ok: true, value: { ...out, ...extrasOf(parsed, new Set(['v', 'valueKinds', 'defaultFeatureType', 'featureDefaults'])) } };
+}
+
+/** The one string of the key: `v`, the three known keys in order, then the unknown ones. */
+export function encodeOntoParameters(value: OntoParameters): string {
+    const { v, valueKinds, defaultFeatureType, featureDefaults, ...rest } = value;
+    return JSON.stringify({ v, valueKinds, defaultFeatureType, featureDefaults, ...rest });
 }

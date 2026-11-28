@@ -229,6 +229,17 @@ describe('detectInstantiationProblems', () => {
             ['orphan', 'mag1_issue', 'error', 'Its feature is gone'],
         ]);
     });
+
+    it('reads the value kinds from the service parameters when the record carries none (decision 6)', () => {
+        const { db, get, value } = uml();
+        const stored = JSON.parse(db.MM._state.ontoBindings);
+        const valueKinds = stored.bindings[0].valueKinds;
+        delete stored.bindings[0].valueKinds;
+        db.MM._state.ontoBindings = JSON.stringify(stored);
+        db.MM._state.ontoParameters = JSON.stringify({ v: 1, valueKinds });
+        const wrong = value('dune_year', 'LiteralString', '1965');
+        expect(brief(detectInstantiationProblems(get, 'M1'))).toEqual([`value-type:dune:${wrong}`]);
+    });
 });
 
 // The clabject metamodel of the multilevel discovery (§3.4) with the potency roles (R-OI-25), the subset of `mlm()` in

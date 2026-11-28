@@ -57,14 +57,14 @@ describe('ontoCatalog', () => {
         for (const d of ONTO_CATALOG) for (const dep of d.dependsOn) expect(ONTO_ROLE_IDS).toContain(dep);
     });
 
-    it('the dialog lists the roles it listed before, in the same order, and keeps the others', () => {
+    it('the dialog lists the roles it listed before, in the same order, then the three feature-default roles, and keeps the others', () => {
         expect(rolePaths(FULL)).toEqual([
             'typeReference', 'featureContainer', 'generalization.via', 'generalization.general', 'slotContainer', 'definingFeature', 'valueHolder',
-            'abstractFlag', 'featureType', 'defaultValue', 'valueKinds.0.create', 'valueKinds.0.field',
+            'abstractFlag', 'featureType', 'defaultValue', 'valueKinds.0.create', 'valueKinds.0.field', 'lower', 'upper', 'visibility',
         ]);
         expect(rolePaths({ ...FULL, generalization: { direct: 'C.supers' } })).toContain('generalization.direct');
         const more: OntoBinding = { ...FULL, featureSources: [{ path: ['p'] }], potency: 'q', featurePotency: 'f', lower: 'l', upper: 'u', visibility: 'v', hint: 1 };
-        expect(keptKeys(more)).toEqual(['featureSources', 'potency', 'featurePotency', 'lower', 'upper', 'visibility', 'hint']);
+        expect(keptKeys(more)).toEqual(['featureSources', 'potency', 'featurePotency', 'hint']);
     });
 
     it('the sorts of a row are the catalog’s', () => {
@@ -87,7 +87,14 @@ describe('ontoCatalog shapes (decision 3)', () => {
     it('are four alternatives, from the smallest', () => {
         expect(ONTO_SHAPES.map(s => s.id)).toEqual(['typesOnly', 'twoLevel', 'multilevel', 'dynamicFeatures']);
         expect(shapeRoles(ONTO_SHAPES[0])).not.toContain('slotContainer');
-        expect(slots).toEqual(['slotContainer', 'definingFeature', 'valueHolder', 'valueKinds']);
+        expect(slots).toEqual(['slotContainer', 'definingFeature', 'valueHolder']);
+    });
+
+    it('the value kinds are a parameter (decision 6): in no shape, and not a role a record binds', () => {
+        expect(rolesOfGroup('parameters')).toEqual(['valueKinds']);
+        expect(ONTO_SHAPES.some(s => shapeRoles(s).includes('valueKinds'))).toBe(false);
+        expect(boundRoles(FULL)).not.toContain('valueKinds');
+        expect(shapeOf({ ...base, valueKinds: [] })?.id).toBe('typesOnly');
     });
 
     it('a record has the first shape that turns on every role it binds', () => {
@@ -108,7 +115,7 @@ describe('ontoCatalog shapes (decision 3)', () => {
             expect(slots.every(r => s.closure.includes(r))).toBe(on);
         }
         const half = { ...base, slotContainer: 's', definingFeature: 'd' };
-        expect(missingOf(shapeOf(half)!, half)).toEqual(['valueHolder', 'valueKinds']);
+        expect(missingOf(shapeOf(half)!, half)).toEqual(['valueHolder']);
         expect(missingOf(shapeOf(withSlots)!, withSlots)).toEqual([]);
     });
 
