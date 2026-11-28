@@ -6,6 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R3MjKAEbFjm8saBcP6 (Alfonso, 2026-
 Lane: full (two-phase: discovery read-only, then implementation after a GO)
 Depends: P-2026-11-28-1833
 Front: dcn
+Status: eseguito 2026-11-29 · full · 0a10476f1 (code), 3ad6509f0 (SPEC), c808a6834 (log); merged e3d47c01d (P-2026-11-29-0016)
 
 Worktree: `/Users/alfonso/jjodel-w-esmtrace`, branch `dcn-esm-trace`, cut from `alfonso-frontend-jjtl` at
 `c575cb43f` or later. Before anything else run `pwd` and `git branch --show-current`; if either differs, stop
