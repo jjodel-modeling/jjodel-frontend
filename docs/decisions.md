@@ -8105,6 +8105,42 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   class. The static class is a plain UML class box. Each viewpoint is joined to its static class by an edge whose end
   at the static class is a hollow triangle with a bar across its base (the line meets the bar), a new end glyph
   distinct from generalization. R-GV-19 stays in the engine; the DCN no longer uses it.
+- **R-DCN-45** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **In JjTL an attribute of type `Expression` or `Action` is a first-class value, translated along the trace.** A
+  binding that copies one parses it and records a term typed by the target feature; a post-pass after pass 2
+  translates the term along the map that the trace of this execution induces, from source model elements to terms
+  over the target model, and checks totality and type compatibility. A name with no image, or with more than one, is
+  a defect, never a silent copy. Today the value is copied as text (`executor.ts:4160`).
+- **R-DCN-46** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: read, verified: none, reversible: trunk).
+  **An explicit operator moves a post-state condition across an action into a pre-state condition.** `wp(body,
+  cond)` substitutes the parallel assignment of the body into the condition (weakest precondition). It is a pure
+  function over JjEL ASTs, beside a printer whose output parses back to the same AST and a general substitution.
+- **R-DCN-47** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **The machine generated for a pair (object, viewpoint) has one state per satisfiable classification.** The
+  transformation enumerates them over finite domains, so an overlapping viewpoint stays a single-token machine. The
+  drone's `Mode` has six: Charging, Ready, Flying, Empty, Charging with Empty, and none. Supersedes the earlier
+  construction with one state per dynamic class.
+- **R-DCN-48** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **A declared range on every slot read by an invariant is a precondition of `dcn_to_esm` only.** R-DCN-6 is
+  unchanged: the DCN nucleus keeps simulating unbounded Integers. On the drone the precondition fails for
+  `distance`, `speed` and the wind, temperature and rain readings; the demo uses a copy with ranges.
+- **R-DCN-49** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **A navigation through links in an invariant is folded against the object diagram at generation time.** Alert's
+  `self.ownedSensors.first(s => s.classifier.name == 'WindSensor').speed` becomes the variable of that sensor. The
+  transformation rejects the model when an action writes a link that an invariant navigates.
+- **R-DCN-50** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **Label synchronisation in the simulator nucleus is deferred.** Under R-DCN-47 no drone action moves two machines;
+  the question returns with the first model where one step does.
+- **R-DCN-51** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **An object with no viewpoint gets a one-state machine whose operations are self-loops.** The sensors' `injectFailure`
+  and `reset` change state without moving a machine; the self-loops keep the two traces the same length.
+- **R-DCN-52** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305, evidence: read, verified: none, reversible: trunk).
+  **The bisimulation targets Interleave mode only.** Sync is out of scope for `dcn_to_esm`.
+- **R-DCN-53** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: read, verified: none, reversible: trunk).
+  **The generated machine's variables and its halting state go to the simulator front as a proposal.** Proposed:
+  variables as M1 objects of a dedicated metamodel for generated machines, DemoESM unchanged, read through a new role
+  of the simulation STC; the state for an unclassified object halts the run the way an activity final does. Not an
+  R-SIM row until the simulator front ratifies it; memo `docs/ratifiche/claude_2026-11-28_memo_dcn_esm_simulator_roles.md`.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
