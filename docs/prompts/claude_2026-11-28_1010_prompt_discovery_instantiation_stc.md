@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: full (discovery, read-only)
 Depends: none
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-28 · discovery · efbf73ff8 (the HEAD measured; the report commit is its child)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`. Before anything else run `pwd` and
 `git branch --show-current`; if either differs, stop and say so. Read `CLAUDE.md` and the last entries of
