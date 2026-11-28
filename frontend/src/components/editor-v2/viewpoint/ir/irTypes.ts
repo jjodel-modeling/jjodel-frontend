@@ -190,8 +190,13 @@ export interface FieldCompartmentSpec {
      * `children` source: there it is the compartment's level of the cascade, which
      * the child's row view can still override. Additive optional field: no
      * irVersion bump, no migration.
+     *
+     * `gap` (R-GV-23, P-2026-11-28-1250): the space between the segments of each row, in px,
+     * a finite number >= 0; the row's spans then keep their own spaces, so a literal writes
+     * the spacing. Like `style` it reaches the dispatched rows of a `children` source, whose
+     * row view's own `gap` wins. Absent = the 4 px of the row CSS. Additive, no migration.
      */
-    rowFormat: { segments: FieldSegment[]; style?: TextStyle };
+    rowFormat: { segments: FieldSegment[]; style?: TextStyle; gap?: number };
     /**
      * Section heading when this compartment is rendered as a form group (2026-08-26).
      * Absent = the `id` with its first letter capitalized. Ignored by the symbol
@@ -734,7 +739,13 @@ export type EdgeTermination =
     | 'erZeroOrOne'
     | 'erExactlyOne'
     | 'erZeroOrMany'
-    | 'erOneOrMany';
+    | 'erOneOrMany'
+    /**
+     * R-DCN-44 (P-2026-11-28-0810): a hollow triangle with a bar across its base, the line ending on the bar; the end of
+     * a viewpoint's edge at its static class, distinct from the generalization triangle. Drawn from the glyph table of
+     * `edges/edgeEndGlyphs.ts`. Persisted, never renamed (R-B9); additive, no migration.
+     */
+    | 'hollowTriangleBar';
 
 /**
  * The labels at one end of an edge (slice E, P-2026-09-30-1810): the multiplicity (UML `0..*`, ER Chen `N`,
@@ -887,6 +898,9 @@ export interface RowViewIR {
      * host cascade hands down. Additive.
      */
     style?: TextStyle;
+    /** The space between the template's segments, in px (R-GV-23, P-2026-11-28-1250): wins over the
+     *  host compartment's `rowFormat.gap`. Absent = the host's, else the 4 px of the row CSS. Additive. */
+    gap?: number;
 }
 
 export type NodeViewIR = VertexViewIR | GraphVertexViewIR;
@@ -992,6 +1006,8 @@ export interface CompiledRowView {
     visible: CompiledConditional<boolean>;
     /** Compiled row style (ir-1.3 TS2); undefined when the row view declares none. */
     style?: CompiledTextStyle;
+    /** R-GV-23: the row view's `gap` in px when valid; absent otherwise. */
+    segmentGap?: number;
 }
 
 /** Result of compiling a VertexViewIR / GraphVertexViewIR (see irCompile.ts). */
@@ -1123,6 +1139,8 @@ export interface CompiledFieldCompartment {
     separator: boolean;
     /** Compiled rowFormat.style (ir-1.3 TS2); undefined when the compartment declares none. */
     rowStyle?: CompiledTextStyle;
+    /** R-GV-23: `rowFormat.gap` in px when valid; absent otherwise (the 4 px of the row CSS). */
+    segmentGap?: number;
     /** `attributes` source only (R-VP-20): the feature names that draw no row; absent when none declared. */
     exclude?: string[];
     /** R-VP-20: the compiled style of each literal segment, by segment index; absent when no literal declares one. */

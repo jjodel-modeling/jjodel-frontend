@@ -491,3 +491,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato (crops viewed, levels 0, 1, 2: every row of ProductType, Book, DVD, mobyDick visible, Book's `isbn : String` readable; `ghost-rows.png`: Book grown to `taxRate = 7`, `! price =`, `isbn : String`, ghost `weight =`)
 **Notes**: Closes the ticket «MLM fixture clabjects clip their header at the level viewpoints» (P-2026-11-16-0500). Both Clabject views now author `defaultSize: { width: 220 }`: the content-driven sizer (`useContentDrivenSize`, `defaultBoxFor`) derives the height, so a node grows with its rows, the ghost row included, where a fixed height would have to guess the row count. Causa second letter (d): found at the crops of 0500.
 **Prompt document name**: 2026-11-16 05:35
+
+## 2026-11-28 — docs: discovery of the instantiation STC against the STC paper definitions (P-2026-11-28-1010)
+**Prompt**: P-2026-11-28-1010 (chat C-2026-11-27-1925), read-only: is the instantiation STC of the instance-of front (R-OI, `model/ontological/`) an instance of Section 3 of the STC paper as is, after widening the definitions, or after aligning the code; questions 1 to 10
+**Files touched**: `docs/discovery/discovery_2026-11-28_instantiation_stc_against_paper.md` (new)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — no code touched; on efbf73ff8 `src/model/ontological` 5 files 122/122 and the five service test files 135/135 green
+**Out-of-scope changes**: yes — this entry is in the front's inbox, not in `docs/claude-code-log.md` as the prompt asked: the active log is at its cap (check:docs D, 41 of 40 with the entry) and this inbox's preamble says the lane does not touch the active log
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Not an instance as is. Recommended (b) widen catalog and binding (records, paths, keyed table) and Def. semantics (editing services with a write-back), plus a bounded (c): graded verdicts and checkability in bindingCheck.ts. Read bindingCompat.ts beyond the prompt's list (the simulation's rule schemes live there). generalizationClosure is copied in four DCN files, not two. Continued after a context ceiling. Detail: the report.
+**Prompt document name**: 2026-11-28 10:10

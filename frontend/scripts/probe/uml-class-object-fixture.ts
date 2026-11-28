@@ -55,7 +55,7 @@ const VP_OBJECT = 'UML object diagram';
 
 let pass = 0; let fail = 0;
 const check = (name: string, ok: boolean, detail: unknown) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${JSON.stringify(detail).slice(0, 1500)}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${(JSON.stringify(detail) ?? 'undefined').slice(0, 1500)}`);
     if (ok) pass++; else fail++;
 };
 const meas = (name: string, v: unknown) => console.log(`MEAS  ${name}  ${JSON.stringify(v).slice(0, 3000)}`);
@@ -780,6 +780,22 @@ async function classDiagram(page: Page, ids: Ids, res: Record<string, unknown>) 
     return { nodes: nodes.length, edges: edges.length };
 }
 
+/**
+ * Zoom React Flow's own viewport out (the toolbar's Zoom out, down to scale 0.3) so every node lies in view before a
+ * DOM count. `onlyRenderVisibleElements` (36694dbfb) unmounts the nodes out of view: under the object viewpoint, whose
+ * views carry no defaultSize, the objects at x >= 1400 counted 0 before this and 5 after it (P-2026-11-28-0140).
+ */
+async function frameForCount(page: Page) {
+    const scale = () => page.evaluate(() => {
+        const vp = document.querySelector('.dock-tabpane-active .react-flow .react-flow__viewport') as HTMLElement | null;
+        const m = vp?.style.transform.match(/scale\(([\d.]+)\)/); return m ? +m[1] : 1;
+    });
+    const out = page.locator('button[title="Zoom out"]:visible');
+    for (let i = 0; i < 12 && (await scale()) > 0.3 && (await out.count()); i++) { await out.first().click(); await page.waitForTimeout(500); }
+    await page.waitForTimeout(1500);
+    meas('zoom before the count', await scale());
+}
+
 async function objectDiagram(page: Page, ids: Ids, res: Record<string, unknown>) {
     const nodes = await readNodes(page);
     const edges = await readEdges(page);
@@ -859,7 +875,9 @@ async function rules(page: Page, ids: Ids, shell: { modelId: string; graphId: st
     // O5: the year of dune as a LiteralString.
     seeds.push({ rule: 'O5', label: 'the year of dune as a LiteralString', apply: async () => {
         await create([['seed_year', 'LiteralString', 'seed_year', 3000, 1400, null]], [], []);
-        await L_(`L(a).$value.values = ['1965']; return 1;`, ids.seed_year.obj);
+        // The new object's features can land after the create returns: once in four runs `$value` was still undefined here.
+        await L_(`for (let i = 0; i < 30 && !L(a).$value; i++) await new Promise((r) => setTimeout(r, 100));
+            L(a).$value.values = ['1965']; return 1;`, ids.seed_year.obj);
         return L_(`const s = L(a.s); s.$values.values = [a.v]; return s.$values.values.length;`, { s: ids.slot_dune_year.obj, v: ids.seed_year.obj });
     }, undo: async () => {
         await L_(`const s = L(a.s); s.$values.values = [a.v]; return 1;`, { s: ids.slot_dune_year.obj, v: ids.val_dune_year.obj });
@@ -928,7 +946,7 @@ async function roundTrip(browser: Browser, file: string, expected: Record<string
     await page.goto(`${URL}/#/project?id=${imported.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
     await page.waitForTimeout(9000);
     await page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner { pointer-events: none !important; display: none !important; }' }).catch(() => {});
-    if (!(await page.locator('.toolbar-viewpoint-trigger:visible').count())) {
+    if (!(await page.locator('.dock-tabpane-active button.syntax-chip:visible').count())) {
         await ev(page, `const dm = await import('/src/components/abstract/DockManager.tsx'); const m = w.LProject.getProject().models[0];
             await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 8000);
     }
@@ -937,6 +955,7 @@ async function roundTrip(browser: Browser, file: string, expected: Record<string
     for (const vp of [VP_CLASS, VP_OBJECT]) {
         await pickViewpoint(page, vp);
         await page.waitForTimeout(SETTLE_MS);
+        await frameForCount(page);
         counts[vp] = { nodes: (await readNodes(page)).length, edges: (await readEdges(page)).length };
     }
     res.counts = counts;
@@ -964,6 +983,7 @@ if (process.argv[1] && /uml-class-object-fixture\.ts$/.test(process.argv[1])) {
             await shoot(page, 'uml-class-diagram-light.png', true, 2);
             await pickViewpoint(page, VP_OBJECT);
             await page.waitForTimeout(SETTLE_MS);
+            await frameForCount(page);
             const od: Record<string, unknown> = {}; out.objectDiagram = od;
             counts[VP_OBJECT] = await objectDiagram(page, ids, od);
             await shoot(page, 'uml-object-diagram-light.png', true, 2);

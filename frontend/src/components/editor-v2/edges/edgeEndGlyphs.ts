@@ -24,8 +24,8 @@ import type { EdgeEndLabels, EdgeTermination, TextSource } from '../viewpoint/ir
 
 /** A part of a glyph, in the local frame. */
 export type GlyphPart =
-    /** The line from `from` to the tip. */
-    | { kind: 'stem'; from: number }
+    /** The line from `from` to the tip, or to `to` when given (a stem that stops at a hollow part's back). */
+    | { kind: 'stem'; from: number; to?: number }
     /** A bar across the line at `x`, half the glyph's `half` each side. */
     | { kind: 'bar'; x: number }
     /** Three toes from (`x`, 0): to the tip across ±half (the middle toe is the stem). */
@@ -33,7 +33,10 @@ export type GlyphPart =
     /** An X centred at (`x`, 0), `arm` each way. */
     | { kind: 'cross'; x: number; arm: number }
     /** A circle centred at (`x`, 0). */
-    | { kind: 'circle'; x: number; r: number; fill: 'ink' | 'surface' };
+    | { kind: 'circle'; x: number; r: number; fill: 'ink' | 'surface' }
+    /** A closed triangle, its base across the line at `x` (half the glyph's `half` each side), its apex on the tip.
+     *  Hollow: the line work has no fill (`.ir-end-glyph`), and the line stops behind it (P-2026-11-28-0810). */
+    | { kind: 'triangle'; x: number };
 
 export interface EndGlyph {
     /** Distance from the tip to the glyph's back, px: where the line stops. */
@@ -52,6 +55,10 @@ export const END_GLYPHS: Readonly<Partial<Record<EdgeTermination, EndGlyph>>> = 
     erExactlyOne: { back: 12, half: 6, parts: [{ kind: 'bar', x: -8 }, { kind: 'bar', x: -12 }, { kind: 'stem', from: -12 }] },
     erZeroOrMany: { back: 20, half: 6, parts: [{ kind: 'crow', x: -10 }, { kind: 'circle', x: -16, r: 4, fill: 'surface' }, { kind: 'stem', from: -12 }] },
     erOneOrMany: { back: 14, half: 6, parts: [{ kind: 'crow', x: -10 }, { kind: 'bar', x: -14 }, { kind: 'stem', from: -14 }] },
+    // R-DCN-44 (P-2026-11-28-0810): the hollow triangle with a bar across its base, a viewpoint's end at its static class.
+    // The bar 4 px behind the base and as wide, the line ending on it, a stem from the bar to the base: a bar laid on the
+    // base would draw the generalization triangle again.
+    hollowTriangleBar: { back: 16, half: 6, parts: [{ kind: 'triangle', x: -12 }, { kind: 'bar', x: -16 }, { kind: 'stem', from: -16, to: -12 }] },
 };
 
 /** The glyph of an end, or null for the seven ends of before, an unknown end, or no end. */
@@ -69,7 +76,8 @@ export function glyphPathD(g: EndGlyph): string {
             case 'bar': out.push(`M ${p.x} ${-h} L ${p.x} ${h}`); break;
             case 'crow': out.push(`M ${p.x} 0 L 0 ${-h} M ${p.x} 0 L 0 ${h}`); break;
             case 'cross': out.push(`M ${p.x - p.arm} ${-p.arm} L ${p.x + p.arm} ${p.arm} M ${p.x - p.arm} ${p.arm} L ${p.x + p.arm} ${-p.arm}`); break;
-            case 'stem': out.push(`M ${p.from} 0 L 0 0`); break;
+            case 'stem': out.push(`M ${p.from} 0 L ${p.to ?? 0} 0`); break;
+            case 'triangle': out.push(`M ${p.x} ${-h} L 0 0 L ${p.x} ${h} Z`); break;
             default: break;
         }
     }
@@ -123,6 +131,7 @@ export const TERMINATION_OPTION_GROUPS: { label: string; options: { value: EdgeT
             { value: 'openArrow', label: 'Open arrow' },
             { value: 'closedArrow', label: 'Closed arrow' },
             { value: 'hollowTriangle', label: 'Hollow triangle' },
+            { value: 'hollowTriangleBar', label: 'Hollow triangle with bar' },
         ],
     },
     {

@@ -640,9 +640,9 @@ describe('validateIR — edge.terminations closed vocabulary (R-VP-24, P-2026-09
         edge: { terminations } as EdgeViewIR['edge'],
     });
 
-    it('the vocabulary is the union: the six ends of before, hollowCircle, and the seven of slice E', () => {
+    it('the vocabulary is the union: the six ends of before, hollowCircle, the seven of slice E, and hollowTriangleBar (R-DCN-44)', () => {
         expect(Object.keys(VALID_TERMINATIONS)).toEqual(['none', 'openArrow', 'closedArrow', 'hollowTriangle', 'filledDiamond', 'hollowDiamond', 'hollowCircle',
-            'filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany']);
+            'filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany', 'hollowTriangleBar']);
     });
 
     it('accepts hollowCircle at either end, and every other end of the vocabulary', () => {
@@ -669,6 +669,18 @@ describe('validateIR — edge.terminations closed vocabulary (R-VP-24, P-2026-09
                 expect(r.error).toContain(`edge.terminations.${end}`);
                 expect(r.error).toContain(JSON.stringify(value));
             }
+        }
+    });
+
+    it('hollowTriangleBar (R-DCN-44): accepted at the static class end, plain or conditional; its near spellings refused', () => {
+        clearCompileCache();
+        expect(validateIR('e-end-tbar-plain', ended({ sourceEnd: 'hollowTriangleBar', targetEnd: 'none' }))).toEqual({ ok: true });
+        clearCompileCache();
+        expect(validateIR('e-end-tbar-cond', ended({ sourceEnd: { when: { op: 'exists', path: '$name.value' }, then: 'hollowTriangleBar', else: 'hollowTriangle' } }))).toEqual({ ok: true });
+        for (const value of ['hollowtrianglebar', 'hollowTriangle-bar', 'triangleBar']) {
+            clearCompileCache();
+            const r = validateIR(`e-end-tbar-bad-${value}`, ended({ sourceEnd: value }));
+            expect(r.ok, value).toBe(false);
         }
     });
 });

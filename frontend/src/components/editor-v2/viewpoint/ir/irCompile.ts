@@ -362,6 +362,12 @@ export function wrapMaxWidth(cs: CompiledTextStyle | undefined): number | undefi
     return cs?.wrap?.maxWidth;
 }
 
+/** R-GV-23: a row `gap` as persisted, kept when a finite number of px >= 0; anything else drops it
+ *  (permissive like `wrap`), and the row renders as without the key. */
+export function compileSegmentGap(gap: unknown): { segmentGap?: number } {
+    return typeof gap === 'number' && Number.isFinite(gap) && gap >= 0 ? { segmentGap: gap } : {};
+}
+
 /**
  * Closed vocabulary of `TextStyle.textTransform` (R-VP-20). A Record keyed on the union, as
  * LABEL_ANCHORS is; irValidate reads it for the authoring-time rule, the render below for what it emits.
@@ -621,6 +627,7 @@ export function compileView(viewId: string, ir: NodeViewIR): CompiledView {
         // axes extend the HOST view's deps, which is the right owner: the
         // compartment is drawn by the host node.
         rowStyle: compileTextStyle(fc.rowFormat.style, deps),
+        ...compileSegmentGap(fc.rowFormat.gap),
         ...segmentStylesOf(fc.rowFormat.segments, deps),
     }));
 
@@ -950,6 +957,7 @@ export function compileRowView(viewId: string, ir: RowViewIR): CompiledRowView {
         template,
         visible,
         style,
+        ...compileSegmentGap(ir.gap),
     };
     rowCompileCache.set(key, compiled);
     return compiled;

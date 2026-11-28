@@ -39,7 +39,7 @@ const CROPS = (process.env.MLM_CROPS || '/tmp/onto-mlm').replace(/\/$/, '');
 mkdirSync(CROPS, { recursive: true });
 // bpmn-lanes-fixture reads GV_OUT at load: keep its folder out of the tree.
 process.env.GV_OUT = CROPS;
-const { ev, openPage, pickViewpoint } = await import('./bpmn-lanes-fixture.ts');
+const { ev, openPage, pickAbstractSyntax, pickViewpoint } = await import('./bpmn-lanes-fixture.ts');
 
 let pass = 0; let fail = 0;
 const check = (name: string, ok: boolean, detail: unknown) => {
@@ -274,7 +274,7 @@ try {
     await page.goto(`${URL}/#/project?id=${imported.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
     await wait(page, 9000);
     await page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner, .tips-card, .dock-tabpane-active .react-flow__minimap { pointer-events: none !important; display: none !important; }' }).catch(() => {});
-    if (!(await page.locator('.toolbar-viewpoint-trigger:visible:not([disabled])').count())) {
+    if (!(await page.locator('.dock-tabpane-active button.syntax-chip:enabled:visible').count())) {
         await ev(page, `const dm = await import('/src/components/abstract/DockManager.tsx'); const m = w.LProject.getProject().models.find((x) => !x.isMetamodel);
             await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 8000);
     }
@@ -309,7 +309,7 @@ try {
         && J(m0.derived) === J({ Book: 1, DVD: 1, mobyDick: 0 }), m0);
 
     // ── M1, M2: the surfaces at every level, and the crops of the level viewpoints ───────────────────────────────────
-    await page.locator('.toolbar-viewpoint-trigger:not([disabled])').first().click();
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
     await wait(page, 400);
     const vpOptions = (await page.locator('.toolbar-viewpoint-menu__option').allInnerTexts()).map((t) => t.trim());
     await page.keyboard.press('Escape');
@@ -319,7 +319,9 @@ try {
     const surfaces: Record<string, { rail: string[]; pane: string[]; mobyMenu: string[] | null; bookMenu: string[] | null }> = {};
     for (const [key, name] of [['both', defaultVp], ['0', VP[0]], ['1', VP[1]], ['2', VP[2]]] as const) {
         if (!name) continue;
-        await pickViewpoint(page, name);
+        // Before R-MT-39 the first non-level option, `defaultVp`, was «Abstract syntax»; it is now the listbox's heading,
+        // and the first non-level option a notation.
+        if (key === 'both') await pickAbstractSyntax(page); else await pickViewpoint(page, name);
         await wait(page, SETTLE_MS);
         await fit(page);
         if (key !== 'both') {

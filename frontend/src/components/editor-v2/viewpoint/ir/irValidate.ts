@@ -66,6 +66,8 @@ export const VALID_TERMINATIONS: Record<EdgeTermination, true> = {
     none: true, openArrow: true, closedArrow: true, hollowTriangle: true, filledDiamond: true, hollowDiamond: true, hollowCircle: true,
     // Slice E (P-2026-09-30-1810): the seven ends of edges/edgeEndGlyphs.ts.
     filledCircle: true, bar: true, cross: true, erZeroOrOne: true, erExactlyOne: true, erZeroOrMany: true, erOneOrMany: true,
+    // R-DCN-44 (P-2026-11-28-0810): the hollow triangle with a bar, from the same glyph table.
+    hollowTriangleBar: true,
 };
 
 const isTermination = (t: unknown): boolean => typeof t === 'string' && Object.prototype.hasOwnProperty.call(VALID_TERMINATIONS, t);
@@ -176,6 +178,12 @@ const readOf = (v: unknown) => (typeof v === 'number' ? String(v) : JSON.stringi
  * TextStyle already had keep being checked by the compile alone, as before, so a view that
  * validated before C2 validates now. A surface that is not an object is left to its own rule.
  */
+/** R-GV-23: a row `gap` (rowFormat.gap, a row view's gap) is absent or a finite number of px >= 0. */
+function segmentGapError(gap: unknown, where: string): string | null {
+    if (gap === undefined || (typeof gap === 'number' && Number.isFinite(gap) && gap >= 0)) return null;
+    return `[ir] ${where} must be a number of px >= 0, or absent for the 4 px of the row, read ${readOf(gap)}`;
+}
+
 function textStyleAxesError(style: unknown, where: string, rowSurface = false): string | null {
     if (!isPlainObject(style)) return null;
     // R-GV-20: `wrap` on the two row surfaces only, an object with a finite width above 0 (px).
@@ -258,6 +266,8 @@ function c2KeysError(ir: AnyViewIR): string | null {
                 }
                 const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`, true);
                 if (rowStyle) return rowStyle;
+                const rowGap = segmentGapError(fc?.rowFormat?.gap, `${at}.rowFormat.gap`);
+                if (rowGap) return rowGap;
                 const segments: unknown = fc?.rowFormat?.segments;
                 if (Array.isArray(segments)) {
                     for (let k = 0; k < segments.length; k++) {
@@ -270,7 +280,8 @@ function c2KeysError(ir: AnyViewIR): string | null {
         }
     }
     if (ir.kind === 'row') {
-        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style', true);
+        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style', true)
+            ?? segmentGapError((ir as RowViewIR).gap, 'gap');
     }
     if (ir.kind === 'edge') {
         const labels: unknown = (ir as EdgeViewIR).edge?.labels;

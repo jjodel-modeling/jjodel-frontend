@@ -6402,6 +6402,26 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   unchanged within 0.5 px, none outside its container; before the switch 52 nodes, none read; `bpmn-lanes-fixture.ts`
   12 of 12, its pools unchanged. The gate loads IBM Plex Mono before the switch: arriving during it, the font moves every
   class row by 1 px a frame later.
+- **R-GV-22** (2026-11-28, ratified by Alfonso 12:22 «perfetti, procedi» on the name and the 4 px gap, evidence: measured, verified: probe, reversible: trunk).
+  **`hollowTriangleBar` is an `EdgeTermination`: the hollow triangle of `hollowTriangle` with a bar across its base**
+  (R-DCN-44; P-2026-11-28-0810, discovery `docs/discovery/discovery_2026-11-28_dcn_viewpoints_outside.md`). Additive
+  (R-B9): a glyph-table entry in `edgeEndGlyphs.ts` (a new `triangle` part, the stem's optional `to`), triangle 12 long
+  and 12 wide with its apex on the tip, the bar at 16 as wide as the base, the line ending on the bar (`back: 16`); the
+  4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
+  next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
+  viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
+- **R-GV-23** (2026-11-28, ratified by Alfonso 14:20 «ok» on the name `gap` with 4 px when absent, wrapping rows left to a later lane, evidence: measured, verified: probe, reversible: trunk).
+  **A row may declare `gap`, the space in px between its segments; its spans then keep their own spaces** (P-2026-11-28-1250,
+  discovery `docs/discovery/discovery_2026-11-28_ir_row_gap.md`; R-GV-21 is taken on another branch, `c7401612c`).
+  Additive: `rowFormat.gap` on a field compartment (slot rows, and the dispatched rows of a `children` source) and
+  `RowViewIR.gap`, the row view's own winning, as `wrap` (R-GV-20). Rendered as the class `ir-row--gap` and an inline
+  flex `gap`; a CSS text node after `ROW_WRAP_CSS` sets `white-space: pre` on its spans, since a flex item drops the
+  spaces at the ends of its text and a literal `' : '` would paint `:`. Absent = the 4 px of `.ir-row`, markup digests
+  pinned. `validateIR` refuses a value that is not a finite number >= 0; the compile drops it. Used by the DCN drone
+  fixture, `gap: 0` on the ψ and range row views: `ψ: persistence(self.battery < 20, 10)`, `+ battery : Integer [0..100]`.
+  Verified by probe K-11 (textContent and painted text, column gap 0, spans box to box) and by render fingerprints of
+  the drone, UML and BPMN exports before and after: only those rows changed. Open: the name; a row that wraps keeps
+  its 4 px margin whatever its gap; no authoring surface.
 
 ## R-REL — release scope (decision 2026-10-11)
 
@@ -6621,6 +6641,15 @@ Evidence: the project chat C-2026-10-19-1748 of 2026-10-19 (17:55 recommendation
   front change (Q6); G18 extends `ArtifactType` with placements and lifecycle policies (Q7); conformance is not in v0
   (Q8). On Alfonso's «decidi tu» the chat set Q4 (the log bound is 40) and Q5 (the KB list of HARNESS-DOCS §2); the
   claude.ai project instructions are aligned by Alfonso, outside git.
+
+- **R-TACK-8** (2026-11-28, ratified by Alfonso 2026-11-26 23:18 «jjodel-modeling/tack, privato. fai tu il push» and 2026-11-28 10:10 «togliere `tack/` da jjodel», evidence: read, verified: agent, reversible: trunk).
+  **Tack lives in its own repository, `jjodel-modeling/tack` (private), and `tack/` is removed from this tree.** The new
+  `main` carries the 24 commits that touched `tack/`, linearised in topological order with original author, date and
+  message, each ending with `(split from jjodel-frontend <sha>)`; its head tree equals `HEAD:tack` of `7bb78432b`, and
+  its 268 tests pass outside this repository. Tack becomes the tool that manages the harness (monitoring, then
+  specification, engine and generation, as in R-TACK-7), with Jjodel as its first adopting project. Run it from a clone
+  of that repository (`node bin/tack.mjs board`, Node >= 24); `lane-run` and the 4700 board stay here. The name Tack is
+  provisional and will be chosen again.
 
 ## R-OI — ontological instantiation in one model: UML class and object diagrams (decisions 2026-10-20)
 
@@ -8070,6 +8099,12 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
   `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
   line needs a reference-edge style the views do not have, a separate lane if wanted.
+- **R-DCN-44** (2026-11-28, ratified by Alfonso 08:02 on his own proposal of 07:07, evidence: read, verified: none, reversible: trunk).
+  Amends R-DCN-39. **A viewpoint is drawn outside its static class, as a container of its own holding its dynamic
+  classes**, because a static class may own several viewpoints and each is a perspective of its own, not a part of the
+  class. The static class is a plain UML class box. Each viewpoint is joined to its static class by an edge whose end
+  at the static class is a hollow triangle with a bar across its base (the line meets the bar), a new end glyph
+  distinct from generalization. R-GV-19 stays in the engine; the DCN no longer uses it.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

@@ -709,6 +709,157 @@ active log is not touched by this lane.
 ## 2026-11-28 — feat: rows that wrap at a maximum width, `TextStyle.wrap` (P-2026-11-28-0105)
 **Prompt**: `claude_2026-11-28_0105_prompt_ir_row_wrap.md`, lane full: an additive `TextStyle.wrap: { maxWidth }` so the DCN `inv:` row is shown in full and wrapped (R-DCN-40). One continuation after the context ceiling.
 **Files touched**: `0f046464b` discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`; `f68e8a572` under `frontend/src/components/editor-v2/viewpoint/ir/`: `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `__tests__/irRowWrap.test.ts` (new); `8368d260e` `docs/spec/claude_spec_2026-07-27_ir_textstyle_addendum.md` §13, `docs/decisions.md` R-GV-20; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no. Above five files (RC-11): the 7 of `f68e8a572`, all in discovery §3, listed in Files touched; `useContentSize.ts` and `irContainerContent.ts` not touched.
+**Layer Impact Report**: skipped (no §3.1 sync file touched, but `viewpoint/ir/` is in the §3.1 table and no report was written in chat in either session)
+**Smoke visivo**: passato (probe on port 3147, light theme, rest, Alert fitted, Mode fitted, page errors none; two crops in `~/.jjodel-lanes/P-2026-11-28-0105/crops/`, measured from the DOM; not checked by Alfonso)
+**Notes**: Decisions in R-GV-20, provisional, unattended. Mutation bench 11/11 killed, in the body of `f68e8a572`; the CSS is not covered by it. Absent key: four markup digests from `0f046464b` pinned unchanged. Probe `_tmp_dcn_rowwrap.ts`, gitignored, maxWidth 480: Alert 1716 px wide (was 4760), Safe/Moderate/Adverse 500 wide on 8/10/8 lines at 18.2 px. Gates: typecheck, typecheck:scripts, build exit 0; vitest viewpoint/ir 1348 passed.
+**Prompt document name**: 2026-11-28 01:05
+
+**Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
+
+**Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
+
+## 2026-11-28 — merge: dcn-notation into alfonso-frontend-jjtl (P-2026-11-28-0135)
+**Prompt**: `claude_2026-11-28_0135_prompt_merge_dcn-notation.md`, lane full, merge rendered by `lane-run merge`: `dcn-notation` at `cf37906a4` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `8dbba62ff`, 15 commits on the branch side, on the trunk side 4 docs(sim) commits and this prompt's `816b053a5`.
+**Files touched**: merge `02c931451`, 28 files from the branch side: `docs/decisions.md`, `docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md`, `docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`, `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-11-27_2058_prompt_dcn_class_viewpoint_discovery.md`, `docs/prompts/claude_2026-11-27_2340_prompt_ir_partitions_below_content.md`, `docs/prompts/claude_2026-11-28_0105_prompt_ir_row_wrap.md`, `docs/ratifiche/claude_2026-11-28_layer_impact_dcn_notation.md`, `docs/spec/claude_spec_2026-07-27_ir_textstyle_addendum.md`, `docs/spec/claude_spec_2026-10-10_ir_graphvertex_containment_addendum.md`, `docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md`, `frontend/scripts/probe/bpmn-lanes-fixture.ts`; under `frontend/src/components/editor-v2/viewpoint/ir/`: `IRNodeContent.tsx`, `IRRow.tsx`, `irCompile.ts`, `irContainerContent.ts`, `irContainment.ts`, `irPartitions.ts`, `irStyle.ts`, `irTypes.ts`, `irValidate.ts`, `useIRContainment.ts`, `__tests__/ir.test.ts`, `__tests__/irContainerLayout.test.ts`, `__tests__/irPartitions.test.ts`, `__tests__/irRowWrap.test.ts`, `__tests__/irValidate.test.ts`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `02c931451`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 3 failed | 639 passed files (642), 16736 passed, 3 skipped (16739), equal to the expected total (trunk tip 641 files and 16712 tests, plus the branch's 1 file and 27 tests), the same 3 red at import; hooks 22 files, 990 tests, equal to both sides; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS. The merged app was not opened in a browser by this session.
+**Out-of-scope changes**: no. Above five files (RC-11): the 28 of the merge, listed in Files touched, all from the branch side, none edited by hand.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch carries `docs/ratifiche/claude_2026-11-28_layer_impact_dcn_notation.md` for R-GV-19 and R-GV-20)
+**Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:00, unattended (RC-23): merge gates green, no view uses the new IR keys, so 3001 is unchanged by this merge. Alfonso in the morning digest.
+**Notes**: No union resolution; merge-tree `64f7979f2` equal to the merge index. Probes on it: R-GV-19, R-GV-20, R-DCN-38..43 once each in `docs/decisions.md`, R-DCN-44 none; the three branch headings once each in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks (A to E), all pass. The precedent `9373d58b9` has no body; the merge body follows `731d88276`. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, PID 88292, not restarted.
+**Prompt document name**: 2026-11-28 01:35
+
+## 2026-11-28 — discovery: drone and UML fixtures on the trunk with the picker fix (P-2026-11-28-0100)
+**Prompt**: `claude_2026-11-28_0100_prompt_fixture_check_on_trunk.md`, lane discovery on `fixture-check` (trunk `07b0d0640` + picker fix `f99a43139`, `a72ec05c6`): run `dcn-drone-fixture.ts` and `uml-class-object-fixture.ts` once each, compare with the `dcn-notation` run of P-2026-11-27-2340, date each failure, list the 13 probes on `.toolbar-viewpoint-trigger`.
+**Files touched**: `docs/discovery/discovery_2026-11-28_fixture_check_on_trunk.md` (`d8fbacd51`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no (read-only; nothing in code changed)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Same failures on the trunk, so both predate dcn-notation. Drone 30 PASS, EX-1/EX-2 FAIL (no GV_SAVE), timeout at :1100: since `d8fff434d` (R-MT-39) «Abstract syntax» is a listbox section, not an option. UML 15 PASS, OD-1/2/4 FAIL (no node in the active pane), crash at :806; cause not found, candidate `36694dbfb` (onlyRenderVisibleElements), not proven. The runs overwrote four tracked assets, restored.
+**Prompt document name**: 2026-11-28 01:00
+
+## 2026-11-28 — fix: probes back to green on the syntax chip (P-2026-11-28-0140)
+**Prompt**: `claude_2026-11-28_0140_prompt_probes_syntax_chip_and_fixtures.md`, lane full on `fixture-check`, probe scripts only: confirm the UML count cause by framing, drone back to abstract syntax through «Structured», `check` survives an `undefined` detail, the 13 probes on `.toolbar-viewpoint-trigger` moved to the syntax chip.
+**Files touched**: `21bdd75fa` `uml-class-object-fixture.ts`; `d24f5cc03` `bpmn-lanes-fixture.ts`, `dcn-drone-fixture.ts`; `701be43a0` the 13 probes of report F5 and `frontend/scripts/benchmarks/bench_baseline.mjs`; this commit: this entry.
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-11-20 23:10
+**Causa**: (c)
+**Regressions**: unknown
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause proven: 0 object nodes before a zoom-out, 5 after. Drone 33 PASS, fails only EX-1/EX-2 (no GV_SAVE); UML final 30 PASS, fails only EX-1/RT-1 (GV_SAVE). bpmn 12/12, onto-binding-editor 10/10, onto-mlm 10/10, s3a 8/8, s3b 6/6; typecheck:scripts 0, no trigger left under frontend/scripts. Not run (over 3 min): gv-right-margin, library-gallery-clone, lost-containment-write, onto-s2, onto-s4, onto-split-rail. Out of scope: bench_baseline.mjs, 15 files. Status not flipped.
+**Prompt document name**: 2026-11-28 01:40
+
+**Ticket** (medium): UML R-O1 is flaky, 2 FAIL in 5 runs: the O1 seed's write of `nature.$slots.values` without `issue` does not land (four writes in 1.6 s, slot still holds it), so O2 fires too. Hidden since 2026-10-20 by the `:806` crash. `new-model-instantiate.ts` (247 s) fails before the picker: `model: null` at setup, empty palette, a `dialog-overlay` blocks Save at `:177`. `onto-mlm` and `bench_baseline.mjs` pick a «first non-level option», now a notation (onto-mlm fixed, bench fallback `o.v !== '0'` not).
+
+## 2026-11-28 — merge: fixture-check takes alfonso-frontend-jjtl (P-2026-11-28-0239)
+**Prompt**: `claude_2026-11-28_0239_prompt_fixture-check_take_trunk.md`, lane full, rendered by `lane-run merge --trunk-into`: the trunk `alfonso-frontend-jjtl` at `44c53a877` into `fixture-check`, one `--no-ff` merge commit of the explicit sha (RC-14), merge base `07b0d0640`, 20 commits on the trunk side, 11 on the branch side, 1 conflict measured: `docs/log-inbox/dcn.md`.
+**Files touched**: merge `cfcde713d`, 30 files from the trunk side (`docs/decisions.md`, three discoveries, three prompts, the layer impact ratification, the session checkpoint, two spec addenda, the DCN concrete syntax spec, a docs(sim) memo, `docs/log-inbox/dcn.md` by union, 15 files under `frontend/src/components/editor-v2/viewpoint/ir/`); `frontend/scripts/probe/bpmn-lanes-fixture.ts` auto-merged equal to the branch tip. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `cfcde713d`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 3 failed | 639 passed files (642), 16736 passed, 3 skipped (16739), equal to the expected trunk tip count measured on `44c53a877` (the branch adds no test), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk; build exit 0; check:docs 5/5; check:scripts, check:addonly PASS. The merged app was not opened in a browser by this session.
+**Out-of-scope changes**: no. Above five files (RC-11): the 30 of the merge, all from the trunk side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the trunk carries `docs/ratifiche/claude_2026-11-28_layer_impact_dcn_notation.md` for R-GV-19 and R-GV-20)
+**Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:58, unattended (RC-23): probe-only branch, merged `bpmn-lanes-fixture.ts` byte-identical to the branch tip (12/12, drone 33, UML 30 under P-2026-11-28-0140), no UI change. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 4 entries, then branch 2, verbatim; the file is the trunk's plus the branch's 28 lines, 56 headings. Probes: R-GV-19, R-GV-20, R-DCN-38..43 once each, R-DCN-44 none; the six headings once each. Step 5: `dcn.md` read over the merged region and diffed against both sides, the probe file by identity with the branch tip, not read in full. Prompt expected check:docs 4/4: the gate has 5 checks. `9373d58b9` has no body; the body follows `731d88276`.
+**Prompt document name**: 2026-11-28 02:39
+
+## 2026-11-28 — merge: fixture-check into alfonso-frontend-jjtl (P-2026-11-28-0303)
+**Prompt**: `claude_2026-11-28_0303_prompt_merge_fixture-check.md`, lane full, merge rendered by `lane-run merge`: `fixture-check` at `5c132cbcf` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `44c53a877`, 14 commits on the branch side, on the trunk side this prompt's `eb3885b95`.
+**Files touched**: merge `c89cd6881`, 20 files from the branch side: `docs/discovery/discovery_2026-11-28_fixture_check_on_trunk.md`, `docs/log-inbox/dcn.md`, three prompts (`claude_2026-11-28_0100_prompt_fixture_check_on_trunk.md`, `claude_2026-11-28_0140_prompt_probes_syntax_chip_and_fixtures.md`, `claude_2026-11-28_0239_prompt_fixture-check_take_trunk.md`), `frontend/scripts/benchmarks/bench_baseline.mjs`, 14 files under `frontend/scripts/probe/`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `c89cd6881`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 3 failed | 639 passed files (642), 16736 passed, 3 skipped (16739), equal to the expected total (trunk tip `eb3885b95` and branch `5c132cbcf` measured equal, the branch adds no test), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS. The merged app was not opened in a browser by this session.
+**Out-of-scope changes**: no. Above five files (RC-11): the 20 of the merge, listed in Files touched, all from the branch side, none edited by hand.
+**Layer Impact Report**: not-required (no sync or D-L file touched; probe scripts and docs only)
+**Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 03:28, unattended (RC-23): probe-only merge, no UI change, gates green on `c89cd6881`. Alfonso in the morning digest.
+**Notes**: No union resolution; merge-tree `cc5b327e1` equal to the merge index. Probes: the three branch headings (P-2026-11-28-0100, -0140, -0239) once each in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks (A to E), all pass. The body follows `02c931451`. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, PID 88292, not restarted. Session id not exposed (`CLAUDE_SESSION_ID` unset).
+**Prompt document name**: 2026-11-28 03:03
+
+## 2026-11-28 — feat: DCN class diagram viewpoint in the drone fixture, acceptance probe
+**Prompt**: `claude_2026-11-28_0310_prompt_dcn_class_views.md`, lane full: L1 the viewpoint `DCN class diagram` (R-DCN-38..43) in `dcn-drone-fixture.ts` with a class-level layout and both exports regenerated; L2 the acceptance probe of spec §6 on the export. Continued once after the context ceiling (handoff of session 0a48c43b).
+**Files touched**: bb248f5c1, 4783852c4 — `frontend/scripts/probe/dcn-drone-fixture.ts`; 273709816, 25b202ebf — `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` (new); docs commit — `docs/log-inbox/dcn.md`, the prompt's Status; exports `~/jjodel-demo-exports/dcn/dcn-drone.jjodel`, `dcn-drone-objects.jjodel` (outside the tree)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Drone fixture 40/40 with GV_SAVE, probe 10/10, BPMN 12/12, typecheck:scripts exit 0, check:scripts PASS; UML 29/32: EX-1 and RT-1 need GV_SAVE, R-O1 is the flaky ticket of P-2026-11-28-0140 (no lane change to frontend/src or the UML fixture).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0310/crops/`, light theme, looked at by eye; not run on 3001 (probe-only lane).
+**Notes**: Sensor boxes clipped their rows: the UML Class view's defaultSize 240x60 wins over content while the record is not manual (nodeSizing.ts sizeSourceOf); the layout now writes a manual size from the measured extent of own labels and rows, and K-7 asserts no box clips its text. fitFlow fits the pane part the properties panel leaves uncovered. First painted frame: MEAS only, partition-fix not on the trunk. K-7 not benched on the pre-fix export (overwritten).
+**Prompt document name**: 2026-11-28 03:10
+
+## 2026-11-28 — feat: DCN viewpoints outside their static class, hollowTriangleBar end, K-8
+**Prompt**: `claude_2026-11-28_0810_prompt_dcn_viewpoints_outside.md`, lane full (R-DCN-44): the `hollowTriangleBar` end glyph; StaticClass back to the UML Class view, Viewpoint a `frame: 'self'` container joined to its class by that end; class-level layout with no edge across a box; probe per spec §8 plus K-8. Continued once after the context ceiling
+**Files touched**: 6576fe4c4 — discovery note; 4fadee387 — `edgeEndGlyphs.ts`, `edgeEndGlyphs.test.ts`, `irTypes.ts`, `irValidate.ts`, `irValidate.test.ts`; 897486a48 — `dcn-drone-fixture.ts`, `dcn-class-viewpoint-probe.ts`; docs commit — `docs/decisions.md` (R-GV-22), this inbox, the prompt's Status; exports in `~/jjodel-demo-exports/dcn/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Drone fixture 40/0 with GV_SAVE, probe 13/0 (K-8 included), BPMN 12/12; typecheck and typecheck:scripts exit 0, vitest edges + viewpoint/ir 64 files / 1395 tests, build, check:scripts exit 0.
+**Out-of-scope changes**: no. Eleven files, all named by the prompt (RC-11): the five of 4fadee387, the fixture and the probe, the discovery note, decisions.md, the inbox, the prompt.
+**Layer Impact Report**: produced
+**Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0810/crops/`, light theme, looked at by eye; not run on 3001 (no UI change beyond the additive glyph).
+**Notes**: Load-time anchors come from vertex records (jjomTransformers computeOptimalHandles); a `frame: 'self'` viewpoint's own record was stale, so its edge left the class on the far side. The fixture now writes the drawn box to it. Sensor's first and last subclass stand beside it so no generalization runs through a sibling. ψ spacing (`persistence( … , 10 )`) is a 4 px flex gap between template spans (irStyle.ts), not fixable in the fixture: Q1 to Alfonso.
+**Prompt document name**: 2026-11-28 08:10
+
+## 2026-11-28 — merge: dcn-views into alfonso-frontend-jjtl (P-2026-11-28-1222)
+**Prompt**: `claude_2026-11-28_1222_prompt_merge_dcn-views.md`, lane full, merge rendered by `lane-run merge`: `dcn-views` at `6decc2be4` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `c89cd6881`, 12 commits on the branch side, 10 on the trunk side (this prompt's `df9ce185a` on top).
+**Files touched**: merge `93951f7fb`, 13 files from the branch side: `docs/decisions.md` (R-GV-22, R-DCN-44), `docs/log-inbox/dcn.md`, one discovery note, two prompts, one spec, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` (new) and `dcn-drone-fixture.ts`, `edgeEndGlyphs.ts`, `irTypes.ts`, `irValidate.ts` and two tests. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `93951f7fb`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 639 passed files (642), 16742 passed, 3 skipped (16745), equal to the expected trunk tip 16739 plus the branch's 6 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 13 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch's lane produced its own for P-2026-11-28-0810)
+**Smoke visivo**: passato — GO della chat 2026-11-28 12:49, unattended (RC-23): crops of P-2026-11-28-0810 viewed by Alfonso 11:23-12:22, probe 13/13, drone 40/40, BPMN 12/12. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2, verbatim; trunk file plus 26 lines, 60 headings. `decisions.md` auto-merged; probes R-GV-22, R-DCN-44, R-TACK-8 once, R-TACK-9 none. First start blocked on untracked `frontend/src/generated_images/` (4 PNGs written by the app on 3001); the chat moved them to `~/jjodel-untracked-2026-11-28/`. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted; 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 12:22
+
+## 2026-11-28 — feat: IR row gap, the DCN ψ and range rows run together (P-2026-11-28-1250)
+**Prompt**: `claude_2026-11-28_1250_prompt_ir_row_gap.md`, lane full, critical zone (go-ahead by Alfonso 10:31): an optional row `gap` in px on the row format and on a row view, absent = 4 px; `gap: 0` on the drone's ψ and range rows, the probe asserting the four strings
+**Files touched**: f9f96b135 — discovery note; d4a603cf4 — `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `irRowGap.test.ts`; 08188dc54 — `dcn-drone-fixture.ts`, `dcn-class-viewpoint-probe.ts`; 8985824f1 — `docs/decisions.md` (R-GV-23), discovery addendum; this inbox; exports in `~/jjodel-demo-exports/dcn/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Fingerprints of drone, UML and BPMN exports equal before/after except the ψ and range rows; drone fixture 40/0 with GV_SAVE, probe 14/0 (K-11 new), BPMN 12/12; typecheck, typecheck:scripts, vitest viewpoint/ir 62 files / 1361 tests, build, check:scripts exit 0.
+**Out-of-scope changes**: no. Twelve files, all named by the prompt (RC-11): the seven of d4a603cf4 under `viewpoint/ir/`, the fixture and the probe, the discovery note, decisions.md, this inbox. The prompt's Status is not flipped (status-flip is user-invoked).
+**Layer Impact Report**: produced
+**Smoke visivo**: passato — crop `~/.jjodel-lanes/P-2026-11-28-1250/crops/1-coherence-and-ranges.png`, light theme, looked at by eye; not run on 3001 (no UI surface beyond the IR row).
+**Notes**: A gap of 0 alone was not enough: a flex item drops the spaces at the ends of its text, so `' : '` painted `:`; the gap row's spans get `white-space: pre`. Also changed: `HumiditySensor.relative` (same range row view), and the two ψ coherence nodes 8 px narrower. Bench of 11 mutations, all killed, in d4a603cf4. Open: name; a wrapping row keeps its 4 px. Detail: discovery note addendum.
+**Prompt document name**: 2026-11-28 12:50
+
+## 2026-11-28 — ticket: the app writes exec-*.png into frontend/src/generated_images/, untracked and not gitignored
+**Ticket**: the app served on 3001 writes `exec-*.png` into `frontend/src/generated_images/`; no `.gitignore` rule covers the path (`git check-ignore` exit 1 on `frontend/src/generated_images/exec-test.png`, control `frontend/scripts/smoke/_tmp_x` matched), so the files show as untracked on the trunk and risk a stray commit. Moved out of the trunk at 12:33 to `~/jjodel-untracked-2026-11-28/`.
+**Priority**: low
+**Found in**: P-2026-11-28-1250
+
+## 2026-11-28 — merge: row-gap into alfonso-frontend-jjtl (P-2026-11-28-1420)
+**Prompt**: `claude_2026-11-28_1420_prompt_merge_row-gap.md`, lane full, merge rendered by `lane-run merge`: `row-gap` at `190cf52eb` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `93951f7fb`, 7 commits on the branch side, 3 on the trunk side (this prompt's `ecb9a00e9` on top).
+**Files touched**: merge `8945f48fb`, 13 files from the branch side: `docs/decisions.md` (R-GV-23), `docs/log-inbox/dcn.md`, one discovery note, one prompt, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` and `dcn-drone-fixture.ts`, `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `irRowGap.test.ts` (new). This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `8945f48fb`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 640 passed files (643), 16754 passed, 3 skipped (16757), equal to the expected trunk tip 16745 plus the branch's 12 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 13 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch's lane produced its own for P-2026-11-28-1250)
+**Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): crop of P-2026-11-28-1250 viewed by Alfonso 14:20, probe 14/0, drone 40/0, BPMN 12/12, render fingerprints unchanged without the key. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2 (task and ticket), verbatim; trunk file plus 18 lines, 63 headings, none duplicated. `decisions.md` auto-merged; probe R-GV-23 once, R-GV-24 none. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no file under `lane-board/` changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 14:20
+
 ## 2026-11-28 — discovery: partition first-frame size (P-2026-11-28-0110)
 **Prompt**: `claude_2026-11-28_0110_prompt_partition_first_frame_size_discovery.md`, lane discovery: why `Drone` and its partition `Mode` change size 200 to 600 ms after the first frame, whether a BPMN pool does, the smallest fix and its tests.
 **Files touched**: `55d22df4d` `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`; this commit: this entry and the Status of the prompt file.
