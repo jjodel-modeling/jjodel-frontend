@@ -337,6 +337,18 @@ export async function pickViewpoint(page: Page, name: string) {
     await page.waitForTimeout(4000);
 }
 
+/**
+ * Back to the abstract syntax from a viewpoint. Since R-MT-39 «Abstract syntax» is the section heading of the
+ * listbox, not an option: choosing a notation drops the viewpoint (canvasViewChoices.ts, `pickSyntax('')`).
+ */
+export async function pickAbstractSyntax(page: Page, notation = 'Structured') {
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
+    await page.waitForTimeout(400);
+    await page.locator('.toolbar-viewpoint-menu__option')
+        .filter({ has: page.locator('.toolbar-viewpoint-menu__label', { hasText: new RegExp(`^${notation}$`) }) }).first().click();
+    await page.waitForTimeout(4000);
+}
+
 export interface Box { id: string; name: string; x: number; y: number; w: number; h: number; z: string; cls: string; band: string | null; bandLabel: string | null }
 
 /** Every drawn node in flow coordinates (style.transform), with its object's name, z-index and header band. */
@@ -725,12 +737,12 @@ export async function saveReload(page: Page, viewpoint: string) {
     await page.goto(`${URL}/#/project?id=${saved.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
     await page.waitForTimeout(9000);
     await page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner { pointer-events: none !important; display: none !important; }' }).catch(() => {});
-    if (!(await page.locator('.toolbar-viewpoint-trigger:visible').count())) {
+    if (!(await page.locator('.dock-tabpane-active button.syntax-chip:visible').count())) {
         await ev(page, `const dm = await import('/src/components/abstract/DockManager.tsx'); const m = w.LProject.getProject().models[0];
             await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 8000);
     }
     await setTheme(page, 'light');
-    const current = await page.locator('.toolbar-viewpoint-trigger__label:visible').first().textContent().catch(() => null);
+    const current = await page.locator('.dock-tabpane-active .syntax-chip__label--current').first().textContent().catch(() => null);
     if (!current || !current.includes(viewpoint)) await pickViewpoint(page, viewpoint);
     await page.waitForTimeout(3000);
     return { ...saved, viewpointBefore: current };

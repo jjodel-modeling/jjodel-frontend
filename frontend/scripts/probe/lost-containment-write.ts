@@ -144,7 +144,7 @@ async function dropArm(page: Page) {
     const shell = await newModel(page);
     if (!shell.graphId) { check('drops: v2-flow graph', false, shell); return; }
     // Not the fixture's pickViewpoint: with one tab per model its `.first()` is the toolbar of a hidden tab.
-    await page.locator('.toolbar-viewpoint-trigger:not([disabled]):visible').first().click();
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled:visible').first().click();
     await page.waitForTimeout(400);
     await page.locator('.toolbar-viewpoint-menu__option:visible', { hasText: VP }).first().click();
     await page.waitForTimeout(4000);

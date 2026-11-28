@@ -735,3 +735,44 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:00, unattended (RC-23): merge gates green, no view uses the new IR keys, so 3001 is unchanged by this merge. Alfonso in the morning digest.
 **Notes**: No union resolution; merge-tree `64f7979f2` equal to the merge index. Probes on it: R-GV-19, R-GV-20, R-DCN-38..43 once each in `docs/decisions.md`, R-DCN-44 none; the three branch headings once each in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks (A to E), all pass. The precedent `9373d58b9` has no body; the merge body follows `731d88276`. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, PID 88292, not restarted.
 **Prompt document name**: 2026-11-28 01:35
+
+## 2026-11-28 — discovery: drone and UML fixtures on the trunk with the picker fix (P-2026-11-28-0100)
+**Prompt**: `claude_2026-11-28_0100_prompt_fixture_check_on_trunk.md`, lane discovery on `fixture-check` (trunk `07b0d0640` + picker fix `f99a43139`, `a72ec05c6`): run `dcn-drone-fixture.ts` and `uml-class-object-fixture.ts` once each, compare with the `dcn-notation` run of P-2026-11-27-2340, date each failure, list the 13 probes on `.toolbar-viewpoint-trigger`.
+**Files touched**: `docs/discovery/discovery_2026-11-28_fixture_check_on_trunk.md` (`d8fbacd51`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no (read-only; nothing in code changed)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Same failures on the trunk, so both predate dcn-notation. Drone 30 PASS, EX-1/EX-2 FAIL (no GV_SAVE), timeout at :1100: since `d8fff434d` (R-MT-39) «Abstract syntax» is a listbox section, not an option. UML 15 PASS, OD-1/2/4 FAIL (no node in the active pane), crash at :806; cause not found, candidate `36694dbfb` (onlyRenderVisibleElements), not proven. The runs overwrote four tracked assets, restored.
+**Prompt document name**: 2026-11-28 01:00
+
+## 2026-11-28 — fix: probes back to green on the syntax chip (P-2026-11-28-0140)
+**Prompt**: `claude_2026-11-28_0140_prompt_probes_syntax_chip_and_fixtures.md`, lane full on `fixture-check`, probe scripts only: confirm the UML count cause by framing, drone back to abstract syntax through «Structured», `check` survives an `undefined` detail, the 13 probes on `.toolbar-viewpoint-trigger` moved to the syntax chip.
+**Files touched**: `21bdd75fa` `uml-class-object-fixture.ts`; `d24f5cc03` `bpmn-lanes-fixture.ts`, `dcn-drone-fixture.ts`; `701be43a0` the 13 probes of report F5 and `frontend/scripts/benchmarks/bench_baseline.mjs`; this commit: this entry.
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-11-20 23:10
+**Causa**: (c)
+**Regressions**: unknown
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause proven: 0 object nodes before a zoom-out, 5 after. Drone 33 PASS, fails only EX-1/EX-2 (no GV_SAVE); UML final 30 PASS, fails only EX-1/RT-1 (GV_SAVE). bpmn 12/12, onto-binding-editor 10/10, onto-mlm 10/10, s3a 8/8, s3b 6/6; typecheck:scripts 0, no trigger left under frontend/scripts. Not run (over 3 min): gv-right-margin, library-gallery-clone, lost-containment-write, onto-s2, onto-s4, onto-split-rail. Out of scope: bench_baseline.mjs, 15 files. Status not flipped.
+**Prompt document name**: 2026-11-28 01:40
+
+**Ticket** (medium): UML R-O1 is flaky, 2 FAIL in 5 runs: the O1 seed's write of `nature.$slots.values` without `issue` does not land (four writes in 1.6 s, slot still holds it), so O2 fires too. Hidden since 2026-10-20 by the `:806` crash. `new-model-instantiate.ts` (247 s) fails before the picker: `model: null` at setup, empty palette, a `dialog-overlay` blocks Save at `:177`. `onto-mlm` and `bench_baseline.mjs` pick a «first non-level option», now a notation (onto-mlm fixed, bench fallback `o.v !== '0'` not).
+
+## 2026-11-28 — merge: fixture-check takes alfonso-frontend-jjtl (P-2026-11-28-0239)
+**Prompt**: `claude_2026-11-28_0239_prompt_fixture-check_take_trunk.md`, lane full, rendered by `lane-run merge --trunk-into`: the trunk `alfonso-frontend-jjtl` at `44c53a877` into `fixture-check`, one `--no-ff` merge commit of the explicit sha (RC-14), merge base `07b0d0640`, 20 commits on the trunk side, 11 on the branch side, 1 conflict measured: `docs/log-inbox/dcn.md`.
+**Files touched**: merge `cfcde713d`, 30 files from the trunk side (`docs/decisions.md`, three discoveries, three prompts, the layer impact ratification, the session checkpoint, two spec addenda, the DCN concrete syntax spec, a docs(sim) memo, `docs/log-inbox/dcn.md` by union, 15 files under `frontend/src/components/editor-v2/viewpoint/ir/`); `frontend/scripts/probe/bpmn-lanes-fixture.ts` auto-merged equal to the branch tip. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `cfcde713d`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 3 failed | 639 passed files (642), 16736 passed, 3 skipped (16739), equal to the expected trunk tip count measured on `44c53a877` (the branch adds no test), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk; build exit 0; check:docs 5/5; check:scripts, check:addonly PASS. The merged app was not opened in a browser by this session.
+**Out-of-scope changes**: no. Above five files (RC-11): the 30 of the merge, all from the trunk side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the trunk carries `docs/ratifiche/claude_2026-11-28_layer_impact_dcn_notation.md` for R-GV-19 and R-GV-20)
+**Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:58, unattended (RC-23): probe-only branch, merged `bpmn-lanes-fixture.ts` byte-identical to the branch tip (12/12, drone 33, UML 30 under P-2026-11-28-0140), no UI change. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 4 entries, then branch 2, verbatim; the file is the trunk's plus the branch's 28 lines, 56 headings. Probes: R-GV-19, R-GV-20, R-DCN-38..43 once each, R-DCN-44 none; the six headings once each. Step 5: `dcn.md` read over the merged region and diffed against both sides, the probe file by identity with the branch tip, not read in full. Prompt expected check:docs 4/4: the gate has 5 checks. `9373d58b9` has no body; the body follows `731d88276`.
+**Prompt document name**: 2026-11-28 02:39
