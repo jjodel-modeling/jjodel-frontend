@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0105
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (additive IR key under viewpoint/ir, no critical zone)
-Status: da eseguire
+Status: eseguito (0f046464b, f68e8a572, 8368d260e)
 Depends: P-2026-11-27-2340
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 00:55 «ok alle raccomandazioni»: the second engine key, R-DCN-40)
 

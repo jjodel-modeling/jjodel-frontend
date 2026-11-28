@@ -705,3 +705,20 @@ active log is not touched by this lane.
 **Ticket** (low): `.toolbar-viewpoint-trigger`, removed by R-MT-39, is still read by 13 files under `frontend/scripts/probe/` (grep on `348c6a61f`): `bpmn-lanes-fixture.ts:728,733` (other scenes), `gv-right-margin.ts`, `library-gallery-clone.ts`, `lost-containment-write.ts`, `new-model-instantiate.ts`, `onto-binding-editor.ts`, `onto-mlm.ts`, `onto-s2-instantiate.ts`, `onto-s3a-slot-problems.ts`, `onto-s3b-ghost-rows.ts`, `onto-s4-links.ts`, `onto-split-rail.ts`, `uml-class-object-fixture.ts:931` (the round trip's open guard).
 
 **Ticket** (low): R-GV-19 limits. The toolbar Auto layout (`utils/elkContainers.ts`, its `layoutPartitions` call near `:267`) does not pass the content, so it lays a `content: 'above'` stack out as without the key; the authoring form keeps `content` across a switch of mode or axis, which `validateIR` then refuses; an `n` band overlaps the content (spec addendum §13.6).
+
+## 2026-11-28 — feat: rows that wrap at a maximum width, `TextStyle.wrap` (P-2026-11-28-0105)
+**Prompt**: `claude_2026-11-28_0105_prompt_ir_row_wrap.md`, lane full: an additive `TextStyle.wrap: { maxWidth }` so the DCN `inv:` row is shown in full and wrapped (R-DCN-40). One continuation after the context ceiling.
+**Files touched**: `0f046464b` discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`; `f68e8a572` under `frontend/src/components/editor-v2/viewpoint/ir/`: `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `__tests__/irRowWrap.test.ts` (new); `8368d260e` `docs/spec/claude_spec_2026-07-27_ir_textstyle_addendum.md` §13, `docs/decisions.md` R-GV-20; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no. Above five files (RC-11): the 7 of `f68e8a572`, all in discovery §3, listed in Files touched; `useContentSize.ts` and `irContainerContent.ts` not touched.
+**Layer Impact Report**: skipped (no §3.1 sync file touched, but `viewpoint/ir/` is in the §3.1 table and no report was written in chat in either session)
+**Smoke visivo**: passato (probe on port 3147, light theme, rest, Alert fitted, Mode fitted, page errors none; two crops in `~/.jjodel-lanes/P-2026-11-28-0105/crops/`, measured from the DOM; not checked by Alfonso)
+**Notes**: Decisions in R-GV-20, provisional, unattended. Mutation bench 11/11 killed, in the body of `f68e8a572`; the CSS is not covered by it. Absent key: four markup digests from `0f046464b` pinned unchanged. Probe `_tmp_dcn_rowwrap.ts`, gitignored, maxWidth 480: Alert 1716 px wide (was 4760), Safe/Moderate/Adverse 500 wide on 8/10/8 lines at 18.2 px. Gates: typecheck, typecheck:scripts, build exit 0; vitest viewpoint/ir 1348 passed.
+**Prompt document name**: 2026-11-28 01:05
+
+**Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
+
+**Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
