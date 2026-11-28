@@ -26,6 +26,7 @@ import {
     computeViewHidden,
     decorateEdges,
     decorateNodes,
+    layoutChildVertices,
     suppressChannelEdges,
     type ContainmentModel,
 } from './irContainment';
@@ -36,7 +37,7 @@ import { decorateReferenceEdges, synthesizeObjectAsEdges } from './irEdgeViews';
 import { resetBarOrientations } from './barOrientation';
 import { deriveIRInteraction, type IRInteractionPlan } from './irInteraction';
 import { getCollapsedSet, useCollapseVersion } from './irCollapseState';
-import { containerContentOf, useContainerContentVersion } from './irContainerContent';
+import { childSizeOf, containerContentOf, setChildSizeWanted, useContainerContentVersion } from './irContainerContent';
 import { getIREdgeAnchorOverride, isSyntheticEdgeSelected, useEdgeInteractionVersion } from './irEdgeInteraction';
 import {
     crossDepsSignature,
@@ -110,6 +111,14 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
     // The signature this instance last decorated with: the resets below fire on a change of THIS
     // canvas's viewpoint, not whenever another tab, on another viewpoint, decorated in between.
     const decoratedSigRef = useRef<string | undefined>(undefined);
+    // P-2026-11-28-0205: this canvas's token in the child-size registry, and the children it last declared there (the
+    // vertices whose node reads its box before paint). Written by the memo below, cleared at unmount.
+    const childOwnerRef = useRef<object>({});
+    const childWantedRef = useRef<ReadonlySet<string> | null>(null);
+    const declareChildren = (ids: ReadonlySet<string> | null) => {
+        childWantedRef.current = ids;
+        setChildSizeWanted(childOwnerRef.current, ids);
+    };
 
     // Reactivity for synthetic edges (spec v1.2 sez. 9, partial): snapshot of
     // the endpoint slots of every object whose metaclass has an object-as-edge
@@ -190,12 +199,13 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
             // Q3 (P-2026-10-03-1304): the bars' remembered orientations belong to one viewpoint, dropped on a change as above.
             resetBarOrientations(irSig);
         }
-        if (!irSig) { publishedChannelSlots = []; return { nodes, edges, model: EMPTY_MODEL, names: EMPTY_NAMES }; }
+        if (!irSig) { publishedChannelSlots = []; declareChildren(null); return { nodes, edges, model: EMPTY_MODEL, names: EMPTY_NAMES }; }
         const state: any = store.getState();
         const index = getIRIndex(state, irSig, vp);
-        if (!index) { publishedChannelSlots = []; return { nodes, edges, model: EMPTY_MODEL, names: EMPTY_NAMES }; }
+        if (!index) { publishedChannelSlots = []; declareChildren(null); return { nodes, edges, model: EMPTY_MODEL, names: EMPTY_NAMES }; }
         const readCtx = makeReadCtx(state.idlookup);
         const model = buildContainmentModel(nodes, state.idlookup, index, readCtx);
+        declareChildren(layoutChildVertices(model));
 
         let outNodes = nodes;
         let outEdges = edges;
@@ -232,7 +242,7 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
             outNodes = decorateNodes(outNodes, model, hidden);
             // R-GV-5..7 (S2): the containers that declare a layout go under the edges, and partitions fill theirs,
             // in session only (the boxes are derived, R-LAY-4). Same array when no container declares one.
-            outNodes = applyContainerLayout(outNodes, model, state.idlookup, viewpointId === undefined ? getLayoutKeyOf(state) : getLayoutKeyFor(state, viewpointId), hidden, containerContentOf);
+            outNodes = applyContainerLayout(outNodes, model, state.idlookup, viewpointId === undefined ? getLayoutKeyOf(state) : getLayoutKeyFor(state, viewpointId), hidden, containerContentOf, childSizeOf);
             outEdges = decorateEdges(outEdges, model, hidden, outNodes);
             // R-GV-4: the edges that draw a channel itself, flagged hidden like the rows and the collapsed children.
             outEdges = suppressChannelEdges(outEdges, model);
@@ -286,6 +296,13 @@ export function useIRContainment(nodes: Node[], edges: Edge[], viewpointId?: str
         // contentVersion the content readings of R-GV-19 (0 without the key).
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [nodes, edges, irSig, collapseVersion, edgeInteractionVersion, oaeSlotsSig, markDep, channelSig, foldDep, contentVersion]);
+
+    // The registry outlives a remount of this hook only through the memo above; StrictMode's second mount re-declares.
+    useEffect(() => {
+        setChildSizeWanted(childOwnerRef.current, childWantedRef.current);
+        const owner = childOwnerRef.current;
+        return () => setChildSizeWanted(owner, null);
+    }, []);
 
     // Problems (R-GV-2): the objects claimed twice and those claimed by no one, on their nodes, owned by this canvas's
     // graph (the father of its vertices). Reconciled only when the set changes (containmentToProblems.ts).
