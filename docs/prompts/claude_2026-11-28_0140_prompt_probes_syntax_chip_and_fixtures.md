@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0140
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (probe scripts only; no frontend/src file)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane full · 21bdd75fa, d24f5cc03, 701be43a0, 1847e44e2 · drone 33 pass, UML 30 pass, BPMN 12/12 (EX checks need GV_SAVE)
 Depends: P-2026-11-28-0100
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 01:34 «ok alle raccomandazioni»)
 
