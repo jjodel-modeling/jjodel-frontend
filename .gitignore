@@ -95,3 +95,6 @@ docs/analysis/harness-attribution*
 .agent-logs/
 /tools/lane-monitor-app/src-tauri/target/
 /tools/lane-monitor-app/src-tauri/gen/
+
+# Images the running app writes while executing (ticketed 2026-11-28, P-2026-11-28-1250)
+frontend/src/generated_images/
