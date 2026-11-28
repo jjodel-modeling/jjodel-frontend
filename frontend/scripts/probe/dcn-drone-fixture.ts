@@ -48,6 +48,9 @@
  *     imported, then the DCN views of spec 2026-11-27 §3), ontoLevel class, laid out in it (dynamic classes stacked in
  *     their viewpoint, static classes on a grid, the types and coherence constraints below it) and active in the
  *     class-level export; `dcn-class-viewpoint-probe.ts` judges that export (spec §6).
+ *   - R-DCN-44 (P-2026-11-28-0810): a static class is a plain UML class box; each viewpoint a container of its own
+ *     beside its class, framing its dynamic classes, joined to it by the `viewpoints` edge with the `hollowTriangleBar`
+ *     end at the class (spec §8); the layout keeps every edge off the boxes that are not its ends.
  * With GV_SAVE set the project is exported, before the seeded attributes, as dcn-drone.jjodel (class level) and,
  * after the object level, as dcn-drone-objects.jjodel.
  *
@@ -647,10 +650,6 @@ const and = (...args: unknown[]) => ({ op: 'and', args });
 const or = (...args: unknown[]) => ({ op: 'or', args });
 const shown = (when: unknown) => ({ when, then: true, else: false });
 const MONO = { fontFamily: 'mono' };
-/** The UML `Class` view: its name label and its compartment, reused so a fix to a UML row reaches both viewpoints. */
-const UML_CLASS = CLASS_VIEWS.find(([c, v]) => c === 'Class' && v.kind === 'vertex')![1] as { shape: { labels: unknown[] }; fieldCompartments: unknown[] };
-/** «singleton» declared before the name, so it stacks above it (discovery §3a). */
-const singletonLabel = { position: 'top', source: L('«singleton»'), visible: shown(eq('$isSingleton.value', true)), style: { fontWeight: 'normal' } };
 const PROPERTY_STRINGS: Array<[boolean, boolean, string]> = [[true, false, '{complete, disjoint}'], [true, true, '{complete, overlapping}'],
     [false, false, '{incomplete, disjoint}'], [false, true, '{incomplete, overlapping}']];
 const DCN_INV_MAX_W = 480;
@@ -668,27 +667,34 @@ const dynamicClassView = (creation: boolean): [string, Record<string, unknown>] 
         { id: 'features', title: 'Features', separator: true, rowFormat: { segments: [{ kind: 'name' }] },
             source: { from: 'children', filter: or(kind('Property'), kind('Operation'), kind('Monitor')) } }],
 }];
+/** The visibility symbols of the UML rows (uml-class-object-fixture.ts `VIS`, not exported). */
+const RANGE_VIS: Array<[string, string]> = [['public', '+'], ['private', '-'], ['protected', '#'], ['package', '~']];
 const rangeHead = [P('$name.value'), L(' : '), P('$type.value.$name.value'), L(' ['), P('$rangeMin.value'), L('..'), P('$rangeMax.value'), L(']')];
 const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
     ...CLASS_VIEWS,
-    // R-DCN-39: a static class with a viewpoint; one with none falls through to the inherited UML `Class` view.
-    ['StaticClass', { kind: 'graphVertex', metaclasses: ['StaticClass'], label: 'Static class with viewpoints', priority: 1,
-        predicate: exists('$viewpoints.values[0]'),
-        shape: { ...BOX, labels: [singletonLabel, ...UML_CLASS.shape.labels] }, fieldCompartments: UML_CLASS.fieldCompartments,
-        containment: { children: '$viewpoints.values', childFilter: kind('Viewpoint'),
-            layout: { mode: 'partitions', axis: 'vertical', separator: 'dashed', content: 'above' }, membership: { mode: 'forbid' }, edges: 'hide', collapsible: false } }],
+    // R-DCN-44 (amends R-DCN-39): a static class is drawn by the inherited UML `Class` view. Each viewpoint is a container
+    // of its own, outside the class, framing its dynamic classes, joined to its class by the `viewpoints` edge.
     ['Viewpoint', { kind: 'graphVertex', metaclasses: ['Viewpoint'], label: 'Viewpoint', resizable: true,
-        shape: { form: 'rect', fill: '#ffffff', border: { width: 0 }, labels: [
+        shape: { ...BOX, labels: [
             { position: 'header', source: I('name'), style: { fontWeight: 'bold' } },
             ...PROPERTY_STRINGS.map(([c, o, t]) => ({ position: 'header', source: L(t), visible: shown(and(eq('$isComplete.value', c), eq('$isOverlapping.value', o))) }))] },
-        containment: { children: '$classes.values', childFilter: kind('DynamicClass'), layout: { mode: 'free', header: { side: 'n', size: 24 } },
+        containment: { children: '$classes.values', childFilter: kind('DynamicClass'), layout: { mode: 'free', frame: 'self', header: { side: 'n', size: 24 }, padding: 16 },
             membership: { mode: 'forbid' }, edges: 'hide', collapsible: false } }],
+    // R-DCN-44: the containment edge static class -> viewpoint, solid, no label, the hollow triangle with a bar at the class (its source).
+    ['StaticClass', { kind: 'edge', metaclasses: ['StaticClass'], reference: 'viewpoints', label: 'Viewpoint of its static class',
+        edge: { line: { style: 'solid', width: 1 }, terminations: { sourceEnd: 'hollowTriangleBar', targetEnd: 'none' } } }],
     dynamicClassView(false),
     dynamicClassView(true),
     ['Monitor', { kind: 'row', metaclasses: ['Monitor'], label: 'Monitor', template: [L('«monitor» '), P('$name.value')] }],
     // R-DCN-42: the redefinition replaces the whole operation row, so its parameters read `(...)`.
     ['Operation', { kind: 'row', metaclasses: ['Operation'], label: 'Operation (redefines)', priority: 3, predicate: exists('$redefines.value'),
         template: [P('$name.value'), L('(...) {redefines}')] }],
+    // P-2026-11-28-0810: the range rows keep the visibility symbol of the UML rows; the two below stay for a property with none.
+    ...RANGE_VIS.flatMap(([vis, sym]): Array<[string, Record<string, unknown>]> => [
+        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range, default)`, priority: 6,
+            predicate: and(eq('$visibility.value', vis), exists('$rangeMin.value'), exists('$defaultValue.value')), template: [L(`${sym} `), ...rangeHead, L(' = '), P('$defaultValue.value')] }],
+        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range)`, priority: 5,
+            predicate: and(eq('$visibility.value', vis), exists('$rangeMin.value')), template: [L(`${sym} `), ...rangeHead] }]]),
     ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range, default)', priority: 4,
         predicate: and(exists('$rangeMin.value'), exists('$defaultValue.value')), template: [...rangeHead, L(' = '), P('$defaultValue.value')] }],
     ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range)', priority: 3, predicate: exists('$rangeMin.value'), template: rangeHead }],
@@ -774,63 +780,88 @@ async function writeLayout(page: Page, pos: Array<[string, number, number, numbe
 }
 
 /**
- * The class level of `DCN class diagram`, laid out in that viewpoint (R-LAY-14): the dynamic classes stacked inside
- * their viewpoint below the class's own rows, the static classes on a grid whose cell fits the widest and the tallest
- * frame, the enumeration, the primitive types and the coherence constraints on a row of their own below the grid.
- * Two passes: the stack from the measured sizes, then the grid from the measured frames (a frame follows its children,
- * R-GV-17, and a size written is its floor, so the containers get a small one).
+ * The class level of `DCN class diagram`, laid out in that viewpoint (R-LAY-14, R-DCN-44). One row on a common centre
+ * line: each viewpoint beside the static class that owns it (`Mode` left of `Drone`, `Alert` right of
+ * `WeatherAssessmentUnit`), so every viewpoint edge and the association between the two classes run straight. The
+ * coherence constraints in one row below `Drone`, inside its column, so their `context` edges rise into it with nothing
+ * in between. `Sensor` below everything in the column of `WeatherAssessmentUnit`, its first and last subclass beside it, the others in a row below it, the
+ * types below `Mode`: away from `WeatherAssessmentUnit` and `Alert`. Two passes: every box sized to its text and the
+ * dynamic classes stacked in their viewpoint, then the places from the measured boxes (a `frame: 'self'` viewpoint is
+ * the box of its children and is moved by moving them).
  */
 async function layoutClassLevel(page: Page, structure: Record<string, Record<string, string[]>>) {
-    const COLS = 4, GAP = 80, X0 = 60, Y0 = 60, M = 16, BAND = 24, STACK = 24;
+    const X0 = 60, Y0 = 60, GAP = 120, ROW_GAP = 60, BAND = 24, PADV = 16, STACK = 24;
     const measure = async () => { await fitFlow(page); await page.waitForTimeout(SETTLE_MS); return classNodes(page); };
     const by = (ns: ClassNode[], n: string) => ns.find((x) => x.name === n);
-    const statics = Object.keys(structure);
+    type Pos = [string, number, number, number?, number?, boolean?];
     // A box whose own labels and rows overflow it (a view `defaultSize` wins over the content when the record is not
     // manual, nodeSizing.ts sizeSourceOf) gets a manual size that holds them; one that holds them keeps its record.
     const PAD = 12;
     const fits = (n: ClassNode) => n.contentTop >= 0 && n.contentLeft >= 0 && n.contentBottom <= n.h && n.contentRight <= n.w;
-    const sized = (n: ClassNode, x: number, y: number): [string, number, number, number?, number?, boolean?] => fits(n) ? [n.vertex, x, y]
+    const sized = (n: ClassNode, x: number, y: number): Pos => fits(n) ? [n.vertex, x, y]
         : [n.vertex, x, y, Math.ceil(Math.max(n.w, n.contentRight - Math.min(0, n.contentLeft) + 2 * PAD)),
             Math.ceil(Math.max(n.h, n.contentBottom - Math.min(0, n.contentTop) + 2 * PAD)), true];
-    // Pass 1: each static class at its grid cell of a provisional 1200 x 1200 grid, its descendants stacked inside it.
-    const place = (ns: ClassNode[], origin: Record<string, [number, number]>) => {
-        const pos: Array<[string, number, number, number?, number?]> = [];
-        for (const sc of statics) {
-            const s = by(ns, sc); if (!s) continue;
-            const [sx, sy] = origin[sc];
-            const vps = Object.entries(structure[sc]);
-            pos.push(vps.length ? [s.vertex, sx, sy, 240, 60] : sized(s, sx, sy));
-            let y = sy + s.contentBottom + M;
-            for (const [vp, classes] of vps) {
-                const v = by(ns, vp); if (!v) continue;
-                pos.push([v.vertex, sx + M, y, 200, BAND + 2 * M]);
-                y += BAND + M;
-                for (const c of classes) { const d = by(ns, c); if (!d) continue; const p = sized(d, sx + 2 * M, y); pos.push(p); y += (p[4] ?? d.h) + STACK; }
-                y += M;
-            }
-        }
-        return pos;
-    };
-    const cell = (i: number, cw: number, rowY: number[]) => [X0 + (i % COLS) * cw, rowY[Math.floor(i / COLS)]] as [number, number];
+    const owners = Object.keys(structure).filter((sc) => Object.keys(structure[sc]).length > 0);
+    const [left, right] = owners;
+    const [vpLeft] = Object.keys(structure[left]); const [vpRight] = Object.keys(structure[right]);
+    const sensors = Object.keys(structure).filter((sc) => !owners.includes(sc));
+    const general = 'Sensor';
+    // Pass 1: every box sized to its text, each viewpoint's dynamic classes stacked from its future corner.
     let ns = await measure();
-    const first: Record<string, [number, number]> = Object.fromEntries(statics.map((sc, i) => [sc, cell(i, 1200, [Y0, Y0 + 1200, Y0 + 2400])]));
-    await writeLayout(page, place(ns, first));
+    const pass1: Pos[] = [];
+    let ox = X0;
+    for (const sc of owners) for (const [, classes] of Object.entries(structure[sc])) {
+        let y = Y0 + BAND + PADV;
+        for (const c of classes) { const d = by(ns, c); if (!d) continue; const p = sized(d, ox + PADV, y); pass1.push(p); y += (p[4] ?? d.h) + STACK; }
+        ox += 1600;
+    }
+    for (const n of ns.filter((m) => !['Viewpoint', 'DynamicClass'].includes(m.mc))) { const p = sized(n, n.x, n.y); if (p.length > 3) pass1.push(p); }
+    await writeLayout(page, pass1);
     ns = await measure();
-    // Pass 2: the grid from the measured frames, descendants moved with their class.
-    const frames = statics.map((sc) => by(ns, sc)).filter(Boolean) as ClassNode[];
-    const cw = Math.max(...frames.map((f) => f.w)) + GAP;
-    const rows = Math.ceil(statics.length / COLS);
-    const rowH = Array.from({ length: rows }, (_, r) => Math.max(...statics.slice(r * COLS, (r + 1) * COLS).map((sc) => by(ns, sc)?.h ?? 0)) + GAP);
-    const rowY = rowH.reduce<number[]>((acc, _h, r) => [...acc, r === 0 ? Y0 : acc[r - 1] + rowH[r - 1]], []);
-    const second: Record<string, [number, number]> = Object.fromEntries(statics.map((sc, i) => [sc, cell(i, cw, rowY)]));
-    await writeLayout(page, place(ns, second));
-    // Outside every class box: one row below the grid.
-    let x = X0; const yOut = rowY[rows - 1] + rowH[rows - 1];
-    const outside: Array<[string, number, number, number?, number?, boolean?]> = [];
-    for (const n of ns.filter((m) => ['Enumeration', 'PrimitiveType', 'DataType', 'CoherenceConstraint'].includes(m.mc))) { const o = sized(n, x, yOut); outside.push(o); x += (o[3] ?? n.w) + GAP; }
-    await writeLayout(page, outside);
+    // Pass 2: the places, from the measured boxes.
+    const need = (n: string) => { const b = by(ns, n); if (!b) throw new Error(`layoutClassLevel: no box for ${n}`); return b; };
+    const fL = need(vpLeft), fR = need(vpRight), D = need(left), W = need(right), S = need(general);
+    const cohs = ns.filter((n) => n.mc === 'CoherenceConstraint');
+    const subs = sensors.filter((s) => s !== general).map(need);
+    const types = ns.filter((n) => ['Enumeration', 'PrimitiveType', 'DataType'].includes(n.mc));
+    const pos: Pos[] = [];
+    // A `frame: 'self'` viewpoint is drawn as the box of its children, but the side each end of its edge takes at load
+    // is chosen from the vertex records (jjomTransformers computeOptimalHandles): its own record gets the drawn box too,
+    // or the viewpoint edge leaves its class on the side the stale record faces and runs under the class.
+    const frameAt = (f: ClassNode, classes: string[], x: number, y: number) => {
+        for (const c of classes) { const d = need(c); pos.push([d.vertex, d.x + x - f.x, d.y + y - f.y]); }
+        pos.push([f.vertex, x, y, f.w, f.h]);
+    };
+    const rowWidth = (bs: ClassNode[]) => bs.reduce((s, b) => s + b.w, 0) + ROW_GAP * Math.max(0, bs.length - 1);
+    const cy = Y0 + Math.max(fL.h, fR.h, D.h, W.h) / 2;
+    const colD = X0 + fL.w + GAP, cwD = Math.max(D.w, rowWidth(cohs));
+    const xW = colD + cwD + GAP;
+    frameAt(fL, structure[left][vpLeft], X0, cy - fL.h / 2);
+    pos.push([D.vertex, colD + (cwD - D.w) / 2, cy - D.h / 2]);
+    pos.push([W.vertex, xW, cy - W.h / 2]);
+    frameAt(fR, structure[right][vpRight], xW + W.w + GAP, cy - fR.h / 2);
+    const cohY = cy + D.h / 2 + GAP;
+    let x = colD + (cwD - rowWidth(cohs)) / 2;
+    for (const c of cohs) { pos.push([c.vertex, x, cohY]); x += c.w + ROW_GAP; }
+    const row1Bottom = Math.max(cy + fL.h / 2, cy + fR.h / 2, cy + W.h / 2, ...cohs.map((c) => cohY + c.h));
+    const sY = row1Bottom + GAP, sCx = xW + W.w / 2;
+    pos.push([S.vertex, sCx - S.w / 2, sY]);
+    // An edge end takes the side of the dominant axis between the two centres (irEdgeViews assignGeometricHandles):
+    // a subclass in a row under Sensor wider than it is deep runs sideways through its neighbour (K-8). The first and
+    // the last subclass stand beside Sensor on its centre line, the others in a row below it, each facing its side.
+    const [first, last] = [subs[0], subs[subs.length - 1]];
+    const below = subs.length > 2 ? subs.slice(1, -1) : subs;
+    if (subs.length > 2) {
+        pos.push([first.vertex, sCx - S.w / 2 - GAP - first.w, sY + S.h / 2 - first.h / 2]);
+        pos.push([last.vertex, sCx + S.w / 2 + GAP, sY + S.h / 2 - last.h / 2]);
+    }
+    x = sCx - rowWidth(below) / 2;
+    for (const s of below) { pos.push([s.vertex, x, sY + Math.max(S.h, first.h / 2 + S.h / 2) + GAP]); x += s.w + ROW_GAP; }
+    x = X0;
+    for (const t of types) { pos.push([t.vertex, x, cy + fL.h / 2 + GAP]); x += t.w + ROW_GAP; }
+    await writeLayout(page, pos);
     ns = await measure();
-    return { cw, rowY, rowH, yOut, nodes: ns.map((n) => ({ name: n.name, mc: n.mc, x: n.x, y: n.y, w: n.w, h: n.h })) };
+    return { cy, colD, cwD, xW, sY, nodes: ns.map((n) => ({ name: n.name, mc: n.mc, x: n.x, y: n.y, w: n.w, h: n.h })) };
 }
 
 type ObjectCensus = { active: string | null; instances: Array<{ name: string; ir: boolean; rows: string[] }>; others: string[]; overlaps: string[] };
@@ -1158,12 +1189,13 @@ try {
     const boxOf = (n: string) => laidDcn.nodes.find((m) => m.name === n);
     const insideBox = (a?: { x: number; y: number; w: number; h: number }, b?: { x: number; y: number; w: number; h: number }) => !!a && !!b
         && a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
-    const nested = Object.entries(structureDcn).flatMap(([sc, vps]) => Object.entries(vps).flatMap(([vp, cs]) =>
-        [[vp, sc, insideBox(boxOf(vp), boxOf(sc))], ...cs.map((c) => [c, vp, insideBox(boxOf(c), boxOf(vp))])]));
-    const tops = laidDcn.nodes.filter((n) => ['StaticClass', 'Enumeration', 'PrimitiveType', 'DataType', 'CoherenceConstraint'].includes(n.mc));
+    // R-DCN-44: the dynamic classes inside their viewpoint; the viewpoints are top-level boxes beside their class.
+    const nested = Object.values(structureDcn).flatMap((vps) => Object.entries(vps).flatMap(([vp, cs]) =>
+        cs.map((c) => [c, vp, insideBox(boxOf(c), boxOf(vp))])));
+    const tops = laidDcn.nodes.filter((n) => ['StaticClass', 'Viewpoint', 'Enumeration', 'PrimitiveType', 'DataType', 'CoherenceConstraint'].includes(n.mc));
     const clashes = tops.flatMap((a, i) => tops.slice(i + 1).filter((b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5
         && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5).map((b) => `${a.name}/${b.name}`));
-    check('CV-4 the class level laid out: every viewpoint inside its class, every dynamic class inside its viewpoint, no two top-level boxes overlapping',
+    check('CV-4 the class level laid out: every dynamic class inside its viewpoint, no two top-level boxes (viewpoints included) overlapping',
         nested.every((r) => r[2] === true) && clashes.length === 0, { nested: nested.filter((r) => r[2] !== true), clashes });
     await setTheme(page, 'light');
     await page.waitForTimeout(SETTLE_MS);

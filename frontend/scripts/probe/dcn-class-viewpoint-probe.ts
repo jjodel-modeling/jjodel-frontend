@@ -1,29 +1,34 @@
 /**
- * dcn-class-viewpoint-probe (P-2026-11-28-0310, R-DCN-38..43): the acceptance of
- * docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md §6 on the class-level export of dcn-drone-fixture
+ * dcn-class-viewpoint-probe (P-2026-11-28-0310, R-DCN-38..43; P-2026-11-28-0810, R-DCN-44): the acceptance of
+ * docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md §6, as amended by §8, on the class-level export of dcn-drone-fixture
  * (`dcn-drone.jjodel`, regenerated with GV_SAVE), imported into the real app on its own dev server.
  *
  * Checks (PASS/FAIL), on the canvas of the model tab with the viewport fitted to the whole class level:
  *   - A-1 the export opens in `DCN class diagram`, which declares ontoLevel class;
  *   - K-1 census: 7 static classes, 1 enumeration, 2 viewpoints, 7 dynamic classes, 3 coherence constraints, each drawn
  *     once, and no node of another metaclass except the types `UML class diagram` draws;
- *   - K-2 containment at both levels at rest, every viewpoint below the last row of its class;
- *   - K-3 no two sibling boxes overlap, no node over a class box it does not belong to;
+ *   - K-2 every dynamic class inside its viewpoint at rest (spec §8);
+ *   - K-3 no two sibling boxes overlap, no viewpoint (no node) over a class box (spec §8);
  *   - K-4 every invariant's full text in the DOM, one `inv:` span with no trailing space, every dynamic class at most
  *     480 px plus its padding and border wide;
  *   - K-5 `Mode` reads `{complete, overlapping}`, `Alert` `{complete, disjoint}`;
  *   - K-6 zero SimNodeRunState cards;
  *   - K-7 every own label and row of a node lies inside the node (no box clips its text);
- *   - D-1 after a drag of `Drone` with the viewport fitted to it: Drone moved, its descendants with it, containment holds;
+ *   - K-8 no drawn edge path crosses a node box other than its two ends (and their containers), sampled every 2 px;
+ *   - K-9 each viewpoint has exactly one edge to its static class, solid, no label, `hollowTriangleBar` at the class end
+ *     and no end at the viewpoint, touching the viewpoint outside its header band (spec §8);
+ *   - K-10 the range rows carry the visibility symbol; the ψ rows' text is measured (MEAS), not asserted (discovery
+ *     2026-11-28 §3.3: the 4 px between row spans is the engine's);
+ *   - D-1 after a drag of `Mode` with the viewport fitted to it: Mode moved, its dynamic classes with it, containment holds;
  *   - R-1 after a save and a real reload: the tab back on the viewpoint, the dragged position kept, containment holds.
  * The first painted frame is not asserted: the gate of branch `partition-fix` (`partition-first-frame.ts`) is not on
  * this trunk, so the jump is known and recorded as a MEAS line.
  * Crops, light theme, viewport fitted: 1-drone-mode, 2-wau-alert, 3-coherence, 4-whole-class-level.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-dcnviews frontend/scripts/probe/dcn-class-viewpoint-probe.ts \
- *         --port 3171 --id P-2026-11-28-0310
+ *         --port 3171 --id P-2026-11-28-0810
  * Env:  DCN_EXPORT  the export (default ~/jjodel-demo-exports/dcn/dcn-drone.jjodel)
- *       DCN_CROPS   directory of the crops (default ~/.jjodel-lanes/P-2026-11-28-0310/crops)
+ *       DCN_CROPS   directory of the crops (default ~/.jjodel-lanes/P-2026-11-28-0810/crops)
  */
 import { chromium, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -32,7 +37,7 @@ import { homedir } from 'node:os';
 const URL = (process.env.PROBE_URL || 'http://localhost:3171/').replace(/\/$/, '');
 if (/:(3000|3001|3005|3015)$/.test(URL)) throw new Error('never 3000, 3001, 3005 or 3015');
 const FILE = process.env.DCN_EXPORT || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone.jjodel`;
-const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28-0310/crops`).replace(/\/$/, '');
+const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28-0810/crops`).replace(/\/$/, '');
 mkdirSync(CROPS, { recursive: true });
 // The BPMN module writes into its GV_OUT at load: kept out of the tree.
 process.env.GV_OUT = '/tmp/P-2026-11-28-0310-gv';
@@ -135,39 +140,105 @@ const inside = (a: R, b: R) => a.x0 >= b.x0 - tol && a.y0 >= b.y0 - tol && a.x1 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-/** Containment at both levels, every viewpoint below the last own label or row of its class. */
+/** Spec §8: every dynamic class inside its viewpoint; the viewpoint is drawn, and is not inside its static class. */
 function containment(g: G[], st: Record<string, Record<string, string[]>>) {
     const by = (n: string) => g.find((x) => x.name === n);
-    const bad: unknown[] = []; const rows: Record<string, unknown> = {};
+    const bad: unknown[] = [];
     for (const [sc, vps] of Object.entries(st)) {
         const s = by(sc); if (!s) { bad.push([sc, 'not drawn']); continue; }
-        const own = [...s.labels, ...s.rows]; const last = own.length ? Math.max(...own.map((r) => r.y1)) : s.y;
         for (const [vp, cs] of Object.entries(vps)) {
             const v = by(vp); if (!v) { bad.push([vp, 'not drawn']); continue; }
-            if (!inside(box(v), box(s))) bad.push([vp, 'outside', sc]);
-            if (v.y < last - tol) bad.push([vp, 'above the last row of', sc, r1(v.y), r1(last)]);
-            rows[vp] = { top: r1(v.y), lastRowOfClass: r1(last) };
+            if (overlap(box(v), box(s))) bad.push([vp, 'over its class', sc]);
             for (const c of cs) { const d = by(c); if (!d) bad.push([c, 'not drawn']); else if (!inside(box(d), box(v))) bad.push([c, 'outside', vp]); }
         }
     }
-    return { ok: bad.length === 0, bad, rows };
+    return { ok: bad.length === 0, bad };
 }
 
-/** No two siblings overlap (top level, viewpoints of a class, classes of a viewpoint); no node over a class box it does not belong to. */
+/** No two siblings overlap (top level, viewpoints included, and the classes of a viewpoint); no node over a class box (spec §8). */
 function overlaps(g: G[], st: Record<string, Record<string, string[]>>) {
     const parent: Record<string, string> = {};
-    for (const [sc, vps] of Object.entries(st)) for (const [vp, cs] of Object.entries(vps)) { parent[vp] = sc; for (const c of cs) parent[c] = vp; }
-    const owner = (n: string) => { let p = n; while (parent[p]) p = parent[p]; return p; };
+    for (const vps of Object.values(st)) for (const [vp, cs] of Object.entries(vps)) for (const c of cs) parent[c] = vp;
     const siblings: string[] = []; const intruders: string[] = [];
     for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
         const a = g[i], b = g[j];
         if ((parent[a.name] ?? null) === (parent[b.name] ?? null) && overlap(box(a), box(b))) siblings.push(`${a.name}/${b.name}`);
     }
     for (const s of g.filter((n) => n.mc === 'StaticClass')) for (const n of g) {
-        if (n === s || owner(n.name) === s.name) continue;
-        if (overlap(box(n), box(s))) intruders.push(`${n.name} over ${s.name}`);
+        if (n !== s && overlap(box(n), box(s))) intruders.push(`${n.name} over ${s.name}`);
     }
     return { ok: siblings.length === 0 && intruders.length === 0, siblings, intruders };
+}
+
+type E = { id: string; src: string; tgt: string; srcName: string; tgtName: string; srcEnd: unknown; tgtEnd: unknown; dash: unknown; label: string;
+    ref: unknown; paths: Array<Array<[number, number]>> };
+/** Every drawn edge of the active canvas: its ends (vertex ids, names), its IR ends, its visible label, its paths sampled every 2 px. */
+const edgesOf = (page: Page) => page.evaluate((root) => {
+    const rf = document.querySelector(root) as any;
+    const key = rf && Object.keys(rf).find((k) => k.startsWith('__reactFiber$'));
+    let f = key && rf[key]; let st: any = null;
+    for (let i = 0; f && i < 80 && !st; i++, f = f.return) { const v = f.memoizedProps && f.memoizedProps.value; if (v && typeof v.getState === 'function' && v.getState().panZoom) st = v; }
+    if (!st) return [];
+    const idl = (window as any).store.getState().idlookup;
+    const nameOf = (vid: string) => idl[idl[vid]?.model]?.name ?? vid;
+    return (st.getState().edges as any[]).filter((e) => !e.hidden).flatMap((e) => {
+        const g = document.querySelector(`${root} .react-flow__edge[data-id="${CSS.escape(e.id)}"]`) as SVGGElement | null;
+        if (!g || getComputedStyle(g).display === 'none' || getComputedStyle(g).visibility === 'hidden') return [];
+        const paths = (Array.from(g.querySelectorAll('path')) as SVGPathElement[])
+            .filter((p) => !p.closest('marker') && !p.closest('defs') && !p.classList.contains('react-flow__edge-interaction')
+                && getComputedStyle(p).visibility !== 'hidden' && getComputedStyle(p).display !== 'none' && getComputedStyle(p).stroke !== 'none'
+                && getComputedStyle(p).strokeOpacity !== '0' && (p.getAttribute('d') ?? '') !== '')
+            .map((p) => { const n = p.getTotalLength(); const out: Array<[number, number]> = [];
+                for (let l = 0; l <= n; l += 2) { const q = p.getPointAtLength(l); out.push([q.x, q.y]); }
+                return out; });
+        const lbl = Array.from(g.querySelectorAll('text, .react-flow__edge-text')).map((t) => (t.textContent ?? '').trim()).filter(Boolean).join(' ');
+        const htmlLbl = Array.from(document.querySelectorAll(`${root} .react-flow__edgelabel-renderer [data-edge-id="${CSS.escape(e.id)}"], ${root} .react-flow__edgelabel-renderer .edge-label-${CSS.escape(e.id)}`))
+            .map((t) => (t.textContent ?? '').trim()).filter(Boolean).join(' ');
+        return [{ id: e.id, src: e.source, tgt: e.target, srcName: nameOf(e.source), tgtName: nameOf(e.target),
+            srcEnd: e.data?.irSourceTermination ?? null, tgtEnd: e.data?.irTargetTermination ?? null, dash: e.data?.irStrokeDasharray ?? null,
+            label: [lbl, htmlLbl, e.data?.irLabelAlwaysVisible ? String(e.data?.irLabelText ?? '') : ''].filter(Boolean).join(' '), ref: e.data?.referenceName ?? null, paths }];
+    });
+}, ACTIVE) as Promise<E[]>;
+
+/** K-8: the sampled points of each edge that fall inside a node box (1.5 px inset) other than its two ends and the boxes enclosing them. */
+function crossings(es: E[], g: G[], st: Record<string, Record<string, string[]>>) {
+    const parent: Record<string, string> = {};
+    for (const vps of Object.values(st)) for (const [vp, cs] of Object.entries(vps)) for (const c of cs) parent[c] = vp;
+    const chain = (n: string) => { const out = [n]; let p = n; while (parent[p]) { p = parent[p]; out.push(p); } return out; };
+    const IN = 1.5;
+    const bad: Array<{ edge: string; crosses: string; points: number; first: [number, number] }> = [];
+    for (const e of es) {
+        const free = new Set([...chain(e.srcName), ...chain(e.tgtName)]);
+        for (const n of g) {
+            if (free.has(n.name)) continue;
+            const pts = e.paths.flat().filter(([x, y]) => x > n.x + IN && x < n.x + n.w - IN && y > n.y + IN && y < n.y + n.h - IN);
+            if (pts.length) bad.push({ edge: `${e.srcName}->${e.tgtName}${e.ref ? ` (${e.ref})` : ''}`, crosses: n.name, points: pts.length, first: [r1(pts[0][0]), r1(pts[0][1])] });
+        }
+    }
+    return { ok: bad.length === 0 && es.length > 0, edges: es.length, sampled: es.reduce((s, e) => s + e.paths.flat().length, 0), bad };
+}
+
+const BAND = 24;
+/** K-9: per viewpoint, the edges between it and its static class; exactly one, solid, unlabelled, the triangle-bar at the class, off the band. */
+function viewpointEdges(es: E[], g: G[], st: Record<string, Record<string, string[]>>) {
+    const rows: Array<Record<string, unknown>> = []; let ok = true;
+    for (const [sc, vps] of Object.entries(st)) for (const vp of Object.keys(vps)) {
+        const v = g.find((n) => n.name === vp);
+        const mine = es.filter((e) => (e.srcName === sc && e.tgtName === vp) || (e.srcName === vp && e.tgtName === sc));
+        const e = mine[0];
+        const classEnd = e ? (e.srcName === sc ? e.srcEnd : e.tgtEnd) : null, vpEnd = e ? (e.srcName === sc ? e.tgtEnd : e.srcEnd) : null;
+        // The point of the path nearest the viewpoint's box: off the band (below its bottom, or on a side outside its height).
+        const pts = e ? e.paths.flat() : [];
+        const atVp = v && pts.length ? pts.reduce((b, p) => { const d = (q: [number, number]) => Math.hypot(Math.max(v.x - q[0], 0, q[0] - v.x - v.w), Math.max(v.y - q[1], 0, q[1] - v.y - v.h));
+            return d(p) < d(b) ? p : b; }) : null;
+        const offBand = !!atVp && !!v && atVp[1] > v.y + BAND + tol;
+        const good = mine.length === 1 && classEnd === 'hollowTriangleBar' && (vpEnd === 'none' || vpEnd === null) && !e.dash && e.label === '' && offBand;
+        if (!good) ok = false;
+        rows.push({ vp, sc, count: mine.length, classEnd, vpEnd, dash: e?.dash ?? null, label: e?.label ?? null, ref: e?.ref ?? null,
+            atViewpoint: atVp && [r1(atVp[0]), r1(atVp[1])], bandBottom: v ? r1(v.y + BAND) : null, offBand });
+    }
+    const all = es.filter((e) => e.srcEnd === 'hollowTriangleBar' || e.tgtEnd === 'hollowTriangleBar').length;
+    return { ok: ok && all === rows.length, withTheEnd: all, rows };
 }
 
 async function crop(page: Page, names: string[], file: string) {
@@ -237,9 +308,9 @@ try {
 
     // K-2, K-3 at rest.
     const cRest = containment(rest, model.structure);
-    check('K-2 at rest: every viewpoint inside its class and below its last row, every dynamic class inside its viewpoint', cRest.ok, cRest);
+    check('K-2 at rest: every dynamic class inside its viewpoint, no viewpoint over its class (spec §8)', cRest.ok, cRest);
     const oRest = overlaps(rest, model.structure);
-    check('K-3 at rest: no two sibling boxes overlap, no node over a class box it does not belong to', oRest.ok, oRest);
+    check('K-3 at rest: no two sibling boxes overlap, the viewpoints among them; no node over a class box (spec §8)', oRest.ok, oRest);
 
     // K-4 invariants and widths. Padding and border: what a dynamic class adds around an invariant row below the cap, measured
     // in the DOM (node width minus row width), the smallest over those classes; the CSS sum misses the border the shape draws.
@@ -272,6 +343,34 @@ try {
         at: [r1(q.x0 - n.x), r1(q.y0 - n.y), r1(q.x1 - n.x), r1(q.y1 - n.y)], box: [n.w, n.h] })));
     check('K-7 every own label and row of a node lies inside the node', spill.length === 0, { spill: spill.slice(0, 20), count: spill.length });
 
+    // K-8 no edge crosses a box that is not one of its ends; K-9 the viewpoint edges (spec §8).
+    const es = await edgesOf(page);
+    meas('edges', es.map((e) => [e.srcName, e.tgtName, e.ref, e.srcEnd, e.tgtEnd, e.label, e.paths.length]));
+    const cross = crossings(es, rest, model.structure);
+    check('K-8 no edge path crosses a node box other than its two ends, sampled every 2 px', cross.ok, cross);
+    const vpe = viewpointEdges(es, rest, model.structure);
+    check('K-9 each viewpoint has exactly one edge to its static class: solid, no label, hollowTriangleBar at the class, off the band', vpe.ok, vpe);
+    meas('viewpoint edges in the flow store (handles, end nodes as the handle choice reads them)', await page.evaluate(([root, ids]) => {
+        const rf = document.querySelector(root as string) as any;
+        const key = rf && Object.keys(rf).find((k) => k.startsWith('__reactFiber$'));
+        let f = key && rf[key]; let st: any = null;
+        for (let i = 0; f && i < 80 && !st; i++, f = f.return) { const v = f.memoizedProps && f.memoizedProps.value; if (v && typeof v.getState === 'function' && v.getState().panZoom) st = v; }
+        if (!st) return null;
+        const s = st.getState(); const idl = (window as any).store.getState().idlookup;
+        const node = (id: string) => { const n = (s.nodes as any[]).find((m) => m.id === id); const i = s.nodeLookup?.get?.(id);
+            return n && { name: idl[idl[id]?.model]?.name, pos: n.position, w: n.width, h: n.height, measured: n.measured, style: n.style && { w: n.style.width, h: n.style.height },
+                parentId: n.parentId ?? null, type: n.type, abs: i?.internals?.positionAbsolute }; };
+        return (ids as string[]).map((id) => { const e = (s.edges as any[]).find((m) => m.id === id);
+            return e && { sh: e.sourceHandle, th: e.targetHandle, type: e.type, src: node(e.source), tgt: node(e.target) }; });
+    }, [ACTIVE, es.filter((e) => e.srcEnd === 'hollowTriangleBar' || e.tgtEnd === 'hollowTriangleBar').map((e) => e.id)] as const));
+
+    // K-10 the two marks of the crops of P-2026-11-28-0310: the range row's visibility; the ψ rows measured.
+    const rowsOf = (mc: string) => rest.filter((n) => n.mc === mc).flatMap((n) => n.rows.map((r) => ({ node: n.name, t: norm(r.t) })));
+    const ranges = [...rowsOf('StaticClass'), ...rowsOf('DynamicClass')].filter((r) => /\[\s*-?\d+\s*\.\.\s*-?\d+\s*\]/.test(r.t) && !/\(/.test(r.t));
+    check('K-10 every range row starts with its visibility symbol', ranges.length >= 3 && ranges.every((r) => /^[+\-#~] /.test(r.t)), { ranges });
+    const psi = await page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .ir-row`)).map((r) => r.textContent ?? '').filter((t) => /ψ/.test(t)), ACTIVE);
+    meas('psi rows (textContent, spans joined with no separator; the 4 px between spans is not in the text)', psi);
+
     // Crops at rest, light theme, viewport fitted.
     const st = model.structure;
     const family = (sc: string) => [sc, ...Object.entries(st[sc] ?? {}).flatMap(([vp, cs]) => [vp, ...cs])];
@@ -280,11 +379,12 @@ try {
     await crop(page, rest.filter((n) => n.mc === 'CoherenceConstraint').map((n) => n.name), '3-coherence.png');
     await crop(page, [], '4-whole-class-level.png');
 
-    // D-1 drag Drone on its name label, the viewport fitted to it.
+    // D-1 drag Mode on its name label in the band, the viewport fitted to it and its class.
+    const vpFamily = (vp: string) => [vp, ...Object.values(st).flatMap((vps) => vps[vp] ?? [])];
     const zoom = (await fitFlow(page, family('Drone'))) ?? 1;
     const before = await geom(page);
-    const d0 = before.find((n) => n.name === 'Drone')!;
-    const nameLbl = page.locator(`${ACTIVE} .react-flow__node[data-id="${d0.vertex}"] .ir-label`, { hasText: /^Drone$/ }).first();
+    const d0 = before.find((n) => n.name === 'Mode')!;
+    const nameLbl = page.locator(`${ACTIVE} .react-flow__node[data-id="${d0.vertex}"] .ir-header-band .ir-label`, { hasText: /^Mode$/ }).first();
     const lb = await nameLbl.boundingBox();
     const DX = -100, DY = -60;
     if (lb) {
@@ -297,13 +397,14 @@ try {
     await fitFlow(page);
     await page.waitForTimeout(1500);
     const dragged = await geom(page);
-    const moved = family('Drone').map((n) => { const a = before.find((x) => x.name === n), b = dragged.find((x) => x.name === n);
+    const moved = vpFamily('Mode').map((n) => { const a = before.find((x) => x.name === n), b = dragged.find((x) => x.name === n);
         return { n, dx: a && b ? r1(b.x - a.x) : null, dy: a && b ? r1(b.y - a.y) : null }; });
     const cDrag = containment(dragged, st);
-    const dronePos = dragged.find((n) => n.name === 'Drone');
-    check('D-1 after a drag of Drone fitted to it: Drone moved and every descendant with it by the same delta, containment at both levels holds',
-        !!lb && cDrag.ok && Math.abs(moved[0].dx ?? 0) + Math.abs(moved[0].dy ?? 0) > 20
-        && moved.every((m) => m.dx !== null && Math.abs(m.dx - moved[0].dx!) <= 1 && Math.abs((m.dy ?? 0) - (moved[0].dy ?? 0)) <= 1), { zoom, label: lb, gesture: [DX, DY], moved, containment: cDrag });
+    const dronePos = dragged.find((n) => n.name === 'Mode');
+    const droneStill = (() => { const a = before.find((x) => x.name === 'Drone'), b = dragged.find((x) => x.name === 'Drone'); return !!a && !!b && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1; })();
+    check('D-1 after a drag of Mode fitted to it: Mode moved and its dynamic classes with it by the same delta, Drone stayed, containment holds',
+        !!lb && cDrag.ok && droneStill && Math.abs(moved[0].dx ?? 0) + Math.abs(moved[0].dy ?? 0) > 20
+        && moved.every((m) => m.dx !== null && Math.abs(m.dx - moved[0].dx!) <= 1 && Math.abs((m.dy ?? 0) - (moved[0].dy ?? 0)) <= 1), { zoom, label: lb, gesture: [DX, DY], moved, droneStill, containment: cDrag });
 
     // R-1 save, then a real reload.
     const saved = await ev<boolean>(page, `const api = await import('/src/api/persistance/projects.ts'); const d = await api.ProjectsApi.save(w.LProject.getProject()); return !!d;`, undefined, 1500);
@@ -314,8 +415,8 @@ try {
     await page.waitForTimeout(SETTLE_MS);
     const reloaded = await geom(page);
     const cReload = containment(reloaded, st);
-    const droneAfter = reloaded.find((n) => n.name === 'Drone');
-    check('R-1 after a save and a real reload: the tab on DCN class diagram, Drone where it was dropped, containment at both levels holds',
+    const droneAfter = reloaded.find((n) => n.name === 'Mode');
+    check('R-1 after a save and a real reload: the tab on DCN class diagram, Mode where it was dropped, containment holds',
         saved && /DCN class diagram/.test(chipAfter ?? '') && !!droneAfter && !!dronePos && Math.abs(droneAfter.x - dronePos.x) <= 1 && Math.abs(droneAfter.y - dronePos.y) <= 1 && cReload.ok,
         { saved, chip: chipAfter, dropped: dronePos && [r1(dronePos.x), r1(dronePos.y)], after: droneAfter && [r1(droneAfter.x), r1(droneAfter.y)], containment: cReload });
     meas('page errors', errors.slice(0, 8));
