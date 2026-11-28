@@ -1002,3 +1002,16 @@ active log is not touched by this lane.
 **Ticket**: on `~/jjodel-demo-exports/dcn/dcn-drone.jjodel`, switching from its `DCN class diagram` to the probe's `DCN class diagram (probe)` paints at t 985.7 a frame with Drone 1265x977 and Mode 1265x850 around children still at the start viewpoint's positions (Charging 76,182.5, Ready 76,326.5); about 230 ms later (t 1216) all settle, Drone 2992x576. Measured the same with and without R-GV-21, so not the child-size reading: the children's positions, not their sizes. From the abstract syntax there is no such frame.
 **Priority**: medium
 **Found in**: P-2026-11-28-1726
+
+## 2026-11-28 — merge: ff-tickets into alfonso-frontend-jjtl (P-2026-11-28-2020)
+**Prompt**: `claude_2026-11-28_2020_prompt_merge_ff-tickets.md`, lane full, merge rendered by `lane-run merge`: `ff-tickets` at `2d0444c81` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `da2355756`, 5 commits on the branch side, 13 on the trunk side (this prompt's `23851650a`, then docs-only `daed9d2d4` and `98805dfef` of another chat).
+**Files touched**: merge `30746573b`, 3 files from the branch side: `docs/log-inbox/dcn.md`, the 1726 prompt, `frontend/scripts/probe/partition-first-frame.ts`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `30746573b`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 644 passed files (647), 16815 passed, 3 skipped (16818), equal to the expected trunk tip 16818 plus the branch's 0 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly EXEMPT (Log-Repair: 69f37ce14), 0 rewriting.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L file touched; scripts and docs only)
+**Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): scripts and docs only, no visual change; partition-first-frame probe passes on the trunk. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 4 entries, then branch 1 entry and 1 ticket, verbatim; against trunk -9 +18 (the branch's diff), 75 headings, none duplicated. First merge `ab5e6ee23` red on check:addonly (the branch's 0110 Log-Repair, no trailer on the merge); reset refused by the deny list; the chat amended the unpushed message with `Log-Repair: 69f37ce14`, same tree, `30746573b`. Lane board not restarted; 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 20:20
