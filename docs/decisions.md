@@ -6890,6 +6890,92 @@ P-2026-10-20-1835.
   is due 1 level below Book», singular for one level. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction
   (2026-11-16 02:00, the discovery's recommended answers adopted). Discovery P-2026-11-16-0205 §3.4; fixture and probe
   P-2026-11-16-0430, P-2026-11-16-0500.
+- **R-OI-32** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The instantiation STC declares its catalog as data, one catalog with two contexts.** `ontoCatalog.ts` holds one
+  descriptor per role, as `roleCatalog.ts` `DESCRIPTORS` does for the simulation STC: its sort, context class, target,
+  cardinality, dependencies, group and dialog label; the class roles a record derives from its bound references (the
+  instance, classifier, feature and slot classes) are data too. `object` and `link` are two records, two contexts, of
+  that one catalog. Codec, checker, detector and dialog read their role lists, sorts and labels from it, their exported
+  names unchanged. Prompt P-2026-11-28-1200 decisions 1 and 2, from the discovery P-2026-11-28-1010; code `1d1caab6f`.
+- **R-OI-33** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The four clients of the instantiation STC are four shapes of one alternative group of the catalog** (`ONTO_SHAPES`):
+  `typesOnly`, the core with the slot roles off; `twoLevel`, UML, with type reference, features and slots;
+  `multilevel`, plus `potency` or `featurePotency`; `dynamicFeatures`, plus `featureSources`. The slot group
+  (`slotContainer`, `definingFeature`, `valueHolder`) is all or none, the closure of the slot shapes; `featurePotency`
+  and `featureSources` exclude each other. No profile object and no profile UI: the shapes are data, read by the
+  checkability (R-OI-34). Decision 3; code `1d1caab6f`, `bd21803d4`.
+- **R-OI-34** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The binding check gives graded verdicts per bound element and a checkability over the whole binding.** Every
+  finding of `checkBindings` carries a grade, `warn` or `incompatible`, and `ok` keeps its meaning: no incompatible
+  finding. The rule schemes are the simulation STC's, imported from `bindingCompat.ts` and not copied (`ownerRule`,
+  `containmentRule`, `referenceTypeRule`, `attributeTypeRule`, `worstOf`, exported by a refactor that changes no
+  verdict, ratified in the chat C-2026-11-27-1925). The owner rule is `ok` when the context class is a kind of the
+  owner, `warn` when the two share a concrete descendant, `incompatible` otherwise; it replaces the equality checks of
+  `slotContainer` and `definingFeature` and covers the owners left unchecked before. The checkability is `checkable`,
+  `warnings` or `notCheckable`, with each record's shape and what its closure misses; the dialog's status pill shows it.
+  Measured: the UML `object` record earns `warn` on `featureContainer` (Classifier and Class share Class), as the
+  discovery foresaw, and the `link` record the same on `Association.memberEnds`. Decision 4; code `f6c2cdd54`,
+  `bd21803d4`.
+- **R-OI-35** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The UML defaults of a new attribute leave the service: `lower`, `upper` and `visibility` are optional roles**,
+  attributes of the feature class in the catalog. `propertyDefaults` writes through them and through `featureType`, each
+  only where the new metaclass is a kind of the role's owner, the values of the service parameters (R-OI-36); an
+  unbound role or a missing parameter sets nothing. Detect binds the three for UML and proposes the parameters 1, 1,
+  `public` and the `String` PrimitiveType, so a UML project behaves as before. Decision 5; code `e83691b6d`.
+- **R-OI-36** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The value kinds and the default feature type are parameters of the instantiation service, stored beside the binding
+  and not in a record**, so that a binding maps only into the metamodel. The bag key `ontoParameters` (`OntoParameters`
+  v1: `valueKinds`; `defaultFeatureType`, an M2 class id and an M1 object name; `featureDefaults`, `lower`, `upper` and
+  `visibility`) sits next to `ontoBindings` in the metamodel's `_state`. The services read the value kinds through
+  `valueKindsOf`: the parameters', else the record's own, else the fallback record's. A bag written before keeps its
+  `valueKinds` in the `object` record and still decodes; the next Confirm writes them in the new place, with no
+  VersionFixer step. Decision 6; code `e83691b6d`.
+- **R-OI-37** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: read,
+  verified: none, reversible: branch).
+  **Outside the STC and unchanged: the class rail and the name lookups of dynamic classification.** The class rail is an
+  authoring tool that reads the metamodel (`classRail.ts`, discovery P-2026-11-28-1010 §6.3 item 5); the DCN's
+  `FEATURE_NAMES` and `typeOf` stay as they are (§6.3 item 6). Decisions 7 and 8.
+- **R-OI-38** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **Metamodel independence is a test: one library on two metamodels bound to the one catalog.**
+  `metamodelIndependence.test.ts` writes the library of the service tests into the UML subset and into a metamodel with
+  no UML name and another shape: instances typed through `Individual.concept`, the feature type owned by the feature
+  class, the features held by an abstract superclass of the classifiers' metaclass, a direct generalization reference,
+  no multiplicity or visibility. `checkBindings`, `creationOptions`, `synthesisPlan` and `detectInstantiationProblems`
+  agree up to the renaming the two bindings induce, role by role. Only `name : EString` keeps its name, Jjodel's
+  identity slot. The test passed on its first run; a mutation bench of three name reads, a type key, the container owner
+  of the problems and the owner in `instantiableClassifiers`, killed each. Decision 9; code `9073398c8`.
+- **R-OI-39** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A warning is not a defect.** `BindingDefect.grade`, `BindingVerdict.warnings` and `BindingVerdict.checkability` are
+  optional fields added to the exported types; `defects` holds the incompatible findings alone, so a probe asserting
+  `defects.length === 0` reads as before. One finding per bound element, at its worst grade. Reference type is judged
+  on `generalization.general`, `generalization.direct` and `definingFeature`; containment on `slotContainer` alone; the
+  data type of `abstractFlag` (boolean) and of `potency`, `featurePotency`, `lower`, `upper` (integer). The type of
+  `visibility` is not judged: the sketch stores an enumeration-typed attribute's type as a bare id and lists no
+  literals. In the dialog a row's warning keeps the found or missing icon and shows in the help text. Lane
+  P-2026-11-28-1200, step 2.
+- **R-OI-40** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A record binding both `potency` and `featureSources` fits no shape, and the binding is not checkable.** The shapes
+  give `featureSources` no multilevel reading, as R-OI-25 gives none to `featurePotency` with `featureSources`; until a
+  front gives the pair a meaning, the checkability is `notCheckable`. Lane P-2026-11-28-1200, step 2.
+- **R-OI-41** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A metamodel without service parameters keeps the UML defaults found by name, and Confirm mirrors the value kinds on
+  a record that had them.** With no `ontoParameters`, `propertyDefaults` runs the name lookup of before
+  (`namedPropertyDefaults`, verbatim), so a stored UML project behaves as before until its next Confirm; on such a bag
+  the dialog prefills the three default roles Detect finds, so the first Confirm keeps the defaults. Three DCN readers
+  outside the lane read `valueKinds` from the record (`dcnCompile.ts`, `dcnHandles.ts`, `simSnapshotWrite.ts`): Confirm
+  keeps `valueKinds` on a record only where the stored record of that name had them and never adds them to a new one,
+  while the parameters always carry them. A later lane moves those readers to `valueKindsOf` and drops the mirror.
+  Lane P-2026-11-28-1200, step 3.
+- **R-OI-42** (2026-11-28, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **Confirm writes the binding and the parameters in one `state` assignment, one undo step; Remove writes the binding
+  alone.** `set_state` merges the delta in one TRANSACTION and skips the unchanged keys (`joiner/classes.ts`).
+  Unreadable parameters show an error line, and Confirm writes them anew. Lane P-2026-11-28-1200, step 3.
 
 ## R-BV: fixed-width bit-vector values in JjEL (decisions 2026-10-20)
 

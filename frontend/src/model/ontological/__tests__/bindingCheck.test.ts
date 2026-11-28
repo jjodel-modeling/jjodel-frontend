@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MetamodelSketch } from '../../simulation/profileBinder';
 import type { OntoBinding } from '../bindingCodec';
-import { checkBinding, checkBindings, checkLevels } from '../bindingCheck';
+import { checkBinding, checkBindings, checkLevels, gradeBinding } from '../bindingCheck';
 import type { OntoReadView } from '../bindingReader';
 
 // The UML subset of the class/object notation design (§2), as a sketch of its metamodel.
@@ -28,12 +28,14 @@ const SKETCH: MetamodelSketch = {
         ref('InstanceValue.instance', 'InstanceValue', 'InstanceSpecification'),
         ref('Activity.activityTypedBy', 'Activity', 'Class'),
         ref('Other.slots', 'Class', 'Slot'),
+        ref('Class.superClass', 'Class', 'Class'),
     ],
     attributes: [
         attr('Class.isAbstract', 'Class', 'Pointer_EBOOLEAN'),
         attr('Property.defaultValue', 'Property'),
         attr('LiteralString.value', 'LiteralString'),
         attr('LiteralBoolean.value', 'LiteralBoolean', 'Pointer_EBOOLEAN'),
+        attr('Slot.text', 'Slot'),
     ],
 };
 
@@ -59,12 +61,14 @@ const roles = (defects: { role: string }[]) => defects.map(d => d.role);
 describe('bindingCheck', () => {
     it('the full UML object record is valid', () => {
         expect(checkBinding(OBJECT, SKETCH)).toEqual([]);
-        expect(checkBindings([OBJECT], SKETCH)).toEqual({ ok: true, defects: [] });
+        expect(checkBindings([OBJECT], SKETCH)).toMatchObject({ ok: true, defects: [] });
     });
 
     it('the link record (second application of the relation) is valid beside it', () => {
         const link: OntoBinding = { name: 'link', typeReference: 'IS.classifier', featureContainer: 'Association.memberEnds' };
-        expect(checkBindings([OBJECT, link], SKETCH).ok).toBe(true);
+        // This sketch has no Classifier: an Association is no Class, so the owner rule refuses it (P-2026-11-28-1200).
+        expect(roles(checkBindings([OBJECT, link], SKETCH).defects)).toEqual(['featureContainer']);
+        expect(checkBindings([UML_OBJECT, { ...link, typeReference: 'InstanceSpecification.classifier' }], UML).ok).toBe(true);
     });
 
     it('a record with the type reference alone is valid (FTG+PM)', () => {
@@ -73,7 +77,7 @@ describe('bindingCheck', () => {
     });
 
     it('a direct generalization reference is judged as a reference', () => {
-        const ok = { ...OBJECT, generalization: { direct: 'Generalization.general' } };
+        const ok = { ...OBJECT, generalization: { direct: 'Class.superClass' } };
         expect(checkBinding(ok, SKETCH)).toEqual([]);
         const bad = { ...OBJECT, generalization: { direct: 'Class.isAbstract' } };
         expect(roles(checkBinding(bad, SKETCH))).toEqual(['generalization']);
@@ -94,8 +98,10 @@ describe('bindingCheck', () => {
     });
 
     it('the value holder may be a reference or an attribute', () => {
-        expect(checkBinding({ ...OBJECT, valueHolder: 'LiteralString.value' }, SKETCH)).toEqual([]);
+        expect(checkBinding({ ...OBJECT, valueHolder: 'Slot.text' }, SKETCH)).toEqual([]);
         expect(roles(checkBinding({ ...OBJECT, valueHolder: 'Slot' }, SKETCH))).toEqual(['valueHolder']);
+        // An attribute of another class is no feature of the slot class (the owner rule, P-2026-11-28-1200).
+        expect(roles(checkBinding({ ...OBJECT, valueHolder: 'LiteralString.value' }, SKETCH))).toEqual(['valueHolder']);
     });
 
     it('a value kind needs a class to create and a feature to hold the value', () => {
@@ -114,16 +120,20 @@ describe('bindingCheck', () => {
         expect(roles(d)).toEqual(['definingFeature']);
     });
 
-    it('three of the four slot roles are refused, whichever one is missing', () => {
+    it('two of the three slot roles are refused, whichever one is missing', () => {
         const { slotContainer: _s, ...noContainer } = OBJECT;
         const { definingFeature: _d, ...noDefining } = OBJECT;
         const { valueHolder: _h, ...noHolder } = OBJECT;
-        const { valueKinds: _k, ...noKinds } = OBJECT;
-        for (const [b, missing] of [[noContainer, 'slotContainer'], [noDefining, 'definingFeature'], [noHolder, 'valueHolder'], [noKinds, 'valueKinds']] as const) {
+        for (const [b, missing] of [[noContainer, 'slotContainer'], [noDefining, 'definingFeature'], [noHolder, 'valueHolder']] as const) {
             const d = checkBinding(b as OntoBinding, SKETCH);
             expect(roles(d)).toEqual(['slotRoles']);
             expect(d[0].message).toContain(missing);
         }
+    });
+
+    it('the value kinds are a parameter of the service (decision 6): a record without them keeps its slot roles', () => {
+        const { valueKinds: _k, ...noKinds } = OBJECT;
+        expect(checkBinding(noKinds as OntoBinding, SKETCH)).toEqual([]);
     });
 
     it('one slot role alone is refused too; none of them is fine', () => {
@@ -137,7 +147,7 @@ describe('bindingCheck', () => {
     it('two records with the same name are refused', () => {
         const v = checkBindings([OBJECT, { ...OBJECT }], SKETCH);
         expect(v.ok).toBe(false);
-        expect(v.defects).toEqual([{ binding: 'object', role: 'name', message: expect.stringContaining('object') }]);
+        expect(v.defects).toEqual([{ binding: 'object', role: 'name', message: expect.stringContaining('object'), grade: 'incompatible' }]);
     });
 
     it('defects of several records are all listed and none throws', () => {
@@ -330,5 +340,153 @@ describe('checkLevels', () => {
         expect(checkLevels(view, { ...MLM, featurePotency: undefined, potency: undefined }, ['B'])).toEqual([
             { kind: 'type-cycle', severity: 'error', cycle: ['B', 'A', 'B'] },
         ]);
+    });
+});
+
+// The UML metamodel of the class/object fixture (scripts/probe/uml-class-object-fixture.ts:66-117), with its
+// inheritance and its compositions: the graded verdicts of P-2026-11-28-1200 (decision 4).
+const UML_CLASSES: Array<[string, boolean, string[]]> = [
+    ['NamedElement', true, []], ['PackageableElement', true, ['NamedElement']], ['Type', true, ['PackageableElement']],
+    ['Classifier', true, ['Type']], ['Class', false, ['Classifier']], ['DataType', false, ['Classifier']],
+    ['PrimitiveType', false, ['DataType']], ['Association', false, ['Classifier']], ['Generalization', false, []],
+    ['TypedElement', true, ['NamedElement']], ['MultiplicityElement', true, []],
+    ['Property', false, ['TypedElement', 'MultiplicityElement']], ['Operation', false, ['NamedElement']],
+    ['Parameter', false, ['TypedElement', 'MultiplicityElement']], ['InstanceSpecification', false, ['PackageableElement']],
+    ['Slot', false, []], ['ValueSpecification', true, ['TypedElement']], ['LiteralInteger', false, ['ValueSpecification']],
+    ['LiteralString', false, ['ValueSpecification']], ['LiteralBoolean', false, ['ValueSpecification']], ['InstanceValue', false, ['ValueSpecification']],
+];
+const UML_REFS: Array<[string, string, string, boolean]> = [
+    ['Classifier', 'generalizations', 'Generalization', true], ['Class', 'ownedAttributes', 'Property', true],
+    ['Class', 'ownedOperations', 'Operation', true], ['Association', 'memberEnds', 'Property', false],
+    ['Generalization', 'specific', 'Classifier', false], ['Generalization', 'general', 'Classifier', false],
+    ['TypedElement', 'type', 'Type', false], ['Operation', 'ownedParameters', 'Parameter', true],
+    ['InstanceSpecification', 'classifier', 'Classifier', false], ['InstanceSpecification', 'slots', 'Slot', true],
+    ['Slot', 'definingFeature', 'Property', false], ['Slot', 'values', 'ValueSpecification', true],
+    ['InstanceValue', 'instance', 'InstanceSpecification', false],
+];
+const UML_ATTRS: Array<[string, string, string]> = [
+    ['NamedElement', 'name', 'Pointer_ESTRING'], ['Classifier', 'isAbstract', 'Pointer_EBOOLEAN'],
+    ['MultiplicityElement', 'lower', 'Pointer_EINT'], ['MultiplicityElement', 'upper', 'Pointer_EINT'],
+    ['Property', 'visibility', 'VisibilityKind'], ['Property', 'isDerived', 'Pointer_EBOOLEAN'], ['Property', 'defaultValue', 'Pointer_ESTRING'],
+    ['LiteralInteger', 'value', 'Pointer_EINT'], ['LiteralString', 'value', 'Pointer_ESTRING'], ['LiteralBoolean', 'value', 'Pointer_EBOOLEAN'],
+    ['InstanceSpecification', 'weight', 'Pointer_EFLOAT'],
+];
+const UML: MetamodelSketch = {
+    classes: UML_CLASSES.map(([id, abstract, supers]) => ({ id, name: id, abstract, supers })),
+    references: UML_REFS.map(([owner, name, type, composition]) => ({ id: `${owner}.${name}`, name, owner, type, composition, aggregation: false })),
+    attributes: UML_ATTRS.map(([owner, name, type]) => ({ id: `${owner}.${name}`, name, owner, type })),
+};
+/** The records Detect writes for UML (bindingDetect.ts), with the three roles of decision 5. */
+const UML_SHARED = {
+    typeReference: 'InstanceSpecification.classifier', slotContainer: 'InstanceSpecification.slots',
+    definingFeature: 'Slot.definingFeature', valueHolder: 'Slot.values',
+    valueKinds: [
+        { when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' },
+        { when: 'instance', create: 'InstanceValue', field: 'InstanceValue.instance' },
+    ],
+};
+const UML_OBJECT: OntoBinding = {
+    name: 'object', ...UML_SHARED, featureContainer: 'Class.ownedAttributes',
+    generalization: { via: 'Classifier.generalizations', general: 'Generalization.general' },
+    abstractFlag: 'Classifier.isAbstract', featureType: 'TypedElement.type', defaultValue: 'Property.defaultValue',
+    lower: 'MultiplicityElement.lower', upper: 'MultiplicityElement.upper', visibility: 'Property.visibility',
+};
+const UML_LINK: OntoBinding = { name: 'link', ...UML_SHARED, featureContainer: 'Association.memberEnds' };
+const graded = (b: OntoBinding, sketch: MetamodelSketch = UML) => gradeBinding(b, sketch).map(d => `${d.role}:${d.grade}`);
+
+describe('bindingCheck graded verdicts (P-2026-11-28-1200)', () => {
+    it('the UML object record earns one warning, on the feature container: Class is a proper subclass of Classifier', () => {
+        const v = checkBindings([UML_OBJECT], UML);
+        expect(v.ok).toBe(true);
+        expect(v.defects).toEqual([]);
+        expect(v.warnings).toEqual([{ binding: 'object', role: 'featureContainer', grade: 'warn', message: expect.stringContaining('a subclass of Classifier') }]);
+        expect(v.checkability).toEqual({ status: 'warnings', records: [{ binding: 'object', shape: 'twoLevel', missing: [] }] });
+    });
+
+    it('the UML link record earns the same warning on its feature container (Association)', () => {
+        expect(graded(UML_LINK)).toEqual(['featureContainer:warn']);
+        expect(checkBindings([UML_OBJECT, UML_LINK], UML).ok).toBe(true);
+    });
+
+    it('owner rule: a feature of an unrelated class is incompatible and names the context', () => {
+        const d = gradeBinding({ ...UML_OBJECT, featureContainer: 'Operation.ownedParameters' }, UML);
+        // The feature class becomes Parameter: the roles judged against it follow (lower and upper are inherited).
+        expect(d.map(x => `${x.role}:${x.grade}`)).toEqual(['featureContainer:incompatible', 'definingFeature:incompatible', 'defaultValue:incompatible', 'visibility:incompatible']);
+        expect(d[0].message).toContain('which Classifier (the type of the type reference) neither is nor inherits');
+        // A feature on a superclass of the context is ok: the slot class reads the inherited one.
+        expect(graded({ ...UML_OBJECT, abstractFlag: 'Classifier.isAbstract', featureType: 'TypedElement.type' })).toEqual(['featureContainer:warn']);
+    });
+
+    it('owner rule: a common concrete descendant of the owner and the context warns (a mixin owner)', () => {
+        const mixin: MetamodelSketch = {
+            ...UML,
+            classes: [...UML.classes, { id: 'Flagged', name: 'Flagged', abstract: true, supers: [] }, { id: 'FlaggedClass', name: 'FlaggedClass', abstract: false, supers: ['Class', 'Flagged'] }],
+            attributes: [...UML.attributes, { id: 'Flagged.isAbstract', name: 'isAbstract', owner: 'Flagged', type: 'Pointer_EBOOLEAN' }],
+        };
+        expect(graded({ ...UML_OBJECT, abstractFlag: 'Flagged.isAbstract' }, mixin)).toEqual(['featureContainer:warn', 'abstractFlag:warn']);
+    });
+
+    it('reference type: the defining feature leads to the feature class; a wider type warns, an unrelated one is incompatible', () => {
+        const wide: MetamodelSketch = { ...UML, references: [...UML.references, { id: 'Slot.wide', name: 'wide', owner: 'Slot', type: 'TypedElement', composition: false, aggregation: false }] };
+        expect(graded({ ...UML_OBJECT, definingFeature: 'Slot.wide' }, wide)).toEqual(['featureContainer:warn', 'definingFeature:warn']);
+        const d = gradeBinding({ ...UML_OBJECT, definingFeature: 'Slot.values' }, UML).filter(x => x.role === 'definingFeature');
+        expect(d.map(x => x.grade)).toEqual(['incompatible']);
+        expect(d[0].message).toContain('does not lead to Property');
+        expect(graded({ ...UML_OBJECT, generalization: { via: 'Classifier.generalizations', general: 'Generalization.specific' } })).toEqual(['featureContainer:warn']);
+    });
+
+    it('containment: the slot container is a composition, else it warns', () => {
+        const plain: MetamodelSketch = { ...UML, references: UML.references.map(r => (r.id === 'InstanceSpecification.slots' ? { ...r, composition: false } : r)) };
+        expect(graded(UML_LINK, plain)).toEqual(['featureContainer:warn', 'slotContainer:warn']);
+        expect(gradeBinding(UML_LINK, plain)[1].message).toContain('is not a composition');
+    });
+
+    it('data types: a boolean abstract flag, integer bounds and potency (a decimal one warns); visibility is not judged', () => {
+        expect(graded({ ...UML_OBJECT, abstractFlag: 'NamedElement.name' })).toEqual(['featureContainer:warn', 'abstractFlag:incompatible']);
+        expect(graded({ ...UML_OBJECT, upper: 'Property.defaultValue' })).toEqual(['featureContainer:warn', 'upper:incompatible']);
+        expect(graded({ ...UML_OBJECT, potency: 'InstanceSpecification.weight' })).toEqual(['featureContainer:warn', 'potency:warn']);
+        expect(graded({ ...UML_OBJECT, visibility: 'Property.isDerived' })).toEqual(['featureContainer:warn']);
+    });
+
+    it('checkBinding keeps the incompatible findings only', () => {
+        expect(checkBinding(UML_OBJECT, UML)).toEqual([]);
+        expect(roles(checkBinding({ ...UML_OBJECT, featureContainer: 'Operation.ownedParameters' }, UML))).toEqual(['featureContainer', 'definingFeature', 'defaultValue', 'visibility']);
+    });
+});
+
+describe('bindingCheck checkability (P-2026-11-28-1200)', () => {
+    const status = (bindings: OntoBinding[], sketch: MetamodelSketch = SKETCH) => checkBindings(bindings, sketch).checkability?.status;
+
+    it('a record with the type reference alone is checkable (types only)', () => {
+        const v = checkBindings([{ name: 'activity', typeReference: 'Activity.activityTypedBy' }], SKETCH);
+        expect(v.checkability).toEqual({ status: 'checkable', records: [{ binding: 'activity', shape: 'typesOnly', missing: [] }] });
+    });
+
+    it('an incompatible finding makes the binding not checkable; no record is not checkable either', () => {
+        expect(status([{ ...OBJECT, featureContainer: 'Class.nope' }])).toBe('notCheckable');
+        expect(status([])).toBe('notCheckable');
+    });
+
+    it('a shape whose closure is not bound is not checkable: potency without the slot roles', () => {
+        const v = checkBindings([{ name: 'object', typeReference: 'Clabject.type', potency: 'Clabject.potency' }], MLM_SKETCH);
+        expect(v.ok).toBe(true);
+        expect(v.checkability?.status).toBe('notCheckable');
+        expect(v.checkability?.records[0].shape).toBe('multilevel');
+        expect(v.checkability?.records[0].missing).toEqual(['slotContainer', 'definingFeature', 'valueHolder']);
+    });
+
+    it('a record that fits no shape is not checkable: potency with feature sources', () => {
+        const sketch: MetamodelSketch = { ...MLM_SKETCH, references: [...MLM_SKETCH.references, ref('Clabject.more', 'Clabject', 'Field')] };
+        const v = checkBindings([{ ...MLM, featurePotency: undefined, featureSources: [{ path: ['Clabject.more'] }] }], sketch);
+        expect(v.checkability?.records[0].shape).toBeNull();
+        expect(v.checkability?.status).toBe('notCheckable');
+    });
+
+    it('the MLM record is checkable with warnings: its slot container is no composition in this sketch', () => {
+        const v = checkBindings([MLM], MLM_SKETCH);
+        expect(v.ok).toBe(true);
+        expect(v.warnings?.map(d => d.role)).toEqual(['slotContainer']);
+        expect(v.checkability?.status).toBe('warnings');
+        expect(v.checkability?.records[0].shape).toBe('multilevel');
     });
 });

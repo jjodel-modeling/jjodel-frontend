@@ -16,15 +16,26 @@
  * is no other record. The key is never removed (Info.tsx, `simEnabled`: the undo of a removed `_state` key does not
  * restore it).
  *
- * Pure: the imports are the codec and a type.
+ * The records, the roles the editor lists, their order and sorts are the catalog's (ontoCatalog.ts); the UML name
+ * table below is this file's own, the proposer's data.
+ *
+ * The service parameters (decision 6, bindingCodec.ts `ontoParameters`): Detect proposes them for UML too (the object
+ * record's value kinds, the `String` PrimitiveType as a new feature's type, 1..1 and `public`), and the lower, upper
+ * and visibility roles they apply through. The editor shows the parameters' value kinds on the `object` record and, on
+ * a bag stored before the parameters, the three roles Detect finds where the record leaves them unset; Confirm writes
+ * both keys. A record keeps `valueKinds` only where its stored record had them: the DCN compile, its handles and the
+ * snapshot still read them there (P-2026-11-28-1200, unattended).
+ *
+ * Pure: the imports are the codec, the catalog and a type.
  */
 
-import { decodeOntoBindings, encodeOntoBindings } from './bindingCodec';
+import { decodeOntoBindings, encodeOntoBindings, encodeOntoParameters } from './bindingCodec';
 import type { MetamodelSketch } from '../simulation/profileBinder';
-import type { OntoBinding, OntoBindings, OntoValueKind } from './bindingCodec';
+import type { OntoBinding, OntoBindings, OntoParameters, OntoValueKind } from './bindingCodec';
+import { ONTO_CATALOG, ONTO_RECORDS, isOntoRoleId, ontoRole, type OntoElementSort } from './ontoCatalog';
 
 /** The records the editor edits; any other record of the bag is kept as it is. */
-export const EDITED_RECORDS = ['object', 'link'] as const;
+export const EDITED_RECORDS = ONTO_RECORDS;
 export type EditedRecord = typeof EDITED_RECORDS[number];
 
 export const isEditedRecord = (name: string): name is EditedRecord => (EDITED_RECORDS as readonly string[]).includes(name);
@@ -35,7 +46,7 @@ export const isEditedRecord = (name: string): name is EditedRecord => (EDITED_RE
  */
 export type RolePath = string;
 
-export type RoleSort = 'reference' | 'attribute' | 'class';
+export type RoleSort = OntoElementSort;
 
 /** One row of Detect: the role, the (class, feature) it looked for, and the id it found. */
 export interface DetectRow {
@@ -52,6 +63,8 @@ export interface DetectResult {
     /** The proposed records, `object` then `link`; empty on a sketch that is not UML. */
     bindings: OntoBinding[];
     rows: DetectRow[];
+    /** The proposed service parameters; absent on a sketch that is not UML. */
+    parameters?: OntoParameters;
 }
 
 /** The id roles of the table, in the order a record is written. */
@@ -66,7 +79,13 @@ const OBJECT_ROLES: ReadonlyArray<[RolePath, string, string]> = [
     ['abstractFlag', 'Classifier', 'isAbstract'],
     ['featureType', 'TypedElement', 'type'],
     ['defaultValue', 'Property', 'defaultValue'],
+    ['lower', 'Property', 'lower'],
+    ['upper', 'Property', 'upper'],
+    ['visibility', 'Property', 'visibility'],
 ];
+
+/** The roles a new feature's defaults are applied through (decision 5). */
+const FEATURE_DEFAULT_ROLES = ['lower', 'upper', 'visibility'] as const;
 
 const LINK_ROLES: ReadonlyArray<[RolePath, string, string]> = [
     ['typeReference', 'InstanceSpecification', 'classifier'],
@@ -126,23 +145,27 @@ export function withRoleValue(b: OntoBinding, path: RolePath, id: string | undef
     return out;
 }
 
-/** The sort a role path needs, as bindingCheck.ts judges it. */
+/** The sort a role path needs, as bindingCheck.ts judges it: the catalog's, a part's for a composite role. */
 export function roleSorts(path: RolePath): RoleSort[] {
-    const [head, , c] = path.split('.');
-    if (head === 'valueKinds') return c === 'create' ? ['class'] : ['reference', 'attribute'];
-    if (head === 'valueHolder') return ['reference', 'attribute'];
-    if (head === 'abstractFlag' || head === 'defaultValue') return ['attribute'];
-    return ['reference'];
+    const [head, a, c] = path.split('.');
+    if (!isOntoRoleId(head)) return ['reference'];
+    const d = ontoRole(head);
+    const part = d.value === 'valueKinds' ? c : d.value === 'generalization' ? a : undefined;
+    const sorts = part !== undefined ? d.parts?.[part]?.sorts : d.sorts;
+    return sorts && sorts.length > 0 ? [...sorts] : ['reference'];
 }
 
-/** The role paths of a record as the editor lists them: the id roles, the generalization, each value kind. */
+/** The role paths of a record as the editor lists them: the catalog's dialog roles in order, each part of a composite. */
 export function rolePaths(b: OntoBinding): RolePath[] {
-    const g = b.generalization as Record<string, unknown> | undefined;
-    const generalization = g && 'direct' in g ? ['generalization.direct'] : ['generalization.via', 'generalization.general'];
-    const paths: RolePath[] = [
-        'typeReference', 'featureContainer', ...generalization, 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag', 'featureType', 'defaultValue',
-    ];
-    (b.valueKinds ?? []).forEach((_, i) => paths.push(`valueKinds.${i}.create`, `valueKinds.${i}.field`));
+    const paths: RolePath[] = [];
+    for (const d of ONTO_CATALOG) {
+        if (!d.inDialog) continue;
+        if (d.value === 'id') paths.push(d.id);
+        else if (d.value === 'generalization') {
+            const g = b.generalization as Record<string, unknown> | undefined;
+            paths.push(...(g && 'direct' in g ? ['generalization.direct'] : ['generalization.via', 'generalization.general']));
+        } else if (d.value === 'valueKinds') (b.valueKinds ?? []).forEach((_, i) => paths.push(`valueKinds.${i}.create`, `valueKinds.${i}.field`));
+    }
     return paths;
 }
 
@@ -201,15 +224,19 @@ export function detectOntoBindings(sketch: MetamodelSketch): DetectResult {
     if (object.typeReference === undefined) return { bindings: [], rows };
     const bindings = [object];
     if (link.featureContainer !== undefined) bindings.push(link);
-    return { bindings, rows };
+    const primitiveType = classByName.get('PrimitiveType');
+    const parameters: OntoParameters = {
+        v: 1,
+        ...(object.valueKinds ? { valueKinds: object.valueKinds } : {}),
+        ...(primitiveType !== undefined ? { defaultFeatureType: { metaclass: primitiveType, name: 'String' } } : {}),
+        featureDefaults: { lower: 1, upper: 1, visibility: 'public' },
+    };
+    return { bindings, rows, parameters };
 }
 
 /** The keys a record has that the editor does not list (`featureSources`, any unknown key): kept as they are. */
 export function keptKeys(b: OntoBinding): string[] {
-    const listed = new Set([
-        'name', 'typeReference', 'featureContainer', 'generalization', 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag', 'featureType',
-        'defaultValue', 'valueKinds',
-    ]);
+    const listed = new Set<string>(['name', ...ONTO_CATALOG.filter(d => d.inDialog).map(d => d.id)]);
     return Object.keys(b).filter(k => !listed.has(k));
 }
 
@@ -264,4 +291,46 @@ export function bagAfterRemove(base: OntoBindings): string {
 export function editorBase(raw: unknown): { ok: true; base: OntoBindings } | { ok: false; errors: string[] } {
     const d = decodeOntoBindings(raw);
     return d.ok ? { ok: true, base: d.value } : { ok: false, errors: d.errors };
+}
+
+/**
+ * The records the editor shows of a stored bag: the `object` record carries the parameters' value kinds, where the
+ * dialog lists them; on a bag stored before the parameters (`params` null), it also carries the feature-default roles
+ * the proposal finds where it leaves them unset, so that Confirm keeps the defaults the service gave by name.
+ */
+export function editorRecords(base: OntoBindings, params: OntoParameters | null, proposal: DetectResult | null): OntoBinding[] {
+    const proposed = proposal?.bindings.find(b => b.name === 'object');
+    return editedRecords(base).map(r => {
+        if (r.name !== 'object') return r;
+        const out: OntoBinding = { ...r };
+        if (params?.valueKinds) out.valueKinds = params.valueKinds;
+        if (params === null && proposed) for (const role of FEATURE_DEFAULT_ROLES) if (out[role] === undefined && proposed[role] !== undefined) out[role] = proposed[role];
+        return out;
+    });
+}
+
+/**
+ * The two strings Confirm writes: the bag of `bagAfterConfirm`, and the parameters. Their value kinds are the `object`
+ * record's, else the `link` record's, else the stored ones; a record keeps its own only where the stored record of its
+ * name had them. The default feature type and the feature defaults are the stored ones, else the proposal's.
+ */
+export function writeAfterConfirm(
+    base: OntoBindings, stored: OntoParameters | null, records: readonly OntoBinding[], proposal: DetectResult | null,
+): { bindings: string; parameters: string } {
+    const valueKinds = records.find(r => r.name === 'object')?.valueKinds ?? records.find(r => r.name === 'link')?.valueKinds ?? stored?.valueKinds;
+    const had = new Set(editedRecords(base).filter(b => b.valueKinds !== undefined).map(b => b.name));
+    const out = records.map(r => {
+        if (r.valueKinds === undefined || had.has(r.name)) return r;
+        const moved: OntoBinding = { ...r };
+        delete moved.valueKinds;
+        return moved;
+    });
+    const parameters: OntoParameters = { ...(stored ?? {}), v: 1 };
+    if (valueKinds !== undefined) parameters.valueKinds = valueKinds;
+    else delete parameters.valueKinds;
+    const defaultFeatureType = stored?.defaultFeatureType ?? proposal?.parameters?.defaultFeatureType;
+    if (defaultFeatureType) parameters.defaultFeatureType = defaultFeatureType;
+    const featureDefaults = stored?.featureDefaults ?? proposal?.parameters?.featureDefaults;
+    if (featureDefaults) parameters.featureDefaults = featureDefaults;
+    return { bindings: bagAfterConfirm(base, out), parameters: encodeOntoParameters(parameters) };
 }

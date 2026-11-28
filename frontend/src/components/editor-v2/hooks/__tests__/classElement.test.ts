@@ -167,6 +167,79 @@ describe('the defaults of a new attribute', () => {
     });
 });
 
+describe('the defaults of a new attribute, through the roles and the service parameters (decision 5)', () => {
+    /** The fixture of the block above, its `object` record binding the three roles, and the service parameters. */
+    const roled = (featureDefaults: Rec | undefined = { lower: 1, upper: 1, visibility: 'public' }) => {
+        const d = uml();
+        const attr = (name: string, type?: string) => {
+            d[`a_${name}`] = { className: 'DAttribute', id: `a_${name}`, name, father: 'Property', type };
+            d.Property.attributes.push(`a_${name}`);
+        };
+        d.public = { id: 'public', name: 'public' };
+        d.private = { id: 'private', name: 'private' };
+        d.VisibilityKind = { id: 'VisibilityKind', name: 'VisibilityKind', literals: ['private', 'public'] };
+        attr('lower'); attr('upper'); attr('visibility', 'VisibilityKind');
+        d.r_Property_type = { className: 'DReference', id: 'r_Property_type', name: 'type', father: 'Property', type: 'Classifier' };
+        d.Property.references.push('r_Property_type');
+        d.PrimitiveType = { className: 'DClass', id: 'PrimitiveType', name: 'PrimitiveType', extends: ['Classifier'], abstract: false, attributes: [], references: [] };
+        d.String = { className: 'DObject', id: 'String', name: 'String', instanceof: 'PrimitiveType', father: 'lib.packaged', features: [] };
+        d['lib.packaged'].values.push('String');
+        const bindings = JSON.parse(d.MM._state.ontoBindings);
+        Object.assign(bindings.bindings[0], { featureType: 'r_Property_type', lower: 'a_lower', upper: 'a_upper', visibility: 'a_visibility' });
+        d.MM._state.ontoBindings = JSON.stringify(bindings);
+        const params: Rec = { v: 1, defaultFeatureType: { metaclass: 'PrimitiveType', name: 'String' } };
+        if (featureDefaults !== undefined) params.featureDefaults = featureDefaults;
+        d.MM._state.ontoParameters = JSON.stringify(params);
+        return d;
+    };
+    const seedOf = (d: Record<string, Rec>) => (propertyPlan(d, 'M1', 'Property', 'Book') as { seed: Record<string, unknown> }).seed;
+    const unbind = (d: Record<string, Rec>, ...roles: string[]) => {
+        const bindings = JSON.parse(d.MM._state.ontoBindings);
+        for (const role of roles) delete bindings.bindings[0][role];
+        d.MM._state.ontoBindings = JSON.stringify(bindings);
+    };
+
+    it('gives the seed the name lookup gave, for UML parameters', () => {
+        expect(seedOf(roled())).toEqual({ name: 'property1', lower: 1, upper: 1, visibility: 'public', type: 'String' });
+    });
+
+    it('takes its values from the parameters', () => {
+        expect(seedOf(roled({ lower: 0, upper: -1, visibility: 'private' })))
+            .toEqual({ name: 'property1', lower: 0, upper: -1, visibility: 'private', type: 'String' });
+    });
+
+    it('writes under the names of the bound features, not under UML names', () => {
+        const d = roled();
+        d.a_lower.name = 'min';
+        d.a_upper.name = 'max';
+        expect(seedOf(d)).toEqual({ name: 'property1', min: 1, max: 1, visibility: 'public', type: 'String' });
+    });
+
+    it('sets nothing for a role left unbound', () => {
+        const d = roled();
+        unbind(d, 'lower', 'visibility');
+        expect(seedOf(d)).toEqual({ name: 'property1', upper: 1, type: 'String' });
+    });
+
+    it('sets nothing through a role whose owner the metaclass is not a kind of', () => {
+        const d = roled();
+        d.a_lower.father = 'Class';
+        expect(seedOf(d)).not.toHaveProperty('lower');
+    });
+
+    it('is untyped when no M1 object has the default type\'s name and metaclass', () => {
+        const d = roled();
+        d.String.instanceof = 'Class';
+        expect(seedOf(d)).not.toHaveProperty('type');
+    });
+
+    it('sets nothing with parameters that carry no defaults', () => {
+        const d = roled();
+        d.MM._state.ontoParameters = JSON.stringify({ v: 1 });
+        expect(seedOf(d)).toEqual({ name: 'property1' });
+    });
+});
+
 describe('the slot of a generalization drawn at the class level (R-OI-22)', () => {
     const atLevel = (level: string | undefined) => {
         const d = uml();

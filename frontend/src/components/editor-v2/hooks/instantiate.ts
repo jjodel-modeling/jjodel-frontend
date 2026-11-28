@@ -27,6 +27,10 @@
  * header, «The values arrive with the create, not after it»). Each slot is also awaited in its owner's list before the
  * next one is made, so the order of the list is the closure's.
  *
+ * The value kinds, the type of a new feature and its defaults are the service's parameters (`readOntoParameters`,
+ * P-2026-11-28-1200, decision 6), read before a record's own value kinds. A metamodel with no parameters key is read as
+ * before them: its record's value kinds, and the UML defaults of a new feature found by name (`propertyDefaults`).
+ *
  * No outer TRANSACTION (rule 12): `addObject` opens its own. One instantiation is one undo entry by an undo group of
  * the history reducer instead (`beginUndoGroup` / `endUndoGroup`, `reducer.ts`, P-2026-10-21-1016): every write lands
  * in the store as it is made, so the waits below see it, and the group keeps them as one entry whose undo removes every
@@ -45,7 +49,9 @@
  * click of the pane menu, the centre of the view where there is no click (ticket (a)).
  */
 
-import { decodeOntoBindings, ONTO_BINDINGS_KEY, type OntoBinding, type OntoValueKind } from '../../../model/ontological/bindingCodec';
+import {
+    decodeOntoBindings, decodeOntoParameters, ONTO_BINDINGS_KEY, ONTO_PARAMETERS_KEY, type OntoBinding, type OntoParameters, type OntoValueKind,
+} from '../../../model/ontological/bindingCodec';
 import {
     clabjectPotency, dueFeatures, featureClosure, featurePotencyOf, instantiableClassifiers, linkEnds, ontoLevel, recordFor, slotDiff,
     typeChain, type OntoReadView,
@@ -107,6 +113,25 @@ export function readOntoBindings(get: DGet, modelId: string): OntoBinding[] {
     if (!isId(metamodel)) return [];
     const decoded = decodeOntoBindings(get(metamodel)?._state?.[ONTO_BINDINGS_KEY]);
     return decoded.ok ? decoded.value.bindings : [];
+}
+
+/** A single-entry memo of the last parameters key decoded, as `memoBindings` keeps the bindings'. */
+let parametersMemo: { bag: unknown; value: OntoParameters | null } | null = null;
+
+/** The service parameters on the metamodel of the M1 model `modelId`; `null` when the key is absent or unreadable. */
+export function readOntoParameters(get: DGet, modelId: string): OntoParameters | null {
+    const metamodel = get(modelId)?.instanceof;
+    const bag = isId(metamodel) ? get(metamodel)?._state?.[ONTO_PARAMETERS_KEY] : undefined;
+    if (bag === undefined || bag === null) return null;
+    if (parametersMemo !== null && parametersMemo.bag === bag) return parametersMemo.value;
+    const decoded = decodeOntoParameters(bag);
+    parametersMemo = { bag, value: decoded.ok ? decoded.value : null };
+    return parametersMemo.value;
+}
+
+/** The value kinds the service reads for `record`: the parameters', else the record's own, else `fallback`'s. */
+export function valueKindsOf(params: OntoParameters | null, record: OntoBinding, fallback?: OntoBinding | null): readonly OntoValueKind[] {
+    return params?.valueKinds ?? record.valueKinds ?? fallback?.valueKinds ?? [];
 }
 
 /** The `object` record of the model's metamodel, `null` without one. */
@@ -405,14 +430,52 @@ export function propertyPlan(lookup: Record<string, any>, modelId: string, metac
     const metaclass = get(metaclassId)?.name;
     if (!isId(childKey) || !isId(metaclass)) return { error: 'the feature container does not resolve' };
     const seed: Record<string, string> = hasFeatureNamed(get, metaclassId, 'name') ? { name: instanceName(get, modelId, metaclass) } : {};
-    return { modelId, metaclass, ownerId: ownerId!, childKey, seed: { ...seed, ...propertyDefaults(get, modelId, metaclassId, record?.featureType) } };
+    return { modelId, metaclass, ownerId: ownerId!, childKey, seed: { ...seed, ...propertyDefaults(get, modelId, metaclassId, record) } };
+}
+
+/**
+ * The defaults of a new attribute (decision 5): through the record's `lower`, `upper`, `visibility` and `featureType`,
+ * each only where the metaclass is a kind of the role's owner, the values of the service parameters: the two bounds, the
+ * visibility literal of that name, and the M1 object of the default feature type. A role unbound, or a parameter
+ * absent, sets nothing. A metamodel with no parameters gets the UML defaults found by name, as before them. Pure.
+ */
+function propertyDefaults(get: DGet, modelId: string, metaclassId: string, record: OntoBinding | undefined): Record<string, string | number> {
+    const params = readOntoParameters(get, modelId);
+    if (params === null) return namedPropertyDefaults(get, modelId, metaclassId, record?.featureType);
+    const view = ontoReadView(get);
+    const keyOf = (role: unknown): string | undefined => {
+        if (!isId(role)) return undefined;
+        const owner = view.ownerOf(role);
+        const key = owner !== undefined && view.conformsTo(metaclassId, owner) ? get(role)?.name : undefined;
+        return isId(key) ? key : undefined;
+    };
+    const seed: Record<string, string | number> = {};
+    const d = params.featureDefaults ?? {};
+    const lower = keyOf(record?.lower);
+    if (lower !== undefined && typeof d.lower === 'number') seed[lower] = d.lower;
+    const upper = keyOf(record?.upper);
+    if (upper !== undefined && typeof d.upper === 'number') seed[upper] = d.upper;
+    const visibility = keyOf(record?.visibility);
+    if (visibility !== undefined && isId(d.visibility)) {
+        const literals: unknown[] = get(get(record!.visibility!)?.type)?.literals ?? [];
+        const literal = literals.find(l => isId(l) && get(l)?.name === d.visibility);
+        if (isId(literal)) seed[visibility] = literal;
+    }
+    const typeKey = keyOf(record?.featureType);
+    const t = params.defaultFeatureType;
+    if (typeKey !== undefined && t) {
+        const type = modelObjectIds(get, modelId).find(id => get(id)?.name === t.name && get(id)?.instanceof === t.metaclass);
+        if (type !== undefined) seed[typeKey] = type;
+    }
+    return seed;
 }
 
 /**
  * The UML defaults of a new attribute, each only where the metaclass has the feature: multiplicity 1..1, visibility
- * `public`, and for the binding's `featureType` the model's `String` PrimitiveType, untyped when it has none. Pure.
+ * `public`, and for the binding's `featureType` the model's `String` PrimitiveType, untyped when it has none: the
+ * defaults of a metamodel with no service parameters. Pure.
  */
-function propertyDefaults(get: DGet, modelId: string, metaclassId: string, featureType: unknown): Record<string, string | number> {
+function namedPropertyDefaults(get: DGet, modelId: string, metaclassId: string, featureType: unknown): Record<string, string | number> {
     const seed: Record<string, string | number> = {};
     for (const bound of ['lower', 'upper']) if (hasFeatureNamed(get, metaclassId, bound)) seed[bound] = 1;
     const visibility = featureNamed(get, metaclassId, 'visibility');
@@ -537,8 +600,7 @@ export function modelOf(get: DGet, objectId: string): string | undefined {
 }
 
 /** The value kind of the record for a feature typed by `typeId`; `null` when the record has none. */
-function valueKindFor(get: DGet, view: OntoReadView, binding: OntoBinding, typeId: string): OntoValueKind | null {
-    const kinds = binding.valueKinds ?? [];
+function valueKindFor(get: DGet, view: OntoReadView, binding: OntoBinding, kinds: readonly OntoValueKind[], typeId: string): OntoValueKind | null {
     const typeName = String(get(typeId)?.name ?? '');
     const primitive = kinds.find(k => k.when === `primitive:${typeName}`);
     if (primitive) return primitive;
@@ -564,7 +626,7 @@ function valueOfText(get: DGet, view: OntoReadView, binding: OntoBinding, modelI
     if (binding.featureType === undefined) return null;
     const type = view.referenceTargets(feature, binding.featureType)[0];
     if (type === undefined) return null;
-    const kind = valueKindFor(get, view, binding, type);
+    const kind = valueKindFor(get, view, binding, valueKindsOf(readOntoParameters(get, modelId), binding), type);
     if (!kind) return null;
     const metaclass = get(kind.create)?.name;
     const field = get(kind.field)?.name;
@@ -642,8 +704,8 @@ export function linkPlan(get: DGet, link: OntoBinding, associationId: string, en
     const plan = synthesisPlan(get, link, associationId);
     if ('error' in plan) return plan;
     if (plan.slots.length !== 2 || plan.valueKey === null) return { error: 'a link needs two ends and a value holder' };
-    // A record without value kinds reads those of `object` (R-OI-8: the same relation).
-    const kind = (link.valueKinds ?? objectRecord(get, plan.modelId)?.valueKinds ?? []).find(k => k.when === 'instance');
+    // The parameters' value kinds; a record without them reads those of `object` (R-OI-8: the same relation).
+    const kind = valueKindsOf(readOntoParameters(get, plan.modelId), link, objectRecord(get, plan.modelId)).find(k => k.when === 'instance');
     const metaclass = kind ? get(kind.create)?.name : undefined;
     const field = kind ? get(kind.field)?.name : undefined;
     if (!isId(metaclass) || !isId(field)) return { error: 'the record has no instance value kind' };
@@ -814,7 +876,7 @@ function valueOfTypedText(get: DGet, view: OntoReadView, binding: OntoBinding, m
     const parses = typed !== null
         && Object.values(typed.seed).every(v => typeof v !== 'boolean' || /^(true|false)$/i.test(text));
     if (parses) return typed;
-    const kind = (binding.valueKinds ?? []).find(k => k.when === 'primitive:String');
+    const kind = valueKindsOf(readOntoParameters(get, modelId), binding).find(k => k.when === 'primitive:String');
     const metaclass = kind ? get(kind.create)?.name : undefined;
     const field = kind ? get(kind.field)?.name : undefined;
     return isId(metaclass) && isId(field) ? { metaclass, seed: { [field]: text } } : null;

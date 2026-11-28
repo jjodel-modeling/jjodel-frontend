@@ -504,3 +504,57 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Not an instance as is. Recommended (b) widen catalog and binding (records, paths, keyed table) and Def. semantics (editing services with a write-back), plus a bounded (c): graded verdicts and checkability in bindingCheck.ts. Read bindingCompat.ts beyond the prompt's list (the simulation's rule schemes live there). generalizationClosure is copied in four DCN files, not two. Continued after a context ceiling. Detail: the report.
 **Prompt document name**: 2026-11-28 10:10
+
+## 2026-11-28 — feat: the instantiation STC as an instance of the STC mechanism (P-2026-11-28-1200)
+**Prompt**: P-2026-11-28-1200 (chat C-2026-11-27-1925), the nine decisions ratified on the discovery P-2026-11-28-1010: catalog as data with two contexts and four shapes, graded verdicts and checkability, the UML defaults as optional roles, value kinds and default feature type as service parameters beside the binding, a test of metamodel independence on two metamodels
+**Files touched**: `1d1caab6f` step 1: model/ontological/ontoCatalog.ts (new), __tests__/ontoCatalog.test.ts (new), bindingCodec.ts, bindingCheck.ts, bindingDetect.ts, components/editor-v2/onto/OntoBindingModal.tsx. `f6c2cdd54`: model/simulation/bindingCompat.ts. `bd21803d4` step 2: bindingCheck.ts, ontoCatalog.ts, OntoBindingModal.tsx, bindingCheck.test.ts, bindingDetect.test.ts. `e83691b6d` step 3: the four ontological sources and their four tests, OntoBindingModal.tsx, hooks/instantiate.ts, problems/instantiationToProblems.ts, hooks/__tests__/classElement.test.ts, hooks/__tests__/instantiate.test.ts, problems/__tests__/instantiationToProblems.test.ts. `9073398c8` step 4: hooks/__tests__/metamodelIndependence.test.ts (new). Closure: docs/decisions.md (R-OI-32..42), this inbox, the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — existing tests unchanged and green: ontological 122 -> 159, the five service files 135 -> 157 (new file included), simulation 954 unchanged after the refactor; typecheck exit 0 at every step, build ok at step 3
+**Out-of-scope changes**: yes — `bindingCompat.ts` (refactor exporting its rule schemes, no verdict changed, ratified in C-2026-11-27-1925); this entry in the front's inbox, the active log being at cap; 17 code files across five commits, above the five-file threshold (RC-11), all listed above
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no probe run; `onto-binding-editor.ts` knowingly out of date, ticket below)
+**Notes**: Decisions R-OI-32..42. Unattended: R-OI-39..42, the bag key `ontoParameters`, the step-4 test design. UML object record earns warn on featureContainer: yes, asserted. Step 4 had no fail-first case (12/12 on its first run); a bench of three name-read mutations was killed. `bindingReader.ts` needed no change. Continued after context ceilings.
+**Prompt document name**: 2026-11-28 12:00
+
+## 2026-11-28 — ticket: three DCN readers still take valueKinds from the binding record
+**Ticket**: `dcnCompile.ts:226`, `dcnHandles.ts:133` and `sim/simSnapshotWrite.ts:216` read `valueKinds` from the `object` record, not through `valueKindsOf` and the service parameters (`ontoParameters`). Confirm mirrors them on a record that had them (R-OI-41) so they keep working. Move the three readers to `valueKindsOf`, then drop the mirror.
+**Priority**: medium
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — ticket: a parameters-only edit does not refresh the instantiation problems
+**Ticket**: `InstantiationProblemSync.tsx:46` builds its signature from `ontoBindings` alone; an edit that changes only `ontoParameters` (value kinds, default feature type, feature defaults) refreshes the S3a problems at the next model edit, not at Confirm. Fold the parameters into the signature.
+**Priority**: low
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — ticket: probe onto-binding-editor is out of date after the catalog lane
+**Ticket**: `scripts/probe/onto-binding-editor.ts` (B-2 row lists, LINK_UNSEARCHED, confirm `equal`) will not match the dialog after P-2026-11-28-1200: Confirm now writes the `ontoParameters` key, and the `object` record lists the `lower`, `upper` and `visibility` rows. Update the probe's expectations and rerun it.
+**Priority**: low
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — test: the write-back of the instantiation STC read back on two metamodels (P-2026-11-28-1652)
+**Prompt**: P-2026-11-28-1652 (chat C-2026-11-27-1925), for the fourth review of the STC paper: apply the plans of synthesisPlan and linkPlan on the two fixtures of metamodelIndependence.test.ts and read the result back through the services; a feature outside the reduct; a permutation of the ids; an edit both sides refuse. Tests only
+**Files touched**: `1d296760e`: hooks/__tests__/metamodelIndependence.test.ts (7 tests, helpers, imports), docs/discovery/discovery_2026-11-28_instantiation_write_back_tests.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — the 12 existing tests unchanged and green; the five files importing the services 150 -> 157, ontological 159 unchanged; typecheck exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (tests only)
+**Notes**: No pure plan-to-writes function: createInstance writes through addObject on the live store (createAdapter.ts:491), so the plan is applied by a test helper, named so in its comment. 7/7 green on the first run, no service found wrong; two positive controls killed 2 tests each. The 157 the prompt gives for the head measures 150 for the five service importers (report §6 Q1). lower/upper/visibility are optional catalog roles, unbound in this fixture's binding.
+**Prompt document name**: 2026-11-28 16:52
+
+## 2026-11-28 — docs: discovery of the literal roles of the instantiation STC against the paper (P-2026-11-28-2340)
+**Prompt**: P-2026-11-28-2340 (chat C-2026-11-27-1925), read-only: the literal class and its payload as derived roles (A), the checker's owner, reference-type and subclass rules against Definition 6 (B), the facts of the merge of onto-stc-graded (C), the 157/150 count
+**Files touched**: `34bcbc38c`: docs/discovery/discovery_2026-11-28_onto_literal_roles.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — no code touched; at 6430defc3 `src/model/ontological` 6 files 159/159, the five service importers 157/157
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A: per-kind owner holds; a bad field is reported only in the dialog; one field per literal class and one kind per `when` unchecked; the literal class gets the sort check only. B: owner agrees; reference type incompatible on the mixin (paper warns); subclass not applied. C: 9 ahead, 76 behind, merge-tree clean. The 157 of P-1200 counted dcnToProblems (7). Probe and two temp worktrees in /private/tmp, removed. Detail: the report.
+**Prompt document name**: 2026-11-28 23:40

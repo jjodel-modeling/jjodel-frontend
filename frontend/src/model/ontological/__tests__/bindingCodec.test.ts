@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decodeOntoBindings, encodeOntoBindings, ONTO_BINDINGS_KEY } from '../bindingCodec';
+import {
+    decodeOntoBindings, decodeOntoParameters, encodeOntoBindings, encodeOntoParameters, ONTO_BINDINGS_KEY, ONTO_PARAMETERS_KEY,
+} from '../bindingCodec';
 import type { OntoBindings } from '../bindingCodec';
 
 const objectRecord = {
@@ -208,5 +210,43 @@ describe('bindingCodec', () => {
             const r = decodeOntoBindings({ v: 1, bindings: [{ name: 'a', typeReference: 't', potency: 2, featurePotency: '' }] });
             expect(r).toEqual({ ok: false, errors: ['bindings[0].potency: not an id.', 'bindings[0].featurePotency: not an id.'] });
         });
+    });
+});
+
+describe('bindingCodec: the service parameters (decision 6)', () => {
+    const KINDS = [{ when: 'primitive:String', create: 'LS', field: 'LS.value' }];
+
+    it('live in their own key, not a sim* key; no key is no parameters', () => {
+        expect(ONTO_PARAMETERS_KEY).toBe('ontoParameters');
+        expect(ONTO_PARAMETERS_KEY).not.toBe(ONTO_BINDINGS_KEY);
+        expect(decodeOntoParameters(undefined)).toEqual({ ok: true, value: null });
+        expect(decodeOntoParameters(null)).toEqual({ ok: true, value: null });
+    });
+
+    it('round-trip in a fixed order, unknown keys kept at the end', () => {
+        const raw = JSON.stringify({ hint: 1, featureDefaults: { visibility: 'public', lower: 1 }, defaultFeatureType: { name: 'String', metaclass: 'PT' }, valueKinds: KINDS, v: 1 });
+        const d = decodeOntoParameters(raw);
+        expect(d.ok).toBe(true);
+        const back = encodeOntoParameters((d as { ok: true; value: any }).value);
+        expect(Object.keys(JSON.parse(back))).toEqual(['v', 'valueKinds', 'defaultFeatureType', 'featureDefaults', 'hint']);
+        expect(encodeOntoParameters({ v: 1 })).toBe('{"v":1}');
+    });
+
+    it('an unknown version or a malformed field makes the key unreadable, every defect listed', () => {
+        expect(decodeOntoParameters('{"v":2}')).toEqual({ ok: false, errors: ['Unknown version 2: only 1 is read.'] });
+        expect(decodeOntoParameters('nope')).toEqual({ ok: false, errors: ['The parameters are not JSON.'] });
+        const bad = decodeOntoParameters({ v: 1, valueKinds: [{ when: 'x' }], defaultFeatureType: { name: 'String' }, featureDefaults: { lower: 1.5, visibility: '' } });
+        expect(bad).toEqual({
+            ok: false,
+            errors: [
+                'valueKinds[0]: when, create and field must be ids.', 'defaultFeatureType: metaclass and name must be ids.',
+                'featureDefaults.lower: not an integer.', 'featureDefaults.visibility: not a name.',
+            ],
+        });
+    });
+
+    it('a record that still carries valueKinds decodes as before', () => {
+        const d = decodeOntoBindings({ v: 1, bindings: [{ name: 'object', typeReference: 't', valueKinds: KINDS }] });
+        expect(d.ok && d.value.bindings[0].valueKinds).toEqual(KINDS);
     });
 });

@@ -327,6 +327,22 @@ describe('synthesisPlan', () => {
     });
 });
 
+describe('the value kinds as a service parameter (decision 6)', () => {
+    it('are read from the parameters when the record carries none', () => {
+        const { db, get, object } = uml();
+        const { valueKinds, ...bare } = object;
+        db.MM._state.ontoParameters = JSON.stringify({ v: 1, valueKinds });
+        const plan = asPlan(synthesisPlan(get, bare as any, 'Member'));
+        expect(plan.slots[1].value).toEqual({ metaclass: 'LiteralBoolean', seed: { value: true } });
+    });
+
+    it('win over the record\'s own', () => {
+        const { db, get, object } = uml();
+        db.MM._state.ontoParameters = JSON.stringify({ v: 1, valueKinds: [] });
+        expect(asPlan(synthesisPlan(get, object as any, 'Member')).slots[1].value).toBeNull();
+    });
+});
+
 describe('syncSlotsPlan (S3a, R-OI-9)', () => {
     // dune : Book with a slot for each of the four features of its closure, in S2's order.
     const withDune = () => {
