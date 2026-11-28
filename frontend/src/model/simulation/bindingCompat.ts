@@ -117,7 +117,8 @@ const ACTION_TYPES: ReadonlySet<string> = new Set([SKETCH_TYPE.action, SKETCH_TY
 
 const A_SORT: { readonly [S in Sort]: string } = { class: 'a class', reference: 'a reference', attribute: 'an attribute' };
 
-class Index {
+/** The sketch by id, with the lineage queries the rules read; exported for the instantiation checker (P-2026-11-28-1200). */
+export class Index {
     readonly classes = new Map<string, SketchClass>();
     readonly references = new Map<string, SketchReference>();
     readonly attributes = new Map<string, SketchAttribute>();
@@ -188,12 +189,13 @@ function contextsOf(ix: Index, bag: Readonly<Record<string, unknown>>): Partial<
     };
 }
 
-interface Issue { readonly verdict: 'warn' | 'incompatible'; readonly why: string }
+/** A failed rule: its grade and why. */
+export interface Issue { readonly verdict: 'warn' | 'incompatible'; readonly why: string }
 
 const VERDICT_RANK: Readonly<Record<BindingVerdict, number>> = { ok: 0, warn: 1, incompatible: 2 };
 
 /** The worst of `verdicts`, the first of the worst in order (R-SIM-90); `verdicts` is not empty. */
-function worstOf(verdicts: readonly CandidateVerdict[]): CandidateVerdict {
+export function worstOf(verdicts: readonly CandidateVerdict[]): CandidateVerdict {
     return verdicts.reduce((worst, v) => (VERDICT_RANK[v.verdict] > VERDICT_RANK[worst.verdict] ? v : worst));
 }
 
@@ -227,30 +229,16 @@ function judge(
         return verdictOf(id, issues);
     }
 
+    const push = (issue: Issue | null): void => { if (issue) issues.push(issue); };
     const feature = (ix.references.get(id) ?? ix.attributes.get(id)) as SketchReference | SketchAttribute;
     const owner = OWNER[role] && cx[OWNER[role] as Context];
-    if (owner && !ix.isKind(owner, feature.owner)) {
-        if (ix.isKind(feature.owner, owner)) {
-            warn(`${name} is declared on ${ix.name(feature.owner)}, a subclass of ${ix.name(owner)}: other ${ix.name(owner)} instances do not carry it`);
-        } else if (ix.hasCommonConcreteSubclass(owner, feature.owner)) {
-            warn(`${name} is declared on ${ix.name(feature.owner)}: only ${ix.name(owner)} instances that are also ${ix.name(feature.owner)} carry it`);
-        } else {
-            bad(`${name} is not a feature of ${ix.name(owner)}`);
-        }
-    }
+    if (owner) push(ownerRule(ix, feature, owner));
 
     if (sort === 'reference') {
         const r = feature as SketchReference;
-        if (role === 'ownedTransitions') {
-            if (!r.composition) warn(`${name} is not a composition`);
-        } else if (r.composition || r.aggregation) {
-            warn(`${name} is a containment, not a plain reference`);
-        }
+        push(containmentRule(ix, r, role === 'ownedTransitions'));
         const values = VALUES_OF[role] && cx[VALUES_OF[role] as Context];
-        if (values && !ix.isKind(r.type, values)) {
-            if (ix.isKind(values, r.type)) warn(`${ix.name(r.type)} is wider than ${ix.name(values)}: some values may not be one`);
-            else bad(`${name} does not lead to ${ix.name(values)}`);
-        }
+        if (values) push(referenceTypeRule(ix, r, values));
         if (role === 'trigger') {
             if (!ix.classes.has(r.type)) bad(`the type of ${name} is not a class: no event role`);
             else {
@@ -270,17 +258,60 @@ function judge(
         return verdictOf(id, issues);
     }
 
-    const type = (feature as SketchAttribute).type;
-    const kind = roleDescriptor(role).kind;
-    if (kind === 'intAttribute') {
-        if (DECIMAL_TYPES.has(type)) warn(`${name} is ${ix.name(type)}: only whole values are read`);
-        else if (!INTEGER_TYPES.has(type)) bad(`${name} is not an integer attribute`);
-    } else if (kind === 'expressionAttribute') {
-        if (!EXPRESSION_TYPES.has(type)) bad(`${name} is neither an Expression nor an EString`);
-    } else if (kind === 'actionListAttribute') {
-        if (!ACTION_TYPES.has(type)) bad(`${name} is neither an Action nor an EString`);
-    }
+    push(attributeTypeRule(ix, feature as SketchAttribute, roleDescriptor(role).kind));
     return verdictOf(id, issues);
+}
+
+/**
+ * The owner rule: `feature` is declared on the lineage of `owner`, the class
+ * whose instances the role reads; on a proper subclass of it, or on an
+ * unrelated class with a common concrete subclass (R-SIM-89), it warns; else it
+ * is incompatible. `null` when it holds.
+ */
+export function ownerRule(ix: Index, feature: SketchReference | SketchAttribute, owner: string): Issue | null {
+    if (ix.isKind(owner, feature.owner)) return null;
+    const name = ix.name(feature.id);
+    if (ix.isKind(feature.owner, owner)) {
+        return { verdict: 'warn', why: `${name} is declared on ${ix.name(feature.owner)}, a subclass of ${ix.name(owner)}: other ${ix.name(owner)} instances do not carry it` };
+    }
+    if (ix.hasCommonConcreteSubclass(owner, feature.owner)) {
+        return { verdict: 'warn', why: `${name} is declared on ${ix.name(feature.owner)}: only ${ix.name(owner)} instances that are also ${ix.name(feature.owner)} carry it` };
+    }
+    return { verdict: 'incompatible', why: `${name} is not a feature of ${ix.name(owner)}` };
+}
+
+/** The containment rule: a role that expects a composition warns on a plain reference, and the other way round. */
+export function containmentRule(ix: Index, r: SketchReference, composition: boolean): Issue | null {
+    const name = ix.name(r.id);
+    if (composition) return r.composition ? null : { verdict: 'warn', why: `${name} is not a composition` };
+    return r.composition || r.aggregation ? { verdict: 'warn', why: `${name} is a containment, not a plain reference` } : null;
+}
+
+/** The reference-type rule: `r` leads to a kind of `values`; a wider type warns, an unrelated one is incompatible. */
+export function referenceTypeRule(ix: Index, r: SketchReference, values: string): Issue | null {
+    if (ix.isKind(r.type, values)) return null;
+    if (ix.isKind(values, r.type)) return { verdict: 'warn', why: `${ix.name(r.type)} is wider than ${ix.name(values)}: some values may not be one` };
+    return { verdict: 'incompatible', why: `${ix.name(r.id)} does not lead to ${ix.name(values)}` };
+}
+
+/**
+ * The attribute-type rule of `kind`: an integer type for `intAttribute` (a
+ * decimal one warns), an Expression or an EString for `expressionAttribute`, an
+ * Action or an EString for `actionListAttribute`; any other kind holds.
+ */
+export function attributeTypeRule(ix: Index, a: SketchAttribute, kind: RoleBindingKind): Issue | null {
+    const name = ix.name(a.id);
+    if (kind === 'intAttribute') {
+        if (DECIMAL_TYPES.has(a.type)) return { verdict: 'warn', why: `${name} is ${ix.name(a.type)}: only whole values are read` };
+        return INTEGER_TYPES.has(a.type) ? null : { verdict: 'incompatible', why: `${name} is not an integer attribute` };
+    }
+    if (kind === 'expressionAttribute') {
+        return EXPRESSION_TYPES.has(a.type) ? null : { verdict: 'incompatible', why: `${name} is neither an Expression nor an EString` };
+    }
+    if (kind === 'actionListAttribute') {
+        return ACTION_TYPES.has(a.type) ? null : { verdict: 'incompatible', why: `${name} is neither an Action nor an EString` };
+    }
+    return null;
 }
 
 /**
