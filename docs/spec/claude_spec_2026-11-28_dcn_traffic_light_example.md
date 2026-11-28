@@ -56,3 +56,17 @@ Static operations of `TrafficLight`: `arrive()`, with `pre: queue < 9` and body 
 2. **The other light.** `Red.switch()` needs "the other light of my intersection". Candidate forms: an opposite association `intersection` from TrafficLight plus a derived expression, or a self-association `opposite` between the two lights. The discovery proposes one, with a recommendation.
 3. **Conditional assignment in monitors.** The monitors above decrement only when the value is above 0. The discovery checks whether a monitor body accepts a conditional expression, or whether the range has to absorb it (a decrement at 0 halts the run as out of range).
 4. **Clock and invocations.** `arrive()` and `switch()` are external invocations; ticks come from the I/O board Clock. The discovery checks that a scenario can drive arrivals faster than departures, which is what ψ2 needs.
+
+## 7. Amendments after the discovery (approved by Alfonso 2026-11-28 16:52)
+
+The discovery `docs/discovery/discovery_2026-11-28_dcn_crossing_example.md` (P-2026-11-28-1510) answered §6. These amendments override §2 to §4 where they differ.
+
+1. **`arrive()` is redefined in `Red`, `Green` and `Yellow`**, each with `pre: self.queue < 9` and body `self.queue := self.queue + 1`. The static `arrive()` keeps an empty body. Otherwise the static operation and the `Green` monitor both write `queue`, which W6 forbids.
+2. **The static precondition of `switch()` is `false`.** The conditions live in the redefinitions only. With `timer == 0` as static precondition, a press on a red light while the other is green fires an empty step that counts toward k.
+3. **The other light is reached through a self-association `opposite`** (multiplicity 1, both lights linked to each other), and read by attribute, not by class test: `self.opposite.color == 'R'`, never `self.opposite.in(Aspect::Red)`. W2 counts a class test on any instance as a dependency of the viewpoint, so the second form is a cycle Aspect → Aspect. φ1 reads `not (self.ns.color == 'G' and self.ew.color == 'G')` for the same reason.
+4. **Every feature is written with `self.`** in expressions and bodies.
+5. **Enumeration values are string literals**: `'R'`, `'G'`, `'Y'`.
+
+Conditional assignment is written `if self.timer > 0 then self.timer - 1 else 0`; an unguarded decrement halts the run as out of range.
+
+**Order of work.** The example (fixture, exports, probe with a ψ2 hit in simulation) comes first. The DCN exporter to nuXmv (`dcnToSmv.ts`, never built; the current translator rejects `if…then…else`, navigation, `in(V::D)` and string literals) is a separate lane, opened only on Alfonso's word. Until then §4's nuXmv counterexample is planned, not delivered.
