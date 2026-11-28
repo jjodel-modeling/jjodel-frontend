@@ -1,6 +1,6 @@
 # Prompt: tests of the write-back of the instantiation STC on two metamodels (law, link creation, identities, reduct)
 
-Prompt-ID: P-2026-11-28-1630
+Prompt-ID: P-2026-11-28-1652
 Chat: C-2026-11-27-1925
 Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-11-28 16:18: «we should really make an important effort to make it become a minor at least», on the fourth review of the STC paper, which asks for one lawful edit shown on two metamodels)
 Lane: light (tests only, one test file, one report, one log entry)
@@ -75,11 +75,11 @@ written for a reason of the fixture, say which and stop on that test only.
 
 **Gates.** `npx tsc --noEmit -p frontend` (or the project's typecheck script) exits 0. The test file passes. The
 five service test files and the ontological tests are as before (157 and 159 at the head of the branch). One
-commit for the tests and the report: `test(onto): the write-back read back on two metamodels (P-2026-11-28-1630)`.
+commit for the tests and the report: `test(onto): the write-back read back on two metamodels (P-2026-11-28-1652)`.
 `git add` the two files by name, never `git add .`.
 
 **Step 2, log.** One entry in `docs/log-inbox/instance-of.md` in the format of its neighbours, then the docs
-gate, then one commit `docs(log): write-back tests of the instantiation STC (P-2026-11-28-1630)`. This prompt
+gate, then one commit `docs(log): write-back tests of the instantiation STC (P-2026-11-28-1652)`. This prompt
 file lives on the trunk: do not edit it from the worktree, and do not touch the trunk.
 
 ## The report
