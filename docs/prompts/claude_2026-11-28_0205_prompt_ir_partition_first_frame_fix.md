@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0205
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (critical zone: `viewpoint/ir/`, CLAUDE.md §3.1; go-ahead by Alfonso 2026-11-28 01:34; Layer Impact Report required)
-Status: da eseguire
+Status: eseguito (196c782f5, gate 23f6a58b0, note docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md)
 Depends: P-2026-11-28-0110
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 01:34 «ok alle raccomandazioni»: the child-size reading, with go-ahead and report)
 

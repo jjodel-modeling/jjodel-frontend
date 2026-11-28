@@ -730,3 +730,20 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Read-only, no source changed. Probes gitignored on port 3148: reload sizes children by the 160x60 fallback of `sizeOf` (exact match, children hidden), switch by the previous viewpoint's `measured` (Ready 528 wide, exact width match); BPMN pools do not jump (stored sizes). Recommended fix: a child-size reading in a layout effect, preferred over `measured` (report §5.1), all under `viewpoint/ir/`.
 **Prompt document name**: 2026-11-28 01:10
+
+## 2026-11-28 — fix: a partitions container is painted at its settled size from the first frame (P-2026-11-28-0205)
+**Prompt**: `claude_2026-11-28_0205_prompt_ir_partition_first_frame_fix.md`, lane full (critical zone `viewpoint/ir/`): the children of a layout container read their box before paint and the layout uses it in place of `measured`; tests, gate probe, decision row.
+**Files touched**: `b2ae71c37` `docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md`; `196c782f5` `irContainerContent.ts`, `IRNodeContent.tsx`, `irContainment.ts`, `useIRContainment.ts`, `__tests__/irContainerLayout.test.ts`; `23f6a58b0` `frontend/scripts/probe/partition-first-frame.ts`; `c7401612c` `docs/decisions.md`, the containment addendum; this commit: this entry, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no. Above five files (RC-11): eleven, all named in the prompt's DOVE, listed in Files touched.
+**Layer Impact Report**: produced
+**Smoke visivo**: passato (gate `partition-first-frame.ts` on port 3149, light theme, both scenes pass, page errors none; crops `1-switch-first-frame`, `2-reload-first-frame` in `~/.jjodel-lanes/P-2026-11-28-0205/crops/`, canvas pane; not checked by Alfonso)
+**Notes**: R-GV-21 provisional, unattended. Step-1 probe: child box read at commit fc N, container first painted fc N+1. Gate pass: Drone 2992x576 from the first frame (was 2960x664 switch, 2616x516 reload); control on pre-fix sources exit 1. Bench 10/10 in `196c782f5`. BPMN 12/12, boxes unchanged. Gates: typecheck, typecheck:scripts, check:scripts, build exit 0; vitest ir+hooks 1708 passed. Discovery note §1.
+**Prompt document name**: 2026-11-28 02:05
+
+**Ticket** (low): at the first switch of a session IBM Plex Mono arrives after the first frame and every class row moves by 1 px (child 102 → 101); the gate preloads the font, `PFF_NO_FONT_PRELOAD=1` shows it. A font-loading question, not the layout.
+
+**Ticket** (low): at reload the children still appear 200 to 300 ms after their container (React Flow hides an unmeasured node); the container is right but empty meanwhile. Report §5.1 risks, recommended as a ticket only.
