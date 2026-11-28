@@ -5,7 +5,7 @@ Chat: C-2026-11-28-1305
 Request: https://claude.ai/code/session_01DQt9R3MjKAEbFjm8saBcP6 (Alfonso, 2026-11-28 13:05: for every DCN model with an object diagram, generate with a JjTL transformation an extended state machine with the same behaviour; 15:39: «decidi tu» on the three decisions below)
 Lane: full (discovery, read-only)
 Depends: none
-Front: dcn-esm
+Front: dcn
 Status: da eseguire
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`. Before anything else run `pwd` and
@@ -141,6 +141,6 @@ the project chat has read the report.
    files touched: the report only).
 3. Flip `Status:` of this prompt file to `eseguito <date> · discovery · <sha>`.
 4. One commit with the three files, added by name, never `git add .`:
-   `docs(dcn-esm): discovery for the DCN to ESM transformation (P-2026-11-28-1545)`.
+   `docs(dcn): discovery for the DCN to ESM transformation (P-2026-11-28-1545)`.
    Do not push.
 5. End your last message with `Outcome: hard-stop`.
