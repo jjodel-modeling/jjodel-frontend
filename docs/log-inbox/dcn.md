@@ -1028,3 +1028,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Stale are the children's RF positions, not sizes: useJjomSync queues the rekey patch in a rAF that runs after the first paint; the reload path calls setNodes directly. Seen on DCN (both ways), BPMN and Statechart whenever a container child has different records under the two keys. Recommended option A (rekey before paint in useJjomSync.ts), unattended, to ratify. Throwaway probe files deleted; port 3149 free.
 **Prompt document name**: 2026-11-28 21:00
+
+## 2026-11-29 — fix: viewpoint-switch positions before paint (P-2026-11-28-2310)
+**Prompt**: `claude_2026-11-28_2310_prompt_viewpoint_switch_fix.md`, critical zone with Alfonso's go-ahead (23:07, «Ok A»): Layer Impact Report, option A of the 2100 discovery, switch cases in partition-first-frame.ts, non-regression, crops; continued once after the context ceiling.
+**Files touched**: LIR `docs/ratifiche/claude_2026-11-28_layer_impact_viewpoint_switch_positions.md` (`7c11c11e4`); `useJjomSync.ts` + 3 test harnesses `useJjomSyncTabKey/OpenSettle/PopulateOwner.test.ts` (`a31aafe67`); `frontend/scripts/probe/partition-first-frame.ts` (`f26b18aae`); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes — 7 files (above five, RC-11), the 3 test harnesses beyond the prompt's list: their React stub had no useLayoutEffect; approved in chat, turn 3.
+**Layer Impact Report**: produced
+**Smoke visivo**: non applicabile — automated first-frame probe passes with the fix and fails without; crops in `~/.jjodel-lanes/P-2026-11-28-2310/crops/`, Alfonso's visual check pending.
+**Notes**: Layout-key change runs the incremental pass in a useLayoutEffect and flushes at once (flushNow); rAF flush kept for model edits. Probe switch scenes bad 0 with fix; without: DCN 18/71 and 23/23, BPMN 5/12, SC 8/15. New TabKey test dies on the revert (1 of 32). Drone 40/0 (GV_SAVE /tmp), dcn-class 14/0, BPMN 12/12, reload scene unchanged. Gates green; vitest only the 3 known import reds.
+**Prompt document name**: 2026-11-28 23:10
