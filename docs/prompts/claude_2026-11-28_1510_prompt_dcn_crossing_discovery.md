@@ -3,6 +3,7 @@
 Prompt-ID: P-2026-11-28-1510
 Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso approved the traffic-light model at 15:02)
+Front: dcn
 Lane: discovery (read-only)
 Status: da eseguire
 
