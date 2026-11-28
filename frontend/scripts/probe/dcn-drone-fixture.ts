@@ -706,7 +706,7 @@ const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
     ...['Monitor', 'BoundedPersistence', 'BoundedResponse'].map(hidden),
 ];
 
-type ClassNode = { vertex: string; obj: string; name: string; mc: string; x: number; y: number; w: number; h: number; contentBottom: number };
+type ClassNode = { vertex: string; obj: string; name: string; mc: string; x: number; y: number; w: number; h: number; contentBottom: number; contentTop: number; contentLeft: number; contentRight: number };
 /** Every drawn node of the active canvas, in flow coordinates, with the bottom of its own labels and rows (relative to its top). */
 const classNodes = (page: Page) => page.evaluate((root) => {
     const idl = (window as any).store.getState().idlookup;
@@ -718,8 +718,13 @@ const classNodes = (page: Page) => page.evaluate((root) => {
         const vertex = e.dataset.id ?? ''; const obj = idl[vertex]?.model; const o = obj && idl[obj];
         const tr = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(e.style.transform); const nr = e.getBoundingClientRect();
         const own = Array.from(e.querySelectorAll('.ir-label, .ir-row')).filter((q) => { const r = q.getBoundingClientRect(); return r.height > 0 && getComputedStyle(q).visibility !== 'hidden'; });
-        const contentBottom = own.reduce((m, q) => Math.max(m, (q.getBoundingClientRect().bottom - nr.top) / z), 0);
-        return [{ vertex, obj: obj ?? '', name: o?.name ?? '', mc: (o && idl[o.instanceof]?.name) ?? '', x: tr ? +tr[1] : NaN, y: tr ? +tr[2] : NaN, w: e.offsetWidth, h: e.offsetHeight, contentBottom }];
+        const rel = (f: (r: DOMRect) => number, base: number, pick: (a: number, b: number) => number, init: number) =>
+            own.reduce((m, q) => pick(m, (f(q.getBoundingClientRect()) - base) / z), init);
+        const contentBottom = rel((r) => r.bottom, nr.top, Math.max, 0);
+        // The extent of the own labels and rows, in flow units from the node's top-left: an overflowing box shows it.
+        const contentTop = rel((r) => r.top, nr.top, Math.min, 0), contentLeft = rel((r) => r.left, nr.left, Math.min, 0);
+        const contentRight = rel((r) => r.right, nr.left, Math.max, 0);
+        return [{ vertex, obj: obj ?? '', name: o?.name ?? '', mc: (o && idl[o.instanceof]?.name) ?? '', x: tr ? +tr[1] : NaN, y: tr ? +tr[2] : NaN, w: e.offsetWidth, h: e.offsetHeight, contentBottom, contentTop, contentLeft, contentRight }];
     });
 }, ACTIVE_PANE) as Promise<ClassNode[]>;
 
@@ -738,8 +743,13 @@ async function fitFlow(page: Page, names: string[] = [], pad = 40) {
         const wOf = (n: any) => n.measured?.width ?? n.width ?? 0; const hOf = (n: any) => n.measured?.height ?? n.height ?? 0;
         const x0 = Math.min(...nodes.map((n) => n.position.x)), y0 = Math.min(...nodes.map((n) => n.position.y));
         const x1 = Math.max(...nodes.map((n) => n.position.x + wOf(n))), y1 = Math.max(...nodes.map((n) => n.position.y + hOf(n)));
-        const zoom = Math.min(1, s.width / (x1 - x0 + 2 * (p as number)), s.height / (y1 - y0 + 2 * (p as number)));
-        await s.panZoom.setViewport({ x: s.width / 2 - ((x0 + x1) / 2) * zoom, y: s.height / 2 - ((y0 + y1) / 2) * zoom, zoom });
+        // Fit into the part of the pane that is not covered (the properties panel overlays its right side): the
+        // rightmost point, scanned from the right edge at mid height, whose top element is inside the pane.
+        const pr = (rf as HTMLElement).getBoundingClientRect(); let vw = s.width;
+        for (let x = pr.right - 2; x > pr.left + 40; x -= 8) { const hit = document.elementFromPoint(x, pr.top + pr.height / 2);
+            if (hit && (rf as HTMLElement).contains(hit)) { vw = Math.min(s.width, x - pr.left + 2); break; } }
+        const zoom = Math.min(1, vw / (x1 - x0 + 2 * (p as number)), s.height / (y1 - y0 + 2 * (p as number)));
+        await s.panZoom.setViewport({ x: vw / 2 - ((x0 + x1) / 2) * zoom, y: s.height / 2 - ((y0 + y1) / 2) * zoom, zoom });
         return zoom;
     }, [ACTIVE_PANE, names, pad] as const);
     await page.waitForTimeout(900);
@@ -747,15 +757,15 @@ async function fitFlow(page: Page, names: string[] = [], pad = 40) {
 }
 
 /** Writes x, y (and a floor size when given) under the layout in force: S2's write, one TRANSACTION of SetFieldAction only (rule 12). */
-async function writeLayout(page: Page, pos: Array<[string, number, number, number?, number?]>) {
+async function writeLayout(page: Page, pos: Array<[string, number, number, number?, number?, boolean?]>) {
     return ev<number>(page, `
         const j = await import('/src/joiner/index.ts');
         const lk = await import('/src/components/editor-v2/viewpoint/layout/vertexLayoutAdapter.ts');
         const lay = await import('/src/components/editor-v2/viewpoint/layout/vertexLayout.ts');
         const st = w.store.getState(); const idl = st.idlookup; const key = lk.getLayoutKeyOf(st); let n = 0;
         j.TRANSACTION('fixture: DCN class level layout', () => {
-            for (const [vid, x, y, ww, hh] of a) { if (!idl[vid]) continue; n++;
-                const patch = ww === undefined ? { x, y } : { x, y, w: ww, h: hh };
+            for (const [vid, x, y, ww, hh, manual] of a) { if (!idl[vid]) continue; n++;
+                const patch = ww === undefined ? { x, y } : manual ? { x, y, w: ww, h: hh, isResized: true } : { x, y, w: ww, h: hh };
                 const wr = lay.resolveVertexLayoutWrite(idl[vid], patch, key);
                 if (wr.target === 'dictionary') { j.SetFieldAction.new(vid, 'layoutByViewpoint', { [wr.vpId]: wr.record }, '+=', false); continue; }
                 for (const [k, v] of Object.entries(wr.patch)) j.SetFieldAction.new(vid, k, v, undefined, false); }
@@ -775,6 +785,13 @@ async function layoutClassLevel(page: Page, structure: Record<string, Record<str
     const measure = async () => { await fitFlow(page); await page.waitForTimeout(SETTLE_MS); return classNodes(page); };
     const by = (ns: ClassNode[], n: string) => ns.find((x) => x.name === n);
     const statics = Object.keys(structure);
+    // A box whose own labels and rows overflow it (a view `defaultSize` wins over the content when the record is not
+    // manual, nodeSizing.ts sizeSourceOf) gets a manual size that holds them; one that holds them keeps its record.
+    const PAD = 12;
+    const fits = (n: ClassNode) => n.contentTop >= 0 && n.contentLeft >= 0 && n.contentBottom <= n.h && n.contentRight <= n.w;
+    const sized = (n: ClassNode, x: number, y: number): [string, number, number, number?, number?, boolean?] => fits(n) ? [n.vertex, x, y]
+        : [n.vertex, x, y, Math.ceil(Math.max(n.w, n.contentRight - Math.min(0, n.contentLeft) + 2 * PAD)),
+            Math.ceil(Math.max(n.h, n.contentBottom - Math.min(0, n.contentTop) + 2 * PAD)), true];
     // Pass 1: each static class at its grid cell of a provisional 1200 x 1200 grid, its descendants stacked inside it.
     const place = (ns: ClassNode[], origin: Record<string, [number, number]>) => {
         const pos: Array<[string, number, number, number?, number?]> = [];
@@ -782,13 +799,13 @@ async function layoutClassLevel(page: Page, structure: Record<string, Record<str
             const s = by(ns, sc); if (!s) continue;
             const [sx, sy] = origin[sc];
             const vps = Object.entries(structure[sc]);
-            pos.push(vps.length ? [s.vertex, sx, sy, 240, 60] : [s.vertex, sx, sy]);
+            pos.push(vps.length ? [s.vertex, sx, sy, 240, 60] : sized(s, sx, sy));
             let y = sy + s.contentBottom + M;
             for (const [vp, classes] of vps) {
                 const v = by(ns, vp); if (!v) continue;
                 pos.push([v.vertex, sx + M, y, 200, BAND + 2 * M]);
                 y += BAND + M;
-                for (const c of classes) { const d = by(ns, c); if (!d) continue; pos.push([d.vertex, sx + 2 * M, y]); y += d.h + STACK; }
+                for (const c of classes) { const d = by(ns, c); if (!d) continue; const p = sized(d, sx + 2 * M, y); pos.push(p); y += (p[4] ?? d.h) + STACK; }
                 y += M;
             }
         }
@@ -809,8 +826,8 @@ async function layoutClassLevel(page: Page, structure: Record<string, Record<str
     await writeLayout(page, place(ns, second));
     // Outside every class box: one row below the grid.
     let x = X0; const yOut = rowY[rows - 1] + rowH[rows - 1];
-    const outside: Array<[string, number, number]> = [];
-    for (const n of ns.filter((m) => ['Enumeration', 'PrimitiveType', 'DataType', 'CoherenceConstraint'].includes(m.mc))) { outside.push([n.vertex, x, yOut]); x += n.w + GAP; }
+    const outside: Array<[string, number, number, number?, number?, boolean?]> = [];
+    for (const n of ns.filter((m) => ['Enumeration', 'PrimitiveType', 'DataType', 'CoherenceConstraint'].includes(m.mc))) { const o = sized(n, x, yOut); outside.push(o); x += (o[3] ?? n.w) + GAP; }
     await writeLayout(page, outside);
     ns = await measure();
     return { cw, rowY, rowH, yOut, nodes: ns.map((n) => ({ name: n.name, mc: n.mc, x: n.x, y: n.y, w: n.w, h: n.h })) };
