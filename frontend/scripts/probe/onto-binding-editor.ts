@@ -9,10 +9,15 @@
  * Checks:
  *   B-0  the bag has no `ontoBindings`; the row reads «none»;
  *   B-1  the row sits in «Semantic type class» in Advanced, and opens the dialog;
- *   B-2  Detect fills both records, every row found, none missing, no defect;
- *   B-3  a row corrected by hand shows its defect message; Detect again clears it;
- *   B-4  Confirm: the bag decodes and equals the probe table (onto-s2-instantiate.ts, the console setup), `link` with
- *        the four slot roles and `object`'s valueKinds (question 3); +1 undo entry;
+ *   B-2  Detect fills both records, every row found, none missing, no defect; on `link` the eight object-only rows
+ *        (the generalization, abstract flag, feature type, default value, and lower, upper, visibility: R-OI-35) stay
+ *        unsearched and empty;
+ *   B-3  a row corrected by hand shows its defect message, the owner rule of R-OI-34 naming the owner; Detect again
+ *        clears it;
+ *   B-4  Confirm: the bag decodes and equals the probe table (onto-s2-instantiate.ts, the console setup), `object` with
+ *        the lower, upper and visibility roles (R-OI-35), `link` with the four slot roles, no record with value kinds;
+ *        `ontoParameters` written beside it, decoded by the app's codec, holding the value kinds of the console setup,
+ *        the `String` PrimitiveType and 1, 1, `public` (R-OI-36, R-OI-35); +1 undo entry (R-OI-42);
  *   B-5  one Cmd+Z restores the previous bag, the key measured (gone, or kept with which value); a Cmd+Z that leaves a
  *        defective bag is a HARD STOP of the lane;
  *   B-6  declared again, the pane menu of the object diagram cascades to the same options as the console setup;
@@ -22,6 +27,7 @@
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-oi-rail frontend/scripts/probe/onto-binding-editor.ts \
  *         --port 3093 --id P-2026-11-08-0113
+ * Expectations of B-2, B-3 and B-4 brought to the catalog lane P-2026-11-28-1200 (R-OI-32..42) by P-2026-11-29-0038.
  * Env:  ONTO_OUT   output directory (default /tmp/onto-binding-editor)
  *       UML_FILE   the exported project (default ~/jjodel-demo-exports/uml-s3b/uml-class-object.jjodel)
  */
@@ -65,6 +71,13 @@ async function settle(page: Page) {
 /** The bag key as stored: absent (`'absent'`), or its string. */
 const bagOf = (page: Page, mm: string) => ev<{ has: boolean; raw: unknown; keys: string[] }>(page, `
     const s = w.store.getState().idlookup[a]._state || {}; return { has: 'ontoBindings' in s, raw: s.ontoBindings === undefined ? null : s.ontoBindings, keys: Object.keys(s) };`, mm, 0);
+/** The `ontoParameters` key as stored, and what the app's codec decodes from it. */
+const paramsOf = (page: Page, mm: string) => ev<{ has: boolean; raw: unknown; ok: boolean | null; value: unknown; errors: unknown }>(page, `
+    const codec = await import('/src/model/ontological/bindingCodec.ts');
+    const s = w.store.getState().idlookup[a]._state || {}; const raw = s[codec.ONTO_PARAMETERS_KEY];
+    if (raw === undefined) return { has: false, raw: null, ok: null, value: null, errors: null };
+    const d = codec.decodeOntoParameters(raw);
+    return { has: true, raw, ok: d.ok, value: d.ok ? d.value : null, errors: d.ok ? null : d.errors };`, mm, 0);
 
 async function emptyPanePoint(page: Page) {
     return page.evaluate(() => {
@@ -152,7 +165,9 @@ try {
     out.ids = ids;
 
     // The probe table: the console setup of onto-s2-instantiate.ts, computed here and not written.
-    const table = await ev<{ missing: string[]; object: unknown; link: unknown }>(page, `
+    // Beside it, the roles and parameters the catalog lane added (R-OI-35, R-OI-36): the three default roles of a new
+    // attribute and the PrimitiveType the default feature type names.
+    const table = await ev<{ missing: string[]; object: Record<string, unknown>; link: unknown; defaults: Record<string, unknown>; primitiveType: string }>(page, `
         const idl = w.store.getState().idlookup; const mm = a;
         const inMM = (id) => { for (let x = id, i = 0; x && i < 32; i++) { if (x === mm) return true; x = idl[x] && idl[x].father; } return false; };
         const cls = {}; for (const r of Object.values(idl)) if (r && r.className === 'DClass' && inMM(r.id)) cls[r.name] = r;
@@ -172,7 +187,15 @@ try {
                 { when: 'instance', create: C('InstanceValue'), field: F('InstanceValue', 'instance') },
             ] };
         const link = { name: 'link', ...shared, featureContainer: F('Association', 'memberEnds') };
-        return { missing, object, link };`, ids.mm, 0);
+        // The three defaults are looked up as Detect does: on the class or its ancestors, nearest first (UML puts
+        // lower and upper on MultiplicityElement, visibility on NamedElement or Property, depending on the sketch).
+        const FI = (c, n) => { const seen = new Set(); const q = cls[c] ? [cls[c].id] : [];
+            while (q.length) { const k = idl[q.shift()]; if (!k || seen.has(k.id)) continue; seen.add(k.id);
+                const id = [...(k.attributes || []), ...(k.references || [])].find((f) => idl[f] && idl[f].name === n); if (id) return id;
+                q.push(...(k.extends || [])); }
+            missing.push(c + '.' + n + ' (inherited)'); return c + '.' + n; };
+        const defaults = { lower: FI('Property', 'lower'), upper: FI('Property', 'upper'), visibility: FI('Property', 'visibility') };
+        return { missing, object, link, defaults, primitiveType: C('PrimitiveType') };`, ids.mm, 0);
     out.table = { missing: table.missing };
 
     // ── B-0, B-1: the row in Advanced ─────────────────────────────────────────────────────────────────────────────
@@ -195,8 +218,10 @@ try {
         defects: rows2.filter((r) => r.defect).map((r) => `${r.record}:${r.path}`), notFound: rows2.filter((r) => !r.found).map((r) => `${r.record}:${r.path}:${r.value}`) };
     await page.locator(DIALOG).screenshot({ path: `${OUT}/b2-editor-after-detect.png` });
     // Detect does not search the object-only roles on `link` (question 3: the four slot roles and the value kinds): those
-    // rows carry no verdict and stay empty; every row Detect searched is found.
-    const LINK_UNSEARCHED = ['generalization.via', 'generalization.general', 'abstractFlag', 'featureType', 'defaultValue'];
+    // rows carry no verdict and stay empty; every row Detect searched is found. Since the catalog lane the dialog lists
+    // the feature-class roles `lower`, `upper` and `visibility` (R-OI-35, read from the catalog: R-OI-32), and Detect
+    // binds them on `object` alone, so `link` has eight such rows, in the dialog's order.
+    const LINK_UNSEARCHED = ['generalization.via', 'generalization.general', 'abstractFlag', 'featureType', 'defaultValue', 'lower', 'upper', 'visibility'];
     const unsearched = rows2.filter((r) => !r.found && !r.missing);
     check('B-2 Detect fills object and link, every searched row found, none missing, no defect; link\'s object-only roles empty',
         JSON.stringify(records2) === '["object","link"]' && rows2.length > 0 && rows2.every((r) => !r.missing && !r.defect)
@@ -213,9 +238,15 @@ try {
     await button(page, 'Detect').click();
     await wait(page, 500);
     const rows3b = await dialogRows(page);
-    out.hand = { set: typeRef, defect: hand?.defect, afterDetect: rows3b.filter((r) => r.defect).length };
-    check('B-3 a defining feature not owned by the slot metaclass shows its defect on its row; Detect again clears it',
-        !!hand?.defect && /defining feature is owned by/.test(hand.defect) && rows3b.every((r) => !r.defect), out.hand);
+    // The owner rule of R-OI-34 replaced the equality check and its message: «<feature> is owned by <owner>, which <slot
+    // class> (the type of the slot container) neither is nor inherits.», then the reference-type finding. Matched on the
+    // feature set by hand, its owner read from the store, and the rule's wording; not on the whole sentence.
+    const owner3 = await ev<string | null>(page, `const r = w.store.getState().idlookup[a]; return r ? r.father ?? null : null;`, typeRef, 0);
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const ownerRule = new RegExp(`${esc(typeRef)} is owned by ${esc(owner3 ?? '?')}, which \\S+ \\(the [^)]*slot container\\) neither is nor inherits\\.`);
+    out.hand = { set: typeRef, owner: owner3, defect: hand?.defect, afterDetect: rows3b.filter((r) => r.defect).length };
+    check('B-3 a defining feature not owned by the slot metaclass shows its defect on its row, naming the owner; Detect again clears it',
+        !!typeRef && !!owner3 && !!hand?.defect && ownerRule.test(hand.defect) && rows3b.every((r) => !r.defect), out.hand);
 
     // ── B-4: Confirm ───────────────────────────────────────────────────────────────────────────────────────────────
     const h0 = await settle(page);
@@ -224,12 +255,27 @@ try {
     const h1 = await settle(page);
     const bag4 = await bagOf(page, ids.mm);
     const parsed = typeof bag4.raw === 'string' ? JSON.parse(bag4.raw) : null;
-    const expected = { v: 1, bindings: [table.object, { ...(table.link as object), valueKinds: (table.object as { valueKinds: unknown }).valueKinds }] };
+    // The console setup writes the value kinds in the `object` record and binds no default roles; the bag Confirm writes
+    // differs from it in its records on two ratified counts. The value kinds are a parameter of the service, written in
+    // `ontoParameters` (R-OI-36), and Confirm mirrors them on a record only where the stored record had them (R-OI-41):
+    // here the bag was empty, so no record carries them. Detect binds `lower`, `upper` and `visibility` on `object`
+    // (R-OI-35). The expected table is the console setup moved by those two rows; the value kinds are compared below.
+    const { valueKinds: setupKinds, ...objectRecord } = table.object;
+    const expected = { v: 1, bindings: [{ ...objectRecord, ...table.defaults }, table.link] };
     const equal = JSON.stringify(canon(parsed)) === JSON.stringify(canon(expected));
-    out.confirm = { undo: [h0.user, h1.user], closed: (await page.locator(DIALOG).count()) === 0, bytes: typeof bag4.raw === 'string' ? bag4.raw.length : 0, equal, tableMissing: table.missing };
+    const params4 = await paramsOf(page, ids.mm);
+    const expectedParams = { v: 1, valueKinds: setupKinds, defaultFeatureType: { metaclass: table.primitiveType, name: 'String' },
+        featureDefaults: { lower: 1, upper: 1, visibility: 'public' } };
+    const paramsEqual = params4.ok === true && JSON.stringify(canon(params4.value)) === JSON.stringify(canon(expectedParams));
+    const kindsEqual = params4.ok === true && Array.isArray(setupKinds) && setupKinds.length === 4
+        && JSON.stringify(canon((params4.value as { valueKinds?: unknown } | null)?.valueKinds)) === JSON.stringify(canon(setupKinds));
+    out.confirm = { undo: [h0.user, h1.user], closed: (await page.locator(DIALOG).count()) === 0, bytes: typeof bag4.raw === 'string' ? bag4.raw.length : 0, equal, tableMissing: table.missing,
+        params: { has: params4.has, decodes: params4.ok, kindsEqual, paramsEqual } };
     if (!equal) out.confirm = { ...(out.confirm as object), parsed, expected };
-    check('B-4 Confirm writes a bag equal to the probe table (link with the slot roles), +1 undo entry, the dialog closed',
-        table.missing.length === 0 && equal && (h1.user ?? 0) - (h0.user ?? 0) === 1 && (out.confirm as { closed: boolean }).closed, out.confirm);
+    if (!paramsEqual) out.confirm = { ...(out.confirm as object), paramsRaw: params4.raw, paramsErrors: params4.errors, expectedParams };
+    check('B-4 Confirm writes a bag equal to the probe table (object with lower, upper, visibility; link with the slot roles) and ontoParameters with the console setup\'s value kinds, +1 undo entry, the dialog closed',
+        table.missing.length === 0 && equal && params4.has && params4.ok === true && kindsEqual && paramsEqual
+        && (h1.user ?? 0) - (h0.user ?? 0) === 1 && (out.confirm as { closed: boolean }).closed, out.confirm);
     const confirmedRaw = bag4.raw as string;
 
     // ── B-5: one Cmd+Z ─────────────────────────────────────────────────────────────────────────────────────────────
