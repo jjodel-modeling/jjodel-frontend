@@ -60,3 +60,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato — chat, unattended: docs only (simulation guide and semantics reference), no UI; all gates green
 **Notes**: Rollback tag `pre-sim-docs` on `48fa3567e` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-10-22-1313/result.json`.
 **Prompt document name**: 2026-10-22 13:13
+
+## 2026-11-29 — discovery: STC paper facts and request 5 verdicts, measured
+**Prompt**: P-2026-11-28-2355, Phase 1: confirm or correct the seven facts of the STC memo's request 4, measure the subclass and reference-type verdicts of request 5 against an engine run, the printed numbers, and the freeze conditions of request 6
+**Files touched**: frontend/scripts/probe/sim-stc-verdicts.ts (689f86d7b); docs/discovery/discovery_2026-11-28_sim_stc_paper_facts.md, docs/discovery/assets/sim-stc-facts/probe-output.txt, docs/log-inbox/simulation.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probe ALL GREEN, 36 checks. Facts 1, 2, 5 confirmed; 3, 4, 6, 7 corrected. Request 5: mixin outsider treated no worse than today's warn in all ten roles, no crash or wrong token, 0 of 94 demo candidates move. Freeze: 3 of 4 conditions open. Continued after a context ceiling. Detail in the report.
+**Prompt document name**: 2026-11-28 23:55
