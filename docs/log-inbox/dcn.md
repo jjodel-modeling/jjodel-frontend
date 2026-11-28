@@ -1092,3 +1092,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-28 23:25
 
 **Ticket** (low): `executor.ts` `lastBindingOf` reads the private `link` of `TraceLinkBuilder` by a cast, to rewrite the `targetValue` of a translated binding; a public accessor in `traceModel.ts`, outside this GO, would remove the cast. Not covered: `translate` with an unquoted `self` key, and terms bound inside a `forall` creation (site `selfIsOwner: false`, covered only by reading).
+
+## 2026-11-29 — merge: dcn-esm-trace into alfonso-frontend-jjtl (P-2026-11-29-0016)
+**Prompt**: P-2026-11-29-0016, lane merge: bring `dcn-esm-trace` at `c808a6834` into the trunk with one `--no-ff` merge commit, union of the `dcn.md` conflict, gates, smoke on 3001 by the chat
+**Files touched**: merge `e3d47c01d` (the branch's 8 files: `executor.ts`, `substitute.ts`, `jjel/transform/index.ts`, two new test files, `jjtl/SPEC.md`, the discovery report, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e3d47c01d`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 648 passed files (651), 16917 passed, 3 skipped (16920), equal to the expected trunk tip 16884 plus the branch's 36 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (JjTL executor and JjEL transform only; no sync or D-L file)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 4 entries and 2 tickets, then branch 1 entry and its ticket paragraph, verbatim; against trunk +15 -0 (the branch's diff), 83 headings, none duplicated. The 2325 prompt carries no Status line on either side; its log entry reads completed. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 00:16
