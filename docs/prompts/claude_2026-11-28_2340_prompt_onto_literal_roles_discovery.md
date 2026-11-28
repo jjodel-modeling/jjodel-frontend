@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: discovery (read-only, one report, one log entry)
 Depends: P-2026-11-28-1652
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-28 · discovery · 34bcbc38c
 
 Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-stc-graded`, head `6430defc3` or later. Before anything
 else run `pwd` and `git branch --show-current`; if either differs, stop and say so. Read `CLAUDE.md`.

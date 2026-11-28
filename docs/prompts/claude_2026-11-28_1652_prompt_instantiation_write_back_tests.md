@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: light (tests only, one test file, one report, one log entry)
 Depends: P-2026-11-28-1200
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane light · 1d296760e
 
 Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-stc-graded`, head `0ac6a68b2` or later. Before anything
 else run `pwd` and `git branch --show-current`; if either differs, stop and say so. Read `CLAUDE.md`. Do NOT read
