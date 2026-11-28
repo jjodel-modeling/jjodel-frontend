@@ -65,6 +65,8 @@ export interface OntoRoleDescriptor {
     /** Every record binds it (the codec refuses one without it). */
     readonly required: boolean;
     readonly dependsOn: readonly OntoRoleId[];
+    /** A reference role that expects a composition (the containment rule of bindingCheck.ts). */
+    readonly composition?: boolean;
     readonly label: string;
     readonly help: string;
     /** Listed in the dialog's role table; a role not listed is kept as it is stored. */
@@ -95,7 +97,7 @@ const DESCRIPTORS: { readonly [K in OntoRoleId]: Omit<OntoRoleDescriptor, 'id'> 
     },
     slotContainer: {
         ...id(['reference']), group: 'slots', context: 'instance', target: 'slot', dependsOn: ['typeReference'], inDialog: true,
-        label: 'Slot container', help: 'Instance to its slots',
+        composition: true, label: 'Slot container', help: 'Instance to its slots',
     },
     definingFeature: {
         ...id(['reference']), group: 'slots', context: 'slot', target: 'feature', dependsOn: ['slotContainer'], inDialog: true,

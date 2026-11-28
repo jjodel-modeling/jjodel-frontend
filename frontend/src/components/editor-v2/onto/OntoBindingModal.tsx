@@ -5,7 +5,9 @@
  * The «Ontological binding…» row of the metamodel's «Semantic type class» section (Info.tsx, Advanced only) opens it;
  * the «Instances of» rail opens the same dialog (lane A, question 5). It is a draft over the two records the
  * instantiation reads, `object` and `link`: a role table per record, each row a select over the metamodel's features
- * of the sort bindingCheck.ts expects, and the defects of `checkBindings` on their rows. Detect fills the draft from
+ * of the sort bindingCheck.ts expects, and the graded findings of `checkBindings` on their rows: an incompatible one
+ * as an error, a warning in the row's help text, which keeps its found or missing icon (P-2026-11-28-1200). The pill
+ * shows the checkability of the binding as Confirm leaves it. Detect fills the draft from
  * the UML name table (bindingDetect.ts). Nothing is written before Confirm, which writes the bag in one `state`
  * assignment, one undo step; every other record of the bag and its unknown keys are kept (R-DCN-1). Remove takes the
  * two records out the same way.
@@ -115,7 +117,10 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     const afterDecode = after !== null ? decodeOntoBindings(after) : null;
     const pending = after !== null && (replacing || after !== bagAfterConfirm(base as OntoBindings, storedRecords));
     // The verdict on the bag as Confirm leaves it; the rows show the defects of the two records they edit.
-    const defects = checkBindings([...records, ...foreign], sketch).defects.filter(d => records.some(r => r.name === d.binding));
+    const verdict = checkBindings([...records, ...foreign], sketch);
+    const mine = (d: BindingDefect) => records.some(r => r.name === d.binding);
+    const defects = verdict.defects.filter(mine);
+    const warnings = (verdict.warnings ?? []).filter(mine);
     const statusOf = new Map((detected ?? []).map(r => [`${r.record}:${r.path}`, r]));
 
     useEffect(() => {
@@ -164,11 +169,13 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
         const options = optionsOf(sketch, sorts);
         const known = value === '' || options.some(o => o.id === value);
         const rowDefects = defects.filter(d => d.binding === b.name && defectRow(d, b) === path);
+        const rowWarnings = warnings.filter(d => d.binding === b.name && defectRow(d, b) === path);
         const found = statusOf.get(`${b.name}:${path}`);
         const missing = found?.status === 'missing' && value === '';
         const detectedHere = found?.status === 'found' && found.id === value;
         const help = rowDefects.length > 0 ? rowDefects.map(d => d.message).join(' ')
-            : missing ? `Not found: ${found.className}${found.featureName ? `.${found.featureName}` : ''}` : helpOf(path);
+            : missing ? `Not found: ${found.className}${found.featureName ? `.${found.featureName}` : ''}`
+                : rowWarnings.length > 0 ? `Warning: ${rowWarnings.map(d => d.message).join(' ')}` : helpOf(path);
         return (
             <div className="onto-binding-modal__row" key={path} data-path={path}>
                 <span className="onto-binding-modal__role">
@@ -201,6 +208,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
 
     const recordOf = (b: OntoBinding): ReactElement => {
         const recordDefects = defects.filter(d => d.binding === b.name && defectRow(d, b) === null);
+        const recordWarnings = warnings.filter(d => d.binding === b.name && defectRow(d, b) === null);
         const kept = keptKeys(b);
         return (
             <div className="onto-binding-modal__record" key={b.name} data-record={b.name}>
@@ -214,6 +222,11 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
                         <i className="bi bi-exclamation-circle-fill" />{d.message}
                     </div>
                 ))}
+                {recordWarnings.map((d, i) => (
+                    <div className="onto-binding-modal__warning" key={`w${i}`}>
+                        <i className="bi bi-exclamation-triangle" />{d.message}
+                    </div>
+                ))}
                 {rolePaths(b).map(p => rowOf(b, p))}
             </div>
         );
@@ -223,8 +236,11 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     const missingRecords = EDITED_RECORDS.filter(n => !records.some(r => r.name === n));
     const pill = undecodable ? { kind: 'error', text: 'unreadable' }
         : records.length === 0 ? { kind: 'none', text: 'no binding' }
-            : defects.length > 0 ? { kind: 'warn', text: `${defects.length} ${defects.length === 1 ? 'problem' : 'problems'}` }
-                : { kind: 'ok', text: records.map(r => r.name).join(', ') };
+            : verdict.checkability?.status === 'notCheckable'
+                ? { kind: 'error', text: defects.length > 0 ? `not checkable: ${defects.length} ${defects.length === 1 ? 'problem' : 'problems'}` : 'not checkable' }
+                : verdict.checkability?.status === 'warnings'
+                    ? { kind: 'warn', text: `checkable with warnings: ${verdict.warnings?.length ?? 0}` }
+                    : { kind: 'ok', text: `checkable: ${records.map(r => r.name).join(', ')}` };
 
     const body = undecodable ? (
         <div className="onto-binding-modal__body">

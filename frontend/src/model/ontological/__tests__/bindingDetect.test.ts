@@ -12,7 +12,7 @@ import {
 
 const cls = (name: string, ...supers: string[]) => ({ id: `C:${name}`, name, abstract: false, supers: supers.map(s => `C:${s}`) });
 const ref = (owner: string, name: string, type: string) => ({ id: `R:${owner}.${name}`, name, owner: `C:${owner}`, type: `C:${type}`, composition: false, aggregation: false });
-const attr = (owner: string, name: string) => ({ id: `A:${owner}.${name}`, name, owner: `C:${owner}`, type: 'Pointer_ESTRING' });
+const attr = (owner: string, name: string, type = 'Pointer_ESTRING') => ({ id: `A:${owner}.${name}`, name, owner: `C:${owner}`, type });
 
 const UML: MetamodelSketch = {
     classes: [
@@ -30,7 +30,7 @@ const UML: MetamodelSketch = {
         ref('InstanceValue', 'instance', 'InstanceSpecification'), ref('Association', 'memberEnds', 'Property'),
     ],
     attributes: [
-        attr('Classifier', 'isAbstract'), attr('Property', 'defaultValue'),
+        attr('Classifier', 'isAbstract', 'Pointer_EBOOLEAN'), attr('Property', 'defaultValue'),
         attr('LiteralBoolean', 'value'), attr('LiteralString', 'value'), attr('LiteralInteger', 'value'),
     ],
 };
@@ -104,7 +104,7 @@ describe('bindingDetect: Detect', () => {
         const { bindings } = detectOntoBindings(UML);
         const link = bindings.find(b => b.name === 'link') as OntoBinding;
         expect(link.valueKinds).toEqual(OBJECT.valueKinds);
-        expect(checkBindings(bindings, UML)).toEqual({ ok: true, defects: [] });
+        expect(checkBindings(bindings, UML)).toMatchObject({ ok: true, defects: [] });
     });
 
     it('leaves a missing part unset and marks its row missing; half a generalization is not proposed', () => {
