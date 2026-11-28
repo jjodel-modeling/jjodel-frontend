@@ -817,8 +817,63 @@ Each binding is classified at runtime:
 | `Literal` expression | Yes | None recorded: the value does not depend on the source, so a backward run has nothing to recover |
 | `BinaryExpression` `+` with one literal operand | Yes, whatever the other operand | `substring` inverse when the literal is a string (`b := a + "suffix"` records `b.substring(0, b.length - 6)`); none recorded when it is a number (`a + 1`, `1 + a`) |
 | Other expressions | No | — |
+| Any binding into an `Expression` or `Action` feature (§5.5) | No | — |
 
 The column on the right is what the trace records in `inverseExpression`. No backward run exists today (§6.3): for no row is a value written back to the source. A literal counts as invertible because it asks nothing of a backward run; calling it not invertible would make every rule with a constant unidirectional.
+
+### 5.5 Expression and Action values
+
+An attribute whose type is `Expression` or `Action` holds a term, not a text (R-DCN-45,
+P-2026-11-28-2325). A binding into such a feature of the target class, own or inherited, is
+translated along the trace instead of copied; any other attribute, `EString` included, is copied
+as before. With no target metamodel nothing is typed, and nothing is translated.
+
+**At bind time** the value is parsed: an `Expression` strictly (`parseExpressionStrict`), an
+`Action` in the DCN action mode (`parseAction(text, { dcn: true })`), one term per element of a
+list. A value that is not a text, a text that does not parse, and a list bound to a feature whose
+`upperBound` is 1 are errors. The source text stays in the slot until the post-pass.
+
+**After pass 2**, once every target is named, a post-pass translates each term over the trace of
+this run and writes the printed image (`printJjel`, `printAction`) into the slot and into the
+binding's `targetValue`. The translation of one term:
+
+1. **Element names.** A free identifier that names a source element is replaced by the name of
+   its image: the one target of a matched rule (`traceEntries`, called and lazy rules excluded).
+   No image, more than one image (of one rule or of several), an image with no `name`, and an
+   image whose name another target shares are errors. A source name shared by two source
+   elements is an error too. A name that denotes no source element (`model`, `event`, a
+   metaclass, an enumeration, a lambda variable, a name bound by `forall` or `exists`) is kept.
+   Reference bindings keep their fail-open behaviour (§5.2); only terms are strict.
+2. **`self`, default context.** When the bound value is a slot of the matched element as it is
+   (`guard := guard`, `guard := m.guard`, `guard := self.guard`, `guard -> guard`), `self` keeps
+   its meaning, the owner of the slot, and `self.f` is kept when the target class has a feature
+   `f`; otherwise `'self.f' has no image`. Any other value (a computed text, another element's
+   slot, a nested creation) has no context: `self` in it is an error unless `translate` binds it.
+3. **`translate(term, map)`, explicit context** (§7.2). `term` is a text or a list of texts;
+   `map` an object whose keys are places, `'self.f'` or `'x.[a]'`, or names, `'self'` among
+   them, and whose values are JjEL texts (target terms, inserted as they are), target elements
+   (written by name), or source elements (written by the name of their image). Places are
+   substituted first (`substitute`, and `substituteAction` for the written place of an action,
+   which turns `self.battery := ...` into `model.[d1_battery] := ...`), then names, in one
+   simultaneous step: a name inside an inserted term is never translated again. Every slot
+   `self.f` the map does not hold is an error, `self.a.b` included (a navigation through an
+   unmapped slot; folding a navigation over the object diagram is the caller's business,
+   R-DCN-49), and so is a `self` left with no `'self'` entry.
+4. **Re-parse.** The printed image must parse back: an expression strictly, an action in plain
+   mode, or in the DCN mode when a slot target survives.
+
+Every defect goes to `errors` with `rule 'R', binding 'f' (line L:C) of 'x'` and the name, so the
+run fails and returns no target model (R-FA-14). A translated binding is not invertible (§5.4).
+The pieces are those of `jjel/transform/` (`substitute`, `substituteAction`, `renameFree`,
+`readsOf`, the printer); the executor writes no second printer or substitution.
+
+```jjtl
+Machine m -> Unit {
+    name   := name + '_u'
+    guard  := guard                                   -- 'p1.[level] > 0'  becomes  'p1_p.[level] > 0'
+    effect := translate(effect, { 'self.battery': 'model.[' + name + '_battery]' })
+}
+```
 
 ---
 
@@ -882,7 +937,9 @@ All JjEL builtins are available in JjTL expressions:
 
 **Collections:** `filter`, `map`, `flatMap`, `first`, `last`, `any`, `all`, `count`/`size`, `isEmpty`, `flatten`, `distinct`, `join`
 
-**Trace (registered by executor):** `resolve`, `resolveAll`
+**Trace (registered by executor):** `resolve`, `resolveAll`, `translate(term, map)`. `translate`
+returns a marker that only a binding into an `Expression` or `Action` feature accepts (§5.5);
+bound into any other feature it is an error.
 
 **Helpers:** All `helper` definitions in the transformation are registered as builtins.
 
@@ -1094,6 +1151,10 @@ the value names one of its literals, it writes that literal's **pointer** with
 an enum. A string naming no literal is written as-is, with a warning. This keeps the
 executor free of Jjodel pointers and confines the D-layer knowledge to the write-back.
 
+**Expression and Action values are written as translated texts.** A slot typed `Expression` or
+`Action` receives the printed image of §5.5, a string, through `writeAttribute` as any other
+string; an `Action [0..*]` receives one string per action, in order. No write-back change.
+
 **Every value that does not reach the model is now named.** A key that is neither an
 attribute of the target class, nor a resolved reference, nor a nested creation is reported
 with the instance, the feature and the reason. It used to fall between the attribute
@@ -1129,6 +1190,10 @@ that could not be placed is reported as above.
 | Wrapper body neither `-> Class` nor `forall` | Warning naming the feature, nothing created |
 | `forall` element is an unresolvable `{ __ref }` | One warning per collection, element iterated unresolved |
 | Value that reaches no attribute, reference or feature | Warning naming instance, key and reason |
+| A value bound into an `Expression` or `Action` feature that is not a text, or a text that does not parse, or a list into a single-valued one (§5.5) | **Error** at bind time: `rule 'Machine -> Unit', binding 'guard' (line L:C) of 'm1': 'a +' does not parse as an Expression: <reason>`. No target model |
+| A name in a term whose element has no image, or more than one, or an image with no name or a shared one (§5.5) | **Error** after pass 2: `...of 'm2': 'q9' has no image: no rule maps it`, `...: 'p1' has 2 images: 'p1_p' (Piece, rule '...'), 'p1_x' (Unit, rule '...')`. No target model |
+| `self` in a term with no context, a slot of `self` the target class lacks, a slot the `translate` map does not hold (a navigation through it included) (§5.5) | **Error** after pass 2: `'self' has no image: ...`, `'self.level' has no image: the target class 'Unit' has no feature 'level'`, `'self.distance' is read and has no entry in the translate map`. No target model |
+| `translate(...)` bound into a feature not typed `Expression` or `Action` | **Error** of the binding: `Failed to map ... : translate(...) is bound to 'label', which is not typed Expression or Action` |
 | Binding to a feature the target class does not declare, own or inherited (`name := ...` on a class with no `name`) | One warning per binding, before the run, with the metamodel known (#445): `Rule 'B -> Box', binding 'name' at line L, column C: 'name' is not a feature of target class 'Kid'; the value is not written to the model.` Let bodies included. Nothing is created; the executor keeps the value on its object and the write-back writes declared features only |
 
 No exceptions are thrown to the caller. All errors are caught and logged.

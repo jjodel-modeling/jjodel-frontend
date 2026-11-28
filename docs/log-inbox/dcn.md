@@ -1077,3 +1077,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): no frontend/src change; crossing probe 30/31 with the known scenario-replay failure, drone 40/0 on the branch; Alfonso visual check of the crossing crops at 23:12. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 11 entries and 1 ticket, then branch 3 entries and 2 tickets, verbatim; against trunk +49 -0 (the branch's diff), 81 headings, none duplicated. The merge body miscounts the trunk side as 12 entries and 1 ticket (11 and 1, 12 headings); the amend was refused by bash-guard, the commit stands. Docs-only `9b9773ef8` of another chat landed after the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 23:27
+
+## 2026-11-29 — feat: Expression and Action values translated along the JjTL trace (P-2026-11-28-2325)
+**Prompt**: `claude_2026-11-28_2325_prompt_jjtl_expression_propagation.md`, Phase 2 after `[P-2026-11-28-2325] GO`: design A+B of `docs/discovery/discovery_2026-11-28_jjtl_expression_propagation.md` §4 (bind-time parse, post-pass after pass 2, defects for missing and ambiguous images, builtin `translate(term, map)`), continued after a context ceiling.
+**Files touched**: `0a10476f1` `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjel/transform/substitute.ts`, `frontend/src/jjel/transform/index.ts`, `frontend/src/jjtl/executor/__tests__/expression-translation.test.ts` (new, 20 tests), `frontend/src/jjel/transform/__tests__/substituteAction.test.ts` (new, 16 tests); this commit: `frontend/src/jjtl/SPEC.md` (§5.4 row, new §5.5, §7.2, §9.2, §10 rows), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: typecheck exit 0, no `error TS`; transform 4 files 58 tests pass; `npx vitest run src/jjtl` 50 passed files of 51, 940 tests pass, the red file `ai-prompt-sanitization.test.ts` at import (`window is not defined`, known); build exit 0, only the chunk-size warning. Full vitest not run.
+**Out-of-scope changes**: no (7 files, above five, all named by the GO: the five code files above, `SPEC.md`, this inbox)
+**Layer Impact Report**: not-required (JjTL executor and JjEL transform only; no sync or D-L file)
+**Smoke visivo**: non applicabile — no UI change; translation measured by unit tests only
+**Notes**: R1 measured: probe `_tmp_r1_attrtypes.ts` on port 3093, exit 0, `nameOf(a.type)` gives `Expression`/`Action` on `allAttributes`, inherited included. GO decisions 1-7 applied. Attribute types go to new fields `attributeType`/`attributeMany`, not `typeName`, so `Reach` and lazy/matched selection are unchanged. Bench: no `settleTerms` fails 15/20; no holes fails the inserted-term test. Trace binding reached through the private `link` of `TraceLinkBuilder` (ticket below).
+**Prompt document name**: 2026-11-28 23:25
+
+**Ticket** (low): `executor.ts` `lastBindingOf` reads the private `link` of `TraceLinkBuilder` by a cast, to rewrite the `targetValue` of a translated binding; a public accessor in `traceModel.ts`, outside this GO, would remove the cast. Not covered: `translate` with an unquoted `self` key, and terms bound inside a `forall` creation (site `selfIsOwner: false`, covered only by reading).
