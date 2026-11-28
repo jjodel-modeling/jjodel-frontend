@@ -932,3 +932,21 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): Alfonso's check on 3005 at 14:59, node-by-node compare 0/23 nodes 0/47 rows (P-2026-11-28-1505), dcn 14/0, drone 40/0, BPMN 12/12; partition-first-frame switch scene red on the stale export (pre-existing ticket), reload scene green. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 1 entry, then branch 3 entries and 2 tickets, verbatim; trunk file +56, branch file +13, 68 headings, none duplicated. First hook run 34 red (26 timeouts) from running beside the full suite; rerun alone 990/990. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292. Tip moved by 3 docs-only commits (cf9053c3e..a8a2c4514), accepted.
 **Prompt document name**: 2026-11-28 16:13
+
+## 2026-11-28 — test: partition first-frame probe from a named start, 0110 entry repaired (P-2026-11-28-1726)
+**Prompt**: `claude_2026-11-28_1726_prompt_first_frame_followups.md`, lane fast: `partition-first-frame.ts` starts its switch from a canvas it names and settles, counts read on the page; the 0105 tail removed from the 0110 entry of this inbox (`Log-Repair: 69f37ce14`).
+**Files touched**: `b33f3029c` `frontend/scripts/probe/partition-first-frame.ts`; `03cedc312` `docs/log-inbox/dcn.md` (repair); this commit: this entry and its ticket.
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 02:05 (the gate probe of P-2026-11-28-0205, red on the export regenerated at 13:10)
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe on port 3149, both scenes, Drone 2992x576 from the first frame, page errors none; R-GV-21 reverted with `git apply -R` of `196c782f5`, exit 1 at 2960x664 and 2616x516; not checked by Alfonso)
+**Notes**: Start is the abstract syntax Structured, not the export's `DCN class diagram` the prompt named: from it the switch shows a real stale frame on the trunk (ticket below), so it cannot gate R-GV-21. Repair option A of the chat: 9 lines removed, Outcome to Regressions kept as inherited from 0105. Gates: typecheck:scripts exit 0; check:scripts, check:docs 5/5, check:agents, check:addonly PASS.
+**Prompt document name**: 2026-11-28 17:26
+
+## 2026-11-28 — ticket: a switch from DCN class diagram paints Drone around children left where that viewpoint put them
+**Ticket**: on `~/jjodel-demo-exports/dcn/dcn-drone.jjodel`, switching from its `DCN class diagram` to the probe's `DCN class diagram (probe)` paints at t 985.7 a frame with Drone 1265x977 and Mode 1265x850 around children still at the start viewpoint's positions (Charging 76,182.5, Ready 76,326.5); about 230 ms later (t 1216) all settle, Drone 2992x576. Measured the same with and without R-GV-21, so not the child-size reading: the children's positions, not their sizes. From the abstract syntax there is no such frame.
+**Priority**: medium
+**Found in**: P-2026-11-28-1726
