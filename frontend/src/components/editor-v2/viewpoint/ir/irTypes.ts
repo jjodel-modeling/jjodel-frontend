@@ -130,6 +130,10 @@ export interface TextStyle {
     letterSpacing?: number;
     /** Case transform (R-VP-20), scalar like `letterSpacing`. Absent = the surface's CSS. */
     textTransform?: TextTransformToken;
+    /** Wrap at a maximum width in px (R-GV-20, P-2026-11-28-0105): the row breaks between words, and
+     *  inside a token longer than the width, and grows in height instead. Honoured on a row surface only
+     *  (`rowFormat.style`, a row view's `style`); `validateIR` refuses it elsewhere. Absent = no wrap. */
+    wrap?: { maxWidth: number };
 }
 
 export interface LabelSpec {
@@ -602,6 +606,8 @@ export type HeaderSide = 'w' | 'n';
 export type ContainerFrame = 'hull' | 'self';
 /** The line between two partitions (S2b, spec addendum §11): `dashed` for UML orthogonal regions. */
 export type PartitionSeparator = 'solid' | 'dashed';
+/** Where a `partitions` container's own content sits (R-GV-19): `above` its partitions, which start under it. */
+export type ContainmentContent = 'above';
 
 export interface ContainmentLayout {
     mode: ContainmentLayoutMode;
@@ -616,6 +622,9 @@ export interface ContainmentLayout {
     frame?: ContainerFrame;
     /** `partitions` only. Absent = 'solid' (today's). */
     separator?: PartitionSeparator;
+    /** `partitions` on a vertical stack only (R-GV-19). Absent = the partitions lay over the container's content, as
+     *  today. `above`: they start under the content the node measures (its name and rows), the frame grows by it. */
+    content?: ContainmentContent;
 }
 
 /** What a drop across a container boundary does to the model (R-GV-8, spec addendum §6). */
@@ -1068,6 +1077,9 @@ export interface CompiledTextStyle {
     /** R-VP-20: undefined / '' mean "no override", like the other axes' fallbacks. */
     letterSpacing?: CompiledConditional<number | undefined>;
     textTransform?: CompiledConditional<TextTransformToken | ''>;
+    /** R-GV-20: kept verbatim when the width is finite and above 0, absent otherwise. Read by the row
+     *  renderers through `wrapMaxWidth`, not by `resolveTextStyle`: it needs a class, not only a style. */
+    wrap?: { maxWidth: number };
 }
 
 export interface CompiledLabel {
@@ -1146,4 +1158,6 @@ export interface CompiledContainmentLayout {
     frame?: ContainerFrame;
     /** Set only to 'dashed' on a `partitions` layout that declares it (S2b). */
     separator?: PartitionSeparator;
+    /** Set only to 'above' on a vertical `partitions` layout that declares it (R-GV-19). */
+    content?: ContainmentContent;
 }

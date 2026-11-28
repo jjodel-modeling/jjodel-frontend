@@ -329,7 +329,9 @@ export async function buildViewpoint(page: Page, name: string, views: Array<[str
 }
 
 export async function pickViewpoint(page: Page, name: string) {
-    await page.locator('.toolbar-viewpoint-trigger:not([disabled])').first().click();
+    // R-MT-39 removed the toolbar's viewpoint trigger: the syntax chip opens the same listbox (Toolbar.tsx). Every dock
+    // pane keeps its toolbar mounted, so the chip is the active pane's.
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
     await page.waitForTimeout(400);
     await page.locator('.toolbar-viewpoint-menu__option', { hasText: name }).first().click();
     await page.waitForTimeout(4000);

@@ -13,7 +13,7 @@
 import {
     compileView, compileEdgeView, compileRowView, LABEL_ANCHORS, TEXT_TRANSFORMS,
     CHANNEL_EDGES, HEADER_SIDES, LABEL_ORIENTATIONS, LAYOUT_MODES, MEMBERSHIP_MODES, PARTITION_AXES,
-    CONTAINER_FRAMES, PARTITION_SEPARATORS,
+    CONTAINER_FRAMES, PARTITION_SEPARATORS, CONTAINMENT_CONTENTS,
 } from './irCompile';
 import { CONTAINER_ENDPOINT } from './irTypes';
 import { parsePathExpr } from './pathExpr';
@@ -176,8 +176,19 @@ const readOf = (v: unknown) => (typeof v === 'number' ? String(v) : JSON.stringi
  * TextStyle already had keep being checked by the compile alone, as before, so a view that
  * validated before C2 validates now. A surface that is not an object is left to its own rule.
  */
-function textStyleAxesError(style: unknown, where: string): string | null {
+function textStyleAxesError(style: unknown, where: string, rowSurface = false): string | null {
     if (!isPlainObject(style)) return null;
+    // R-GV-20: `wrap` on the two row surfaces only, an object with a finite width above 0 (px).
+    const wrap = style.wrap;
+    if (wrap !== undefined) {
+        if (!rowSurface) {
+            return `[ir] ${where}.wrap is honoured on a row style only (rowFormat.style, a row view's style), read ${readOf(wrap)}`;
+        }
+        const mw = isPlainObject(wrap) ? wrap.maxWidth : undefined;
+        if (!(typeof mw === 'number' && Number.isFinite(mw) && mw > 0)) {
+            return `[ir] ${where}.wrap must be { maxWidth: <a number of px above 0> }, or absent for no wrap, read ${readOf(wrap)}`;
+        }
+    }
     const ls = style.letterSpacing;
     if (ls !== undefined && !(typeof ls === 'number' && Number.isFinite(ls))) {
         return `[ir] ${where}.letterSpacing must be a finite number (em), or absent for the surface's spacing, read ${readOf(ls)}`;
@@ -245,7 +256,7 @@ function c2KeysError(ir: AnyViewIR): string | null {
                         return `[ir] ${at}.source.exclude must be an array of feature names, or absent for every slot, read ${readOf(exclude)}`;
                     }
                 }
-                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`);
+                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`, true);
                 if (rowStyle) return rowStyle;
                 const segments: unknown = fc?.rowFormat?.segments;
                 if (Array.isArray(segments)) {
@@ -259,7 +270,7 @@ function c2KeysError(ir: AnyViewIR): string | null {
         }
     }
     if (ir.kind === 'row') {
-        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style');
+        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style', true);
     }
     if (ir.kind === 'edge') {
         const labels: unknown = (ir as EdgeViewIR).edge?.labels;
@@ -374,6 +385,12 @@ function containmentKeysError(ir: AnyViewIR): string | null {
         if (layout.separator !== undefined) {
             if (layout.mode !== 'partitions') return `[ir] containment.layout.separator applies to partitions only, read on ${readOf(layout.mode)}`;
             if (!has(PARTITION_SEPARATORS, layout.separator)) return `[ir] containment.layout.separator must be one of ${Object.keys(PARTITION_SEPARATORS).join(' | ')}, or absent for solid, read ${readOf(layout.separator)}`;
+        }
+        // R-GV-19: `content: 'above'` starts the partitions under the container's own content, on a vertical stack.
+        if (layout.content !== undefined) {
+            if (layout.mode !== 'partitions') return `[ir] containment.layout.content applies to partitions only, read on ${readOf(layout.mode)}`;
+            if (!has(CONTAINMENT_CONTENTS, layout.content)) return `[ir] containment.layout.content must be one of ${Object.keys(CONTAINMENT_CONTENTS).join(' | ')}, or absent for the partitions over the content, read ${readOf(layout.content)}`;
+            if (layout.axis === 'horizontal') return `[ir] containment.layout.content 'above' needs a vertical stack (the content sits over the partitions), read axis ${readOf(layout.axis)}`;
         }
     }
 

@@ -296,6 +296,24 @@ const EXPRESSION_LABEL_CSS = `
 .ir-node-content .ir-label.ir-label--expr { max-width: 460px; }
 `;
 
+/** R-GV-20 (P-2026-11-28-0105): rows that wrap. A text node of its own after the three above, for the same reason:
+ *  it appends, BASE_CSS stays byte-identical, and the equal-specificity span rule below wins by order. */
+const ROW_WRAP_CSS = `
+/* A row whose style declares wrap carries its max-width inline. It is
+   drawn in inline flow, not flex: in a flex row a short literal shrinks with a long value and breaks
+   itself. The spans break between words, and inside a token longer than the width, and show the text
+   in full; the 4px left margin keeps the gap of the flex row. The cap is on the row, so the max-content
+   measures (useContentSize, irContainerContent) read the capped width and the wrapped height.
+   Every span, not only the row's own: the R-STR-6 ladder paints a value inside the cell
+   (.mm-object__scalar, nowrap and clipped in instanceNode.scss). The editable cell is inline-block,
+   which would drop a long value to a line of its own: inline unless empty, where its min-width is
+   the double-click target. Measured on the DCN class viewpoint, P-2026-11-28-0105. */
+.ir-node-content .ir-compartment .ir-row--wrap { display: block; }
+.ir-node-content .ir-compartment .ir-row--wrap > span:not(:empty) { display: inline; }
+.ir-node-content .ir-compartment .ir-row--wrap span { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.ir-node-content .ir-compartment .ir-row--wrap > span + span { margin-left: 4px; }
+`;
+
 function ensureStyleTag(): HTMLStyleElement | null {
     if (typeof document === 'undefined') return null;
     let tag = document.getElementById(STYLE_TAG_ID) as HTMLStyleElement | null;
@@ -305,6 +323,7 @@ function ensureStyleTag(): HTMLStyleElement | null {
         tag.appendChild(document.createTextNode(BASE_CSS));
         tag.appendChild(document.createTextNode(BINDING_ROWS_CSS));
         tag.appendChild(document.createTextNode(EXPRESSION_LABEL_CSS));
+        tag.appendChild(document.createTextNode(ROW_WRAP_CSS));
         document.head.appendChild(tag);
     }
     return tag;
