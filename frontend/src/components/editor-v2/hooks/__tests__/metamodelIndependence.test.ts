@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { creationOptions, synthesisPlan, type SynthesisPlan } from '../instantiate';
+import {
+    creationOptions, instanceRows, linkOptions, linkPlan, linkRecord, ontoReadView, readOntoBindings, readOntoParameters, synthesisPlan,
+    syncSlotsPlan, valueKindsOf, type DGet, type SynthesisPlan,
+} from '../instantiate';
 import { detectInstantiationProblems, type InstantiationFinding, type InstantiationFindingKind } from '../../problems/instantiationToProblems';
 import { checkBindings, type BindingVerdict } from '../../../../model/ontological/bindingCheck';
+import { recordFor, slotDiff } from '../../../../model/ontological/bindingReader';
 import type { OntoBinding, OntoValueKind } from '../../../../model/ontological/bindingCodec';
 import { SKETCH_TYPE, type MetamodelSketch } from '../../../../model/simulation/profileBinder';
 
@@ -403,5 +407,327 @@ describe('the instantiation services on two metamodels bound to one catalog (dec
         const { la } = both();
         la.value('dune_year', 'String', '1965');
         expect(detectInstantiationProblems(la.get, 'M1').map(f => f.description)).toEqual(['year : Integer holds a Text']);
+    });
+});
+
+// ── The write-back read back (P-2026-11-28-1652) ────────────────────────────────────────────────────────────────────
+//
+// The law of an editing service: reading the model after the edit gives what the edit asked for. The tests above
+// compare the plans; these apply them and read the result back through the services' own reading, on both metamodels.
+
+/** Raw writes over a dialect's records, the shapes of `library`, with no identity slot written unasked. */
+function writer(db: Db) {
+    const val = (objectId: string, feature: string, values: unknown[]) => {
+        const vid = `${objectId}.${feature}`;
+        if (!db[vid]) { db[vid] = { className: 'DValue', id: vid, father: objectId, instanceof: feature, values: [] }; db[objectId].features.push(vid); }
+        db[vid].values.push(...values);
+        return vid;
+    };
+    const obj = (id: string, metaclass: string, father: string) => {
+        db[id] = { className: 'DObject', id, instanceof: metaclass, father, features: [] };
+        if (db[father]?.className === 'DModel') db[father].objects.push(id);
+    };
+    return { val, obj };
+}
+
+const classNamed = (db: Db, name: string): string => {
+    const id = Object.values(db).find(r => r.className === 'DClass' && r.name === name)?.id;
+    if (id === undefined) throw new Error(`no metaclass ${name}`);
+    return id;
+};
+
+/**
+ * THE TEST'S HELPER, NOT THE EDITOR'S. The editor writes a plan through `synthesize` and `createSlots`
+ * (`instantiate.ts:1458`, `:1415`) into `createInstance` (`createAdapter.ts:491`), which calls `addObject` on the L
+ * proxies of the live store: a pure test cannot run it (report `discovery_2026-11-28_instantiation_write_back_tests.md`
+ * §3). This follows the plan field by field, as those calls do: one object of `instanceMetaclass` at the model root
+ * seeded with `instanceSeed` (`name` as `DObject.name` and the identity slot, as `createInstance` routes it); one object
+ * of `slotMetaclass` per planned slot, held through `slotKey`, seeded with its `seed`; one object of `value.metaclass`
+ * with `value.seed`, held through `valueKey`. Only the seeded keys are written. Fresh ids are `${prefix}0`, `${prefix}1`...
+ */
+function applyPlan(db: Db, p: SynthesisPlan, prefix: string): string {
+    const w = writer(db);
+    let n = 0;
+    const make = (metaclassName: string, father: string, seed: Record<string, unknown>) => {
+        const metaclass = classNamed(db, metaclassName);
+        const id = `${prefix}${n++}`;
+        w.obj(id, metaclass, father);
+        for (const [key, v] of Object.entries(seed)) {
+            const feature = featureIn(db, metaclass, key);
+            if (feature === undefined) throw new Error(`${metaclassName} has no ${key}`);
+            if (key === 'name') db[id].name = v;
+            w.val(id, feature, [v]);
+        }
+        return { id, metaclass };
+    };
+    const inst = make(p.instanceMetaclass, p.modelId, p.instanceSeed);
+    if (p.slotKey === null || p.slotMetaclass === null) return inst.id;
+    const container = featureIn(db, inst.metaclass, p.slotKey)!;
+    const slots = w.val(inst.id, container, []);
+    for (const s of p.slots) {
+        const slot = make(p.slotMetaclass, slots, s.seed);
+        db[slots].values.push(slot.id);
+        if (s.value === null || p.valueKey === null) continue;
+        const holder = w.val(slot.id, featureIn(db, slot.metaclass, p.valueKey)!, []);
+        db[holder].values.push(make(s.value.metaclass, holder, s.value.seed).id);
+    }
+    return inst.id;
+}
+
+/** The instance `id` as the services read it: its classifier, its name, and per slot the feature's name and its values. */
+function readBack(get: DGet, record: OntoBinding, id: string) {
+    const view = ontoReadView(get);
+    const kinds = valueKindsOf(readOntoParameters(get, 'M1'), record);
+    const valueOf = (v: string) => {
+        const k = kinds.find(x => x.create === view.metaclassOf(v));
+        if (!k) return `?${v}`;
+        return k.when === 'instance' ? view.referenceTargets(v, k.field)[0] : view.attributeValue(v, k.field);
+    };
+    return {
+        classifier: view.referenceTargets(id, record.typeReference)[0],
+        name: get(id)?.name,
+        slots: view.referenceTargets(id, record.slotContainer!).map(s => [
+            get(view.referenceTargets(s, record.definingFeature!)[0])?.name,
+            view.referenceTargets(s, record.valueHolder!).map(valueOf),
+        ]),
+    };
+}
+
+/** The M2 ids of UML carried to the other metamodel: the renaming the bindings induce, and the identity attribute. */
+function renameOf(u: Dialect, a: Dialect): (id: string) => string {
+    const r = induced(u, a);
+    r.set(u.name, a.name);
+    return id => r.get(id) ?? id;
+}
+
+/** The records `applyPlan` made under `prefix`, the fresh ids as `#n` (the bijection), the M2 ids through `rename`. */
+function madeRecords(db: Db, prefix: string, rename: (id: string) => string = id => id) {
+    const canon = (v: unknown) => (typeof v === 'string' && v.startsWith(prefix) ? `#${v.slice(prefix.length)}` : v);
+    return Object.values(db).filter(r => r.className === 'DObject' && String(r.id).startsWith(prefix)).map(r => ({
+        id: canon(r.id),
+        metaclass: rename(r.instanceof),
+        name: r.name,
+        owner: db[r.father]?.className === 'DValue' ? [canon(db[r.father].father), rename(db[r.father].instanceof)] : r.father,
+        features: (r.features as string[]).map(vid => [rename(db[vid].instanceof), db[vid].values.map(canon)]),
+    }));
+}
+
+const ok = <T,>(p: T | { error: string }): T => {
+    if (p !== null && typeof p === 'object' && 'error' in p) throw new Error((p as { error: string }).error);
+    return p as T;
+};
+
+const withDefaults = (l: Library) => { l.defaultOf('p_Publication_year', '2026'); l.defaultOf('p_Book_genre', 'fiction'); };
+
+/** The two member ends of an association, in the link record's feature container, typed through the feature type. */
+function ends(d: Dialect, association: string, list: Array<[string, string]>) {
+    const w = writer(d.db);
+    for (const [name, type] of list) {
+        const id = `p_${association}_${name}`;
+        w.obj(id, d.feature, w.val(association, d.link.featureContainer!, [id]));
+        d.db[id].name = name;
+        w.val(id, d.object.featureType as string, [type]);
+    }
+}
+
+type Side = [Dialect, Library, string];
+const sidesOf = (x: ReturnType<typeof both>): Side[] => [[x.u, x.lu, 'u#'], [x.a, x.la, 'a#']];
+
+describe('the write-back read back on two metamodels (P-2026-11-28-1652)', () => {
+    it('slot synthesis: the plan of Book, applied, reads back as a Book with its four slots, two values and no finding', () => {
+        const x = both();
+        for (const [d, l, prefix] of sidesOf(x)) {
+            withDefaults(l);
+            expect(detectInstantiationProblems(l.get, 'M1'), prefix).toEqual([]);
+            const book = applyPlan(d.db, asPlan(synthesisPlan(l.get, l.object, 'Book')), prefix);
+            expect(detectInstantiationProblems(l.get, 'M1'), prefix).toEqual([]);
+            expect(ok(syncSlotsPlan(l.get, l.object, book)).slots, prefix).toEqual([]);
+            expect(instanceRows(l.get, book, null), prefix).toEqual({ ghosts: [], orphans: {}, hidden: [] });
+            expect(readBack(l.get, l.object, book), prefix).toEqual({
+                classifier: 'Book', name: 'book1',
+                slots: [['isbn', []], ['genre', ['fiction']], ['title', []], ['year', [2026]]],
+            });
+        }
+        const made = madeRecords(x.u.db, 'u#', renameOf(x.u, x.a));
+        expect(made.map(r => r.id)).toEqual(['#0', '#1', '#2', '#3', '#4', '#5', '#6']);
+        expect(madeRecords(x.a.db, 'a#')).toEqual(made);
+    });
+
+    it('link creation: the plan of Holdings between cityLib and dune, applied, reads back as a link of its two ends', () => {
+        const x = both();
+        const plans: SynthesisPlan[] = [];
+        for (const [d, l, prefix] of sidesOf(x)) {
+            ends(d, 'Holdings', [['library', 'Library'], ['holdings', 'Publication']]);
+            const link = linkRecord(l.get, 'M1')!;
+            const options = linkOptions(l.get, 'dune', 'cityLib');
+            expect(options, prefix).toEqual([{ id: 'Holdings', name: 'Holdings', ends: ['cityLib', 'dune'] }]);
+            const plan = ok(linkPlan(l.get, link, 'Holdings', options[0].ends));
+            plans.push(plan);
+            const id = applyPlan(d.db, plan, prefix);
+            const view = ontoReadView(l.get);
+            expect(recordFor(view, readOntoBindings(l.get, 'M1'), id)?.name, prefix).toBe('link');
+            expect(slotDiff(view, link, id), prefix).toEqual({ missing: [], orphans: [], cycles: [] });
+            expect(ok(syncSlotsPlan(l.get, link, id)).slots, prefix).toEqual([]);
+            expect(readBack(l.get, link, id), prefix).toEqual({
+                classifier: 'Holdings', name: 'holdings1', slots: [['library', ['cityLib']], ['holdings', ['dune']]],
+            });
+            // A link is judged by no object-record rule (decision D4) and draws no rows (S4): both say so.
+            expect(detectInstantiationProblems(l.get, 'M1'), prefix).toEqual([]);
+            expect(instanceRows(l.get, id, null), prefix).toBeNull();
+        }
+        expect(plans[1]).toEqual(x.rn.plan(plans[0]));
+        const made = madeRecords(x.u.db, 'u#', renameOf(x.u, x.a));
+        expect(made).toHaveLength(5);
+        expect(madeRecords(x.a.db, 'a#')).toEqual(made);
+    });
+
+    const CLASSIFIERS = ['Book', 'Magazine', 'Library', 'Member', 'Publication'];
+    const outputs = (l: Library) => ({
+        options: creationOptions(l.get, l.object, 'M1'),
+        plans: CLASSIFIERS.map(c => synthesisPlan(l.get, l.object, c)),
+        findings: detectInstantiationProblems(l.get, 'M1'),
+    });
+    const FINDING_SCENARIOS: Array<[string, (l: Library) => void, InstantiationFindingKind[]]> = [
+        ['a clean library', () => undefined, []],
+        ['an orphan, a missing feature, a duplicate and a wrong value', l => {
+            l.slot('dune', 'p_Member_name');
+            l.prop('Book', 'pages', 'Integer');
+            l.slot('dune', 'p_Publication_title', 'String', 'Dune II', 'dune_title2');
+            l.value('mag1_year', 'String', '1965');
+        }, ['missing', 'orphan', 'duplicate', 'value-type']],
+    ];
+
+    /**
+     * What no role reads, written on one side: M2 attributes the binding does not name (UML: `lower`, `upper` on
+     * MultiplicityElement and `visibility` on NamedElement; the other: the same names on its feature and named classes)
+     * and `note` on the instance metaclass, their values on every M1 object that has them, and a metaclass `Comment` no
+     * role reaches with one object at the root. `step` 0 writes them, 1 changes every value.
+     */
+    function outsideReduct(d: Dialect, step: 0 | 1) {
+        const { db } = d;
+        const w = writer(db);
+        const named = db[d.name].father;
+        const multiplicity = db.MultiplicityElement ? 'MultiplicityElement' : d.feature;
+        const attrs: Array<[string, string, string, unknown[]]> = [
+            [multiplicity, 'lower', 'EInt', [0, 1]], [multiplicity, 'upper', 'EInt', [1, -1]],
+            [named, 'visibility', 'EString', ['public', 'private']], [d.instance, 'note', 'EString', ['n', 'm']],
+        ];
+        if (step === 0) {
+            db.Comment = { className: 'DClass', id: 'Comment', name: 'Comment', extends: [], abstract: false, attributes: [], references: [] };
+            attrs.push(['Comment', 'body', 'EString', []]);
+            for (const [owner, name, type] of attrs) {
+                const id = `a_${owner}_${name}`;
+                db[id] = { className: 'DAttribute', id, name, father: owner, type };
+                db[owner].attributes.push(id);
+            }
+            w.obj('remark', 'Comment', 'M1');
+            w.val('remark', 'a_Comment_body', ['first']);
+        } else {
+            db['remark.a_Comment_body'].values = ['second'];
+        }
+        for (const r of Object.values(db).filter(x => x.className === 'DObject' && x.id !== 'remark')) {
+            for (const [owner, name, , values] of attrs) {
+                if (values.length === 0 || !conforms(db, r.instanceof, owner)) continue;
+                const vid = `${r.id}.a_${owner}_${name}`;
+                if (db[vid]) db[vid].values = [values[step]];
+                else w.val(r.id, `a_${owner}_${name}`, [values[step]]);
+            }
+        }
+    }
+
+    it.each(FINDING_SCENARIOS)('a feature outside the reduct, %s: the three services give what they gave before', (_, mutate, kinds) => {
+        for (const side of ['u', 'a'] as const) {
+            const x = both();
+            const d = side === 'u' ? x.u : x.a;
+            const l = side === 'u' ? x.lu : x.la;
+            withDefaults(l);
+            mutate(l);
+            const before = outputs(l);
+            expect(before.findings.map(f => f.kind), side).toEqual(kinds);
+            outsideReduct(d, 0);
+            expect(d.db['p_Book_isbn.a_' + (side === 'u' ? 'MultiplicityElement' : d.feature) + '_lower'].values, side).toEqual([0]);
+            expect(outputs(l), side).toEqual(before);
+            outsideReduct(d, 1);
+            expect(d.db['p_Book_isbn.a_' + (side === 'u' ? 'MultiplicityElement' : d.feature) + '_lower'].values, side).toEqual([1]);
+            expect(outputs(l), side).toEqual(before);
+        }
+    });
+
+    /** Two classifiers, two instances, two features and two slots, each pair's ids swapped; the names stay. */
+    const SIGMA = new Map<string, string>([
+        ['Book', 'Magazine'], ['Magazine', 'Book'], ['dune', 'mag1'], ['mag1', 'dune'],
+        ['p_Book_isbn', 'p_Magazine_issue'], ['p_Magazine_issue', 'p_Book_isbn'], ['dune_title', 'mag1_issue'], ['mag1_issue', 'dune_title'],
+    ]);
+    const sigma = (v: unknown) => (typeof v === 'string' ? SIGMA.get(v) ?? v : v);
+
+    /** The records with the M1 ids moved by `SIGMA`: ids, fathers, the model's roots and the values of references only. */
+    function permuted(db: Db): Db {
+        const out: Db = {};
+        for (const r of Object.values(db)) {
+            const c: Rec = { ...r, id: sigma(r.id) };
+            if (r.className === 'DObject' || r.className === 'DValue') c.father = sigma(r.father);
+            if (r.className === 'DValue' && db[r.instanceof]?.className === 'DReference') c.values = r.values.map(sigma);
+            if (r.className === 'DModel' && Array.isArray(r.objects)) c.objects = r.objects.map(sigma);
+            out[c.id] = c;
+        }
+        return out;
+    }
+    const carried = (o: ReturnType<typeof outputs>): ReturnType<typeof outputs> => ({
+        options: o.options.map(x => ({ ...x, id: sigma(x.id) as string })),
+        plans: o.plans.map(p => ('error' in p ? p : {
+            ...p,
+            classifier: sigma(p.classifier) as string,
+            instanceSeed: Object.fromEntries(Object.entries(p.instanceSeed).map(([k, v]) => [k, k === 'name' ? v : sigma(v)])) as Record<string, string>,
+            slots: p.slots.map(s => ({
+                feature: sigma(s.feature) as string,
+                seed: Object.fromEntries(Object.entries(s.seed).map(([k, v]) => [k, sigma(v)])) as Record<string, string>,
+                value: s.value && { ...s.value, seed: Object.fromEntries(Object.entries(s.value.seed).map(([k, v]) => [k, sigma(v)])) as Record<string, string | number | boolean> },
+            })),
+            cycles: p.cycles.map(c => c.map(sigma) as string[]),
+        })),
+        findings: o.findings.map(f => ({
+            ...f,
+            key: f.key.split(/([:,])/).map(sigma).join(''),
+            instance: sigma(f.instance) as string | null,
+            anchors: f.anchors.map(sigma) as string[],
+            related: f.related.map(sigma) as string[],
+        })),
+    });
+
+    it.each(FINDING_SCENARIOS)('identities, %s: with the ids permuted the outputs are the old ones carried through the bijection', (_, mutate) => {
+        for (const side of ['u', 'a'] as const) {
+            const x = both();
+            const l = side === 'u' ? x.lu : x.la;
+            withDefaults(l);
+            mutate(l);
+            const before = outputs(l);
+            const db = permuted((side === 'u' ? x.u : x.a).db);
+            expect(db.Magazine.name, side).toBe('Book');
+            const get = (id: string) => db[id];
+            const after = {
+                options: creationOptions(get, l.object, 'M1'),
+                plans: CLASSIFIERS.map(c => synthesisPlan(get, l.object, sigma(c) as string)),
+                findings: detectInstantiationProblems(get, 'M1'),
+            };
+            expect(after, side).toEqual(carried(before));
+            expect(after, side).not.toEqual(before);
+        }
+    });
+
+    it('an edit the write-back refuses: both sides refuse it with the same error', () => {
+        const x = both();
+        const refusals = sidesOf(x).map(([d, l]) => {
+            const link = linkRecord(l.get, 'M1')!;
+            const none = linkPlan(l.get, link, 'Holdings', ['cityLib', 'dune']);
+            ends(d, 'Holdings', [['library', 'Library']]);
+            const one = linkPlan(l.get, link, 'Holdings', ['cityLib', 'dune']);
+            return { none, one, nowhere: synthesisPlan(l.get, l.object, 'nowhere') };
+        });
+        expect(refusals[0]).toEqual({
+            none: { error: 'a link needs two ends and a value holder' },
+            one: { error: 'a link needs two ends and a value holder' },
+            nowhere: { error: 'the classifier is in no model' },
+        });
+        expect(refusals[1]).toEqual(refusals[0]);
     });
 });
