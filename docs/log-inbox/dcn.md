@@ -967,3 +967,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): 3001 answers HTTP 200; `frontend/src/jjel/transform` is imported by nothing in the app, so no screen to check. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 1 entry (partition-fix merge), then branch 1 entry (1630), verbatim; trunk file +13, branch file +13, 70 headings, none duplicated. First trunk vitest run 2 timeouts from running beside the branch count; rerun alone 16760/16763. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 17:49
+
+## 2026-11-28 — feat: satisfiable classifications of a DCN viewpoint (P-2026-11-28-1800)
+**Prompt**: `claude_2026-11-28_1800_prompt_dcn_classification_space.md`, lane full: slice (c') of the dcn-esm discovery, a pure `classificationSpace` that returns every satisfiable classification of one viewpoint with a witness (R-DCN-47), over finite domains keyed by `JjelPlace` (R-DCN-48). Nothing calls it yet.
+**Files touched**: `a1211a369`: new `frontend/src/model/dcn/classificationSpace.ts`, new `frontend/src/model/dcn/__tests__/classificationSpace.test.ts`; this commit: this entry and the Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0, no `error TS`; the new file 13 tests green; `src/model/dcn` + `src/jjel/transform` 5 files, 84 tests green; build exit 0 (chunk-size and dynamic-import warnings only).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (pure module, imported by nothing in the app)
+**Smoke visivo**: non applicabile
+**Notes**: Mode: the six of discovery §8.5 in 36 valuations (product 56661). Alert, folded by hand to `self.wind`, `self.temperature`, `self.humidity`, `self.[rain]`: {Adverse}, {Moderate}, {Safe} and the empty set (unclassified), none ambiguous (the wind thresholds split the three), 3520 valuations. Renames: `Domain` collides with `netTypes.ts:28`, so `PlaceDomain`; the result is `{ kind: 'space', classifications, method, valuations }`, not a bare array. The cap applies to the representatives too.
+**Prompt document name**: 2026-11-28 18:00
