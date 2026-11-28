@@ -545,3 +545,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile (tests only)
 **Notes**: No pure plan-to-writes function: createInstance writes through addObject on the live store (createAdapter.ts:491), so the plan is applied by a test helper, named so in its comment. 7/7 green on the first run, no service found wrong; two positive controls killed 2 tests each. The 157 the prompt gives for the head measures 150 for the five service importers (report §6 Q1). lower/upper/visibility are optional catalog roles, unbound in this fixture's binding.
 **Prompt document name**: 2026-11-28 16:52
+
+## 2026-11-28 — docs: discovery of the literal roles of the instantiation STC against the paper (P-2026-11-28-2340)
+**Prompt**: P-2026-11-28-2340 (chat C-2026-11-27-1925), read-only: the literal class and its payload as derived roles (A), the checker's owner, reference-type and subclass rules against Definition 6 (B), the facts of the merge of onto-stc-graded (C), the 157/150 count
+**Files touched**: `34bcbc38c`: docs/discovery/discovery_2026-11-28_onto_literal_roles.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — no code touched; at 6430defc3 `src/model/ontological` 6 files 159/159, the five service importers 157/157
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A: per-kind owner holds; a bad field is reported only in the dialog; one field per literal class and one kind per `when` unchecked; the literal class gets the sort check only. B: owner agrees; reference type incompatible on the mixin (paper warns); subclass not applied. C: 9 ahead, 76 behind, merge-tree clean. The 157 of P-1200 counted dcnToProblems (7). Probe and two temp worktrees in /private/tmp, removed. Detail: the report.
+**Prompt document name**: 2026-11-28 23:40
