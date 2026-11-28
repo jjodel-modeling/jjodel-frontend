@@ -682,3 +682,18 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Same failures on the trunk, so both predate dcn-notation. Drone 30 PASS, EX-1/EX-2 FAIL (no GV_SAVE), timeout at :1100: since `d8fff434d` (R-MT-39) «Abstract syntax» is a listbox section, not an option. UML 15 PASS, OD-1/2/4 FAIL (no node in the active pane), crash at :806; cause not found, candidate `36694dbfb` (onlyRenderVisibleElements), not proven. The runs overwrote four tracked assets, restored.
 **Prompt document name**: 2026-11-28 01:00
+
+## 2026-11-28 — fix: probes back to green on the syntax chip (P-2026-11-28-0140)
+**Prompt**: `claude_2026-11-28_0140_prompt_probes_syntax_chip_and_fixtures.md`, lane full on `fixture-check`, probe scripts only: confirm the UML count cause by framing, drone back to abstract syntax through «Structured», `check` survives an `undefined` detail, the 13 probes on `.toolbar-viewpoint-trigger` moved to the syntax chip.
+**Files touched**: `21bdd75fa` `uml-class-object-fixture.ts`; `d24f5cc03` `bpmn-lanes-fixture.ts`, `dcn-drone-fixture.ts`; `701be43a0` the 13 probes of report F5 and `frontend/scripts/benchmarks/bench_baseline.mjs`; this commit: this entry.
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-11-20 23:10
+**Causa**: (c)
+**Regressions**: unknown
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause proven: 0 object nodes before a zoom-out, 5 after. Drone 33 PASS, fails only EX-1/EX-2 (no GV_SAVE); UML final 30 PASS, fails only EX-1/RT-1 (GV_SAVE). bpmn 12/12, onto-binding-editor 10/10, onto-mlm 10/10, s3a 8/8, s3b 6/6; typecheck:scripts 0, no trigger left under frontend/scripts. Not run (over 3 min): gv-right-margin, library-gallery-clone, lost-containment-write, onto-s2, onto-s4, onto-split-rail. Out of scope: bench_baseline.mjs, 15 files. Status not flipped.
+**Prompt document name**: 2026-11-28 01:40
+
+**Ticket** (medium): UML R-O1 is flaky, 2 FAIL in 5 runs: the O1 seed's write of `nature.$slots.values` without `issue` does not land (four writes in 1.6 s, slot still holds it), so O2 fires too. Hidden since 2026-10-20 by the `:806` crash. `new-model-instantiate.ts` (247 s) fails before the picker: `model: null` at setup, empty palette, a `dialog-overlay` blocks Save at `:177`. `onto-mlm` and `bench_baseline.mjs` pick a «first non-level option», now a notation (onto-mlm fixed, bench fallback `o.v !== '0'` not).
