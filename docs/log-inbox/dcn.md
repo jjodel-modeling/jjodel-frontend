@@ -980,3 +980,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Mode: the six of discovery §8.5 in 36 valuations (product 56661). Alert, folded by hand to `self.wind`, `self.temperature`, `self.humidity`, `self.[rain]`: {Adverse}, {Moderate}, {Safe} and the empty set (unclassified), none ambiguous (the wind thresholds split the three), 3520 valuations. Renames: `Domain` collides with `netTypes.ts:28`, so `PlaceDomain`; the result is `{ kind: 'space', classifications, method, valuations }`, not a bare array. The cap applies to the representatives too.
 **Prompt document name**: 2026-11-28 18:00
+
+## 2026-11-28 — merge: dcn-esm-class into alfonso-frontend-jjtl (P-2026-11-28-1833)
+**Prompt**: `claude_2026-11-28_1833_prompt_merge_dcn-esm-class.md`, lane full, merge rendered by `lane-run merge`: `dcn-esm-class` at `f57bc9d40` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `b50e5cb44`, 2 commits on the branch side, 1 on the trunk side (this prompt's `610a0be1b`).
+**Files touched**: merge `7d1324847`, 4 files from the branch side: `docs/log-inbox/dcn.md`, the 1800 prompt, new `frontend/src/model/dcn/classificationSpace.ts` and its test. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7d1324847`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 644 passed files (647), 16815 passed, 3 skipped (16818), equal to the expected trunk tip 16805 plus the branch's 13 new tests in 1 file, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L file touched; the module is pure and imported by nothing in the app)
+**Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): 3001 answers HTTP 200; `classificationSpace.ts` is imported by nothing in the app, so no screen to check. Alfonso in the morning digest.
+**Notes**: Clean merge, no union; index tree equal to merge-tree `9040db158`. Two full vitest runs (trunk, branch) killed at the time limit under memory pressure (swap ~12 GB, load ~175); trunk re-measured with `--maxWorkers=2`, branch by its one new file only. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292. Tip moved after the merge by docs-only `23851650a` (another chat).
+**Prompt document name**: 2026-11-28 18:33
