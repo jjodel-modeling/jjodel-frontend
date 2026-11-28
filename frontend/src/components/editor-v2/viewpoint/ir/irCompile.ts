@@ -350,7 +350,16 @@ function compileTextStyle(style: TextStyle | undefined, deps: Set<string>): Comp
     // reaches the fallback; anything else that does resolves to "no override".
     if (style.letterSpacing !== undefined) out.letterSpacing = compileConditional<number | undefined>(style.letterSpacing, undefined, deps);
     if (style.textTransform !== undefined) out.textTransform = compileConditional<TextTransformToken | ''>(style.textTransform, '', deps);
+    // R-GV-20: permissive towards what is persisted, as the two axes above: a width that is not a
+    // finite number above 0 drops the wrap, the row renders as without the key.
+    const mw = (style.wrap as { maxWidth?: unknown } | undefined)?.maxWidth;
+    if (typeof mw === 'number' && Number.isFinite(mw) && mw > 0) out.wrap = { maxWidth: mw };
     return out;
+}
+
+/** The wrap width of a compiled row style (R-GV-20), or undefined when the style declares none. */
+export function wrapMaxWidth(cs: CompiledTextStyle | undefined): number | undefined {
+    return cs?.wrap?.maxWidth;
 }
 
 /**

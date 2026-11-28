@@ -130,6 +130,10 @@ export interface TextStyle {
     letterSpacing?: number;
     /** Case transform (R-VP-20), scalar like `letterSpacing`. Absent = the surface's CSS. */
     textTransform?: TextTransformToken;
+    /** Wrap at a maximum width in px (R-GV-20, P-2026-11-28-0105): the row breaks between words, and
+     *  inside a token longer than the width, and grows in height instead. Honoured on a row surface only
+     *  (`rowFormat.style`, a row view's `style`); `validateIR` refuses it elsewhere. Absent = no wrap. */
+    wrap?: { maxWidth: number };
 }
 
 export interface LabelSpec {
@@ -1073,6 +1077,9 @@ export interface CompiledTextStyle {
     /** R-VP-20: undefined / '' mean "no override", like the other axes' fallbacks. */
     letterSpacing?: CompiledConditional<number | undefined>;
     textTransform?: CompiledConditional<TextTransformToken | ''>;
+    /** R-GV-20: kept verbatim when the width is finite and above 0, absent otherwise. Read by the row
+     *  renderers through `wrapMaxWidth`, not by `resolveTextStyle`: it needs a class, not only a style. */
+    wrap?: { maxWidth: number };
 }
 
 export interface CompiledLabel {

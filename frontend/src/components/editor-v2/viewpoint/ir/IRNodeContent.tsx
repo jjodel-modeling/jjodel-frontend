@@ -111,7 +111,7 @@ import { useContainerContentReading } from './irContainerContent';
 import { getMarkerDef, MARKER_STROKE_WIDTH, MARKER_VIEWBOX } from './markerRegistry';
 import IRRow from './IRRow';
 import { instanceFlight, instanceRows, materializeSlot, subscribeInstanceFlights, type InstanceRows } from '../../hooks/instantiate';
-import { resolveTextStyle } from './irCompile';
+import { resolveTextStyle, wrapMaxWidth } from './irCompile';
 
 /**
  * A badge sits in its corner on every form (P-2026-09-29-2122). On the five SVG-painted forms
@@ -845,7 +845,7 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                             style={{ ...overText(resolveTextStyle(fc.rowStyle, readCtx, objectId)), ...(fc.separator ? separatorColorStyle : undefined) }}
                         >
                             {shownChildIds.map(childId => (
-                                <IRRow key={childId} childObjectId={childId} orphan={bindingRows?.orphans[childId]} />
+                                <IRRow key={childId} childObjectId={childId} orphan={bindingRows?.orphans[childId]} wrapMaxWidth={wrapMaxWidth(fc.rowStyle)} />
                             ))}
                             {/* S3b ghost rows (D2): a fixed format, `<name> = ` and the value cell; no row view can run
                                 on an object that does not exist. */}
@@ -889,6 +889,9 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                 // either, as the native rows do (ObjectNode.tsx); `shownRows` applies both.
                 const source = shownRows(fc);
                 if (source.length === 0) return null;
+                // R-GV-20: the wrap width goes on each row, not on the compartment, whose separator must
+                // keep spanning the node when another compartment is wider.
+                const wrapW = wrapMaxWidth(fc.rowStyle);
                 return (
                     <div
                         key={fc.id}
@@ -898,7 +901,8 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                         {source.map(row => (
                             <div
                                 key={row.key}
-                                className="ir-row"
+                                className={wrapW !== undefined ? 'ir-row ir-row--wrap' : 'ir-row'}
+                                style={wrapW !== undefined ? { maxWidth: `${wrapW}px` } : undefined}
                                 /* Alt+click is the accelerator, exactly as on the native
                                    branch (ObjectNode.tsx). A modifier leaves every gesture
                                    already bound on this row where it was: plain click still
