@@ -8053,6 +8053,12 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
   `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
   line needs a reference-edge style the views do not have, a separate lane if wanted.
+- **R-DCN-44** (2026-11-28, ratified by Alfonso 08:02 on his own proposal of 07:07, evidence: read, verified: none, reversible: trunk).
+  Amends R-DCN-39. **A viewpoint is drawn outside its static class, as a container of its own holding its dynamic
+  classes**, because a static class may own several viewpoints and each is a perspective of its own, not a part of the
+  class. The static class is a plain UML class box. Each viewpoint is joined to its static class by an edge whose end
+  at the static class is a hollow triangle with a bar across its base (the line meets the bar), a new end glyph
+  distinct from generalization. R-GV-19 stays in the engine; the DCN no longer uses it.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
