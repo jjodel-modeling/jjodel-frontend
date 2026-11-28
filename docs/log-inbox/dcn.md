@@ -709,6 +709,9 @@ active log is not touched by this lane.
 ## 2026-11-28 — feat: rows that wrap at a maximum width, `TextStyle.wrap` (P-2026-11-28-0105)
 **Prompt**: `claude_2026-11-28_0105_prompt_ir_row_wrap.md`, lane full: an additive `TextStyle.wrap: { maxWidth }` so the DCN `inv:` row is shown in full and wrapped (R-DCN-40). One continuation after the context ceiling.
 **Files touched**: `0f046464b` discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`; `f68e8a572` under `frontend/src/components/editor-v2/viewpoint/ir/`: `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `__tests__/irRowWrap.test.ts` (new); `8368d260e` `docs/spec/claude_spec_2026-07-27_ir_textstyle_addendum.md` §13, `docs/decisions.md` R-GV-20; this commit: this entry and the Status of the prompt file.
+## 2026-11-28 — discovery: partition first-frame size (P-2026-11-28-0110)
+**Prompt**: `claude_2026-11-28_0110_prompt_partition_first_frame_size_discovery.md`, lane discovery: why `Drone` and its partition `Mode` change size 200 to 600 ms after the first frame, whether a BPMN pool does, the smallest fix and its tests.
+**Files touched**: `55d22df4d` `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`; this commit: this entry and the Status of the prompt file.
 **Outcome**: ✅ completed
 **Corregge**: —
 **Causa**: —
@@ -722,3 +725,8 @@ active log is not touched by this lane.
 **Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
 
 **Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Read-only, no source changed. Probes gitignored on port 3148: reload sizes children by the 160x60 fallback of `sizeOf` (exact match, children hidden), switch by the previous viewpoint's `measured` (Ready 528 wide, exact width match); BPMN pools do not jump (stored sizes). Recommended fix: a child-size reading in a layout effect, preferred over `measured` (report §5.1), all under `viewpoint/ir/`.
+**Prompt document name**: 2026-11-28 01:10

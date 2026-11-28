@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0110
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: discovery (read-only; one report; throwaway probe runs allowed, never committed)
-Status: da eseguire
+Status: eseguito (55d22df4d, report docs/discovery/discovery_2026-11-28_partition_first_frame_size.md)
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 00:55 «ok alle raccomandazioni»: a separate lane, R-GV-19 unchanged)
 
 Worktree: `~/jjodel-w-partsize`, branch `partition-size` at `963ba0413` (tip of `dcn-notation`). Check `pwd`, branch,
