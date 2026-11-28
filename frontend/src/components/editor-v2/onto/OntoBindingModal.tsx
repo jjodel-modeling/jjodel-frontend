@@ -28,6 +28,7 @@ import {
     EDITED_RECORDS, bagAfterConfirm, bagAfterRemove, detectOntoBindings, detectedRecord, editedRecords, editorBase, foreignRecords, keptKeys,
     rolePaths, roleSorts, roleValue, withRoleValue,
 } from '../../../model/ontological/bindingDetect';
+import { ONTO_RECORD_LABEL, isOntoRoleId, ontoRole } from '../../../model/ontological/ontoCatalog';
 import type { OntoBinding, OntoBindings } from '../../../model/ontological/bindingCodec';
 import type { BindingDefect } from '../../../model/ontological/bindingCheck';
 import type { DetectRow, EditedRecord, RolePath, RoleSort } from '../../../model/ontological/bindingDetect';
@@ -44,41 +45,28 @@ interface RoleOption { id: string; label: string }
 
 const EMPTY: OntoBindings = { v: 1, bindings: [] };
 
-const ROLE_LABEL: Record<string, string> = {
-    typeReference: 'Type reference', featureContainer: 'Feature container', 'generalization.via': 'Generalization',
-    'generalization.general': 'General', 'generalization.direct': 'Generalization', slotContainer: 'Slot container',
-    definingFeature: 'Defining feature', valueHolder: 'Value holder', abstractFlag: 'Abstract flag', featureType: 'Feature type',
-    defaultValue: 'Default value',
-};
-
-const ROLE_HELP: Record<string, string> = {
-    typeReference: 'Instance to classifier, owned by the instance metaclass',
-    featureContainer: 'Classifier to its properties',
-    'generalization.via': 'Classifier to its generalizations',
-    'generalization.general': 'Generalization to the general classifier',
-    'generalization.direct': 'Classifier to its general classifiers',
-    slotContainer: 'Instance to its slots',
-    definingFeature: 'Slot to its property, owned by the slot metaclass',
-    valueHolder: 'Slot to its value',
-    abstractFlag: 'The abstract flag of a classifier',
-    featureType: 'Property to its type',
-    defaultValue: 'The default value of a property',
-};
-
 const BADGE: Record<RoleSort, string> = { reference: 'Ref', attribute: 'Attr', class: 'Class' };
+
+/** The catalog's text of a row: the role's, or its part's for a composite role (ontoCatalog.ts). */
+function catalogText(path: RolePath, field: 'label' | 'help'): string | undefined {
+    const [head, a, c] = path.split('.');
+    if (!isOntoRoleId(head)) return undefined;
+    const d = ontoRole(head);
+    const part = d.value === 'valueKinds' ? c : d.value === 'generalization' ? a : undefined;
+    return part !== undefined ? d.parts?.[part]?.[field] : d[field];
+}
 
 /** The row's label; a value kind's carries its `when`. */
 function labelOf(b: OntoBinding, path: RolePath): string {
-    const [head, i, part] = path.split('.');
-    if (head !== 'valueKinds') return ROLE_LABEL[path] ?? path;
+    const [head, i] = path.split('.');
+    const label = catalogText(path, 'label') ?? path;
+    if (head !== 'valueKinds') return label;
     const when = b.valueKinds?.[Number(i)]?.when ?? '';
-    return `${when.replace(/^primitive:/, '')} ${part === 'create' ? 'literal' : 'value'}`;
+    return `${when.replace(/^primitive:/, '')} ${label}`;
 }
 
 function helpOf(path: RolePath): string {
-    const [head, , part] = path.split('.');
-    if (head === 'valueKinds') return part === 'create' ? 'The literal metaclass a value of this kind creates' : 'The feature of the literal that holds the value';
-    return ROLE_HELP[path] ?? '';
+    return catalogText(path, 'help') ?? '';
 }
 
 /** The options of a role's select: the sketch's items of the sorts it needs, `Class.feature` for a feature. */
@@ -218,7 +206,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
             <div className="onto-binding-modal__record" key={b.name} data-record={b.name}>
                 <div className="onto-binding-modal__section">
                     {b.name}
-                    <span className="onto-binding-modal__count">{b.name === 'object' ? 'instances of classes' : 'instances of associations'}</span>
+                    <span className="onto-binding-modal__count">{ONTO_RECORD_LABEL[b.name as EditedRecord] ?? ONTO_RECORD_LABEL.link}</span>
                     {kept.length > 0 && <span className="onto-binding-modal__count" title="Keys this dialog does not edit, written back as they are">{`kept: ${kept.join(', ')}`}</span>}
                 </div>
                 {recordDefects.map((d, i) => (

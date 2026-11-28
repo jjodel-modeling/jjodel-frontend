@@ -25,12 +25,15 @@
  *
  * Defects are data and block nothing (R-VAL-4): the caller shows them.
  *
- * Pure: the imports are two types and the reader's functions.
+ * The roles, their sorts and the slot group are the catalog's (ontoCatalog.ts).
+ *
+ * Pure: the imports are two types, the reader's functions and the catalog.
  */
 
 import type { MetamodelSketch } from '../simulation/profileBinder';
 import type { OntoBinding } from './bindingCodec';
 import { clabjectPotency, featurePotencyOf, typeChain, type OntoReadView } from './bindingReader';
+import { ONTO_CATALOG, ontoRole, rolesOfGroup, type OntoElementSort } from './ontoCatalog';
 
 export interface BindingDefect {
     /** The record's name. */
@@ -52,9 +55,10 @@ export type LevelFinding =
     /** A feature of `classifier` that is never due (R-OI-26): its potency is below 1 or above the classifier's. */
     | { kind: 'potency'; severity: 'warning'; classifier: string; feature: string; potency: number; classifierPotency: number };
 
-type Sort = 'reference' | 'attribute' | 'class';
+type Sort = OntoElementSort;
 
-const SLOT_ROLES = ['slotContainer', 'definingFeature', 'valueHolder', 'valueKinds'] as const;
+/** The slot group of the catalog: all or none (R-OI-7). */
+const SLOT_ROLES = rolesOfGroup('slots');
 
 /** Defects of one record against the sketch; the name clash is `checkBindings`'s. */
 export function checkBinding(binding: OntoBinding, sketch: MetamodelSketch): BindingDefect[] {
@@ -72,25 +76,19 @@ export function checkBinding(binding: OntoBinding, sketch: MetamodelSketch): Bin
         else if (!sorts.includes(sort)) defect(role, `${id} is a ${sort}, the role needs a ${sorts.join(' or ')}.`);
     };
 
-    expect('typeReference', binding.typeReference, 'reference');
-    expect('featureContainer', binding.featureContainer, 'reference');
-    const g = binding.generalization;
-    if (g) {
-        const { direct, via, general } = g as { direct?: string; via?: string; general?: string };
-        if (direct !== undefined) expect('generalization', direct, 'reference');
-        else { expect('generalization', via, 'reference'); expect('generalization', general, 'reference'); }
+    // The sorts are the catalog's: the id roles and the generalization's parts in catalog order, then the value kinds.
+    for (const d of ONTO_CATALOG) {
+        if (d.value === 'id') expect(d.id, binding[d.id] as string | undefined, ...d.sorts);
+        else if (d.value === 'generalization' && binding.generalization) {
+            const g = binding.generalization as Record<string, unknown>;
+            const parts = g.direct !== undefined ? ['direct'] : ['via', 'general'];
+            for (const p of parts) expect(d.id, g[p] as string | undefined, ...(d.parts?.[p].sorts ?? []));
+        }
     }
-    expect('slotContainer', binding.slotContainer, 'reference');
-    expect('definingFeature', binding.definingFeature, 'reference');
-    expect('valueHolder', binding.valueHolder, 'reference', 'attribute');
-    expect('abstractFlag', binding.abstractFlag, 'attribute');
-    expect('featureType', binding.featureType, 'reference');
-    expect('defaultValue', binding.defaultValue, 'attribute');
-    expect('potency', binding.potency, 'attribute');
-    expect('featurePotency', binding.featurePotency, 'attribute');
+    const kindParts = ontoRole('valueKinds').parts ?? {};
     for (const kind of binding.valueKinds ?? []) {
-        expect('valueKinds', kind.create, 'class');
-        expect('valueKinds', kind.field, 'reference', 'attribute');
+        expect('valueKinds', kind.create, ...kindParts.create.sorts);
+        expect('valueKinds', kind.field, ...kindParts.field.sorts);
     }
 
     const present = SLOT_ROLES.filter(r => binding[r] !== undefined);

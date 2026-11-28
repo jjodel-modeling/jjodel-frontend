@@ -16,15 +16,19 @@
  * is no other record. The key is never removed (Info.tsx, `simEnabled`: the undo of a removed `_state` key does not
  * restore it).
  *
- * Pure: the imports are the codec and a type.
+ * The records, the roles the editor lists, their order and sorts are the catalog's (ontoCatalog.ts); the UML name
+ * table below is this file's own, the proposer's data.
+ *
+ * Pure: the imports are the codec, the catalog and a type.
  */
 
 import { decodeOntoBindings, encodeOntoBindings } from './bindingCodec';
 import type { MetamodelSketch } from '../simulation/profileBinder';
 import type { OntoBinding, OntoBindings, OntoValueKind } from './bindingCodec';
+import { ONTO_CATALOG, ONTO_RECORDS, isOntoRoleId, ontoRole, type OntoElementSort } from './ontoCatalog';
 
 /** The records the editor edits; any other record of the bag is kept as it is. */
-export const EDITED_RECORDS = ['object', 'link'] as const;
+export const EDITED_RECORDS = ONTO_RECORDS;
 export type EditedRecord = typeof EDITED_RECORDS[number];
 
 export const isEditedRecord = (name: string): name is EditedRecord => (EDITED_RECORDS as readonly string[]).includes(name);
@@ -35,7 +39,7 @@ export const isEditedRecord = (name: string): name is EditedRecord => (EDITED_RE
  */
 export type RolePath = string;
 
-export type RoleSort = 'reference' | 'attribute' | 'class';
+export type RoleSort = OntoElementSort;
 
 /** One row of Detect: the role, the (class, feature) it looked for, and the id it found. */
 export interface DetectRow {
@@ -126,23 +130,27 @@ export function withRoleValue(b: OntoBinding, path: RolePath, id: string | undef
     return out;
 }
 
-/** The sort a role path needs, as bindingCheck.ts judges it. */
+/** The sort a role path needs, as bindingCheck.ts judges it: the catalog's, a part's for a composite role. */
 export function roleSorts(path: RolePath): RoleSort[] {
-    const [head, , c] = path.split('.');
-    if (head === 'valueKinds') return c === 'create' ? ['class'] : ['reference', 'attribute'];
-    if (head === 'valueHolder') return ['reference', 'attribute'];
-    if (head === 'abstractFlag' || head === 'defaultValue') return ['attribute'];
-    return ['reference'];
+    const [head, a, c] = path.split('.');
+    if (!isOntoRoleId(head)) return ['reference'];
+    const d = ontoRole(head);
+    const part = d.value === 'valueKinds' ? c : d.value === 'generalization' ? a : undefined;
+    const sorts = part !== undefined ? d.parts?.[part]?.sorts : d.sorts;
+    return sorts && sorts.length > 0 ? [...sorts] : ['reference'];
 }
 
-/** The role paths of a record as the editor lists them: the id roles, the generalization, each value kind. */
+/** The role paths of a record as the editor lists them: the catalog's dialog roles in order, each part of a composite. */
 export function rolePaths(b: OntoBinding): RolePath[] {
-    const g = b.generalization as Record<string, unknown> | undefined;
-    const generalization = g && 'direct' in g ? ['generalization.direct'] : ['generalization.via', 'generalization.general'];
-    const paths: RolePath[] = [
-        'typeReference', 'featureContainer', ...generalization, 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag', 'featureType', 'defaultValue',
-    ];
-    (b.valueKinds ?? []).forEach((_, i) => paths.push(`valueKinds.${i}.create`, `valueKinds.${i}.field`));
+    const paths: RolePath[] = [];
+    for (const d of ONTO_CATALOG) {
+        if (!d.inDialog) continue;
+        if (d.value === 'id') paths.push(d.id);
+        else if (d.value === 'generalization') {
+            const g = b.generalization as Record<string, unknown> | undefined;
+            paths.push(...(g && 'direct' in g ? ['generalization.direct'] : ['generalization.via', 'generalization.general']));
+        } else if (d.value === 'valueKinds') (b.valueKinds ?? []).forEach((_, i) => paths.push(`valueKinds.${i}.create`, `valueKinds.${i}.field`));
+    }
     return paths;
 }
 
@@ -206,10 +214,7 @@ export function detectOntoBindings(sketch: MetamodelSketch): DetectResult {
 
 /** The keys a record has that the editor does not list (`featureSources`, any unknown key): kept as they are. */
 export function keptKeys(b: OntoBinding): string[] {
-    const listed = new Set([
-        'name', 'typeReference', 'featureContainer', 'generalization', 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag', 'featureType',
-        'defaultValue', 'valueKinds',
-    ]);
+    const listed = new Set<string>(['name', ...ONTO_CATALOG.filter(d => d.inDialog).map(d => d.id)]);
     return Object.keys(b).filter(k => !listed.has(k));
 }
 

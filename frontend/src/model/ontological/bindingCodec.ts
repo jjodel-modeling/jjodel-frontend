@@ -18,8 +18,13 @@
  * `encode` writes it back; an unknown `v` is refused, never guessed at. No VersionFixer step: a project saved before
  * the key has none, and unknown bag keys survive save and load.
  *
- * Pure: no import. The `.ecore` export drops the whole bag, as it drops the Simulation roles.
+ * The roles, their order and which of them are one id are the catalog's (ontoCatalog.ts). `lower`, `upper` and
+ * `visibility` (P-2026-11-28-1200, decision 5) are three more single-id roles, written last for the same reason.
+ *
+ * Pure: the import is the catalog. The `.ecore` export drops the whole bag, as it drops the Simulation roles.
  */
+
+import { ONTO_CATALOG, ONTO_ID_ROLES, ONTO_ROLE_IDS } from './ontoCatalog';
 
 /** The bag key of the bindings, on the metamodel. */
 export const ONTO_BINDINGS_KEY = 'ontoBindings';
@@ -70,6 +75,12 @@ export interface OntoBinding {
     potency?: string;
     /** Attribute of the feature metaclass: how many levels below its classifier a feature becomes a slot (R-OI-26). */
     featurePotency?: string;
+    /** Attribute of the feature metaclass: its lower bound, set on a new feature (decision 5). */
+    lower?: string;
+    /** Attribute of the feature metaclass: its upper bound, set on a new feature. */
+    upper?: string;
+    /** Attribute of the feature metaclass: its visibility, set on a new feature. */
+    visibility?: string;
     [unknown: string]: unknown;
 }
 
@@ -83,11 +94,9 @@ export type DecodedOntoBindings =
     | { ok: true; value: OntoBindings }
     | { ok: false; errors: string[] };
 
-/** The optional single-id roles, in the order a record is written. */
-const ID_ROLES = ['featureContainer', 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag', 'featureType', 'defaultValue'] as const;
-/** The single-id roles of the levels (R-OI-25), written after `featureSources`, in this order. */
-const LEVEL_ROLES = ['potency', 'featurePotency'] as const;
-const KNOWN_KEYS = new Set<string>(['name', 'typeReference', 'generalization', 'valueKinds', 'featureSources', ...ID_ROLES, ...LEVEL_ROLES]);
+/** The optional single-id roles, in the order a record is written (the catalog's). */
+const ID_ROLES = ONTO_ID_ROLES.filter(r => r !== 'typeReference');
+const KNOWN_KEYS = new Set<string>(['name', ...ONTO_ROLE_IDS]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -142,7 +151,7 @@ function decodeBinding(item: unknown, index: number, errors: string[]): OntoBind
     const before = errors.length;
     if (!isId(item.name)) errors.push(`${at}.name: no name.`);
     if (!isId(item.typeReference)) errors.push(`${at}.typeReference: no type reference.`);
-    for (const role of [...ID_ROLES, ...LEVEL_ROLES]) {
+    for (const role of ID_ROLES) {
         if (item[role] !== undefined && !isId(item[role])) errors.push(`${at}.${role}: not an id.`);
     }
     let generalization: OntoGeneralization | undefined;
@@ -155,12 +164,12 @@ function decodeBinding(item: unknown, index: number, errors: string[]): OntoBind
     if (errors.length > before) return undefined;
 
     const out: OntoBinding = { name: item.name as string, typeReference: item.typeReference as string };
-    if (item.featureContainer !== undefined) out.featureContainer = item.featureContainer as string;
-    if (generalization) out.generalization = generalization;
-    for (const role of ID_ROLES) if (role !== 'featureContainer' && item[role] !== undefined) out[role] = item[role] as string;
-    if (valueKinds) out.valueKinds = valueKinds;
-    if (featureSources) out.featureSources = featureSources;
-    for (const role of LEVEL_ROLES) if (item[role] !== undefined) out[role] = item[role] as string;
+    const composite: Record<string, unknown> = { generalization, valueKinds, featureSources };
+    for (const d of ONTO_CATALOG) {
+        if (d.id === 'typeReference') continue;
+        const value = d.value === 'id' ? item[d.id] : composite[d.id];
+        if (value !== undefined) (out as Record<string, unknown>)[d.id] = value;
+    }
     return { ...out, ...extrasOf(item, KNOWN_KEYS) };
 }
 
