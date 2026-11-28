@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R3MjKAEbFjm8saBcP6 (Alfonso, 2026-
 Lane: full (new language module)
 Depends: P-2026-11-28-1545
 Front: dcn
-Status: da eseguire
+Status: eseguito 2026-11-28 · full · 39d5ac5ff
 
 Worktree: `/Users/alfonso/jjodel-w-esmsubst`, branch `dcn-esm-subst`, cut from `alfonso-frontend-jjtl`. Before
 anything else run `pwd` and `git branch --show-current`; if either differs, stop and say so. Read `CLAUDE.md` and

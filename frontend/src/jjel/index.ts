@@ -36,6 +36,8 @@ export { JjelParser, parse } from './parser';
 export { parseTemplate } from './parser/parser';
 // Text-mode template bodies (R-GEN-26): the inside of one interpolated string.
 export { parseTemplateText } from './parser/parser';
+// Printer, substitution, weakest precondition (R-DCN-46).
+export * from './transform';
 
 // Evaluator
 export {
