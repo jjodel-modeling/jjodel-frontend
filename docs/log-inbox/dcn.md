@@ -1015,3 +1015,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): scripts and docs only, no visual change; partition-first-frame probe passes on the trunk. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries, then branch 1 entry and 1 ticket, verbatim; against trunk -9 +18 (the branch's diff), 75 headings, none duplicated. First merge `ab5e6ee23` red on check:addonly (the branch's 0110 Log-Repair, no trailer on the merge); reset refused by the deny list; the chat amended the unpushed message with `Log-Repair: 69f37ce14`, same tree, `30746573b`. Lane board not restarted; 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 20:20
+
+## 2026-11-28 — discovery: stale-children frame at a viewpoint switch (P-2026-11-28-2100)
+**Prompt**: `claude_2026-11-28_2100_prompt_viewpoint_switch_jump_discovery.md`, read-only discovery, critical zone: what is stale in the first frame after a viewpoint switch, why, who else is affected, at most three fix options; continued once after the context ceiling.
+**Files touched**: `docs/discovery/discovery_2026-11-28_viewpoint_switch_stale_children.md` (`554785830`); this entry. No code file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Stale are the children's RF positions, not sizes: useJjomSync queues the rekey patch in a rAF that runs after the first paint; the reload path calls setNodes directly. Seen on DCN (both ways), BPMN and Statechart whenever a container child has different records under the two keys. Recommended option A (rekey before paint in useJjomSync.ts), unattended, to ratify. Throwaway probe files deleted; port 3149 free.
+**Prompt document name**: 2026-11-28 21:00
