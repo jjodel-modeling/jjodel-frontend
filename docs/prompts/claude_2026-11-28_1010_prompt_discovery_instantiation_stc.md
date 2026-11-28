@@ -5,6 +5,7 @@ Chat: C-2026-11-27-1925
 Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-11-28 10:04: «prepara la discovery»)
 Lane: full (discovery, read-only)
 Depends: none
+Front: instance-of
 Status: da eseguire
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`. Before anything else run `pwd` and
