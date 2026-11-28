@@ -928,3 +928,16 @@ active log is not touched by this lane.
 **Ticket** (medium): `frontend/scripts/probe/partition-first-frame.ts` fails its switch scene and its idle precondition on any commit since `~/jjodel-demo-exports/dcn/dcn-drone.jjodel` was regenerated at 13:10 by a trunk lane: the export now opens with layout containers on the canvas (23 nodes, 7 read, was 52 and none), so the sampler's first frame is the one before the switch. Measured identical on `ee7a8d098` and `415919087`. The probe needs a fixed starting viewpoint or its own export.
 
 **Ticket** (low): the branch's 0110 entry, carried verbatim into this inbox, still holds the tail of the 0105 entry (its last fields and two tickets) that the splice of `69f37ce14` left inside it; those lines now appear twice, in the 0105 entry and inside 0110. A repair would be a `Log-Repair` lane of its own.
+
+## 2026-11-28 — feat: JjEL printer, substitution and weakest precondition (P-2026-11-28-1630)
+**Prompt**: `claude_2026-11-28_1630_prompt_jjel_print_subst_wp.md`, lane full: slices (a) and (c) of the dcn-esm discovery as a pure module, `printJjel`/`printAction` with the round-trip property, `substitute` over typed places respecting binders, `weakestPrecondition` as one parallel substitution, `readsOf`/`writesOf`. Three sessions (option C asked in chat, then a context-ceiling handoff).
+**Files touched**: `39d5ac5ff`: new `frontend/src/jjel/transform/` (`print.ts`, `substitute.ts`, `wp.ts`, `index.ts`, `__tests__/` `helpers.ts`, `droneTexts.ts`, `roundtrip.test.ts`, `precedence.test.ts`, `substitute.test.ts`), one re-export line in `frontend/src/jjel/index.ts`; this commit: this entry and the Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Nothing imports the module. typecheck exit 0; `src/jjel` 21 files, 696 tests green (the 3 new files: 3, 16, 23 tests); build exit 0. `parser.ts` and `dcnWellFormedness.ts` untouched.
+**Out-of-scope changes**: no. Above five files (RC-11, Rule 19): the ten listed above, all named by the prompt (module, tests, the index re-export it allows).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Option C (C-2026-11-28-1305, 17:08): the printer's table `JJEL_PRINT_PRECEDENCE` lives in `print.ts`, checked against the parser by `precedence.test.ts`. Round trip collected at run time: 54 files, 6526 distinct literals, 2990 expressions, 35 templates, 87 actions; BY_KIND 24/24 kinds. The `&&` Alert spelling does not parse today (asserted). One non-minimal case: `a + (x => x)`. Same-named test helpers elsewhere are file-local.
+**Prompt document name**: 2026-11-28 16:30
