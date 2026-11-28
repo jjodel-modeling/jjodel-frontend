@@ -532,3 +532,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: `scripts/probe/onto-binding-editor.ts` (B-2 row lists, LINK_UNSEARCHED, confirm `equal`) will not match the dialog after P-2026-11-28-1200: Confirm now writes the `ontoParameters` key, and the `object` record lists the `lower`, `upper` and `visibility` rows. Update the probe's expectations and rerun it.
 **Priority**: low
 **Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — test: the write-back of the instantiation STC read back on two metamodels (P-2026-11-28-1652)
+**Prompt**: P-2026-11-28-1652 (chat C-2026-11-27-1925), for the fourth review of the STC paper: apply the plans of synthesisPlan and linkPlan on the two fixtures of metamodelIndependence.test.ts and read the result back through the services; a feature outside the reduct; a permutation of the ids; an edit both sides refuse. Tests only
+**Files touched**: `1d296760e`: hooks/__tests__/metamodelIndependence.test.ts (7 tests, helpers, imports), docs/discovery/discovery_2026-11-28_instantiation_write_back_tests.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — the 12 existing tests unchanged and green; the five files importing the services 150 -> 157, ontological 159 unchanged; typecheck exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (tests only)
+**Notes**: No pure plan-to-writes function: createInstance writes through addObject on the live store (createAdapter.ts:491), so the plan is applied by a test helper, named so in its comment. 7/7 green on the first run, no service found wrong; two positive controls killed 2 tests each. The 157 the prompt gives for the head measures 150 for the five service importers (report §6 Q1). lower/upper/visibility are optional catalog roles, unbound in this fixture's binding.
+**Prompt document name**: 2026-11-28 16:52
