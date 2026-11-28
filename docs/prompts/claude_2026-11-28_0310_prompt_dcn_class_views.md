@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0310
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (probe fixture and a new probe; no frontend/src file)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane full · bb248f5c1, 273709816, 4783852c4, 25b202ebf · drone 40 pass (GV_SAVE), probe 10/10, UML 29/32 (2 GV_SAVE, R-O1 flaky), BPMN 12/12
 Depends: P-2026-11-28-0105, P-2026-11-28-0140
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 01:34 «ok alle raccomandazioni»: the views lane, L1 and L2)
 

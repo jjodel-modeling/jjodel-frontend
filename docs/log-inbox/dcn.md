@@ -776,3 +776,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:58, unattended (RC-23): probe-only branch, merged `bpmn-lanes-fixture.ts` byte-identical to the branch tip (12/12, drone 33, UML 30 under P-2026-11-28-0140), no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries, then branch 2, verbatim; the file is the trunk's plus the branch's 28 lines, 56 headings. Probes: R-GV-19, R-GV-20, R-DCN-38..43 once each, R-DCN-44 none; the six headings once each. Step 5: `dcn.md` read over the merged region and diffed against both sides, the probe file by identity with the branch tip, not read in full. Prompt expected check:docs 4/4: the gate has 5 checks. `9373d58b9` has no body; the body follows `731d88276`.
 **Prompt document name**: 2026-11-28 02:39
+
+## 2026-11-28 — feat: DCN class diagram viewpoint in the drone fixture, acceptance probe
+**Prompt**: `claude_2026-11-28_0310_prompt_dcn_class_views.md`, lane full: L1 the viewpoint `DCN class diagram` (R-DCN-38..43) in `dcn-drone-fixture.ts` with a class-level layout and both exports regenerated; L2 the acceptance probe of spec §6 on the export. Continued once after the context ceiling (handoff of session 0a48c43b).
+**Files touched**: bb248f5c1, 4783852c4 — `frontend/scripts/probe/dcn-drone-fixture.ts`; 273709816, 25b202ebf — `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` (new); docs commit — `docs/log-inbox/dcn.md`, the prompt's Status; exports `~/jjodel-demo-exports/dcn/dcn-drone.jjodel`, `dcn-drone-objects.jjodel` (outside the tree)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Drone fixture 40/40 with GV_SAVE, probe 10/10, BPMN 12/12, typecheck:scripts exit 0, check:scripts PASS; UML 29/32: EX-1 and RT-1 need GV_SAVE, R-O1 is the flaky ticket of P-2026-11-28-0140 (no lane change to frontend/src or the UML fixture).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0310/crops/`, light theme, looked at by eye; not run on 3001 (probe-only lane).
+**Notes**: Sensor boxes clipped their rows: the UML Class view's defaultSize 240x60 wins over content while the record is not manual (nodeSizing.ts sizeSourceOf); the layout now writes a manual size from the measured extent of own labels and rows, and K-7 asserts no box clips its text. fitFlow fits the pane part the properties panel leaves uncovered. First painted frame: MEAS only, partition-fix not on the trunk. K-7 not benched on the pre-fix export (overwritten).
+**Prompt document name**: 2026-11-28 03:10
