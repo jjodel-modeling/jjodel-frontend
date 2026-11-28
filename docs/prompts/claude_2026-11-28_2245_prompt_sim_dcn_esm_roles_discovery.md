@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01CjZSPxRbbXhjGTtAKkf96c
 Front: simulator
 Lane: full (Phase 1, read-only on sources; one node probe outside `frontend/src/`)
 Depends: none
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane sim-dcn-roles · 04d1b11c3 · hard stop di Fase 1, report letto dalla chat
 
 Protocollo: docs/PROTOCOL.md (clausole P1..P16 applicabili, tutte salvo deroga esplicita nel prompt).
 
