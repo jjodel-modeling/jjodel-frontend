@@ -118,3 +118,28 @@ Smoke-test scenarios potentially affected:
 
 1. Q1 — the name `gap` on the row format and the row view, and 4 px when absent: confirm (decision row provisional, R-GV-23; R-GV-21 is taken on another branch, `c7401612c`).
 2. Q2 — a wrapping row with a gap: leave at 4 px for now (proposed), or a later lane.
+
+## Addendum 2026-11-28 — Phase 2, measured
+
+Engine `d4a603cf4`, fixture and probe `08188dc54`. Render fingerprints (`.ir-row` per node: textContent, the spans'
+innerText joined with `|`, computed `column-gap`, width; node sizes), taken with a gitignored probe on the export as
+opened, light theme, before on `f9f96b135` and after on `08188dc54`:
+
+| export | rows | before rows# | after rows# |
+|---|---|---|---|
+| dcn-drone.jjodel (regenerated) | 45 | `462091894a306a30` | `0ac9afe394604b18` |
+| dcn-drone-objects.jjodel (regenerated) | 21 | `0fa84632a436a6e2` | `0fa84632a436a6e2` |
+| uml-class-object.jjodel | 13 | `5ae727f223a7fd63` | `5ae727f223a7fd63` |
+| gv-bpmn.jjodel (bpmn-lanes-fixture GV_SAVE) | 0 | `d454582c20b71799` | `d454582c20b71799` |
+| gv-hull.jjodel (idem) | 0 | `7a10ef02a008bf16` | `7a10ef02a008bf16` |
+
+The BPMN scenes draw no `.ir-row`; there the fingerprint is the node sizes. The drone class level differs in five rows
+and two node widths, nothing else:
+
+- `lowBatteryPersistence`: `ψ: persistence(|self.battery < 20|,|10|)` 4px, 297 px -> `ψ: persistence(|self.battery < 20|, |10|)` 0px, 289 px; node 317 -> 309 px wide.
+- `lowBatteryResponse`: `ψ: response(|self.battery < 20|,|self.speed == 0|,|15|)` 4px, 406 px -> `ψ: response(|self.battery < 20|, |self.speed == 0|, |15|)` 0px, 398 px; node 426 -> 418 px.
+- `Charging`: `+|chargeRate|:|Integer|[|0|..|10|]|=|1` -> `+ |chargeRate| : |Integer| [|0|..|10|]| = |1`, 0px.
+- `Drone`: `+|battery|:|Integer|[|0|..|100|]` -> `+ |battery| : |Integer| [|0|..|100|]`, 0px.
+- `HumiditySensor`: `+|relative|:|Integer|[|0|..|100|]` -> `+ |relative| : |Integer| [|0|..|100|]`, 0px (a range row too, the same row view).
+
+The before column confirms H3 as measured: the spans' innerText had dropped the literals' spaces (`+|battery|:`).
