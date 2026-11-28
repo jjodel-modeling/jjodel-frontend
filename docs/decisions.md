@@ -6385,7 +6385,7 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
   invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
   outside its viewpoint.
-- **R-GV-21** (2026-11-28, ratified 2026-11-28 by Alfonso (visual check of the first frame on localhost:3005, 14:59), evidence: measured, verified: probe, reversible: branch).
+- **R-GV-21** (2026-11-28, ratified 2026-11-28 by Alfonso, visual check of the first frame on localhost:3005 at 14:59, evidence: measured, verified: probe, reversible: branch).
   **A layout container is laid out from its children's boxes as read in the DOM before paint, not from React Flow's
   `measured`** (P-2026-11-28-0205, spec addendum §14, discovery `docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md`,
   on `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`). Each vertex drawn inside a container that
