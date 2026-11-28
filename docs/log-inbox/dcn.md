@@ -669,3 +669,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito su 3001 — GO della chat, unattended, per probe sul branch fuso (P-2026-11-09-1358): forced arms true/true 5/5, burst lost [0,0,0,0,0], two drops same tick/60 ms/700 ms kept 2 of 2. Families.ecore import, open, save and reopen on 3001 left to Alfonso.
 **Notes**: No union resolution. Probe on the merge-tree `9569c8642`: the fix heading once in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks now (A to E), all pass. A first hook-test run failed with MODULE_NOT_FOUND from a working-directory race between parallel calls; the solo rerun was green. The Status line carries the template's wording, the acceptance actually given is the one in Smoke visivo. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-11-09 14:20
+
+## 2026-11-28 — discovery: drone and UML fixtures on the trunk with the picker fix (P-2026-11-28-0100)
+**Prompt**: `claude_2026-11-28_0100_prompt_fixture_check_on_trunk.md`, lane discovery on `fixture-check` (trunk `07b0d0640` + picker fix `f99a43139`, `a72ec05c6`): run `dcn-drone-fixture.ts` and `uml-class-object-fixture.ts` once each, compare with the `dcn-notation` run of P-2026-11-27-2340, date each failure, list the 13 probes on `.toolbar-viewpoint-trigger`.
+**Files touched**: `docs/discovery/discovery_2026-11-28_fixture_check_on_trunk.md` (`d8fbacd51`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no (read-only; nothing in code changed)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Same failures on the trunk, so both predate dcn-notation. Drone 30 PASS, EX-1/EX-2 FAIL (no GV_SAVE), timeout at :1100: since `d8fff434d` (R-MT-39) «Abstract syntax» is a listbox section, not an option. UML 15 PASS, OD-1/2/4 FAIL (no node in the active pane), crash at :806; cause not found, candidate `36694dbfb` (onlyRenderVisibleElements), not proven. The runs overwrote four tracked assets, restored.
+**Prompt document name**: 2026-11-28 01:00

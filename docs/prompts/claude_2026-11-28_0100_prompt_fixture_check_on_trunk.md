@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0100
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: discovery (read-only; one report; fixture runs allowed, nothing fixed)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane fixture-check · d8fbacd51
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 00:55 «ok alle raccomandazioni»)
 
 Worktree: `~/jjodel-w-fixcheck`, branch `fixture-check`: the trunk at `07b0d0640` plus two cherry-picked probe-only
