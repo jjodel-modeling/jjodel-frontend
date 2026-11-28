@@ -269,3 +269,20 @@ interface ContainmentLayout {
    band. The toolbar Auto layout (`utils/elkContainers.ts`, its `layoutPartitions` call) does not pass the content and
    lays the stack out as without the key. The authoring form keeps `content` across a switch of mode or axis, which
    `validateIR` then refuses until it is removed.
+
+## 14. Children read before paint (2026-11-28, P-2026-11-28-0205)
+
+**Decided**: unattended in lane P-2026-11-28-0205, on the recommendations of
+`docs/discovery/discovery_2026-11-28_partition_first_frame_size.md` §5.1 adopted by Alfonso (2026-11-28 01:34);
+registered as R-GV-21, provisional. No schema key: a rendering rule of the S2 pass (§7). §1 to §13 are not edited.
+
+1. **Which size.** The pass sizes a child by its node box as read in the DOM after its commit, before paint; without a
+   reading, by React Flow's `measured`, then the node's `width`, then the fallback, as before. A reading is published only
+   when it moves by 0.5 px or more.
+2. **Which children.** Every vertex drawn inside a container that declares a `layout`, at any depth. Not read: a container
+   that declares a layout, and a partition of a `partitions` container; the pass computes their box.
+3. **When.** After every commit of the child's content, and on every change of its node box a `ResizeObserver` reports.
+   A publish re-renders the canvas before the paint, so the first painted frame of the container is its settled size.
+4. **Inertness.** With no layout container on the canvas no vertex is read and no observer is attached; the geometry is
+   today's, to the pixel. No D-layer write (R-LAY-4).
+

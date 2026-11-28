@@ -6385,6 +6385,23 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
   invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
   outside its viewpoint.
+- **R-GV-21** (2026-11-28, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A layout container is laid out from its children's boxes as read in the DOM before paint, not from React Flow's
+  `measured`** (P-2026-11-28-0205, spec addendum §14, discovery `docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md`,
+  on `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`). Each vertex drawn inside a container that
+  declares a `layout`, at any depth, reads its `.react-flow__node` box in a layout effect after its commit and on every
+  `ResizeObserver` report, and publishes it at 0.5 px or more on the R-GV-19 version (`irContainerContent.ts`); `sizeOf`
+  prefers that reading to `measured`, then `width`, then the 160×60 fallback. A container that declares a layout and a
+  partition of a `partitions` container are not read (the pass computes their box). The canvas declares the read set in
+  the decoration memo, per hook instance; with no layout container nothing is read, and a reading no canvas wants is
+  dropped. No D-layer write (R-LAY-4). Decided unattended: the reading over hiding the container until measured (report
+  §5.2), the observer beside the layout effect, the read set. Open: the children still pop in at reload (React Flow hides
+  an unmeasured node), a vertex that joins a layout container without re-rendering is read only from its next commit.
+  Verified by `frontend/scripts/probe/partition-first-frame.ts` on the DCN class viewpoint: Drone 2992×576 from the first
+  painted frame at a switch (was 2960×664) and at a reload after a save (was 2616×516), Mode and its four children
+  unchanged within 0.5 px, none outside its container; before the switch 52 nodes, none read; `bpmn-lanes-fixture.ts`
+  12 of 12, its pools unchanged. The gate loads IBM Plex Mono before the switch: arriving during it, the font moves every
+  class row by 1 px a frame later.
 
 ## R-REL — release scope (decision 2026-10-11)
 
