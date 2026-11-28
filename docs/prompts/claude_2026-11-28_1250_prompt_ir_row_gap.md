@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-1250
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (one additive row option under `viewpoint/ir/`, critical zone, CLAUDE.md §3.1: go-ahead by Alfonso 2026-11-28 10:31; Layer Impact Report required)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane full · d4a603cf4, 08188dc54, 8985824f1, 4ea12b77b · probe 14/0, drone 40/0, BPMN 12/12
 Depends: P-2026-11-28-0810
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 10:31 «Si» to a separate lane after the dcn-views merge)
 

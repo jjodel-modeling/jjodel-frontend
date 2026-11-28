@@ -6393,7 +6393,7 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
   next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
   viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
-- **R-GV-23** (2026-11-28, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+- **R-GV-23** (2026-11-28, ratified by Alfonso 14:20 «ok» on the name `gap` with 4 px when absent, wrapping rows left to a later lane, evidence: measured, verified: probe, reversible: trunk).
   **A row may declare `gap`, the space in px between its segments; its spans then keep their own spaces** (P-2026-11-28-1250,
   discovery `docs/discovery/discovery_2026-11-28_ir_row_gap.md`; R-GV-21 is taken on another branch, `c7401612c`).
   Additive: `rowFormat.gap` on a field compartment (slot rows, and the dispatched rows of a `children` source) and
