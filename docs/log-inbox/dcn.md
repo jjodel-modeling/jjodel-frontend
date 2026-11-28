@@ -846,3 +846,16 @@ active log is not touched by this lane.
 **Ticket**: the app served on 3001 writes `exec-*.png` into `frontend/src/generated_images/`; no `.gitignore` rule covers the path (`git check-ignore` exit 1 on `frontend/src/generated_images/exec-test.png`, control `frontend/scripts/smoke/_tmp_x` matched), so the files show as untracked on the trunk and risk a stray commit. Moved out of the trunk at 12:33 to `~/jjodel-untracked-2026-11-28/`.
 **Priority**: low
 **Found in**: P-2026-11-28-1250
+
+## 2026-11-28 — merge: row-gap into alfonso-frontend-jjtl (P-2026-11-28-1420)
+**Prompt**: `claude_2026-11-28_1420_prompt_merge_row-gap.md`, lane full, merge rendered by `lane-run merge`: `row-gap` at `190cf52eb` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `93951f7fb`, 7 commits on the branch side, 3 on the trunk side (this prompt's `ecb9a00e9` on top).
+**Files touched**: merge `8945f48fb`, 13 files from the branch side: `docs/decisions.md` (R-GV-23), `docs/log-inbox/dcn.md`, one discovery note, one prompt, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts` and `dcn-drone-fixture.ts`, `irTypes.ts`, `irCompile.ts`, `irValidate.ts`, `irStyle.ts`, `IRRow.tsx`, `IRNodeContent.tsx`, `irRowGap.test.ts` (new). This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `8945f48fb`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 640 passed files (643), 16754 passed, 3 skipped (16757), equal to the expected trunk tip 16745 plus the branch's 12 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 13 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch's lane produced its own for P-2026-11-28-1250)
+**Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): crop of P-2026-11-28-1250 viewed by Alfonso 14:20, probe 14/0, drone 40/0, BPMN 12/12, render fingerprints unchanged without the key. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2 (task and ticket), verbatim; trunk file plus 18 lines, 63 headings, none duplicated. `decisions.md` auto-merged; probe R-GV-23 once, R-GV-24 none. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no file under `lane-board/` changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 14:20
