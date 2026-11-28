@@ -13,6 +13,7 @@
  *     480 px plus its padding and border wide;
  *   - K-5 `Mode` reads `{complete, overlapping}`, `Alert` `{complete, disjoint}`;
  *   - K-6 zero SimNodeRunState cards;
+ *   - K-7 every own label and row of a node lies inside the node (no box clips its text);
  *   - D-1 after a drag of `Drone` with the viewport fitted to it: Drone moved, its descendants with it, containment holds;
  *   - R-1 after a save and a real reload: the tab back on the viewpoint, the dragged position kept, containment holds.
  * The first painted frame is not asserted: the gate of branch `partition-fix` (`partition-first-frame.ts`) is not on
@@ -114,8 +115,13 @@ async function fitFlow(page: Page, names: string[] = [], pad = 40) {
         const wOf = (n: any) => n.measured?.width ?? n.width ?? 0; const hOf = (n: any) => n.measured?.height ?? n.height ?? 0;
         const x0 = Math.min(...nodes.map((n) => n.position.x)), y0 = Math.min(...nodes.map((n) => n.position.y));
         const x1 = Math.max(...nodes.map((n) => n.position.x + wOf(n))), y1 = Math.max(...nodes.map((n) => n.position.y + hOf(n)));
-        const zoom = Math.min(1, s.width / (x1 - x0 + 2 * (p as number)), s.height / (y1 - y0 + 2 * (p as number)));
-        await s.panZoom.setViewport({ x: s.width / 2 - ((x0 + x1) / 2) * zoom, y: s.height / 2 - ((y0 + y1) / 2) * zoom, zoom });
+        // Fit into the part of the pane that is not covered (the properties panel overlays its right side): the
+        // rightmost point, scanned from the right edge at mid height, whose top element is inside the pane.
+        const pr = (rf as HTMLElement).getBoundingClientRect(); let vw = s.width;
+        for (let x = pr.right - 2; x > pr.left + 40; x -= 8) { const hit = document.elementFromPoint(x, pr.top + pr.height / 2);
+            if (hit && (rf as HTMLElement).contains(hit)) { vw = Math.min(s.width, x - pr.left + 2); break; } }
+        const zoom = Math.min(1, vw / (x1 - x0 + 2 * (p as number)), s.height / (y1 - y0 + 2 * (p as number)));
+        await s.panZoom.setViewport({ x: vw / 2 - ((x0 + x1) / 2) * zoom, y: s.height / 2 - ((y0 + y1) / 2) * zoom, zoom });
         return zoom;
     }, [ACTIVE, names, pad] as const);
     await page.waitForTimeout(1200);
@@ -260,6 +266,11 @@ try {
     // K-6 no run card.
     const cards = await page.locator(`${ACTIVE} [class*="sim-node-run"], ${ACTIVE} [data-sim-dcn]`).count();
     check('K-6 zero SimNodeRunState cards', cards === 0, { cards });
+
+    // K-7 no box clips its own text: every own label and row of a node lies inside it.
+    const spill = rest.flatMap((n) => [...n.labels, ...n.rows].filter((q) => !inside(q, box(n))).map((q) => ({ node: n.name, text: q.t.slice(0, 60),
+        at: [r1(q.x0 - n.x), r1(q.y0 - n.y), r1(q.x1 - n.x), r1(q.y1 - n.y)], box: [n.w, n.h] })));
+    check('K-7 every own label and row of a node lies inside the node', spill.length === 0, { spill: spill.slice(0, 20), count: spill.length });
 
     // Crops at rest, light theme, viewport fitted.
     const st = model.structure;
