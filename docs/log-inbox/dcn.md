@@ -776,3 +776,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 02:58, unattended (RC-23): probe-only branch, merged `bpmn-lanes-fixture.ts` byte-identical to the branch tip (12/12, drone 33, UML 30 under P-2026-11-28-0140), no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries, then branch 2, verbatim; the file is the trunk's plus the branch's 28 lines, 56 headings. Probes: R-GV-19, R-GV-20, R-DCN-38..43 once each, R-DCN-44 none; the six headings once each. Step 5: `dcn.md` read over the merged region and diffed against both sides, the probe file by identity with the branch tip, not read in full. Prompt expected check:docs 4/4: the gate has 5 checks. `9373d58b9` has no body; the body follows `731d88276`.
 **Prompt document name**: 2026-11-28 02:39
+
+## 2026-11-28 — merge: fixture-check into alfonso-frontend-jjtl (P-2026-11-28-0303)
+**Prompt**: `claude_2026-11-28_0303_prompt_merge_fixture-check.md`, lane full, merge rendered by `lane-run merge`: `fixture-check` at `5c132cbcf` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `44c53a877`, 14 commits on the branch side, on the trunk side this prompt's `eb3885b95`.
+**Files touched**: merge `c89cd6881`, 20 files from the branch side: `docs/discovery/discovery_2026-11-28_fixture_check_on_trunk.md`, `docs/log-inbox/dcn.md`, three prompts (`claude_2026-11-28_0100_prompt_fixture_check_on_trunk.md`, `claude_2026-11-28_0140_prompt_probes_syntax_chip_and_fixtures.md`, `claude_2026-11-28_0239_prompt_fixture-check_take_trunk.md`), `frontend/scripts/benchmarks/bench_baseline.mjs`, 14 files under `frontend/scripts/probe/`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `c89cd6881`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 3 failed | 639 passed files (642), 16736 passed, 3 skipped (16739), equal to the expected total (trunk tip `eb3885b95` and branch `5c132cbcf` measured equal, the branch adds no test), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS. The merged app was not opened in a browser by this session.
+**Out-of-scope changes**: no. Above five files (RC-11): the 20 of the merge, listed in Files touched, all from the branch side, none edited by hand.
+**Layer Impact Report**: not-required (no sync or D-L file touched; probe scripts and docs only)
+**Smoke visivo**: non eseguito su 3001 — GO della chat 2026-11-28 03:28, unattended (RC-23): probe-only merge, no UI change, gates green on `c89cd6881`. Alfonso in the morning digest.
+**Notes**: No union resolution; merge-tree `cc5b327e1` equal to the merge index. Probes: the three branch headings (P-2026-11-28-0100, -0140, -0239) once each in `dcn.md`. Prompt expected check:docs 4/4: the gate has 5 checks (A to E), all pass. The body follows `02c931451`. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, PID 88292, not restarted. Session id not exposed (`CLAUDE_SESSION_ID` unset).
+**Prompt document name**: 2026-11-28 03:03
