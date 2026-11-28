@@ -17,13 +17,17 @@
  *   - K-8 no drawn edge path crosses a node box other than its two ends (and their containers), sampled every 2 px;
  *   - K-9 each viewpoint has exactly one edge to its static class, solid, no label, `hollowTriangleBar` at the class end
  *     and no end at the viewpoint, touching the viewpoint outside its header band (spec §8);
- *   - K-10 the range rows carry the visibility symbol; the ψ rows' text is measured (MEAS), not asserted (discovery
- *     2026-11-28 §3.3: the 4 px between row spans is the engine's);
+ *   - K-10 the range rows carry the visibility symbol;
+ *   - K-11 (P-2026-11-28-1250, R-GV-23) the two ψ rows and the rows of `battery` and `chargeRate` read, in textContent and in
+ *     what paints (their spans' innerText joined), `ψ: persistence(self.battery < 20, 10)`,
+ *     `ψ: response(self.battery < 20, self.speed == 0, 15)`, `+ battery : Integer [0..100]`, `+ chargeRate : Integer [0..10] = 1`,
+ *     with a column gap of 0 and no space painted between consecutive spans (box to box, 0.5 px);
  *   - D-1 after a drag of `Mode` with the viewport fitted to it: Mode moved, its dynamic classes with it, containment holds;
  *   - R-1 after a save and a real reload: the tab back on the viewpoint, the dragged position kept, containment holds.
  * The first painted frame is not asserted: the gate of branch `partition-fix` (`partition-first-frame.ts`) is not on
  * this trunk, so the jump is known and recorded as a MEAS line.
- * Crops, light theme, viewport fitted: 1-drone-mode, 2-wau-alert, 3-coherence, 4-whole-class-level.
+ * Crops, light theme, viewport fitted: 1-drone-mode, 2-wau-alert, 3-coherence, 4-whole-class-level, and
+ * 1-coherence-and-ranges (P-2026-11-28-1250: the coherence constraints with Drone and Charging, the K-11 rows).
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-dcnviews frontend/scripts/probe/dcn-class-viewpoint-probe.ts \
  *         --port 3171 --id P-2026-11-28-0810
@@ -368,8 +372,19 @@ try {
     const rowsOf = (mc: string) => rest.filter((n) => n.mc === mc).flatMap((n) => n.rows.map((r) => ({ node: n.name, t: norm(r.t) })));
     const ranges = [...rowsOf('StaticClass'), ...rowsOf('DynamicClass')].filter((r) => /\[\s*-?\d+\s*\.\.\s*-?\d+\s*\]/.test(r.t) && !/\(/.test(r.t));
     check('K-10 every range row starts with its visibility symbol', ranges.length >= 3 && ranges.every((r) => /^[+\-#~] /.test(r.t)), { ranges });
-    const psi = await page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .ir-row`)).map((r) => r.textContent ?? '').filter((t) => /ψ/.test(t)), ACTIVE);
-    meas('psi rows (textContent, spans joined with no separator; the 4 px between spans is not in the text)', psi);
+    // K-11 the rows whose segments run together (R-GV-23): the text, what paints, and no space between the spans.
+    const RUN_ROWS = ['ψ: persistence(self.battery < 20, 10)', 'ψ: response(self.battery < 20, self.speed == 0, 15)',
+        '+ battery : Integer [0..100]', '+ chargeRate : Integer [0..10] = 1'];
+    const run = await page.evaluate(([root, want]) => (want as string[]).map((t) => {
+        const r = Array.from(document.querySelectorAll(`${root} .ir-row`)).find((q) => q.textContent === t) as HTMLElement | undefined;
+        if (!r) return { t, found: false };
+        const spans = Array.from(r.children) as HTMLElement[];
+        const bx = spans.map((q) => q.getBoundingClientRect());
+        const between = bx.slice(1).map((b, i) => Math.round((b.left - bx[i].right) * 10) / 10);
+        return { t, found: true, painted: spans.map((q) => q.innerText).join(''), gap: getComputedStyle(r).columnGap, between, cls: r.className };
+    }), [ACTIVE, RUN_ROWS] as const);
+    check('K-11 the ψ and range rows read their literals\' spacing: textContent and painted text equal, column gap 0, no space between spans',
+        run.every((r: any) => r.found && r.painted === r.t && r.gap === '0px' && r.between.every((d: number) => Math.abs(d) <= 0.5)), run);
 
     // Crops at rest, light theme, viewport fitted.
     const st = model.structure;
@@ -378,6 +393,7 @@ try {
     await crop(page, family('WeatherAssessmentUnit'), '2-wau-alert.png');
     await crop(page, rest.filter((n) => n.mc === 'CoherenceConstraint').map((n) => n.name), '3-coherence.png');
     await crop(page, [], '4-whole-class-level.png');
+    await crop(page, [...rest.filter((n) => n.mc === 'CoherenceConstraint').map((n) => n.name), 'Drone', 'Charging'], '1-coherence-and-ranges.png');
 
     // D-1 drag Mode on its name label in the band, the viewport fitted to it and its class.
     const vpFamily = (vp: string) => [vp, ...Object.values(st).flatMap((vps) => vps[vp] ?? [])];
