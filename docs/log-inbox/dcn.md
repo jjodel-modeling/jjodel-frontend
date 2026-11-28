@@ -859,3 +859,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): crop of P-2026-11-28-1250 viewed by Alfonso 14:20, probe 14/0, drone 40/0, BPMN 12/12, render fingerprints unchanged without the key. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 1 entry, then branch 2 (task and ticket), verbatim; trunk file plus 18 lines, 63 headings, none duplicated. `decisions.md` auto-merged; probe R-GV-23 once, R-GV-24 none. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no file under `lane-board/` changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-28 14:20
+
+## 2026-11-28 — docs: discovery for the DCN to ESM transformation (P-2026-11-28-1545)
+**Prompt**: `claude_2026-11-28_1545_prompt_discovery_dcn_esm.md`, lane full, read-only discovery: JjTL trace and Expression attributes, JjEL AST, the DemoESM target, Petri and DCN nuclei, a static measurement on the drone fixture, oracle, hard cases, slice plan, decisions for a JjTL `dcn_to_esm`.
+**Files touched**: `docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md` (new); this entry; the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no (docs only, no code touched)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Entry written to the front inbox, not to `docs/claude-code-log.md` as the prompt says (P13). Measured on the drone export: 25 transitions class-state (local = product), 34/56 bool-per-class; unranged invariant-read slots are distance, speed and three sensor slots, not power and vmax. Mode overlapping gives 6 states, not 5. Decision 3 «compile only» holds for the product encoding only. Five decisions for Alfonso in the report. Session continued past a context ceiling.
+**Prompt document name**: 2026-11-28 15:45
