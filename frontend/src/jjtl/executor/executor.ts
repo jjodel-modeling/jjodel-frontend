@@ -34,7 +34,13 @@ import {
     ConfirmExpressionAST,
     JjelExpressionWrapperAST,
 } from '../types';
-import type { JjelExpression } from '../../jjel/types/ast';
+import type { JjelExpression, JjelAction } from '../../jjel/types/ast';
+import { parseExpressionStrict, parseAction } from '../../jjel/parser';
+import {
+    printJjel, printAction, substitute, substituteAction, renameFree, readsOf, SubstitutionMap, slotPlace, statePlace,
+    placeText,
+} from '../../jjel/transform';
+import type { JjelPlace } from '../../jjel/transform';
 
 import { getUIBridge } from './UIBridge';
 
@@ -59,6 +65,7 @@ import {
     TraceElementRef,
     TraceLinkBuilder,
 } from './traceModel';
+import type { TraceLink, BindingTrace } from './traceModel';
 
 /**
  * `U.asNumber` of common/U.tsx, verbatim, and the only thing this file took from the
@@ -617,6 +624,48 @@ interface TargetFeatureInfo {
     composition?: boolean;
     /** From `upperBound` (-1 or above 1); undefined when the metamodel does not say. References only. */
     many?: boolean;
+    /** Name of the attribute's type (`EString`, `Expression`, `Action`, ...); attributes only (P-2026-11-28-2325). */
+    attributeType?: string;
+    /** `many` of an attribute, from its `upperBound`; attributes only. */
+    attributeMany?: boolean;
+}
+
+/** The two attribute types whose values are terms, translated along the trace (R-DCN-45). */
+type TermKind = 'Expression' | 'Action';
+
+/** Where a binding's value comes from: what tells whether `self` in a term means the owner (P-2026-11-28-2325). */
+interface BindingSite {
+    mapping: AttributeMappingAST;
+    /** True when the bound value is a slot of the matched element, so `self` keeps its meaning. */
+    selfIsOwner: boolean;
+}
+
+/** A `translate(term, map)` call: the source text(s) and the map, read after pass 2. */
+interface TranslateRequest {
+    text: any;
+    map: any;
+}
+
+/**
+ * A term bound into an `Expression` or `Action` feature, parsed at bind time and
+ * translated after pass 2, over the complete trace (R-DCN-45, P-2026-11-28-2325).
+ */
+interface PendingTerm {
+    owner: any;
+    feature: string;
+    kind: TermKind;
+    /** Position in a list-valued feature; undefined for a single value. */
+    index?: number;
+    text: string;
+    ast: JjelExpression | JjelAction;
+    /** The map of `translate`, or null for the default context. */
+    explicit: any | null;
+    /** Default context only: `self` stays `self`. */
+    selfIsOwner: boolean;
+    /** `rule 'R', binding 'f' (line L:C) of 'x'`: the prefix of every defect. */
+    where: string;
+    /** The binding recorded in the trace, whose `targetValue` the post-pass rewrites. */
+    traceBinding?: BindingTrace;
 }
 
 /** The feature a binding's value is reached through, and its declared type when known. */
@@ -693,6 +742,10 @@ export class JjtlExecutor {
     private containerOf: Map<any, ContainmentClaim> = new Map();
     // Second claims, formatted after pass 2 so the names of both containers are bound.
     private containmentConflicts: { target: any; first: ContainmentClaim; second: ContainmentClaim }[] = [];
+    // Terms bound into Expression/Action features, translated by settleTerms after pass 2,
+    // and the translate(...) calls by marker id (`{ __jjtlTerm: id }`), R-DCN-45.
+    private pendingTerms: PendingTerm[] = [];
+    private translateRequests: Map<number, TranslateRequest> = new Map();
     // Objects created in a body -> the object whose feature holds them; walked with
     // containerOf to find containment cycles.
     private nestedParentOf: WeakMap<object, any> = new WeakMap();
@@ -851,6 +904,9 @@ export class JjtlExecutor {
             // placed targets out of roots, record the placements in the trace.
             this.settleContainment(targetModel);
 
+            // Expression and Action values: translated along the trace (R-DCN-45).
+            this.settleTerms(targetModel, sourceInstances);
+
             this.stats.executionTimeMs = performance.now() - startTime;
 
             // Build final trace model
@@ -938,7 +994,14 @@ export class JjtlExecutor {
             const attrs: any[] = el.allAttributes || el.attributes || [];
             for (const a of attrs) {
                 const n = nameOf(a);
-                if (n) features.set(n, { name: n, isReference: false });
+                if (n) {
+                    features.set(n, {
+                        name: n,
+                        isReference: false,
+                        attributeType: nameOf(a.type),
+                        attributeMany: typeof a.upperBound === 'number' ? (a.upperBound === -1 || a.upperBound > 1) : undefined,
+                    });
+                }
             }
             const refs: any[] = el.allReferences || el.references || [];
             for (const r of refs) {
@@ -1509,6 +1572,18 @@ export class JjtlExecutor {
             }
         );
         this.context.evalContext.registerBuiltin('resolve', resolveFn);
+
+        // translate(term, map): a term and the map that translates it, read after pass 2
+        // (R-DCN-45). Only a binding into an Expression or Action feature accepts it.
+        const translateFn = createFunction(
+            ['term', 'map'],
+            (args: JjelValue[]) => {
+                const id = this.translateRequests.size + 1;
+                this.translateRequests.set(id, { text: fromJjelValue(args[0] ?? null), map: args[1] ?? null });
+                return { __jjtlTerm: id } as JjelValue;
+            }
+        );
+        this.context.evalContext.registerBuiltin('translate', translateFn);
 
         // resolveAll(sourceElementName, targetClassName?) -> TraceElementRef[]
         const resolveAllFn = createFunction(
@@ -2146,14 +2221,17 @@ export class JjtlExecutor {
             // Cross-type resolution: if the binding value is (or contains) a
             // source element whose type has a rule, swap it for the
             // corresponding target element via the trace.
-            const resolved = await this.resolveBinding(value, mapping.targetAttribute, targetInstance);
+            const termsFrom = this.pendingTerms.length;
+            const resolved = await this.resolveBinding(
+                value, mapping.targetAttribute, targetInstance, { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias) }
+            );
 
             // Set target attribute
             const finalValue = fromJjelValueKeepingTargets(resolved);
             targetInstance[mapping.targetAttribute] = finalValue;
 
-            // Determine invertibility
-            const invertible = this.isBindingInvertible(mapping);
+            // Determine invertibility: a translated term is not the identity (R-DCN-45)
+            const invertible = this.isBindingInvertible(mapping) && this.pendingTerms.length === termsFrom;
 
             // Determine if the value was provided by the user via prompt()/input()
             const userProvided = mapping.expression !== undefined
@@ -2171,6 +2249,7 @@ export class JjtlExecutor {
                 invertible ? this.computeInverseExpression(mapping) : undefined,
                 userProvided || undefined
             );
+            this.attachTerms(termsFrom, traceLink);
 
             // console.log(`[JjTL Executor] Set ${mapping.targetAttribute} = ${JSON.stringify(finalValue)} (invertible: ${invertible})`);
         } catch (error) {
@@ -2373,7 +2452,9 @@ export class JjtlExecutor {
             }
 
             // Cross-type resolution: swap source elements for target elements via trace.
-            const resolved = await this.resolveBinding(value, mapping.targetAttribute, targetInstance);
+            const resolved = await this.resolveBinding(
+                value, mapping.targetAttribute, targetInstance, { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias) }
+            );
 
             // Set target attribute
             const finalValue = fromJjelValueKeepingTargets(resolved);
@@ -2715,7 +2796,9 @@ export class JjtlExecutor {
                     value = null;
                 }
 
-                newObject[attrMapping.targetAttribute] = await this.resolveBinding(value, attrMapping.targetAttribute, newObject) as JjelValue;
+                newObject[attrMapping.targetAttribute] = await this.resolveBinding(
+                    value, attrMapping.targetAttribute, newObject, { mapping: attrMapping, selfIsOwner: false }
+                ) as JjelValue;
             } else if (item.type === 'ForAllMapping') {
                 await this.executeForAllMappingOnObject(item as ForAllMappingAST, sourceInstance, newObject, extraBindings);
             } else if (item.type === 'AlertStatement') {
@@ -2864,7 +2947,10 @@ export class JjtlExecutor {
                 } else {
                     value = null;
                 }
-                targetInstance[mapping.targetAttribute] = fromJjelValueKeepingTargets(await this.resolveBinding(value, mapping.targetAttribute, targetInstance));
+                targetInstance[mapping.targetAttribute] = fromJjelValueKeepingTargets(await this.resolveBinding(
+                    value, mapping.targetAttribute, targetInstance,
+                    { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias, Object.keys(letBindings)) }
+                ));
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
                 await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias, letBindings);
@@ -2945,10 +3031,14 @@ export class JjtlExecutor {
                     value = null;
                 }
 
-                const resolved = await this.resolveBinding(value, mapping.targetAttribute, targetInstance);
+                const termsFrom = this.pendingTerms.length;
+                const resolved = await this.resolveBinding(
+                    value, mapping.targetAttribute, targetInstance,
+                    { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias, Object.keys(letBindings)) }
+                );
                 const finalValue = fromJjelValueKeepingTargets(resolved);
                 targetInstance[mapping.targetAttribute] = finalValue;
-                const invertible = this.isBindingInvertible(mapping);
+                const invertible = this.isBindingInvertible(mapping) && this.pendingTerms.length === termsFrom;
                 const userProvided = mapping.expression !== undefined
                     ? this.isUserProvidedExpression(mapping.expression)
                     : false;
@@ -2962,6 +3052,7 @@ export class JjtlExecutor {
                     invertible ? this.computeInverseExpression(mapping) : undefined,
                     userProvided || undefined
                 );
+                this.attachTerms(termsFrom, traceLink);
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
                 await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias, letBindings);
@@ -3512,14 +3603,31 @@ export class JjtlExecutor {
             : EMPTY_ENVIRONMENT;
     }
 
-    /** A binding's value: demands realized first, then resolved and placed as before. */
-    private async resolveBinding(value: any, targetAttribute: string, owner?: any): Promise<any> {
-        const reach: Reach = { feature: targetAttribute, typeName: this.featureTypeOf(owner, targetAttribute) };
+    /**
+     * A binding's value: demands realized first, then resolved and placed as before. A
+     * value bound into an `Expression` or `Action` feature is a term instead: parsed
+     * here and translated by settleTerms (R-DCN-45); `site` says where it comes from.
+     */
+    private async resolveBinding(value: any, targetAttribute: string, owner?: any, site?: BindingSite): Promise<any> {
+        const feature = this.targetFeatureOf(owner, targetAttribute);
+        const kind = feature?.attributeType;
+        if (feature && !feature.isReference && (kind === 'Expression' || kind === 'Action')) {
+            return this.deferTerms(value, targetAttribute, owner, kind, feature.attributeMany, site);
+        }
+        if (this.holdsTranslate(value)) {
+            throw new Error(`translate(...) is bound to '${targetAttribute}', which is not typed Expression or Action`);
+        }
+        const reach: Reach = { feature: targetAttribute, typeName: feature?.typeName };
         return this.applyCrossTypeResolution(await this.realizeDemands(value, false, reach), targetAttribute, owner);
     }
 
     /** The declared type of `featureName` on the class of `owner`, own or inherited, or undefined. */
     private featureTypeOf(owner: any, featureName: string): string | undefined {
+        return this.targetFeatureOf(owner, featureName)?.typeName;
+    }
+
+    /** The feature `featureName` of the class of `owner`, own or inherited, or undefined. */
+    private targetFeatureOf(owner: any, featureName: string): TargetFeatureInfo | undefined {
         const start = owner?.className ?? owner?.__type;
         if (typeof start !== 'string') return undefined;
         const seen = new Set<string>();
@@ -3529,10 +3637,326 @@ export class JjtlExecutor {
             if (seen.has(n)) continue;
             seen.add(n);
             const f = this.resolveTargetFeature(n, featureName);
-            if (f) return f.typeName;
+            if (f) return f;
             stack.push(...(this.targetClasses.get(n)?.superNames || []));
         }
         return undefined;
+    }
+
+    // ============================================
+    // EXPRESSION AND ACTION VALUES (R-DCN-45, P-2026-11-28-2325)
+    // ============================================
+
+    private translateOf(value: any): TranslateRequest | undefined {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        const id = (value as any).__jjtlTerm;
+        return typeof id === 'number' ? this.translateRequests.get(id) : undefined;
+    }
+
+    private holdsTranslate(value: any): boolean {
+        return Array.isArray(value) ? value.some(v => this.holdsTranslate(v)) : this.translateOf(value) !== undefined;
+    }
+
+    /** True when `mapping` binds a slot of the matched element as it is: `f`, `alias.f`, `self.f`, or `f -> g`. */
+    private isSlotOfMatched(mapping: AttributeMappingAST, alias?: string, letNames: readonly string[] = []): boolean {
+        if (mapping.objectCreation || mapping.valueMapping?.length) return false;
+        if (mapping.expression === undefined) {
+            return !!mapping.sourceAttribute && !mapping.conversion && !mapping.sourceAttribute.includes('.');
+        }
+        const ex: any = mapping.expression;
+        const inner: any = ex.type === 'JjelExpression' ? (ex as JjelExpressionWrapperAST).expression : ex;
+        if (inner?.type === 'Identifier') return inner.name !== alias && inner.name !== 'self' && !letNames.includes(inner.name);
+        if (inner?.type === 'MemberAccess') {
+            const obj = inner.object;
+            return obj?.type === 'Identifier' && (obj.name === 'self' || (alias !== undefined && obj.name === alias));
+        }
+        return false;
+    }
+
+    /** `rule 'R', binding 'f' (line L:C) of 'x'`: where a term was bound, for its defects. */
+    private termWhere(feature: string, site?: BindingSite): string {
+        const loc = site?.mapping.location?.start;
+        const at = loc ? ` (line ${loc.line}:${loc.column})` : '';
+        const rule = this.context.currentRuleName ? `rule '${this.context.currentRuleName}', ` : '';
+        const of = this.context.currentInstanceName ? ` of '${this.context.currentInstanceName}'` : '';
+        return `${rule}binding '${feature}'${at}${of}`;
+    }
+
+    /**
+     * Parse the term(s) of a binding into an `Expression` or `Action` feature and record
+     * them for settleTerms. Returns the source text(s), which stay in the slot until then.
+     * A value that is not a text, or a text that does not parse, is a defect.
+     */
+    private deferTerms(value: any, feature: string, owner: any, kind: TermKind, many: boolean | undefined, site?: BindingSite): any {
+        const where = this.termWhere(feature, site);
+        if (value == null) return value;
+        const raw = fromJjelValue(value as JjelValue) as any;
+        // Items: [text, translate map or null]; a translate whose term is a list spreads.
+        const items: { text: any; explicit: any | null }[] = [];
+        const push = (v: any, viaMarker: boolean) => {
+            const req = viaMarker ? undefined : this.translateOf(v);
+            if (req) {
+                const texts = Array.isArray(req.text) ? req.text : [req.text];
+                for (const t of texts) items.push({ text: t, explicit: req.map ?? {} });
+            } else {
+                items.push({ text: v, explicit: null });
+            }
+        };
+        const list = Array.isArray(raw) || (this.translateOf(raw) && Array.isArray(this.translateOf(raw)!.text));
+        if (Array.isArray(raw)) raw.forEach(v => push(v, false)); else push(raw, false);
+        if (list && many === false) {
+            this.errors.push(`${where}: a list is bound to the single-valued ${kind} feature '${feature}'`);
+            return null;
+        }
+        const out: any[] = [];
+        items.forEach((item, i) => {
+            if (typeof item.text !== 'string') {
+                this.errors.push(`${where}: a ${kind} value must be a text, got ${item.text === null ? 'null' : typeof item.text}`);
+                out.push(null);
+                return;
+            }
+            const parsed = this.parseTerm(item.text, kind);
+            if ('error' in parsed) {
+                this.errors.push(`${where}: '${item.text}' does not parse as ${kind === 'Action' ? 'an Action' : 'an Expression'}: ${parsed.error}`);
+            } else {
+                this.pendingTerms.push({
+                    owner, feature, kind, index: list ? i : undefined, text: item.text, ast: parsed.ast,
+                    explicit: item.explicit, selfIsOwner: item.explicit === null && !!site?.selfIsOwner, where,
+                });
+            }
+            out.push(item.text);
+        });
+        return list ? out : out[0];
+    }
+
+    /** `text` as a term of `kind`: an expression strictly, an action in the DCN mode (both targets). */
+    private parseTerm(text: string, kind: TermKind): { ast: JjelExpression | JjelAction } | { error: string } {
+        const first = (es: { message: string; line: number; column: number }[]) =>
+            es.length ? `${es[0].message} at ${es[0].line}:${es[0].column}` : 'no result';
+        if (kind === 'Expression') {
+            const r = parseExpressionStrict(text);
+            return r.expression && r.errors.length === 0 ? { ast: r.expression } : { error: first(r.errors) };
+        }
+        const r = parseAction(text, { dcn: true });
+        return r.action && r.errors.length === 0 ? { ast: r.action } : { error: first(r.errors) };
+    }
+
+    /** The trace binding `addBinding` just recorded on `traceLink`. */
+    private lastBindingOf(traceLink: TraceLinkBuilder): BindingTrace | undefined {
+        // TraceLinkBuilder keeps its link private and exposes no accessor; the link is a plain record.
+        const link = (traceLink as unknown as { link?: TraceLink }).link;
+        return link?.bindings[link.bindings.length - 1];
+    }
+
+    /** Attach the terms recorded since `from` to the trace binding just added; true when there was any. */
+    private attachTerms(from: number, traceLink: TraceLinkBuilder): boolean {
+        if (this.pendingTerms.length === from) return false;
+        const binding = this.lastBindingOf(traceLink);
+        for (let i = from; i < this.pendingTerms.length; i++) this.pendingTerms[i].traceBinding = binding;
+        return true;
+    }
+
+    /**
+     * After pass 2: translate every pending term along the trace and write the printed
+     * image into its owner and its trace binding. Each defect (a name with no image or
+     * more than one, a `self` with no context, an unmapped slot, an image that does not
+     * parse back) goes to `errors`, so the run fails and returns no target model.
+     */
+    private settleTerms(targetModel: TargetModel, sourceInstances: Map<string, any[]>): void {
+        if (this.pendingTerms.length === 0) return;
+        const sourceNames = new Map<string, number>();
+        for (const list of sourceInstances.values()) {
+            for (const el of list) {
+                const n = el?.name;
+                if (typeof n === 'string' && n) sourceNames.set(n, (sourceNames.get(n) ?? 0) + 1);
+            }
+        }
+        const targetNames = new Map<string, number>();
+        for (const list of targetModel.instances.values()) {
+            for (const el of list) {
+                const n = el?.name;
+                if (typeof n === 'string' && n) targetNames.set(n, (targetNames.get(n) ?? 0) + 1);
+            }
+        }
+        for (const term of this.pendingTerms) {
+            const defects: string[] = [];
+            const printed = this.translateTerm(term, sourceNames, targetNames, defects);
+            if (printed === undefined || defects.length > 0) {
+                for (const d of [...new Set(defects)]) this.errors.push(`${term.where}: ${d}`);
+                continue;
+            }
+            this.writeTerm(term, printed);
+        }
+    }
+
+    /** Write `printed` where `term` was bound, and into its trace binding. */
+    private writeTerm(term: PendingTerm, printed: string): void {
+        if (term.index === undefined) {
+            term.owner[term.feature] = printed;
+            if (term.traceBinding) term.traceBinding.targetValue = printed;
+            return;
+        }
+        const slot = term.owner[term.feature];
+        if (Array.isArray(slot)) slot[term.index] = printed;
+        const tv = term.traceBinding?.targetValue;
+        if (Array.isArray(tv) && tv !== slot) tv[term.index] = printed;
+    }
+
+    /** The name the image of source element `name` has in the target, or a defect. */
+    private imageNameOf(name: string, sourceNames: Map<string, number>, targetNames: Map<string, number>): { name: string } | { defect: string } {
+        if ((sourceNames.get(name) ?? 0) > 1) {
+            return { defect: `'${name}' names ${sourceNames.get(name)} source elements: its image is ambiguous` };
+        }
+        const entries = (this.traceEntries(name, EMPTY_ENVIRONMENT) ?? []).filter(e => !e.rule.ruleKind);
+        if (entries.length === 0) return { defect: `'${name}' has no image: no rule maps it` };
+        if (entries.length > 1) {
+            const list = entries.map(e => `'${e.target?.name ?? '?'}' (${e.targetClass}, rule '${this.ruleLabel(e.rule)}')`).join(', ');
+            return { defect: `'${name}' has ${entries.length} images: ${list}` };
+        }
+        const t = entries[0].target;
+        const tn = t?.name;
+        if (typeof tn !== 'string' || !tn) return { defect: `the image of '${name}' (${entries[0].targetClass}) has no name to write it with` };
+        if ((targetNames.get(tn) ?? 0) > 1) {
+            return { defect: `the image of '${name}' is named '${tn}', a name ${targetNames.get(tn)} target elements share` };
+        }
+        return { name: tn };
+    }
+
+    /**
+     * The value of one entry of a `translate` map, as a target term: a JjEL text is
+     * parsed, a target element is written by its name, a source element by the name
+     * of its image.
+     */
+    private translateValueOf(v: any, key: string, sourceNames: Map<string, number>, targetNames: Map<string, number>): { expr: JjelExpression } | { defect: string } {
+        if (typeof v === 'string') {
+            const r = parseExpressionStrict(v);
+            return r.expression && r.errors.length === 0
+                ? { expr: r.expression }
+                : { defect: `the translate entry '${key}' maps to '${v}', which does not parse: ${r.errors[0]?.message ?? 'no result'}` };
+        }
+        const name = v && typeof v === 'object' ? v.name : undefined;
+        if (typeof name !== 'string' || !name) return { defect: `the translate entry '${key}' maps to a value that is neither a text nor a named element` };
+        if (v.__createdBy === 'JjTL') {
+            return (targetNames.get(name) ?? 0) > 1
+                ? { defect: `the translate entry '${key}' maps to '${name}', a name ${targetNames.get(name)} target elements share` }
+                : { expr: { type: 'Identifier', name } };
+        }
+        const image = this.imageNameOf(name, sourceNames, targetNames);
+        return 'defect' in image ? image : { expr: { type: 'Identifier', name: image.name } };
+    }
+
+    /** `term` translated and printed, with its defects added to `defects`; undefined when it cannot be printed. */
+    private translateTerm(term: PendingTerm, sourceNames: Map<string, number>, targetNames: Map<string, number>, defects: string[]): string | undefined {
+        // The explicit map: place keys go to a substitution through holes, so that the
+        // inserted target terms are never renamed as source names; name keys rename.
+        const places = new SubstitutionMap();
+        const holes = new SubstitutionMap();
+        const holeValues = new Map<string, JjelExpression>();
+        const names = new Map<string, JjelExpression>();
+        if (term.explicit !== null) {
+            const map = term.explicit && typeof term.explicit === 'object' && !Array.isArray(term.explicit) ? term.explicit : null;
+            if (!map) {
+                defects.push('the second argument of translate is not a map');
+                return undefined;
+            }
+            for (const [key, raw] of Object.entries(map)) {
+                const k = parseExpressionStrict(key);
+                const ke: any = k.expression && k.errors.length === 0 ? k.expression : null;
+                let place: JjelPlace | null = null;
+                if (ke?.type === 'MemberAccess' && ke.object?.type === 'Identifier' && ke.object.name === 'self') place = slotPlace(ke.property);
+                else if (ke?.type === 'StateAccess' && ke.object?.type === 'Identifier') place = statePlace(ke.object.name, ke.attribute);
+                if (!place && ke?.type !== 'Identifier') {
+                    defects.push(`the translate key '${key}' is neither a name nor a place ('self.f', 'x.[a]')`);
+                    continue;
+                }
+                const v = this.translateValueOf(fromJjelValue(raw as JjelValue), key, sourceNames, targetNames);
+                if ('defect' in v) { defects.push(v.defect); continue; }
+                if (place) {
+                    const hole = `__jjtl_term_${holeValues.size}`;
+                    holeValues.set(hole, v.expr);
+                    places.set(place, v.expr);
+                    holes.set(place, { type: 'Identifier', name: hole });
+                } else {
+                    names.set(ke.name, v.expr);
+                }
+            }
+        }
+        const explicit = term.explicit !== null;
+        const ownerClass = term.owner?.className ?? term.owner?.__type;
+        const checkSlots = (e: JjelExpression) => {
+            for (const p of readsOf(e)) {
+                if (p.kind !== 'slot') continue;
+                if (explicit) {
+                    defects.push(`'${placeText(p)}' is read and has no entry in the translate map`);
+                } else if (term.selfIsOwner && this.hasTargetClassIndex() && typeof ownerClass === 'string'
+                    && !this.targetFeatureOf(term.owner, p.feature)) {
+                    defects.push(`'${placeText(p)}' has no image: the target class '${ownerClass}' has no feature '${p.feature}'`);
+                }
+            }
+        };
+        const renameName = (n: string): string | JjelExpression | undefined => {
+            const hv = holeValues.get(n);
+            if (hv) return hv;
+            const named = names.get(n);
+            if (named) return named;
+            if (n === 'self') {
+                if (explicit) defects.push(`'self' has no image: the translate map binds no 'self'`);
+                else if (!term.selfIsOwner) {
+                    defects.push(`'self' has no image: the bound value is not a slot of the matched element; bind it with translate(..., { 'self': ... })`);
+                }
+                return undefined;
+            }
+            if (n === 'model' || n === 'event') return undefined;
+            if (!sourceNames.has(n)) return undefined;
+            const image = this.imageNameOf(n, sourceNames, targetNames);
+            if ('defect' in image) { defects.push(image.defect); return undefined; }
+            return image.name;
+        };
+        try {
+            let printed: string;
+            if (term.kind === 'Expression') {
+                const e1 = substitute(term.ast as JjelExpression, holes);
+                checkSlots(e1);
+                printed = printJjel(renameFree(e1, renameName));
+            } else {
+                const a = term.ast as JjelAction;
+                const a1 = substituteAction(a, holes, places);
+                checkSlots(a1.value);
+                const t = a.target;
+                const tp: JjelPlace | null = t.object.type !== 'Identifier' ? null
+                    : t.type === 'SlotTarget' ? (t.object.name === 'self' ? slotPlace(t.attribute) : null)
+                        : statePlace(t.object.name, t.attribute);
+                if (!(tp !== null && places.has(tp))) {
+                    // The receiver of the target is in the source vocabulary still.
+                    if (a1.target.type === 'SlotTarget') checkSlots({ type: 'MemberAccess', object: a1.target.object, property: a1.target.attribute });
+                    else checkSlots(a1.target.object);
+                    a1.target = { ...a1.target, object: renameFree(a1.target.object, renameName) } as JjelAction['target'];
+                }
+                printed = printAction({ ...a1, value: renameFree(a1.value, renameName) });
+            }
+            if (defects.length > 0) return undefined;
+            const back = this.parseTarget(printed, term.kind);
+            if (back) {
+                defects.push(`the translated term '${printed}' does not parse back: ${back}`);
+                return undefined;
+            }
+            return printed;
+        } catch (err) {
+            defects.push(err instanceof Error ? err.message : String(err));
+            return undefined;
+        }
+    }
+
+    /** Null when `printed` parses in the target: strictly, or as an action in plain mode, else in DCN mode. */
+    private parseTarget(printed: string, kind: TermKind): string | null {
+        if (kind === 'Expression') {
+            const r = parseExpressionStrict(printed);
+            return r.expression && r.errors.length === 0 ? null : (r.errors[0]?.message ?? 'no result');
+        }
+        const plain = parseAction(printed);
+        if (plain.action && plain.errors.length === 0) return null;
+        const dcn = parseAction(printed, { dcn: true });
+        return dcn.action && dcn.errors.length === 0 ? null : (dcn.errors[0]?.message ?? plain.errors[0]?.message ?? 'no result');
     }
 
     /** True when `value` holds something realizeDemands would replace. */

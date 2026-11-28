@@ -17,7 +17,7 @@
  * Pure: no input is mutated, and every returned tree is new.
  */
 
-import { JjelExpression, ASTLocation } from '../types';
+import { JjelExpression, JjelAction, ASTLocation } from '../types';
 import { printJjel } from './print';
 
 /** `self.<feature>`, or `<root>.[<attribute>]` with `root` a name (`self`, `model`, ...). */
@@ -242,6 +242,89 @@ export function substitute(e: JjelExpression, map: SubstitutionMap): JjelExpress
                 throw new Error(`substitute: replacing ${placeText(p)} by ${printJjel(value)} inside 'with ... do' would let its context capture '${[...names][0]}'`);
             }
             return cloneJjel(value);
+        }
+        return rebuild(x, c => go(c.expr, c.binds.length ? new Set([...bound, ...c.binds]) : bound, inWith || c.withBody));
+    };
+    return go(e, new Set(), false);
+}
+
+// ============================================
+// ACTIONS, FREE NAMES (P-2026-11-28-2325)
+// ============================================
+
+/** The place an action target is, when its receiver is a name: `self.f`, `self.[x]`, `x.[a]`. */
+function targetPlace(t: JjelAction['target']): JjelPlace | null {
+    if (t.object.type !== 'Identifier') return null;
+    if (t.type === 'SlotTarget') return t.object.name === 'self' ? slotPlace(t.attribute) : null;
+    return statePlace(t.object.name, t.attribute);
+}
+
+/**
+ * `a` with its value substituted by `map`, as `substitute` does, and its target
+ * rewritten. When the target is a place of `targets` (by default `map`), it
+ * becomes the place its replacement is: `x.[a]` gives a state-access target,
+ * `<expr>.f` a slot target; any other replacement is an error, since nothing
+ * else can be written. Otherwise the receiver of the target is substituted by
+ * `map`. Throws as `substitute` does.
+ */
+export function substituteAction(a: JjelAction, map: SubstitutionMap, targets: SubstitutionMap = map): JjelAction {
+    const value = substitute(a.value, map);
+    const t = a.target;
+    const loc = copyLocation(t.location);
+    const p = targetPlace(t);
+    const r = p !== null ? targets.get(p) : undefined;
+    let target: JjelAction['target'];
+    if (p !== null && r !== undefined) {
+        if (r.type === 'StateAccess') {
+            target = { type: 'StateAccess', object: cloneJjel(r.object), attribute: r.attribute };
+        } else if (r.type === 'MemberAccess') {
+            target = { type: 'SlotTarget', object: cloneJjel(r.object), attribute: r.property };
+        } else {
+            throw new Error(`substituteAction: ${placeText(p)} is written and its replacement ${printJjel(r)} is not a place`);
+        }
+    } else {
+        const object = substitute(t.object, map);
+        target = t.type === 'SlotTarget'
+            ? { type: 'SlotTarget', object, attribute: t.attribute }
+            : { type: 'StateAccess', object, attribute: t.attribute };
+    }
+    if (loc !== undefined) target.location = loc;
+    const actionLoc = copyLocation(a.location);
+    return actionLoc === undefined ? { target, value } : { target, value, location: actionLoc };
+}
+
+/** What `renameFree` puts for a free name: a new name, an expression, or `undefined` to keep the name. */
+export type JjelRenaming =
+    | ReadonlyMap<string, string | JjelExpression>
+    | ((name: string) => string | JjelExpression | undefined);
+
+/**
+ * `e` with every free identifier that `renames` maps replaced, simultaneously:
+ * by the identifier of the new name, or by a copy of the expression. This covers
+ * bare names and the roots of state accesses, member accesses and calls; not the
+ * callee of a function call, nor a type, viewpoint or dynamic-class name, which
+ * are not identifiers. A function is called once per free occurrence, in the
+ * order of the walk. Throws when a binder above the occurrence binds a name the
+ * replacement reads free, and on any replacement inside the body of
+ * `with ... do`, whose context may bind the name itself.
+ */
+export function renameFree(e: JjelExpression, renames: JjelRenaming): JjelExpression {
+    const look = typeof renames === 'function' ? renames : (n: string) => renames.get(n);
+    const go = (x: JjelExpression, bound: ReadonlySet<string>, inWith: boolean): JjelExpression => {
+        if (x.type === 'Identifier' && !bound.has(x.name)) {
+            const r = look(x.name);
+            if (r !== undefined && r !== x.name) {
+                const value: JjelExpression = typeof r === 'string' ? { type: 'Identifier', name: r } : r;
+                for (const n of freeNames(value)) {
+                    if (bound.has(n)) {
+                        throw new Error(`renameFree: replacing '${x.name}' by ${printJjel(value)} would capture '${n}', bound by an enclosing lambda, forall or exists`);
+                    }
+                }
+                if (inWith) throw new Error(`renameFree: replacing '${x.name}' inside 'with ... do', whose context may bind it`);
+                const out = cloneJjel(value);
+                const loc = copyLocation(x.location);
+                return loc === undefined ? out : { ...out, location: loc };
+            }
         }
         return rebuild(x, c => go(c.expr, c.binds.length ? new Set([...bound, ...c.binds]) : bound, inWith || c.withBody));
     };
