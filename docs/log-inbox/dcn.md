@@ -954,3 +954,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Option C (C-2026-11-28-1305, 17:08): the printer's table `JJEL_PRINT_PRECEDENCE` lives in `print.ts`, checked against the parser by `precedence.test.ts`. Round trip collected at run time: 54 files, 6526 distinct literals, 2990 expressions, 35 templates, 87 actions; BY_KIND 24/24 kinds. The `&&` Alert spelling does not parse today (asserted). One non-minimal case: `a + (x => x)`. Same-named test helpers elsewhere are file-local.
 **Prompt document name**: 2026-11-28 16:30
+
+## 2026-11-28 — merge: dcn-esm-subst into alfonso-frontend-jjtl (P-2026-11-28-1749)
+**Prompt**: `claude_2026-11-28_1749_prompt_merge_dcn-esm-subst.md`, lane full, merge rendered by `lane-run merge`: `dcn-esm-subst` at `9fd16df73` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `cf9053c3e`, 2 commits on the branch side, 4 on the trunk side (this prompt's `ab54ff915` on top).
+**Files touched**: merge `d374d99a9`, 12 files from the branch side: `docs/log-inbox/dcn.md`, the 1630 prompt, the new `frontend/src/jjel/transform/` (`print.ts`, `substitute.ts`, `wp.ts`, `index.ts`, five files under `__tests__/`) and one re-export line in `frontend/src/jjel/index.ts`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d374d99a9`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 643 passed files (646), 16802 passed, 3 skipped (16805), equal to the expected trunk tip 16763 plus the branch's 42 new tests in 3 files, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 12 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file touched; the module is pure and imported by nothing in the app)
+**Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): 3001 answers HTTP 200; `frontend/src/jjel/transform` is imported by nothing in the app, so no screen to check. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry (partition-fix merge), then branch 1 entry (1630), verbatim; trunk file +13, branch file +13, 70 headings, none duplicated. First trunk vitest run 2 timeouts from running beside the branch count; rerun alone 16760/16763. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 17:49
