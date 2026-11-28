@@ -76,11 +76,12 @@
       "slug": "tack",
       "title": "Tack: the lane board extracted into a project-agnostic harness monitor (v0 discovery first)",
       "exit": "the Tack v0 slices are planned and the extraction moves to its own repository, recorded by a decision row",
-      "state": "open",
+      "state": "closed",
       "openedOn": "2026-10-19",
       "milestone": 9,
       "ownerChat": "C-2026-10-19-1748",
-      "ownerSince": "2026-10-19"
+      "ownerSince": "2026-10-19",
+      "closedOn": "2026-11-28"
     },
     {
       "slug": "shell-ui",

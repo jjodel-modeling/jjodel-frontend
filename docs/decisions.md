@@ -6605,6 +6605,15 @@ Evidence: the project chat C-2026-10-19-1748 of 2026-10-19 (17:55 recommendation
   (Q8). On Alfonso's «decidi tu» the chat set Q4 (the log bound is 40) and Q5 (the KB list of HARNESS-DOCS §2); the
   claude.ai project instructions are aligned by Alfonso, outside git.
 
+- **R-TACK-8** (2026-11-28, ratified by Alfonso 2026-11-26 23:18 «jjodel-modeling/tack, privato. fai tu il push» and 2026-11-28 10:10 «togliere `tack/` da jjodel», evidence: read, verified: tests, reversible: git).
+  **Tack lives in its own repository, `jjodel-modeling/tack` (private), and `tack/` is removed from this tree.** The new
+  `main` carries the 24 commits that touched `tack/`, linearised in topological order with original author, date and
+  message, each ending with `(split from jjodel-frontend <sha>)`; its head tree equals `HEAD:tack` of `7bb78432b`, and
+  its 268 tests pass outside this repository. Tack becomes the tool that manages the harness (monitoring, then
+  specification, engine and generation, as in R-TACK-7), with Jjodel as its first adopting project. Run it from a clone
+  of that repository (`node bin/tack.mjs board`, Node >= 24); `lane-run` and the 4700 board stay here. The name Tack is
+  provisional and will be chosen again.
+
 ## R-OI — ontological instantiation in one model: UML class and object diagrams (decisions 2026-10-20)
 
 Evidence: the project chat C-2026-10-20-1835 of 2026-10-20 (18:29 «non è una forma di multilevel modeling?», 18:30
