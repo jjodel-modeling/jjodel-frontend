@@ -928,3 +928,16 @@ active log is not touched by this lane.
 **Ticket** (medium): `frontend/scripts/probe/partition-first-frame.ts` fails its switch scene and its idle precondition on any commit since `~/jjodel-demo-exports/dcn/dcn-drone.jjodel` was regenerated at 13:10 by a trunk lane: the export now opens with layout containers on the canvas (23 nodes, 7 read, was 52 and none), so the sampler's first frame is the one before the switch. Measured identical on `ee7a8d098` and `415919087`. The probe needs a fixed starting viewpoint or its own export.
 
 **Ticket** (low): the branch's 0110 entry, carried verbatim into this inbox, still holds the tail of the 0105 entry (its last fields and two tickets) that the splice of `69f37ce14` left inside it; those lines now appear twice, in the 0105 entry and inside 0110. A repair would be a `Log-Repair` lane of its own.
+
+## 2026-11-28 — merge: partition-fix into alfonso-frontend-jjtl (P-2026-11-28-1613)
+**Prompt**: `claude_2026-11-28_1613_prompt_merge_partition-fix.md`, lane full, merge rendered by `lane-run merge`: `partition-fix` at `2908b9566` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `b6c74fc47`, 14 commits on the branch side, 5 on the trunk side (this prompt's `a38af06f3` on top).
+**Files touched**: merge `e90b69b41`, 15 files from the branch side: `docs/decisions.md` (R-GV-21), `docs/log-inbox/dcn.md`, two discovery notes, three prompts, one layer impact memo, the containment addendum spec, `frontend/scripts/probe/partition-first-frame.ts`, `IRNodeContent.tsx`, `irContainerContent.ts`, `irContainment.ts`, `useIRContainment.ts`, `irContainerLayout.test.ts`. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e90b69b41`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 640 passed files (643), 16760 passed, 3 skipped (16763), equal to the expected trunk tip 16757 plus the branch's 6 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no. Above five files (RC-11): the 15 of the merge, all from the branch side, none edited by hand apart from the union of `dcn.md`.
+**Layer Impact Report**: not-required (no sync or D-L file edited by hand; the branch's lane produced its own for P-2026-11-28-0205)
+**Smoke visivo**: passato — GO della chat 2026-11-28, unattended (RC-23): Alfonso's check on 3005 at 14:59, node-by-node compare 0/23 nodes 0/47 rows (P-2026-11-28-1505), dcn 14/0, drone 40/0, BPMN 12/12; partition-first-frame switch scene red on the stale export (pre-existing ticket), reload scene green. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 1 entry, then branch 3 entries and 2 tickets, verbatim; trunk file +56, branch file +13, 68 headings, none duplicated. First hook run 34 red (26 timeouts) from running beside the full suite; rerun alone 990/990. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292. Tip moved by 3 docs-only commits (cf9053c3e..a8a2c4514), accepted.
+**Prompt document name**: 2026-11-28 16:13
