@@ -558,3 +558,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: A: per-kind owner holds; a bad field is reported only in the dialog; one field per literal class and one kind per `when` unchecked; the literal class gets the sort check only. B: owner agrees; reference type incompatible on the mixin (paper warns); subclass not applied. C: 9 ahead, 76 behind, merge-tree clean. The 157 of P-1200 counted dcnToProblems (7). Probe and two temp worktrees in /private/tmp, removed. Detail: the report.
 **Prompt document name**: 2026-11-28 23:40
+
+## 2026-11-29 — merge: onto-stc-graded into alfonso-frontend-jjtl (P-2026-11-28-2350)
+**Prompt**: `claude_2026-11-28_2350_prompt_merge_onto-stc-graded.md`, lane full, merge rendered by `lane-run merge`: `onto-stc-graded` at `f2e7eb4b2` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `7c8e62fe9`, 11 commits on the branch side, 91 on the trunk side (the 90 of the prompt and this prompt's `d326db3ac`).
+**Files touched**: merge `31ae8e3fd`, 21 files from the branch side: `docs/decisions.md` (R-OI-32..42), two discovery reports, `docs/log-inbox/instance-of.md`, the 1200 prompt's Status, `frontend/src/model/ontological/` (`ontoCatalog`, `bindingCheck`, `bindingCodec`, `bindingDetect`), `model/simulation/bindingCompat.ts`, `editor-v2/hooks/instantiate.ts`, `editor-v2/onto/OntoBindingModal.tsx`, `editor-v2/problems/instantiationToProblems.ts`, eight test files. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `31ae8e3fd`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 646 passed files (649), 16881 passed, 3 skipped (16884), equal to the trunk tip 647 files and 16818 tests plus the branch's 2 files and 66 tests, the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L write path touched; ontological model, binding dialog and problems only)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23), read from the DOM: onto-s2-instantiate 57/57 on the merged trunk (3093); onto-binding-editor 10/10 at `34b7bd7ae` on onto-literal-roles (3094, P-2026-11-29-0038), 7/10 as first written, B-2..B-4 updated to R-OI-32..42 (log `eb1a63a49`). Alfonso in the morning digest.
+**Notes**: Zero conflicts, tree `0be30c364`; `decisions.md` merged automatically, no union. First full vitest run had 5 red files: `irCollapsedRender` and `irSelectionRing` timed out in `afterAll` closing Chromium, every test passed; 18/18 alone, the rerun matched the expected counts. Branch delta measured per file: 232 tests at `f2e7eb4b2` against 166 on trunk. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 23:50
