@@ -19,9 +19,11 @@ export interface IRRowProps {
     orphan?: string;
     /** R-GV-20: the wrap width of the host compartment's `rowFormat.style`; the row view's own `wrap` wins. */
     wrapMaxWidth?: number;
+    /** R-GV-23: the host compartment's `rowFormat.gap` in px; the row view's own `gap` wins. */
+    segmentGap?: number;
 }
 
-function IRRow({ childObjectId, orphan, wrapMaxWidth: hostWrap }: IRRowProps) {
+function IRRow({ childObjectId, orphan, wrapMaxWidth: hostWrap, segmentGap: hostGap }: IRRowProps) {
     const res = useIRRowView(childObjectId);
     if (!res) return null;
     const { compiled, objectId, readCtx } = res;
@@ -29,13 +31,17 @@ function IRRow({ childObjectId, orphan, wrapMaxWidth: hostWrap }: IRRowProps) {
     // Row style (ir-1.3 TS2) inline on the row itself: it wins over the host
     // compartment's rowFormat.style and the host node's shape.text, both of which
     // reach here by inheritance. R-GV-20: the wrap width, own over the host's, as a class and a max-width.
+    // R-GV-23: the gap between the segments, own over the host's, as a class and an inline gap.
     const wrapW = wrapMaxWidth(compiled.style) ?? hostWrap;
+    const gapPx = compiled.segmentGap ?? hostGap;
     const textStyle = resolveTextStyle(compiled.style, readCtx, objectId);
-    const className = `${orphan !== undefined ? 'ir-row ir-row--orphan' : 'ir-row'}${wrapW !== undefined ? ' ir-row--wrap' : ''}`;
+    const className = `${orphan !== undefined ? 'ir-row ir-row--orphan' : 'ir-row'}${wrapW !== undefined ? ' ir-row--wrap' : ''}${gapPx !== undefined ? ' ir-row--gap' : ''}`;
     return (
         <div
             className={className}
-            style={wrapW !== undefined ? { ...textStyle, maxWidth: `${wrapW}px` } : textStyle}
+            style={wrapW !== undefined || gapPx !== undefined
+                ? { ...textStyle, ...(wrapW !== undefined ? { maxWidth: `${wrapW}px` } : {}), ...(gapPx !== undefined ? { gap: `${gapPx}px` } : {}) }
+                : textStyle}
             title={orphan}
         >
             {orphan !== undefined && <span className="ir-row__orphan-marker" aria-label={orphan}>!</span>}
