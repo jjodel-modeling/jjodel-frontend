@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R3MjKAEbFjm8saBcP6 (Alfonso, 2026-
 Lane: full (new pure module)
 Depends: P-2026-11-28-1749
 Front: dcn
-Status: da eseguire
+Status: eseguito 2026-11-28 · full · a1211a369
 
 Worktree: `/Users/alfonso/jjodel-w-esmclass`, branch `dcn-esm-class`, cut from `alfonso-frontend-jjtl` after the
 merge of `dcn-esm-subst`. Before anything else run `pwd` and `git branch --show-current`; if either differs, stop
