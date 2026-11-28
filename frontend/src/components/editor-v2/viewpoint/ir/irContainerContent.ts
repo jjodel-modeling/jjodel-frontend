@@ -88,3 +88,74 @@ export function useContainerContentReading(vertexId: string, enabled: boolean, r
         publishContainerContent(vertexId, measureContent(el));
     });
 }
+
+/*
+ * The children of a layout container (P-2026-11-28-0205): each one's node box, read in the DOM right after its commit,
+ * which `applyContainerLayout` prefers to React Flow's `measured`. That one arrives a round trip later (absent at a
+ * reload, the previous viewpoint's at a switch), so a container laid out on it is painted at a size it then leaves.
+ * Same version and listeners as the content readings, so the decoration memo needs no new dep. Only the vertices a
+ * canvas declares wanted are read; with no layout container on the canvas nothing is.
+ */
+
+const childReadings = new Map<string, ContentSize>();
+const wantedBy = new Map<object, ReadonlySet<string>>();
+
+/** The last published box of a layout container's child, by vertex id; undefined before its node read it. */
+export function childSizeOf(vertexId: string): ContentSize | undefined {
+    return childReadings.get(vertexId);
+}
+
+/** Records a child's box; true, and the subscribers told, when it is new or moved by CONTENT_EPSILON or more. */
+export function publishChildSize(vertexId: string, size: ContentSize): boolean {
+    if (!Number.isFinite(size.w) || !Number.isFinite(size.h) || size.w <= 0 || size.h <= 0) return false;
+    const was = childReadings.get(vertexId);
+    if (was && Math.abs(was.w - size.w) < CONTENT_EPSILON && Math.abs(was.h - size.h) < CONTENT_EPSILON) return false;
+    childReadings.set(vertexId, { w: size.w, h: size.h });
+    bump();
+    return true;
+}
+
+/** Whether some canvas lays out this vertex as a child of a container, so its node reads its box. */
+export function isChildSizeWanted(vertexId: string): boolean {
+    for (const ids of wantedBy.values()) if (ids.has(vertexId)) return true;
+    return false;
+}
+
+/**
+ * The vertices a canvas (`owner`, one token per hook instance) lays out as children of a layout container; null when it
+ * has none or unmounts. Written during render, so it notifies no one. A reading no canvas wants any more is dropped.
+ */
+export function setChildSizeWanted(owner: object, ids: ReadonlySet<string> | null): void {
+    if (ids && ids.size > 0) wantedBy.set(owner, ids);
+    else wantedBy.delete(owner);
+    for (const k of [...childReadings.keys()]) if (!isChildSizeWanted(k)) childReadings.delete(k);
+}
+
+/** The React Flow node box around a node's content: the quantity React Flow stores as `measured`. */
+function wrapperOf(ref: RefObject<HTMLElement | null>): HTMLElement | null {
+    return (ref.current?.closest('.react-flow__node') as HTMLElement | null) ?? null;
+}
+
+/**
+ * Reads the node box of a wanted vertex after every commit of its content, and on every change a ResizeObserver
+ * reports (the child's DOM can settle in a commit its content component is not part of). Inert on a vertex no canvas
+ * wants: no reading, no observer.
+ */
+export function useChildSizeReading(vertexId: string, ref: RefObject<HTMLElement | null>): void {
+    const wanted = isChildSizeWanted(vertexId);
+    useLayoutEffect(() => {
+        if (!isChildSizeWanted(vertexId)) return;
+        const el = wrapperOf(ref);
+        if (el) publishChildSize(vertexId, { w: el.offsetWidth, h: el.offsetHeight });
+    });
+    useLayoutEffect(() => {
+        if (!wanted || typeof ResizeObserver === 'undefined') return;
+        const el = wrapperOf(ref);
+        if (!el) return;
+        const ro = new ResizeObserver(() => {
+            if (isChildSizeWanted(vertexId)) publishChildSize(vertexId, { w: el.offsetWidth, h: el.offsetHeight });
+        });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [vertexId, wanted, ref]);
+}

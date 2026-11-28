@@ -597,10 +597,16 @@ export function setDragPointer(p: { x: number; y: number } | null): void {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-const sizeOf = (n: Node): { w: number; h: number } => ({
-    w: (n.measured?.width ?? n.width ?? 160) as number,
-    h: (n.measured?.height ?? n.height ?? 60) as number,
-});
+/** A node's size: the reading of its box taken in the DOM before paint when `read` has one (P-2026-11-28-0205), else
+ *  React Flow's `measured`, its `width`, a fallback. Without `read`, the size of before. */
+const sizeOf = (n: Node, read?: (vertexId: string) => { w: number; h: number } | undefined): { w: number; h: number } => {
+    const r = read?.(n.id);
+    if (r) return { w: r.w, h: r.h };
+    return {
+        w: (n.measured?.width ?? n.width ?? 160) as number,
+        h: (n.measured?.height ?? n.height ?? 60) as number,
+    };
+};
 
 /** Every object a container draws, at any depth, through the visual-parent forest (cycle-safe). */
 export function descendantsOf(model: ContainmentModel, objectId: string): string[] {
@@ -629,6 +635,27 @@ function depthIn(model: ContainmentModel, objectId: string): number {
 }
 
 /**
+ * The vertices whose box `applyContainerLayout` may read as a child (P-2026-11-28-0205): every object drawn inside a
+ * container that declares a `layout`, at any depth (the children of a partition size it), less the boxes the pass
+ * computes itself, never reads: a container that declares a layout, and a partition of a `partitions` container. Empty
+ * when no container declares a layout. Pure.
+ */
+export function layoutChildVertices(model: ContainmentModel): Set<string> {
+    const out = new Set<string>();
+    for (const info of model.containers.values()) {
+        if (!info.layout) continue;
+        for (const o of descendantsOf(model, info.objectId)) {
+            if (model.containers.get(o)?.layout) continue;
+            const parent = model.parentOf.get(o);
+            if (parent !== undefined && model.containers.get(parent)?.layout?.mode === 'partitions') continue;
+            const v = model.vertexByObj.get(o);
+            if (v !== undefined) out.add(v);
+        }
+    }
+    return out;
+}
+
+/**
  * The S2 presentation pass of the containers that declare a `layout` (R-GV-5..7, spec addendum §3 and §7), in session
  * only: nothing here reaches the D-layer (R-LAY-4, a derived box). Pure.
  *
@@ -647,6 +674,10 @@ function depthIn(model: ContainmentModel, objectId: string): number {
  * - A container being dragged (S3) carries its descendants: each is drawn offset by the container's move from where it
  *   rests (its record, or its frame for a self-framing one), and the boxes above are computed from those positions.
  *
+ * - `childSizeOf` (P-2026-11-28-0205): a child's box as its node read it in the DOM before paint, preferred to React
+ *   Flow's `measured`, which a first pass does not have yet (a reload) or has from the previous viewpoint (a switch).
+ *   Without it, or before a reading, the sizes are the ones of before.
+ *
  * Returns `nodes` itself when nothing changes, so the memo downstream sees no new array.
  */
 export function applyContainerLayout(
@@ -656,6 +687,7 @@ export function applyContainerLayout(
     layoutKey: string | null,
     hidden: Set<string>,
     contentOf?: (vertexId: string) => { w: number; h: number } | undefined,
+    childSizeOf?: (vertexId: string) => { w: number; h: number } | undefined,
 ): Node[] {
     const layoutContainers = [...model.containers.values()].filter(c => c.layout && !hidden.has(c.objectId));
     if (layoutContainers.length === 0) return nodes;
@@ -697,7 +729,7 @@ export function applyContainerLayout(
             const pb = parent !== undefined ? rest.boxOf(parent) : null;
             const own = o !== undefined ? rest.boxOf(o) : null;
             if (!pb || !own || !model.containers.get(parent!)?.layout) continue;
-            const s = sizeOf(n);
+            const s = sizeOf(n, childSizeOf);
             const at = dragPointer ?? { x: n.position.x + s.w / 2, y: n.position.y + s.h / 2 };
             const b = FOLLOW_BAND;
             if (at.x < pb.x - b || at.x > pb.x + pb.w + b || at.y < pb.y - b || at.y > pb.y + pb.h + b) pinned.set(o!, own);
@@ -729,7 +761,7 @@ export function applyContainerLayout(
     const nodeBox = (objectId: string): Box => {
         const n = byId.get(model.vertexByObj.get(objectId)!)!;
         const p = posOf(n, objectId);
-        const s = sizeOf(n);
+        const s = sizeOf(n, childSizeOf);
         return { x: p.x, y: p.y, w: s.w, h: s.h };
     };
     const isSelf = (objectId: string): boolean => {
@@ -763,7 +795,7 @@ export function applyContainerLayout(
                 const all = (model.childrenOf.get(objectId) ?? []).filter(k => byId.has(model.vertexByObj.get(k) ?? ''));
                 const anchor = frameOver(all);
                 if (anchor) {
-                    const own = sizeOf(node);
+                    const own = sizeOf(node, childSizeOf);
                     out = { x: anchor.x, y: anchor.y, w: own.w, h: own.h };
                     anchoredOnly.add(objectId);
                 }
@@ -968,7 +1000,7 @@ export function applyContainerLayout(
         if (!n) return null;
         const p = patch.get(v!) ?? {};
         const at = posOf(n, objectId);
-        const s = sizeOf(n);
+        const s = sizeOf(n, childSizeOf);
         return { x: p.x ?? at.x, y: p.y ?? at.y, w: p.w ?? s.w, h: p.h ?? s.h };
     };
     return { patch, boxOf };

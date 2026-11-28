@@ -7,13 +7,15 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import {
     applyContainerLayout, FOLLOW_BAND, LAYOUT_CONTAINER_Z, PARTITION_CONTENT_MARGIN, PARTITION_DASHED_CLASS, PARTITION_NEXT_CLASS, SELECTED_NODE_LIFT,
-    setDragPointer, suppressChannelEdges, type ContainmentModel,
+    layoutChildVertices, setDragPointer, suppressChannelEdges, type ContainmentModel,
 } from '../irContainment';
 
 // The drag pointer is module state (P11): no test inherits another's.
 beforeEach(() => setDragPointer(null));
 import type { CompiledContainmentLayout } from '../irTypes';
-import { containerContentOf, getContainerContentVersion, publishContainerContent } from '../irContainerContent';
+import {
+    childSizeOf, containerContentOf, getContainerContentVersion, isChildSizeWanted, publishChildSize, publishContainerContent, setChildSizeWanted,
+} from '../irContainerContent';
 
 const partitions = (header: CompiledContainmentLayout['header'] = { side: 'w', size: 30 }): CompiledContainmentLayout =>
     ({ mode: 'partitions', axis: 'vertical', header, padding: 0 });
@@ -743,5 +745,74 @@ describe('irContainerContent: a reading is published once, again only when it mo
         expect(publishContainerContent('Vcc', { w: Number.NaN, h: 3 })).toBe(false);
         expect(getContainerContentVersion()).toBe(v0 + 2);
         expect(containerContentOf('Vnone')).toBeUndefined();
+    });
+});
+
+// P-2026-11-28-0205: a child's box read in the DOM before paint wins over React Flow's measured, which the first pass
+// lacks at a reload and carries from the previous viewpoint at a switch. Sales is not sized by hand, so its height is
+// t1's bottom plus the margin (t1 is drawn at y 160, Sales starts at 100).
+describe('applyContainerLayout: the children read before paint (P-2026-11-28-0205)', () => {
+    const notSized = { sales: { x: 0, y: 0, w: 200, h: 180, isResized: false }, shop: { x: 100, y: 100, w: 900, h: 100, isResized: true } };
+    const reading = (id: string) => (id === 'Vt1' ? { w: 140, h: 83 } : undefined);
+    it('sizes a partition by the reading of a child React Flow has not measured yet, not by the fallback', () => {
+        const { model, idlookup, nodes } = world({ ...notSized, nodes: { Vt1: { width: undefined, height: undefined } } });
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), undefined, reading);
+        expect(pick(out, 'Vsales').h).toBe(160 + 83 + PARTITION_CONTENT_MARGIN - 100);
+    });
+    it('prefers the reading to a stale measured, so the partition shrinks to the child as it is drawn now', () => {
+        const { model, idlookup, nodes } = world({ ...notSized, nodes: { Vt1: { measured: { width: 528, height: 203 } } } });
+        const stale = applyContainerLayout(nodes, model, idlookup, null, new Set());
+        expect(pick(stale, 'Vsales').h).toBe(160 + 203 + PARTITION_CONTENT_MARGIN - 100);
+        const out = applyContainerLayout(nodes, model, idlookup, null, new Set(), undefined, reading);
+        expect(pick(out, 'Vsales').h).toBe(160 + 83 + PARTITION_CONTENT_MARGIN - 100);
+    });
+    it('without a reading, the output is the one of before: measured, then width, then the fallback', () => {
+        const { model, idlookup, nodes } = world({ ...notSized, nodes: { Vt1: { measured: { width: 140, height: 90 } } } });
+        const before = applyContainerLayout(nodes, model, idlookup, null, new Set());
+        const none = applyContainerLayout(nodes, model, idlookup, null, new Set(), undefined, () => undefined);
+        expect(JSON.stringify(none)).toBe(JSON.stringify(before));
+        expect(pick(none, 'Vsales').h).toBe(160 + 90 + PARTITION_CONTENT_MARGIN - 100);
+    });
+    it('reads the leaves inside a layout container, at any depth, never a box the pass computes', () => {
+        const { model } = world();
+        expect([...layoutChildVertices(model)].sort()).toEqual(['Vt1', 'Vt2']);
+        // In a free Shop, Sales and Warehouse are no partitions, but they declare a layout: their box is computed too.
+        const freeShop = world().model;
+        (freeShop.containers.get('shop') as any).layout = free();
+        expect([...layoutChildVertices(freeShop)].sort()).toEqual(['Vt1', 'Vt2']);
+        // Sales without a layout of its own is still a partition of Shop: its box is the stack's, not read.
+        (model.containers.get('sales') as any).layout = undefined;
+        expect([...layoutChildVertices(model)].sort()).toEqual(['Vt1', 'Vt2']);
+        for (const info of model.containers.values()) (info as any).layout = undefined;
+        expect(layoutChildVertices(model).size).toBe(0);
+    });
+});
+
+describe('the child-size registry (P-2026-11-28-0205)', () => {
+    it('publishes a move of 0.5 px or more, not one below, and bumps the shared version', () => {
+        const id = 'Vreg-eps';
+        const owner = {};
+        setChildSizeWanted(owner, new Set([id]));
+        expect(publishChildSize(id, { w: 100, h: 50 })).toBe(true);
+        const v = getContainerContentVersion();
+        expect(publishChildSize(id, { w: 100.4, h: 50.4 })).toBe(false);
+        expect(getContainerContentVersion()).toBe(v);
+        expect(publishChildSize(id, { w: 100, h: 50.5 })).toBe(true);
+        expect(getContainerContentVersion()).toBe(v + 1);
+        expect(childSizeOf(id)).toEqual({ w: 100, h: 50.5 });
+        setChildSizeWanted(owner, null);
+    });
+    it('drops a reading no canvas wants any more, and wants a vertex while any canvas does', () => {
+        const id = 'Vreg-drop';
+        const a = {}, b = {};
+        setChildSizeWanted(a, new Set([id]));
+        setChildSizeWanted(b, new Set([id]));
+        publishChildSize(id, { w: 10, h: 10 });
+        setChildSizeWanted(a, null);
+        expect(isChildSizeWanted(id)).toBe(true);
+        expect(childSizeOf(id)).toEqual({ w: 10, h: 10 });
+        setChildSizeWanted(b, new Set());
+        expect(isChildSizeWanted(id)).toBe(false);
+        expect(childSizeOf(id)).toBeUndefined();
     });
 });

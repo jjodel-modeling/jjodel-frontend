@@ -872,3 +872,59 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Entry written to the front inbox, not to `docs/claude-code-log.md` as the prompt says (P13). Measured on the drone export: 25 transitions class-state (local = product), 34/56 bool-per-class; unranged invariant-read slots are distance, speed and three sensor slots, not power and vmax. Mode overlapping gives 6 states, not 5. Decision 3 «compile only» holds for the product encoding only. Five decisions for Alfonso in the report. Session continued past a context ceiling.
 **Prompt document name**: 2026-11-28 15:45
+
+## 2026-11-28 — discovery: partition first-frame size (P-2026-11-28-0110)
+**Prompt**: `claude_2026-11-28_0110_prompt_partition_first_frame_size_discovery.md`, lane discovery: why `Drone` and its partition `Mode` change size 200 to 600 ms after the first frame, whether a BPMN pool does, the smallest fix and its tests.
+**Files touched**: `55d22df4d` `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no. Above five files (RC-11): the 7 of `f68e8a572`, all in discovery §3, listed in Files touched; `useContentSize.ts` and `irContainerContent.ts` not touched.
+**Layer Impact Report**: skipped (no §3.1 sync file touched, but `viewpoint/ir/` is in the §3.1 table and no report was written in chat in either session)
+**Smoke visivo**: passato (probe on port 3147, light theme, rest, Alert fitted, Mode fitted, page errors none; two crops in `~/.jjodel-lanes/P-2026-11-28-0105/crops/`, measured from the DOM; not checked by Alfonso)
+**Notes**: Decisions in R-GV-20, provisional, unattended. Mutation bench 11/11 killed, in the body of `f68e8a572`; the CSS is not covered by it. Absent key: four markup digests from `0f046464b` pinned unchanged. Probe `_tmp_dcn_rowwrap.ts`, gitignored, maxWidth 480: Alert 1716 px wide (was 4760), Safe/Moderate/Adverse 500 wide on 8/10/8 lines at 18.2 px. Gates: typecheck, typecheck:scripts, build exit 0; vitest viewpoint/ir 1348 passed.
+**Prompt document name**: 2026-11-28 01:05
+
+**Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
+
+**Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Read-only, no source changed. Probes gitignored on port 3148: reload sizes children by the 160x60 fallback of `sizeOf` (exact match, children hidden), switch by the previous viewpoint's `measured` (Ready 528 wide, exact width match); BPMN pools do not jump (stored sizes). Recommended fix: a child-size reading in a layout effect, preferred over `measured` (report §5.1), all under `viewpoint/ir/`.
+**Prompt document name**: 2026-11-28 01:10
+
+## 2026-11-28 — fix: a partitions container is painted at its settled size from the first frame (P-2026-11-28-0205)
+**Prompt**: `claude_2026-11-28_0205_prompt_ir_partition_first_frame_fix.md`, lane full (critical zone `viewpoint/ir/`): the children of a layout container read their box before paint and the layout uses it in place of `measured`; tests, gate probe, decision row.
+**Files touched**: `b2ae71c37` `docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md`; `196c782f5` `irContainerContent.ts`, `IRNodeContent.tsx`, `irContainment.ts`, `useIRContainment.ts`, `__tests__/irContainerLayout.test.ts`; `23f6a58b0` `frontend/scripts/probe/partition-first-frame.ts`; `c7401612c` `docs/decisions.md`, the containment addendum; this commit: this entry, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no. Above five files (RC-11): eleven, all named in the prompt's DOVE, listed in Files touched.
+**Layer Impact Report**: produced
+**Smoke visivo**: passato (gate `partition-first-frame.ts` on port 3149, light theme, both scenes pass, page errors none; crops `1-switch-first-frame`, `2-reload-first-frame` in `~/.jjodel-lanes/P-2026-11-28-0205/crops/`, canvas pane; not checked by Alfonso)
+**Notes**: R-GV-21 provisional, unattended. Step-1 probe: child box read at commit fc N, container first painted fc N+1. Gate pass: Drone 2992x576 from the first frame (was 2960x664 switch, 2616x516 reload); control on pre-fix sources exit 1. Bench 10/10 in `196c782f5`. BPMN 12/12, boxes unchanged. Gates: typecheck, typecheck:scripts, check:scripts, build exit 0; vitest ir+hooks 1708 passed. Discovery note §1.
+**Prompt document name**: 2026-11-28 02:05
+
+**Ticket** (low): at the first switch of a session IBM Plex Mono arrives after the first frame and every class row moves by 1 px (child 102 → 101); the gate preloads the font, `PFF_NO_FONT_PRELOAD=1` shows it. A font-loading question, not the layout.
+
+**Ticket** (low): at reload the children still appear 200 to 300 ms after their container (React Flow hides an unmeasured node); the container is right but empty meanwhile. Report §5.1 risks, recommended as a ticket only.
+
+## 2026-11-28 — merge: partition-fix takes alfonso-frontend-jjtl, R-GV-21 ratified (P-2026-11-28-1505)
+**Prompt**: `claude_2026-11-28_1505_prompt_partition-fix_trunk-into.md`, lane full: the trunk at `b6c74fc47` into `partition-fix` at `ee7a8d098`, one `--no-ff` merge (RC-14), merge base `02c931451`, 53 commits on the trunk side, 10 on the branch side; then R-GV-21 ratified and its Layer Impact Report at ratification.
+**Files touched**: merge `415919087` (172 files from the trunk side, two docs conflicts resolved by union: `docs/log-inbox/dcn.md`, `docs/decisions.md`); `98c9bff6f` `docs/decisions.md` (R-GV-21 header), new `docs/ratifiche/claude_2026-11-28_layer_impact_partition_first_frame.md`; this commit: this entry and the Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `415919087`: typecheck and typecheck:scripts exit 0; vitest 3 failed | 640 passed files, 16760 passed, trunk tip 16754 plus the branch's 6, the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5 (red on the branch before); check:agents, check:scripts PASS; check:addonly PASS (merge exempt, `Log-Repair: 69f37ce14`). Settled drone after a reload, with and without R-GV-21: 0 of 23 node boxes, 0 of 47 row boxes differ, pane screenshot byte-identical.
+**Out-of-scope changes**: no. Above five files (RC-11): the 172 of the merge, none edited by hand apart from the two unions; the merge message amended once, unpushed, to carry the `Log-Repair` trailer (tree unchanged, `dd85ca23d` to `415919087`).
+**Layer Impact Report**: produced (`docs/ratifiche/claude_2026-11-28_layer_impact_partition_first_frame.md`; no sync or D-L file edited by hand)
+**Smoke visivo**: passato — Alfonso on localhost:3005 at 14:59, «mi sembra ok», GO of the chat after the node-by-node comparison; drone 40/0, class viewpoint probe 14/0, BPMN 12/12; `partition-first-frame.ts` exit 1 on the merge and identically on `ee7a8d098` (ticket below), its reload scene green.
+**Notes**: `dcn.md`: the trunk file byte for byte, then branch lines 712-749 (0110, 0205) verbatim; against the trunk +39 -0. `decisions.md`: R-GV-21 then R-GV-22, R-GV-23. The fingerprints of the first report keyed by node id, regenerated at each import: noise, not cited. Probes on ports 3061 to 3064, servers stopped; temporary worktrees removed.
+**Prompt document name**: 2026-11-28 15:05
+
+**Ticket** (medium): `frontend/scripts/probe/partition-first-frame.ts` fails its switch scene and its idle precondition on any commit since `~/jjodel-demo-exports/dcn/dcn-drone.jjodel` was regenerated at 13:10 by a trunk lane: the export now opens with layout containers on the canvas (23 nodes, 7 read, was 52 and none), so the sampler's first frame is the one before the switch. Measured identical on `ee7a8d098` and `415919087`. The probe needs a fixed starting viewpoint or its own export.
+
+**Ticket** (low): the branch's 0110 entry, carried verbatim into this inbox, still holds the tail of the 0105 entry (its last fields and two tickets) that the splice of `69f37ce14` left inside it; those lines now appear twice, in the 0105 entry and inside 0110. A repair would be a `Log-Repair` lane of its own.
