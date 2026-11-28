@@ -734,7 +734,13 @@ export type EdgeTermination =
     | 'erZeroOrOne'
     | 'erExactlyOne'
     | 'erZeroOrMany'
-    | 'erOneOrMany';
+    | 'erOneOrMany'
+    /**
+     * R-DCN-44 (P-2026-11-28-0810): a hollow triangle with a bar across its base, the line ending on the bar; the end of
+     * a viewpoint's edge at its static class, distinct from the generalization triangle. Drawn from the glyph table of
+     * `edges/edgeEndGlyphs.ts`. Persisted, never renamed (R-B9); additive, no migration.
+     */
+    | 'hollowTriangleBar';
 
 /**
  * The labels at one end of an edge (slice E, P-2026-09-30-1810): the multiplicity (UML `0..*`, ER Chen `N`,

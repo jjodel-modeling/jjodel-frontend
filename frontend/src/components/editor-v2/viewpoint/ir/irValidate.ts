@@ -66,6 +66,8 @@ export const VALID_TERMINATIONS: Record<EdgeTermination, true> = {
     none: true, openArrow: true, closedArrow: true, hollowTriangle: true, filledDiamond: true, hollowDiamond: true, hollowCircle: true,
     // Slice E (P-2026-09-30-1810): the seven ends of edges/edgeEndGlyphs.ts.
     filledCircle: true, bar: true, cross: true, erZeroOrOne: true, erExactlyOne: true, erZeroOrMany: true, erOneOrMany: true,
+    // R-DCN-44 (P-2026-11-28-0810): the hollow triangle with a bar, from the same glyph table.
+    hollowTriangleBar: true,
 };
 
 const isTermination = (t: unknown): boolean => typeof t === 'string' && Object.prototype.hasOwnProperty.call(VALID_TERMINATIONS, t);

@@ -6385,6 +6385,14 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
   invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
   outside its viewpoint.
+- **R-GV-22** (2026-11-28, ratified by Alfonso 12:22 «perfetti, procedi» on the name and the 4 px gap, evidence: measured, verified: probe, reversible: trunk).
+  **`hollowTriangleBar` is an `EdgeTermination`: the hollow triangle of `hollowTriangle` with a bar across its base**
+  (R-DCN-44; P-2026-11-28-0810, discovery `docs/discovery/discovery_2026-11-28_dcn_viewpoints_outside.md`). Additive
+  (R-B9): a glyph-table entry in `edgeEndGlyphs.ts` (a new `triangle` part, the stem's optional `to`), triangle 12 long
+  and 12 wide with its apex on the tip, the bar at 16 as wide as the base, the line ending on the bar (`back: 16`); the
+  4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
+  next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
+  viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
 
 ## R-REL — release scope (decision 2026-10-11)
 
@@ -8062,6 +8070,12 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
   `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
   line needs a reference-edge style the views do not have, a separate lane if wanted.
+- **R-DCN-44** (2026-11-28, ratified by Alfonso 08:02 on his own proposal of 07:07, evidence: read, verified: none, reversible: trunk).
+  Amends R-DCN-39. **A viewpoint is drawn outside its static class, as a container of its own holding its dynamic
+  classes**, because a static class may own several viewpoints and each is a perspective of its own, not a part of the
+  class. The static class is a plain UML class box. Each viewpoint is joined to its static class by an edge whose end
+  at the static class is a hollow triangle with a bar across its base (the line meets the bar), a new end glyph
+  distinct from generalization. R-GV-19 stays in the engine; the DCN no longer uses it.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

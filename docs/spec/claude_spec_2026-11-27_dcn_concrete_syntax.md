@@ -82,3 +82,14 @@ the views are written (2026-11-27 23:26), each as an additive and optional key u
 Then the views in the drone fixture with a class-level layout and regenerated exports, and the probe of §6
 (discovery §7, L1 and L2). A style for reference edges (the dashed `context` line) is not owed: R-DCN-43 keeps the
 solid edge.
+
+## 8. Amendment of 2026-11-28 (R-DCN-44)
+
+Supersedes the rows `StaticClass` and `Viewpoint` of §3 and the nesting clause of §2 and §6. A static class is a
+plain UML class box (name, attributes, operations). Each viewpoint is a container of its own, outside the class,
+sized by its children: a 24 px band on top with the name and the property string, its dynamic classes stacked inside.
+Several viewpoints of one class are separate containers placed beside it. Each viewpoint is joined to its static
+class by an edge, solid, no label, whose end at the static class is a hollow triangle with a bar across its base,
+the line meeting the bar: a new end glyph, distinct from the generalization triangle. Acceptance of §6 reads: the box
+of each dynamic class lies inside the box of its viewpoint; no viewpoint box overlaps a class box; each viewpoint has
+exactly one such edge to its static class; no edge crosses a box that is not one of its ends.
