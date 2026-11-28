@@ -6385,6 +6385,14 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
   invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
   outside its viewpoint.
+- **R-GV-22** (2026-11-28, provisional, evidence: measured, verified: probe, reversible: branch).
+  **`hollowTriangleBar` is an `EdgeTermination`: the hollow triangle of `hollowTriangle` with a bar across its base**
+  (R-DCN-44; P-2026-11-28-0810, discovery `docs/discovery/discovery_2026-11-28_dcn_viewpoints_outside.md`). Additive
+  (R-B9): a glyph-table entry in `edgeEndGlyphs.ts` (a new `triangle` part, the stem's optional `to`), triangle 12 long
+  and 12 wide with its apex on the tip, the bar at 16 as wide as the base, the line ending on the bar (`back: 16`); the
+  4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
+  next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
+  viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
 
 ## R-REL — release scope (decision 2026-10-11)
 

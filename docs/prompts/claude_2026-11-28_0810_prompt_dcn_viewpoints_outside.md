@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-0810
 Chat: C-2026-11-27-2037
 Front: dcn
 Lane: full (one additive end glyph under `edges/` and `viewpoint/ir/` (critical zone, CLAUDE.md §3.1: go-ahead by Alfonso required before launch, Layer Impact Report required); views and layout in the drone fixture)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane full · 897486a48 · log entry in docs/log-inbox/dcn.md
 Depends: P-2026-11-28-0310
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-28 07:07 and 08:02: viewpoints outside the static class, joined by a hollow triangle with a bar at its base)
 

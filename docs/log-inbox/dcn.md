@@ -789,3 +789,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0310/crops/`, light theme, looked at by eye; not run on 3001 (probe-only lane).
 **Notes**: Sensor boxes clipped their rows: the UML Class view's defaultSize 240x60 wins over content while the record is not manual (nodeSizing.ts sizeSourceOf); the layout now writes a manual size from the measured extent of own labels and rows, and K-7 asserts no box clips its text. fitFlow fits the pane part the properties panel leaves uncovered. First painted frame: MEAS only, partition-fix not on the trunk. K-7 not benched on the pre-fix export (overwritten).
 **Prompt document name**: 2026-11-28 03:10
+
+## 2026-11-28 — feat: DCN viewpoints outside their static class, hollowTriangleBar end, K-8
+**Prompt**: `claude_2026-11-28_0810_prompt_dcn_viewpoints_outside.md`, lane full (R-DCN-44): the `hollowTriangleBar` end glyph; StaticClass back to the UML Class view, Viewpoint a `frame: 'self'` container joined to its class by that end; class-level layout with no edge across a box; probe per spec §8 plus K-8. Continued once after the context ceiling
+**Files touched**: 6576fe4c4 — discovery note; 4fadee387 — `edgeEndGlyphs.ts`, `edgeEndGlyphs.test.ts`, `irTypes.ts`, `irValidate.ts`, `irValidate.test.ts`; 897486a48 — `dcn-drone-fixture.ts`, `dcn-class-viewpoint-probe.ts`; docs commit — `docs/decisions.md` (R-GV-22), this inbox, the prompt's Status; exports in `~/jjodel-demo-exports/dcn/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Drone fixture 40/0 with GV_SAVE, probe 13/0 (K-8 included), BPMN 12/12; typecheck and typecheck:scripts exit 0, vitest edges + viewpoint/ir 64 files / 1395 tests, build, check:scripts exit 0.
+**Out-of-scope changes**: no. Eleven files, all named by the prompt (RC-11): the five of 4fadee387, the fixture and the probe, the discovery note, decisions.md, the inbox, the prompt.
+**Layer Impact Report**: produced
+**Smoke visivo**: passato — crops 1-4 in `~/.jjodel-lanes/P-2026-11-28-0810/crops/`, light theme, looked at by eye; not run on 3001 (no UI change beyond the additive glyph).
+**Notes**: Load-time anchors come from vertex records (jjomTransformers computeOptimalHandles); a `frame: 'self'` viewpoint's own record was stale, so its edge left the class on the far side. The fixture now writes the drawn box to it. Sensor's first and last subclass stand beside it so no generalization runs through a sibling. ψ spacing (`persistence( … , 10 )`) is a 4 px flex gap between template spans (irStyle.ts), not fixable in the fixture: Q1 to Alfonso.
+**Prompt document name**: 2026-11-28 08:10
