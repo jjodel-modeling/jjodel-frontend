@@ -6385,7 +6385,7 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
   invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
   outside its viewpoint.
-- **R-GV-22** (2026-11-28, provisional, evidence: measured, verified: probe, reversible: branch).
+- **R-GV-22** (2026-11-28, ratified by Alfonso 12:22 «perfetti, procedi» on the name and the 4 px gap, evidence: measured, verified: probe, reversible: trunk).
   **`hollowTriangleBar` is an `EdgeTermination`: the hollow triangle of `hollowTriangle` with a bar across its base**
   (R-DCN-44; P-2026-11-28-0810, discovery `docs/discovery/discovery_2026-11-28_dcn_viewpoints_outside.md`). Additive
   (R-B9): a glyph-table entry in `edgeEndGlyphs.ts` (a new `triangle` part, the stem's optional `to`), triangle 12 long
