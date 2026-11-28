@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-11-28-2245
 Chat: C-2026-10-10-1620
 Request: https://claude.ai/code/session_01CjZSPxRbbXhjGTtAKkf96c
-Front: simulation
+Front: simulator
 Lane: full (Phase 1, read-only on sources; one node probe outside `frontend/src/`)
 Depends: none
 Status: da eseguire
