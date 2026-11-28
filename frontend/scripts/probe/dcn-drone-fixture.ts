@@ -669,6 +669,7 @@ const dynamicClassView = (creation: boolean): [string, Record<string, unknown>] 
 }];
 /** The visibility symbols of the UML rows (uml-class-object-fixture.ts `VIS`, not exported). */
 const RANGE_VIS: Array<[string, string]> = [['public', '+'], ['private', '-'], ['protected', '#'], ['package', '~']];
+// P-2026-11-28-1250 (R-GV-23): the range and ψ rows set `gap: 0`, so their spacing is the literals' own: `[0..100]`.
 const rangeHead = [P('$name.value'), L(' : '), P('$type.value.$name.value'), L(' ['), P('$rangeMin.value'), L('..'), P('$rangeMax.value'), L(']')];
 const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
     ...CLASS_VIEWS,
@@ -691,13 +692,13 @@ const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
         template: [P('$name.value'), L('(...) {redefines}')] }],
     // P-2026-11-28-0810: the range rows keep the visibility symbol of the UML rows; the two below stay for a property with none.
     ...RANGE_VIS.flatMap(([vis, sym]): Array<[string, Record<string, unknown>]> => [
-        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range, default)`, priority: 6,
+        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range, default)`, priority: 6, gap: 0,
             predicate: and(eq('$visibility.value', vis), exists('$rangeMin.value'), exists('$defaultValue.value')), template: [L(`${sym} `), ...rangeHead, L(' = '), P('$defaultValue.value')] }],
-        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range)`, priority: 5,
+        ['Property', { kind: 'row', metaclasses: ['Property'], label: `Property (${vis}, range)`, priority: 5, gap: 0,
             predicate: and(eq('$visibility.value', vis), exists('$rangeMin.value')), template: [L(`${sym} `), ...rangeHead] }]]),
-    ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range, default)', priority: 4,
+    ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range, default)', priority: 4, gap: 0,
         predicate: and(exists('$rangeMin.value'), exists('$defaultValue.value')), template: [...rangeHead, L(' = '), P('$defaultValue.value')] }],
-    ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range)', priority: 3, predicate: exists('$rangeMin.value'), template: rangeHead }],
+    ['Property', { kind: 'row', metaclasses: ['Property'], label: 'Property (range)', priority: 3, gap: 0, predicate: exists('$rangeMin.value'), template: rangeHead }],
     // R-DCN-43: «coherence», the name, φ only when set, one ψ row per pattern.
     ['CoherenceConstraint', { kind: 'vertex', metaclasses: ['CoherenceConstraint'], label: 'Coherence constraint',
         shape: { ...BOX, labels: [{ position: 'top', source: L('«coherence»'), style: { fontWeight: 'normal' } }, { position: 'top', source: I('name'), style: { fontWeight: 'bold' } }] },
@@ -705,9 +706,9 @@ const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
             { id: 'phi', title: 'Pointwise', separator: true, visible: shown(exists('$pointwise.value')),
                 rowFormat: { segments: [{ kind: 'literal', text: 'φ: ' }, { kind: 'value' }], style: MONO }, source: { from: 'attributes', exclude: ['name'] } },
             { id: 'psi', title: 'Pattern', separator: true, rowFormat: { segments: [{ kind: 'name' }] }, source: { from: 'children', filter: kind('TrajectoryPattern') } }] }],
-    ['BoundedPersistence', { kind: 'row', metaclasses: ['BoundedPersistence'], label: 'Persistence', style: MONO,
+    ['BoundedPersistence', { kind: 'row', metaclasses: ['BoundedPersistence'], label: 'Persistence', style: MONO, gap: 0,
         template: [L('ψ: persistence('), P('$condition.value'), L(', '), P('$k.value'), L(')')] }],
-    ['BoundedResponse', { kind: 'row', metaclasses: ['BoundedResponse'], label: 'Response', style: MONO,
+    ['BoundedResponse', { kind: 'row', metaclasses: ['BoundedResponse'], label: 'Response', style: MONO, gap: 0,
         template: [L('ψ: response('), P('$trigger.value'), L(', '), P('$response.value'), L(', '), P('$k.value'), L(')')] }],
     ...['Monitor', 'BoundedPersistence', 'BoundedResponse'].map(hidden),
 ];

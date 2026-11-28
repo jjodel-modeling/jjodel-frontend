@@ -6393,6 +6393,18 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
   next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
   viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
+- **R-GV-23** (2026-11-28, ratified by Alfonso 14:20 «ok» on the name `gap` with 4 px when absent, wrapping rows left to a later lane, evidence: measured, verified: probe, reversible: trunk).
+  **A row may declare `gap`, the space in px between its segments; its spans then keep their own spaces** (P-2026-11-28-1250,
+  discovery `docs/discovery/discovery_2026-11-28_ir_row_gap.md`; R-GV-21 is taken on another branch, `c7401612c`).
+  Additive: `rowFormat.gap` on a field compartment (slot rows, and the dispatched rows of a `children` source) and
+  `RowViewIR.gap`, the row view's own winning, as `wrap` (R-GV-20). Rendered as the class `ir-row--gap` and an inline
+  flex `gap`; a CSS text node after `ROW_WRAP_CSS` sets `white-space: pre` on its spans, since a flex item drops the
+  spaces at the ends of its text and a literal `' : '` would paint `:`. Absent = the 4 px of `.ir-row`, markup digests
+  pinned. `validateIR` refuses a value that is not a finite number >= 0; the compile drops it. Used by the DCN drone
+  fixture, `gap: 0` on the ψ and range row views: `ψ: persistence(self.battery < 20, 10)`, `+ battery : Integer [0..100]`.
+  Verified by probe K-11 (textContent and painted text, column gap 0, spans box to box) and by render fingerprints of
+  the drone, UML and BPMN exports before and after: only those rows changed. Open: the name; a row that wraps keeps
+  its 4 px margin whatever its gap; no authoring surface.
 
 ## R-REL — release scope (decision 2026-10-11)
 
