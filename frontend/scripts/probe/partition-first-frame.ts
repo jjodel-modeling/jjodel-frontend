@@ -2,8 +2,13 @@
 // On the DCN class viewpoint (the draft of P-2026-11-27-2058, `content: 'above'` on StaticClass, R-GV-19), at a
 // viewpoint switch and at a real reload after a save, a requestAnimationFrame sampler records the boxes of Drone, its
 // partition Mode and Mode's four children. It asserts, per scene: each box in the first frame where it is painted equals
-// its box one second later within 0.5 px; no child sticks out of its container in any frame. Before the switch, with no
-// layout container on the canvas, no vertex is read (the child-size registry of irContainerContent.ts is empty).
+// its box one second later within 0.5 px; no child sticks out of its container in any frame. The switch starts from a
+// canvas named here, whatever the export opens on: the abstract syntax in the START_NOTATION notation, picked and settled
+// before the sampler starts. The first frame of the switch is the first where a tracked box differs from the sampler's
+// frame 0 (the settled start, which paints no `.ir-label`). On the settled start and after the switch the read set equals
+// the wanted set of the child-size registry (irContainerContent.ts): counts read on the page, none tied to one export.
+// Not the export's own `DCN class diagram`, which it opens on since 13:10 (23 nodes, 7 read): it paints the same names,
+// and a switch from it shows a frame with the children where that viewpoint put them (P-2026-11-28-1726, ticket).
 // Run: node frontend/scripts/lane-run.mjs probe <worktree> frontend/scripts/probe/partition-first-frame.ts --port <n>
 // Needs ~/jjodel-demo-exports/dcn/dcn-drone.jjodel. Exit 1 on a failed assertion.
 import { chromium, type Page } from '@playwright/test';
@@ -17,7 +22,7 @@ process.env.GV_OUT = process.env.GV_OUT || `/tmp/partition-first-frame-gv`;
 process.env.UML_OUT = process.env.UML_OUT || `/tmp/partition-first-frame-uml`;
 const URL = (process.env.PROBE_URL || 'http://localhost:3149/').replace(/\/$/, '');
 if (/:(3000|3001|3005|3015)$/.test(URL)) throw new Error('forbidden port');
-const { buildViewpoint, ev, openPage, readNodes } = await import('../probe/bpmn-lanes-fixture.ts');
+const { buildViewpoint, ev, openPage, pickAbstractSyntax, readNodes } = await import('../probe/bpmn-lanes-fixture.ts');
 const { CLASS_VIEWS } = await import('../probe/uml-class-object-fixture.ts');
 const { setTheme } = await import('../smoke/states.ts');
 const FILE = `${homedir()}/jjodel-demo-exports/dcn/dcn-drone.jjodel`;
@@ -105,13 +110,32 @@ async function openModel(page: Page, pid: string) {
     await ev(page, `const m = w.LProject.getProject().models.find((x) => !x.isMetamodel);
         const dm = await import('/src/components/abstract/DockManager.tsx'); await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 6000);
 }
-async function pickViewpoint(page: Page, name: string) {
-    await page.locator('.dock-tabpane-active button.syntax-chip').first().click();
-    await page.waitForTimeout(500);
-    await page.locator('.toolbar-viewpoint-menu__option', { hasText: name }).first().click();
-    await page.waitForTimeout(4000);
-}
 const VPNAME = 'DCN class diagram (probe)';
+/** The canvas the switch starts from: the abstract syntax in this notation, no viewpoint (measured 2026-11-28: 71 nodes, none read). */
+const START_NOTATION = 'Structured';
+/** Every node's box on the active canvas, polled until unchanged for a second (at most 20 s); the last reading. */
+async function settle(page: Page): Promise<{ stable: boolean; ms: number }> {
+    const snap = () => page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .react-flow__node`))
+        .map((e) => `${e.getAttribute('data-id')}:${(e as HTMLElement).style.transform}:${(e as HTMLElement).offsetWidth}x${(e as HTMLElement).offsetHeight}`).join('|'), ACTIVE);
+    const t0 = Date.now(); let last = await snap(); let same = 0;
+    while (Date.now() - t0 < 20000) {
+        await page.waitForTimeout(250);
+        const now = await snap();
+        same = now === last && now !== '' ? same + 1 : 0; last = now;
+        if (same >= 4) return { stable: true, ms: Date.now() - t0 };
+    }
+    return { stable: false, ms: Date.now() - t0 };
+}
+/** Nodes on the active canvas, and how many the child-size registry wants and has read; the two sets compared. */
+async function reads(page: Page) {
+    return ev<{ nodes: number; wanted: number; read: number; readNotWanted: number; wantedNotRead: number }>(page, `const m = await import('${REG}');
+        const ids = Array.from(document.querySelectorAll('${ACTIVE} .react-flow__node')).map((e) => e.getAttribute('data-id'));
+        if (typeof m.isChildSizeWanted !== 'function') return { nodes: ids.length, wanted: -1, read: -1, readNotWanted: -1, wantedNotRead: -1 };
+        const wanted = ids.filter((i) => m.isChildSizeWanted(i)), read = ids.filter((i) => m.childSizeOf(i));
+        return { nodes: ids.length, wanted: wanted.length, read: read.length,
+            readNotWanted: read.filter((i) => !wanted.includes(i)).length, wantedNotRead: wanted.filter((i) => !read.includes(i)).length };`, undefined, 0);
+}
+const readsOk = (r: Awaited<ReturnType<typeof reads>>) => r.nodes > 0 && r.wanted >= 0 && r.readNotWanted === 0 && r.wantedNotRead === 0;
 const NAMES = ['Drone', 'Mode', 'Charging', 'Ready', 'Flying', 'Empty'];
 const KIDS = ['Charging', 'Ready', 'Flying', 'Empty'];
 const REG = '/src/components/editor-v2/viewpoint/ir/irContainerContent.ts';
@@ -150,6 +174,17 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const boxOf = (f: Frame, n: string) => (Array.isArray(f[n]) ? (f[n] as number[]) : null);
 const inside = (a: number[], b: number[]) => a[0] >= b[0] - EPS && a[1] >= b[1] - EPS && a[0] + a[2] <= b[0] + b[2] + EPS && a[1] + a[3] <= b[1] + b[3] + EPS;
 const failures: string[] = [];
+const sameBox = (a: number[] | null, b: number[] | null) => (!a || !b) ? a === b : a[4] === b[4] && a.slice(0, 4).every((v, i) => Math.abs(v - b[i]) <= EPS);
+/**
+ * The frames from the switch's first: frame 0 is sampled on the settled start, so the first frame where any name's box
+ * differs from frame 0 (a box appears, moves or resizes) is the first the switch painted.
+ */
+function fromSwitch(frames: Frame[]): Frame[] {
+    const i = frames.findIndex((f) => NAMES.some((n) => !sameBox(boxOf(f, n), boxOf(frames[0], n))));
+    meas('switch first frame', i < 0 ? null : { index: i, t: r1(frames[i].t), start: Object.fromEntries(NAMES.map((n) => [n, boxOf(frames[0], n)?.slice(0, 4).map(r1) ?? null])) });
+    if (i < 0) { failures.push('switch: no tracked box differs from the start in any frame'); return []; }
+    return frames.slice(i);
+}
 function judge(tag: string, frames: Frame[]) {
     const res: Record<string, unknown> = { frames: frames.length };
     for (const n of NAMES) {
@@ -201,27 +236,30 @@ try {
     await setTheme(page, 'light');
     const vp = await buildViewpoint(page, VPNAME, DCN_VIEWS);
     meas('viewpoint built', { n: vp.made.length, of: DCN_VIEWS.length });
-    // No layout container on the canvas: nothing is wanted, nothing is read.
-    const idle = await ev<{ nodes: number; wanted: number; read: number }>(page, `const m = await import('${REG}');
-        const ids = Array.from(document.querySelectorAll('${ACTIVE} .react-flow__node')).map((e) => e.getAttribute('data-id'));
-        if (typeof m.isChildSizeWanted !== 'function') return { nodes: ids.length, wanted: -1, read: -1 };
-        return { nodes: ids.length, wanted: ids.filter((i) => m.isChildSizeWanted(i)).length, read: ids.filter((i) => m.childSizeOf(i)).length };`, undefined, 0);
-    meas('before the switch, no layout container', idle);
-    if (idle.nodes === 0 || idle.wanted !== 0 || idle.read !== 0) failures.push(`idle canvas reads: ${JSON.stringify(idle)}`);
     // The class rows are set in IBM Plex Mono, which the page fetches on first use: arriving during the switch, it changes
     // every row's height by 1 px one frame later (measured, P-2026-11-28-0205), a text metric, not the layout under test.
-    // Loaded before the switch by default, as a returning session has it; PFF_NO_FONT_PRELOAD=1 shows the swap.
+    // Loaded before the start viewpoint settles by default, as a returning session has it; PFF_NO_FONT_PRELOAD=1 shows the swap.
     if (!process.env.PFF_NO_FONT_PRELOAD) meas('mono preloaded', await page.evaluate(async () => {
         const got = await Promise.all(['400', '500', '700'].map((wt) => document.fonts.load(`${wt} 12px "IBM Plex Mono"`)));
         return got.map((g) => g.length);
     }));
+    // The start, picked by name whatever the export opens on, and settled: what it reads is what it wants.
+    meas('opened on', await ev<string | null>(page, `return w.LProject.getProject().activeViewpoint?.name ?? null;`, undefined, 0));
+    await pickAbstractSyntax(page, START_NOTATION);
+    const settled = await settle(page);
+    const start = { active: await ev<string | null>(page, `return w.LProject.getProject().activeViewpoint?.name ?? null;`, undefined, 0), settled, ...(await reads(page)) };
+    meas(`before the switch, abstract syntax ${START_NOTATION} settled`, start);
+    if (start.active !== null || !settled.stable || !readsOk(start)) failures.push(`start: ${JSON.stringify(start)}`);
     // Scene 1: the viewpoint switch.
     await page.evaluate(SAMPLER, { root: ACTIVE, ms: 5000, names: NAMES });
-    await page.locator('.dock-tabpane-active button.syntax-chip').first().click();
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
     await page.waitForTimeout(500);
     await page.locator('.toolbar-viewpoint-menu__option', { hasText: VPNAME }).first().click();
     await cropDrone(page, '1-switch-first-frame');
-    out.switch = judge('switch', await collect(page));
+    out.switch = judge('switch', fromSwitch(await collect(page)));
+    const after = { active: await ev<string | null>(page, `return w.LProject.getProject().activeViewpoint?.name ?? null;`, undefined, 0), ...(await reads(page)) };
+    meas('after the switch', after);
+    if (after.active !== VPNAME || !readsOk(after)) failures.push(`after the switch: ${JSON.stringify(after)}`);
     // Scene 2: save, reload, reopen with the viewpoint stored as active; the sampler starts with the page.
     await page.waitForTimeout(1500);
     meas('save', await ev(page, `const api = await import('/src/api/persistance/projects.ts');

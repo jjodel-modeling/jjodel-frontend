@@ -880,15 +880,6 @@ active log is not touched by this lane.
 **Corregge**: —
 **Causa**: —
 **Regressions**: no
-**Out-of-scope changes**: no. Above five files (RC-11): the 7 of `f68e8a572`, all in discovery §3, listed in Files touched; `useContentSize.ts` and `irContainerContent.ts` not touched.
-**Layer Impact Report**: skipped (no §3.1 sync file touched, but `viewpoint/ir/` is in the §3.1 table and no report was written in chat in either session)
-**Smoke visivo**: passato (probe on port 3147, light theme, rest, Alert fitted, Mode fitted, page errors none; two crops in `~/.jjodel-lanes/P-2026-11-28-0105/crops/`, measured from the DOM; not checked by Alfonso)
-**Notes**: Decisions in R-GV-20, provisional, unattended. Mutation bench 11/11 killed, in the body of `f68e8a572`; the CSS is not covered by it. Absent key: four markup digests from `0f046464b` pinned unchanged. Probe `_tmp_dcn_rowwrap.ts`, gitignored, maxWidth 480: Alert 1716 px wide (was 4760), Safe/Moderate/Adverse 500 wide on 8/10/8 lines at 18.2 px. Gates: typecheck, typecheck:scripts, build exit 0; vitest viewpoint/ir 1348 passed.
-**Prompt document name**: 2026-11-28 01:05
-
-**Ticket** (medium): with the invariant wrapped, the dynamic classes of `Alert` overlap: the export stores x 2160, 2460, 2760, 300 apart, under the 500 px width; `Adverse` and `Ready` of `Mode` sit partly under the right properties panel in the crops. A fixture position or Auto layout question, not this lane's.
-
-**Ticket** (low): a wrapped row reads `inv:  self` with a double gap, the literal's trailing space plus the 4 px `span + span` margin (discovery §4). Fix either in the fixture literal or by dropping the margin after a literal that ends in a space. The empty editable cell keeps `inline-block` inside a wrapped row.
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
@@ -993,3 +984,21 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — GO della chat 2026-11-28, unattended (RC-23): 3001 answers HTTP 200; `classificationSpace.ts` is imported by nothing in the app, so no screen to check. Alfonso in the morning digest.
 **Notes**: Clean merge, no union; index tree equal to merge-tree `9040db158`. Two full vitest runs (trunk, branch) killed at the time limit under memory pressure (swap ~12 GB, load ~175); trunk re-measured with `--maxWorkers=2`, branch by its one new file only. Prompt expected check:docs 4/4: the gate has 5. Lane board not restarted (no `lane-board/` file changed); 3001 up, PID 88292. Tip moved after the merge by docs-only `23851650a` (another chat).
 **Prompt document name**: 2026-11-28 18:33
+
+## 2026-11-28 — test: partition first-frame probe from a named start, 0110 entry repaired (P-2026-11-28-1726)
+**Prompt**: `claude_2026-11-28_1726_prompt_first_frame_followups.md`, lane fast: `partition-first-frame.ts` starts its switch from a canvas it names and settles, counts read on the page; the 0105 tail removed from the 0110 entry of this inbox (`Log-Repair: 69f37ce14`).
+**Files touched**: `b33f3029c` `frontend/scripts/probe/partition-first-frame.ts`; `03cedc312` `docs/log-inbox/dcn.md` (repair); this commit: this entry and its ticket.
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 02:05 (the gate probe of P-2026-11-28-0205, red on the export regenerated at 13:10)
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe on port 3149, both scenes, Drone 2992x576 from the first frame, page errors none; R-GV-21 reverted with `git apply -R` of `196c782f5`, exit 1 at 2960x664 and 2616x516; not checked by Alfonso)
+**Notes**: Start is the abstract syntax Structured, not the export's `DCN class diagram` the prompt named: from it the switch shows a real stale frame on the trunk (ticket below), so it cannot gate R-GV-21. Repair option A of the chat: 9 lines removed, Outcome to Regressions kept as inherited from 0105. Gates: typecheck:scripts exit 0; check:scripts, check:docs 5/5, check:agents, check:addonly PASS.
+**Prompt document name**: 2026-11-28 17:26
+
+## 2026-11-28 — ticket: a switch from DCN class diagram paints Drone around children left where that viewpoint put them
+**Ticket**: on `~/jjodel-demo-exports/dcn/dcn-drone.jjodel`, switching from its `DCN class diagram` to the probe's `DCN class diagram (probe)` paints at t 985.7 a frame with Drone 1265x977 and Mode 1265x850 around children still at the start viewpoint's positions (Charging 76,182.5, Ready 76,326.5); about 230 ms later (t 1216) all settle, Drone 2992x576. Measured the same with and without R-GV-21, so not the child-size reading: the children's positions, not their sizes. From the abstract syntax there is no such frame.
+**Priority**: medium
+**Found in**: P-2026-11-28-1726
