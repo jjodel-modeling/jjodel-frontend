@@ -67,6 +67,8 @@ The discovery `docs/discovery/discovery_2026-11-28_dcn_crossing_example.md` (P-2
 4. **Every feature is written with `self.`** in expressions and bodies.
 5. **Enumeration values are string literals**: `'R'`, `'G'`, `'Y'`.
 
+6. **Fault and night are events** (decided 2026-11-28 20:17, Alfonso delegated the choice). `TrafficLight` gains two static operations, `breakDown()` with body `self.fault := true` and `repair()` with body `self.fault := false`, both with no precondition; `Intersection` gains `toggleNight()` with body `self.night := not self.night`. No viewpoint writes `fault` or `night`, so W6 holds. ψ3 is then driven by a real invocation in a run (a `breakDown()` on a green light), not by a hand-set state.
+
 Conditional assignment is written `if self.timer > 0 then self.timer - 1 else 0`; an unguarded decrement halts the run as out of range.
 
 **Order of work.** The example (fixture, exports, probe with a ψ2 hit in simulation) comes first. The DCN exporter to nuXmv (`dcnToSmv.ts`, never built; the current translator rejects `if…then…else`, navigation, `in(V::D)` and string literals) is a separate lane, opened only on Alfonso's word. Until then §4's nuXmv counterexample is planned, not delivered.
