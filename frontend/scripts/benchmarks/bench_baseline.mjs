@@ -202,7 +202,7 @@ fs.writeFileSync(OUT, JSON.stringify(R, null, 2));
     // to drive. The block is rewritten around that and NOT left on the old selector: the
     // `count() > 0` guard above would have gone quietly to zero, skipping the viewpoint
     // activation and reporting `classic_toggle_found: 0` as if the toggle had moved.
-    const vpTrigger = page.locator('.toolbar-viewpoint-selector .toolbar-viewpoint-trigger');
+    const vpTrigger = page.locator('.dock-tabpane-active button.syntax-chip');
     if (await vpTrigger.count() > 0) {
         await vpTrigger.first().click();
         const opts = await page.evaluate(() => Array.from(

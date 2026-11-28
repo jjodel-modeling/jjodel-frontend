@@ -134,12 +134,12 @@ async function saveReload(page: Page, viewpoint: string) {
     await page.waitForTimeout(9000);
     await page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner { pointer-events: none !important; display: none !important; }' }).catch(() => {});
     // Not open at load: open the model as the tree and the Data manager do (DockManager.open2).
-    if (!(await page.locator('.toolbar-viewpoint-trigger:visible').count())) {
+    if (!(await page.locator('.dock-tabpane-active button.syntax-chip:visible').count())) {
         await ev(page, `const dm = await import('/src/components/abstract/DockManager.tsx'); const m = w.LProject.getProject().models[0];
             await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 8000);
     }
     await setTheme(page, 'light');
-    const current = await page.locator('.toolbar-viewpoint-trigger__label:visible').first().textContent().catch(() => null);
+    const current = await page.locator('.dock-tabpane-active .syntax-chip__label--current').first().textContent().catch(() => null);
     if (!current || !current.includes(viewpoint)) await pickViewpoint(page, viewpoint);
     await page.waitForTimeout(3000);
     return { ...saved, viewpointBefore: current };

@@ -946,7 +946,7 @@ async function roundTrip(browser: Browser, file: string, expected: Record<string
     await page.goto(`${URL}/#/project?id=${imported.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
     await page.waitForTimeout(9000);
     await page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner { pointer-events: none !important; display: none !important; }' }).catch(() => {});
-    if (!(await page.locator('.toolbar-viewpoint-trigger:visible').count())) {
+    if (!(await page.locator('.dock-tabpane-active button.syntax-chip:visible').count())) {
         await ev(page, `const dm = await import('/src/components/abstract/DockManager.tsx'); const m = w.LProject.getProject().models[0];
             await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 8000);
     }
