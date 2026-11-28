@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-28-1505
 Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso checked partition-fix on localhost:3005 at 14:59, «mi sembra ok»)
 Lane: full (merge of the trunk into a branch; 2 docs conflicts measured, code auto-merges)
-Status: da eseguire
+Status: eseguito 2026-11-28 · lane full · 415919087, 98c9bff6f · verifica visiva passata 2026-11-28 (Alfonso, localhost:3005, 14:59)
 
 Worktree: `/Users/alfonso/jjodel-w-partfix`, branch `partition-fix`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-partfix` on `partition-fix`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-28-1505 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task. No push.
 

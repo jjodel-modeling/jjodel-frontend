@@ -898,3 +898,20 @@ active log is not touched by this lane.
 **Ticket** (low): at the first switch of a session IBM Plex Mono arrives after the first frame and every class row moves by 1 px (child 102 → 101); the gate preloads the font, `PFF_NO_FONT_PRELOAD=1` shows it. A font-loading question, not the layout.
 
 **Ticket** (low): at reload the children still appear 200 to 300 ms after their container (React Flow hides an unmeasured node); the container is right but empty meanwhile. Report §5.1 risks, recommended as a ticket only.
+
+## 2026-11-28 — merge: partition-fix takes alfonso-frontend-jjtl, R-GV-21 ratified (P-2026-11-28-1505)
+**Prompt**: `claude_2026-11-28_1505_prompt_partition-fix_trunk-into.md`, lane full: the trunk at `b6c74fc47` into `partition-fix` at `ee7a8d098`, one `--no-ff` merge (RC-14), merge base `02c931451`, 53 commits on the trunk side, 10 on the branch side; then R-GV-21 ratified and its Layer Impact Report at ratification.
+**Files touched**: merge `415919087` (172 files from the trunk side, two docs conflicts resolved by union: `docs/log-inbox/dcn.md`, `docs/decisions.md`); `98c9bff6f` `docs/decisions.md` (R-GV-21 header), new `docs/ratifiche/claude_2026-11-28_layer_impact_partition_first_frame.md`; this commit: this entry and the Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `415919087`: typecheck and typecheck:scripts exit 0; vitest 3 failed | 640 passed files, 16760 passed, trunk tip 16754 plus the branch's 6, the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5 (red on the branch before); check:agents, check:scripts PASS; check:addonly PASS (merge exempt, `Log-Repair: 69f37ce14`). Settled drone after a reload, with and without R-GV-21: 0 of 23 node boxes, 0 of 47 row boxes differ, pane screenshot byte-identical.
+**Out-of-scope changes**: no. Above five files (RC-11): the 172 of the merge, none edited by hand apart from the two unions; the merge message amended once, unpushed, to carry the `Log-Repair` trailer (tree unchanged, `dd85ca23d` to `415919087`).
+**Layer Impact Report**: produced (`docs/ratifiche/claude_2026-11-28_layer_impact_partition_first_frame.md`; no sync or D-L file edited by hand)
+**Smoke visivo**: passato — Alfonso on localhost:3005 at 14:59, «mi sembra ok», GO of the chat after the node-by-node comparison; drone 40/0, class viewpoint probe 14/0, BPMN 12/12; `partition-first-frame.ts` exit 1 on the merge and identically on `ee7a8d098` (ticket below), its reload scene green.
+**Notes**: `dcn.md`: the trunk file byte for byte, then branch lines 712-749 (0110, 0205) verbatim; against the trunk +39 -0. `decisions.md`: R-GV-21 then R-GV-22, R-GV-23. The fingerprints of the first report keyed by node id, regenerated at each import: noise, not cited. Probes on ports 3061 to 3064, servers stopped; temporary worktrees removed.
+**Prompt document name**: 2026-11-28 15:05
+
+**Ticket** (medium): `frontend/scripts/probe/partition-first-frame.ts` fails its switch scene and its idle precondition on any commit since `~/jjodel-demo-exports/dcn/dcn-drone.jjodel` was regenerated at 13:10 by a trunk lane: the export now opens with layout containers on the canvas (23 nodes, 7 read, was 52 and none), so the sampler's first frame is the one before the switch. Measured identical on `ee7a8d098` and `415919087`. The probe needs a fixed starting viewpoint or its own export.
+
+**Ticket** (low): the branch's 0110 entry, carried verbatim into this inbox, still holds the tail of the 0105 entry (its last fields and two tickets) that the splice of `69f37ce14` left inside it; those lines now appear twice, in the 0105 entry and inside 0110. A repair would be a `Log-Repair` lane of its own.
