@@ -337,6 +337,18 @@ export async function pickViewpoint(page: Page, name: string) {
     await page.waitForTimeout(4000);
 }
 
+/**
+ * Back to the abstract syntax from a viewpoint. Since R-MT-39 «Abstract syntax» is the section heading of the
+ * listbox, not an option: choosing a notation drops the viewpoint (canvasViewChoices.ts, `pickSyntax('')`).
+ */
+export async function pickAbstractSyntax(page: Page, notation = 'Structured') {
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
+    await page.waitForTimeout(400);
+    await page.locator('.toolbar-viewpoint-menu__option')
+        .filter({ has: page.locator('.toolbar-viewpoint-menu__label', { hasText: new RegExp(`^${notation}$`) }) }).first().click();
+    await page.waitForTimeout(4000);
+}
+
 export interface Box { id: string; name: string; x: number; y: number; w: number; h: number; z: string; cls: string; band: string | null; bandLabel: string | null }
 
 /** Every drawn node in flow coordinates (style.transform), with its object's name, z-index and header band. */

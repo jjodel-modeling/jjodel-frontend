@@ -65,7 +65,7 @@ mkdirSync(OUT, { recursive: true });
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-08-0011/crops`).replace(/\/$/, '');
 // The BPMN fixture's `shoot` writes into its GV_OUT: set before it is loaded, so the screenshots land here.
 process.env.GV_OUT = OUT;
-const { buildLinks, buildMetamodel, buildModelShell, buildObjects, buildViewpoint, createProject, ev, openPage, pickViewpoint, saveScene, shoot } = await import('./bpmn-lanes-fixture.ts');
+const { buildLinks, buildMetamodel, buildModelShell, buildObjects, buildViewpoint, createProject, ev, openPage, pickAbstractSyntax, pickViewpoint, saveScene, shoot } = await import('./bpmn-lanes-fixture.ts');
 
 const PROJECT = 'DCN drone';
 const EXPORT_FILE = 'dcn-drone.jjodel';
@@ -1097,7 +1097,7 @@ try {
     check('EX-2 the project is exported with the object level', !!fileObjects && existsSync(fileObjects), { file: fileObjects });
     if (fileObjects && existsSync(fileObjects)) await reimported(fileObjects, `${CROPS}/dcn-drone-objects-reimported-light.png`, rowsOf);
     // The seeds below are made on the abstract syntax, as before this viewpoint existed.
-    await pickViewpoint(page, 'Abstract syntax');
+    await pickAbstractSyntax(page);
     await page.waitForTimeout(SETTLE_MS);
 
     // Seeded: one Integer attribute per dynamic class, to measure the order of the closure and dormantOwner.
