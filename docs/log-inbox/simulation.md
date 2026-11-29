@@ -75,3 +75,22 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Prompt document name**: 2026-11-28 22:45
 
 **Ticket** (for the `dcn` front, read, not measured): a DCN run reads `ontoBindings` from the M2 bag (`dcnToProblems.ts:125,128`) but `runSignature` hashes only that bag's `sim*` keys (`simBridge.ts:945`), so a binding edit does not interrupt a running DCN run; report §4.
+
+## 2026-11-29 — feat(sim): halting role H1 and the late-role codec fill-in (P-2026-11-29-0056)
+**Prompt**: Slices S1 and S2 of the dcn ESM roles report as R-SIM-149 fixes them: late roles a stored profile may lack decode `off` (profileCodec); role `halting` (simHalting), a step marking a halting place returns `halted` with σ pre-step; panel line, coverage, ESM `edit`; tests first, probes, visual check.
+**Files touched**: `f542854e3` halting.test.ts, simHalting.test.ts (new); `67ff9eff0` profileCodec.ts, roleCatalog.ts, stcFromRoles.ts, netTypes.ts, netCompile.ts, netStep.ts, simProfiles.ts, bindingCompat.ts, simBridge.ts, simCoverage.ts, pins in roleCatalog.test, simProfiles.test, profileBinder.test, simRoleStatus.test, simRolesDraft.test; `2379cac8f` scripts/probe/sim-dcn-halting.ts; `20fd7e80f` scripts/probe/sim-dcn-halting-visual.ts
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Above five files (RC-11), list in Files touched; out of scope: pins (counts, role lists) in profileBinder.test, simRoleStatus.test, simRolesDraft.test, accepted by the owner chat. halting at ROLE_IDS 28 (base hashes read the first 28). Bench 12/12 mutants killed; sim-verif-bench identical; typecheck, vitest, build, check:docs green. RC-23 on halt_line_600.png. Partial: roles_dialog_600.png not obtained. A shorter list written through the proxy leaves a trailing null.
+**Prompt document name**: 2026-11-29 00:56
+
+**Ticket** (probes, medium): no measured path to SimRolesModal in the app. Configure on the model tab opens SimDataModal (`SimDataModal.tsx:117` shares the `sim-roles-modal` class); after `DockManager.open2(mm)` the metamodel pane showed no Configure button. Halting sits in the Optional fold, closed at open (`SimRolesModal.tsx:557`). Dump: `~/.jjodel-lanes/P-2026-11-29-0056/roles_dialog_dump.txt`.
+
+**Ticket** (simulation, low): `simRoleStatus.ts` ROLE_SPECS has no row for `halting`, so the panel's Reset overlap check does not see simHalting (D4).
+
+**Ticket** (codegen, low): the JS codegen target does not copy `halting` from the compiled net (D5).
