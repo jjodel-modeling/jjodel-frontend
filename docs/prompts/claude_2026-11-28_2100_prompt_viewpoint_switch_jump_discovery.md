@@ -5,7 +5,7 @@ Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 20:17: «decidi tu»; the chat chose a read-only discovery before any fix)
 Front: dcn
 Lane: discovery (read-only, critical zone)
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane discovery · 554785830
 
 Worktree: `/Users/alfonso/jjodel-w-vpswitch`, branch `vp-switch`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-vpswitch` on `vp-switch`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-28-2100 · session <id>]` and ends with an `Outcome:` line (P16). Run tests in the foreground. No push.
 
