@@ -438,6 +438,11 @@ export interface JjelAction {
 /** The options of `parseAction`: `dcn` selects the DCN action mode (R-DCN-12). Off by default. */
 export interface JjelActionParseOptions {
     dcn?: boolean;
+    /**
+     * With `dcn`: a bare identifier target, `battery := e`, is the slot target
+     * `self.battery` (R-DCN-54). Off by default; ignored without `dcn`.
+     */
+    bareTarget?: boolean;
 }
 
 export interface JjelActionParserResult {

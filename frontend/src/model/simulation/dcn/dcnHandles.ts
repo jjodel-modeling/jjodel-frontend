@@ -10,7 +10,9 @@
  * Two lifetimes, as in guardContext.ts. `readDcnModel` runs once per run over
  * the compile input: per instance, its name, its classifier, the viewpoints of
  * its generalization closure by name (R-DCN-17) with their dynamic classes and
- * parsed invariants, and its links. `bindDcn` runs per σ: one frozen handle per
+ * parsed invariants, their bare feature names qualified to `self.` in the scope
+ * of the static class that owns the viewpoint (R-DCN-54, `dcnBareNames.ts`; a
+ * name that resolves to nothing is the class's `problem`), and its links. `bindDcn` runs per σ: one frozen handle per
  * instance and one classification accessor, whose memo lives as long as that σ.
  *
  * - A handle: `id`, `name`, `classifier` (the classifier's pool handle), then
@@ -39,6 +41,9 @@ import type { JjelValue } from '../../../jjel/evaluator';
 import type { JjelClassificationAccess } from '../../../jjel/evaluator/context';
 import { parseExpressionStrict } from '../../../jjel/parser';
 import type { JjelExpression } from '../../../jjel/types/ast';
+import { qualifyBareNames } from '../../../jjel/transform/qualify';
+import type { BareNameScope } from '../../../jjel/transform/qualify';
+import { dcnBareNameMessage, dcnBareNameScopes } from '../../dcn/dcnBareNames';
 import { describeType, firstAbsence } from '../../jjelTriState';
 import type { OntoBinding } from '../../ontological/bindingCodec';
 import type { SimDcnBinding, SimSnapshot } from '../guardContext';
@@ -138,7 +143,8 @@ function linkTargets(view: DcnReadView, binding: OntoBinding, instance: string, 
     return out;
 }
 
-function dynamicClass(view: DcnReadView, invariantFeature: string, vpName: string, id: string, name: string): DcnDynamicClass {
+/** The class `id` with its invariant parsed and its bare names qualified in `scope`, the scope of `ownerName` (R-DCN-54). */
+function dynamicClass(view: DcnReadView, invariantFeature: string, vpName: string, id: string, name: string, scope: BareNameScope, ownerName: string): DcnDynamicClass {
     const source = text(view.attributeValue(id, invariantFeature));
     if (source === null) return { id, viewpoint: vpName, name, invariant: null, problem: 'it has no invariant' };
     const parsed = parseExpressionStrict(source);
@@ -146,7 +152,9 @@ function dynamicClass(view: DcnReadView, invariantFeature: string, vpName: strin
         const e = parsed.errors[0];
         return { id, viewpoint: vpName, name, invariant: null, problem: e ? `its invariant does not parse at ${e.line}:${e.column}: ${e.message}` : 'its invariant does not parse' };
     }
-    return { id, viewpoint: vpName, name, invariant: parsed.expression, problem: null };
+    const q = qualifyBareNames(parsed.expression, scope);
+    if (q.unresolved.length > 0) return { id, viewpoint: vpName, name, invariant: null, problem: `its invariant reads ${dcnBareNameMessage(q.unresolved[0], ownerName)}` };
+    return { id, viewpoint: vpName, name, invariant: q.ast, problem: null };
 }
 
 /** Once per run: the instances of `compiled`, their viewpoints, invariants and links. */
@@ -157,6 +165,7 @@ export function readDcnModel(input: DcnCompileInput, compiled: DcnCompiled, opti
         return meta !== undefined && view.conformsTo(meta, stc.staticClass);
     };
     const instances = new Map<string, DcnInstance>();
+    const scopes = dcnBareNameScopes(view, binding, stc);
     for (const [id, slots] of compiled.slots) {
         const classifier = view.referenceTargets(id, binding.typeReference)[0];
         if (classifier === undefined) continue;
@@ -166,9 +175,10 @@ export function readDcnModel(input: DcnCompileInput, compiled: DcnCompiled, opti
                 const vpName = view.nameOf(vp);
                 if (vpName === undefined || viewpoints.has(vpName)) continue;
                 const classes = new Map<string, DcnDynamicClass>();
+                const scope = scopes.scope(k);
                 for (const dc of view.referenceTargets(vp, stc.dynamicClasses)) {
                     const name = view.nameOf(dc);
-                    if (name !== undefined && !classes.has(name)) classes.set(name, dynamicClass(view, stc.invariant, vpName, dc, name));
+                    if (name !== undefined && !classes.has(name)) classes.set(name, dynamicClass(view, stc.invariant, vpName, dc, name, scope, view.nameOf(k) ?? k));
                 }
                 viewpoints.set(vpName, classes);
             }
