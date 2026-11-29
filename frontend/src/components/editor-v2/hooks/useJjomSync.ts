@@ -12,7 +12,7 @@
  * directly when JjOM changes externally.
  */
 
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import { useSelector } from 'react-redux';
 import type { Node, Edge } from '@xyflow/react';
 import {
@@ -320,21 +320,36 @@ export function useJjomSync(
         return openGateRef.current;
     };
 
+    const applyPendingPatches = useCallback(() => {
+        const nodeFns = pendingNodePatchRef.current.splice(0);
+        const edgeFns = pendingEdgePatchRef.current.splice(0);
+        if (nodeFns.length > 0) {
+            setNodes(prev => nodeFns.reduce((acc, fn) => fn(acc), prev));
+        }
+        if (edgeFns.length > 0) {
+            setEdges(prev => edgeFns.reduce((acc, fn) => fn(acc), prev));
+        }
+        openSettleCheckRef.current();
+    }, [setNodes, setEdges]);
+
     const scheduleFlush = useCallback(() => {
         if (rafIdRef.current) return; // already scheduled
         rafIdRef.current = requestAnimationFrame(() => {
             rafIdRef.current = 0;
-            const nodeFns = pendingNodePatchRef.current.splice(0);
-            const edgeFns = pendingEdgePatchRef.current.splice(0);
-            if (nodeFns.length > 0) {
-                setNodes(prev => nodeFns.reduce((acc, fn) => fn(acc), prev));
-            }
-            if (edgeFns.length > 0) {
-                setEdges(prev => edgeFns.reduce((acc, fn) => fn(acc), prev));
-            }
-            openSettleCheckRef.current();
+            applyPendingPatches();
         });
-    }, [setNodes, setEdges]);
+    }, [applyPendingPatches]);
+
+    // The same flush, now: the queued patches, earlier ones included, in order; the pending frame
+    // is cancelled. Called only by the layout-key pass (P-2026-11-28-2310), from a layout effect,
+    // so a viewpoint switch reaches React Flow before the first paint.
+    const flushNow = useCallback(() => {
+        if (rafIdRef.current) {
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = 0;
+        }
+        applyPendingPatches();
+    }, [applyPendingPatches]);
 
     // Cleanup raf on unmount
     useEffect(() => () => { if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current); }, []);
@@ -1316,7 +1331,9 @@ export function useJjomSync(
     }, [isJjomMode, modelid, graphInfo, elementSnapshots, setNodes, setEdges, subElementIds]);
 
     // ── Incremental sync: JjOM → Canvas ────────────────────────────────
-    useEffect(() => {
+    // `immediate` flushes the patches at once instead of in the next frame: only the layout-key
+    // pass below passes it.
+    const runIncrementalSync = (immediate: boolean): void => {
         if (!isJjomMode || !initializedRef.current || !elementSnapshots) return;
 
         purgeExpired();
@@ -1594,7 +1611,7 @@ export function useJjomSync(
 
                 return result;
             });
-            scheduleFlush();
+            if (!immediate) scheduleFlush();
         }
 
         if (hasEdgeChanges) {
@@ -1632,9 +1649,20 @@ export function useJjomSync(
 
                 return deduplicateInheritanceEdges(result);
             });
-            scheduleFlush();
+            if (!immediate) scheduleFlush();
         }
+        if (immediate) flushNow();
+    };
+    useEffect(() => {
+        runIncrementalSync(false);
     }, [isJjomMode, elementSnapshots, subElementIds, scheduleFlush, antiBounceTick]);
+    // A change of the layout key in force (a viewpoint switch) runs the same pass in a layout
+    // effect and flushes it at once (P-2026-11-28-2310): the rAF flush landed after the first
+    // paint, so the new viewpoint was painted one frame at the old key's positions. The pass
+    // updates prevLayoutKeyRef, so the passive run of the same commit finds nothing to do.
+    useLayoutEffect(() => {
+        if (initializedRef.current && prevLayoutKeyRef.current !== layoutKey) runIncrementalSync(true);
+    }, [layoutKey]);
 
     // ── Cleanup on unmount ─────────────────────────────────────────────
     useEffect(() => {
