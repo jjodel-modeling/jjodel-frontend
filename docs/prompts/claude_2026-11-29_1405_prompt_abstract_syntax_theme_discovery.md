@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-11-29-1405
 Chat: C-2026-11-29-1405
 Request: https://claude.ai/code/session_01DQt9R3GH9beKi53TrsUqtX (Alfonso, 2026-11-29 13:40 to 14:00: two dimensions for the theme, «ER puoi eliminarla», «sono d'accordo» on Compact as a toggle and on this discovery)
-Front: shell-ui
+Front: multi-tab
 Depends: none
 Lane: discovery (read-only)
 Status: da eseguire
@@ -39,7 +39,7 @@ Out of scope: where role labels and multiplicities are placed along an edge. Tha
 
 ## Discovery report (mandatory)
 
-Save it as `docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`: goal, files read with full paths, findings 1 to 8 with file and line, dependencies and risks, questions for Alfonso. Commit it alone, then this prompt's log entry in `docs/log-inbox/shell-ui.md` in a second commit. Then stop with `Outcome: hard-stop`.
+Save it as `docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`: goal, files read with full paths, findings 1 to 8 with file and line, dependencies and risks, questions for Alfonso. Commit it alone, then this prompt's log entry in `docs/log-inbox/multi-tab.md` in a second commit. Then stop with `Outcome: hard-stop`.
 
 ## NON FARE
 
