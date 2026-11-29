@@ -1237,3 +1237,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: Nine files (Rule 19): the five under ir/ came from the go-ahead on option A, not the prompt's list; LIR in 643db9f9a. With omitSelf the piece skips renderRowValue: the inv rows lose the ladder's mm-object__scalar span (weight 500, title tooltip), measured before the fix. Drone fixture 40/0, probe 15/0; crossing 34/0, probe 31/32 (C-27 known). Unit 14/14, bench 9/9 killed. Vitest 3 known failures, build 0, typecheck 0. Exports kept: the fixture change is part of the diff.
 **Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — merge: inv-self takes alfonso-frontend-jjtl (P-2026-11-29-1048)
+**Prompt**: P-2026-11-29-1048, lane full: bring the trunk `alfonso-frontend-jjtl` at `314698afa` into `inv-self` with one `--no-ff` merge commit (RC-14), union of the `dcn.md` conflict, gates, then the branch's probes on the merge
+**Files touched**: merge `3ed2061af` (the trunk's 27 files since `aa8f12c22`, `docs/log-inbox/dcn.md` resolved by union); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3ed2061af`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16971 passed, 3 skipped (16974), equal to the trunk tip 16957 plus the branch's 14 (`irOmitSelf.test.ts`), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's IR change carries its own report, `claude_2026-11-29_layer_impact_row_omit_self.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): on 3190, exports in /tmp, drone fixture 40/0, probe 15/0 (K-12); crossing fixture 34/0, probe 32/32, known 0 (K-13 C-21, ψ2 at step 27, replay C-27); RC-23 ok 10:35 on the Mode and Aspect crops. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: base prefix, trunk 10 entries with the 0920 ticket, then branch 2, verbatim; +26 against the trunk, +106 against the branch, 94 headings, none duplicated. `dcn-crossing-probe.ts` auto-merged, hunks disjoint, read top to bottom. Trunk tip did not move. The crossing table numbers the ψ2 hit C-26 and the round trip C-27: K-13 shifted them by one. No server left running; 3190 free.
+**Prompt document name**: 2026-11-29 10:48
