@@ -819,3 +819,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: visual GO by Alfonso 2026-11-21 09:51 on 3008; merge gates green (typecheck, vitest, build, check:docs/agents/scripts/addonly)
 **Notes**: Rollback tag `pre-shell-rail-toggle` on `862232c6a` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-21-0951/result.json`.
 **Prompt document name**: 2026-11-21 09:51
+
+## 2026-11-29 — discovery: abstract syntax notations and color schemes before the theme axes (P-2026-11-29-1405)
+**Prompt**: `claude_2026-11-29_1405_prompt_abstract_syntax_theme_discovery.md`, read-only discovery: what each of the five notations changes, how a color scheme is applied, custom palettes, persistence and fallback of unknown ids, who names the ids, persisted views, `compact` as a toggle, options for a node-style axis and a color-set axis. Continuation after the context ceiling.
+**Files touched**: a26aa49ed (`docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`); the docs commit of this entry (this inbox).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile. Only a dev-build fallback probe ran (port 3147, killed after; outputs in `/tmp/astheme/`).
+**Notes**: Findings, measurements and 7 questions for Alfonso in `docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`. Measured: unknown notation and scheme ids open on Structured + Default with 0 page errors and 0 console errors; the saved project carries no id. Recommended: Option A (two root classes, ramps in tokens), lane 1 retires `er`, `simplified`, `wireframe`. No decision written.
+**Prompt document name**: 2026-11-29 14:05
