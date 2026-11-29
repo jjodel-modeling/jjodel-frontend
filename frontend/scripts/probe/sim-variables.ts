@@ -14,6 +14,10 @@
  *
  * Status (retry 1, 2026-11-29): every check green but the State page, which reads «No globals»: SimDataModal renders
  * the model bag's rows only, and the variables reach it only through a change to SimDataModal.tsx (open question).
+ * Status (retry 2, 2026-11-29, after 3b7876eb4): the State page lists «level : 0..3 · initial 2» (crop and dumped
+ * text), yet its check failed: textContent joins the header note and the row («…on the objectlevel»), so `\blevel\b`
+ * found no boundary. The check now reads the row text `level : 0..3`; validated on the dumped text of retry 2, not
+ * rerun (retry budget spent).
  *
  * Run:  ~/.local/bin/node frontend/scripts/lane-run.mjs probe <worktree> frontend/scripts/probe/sim-variables.ts \
  *         --port 3084
@@ -165,7 +169,7 @@ const STATE_PAGE = String.raw`(() => {
   const text = (dlg.textContent || '').replace(/\s+/g, ' ').trim();
   const inputs = [...dlg.querySelectorAll('input, select, textarea')].map((e) => e.value).filter(Boolean);
   const b = dlg.getBoundingClientRect();
-  return { dialog: true, text: text.slice(0, 600), inputs: inputs.slice(0, 30), level: /\blevel\b/.test(text) || inputs.includes('level'), domain: text.includes('0..3') || inputs.includes('0..3'), box: { x: b.x, y: b.y, w: b.width, h: b.height } };
+  return { dialog: true, text: text.slice(0, 600), inputs: inputs.slice(0, 30), level: /level : 0\.\.3/.test(text) || inputs.includes('level'), domain: text.includes('0..3') || inputs.includes('0..3'), box: { x: b.x, y: b.y, w: b.width, h: b.height } };
 })()`;
 
 async function clip(page: Page, file: string, box: { x: number; y: number; w: number; h: number }) {
