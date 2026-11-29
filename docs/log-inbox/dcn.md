@@ -1198,3 +1198,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-29 09:20
 
 **Ticket** (low, simulation front): a press on a run in Deadlock commits a `quiescence` step and `recordScenario` records it, but its replay diverges at that step with «the run is Deadlock» (check 1 of `checkScenarioStep`). Met while writing the Petri case (p1 emptied, then ε); the committed case stops before it. Not fixed: R-SIM-139 semantics.
+
+## 2026-11-29 — merge: dcn-replay into alfonso-frontend-jjtl (P-2026-11-29-1019)
+**Prompt**: P-2026-11-29-1019, lane merge: bring `dcn-replay` at `d3a25dc60` into the trunk with one `--no-ff` merge commit, union of the log inbox conflict, gates, smoke on 3001 by the chat
+**Files touched**: merge `91fc983e6` (the branch's 9 files: `simBridge.ts`, `simScenarios.ts`, `simScenarios.test.ts`, `dcn-crossing-probe.ts`, the discovery, the memo, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `91fc983e6`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16957 passed, 3 skipped (16960), equal to the expected trunk tip 16955 plus the branch's 2 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch touches `sim/` only, not in §3.1)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): sim only, no visual change; DCN replay test fails without the fix; crossing probe 31/0; drone 40/0. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 5 entries, then branch 2 and its ticket paragraph, verbatim; +28 against the trunk, +65 against the branch, 91 headings, none duplicated. Tip did not move after the prompt commit. First trunk baseline ran concurrently with the branch count and showed 2 Chromium afterAll timeouts; 3 red alone, the known three. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 10:19
