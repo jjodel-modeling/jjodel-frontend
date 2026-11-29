@@ -16,8 +16,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Effect = { fn: () => void | (() => void); deps?: unknown[] };
 const runtime = {
-    slots: [] as any[], i: 0, e: 0,
+    slots: [] as any[], i: 0, e: 0, l: 0,
     effects: [] as Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }>,
+    layoutEffects: [] as Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }>,
 };
 const depsEqual = (a?: unknown[], b?: unknown[]) =>
     !!a && !!b && a.length === b.length && a.every((x, k) => Object.is(x, b[k]));
@@ -44,6 +45,12 @@ vi.mock('react', async (importOriginal) => {
         useEffect: (fn: Effect['fn'], deps?: unknown[]) => {
             const k = runtime.e++;
             const slot = runtime.effects[k] ?? (runtime.effects[k] = {});
+            if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
+        },
+        // A layout effect (P-2026-11-28-2310): its own slots, run before every useEffect of the render.
+        useLayoutEffect: (fn: Effect['fn'], deps?: unknown[]) => {
+            const k = runtime.l++;
+            const slot = runtime.layoutEffects[k] ?? (runtime.layoutEffects[k] = {});
             if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
         },
     };
@@ -109,9 +116,9 @@ let frames: Array<() => void> = [];
 const frame = () => { const due = frames; frames = []; due.forEach(f => f()); };
 
 function render(viewpointId?: string | null) {
-    runtime.i = 0; runtime.e = 0;
+    runtime.i = 0; runtime.e = 0; runtime.l = 0;
     useJjomSync('m', setNodes as any, setEdges as any, undefined, undefined, viewpointId);
-    for (const slot of runtime.effects) {
+    for (const slot of [...runtime.layoutEffects, ...runtime.effects]) {
         if (!slot.due) continue;
         slot.cleanup?.();
         const c = slot.due.fn();
@@ -120,7 +127,7 @@ function render(viewpointId?: string | null) {
         slot.due = undefined;
     }
 }
-function unmount() { for (const slot of runtime.effects) slot.cleanup?.(); }
+function unmount() { for (const slot of [...runtime.layoutEffects, ...runtime.effects]) slot.cleanup?.(); }
 /** Renders, then lets the frames and timers of the push run. */
 function settle(viewpointId?: string | null) {
     render(viewpointId);
@@ -154,7 +161,7 @@ const setRoot = (root: string) => { redux.state = { ...redux.state, viewpoint: r
 
 beforeEach(() => {
     vi.useFakeTimers();
-    runtime.slots = []; runtime.effects = [];
+    runtime.slots = []; runtime.effects = []; runtime.layoutEffects = [];
     rf.nodes = []; rf.edges = []; frames = []; transformKeys.length = 0;
     clearAllCanvasUpdated();
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => { frames.push(f); return frames.length; });
@@ -189,6 +196,15 @@ describe('useJjomSync: the tab layout key', () => {
         expect(positions()).toEqual({ 'v-o0': { x: 0, y: 0 }, 'v-o1': { x: 0, y: 0 } });
     });
 
+    it('a tab switch re-keys the nodes before the next frame: positions are applied before paint', () => {
+        // P-2026-11-28-2310: the layout-key pass flushes in a layout effect, not in the rAF.
+        openModel('A');
+        settle('B');
+        expect(positions()).toEqual(at('B'));
+        render('C');
+        expect(positions()).toEqual(at('C'));
+    });
+
     it('a tab on a decorative viewpoint under an exclusive root: abstract syntax, not the root record', () => {
         // What EditorV2 hands over from L2 when its tab differs from the root (EditorV2.tsx, the useJjomSync call).
         openModel('A');
@@ -209,7 +225,7 @@ describe('useJjomSync: the tab layout key', () => {
 
     it('with one tab and its key equal to the root key, the canvas equals the keyless one', () => {
         const run = (tab?: string) => {
-            runtime.slots = []; runtime.effects = []; rf.nodes = []; frames = [];
+            runtime.slots = []; runtime.effects = []; runtime.layoutEffects = []; rf.nodes = []; frames = [];
             openModel('A');
             settle(tab);
             setRoot('B');

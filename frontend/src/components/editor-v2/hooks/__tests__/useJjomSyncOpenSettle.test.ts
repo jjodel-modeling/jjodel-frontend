@@ -23,8 +23,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Effect = { fn: () => void | (() => void); deps?: unknown[] };
 const runtime = {
-    slots: [] as any[], i: 0, e: 0,
+    slots: [] as any[], i: 0, e: 0, l: 0,
     effects: [] as Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }>,
+    layoutEffects: [] as Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }>,
 };
 const depsEqual = (a?: unknown[], b?: unknown[]) =>
     !!a && !!b && a.length === b.length && a.every((x, k) => Object.is(x, b[k]));
@@ -51,6 +52,12 @@ vi.mock('react', async (importOriginal) => {
         useEffect: (fn: Effect['fn'], deps?: unknown[]) => {
             const k = runtime.e++;
             const slot = runtime.effects[k] ?? (runtime.effects[k] = {});
+            if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
+        },
+        // A layout effect (P-2026-11-28-2310): its own slots, run before every useEffect of the render.
+        useLayoutEffect: (fn: Effect['fn'], deps?: unknown[]) => {
+            const k = runtime.l++;
+            const slot = runtime.layoutEffects[k] ?? (runtime.layoutEffects[k] = {});
             if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
         },
     };
@@ -113,9 +120,9 @@ let result: any;
 const onInit = () => calls.push({ nodes: rf.nodes.length, edges: rf.edges.length, justCreated: result.justCreatedGraphRef.current });
 
 function render() {
-    runtime.i = 0; runtime.e = 0;
+    runtime.i = 0; runtime.e = 0; runtime.l = 0;
     result = useJjomSync('m', setNodes as any, setEdges as any, onInit);
-    for (const slot of runtime.effects) {
+    for (const slot of [...runtime.layoutEffects, ...runtime.effects]) {
         if (!slot.due) continue;
         slot.cleanup?.();
         const c = slot.due.fn();
@@ -124,7 +131,7 @@ function render() {
         slot.due = undefined;
     }
 }
-function unmount() { for (const slot of runtime.effects) slot.cleanup?.(); }
+function unmount() { for (const slot of [...runtime.layoutEffects, ...runtime.effects]) slot.cleanup?.(); }
 
 /** A model of `n` objects whose v2-flow graph exists and holds nothing yet. */
 function openModel(n: number, refs = false) {
@@ -155,7 +162,7 @@ function land(ids = created.splice(0)) {
 
 beforeEach(() => {
     vi.useFakeTimers();
-    runtime.slots = []; runtime.effects = [];
+    runtime.slots = []; runtime.effects = []; runtime.layoutEffects = [];
     rf.nodes = []; rf.edges = []; frames = []; calls.length = 0; created.length = 0; creators.on = true;
     clearAllCanvasUpdated();
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => { frames.push(f); return frames.length; });
@@ -208,7 +215,7 @@ describe('useJjomSync open-time callback', () => {
 
     it('two interleavings of the dispatch give the same observation', () => {
         const run = (landEarly: boolean) => {
-            runtime.slots = []; runtime.effects = []; rf.nodes = []; rf.edges = []; frames = []; calls.length = 0; created.length = 0;
+            runtime.slots = []; runtime.effects = []; runtime.layoutEffects = []; rf.nodes = []; rf.edges = []; frames = []; calls.length = 0; created.length = 0;
             openModel(3, true);
             render();
             if (landEarly) { land(); render(); }
