@@ -24,6 +24,8 @@
  *     with a column gap of 0 and no space painted between consecutive spans (box to box, 0.5 px);
  *   - D-1 after a drag of `Mode` with the viewport fitted to it: Mode moved, its dynamic classes with it, containment holds;
  *   - R-1 after a save and a real reload: the tab back on the viewpoint, the dragged position kept, containment holds.
+ *   - bare names (P-2026-11-29-1810, R-DCN-54), on the object export in a page of its own: every invariant written without
+ *     `self.`, saved, reloaded: stored as typed, and 20 ticks, dji.takeOff(), 3 ticks give the same run as the `self.` form.
  * The first painted frame is not asserted: the gate of branch `partition-fix` (`partition-first-frame.ts`) is not on
  * this trunk, so the jump is known and recorded as a MEAS line.
  * Crops, light theme, viewport fitted: 1-drone-mode, 2-wau-alert, 3-coherence, 4-whole-class-level, and
@@ -32,15 +34,20 @@
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-dcnviews frontend/scripts/probe/dcn-class-viewpoint-probe.ts \
  *         --port 3171 --id P-2026-11-28-0810
  * Env:  DCN_EXPORT  the export (default ~/jjodel-demo-exports/dcn/dcn-drone.jjodel)
+ *       DCN_OBJECTS_EXPORT  the object export of the bare-name check (default dcn-drone-objects.jjodel next to DCN_EXPORT)
+ *       DCN_SEED    the seed of Reset (default 4242)
  *       DCN_CROPS   directory of the crops (default ~/.jjodel-lanes/P-2026-11-28-0810/crops)
  */
 import { chromium, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { dirname } from 'node:path';
 
 const URL = (process.env.PROBE_URL || 'http://localhost:3171/').replace(/\/$/, '');
 if (/:(3000|3001|3005|3015)$/.test(URL)) throw new Error('never 3000, 3001, 3005 or 3015');
 const FILE = process.env.DCN_EXPORT || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone.jjodel`;
+const OBJECTS = process.env.DCN_OBJECTS_EXPORT || `${dirname(FILE)}/dcn-drone-objects.jjodel`;
+const SEED = Number(process.env.DCN_SEED || 4242);
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28-0810/crops`).replace(/\/$/, '');
 mkdirSync(CROPS, { recursive: true });
 // The BPMN module writes into its GV_OUT at load: kept out of the tree.
@@ -272,6 +279,111 @@ async function openModel(page: Page) {
 }
 const chip = (page: Page) => page.locator('.dock-tabpane-active button.syntax-chip').first().textContent().catch(() => null);
 
+// ── Run helpers, copied from dcn-crossing-probe.ts (P-2026-11-29-1810) ─────────────────────────────────────────
+
+const panel = (page: Page) => page.locator('.sim-panel--open').filter({ visible: true }).first();
+async function press(page: Page, match: RegExp) {
+    const btn = panel(page).locator('.sim-panel__events .sim-panel__event').filter({ has: page.locator('span', { hasText: match }) }).first();
+    if (await btn.isDisabled()) throw new Error(`disabled input ${match}`);
+    await btn.click();
+    await page.waitForTimeout(500);
+}
+const TICK = /^Tick$/;
+async function reset(page: Page) {
+    await page.evaluate((s) => {
+        const c = window.crypto; const orig = c.getRandomValues.bind(c);
+        (window as any).__restoreRng = () => { c.getRandomValues = orig; };
+        c.getRandomValues = ((x: any) => { if (x instanceof Uint32Array && x.length === 1) { x[0] = s; return x; } return orig(x); }) as any;
+    }, SEED);
+    await panel(page).locator('.sim-panel__btn[title="Reset"]').first().click();
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => (window as any).__restoreRng());
+}
+
+async function openPanel(page: Page) {
+    // The tips card sits over the Simulation chip and takes its clicks: turned off first (the probe's own browser context).
+    const tipsOff = page.locator('.tips-card__off').filter({ visible: true }).first();
+    if (await tipsOff.count()) { await tipsOff.click(); await page.waitForTimeout(300); }
+    await page.locator('.sim-panel--closed .sim-panel__chip').filter({ visible: true }).first().click();
+    await page.waitForTimeout(900);
+    const sel = panel(page).locator('select[aria-label="Choices"]');
+    if (await sel.count()) { await sel.selectOption('random'); await page.waitForTimeout(300); }
+}
+async function importFile(page: Page, file: string) {
+    await page.goto(`${URL}/#/allProjects`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await page.waitForTimeout(6000);
+    const imp = await ev<{ id: string | null }>(page, `
+        const api = await import('/src/api/persistance/projects.ts');
+        const list = () => JSON.parse(localStorage.getItem('projects') || '[]');
+        const before = list().length; await api.ProjectsApi.importFromText(a);
+        for (let i = 0; i < 75 && list().length <= before; i++) await new Promise((r) => setTimeout(r, 200));
+        const l = list(); return { id: l.length > before ? l[l.length - 1].id : null };`, readFileSync(file, 'utf8'), 0);
+    meas('import', { file, ...imp });
+    if (!imp.id) throw new Error(`import failed: ${file}`);
+    await page.goto(`${URL}/#/project?id=${imp.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    return imp.id;
+}
+
+// ── Bare names (P-2026-11-29-1810, R-DCN-54) ─────────────────────────────────────────────────────────────────────
+// Every invariant written without `self.` through the model (`.in(` kept), saved, reloaded: the stored text stays as
+// typed and the run is the run of the `self.` form, press by press. Copied in dcn-crossing-probe.ts and
+// dcn-class-viewpoint-probe.ts.
+
+type BareStep = { press: string; ok: boolean; trace: number | null; status: string | null; hits: string[]; halt: string | null;
+    inst: Record<string, { attrs: Record<string, unknown>; classes: Record<string, string[]> }> };
+const readBare = (page: Page, mid: string, names: string[]) => ev<Omit<BareStep, 'press' | 'ok'> | null>(page, `
+    const s = await import('/src/components/editor-v2/sim/simRunState.ts'); const b = await import('/src/components/editor-v2/sim/simBridge.ts');
+    const idl = w.store.getState().idlookup; const r = s.getSimRun(a.mid); if (!r) return null;
+    const nm = (id) => (idl[id] && idl[id].name) || id; const st = r.config.state;
+    const cls = r.nucleus && r.nucleus.classify ? r.nucleus.classify(st) : null; const inst = {};
+    for (const [id, attrs] of st.attrs) { const name = nm(id); if (!a.names.includes(name)) continue; const c = cls && cls.classes.get(id);
+        inst[name] = { attrs: Object.fromEntries([...attrs].map(([k, v]) => [k, v !== null && typeof v === 'object' ? JSON.stringify(v) : v])),
+            classes: c ? Object.fromEntries([...c].map(([vp, ds]) => [nm(vp), ds.map(nm)])) : {} }; }
+    return { trace: (r.trace || []).length, status: b.runStatus(r), hits: b.watchResults(r, idl).filter((x) => x.hit).map((x) => x.watch.name),
+        halt: cls && cls.halt ? JSON.stringify(cls.halt) : null, inst };`, { mid, names }, 0);
+/** The invariants of every dynamic class, by name; with `strip`, each is first written back without `self.` (`self.in(` kept). */
+const invariantsOf = (page: Page, strip: boolean) => ev<Record<string, { before: string; after: string }>>(page, `
+    const idl = w.store.getState().idlookup; const out = {};
+    for (const k of Object.keys(idl)) { const d = idl[k]; if (!d || !/Object$/.test(String(d.className))) continue;
+        const l = w.LPointerTargetable.fromPointer(k); const mc = l.instanceof; if (!mc || mc.name !== 'DynamicClass') continue;
+        const slot = l.$invariant; if (!slot) continue; const before = String(slot.value ?? '');
+        const after = a ? before.replace(/(^|[^A-Za-z0-9_.])self\\.(?!in\\()(?=[A-Za-z_])/g, '$1') : before;
+        if (after !== before) slot.values = [after]; out[l.name] = { before, after }; }
+    return out;`, strip, 800);
+
+async function bareRoundTrip(page: Page, mid: string, names: string[], presses: RegExp[]) {
+    const walk = async () => {
+        await reset(page);
+        const steps: BareStep[] = [];
+        for (const m of presses) {
+            let ok = true;
+            try { await press(page, m); } catch { ok = false; }
+            const r = await readBare(page, mid, names);
+            steps.push({ press: m.source, ok, ...(r ?? { trace: null, status: null, hits: [], halt: null, inst: {} }) });
+        }
+        return steps;
+    };
+    const canonical = await walk();
+    const written = await invariantsOf(page, true);
+    const saved = await ev<boolean>(page, `const api = await import('/src/api/persistance/projects.ts'); const d = await api.ProjectsApi.save(w.LProject.getProject()); return !!d;`, undefined, 1500);
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+    await openModel(page);
+    await page.waitForTimeout(SETTLE_MS);
+    await openPanel(page);
+    const stored = await invariantsOf(page, false);
+    const bare = await walk();
+    const rewritten = Object.entries(written).filter(([, v]) => v.after !== v.before).map(([k]) => k);
+    const asTyped = Object.entries(written).every(([k, v]) => stored[k]?.after === v.after);
+    const firstDiff = bare.findIndex((s, i) => JSON.stringify(s) !== JSON.stringify(canonical[i]));
+    meas('bare names: written', written);
+    meas('bare names: the self. run', canonical.map((s) => [s.press, s.ok, s.trace, s.status, s.hits.join(), s.halt, s.inst]));
+    meas('bare names: first divergence', firstDiff < 0 ? null : { step: firstDiff, canonical: canonical[firstDiff], bare: bare[firstDiff] });
+    check('bare names (R-DCN-54): every invariant written without self., saved, reloaded: stored as typed, the same run as the self. form, press by press',
+        saved && rewritten.length > 0 && asTyped && canonical.length === presses.length && canonical.every((s) => s.ok && s.trace !== null)
+        && JSON.stringify(bare) === JSON.stringify(canonical),
+        { saved, rewritten, asTyped, presses: presses.length, firstDiff });
+}
+
 const browser = await chromium.launch();
 try {
     const { page, errors } = await openPage(browser);
@@ -464,6 +576,21 @@ try {
         saved && /DCN class diagram/.test(chipAfter ?? '') && !!droneAfter && !!dronePos && Math.abs(droneAfter.x - dronePos.x) <= 1 && Math.abs(droneAfter.y - dronePos.y) <= 1 && cReload.ok,
         { saved, chip: chipAfter, dropped: dronePos && [r1(dronePos.x), r1(dronePos.y)], after: droneAfter && [r1(droneAfter.x), r1(droneAfter.y)], containment: cReload });
     meas('page errors', errors.slice(0, 8));
+
+    // Bare names on the object level, a page of its own: a hash navigation in the same document keeps this project loaded.
+    await page.close();
+    const second = await openPage(browser);
+    const page2 = second.page;
+    await page2.setViewportSize({ width: 1800, height: 1100 });
+    await page2.context().addInitScript(() => { localStorage.setItem('jjodel_welcome_3_1_1_seen', '1'); localStorage.setItem('jjodel_welcome_3_2_seen', '1'); });
+    await importFile(page2, OBJECTS);
+    await openModel(page2);
+    await setTheme(page2, 'light');
+    await page2.waitForTimeout(SETTLE_MS);
+    const mid = await ev<string>(page2, `return w.LProject.getProject().models.find((x) => !x.isMetamodel).id;`, undefined, 0);
+    await openPanel(page2);
+    await bareRoundTrip(page2, mid, ['dji', 'wau1'], [...Array(20).fill(TICK), /^dji\.takeOff\(/, TICK, TICK, TICK]);
+    meas('page errors (object level)', second.errors.slice(0, 8));
 } catch (e) {
     check('the probe ran to its end', false, String(e));
 } finally {
