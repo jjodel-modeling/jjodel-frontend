@@ -832,3 +832,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile. Only a dev-build fallback probe ran (port 3147, killed after; outputs in `/tmp/astheme/`).
 **Notes**: Findings, measurements and 7 questions for Alfonso in `docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`. Measured: unknown notation and scheme ids open on Structured + Default with 0 page errors and 0 console errors; the saved project carries no id. Recommended: Option A (two root classes, ramps in tokens), lane 1 retires `er`, `simplified`, `wireframe`. No decision written.
 **Prompt document name**: 2026-11-29 14:05
+
+## 2026-11-29 — merge: as-theme into alfonso-frontend-jjtl (P-2026-11-29-1509)
+**Prompt**: `claude_2026-11-29_1509_prompt_merge_as-theme.md`, a direct merge by `lane-run merge --direct`, no session: `as-theme` at `2e81ffd6b` into `alfonso-frontend-jjtl`, merge base `78b9cafeb`, 4 commits on the branch side.
+**Files touched**: merge `c8d171d80`: 3 files from the branch side (`docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-29_1405_prompt_abstract_syntax_theme_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c8d171d80` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16989 tests in 654 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge of the discovery, no visual surface
+**Notes**: Rollback tag `pre-as-theme` on `78b9cafeb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-1509/result.json`.
+**Prompt document name**: 2026-11-29 15:09
