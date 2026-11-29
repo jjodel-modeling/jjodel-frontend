@@ -1105,3 +1105,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries and 2 tickets, then branch 1 entry and its ticket paragraph, verbatim; against trunk +15 -0 (the branch's diff), 83 headings, none duplicated. The 2325 prompt carries no Status line on either side; its log entry reads completed. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-29 00:16
+
+## 2026-11-29 — discovery: DCN inv row without self. needs an IR change (P-2026-11-29-0850)
+**Prompt**: P-2026-11-29-0850, Phase 1 read-only: can the `inv:` row of the «DCN class diagram» show the invariant without `self.` (outside string literals) with what the IR already offers, no change under `frontend/src/`; else hard stop with the options
+**Files touched**: `docs/discovery/discovery_2026-11-29_dcn_inv_without_self.md` (a18a45683), `docs/log-inbox/dcn.md`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Phase 2 not entered. The row is a slot-mode field compartment (segments name, type, value, literal, no transform); PathExpr forbids calls; the `expression` source reads the metamodel binding, empty on a string slot. Only an IR change keeps the row reading the model. Recommended: an optional flag on the `value` segment (report option A). Causa (a): the prompt presumed an IR-only route might exist.
+**Prompt document name**: 2026-11-29 08:50
