@@ -169,6 +169,9 @@ function systemProfileOf(row: SystemRow): SimProfile {
 
 const EVENTS: RoleId[] = ['trigger', 'eventIdentifier'];
 
+/** R-SIM-148: the variable roles, in the profiles where the declarations are edited. */
+const VARIABLES: RoleId[] = ['variable', 'variableDomain', 'variableInitial'];
+
 /**
  * The dcn group, in edit in «Dynamic classification» (R-DCN-8). The events
  * group stays as in every profile that does not list it: Trigger needs
@@ -181,7 +184,7 @@ const SYSTEM_ROWS: readonly SystemRow[] = [
     { id: 'petri', name: 'Petri net (P/T)', shape: 'petri', active: ['arcWeight', 'inhibitorArc', 'bound', 'terminal', 'guard'] },
     {
         id: 'flowchart', name: 'Flowchart / Activity', shape: 'controlFlow',
-        active: ['guard', 'terminal', 'activityFinal', 'fork', 'join', 'action', 'entry', 'stateAttributes'],
+        active: ['guard', 'terminal', 'activityFinal', 'fork', 'join', 'action', 'entry', 'stateAttributes', ...VARIABLES],
     },
     {
         id: 'stateMachine', name: 'State machine', shape: 'controlFlow',
@@ -189,7 +192,7 @@ const SYSTEM_ROWS: readonly SystemRow[] = [
     },
     {
         id: 'extendedStateMachine', name: 'Extended state machine', shape: 'controlFlow',
-        active: [...EVENTS, 'guard', 'terminal', 'halting', 'action', 'entry', 'exit', 'stateAttributes'], constraints: ['singleToken'],
+        active: [...EVENTS, 'guard', 'terminal', 'halting', 'action', 'entry', 'exit', 'stateAttributes', ...VARIABLES], constraints: ['singleToken'],
     },
     {
         id: 'dfa', name: 'DFA', shape: 'controlFlow', active: [...EVENTS, 'accepting'],

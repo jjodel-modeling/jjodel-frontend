@@ -39,6 +39,8 @@ export const ROLE_IDS = [
     'stateOutput', 'transitionOutput',
     // R-SIM-149: a late role, after the base catalog the profile hashes read and before the dcn group.
     'halting',
+    // R-SIM-148: late roles too, a model's globals declared as M1 objects.
+    'variable', 'variableDomain', 'variableInitial',
     'staticClass', 'viewpoints', 'dynamicClasses', 'invariant', 'operation', 'precondition', 'body',
     'redefines', 'monitor', 'overlapping', 'complete',
     'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
@@ -186,6 +188,19 @@ const DESCRIPTORS: { readonly [K in RoleId]: Omit<RoleDescriptor, 'id'> } = {
     stateAttributes: {
         group: 'data', key: 'simStateAttributes', kind: 'declarations', dependsOn: [], label: 'State attributes',
         description: 'The state attributes declared per metaclass, with their domain and initial value.',
+    },
+    // R-SIM-148: each instance of the bound metaclass is a global of the model, read by `modelGlobals` (variableDomain.ts).
+    variable: {
+        group: 'data', key: 'simVariable', kind: 'class', dependsOn: ['stateAttributes'], label: 'Variable',
+        description: 'The metaclass whose instances are globals of the model, each named by its instance.',
+    },
+    variableDomain: {
+        group: 'data', key: 'simVariableDomain', kind: 'attribute', dependsOn: ['variable'], label: 'Variable domain',
+        description: 'The attribute of a variable that writes its domain: boolean, m..n or {A, B}.',
+    },
+    variableInitial: {
+        group: 'data', key: 'simVariableInitial', kind: 'attribute', dependsOn: ['variable'], label: 'Variable initial',
+        description: 'The attribute of a variable that writes its initial value as a JjEL literal.',
     },
     stateOutput: {
         group: 'output', key: 'simStateOutput', kind: 'attribute', dependsOn: ['node'], label: 'State output',

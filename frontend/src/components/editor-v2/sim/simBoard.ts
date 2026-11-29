@@ -48,7 +48,8 @@ import { objectLabel } from '../../../model/simulation/objectSlots';
 import { decodeStateAttributes, mergeDeclarations, STATE_ATTRIBUTES_KEY } from '../../../model/simulation/stateAttributesCodec';
 import type { SimSnapshot } from '../../../model/simulation/guardContext';
 import type { CompiledNet, Domain, InputRead, SimValue } from '../../../model/simulation/netTypes';
-import { candidateLabel, collectModelObjectIds, inputLabel, makeNetModelView, modelRunBag, runBag } from './simBridge';
+import { modelGlobals } from '../../../model/simulation/variableDomain';
+import { candidateLabel, collectModelObjectIds, inputLabel, makeNetModelView, runBag } from './simBridge';
 import type { InputValue } from './simBridge';
 import { parseInputValue } from './simInputs';
 import { storedProfile } from './simRoleStatus';
@@ -163,8 +164,7 @@ export function boardContextOf(lookup: Lookup, modelId: string, configModelId: s
     const view = makeNetModelView(lookup, stc.eventIdentifier);
     const stored = bag[STATE_ATTRIBUTES_KEY];
     const declarations = decodeStateAttributes(stored === undefined || stored === null ? undefined : String(stored));
-    const own = modelRunBag(lookup, modelId, raw)[STATE_ATTRIBUTES_KEY];
-    const modelDeclarations = decodeStateAttributes(own === undefined || own === null ? undefined : String(own));
+    const modelDeclarations = modelGlobals(lookup, modelId, raw);
     const net = compileNet(stc, view, modelId, ids, mergeDeclarations(declarations, modelDeclarations).decls);
     return contextOf(net, eventAlphabet(stc, view, ids), lookup, raw);
 }

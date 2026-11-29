@@ -30,10 +30,11 @@
  * The compilation is the run the simulator would start (simBridge.ts `startRun`), rebuilt from the core:
  * `compileModelRun` gives the STC, the net with its declarations and derived initial values, the snapshot of M
  * frozen from the caller's `buildEvalContext` record, and the compiled guards and actions, for this module and
- * for the oracle (codegen/oracle/oracle.ts). `collectModelObjectIds`, `runBag`, `modelRunBag`, `storedProfile`,
+ * for the oracle (codegen/oracle/oracle.ts). `collectModelObjectIds`, `runBag`, `storedProfile`,
  * `guardTexts`, `siteTexts`, `compileGuards` and `compileActionTable` are copied from simBridge.ts and
  * simRoleStatus.ts, reduced, because the bridge imports the run singleton and, through it, React (the stcAccess.ts
- * precedent, U8); `__tests__/access.test.ts` compares the run with the bridge's own.
+ * precedent, U8); `__tests__/access.test.ts` compares the run with the bridge's own. The model's globals, its
+ * bag's and its variable instances' (R-SIM-148), are `modelGlobals` (variableDomain.ts), the helper the bridge reads.
  *
  * Freezing the snapshot freezes the record's objects in place, as Reset does: a generation reads them only.
  *
@@ -60,6 +61,7 @@ import { objectReferences, objectSlotValues } from '../../../model/simulation/ob
 import { decodeProfile, inferCustomProfile } from '../../../model/simulation/profileCodec';
 import { ROLE_CATALOG } from '../../../model/simulation/roleCatalog';
 import type { SimProfile } from '../../../model/simulation/simProfiles';
+import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { STATE_ATTRIBUTES_KEY, decodeStateAttributes, mergeDeclarations } from '../../../model/simulation/stateAttributesCodec';
 import { elementIdTable, jsString } from './identifiers';
 import type { JsElement, JsIdTable } from './identifiers';
@@ -126,16 +128,6 @@ function runBag(raw: Record<string, unknown>, lookup: Lookup): Record<string, un
     const derived = withDerivedEventRole(bag, lookup);
     if (profile.modes.event.mode === 'off') delete derived.simEvent;
     return derived;
-}
-
-/** Copy of simBridge.ts `modelRunBag`: the model's `sim*` keys, its declarations dropped when the profile turns them off. */
-function modelRunBag(lookup: Lookup, modelId: string, configRaw: Record<string, unknown> | undefined): Record<string, unknown> {
-    const own = lookup[modelId]?._state;
-    const bag: Record<string, unknown> = {};
-    if (!own || typeof own !== 'object') return bag;
-    for (const key of Object.keys(own)) if (key.startsWith('sim')) bag[key] = own[key];
-    if (storedProfile(configRaw ?? {}).modes.stateAttributes.mode === 'off') delete bag[STATE_ATTRIBUTES_KEY];
-    return bag;
 }
 
 /** Copy of simBridge.ts `makeNetModelView`, without the label: what `compileNet` reads. */
@@ -209,8 +201,7 @@ export function compileModelRun(lookup: Lookup, modelId: string, globals: Record
     const ids = collectModelObjectIds(lookup, modelId);
     const stored = bag[STATE_ATTRIBUTES_KEY];
     const declarations = decodeStateAttributes(stored === undefined || stored === null ? undefined : String(stored));
-    const own = modelRunBag(lookup, modelId, raw)[STATE_ATTRIBUTES_KEY];
-    const modelDeclarations = decodeStateAttributes(own === undefined || own === null ? undefined : String(own));
+    const modelDeclarations = modelGlobals(lookup, modelId, raw);
     const merged = mergeDeclarations(declarations, modelDeclarations);
     const plain = compileNet(stc, netModelView(lookup), modelId, ids, merged.decls);
     let snapshot: SimSnapshot;

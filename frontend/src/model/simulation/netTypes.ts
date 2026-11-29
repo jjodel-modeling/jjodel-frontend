@@ -63,6 +63,11 @@ export interface StateAttributeDecl {
      * metaclass (the DCN nucleus, R-DCN-3: a slot of that instance); `metaclass` is then the instance's metaclass.
      */
     readonly instance?: string;
+    /**
+     * The M1 id of the `Variable` instance that declares this global (R-SIM-148, `modelGlobals`): the element that
+     * names its `twice` and `two-spaces` defects in the place of the model.
+     */
+    readonly variable?: string;
 }
 
 /**
