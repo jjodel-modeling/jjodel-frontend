@@ -871,3 +871,31 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended, 21/21 (RC-23, GO 2026-11-29): from `~/.jjodel-lanes/P-2026-11-29-1741/shots/as-notation-probe.json`, 0 page errors; off hides every attribute and literal row in one group while the other keeps them, a reload keeps both, View › Show members restores them, both entries disabled on a viewpoint tab. Crops `show-members-on.png`, `show-members-off.png`.
 **Notes**: `syntaxChipChoices` puts the entry after the notations, so the chip's order is unit-tested; View › Syntax stays `syntaxChoices`. The probe seeds an enum with JjScript (no fixture has one) and reloads once after Save: group A, mounted before the seed, did not render the new nodes in its 600px viewport. Gap: the Toolbar and Navbar wiring is covered by the probe only (neither file imports in vitest).
 **Prompt document name**: 2026-11-29 17:41
+
+## 2026-11-29 — feat: one notation for the abstract syntax, retired ids mapped at open (P-2026-11-29-1742)
+**Prompt**: `claude_2026-11-29_1742_prompt_as_one_notation.md`, Phase 2 of P-2026-11-29-1405: `NOTATION_OPTIONS` keeps `uml`; `er`, `simplified`, `wireframe` open as `uml`, `compact` as `uml` with members hidden; COSA 1 amended by the chat after the hard stop (RC-25): the label stays «Structured».
+**Files touched**: 15e1f7daf (`canvasViewChoices.ts` + test, `EditorV2.tsx`); e1445d755 (`frontend/scripts/probe/as-notation-probe.ts`); the closure commit (`docs/decisions.md` R-MT-43, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. canvasViewChoices 41/41 (16 red before the code); vitest `src/components/abstract` + `editor-v2` + `src/pages` 246 files, 5438 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 29/29 on port 3150, 0 page errors, 0 console errors over the whole run.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — the chat runs it after this lane (RC-23); probe 29/29 in `~/.jjodel-lanes/P-2026-11-29-1742/shots/as-notation-probe.json`, crop `chip-popover-one-notation.png`.
+**Notes**: hard stop first: five probes of other fronts pick the label «Structured», so the rename to «Abstract syntax» is deferred to the style and color set selectors lane (R-MT-43 lists the call sites). `openingNotationView` lives in `canvasViewChoices.ts` and is unit-tested there; the global `editor-v2-show-members` key does not undo `compact`'s mapping, only the tab's own value does. The probe seeds a containment (the fixture has none) for the diamonds.
+**Prompt document name**: 2026-11-29 17:42
+
+## 2026-11-29 — ticket: retired notation code left unreachable, owed to the deletion lane
+**Ticket**: after P-2026-11-29-1742 no canvas can show `er`, `simplified`, `compact` or `wireframe`; their code stays, unreachable: `nodes/ClassNode.tsx:447` (`!== 'compact'`), `:740` (er body), `:748` (`!== 'er'`); `nodes/EnumNode.tsx:151` (`!== 'compact'`), `:191` (er literals), `:199`; `edges/UnifiedEdge.tsx:204` (`isERNotation`) and its branches `:865`, `:914`, `:953`, `:1023`, `:1066`, `:1119`, `:1432`, and `:813` (`'wireframe'` in `showCardinality`); `_notations.scss` blocks `.notation-simplified` 11-19, `.notation-compact` 22-28, `.notation-wireframe` 31-66, `.notation-er` 69-105 (paths under `frontend/src/components/editor-v2/`). `RETIRED_NOTATIONS` and `NotationMode` keep the ids until then.
+**Priority**: low
+**Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — ticket: rename «Structured» to «Abstract syntax» owes five probe call sites
+**Ticket**: the rename deferred by R-MT-43 turns red every probe that picks the notation by its label: `frontend/scripts/probe/bpmn-lanes-fixture.ts:344` (`pickAbstractSyntax`, default `'Structured'`, matched as `^Structured$`), its callers `dcn-drone-fixture.ts:1210`, `:1367`, `dcn-crossing-fixture.ts:1111`, `onto-mlm.ts:324`, and `partition-first-frame.ts:124` (`START_NOTATION`, also the expected label at `:319`, `:431`). The lane of the style and color set selectors carries them, with `as-notation-probe.ts`.
+**Priority**: medium
+**Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — ticket: «Show members» label truncated in the syntax chip popover
+**Ticket**: the popover is capped at `max-width: 260px` (`EditorV2.scss:740`); the «Show members» row keeps its description «Attributes, operations and literals» at `flex: none` (`CanvasViewControls.scss:92`), so the label shrinks to «Sho…» (crop `~/.jjodel-lanes/P-2026-11-29-1742/shots/chip-popover-one-notation.png`). Present since P-2026-11-29-1741: the cap and the row are unchanged by P-2026-11-29-1742, which forbade SCSS changes.
+**Priority**: medium
+**Found in**: P-2026-11-29-1742
