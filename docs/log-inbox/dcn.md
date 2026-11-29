@@ -1250,3 +1250,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): on 3190, exports in /tmp, drone fixture 40/0, probe 15/0 (K-12); crossing fixture 34/0, probe 32/32, known 0 (K-13 C-21, ψ2 at step 27, replay C-27); RC-23 ok 10:35 on the Mode and Aspect crops. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: base prefix, trunk 10 entries with the 0920 ticket, then branch 2, verbatim; +26 against the trunk, +106 against the branch, 94 headings, none duplicated. `dcn-crossing-probe.ts` auto-merged, hunks disjoint, read top to bottom. Trunk tip did not move. The crossing table numbers the ψ2 hit C-26 and the round trip C-27: K-13 shifted them by one. No server left running; 3190 free.
 **Prompt document name**: 2026-11-29 10:48
+
+## 2026-11-29 — merge: inv-self into alfonso-frontend-jjtl (P-2026-11-29-1136)
+**Prompt**: P-2026-11-29-1136, lane merge: bring `inv-self` at `53e6cd3a1` into the trunk with one `--no-ff` merge commit (RC-14), zero conflicts measured, gates, smoke on 3001 by the chat
+**Files touched**: merge `b4918115c` (the branch's 14 files: `irTypes.ts`, `omitSelf.ts`, `IRNodeContent.tsx`, `irValidate.ts`, `irOmitSelf.test.ts`, 4 DCN probe and fixture scripts, the discovery, the ratification, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b4918115c`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16971 passed, 3 skipped (16974), equal to the trunk tip 16960 plus the branch's 14 (`irOmitSelf.test.ts`), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's IR change carries its own report, `claude_2026-11-29_layer_impact_row_omit_self.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): take-trunk `3ed2061af` drone 40/0 15/0, crossing 34/0 32/32; RC-23 ok 10:35 on the Mode and Aspect crops; merge gates green, no conflicts. Alfonso in the morning digest.
+**Notes**: No conflict, no union: merge-tree 10ad63681 equal to the merge's index tree; no file changed on both sides; governance files untouched. Probes: the 3 branch headings of `dcn.md` once each. Tip did not move after the prompt commit. The prompt expected check:docs 4/4; the gate now runs 5 checks (E added), all PASS. Lane board not restarted (no file changed); 3001 up, PID 88292, not restarted.
+**Prompt document name**: 2026-11-29 11:36
