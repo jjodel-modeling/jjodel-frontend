@@ -6996,6 +6996,17 @@ P-2026-10-20-1835.
   **The literal class of a kind is concrete and a kind of the type of the value holder**; either failure is
   incompatible. The type is judged only when `valueHolder` is a reference whose type is a class of the sketch.
   Discovery §4, question 3 of §9; code `b3db0b1f1`.
+- **R-OI-46** (2026-11-29, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A binding finding names elements and, against a derived class role, the derivation; the row the derived class is
+  read from gets a warn, not an incompatible.** Every message of `checkBindings` names a class by its name, a feature as
+  `Owner.feature`, a feature-source path as its steps joined by dots; an element missing from the metamodel is said to
+  be missing, never named by id. A rule that fails against a derived role (instance, classifier, feature, slot,
+  generalization link, literal) names the class it resolved to and the row and reference it came from. Each source row
+  (Type reference, Feature container, Slot container, Generalization via) gets one warn listing the rows whose
+  incompatible findings failed against it, unless it has an incompatible finding of its own. Warn, because it is only
+  ever added beside incompatible findings, so it cannot change checkability by itself, and because the checker cannot
+  tell which side of a conflict is wrong: a wrong Feature container also puts the warn on Type reference. It states a
+  dependency, not a fault. `bindingCompat.ts` unchanged. Prompt P-2026-11-29-1146; code `b07fa8824`.
 
 ## R-BV: fixed-width bit-vector values in JjEL (decisions 2026-10-20)
 
