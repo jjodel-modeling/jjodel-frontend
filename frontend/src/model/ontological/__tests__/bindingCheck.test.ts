@@ -490,3 +490,87 @@ describe('bindingCheck checkability (P-2026-11-28-1200)', () => {
         expect(v.checkability?.records[0].shape).toBe('multilevel');
     });
 });
+
+// The value kinds as a parameter of the service (P-2026-11-28-2352): judged once from the parameters, with the
+// checks of the derived role `literalValue` (one field per literal class), one kind per `when`, and the literal class
+// concrete and a kind of the type of the value holder.
+describe('bindingCheck of the value kinds given by the parameters (P-2026-11-28-2352)', () => {
+    const noKinds = (b: OntoBinding): OntoBinding => { const { valueKinds: _k, ...r } = b; return r as OntoBinding; };
+    const RECORDS = [noKinds(UML_OBJECT), noKinds(UML_LINK)];
+    const KINDS = [
+        { when: 'primitive:Boolean', create: 'LiteralBoolean', field: 'LiteralBoolean.value' },
+        { when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' },
+        { when: 'primitive:Integer', create: 'LiteralInteger', field: 'LiteralInteger.value' },
+        { when: 'instance', create: 'InstanceValue', field: 'InstanceValue.instance' },
+    ];
+    const withKinds = (...kinds: typeof KINDS) => checkBindings(RECORDS, UML, { v: 1, valueKinds: kinds });
+    /** The findings on the value kinds, warnings included, as `grade:message`. */
+    const kindFindings = (...kinds: typeof KINDS) => {
+        const v = withKinds(...kinds);
+        return [...v.defects, ...(v.warnings ?? [])].filter(d => d.role === 'valueKinds');
+    };
+
+    it('kinds given by the parameters only, none on the records: judged, and a correct table gives no finding', () => {
+        const v = withKinds(...KINDS);
+        expect(v.ok).toBe(true);
+        expect(roles(v.warnings ?? [])).toEqual(['featureContainer', 'featureContainer']);
+        expect(v.checkability?.status).toBe('warnings');
+        // Without the parameters, the records carry no kinds and none is judged: the function as before.
+        const bad = [{ ...KINDS[1], field: 'LiteralInteger.value' }];
+        expect(checkBindings(RECORDS, UML).defects).toEqual([]);
+        expect(roles(withKinds(...bad).defects)).toEqual(['valueKinds']);
+        expect(withKinds(...bad).defects[0].binding).toBe('object');
+    });
+
+    it('a field of another class is incompatible, on the field, naming the class the kind creates', () => {
+        const d = kindFindings({ when: 'primitive:String', create: 'LiteralString', field: 'LiteralInteger.value' });
+        expect(d.map(x => x.grade)).toEqual(['incompatible']);
+        expect(d[0].message.startsWith('LiteralInteger.value')).toBe(true);
+        expect(d[0].message).toContain('which LiteralString (the class the value kind creates) neither is nor inherits');
+        // The same kind on a record, without the parameters, as before (bindingCheck.ts, the field of its own kind).
+        expect(graded({ ...UML_OBJECT, valueKinds: [{ when: 'primitive:String', create: 'LiteralString', field: 'LiteralInteger.value' }] }))
+            .toEqual(['featureContainer:warn', 'valueKinds:incompatible']);
+    });
+
+    it('two fields on one literal class are incompatible: a literal class has one literalValue', () => {
+        const d = kindFindings(
+            { when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' },
+            { when: 'primitive:Text', create: 'LiteralString', field: 'NamedElement.name' },
+        );
+        expect(d.map(x => x.grade)).toEqual(['incompatible']);
+        expect(d[0].message.startsWith('NamedElement.name')).toBe(true);
+        expect(d[0].message).toContain('LiteralString.value');
+        // Two kinds on one class and one field share its literal value: no finding.
+        expect(kindFindings(
+            { when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' },
+            { when: 'primitive:Text', create: 'LiteralString', field: 'LiteralString.value' },
+        )).toEqual([]);
+    });
+
+    it('a duplicate when is incompatible, on the later kind', () => {
+        const d = kindFindings(
+            { when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' },
+            { when: 'primitive:String', create: 'LiteralInteger', field: 'LiteralInteger.value' },
+        );
+        expect(d.map(x => x.grade)).toEqual(['incompatible']);
+        expect(d[0].message.startsWith('LiteralInteger')).toBe(true);
+        expect(d[0].message).toContain('primitive:String');
+        // The row is named: the later kind's create, whatever ids the kinds share.
+        expect(d[0].path).toBe('valueKinds.1.create');
+    });
+
+    it('an abstract create is incompatible, on the create; its field on a subclass still warns', () => {
+        const d = kindFindings({ when: 'primitive:String', create: 'ValueSpecification', field: 'LiteralString.value' });
+        expect(d.map(x => x.grade)).toEqual(['incompatible', 'warn']);
+        expect(d[0].message.startsWith('ValueSpecification')).toBe(true);
+        expect(d[0].message).toContain('abstract');
+    });
+
+    it('a create outside the type of the value holder is incompatible, on the create', () => {
+        const d = kindFindings({ when: 'primitive:String', create: 'Property', field: 'Property.defaultValue' });
+        expect(d.map(x => x.grade)).toEqual(['incompatible']);
+        expect(d[0].message.startsWith('Property')).toBe(true);
+        expect(d[0].message).toContain('ValueSpecification');
+        expect(d[0].message).toContain('Slot.values');
+    });
+});

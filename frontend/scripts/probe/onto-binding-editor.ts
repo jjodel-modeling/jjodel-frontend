@@ -23,11 +23,16 @@
  *   B-6  declared again, the pane menu of the object diagram cascades to the same options as the console setup;
  *   B-7  Remove writes {"v":1,"bindings":[]}, +1 undo entry, one Cmd+Z brings the binding back;
  *   B-8  in Basic the «Semantic type class» section is absent;
- *   B-9  page errors [].
+ *   B-9  page errors [];
+ *   B-10 back in Advanced, the dialog: the String kind's field set by hand to the Integer class's shows as incompatible
+ *        on its row, the owner rule naming the class the kind creates (P-2026-11-28-2352, the kinds of the parameters);
+ *   B-11 parameters with a second Boolean kind: incompatible on that kind's literal row, naming the `when`;
+ *   B-12 the parameters of the console setup back: no row shows a finding; page errors [] since B-9.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-oi-rail frontend/scripts/probe/onto-binding-editor.ts \
  *         --port 3093 --id P-2026-11-08-0113
  * Expectations of B-2, B-3 and B-4 brought to the catalog lane P-2026-11-28-1200 (R-OI-32..42) by P-2026-11-29-0038.
+ * B-10..B-12 added by P-2026-11-28-2352 (the literal roles): the dialog judges the value kinds Confirm would write.
  * Env:  ONTO_OUT   output directory (default /tmp/onto-binding-editor)
  *       UML_FILE   the exported project (default ~/jjodel-demo-exports/uml-s3b/uml-class-object.jjodel)
  */
@@ -346,6 +351,59 @@ try {
     // ── B-9 ────────────────────────────────────────────────────────────────────────────────────────────────────────
     out.errors = errors.slice(0, 10);
     check('B-9 page errors []', errors.length === 0, errors.slice(0, 5));
+    const errors9 = errors.length;
+
+    // ── B-10..B-12: the value kinds judged from the parameters (P-2026-11-28-2352) ──────────────────────────────────
+    await ev(page, `const j = await import('/src/joiner/index.ts'); j.SetRootFieldAction.new('advanced', true); w.advanced = true;
+        localStorage.setItem('jjodel.interfaceMode', 'advanced'); return 1;`, undefined, 1200);
+    /** Writes the parameters beside the stored bag, as the dialog's Confirm does (one state write). */
+    const writeParams = (params: unknown) => ev(page, `const codec = await import('/src/model/ontological/bindingCodec.ts');
+        const s = w.store.getState().idlookup[a.mm]._state || {};
+        w.LPointerTargetable.fromPointer(a.mm).state = { [codec.ONTO_BINDINGS_KEY]: s[codec.ONTO_BINDINGS_KEY], [codec.ONTO_PARAMETERS_KEY]: JSON.stringify(a.params) };
+        return 1;`, { mm: ids.mm, params }, 1200);
+    const kindRows = (rows: Awaited<ReturnType<typeof dialogRows>>) => rows.filter((r) => r.record === 'object' && /^valueKinds\./.test(r.path ?? ''));
+    const kinds = setupKinds as Array<{ when: string; create: string; field: string }>;
+    const storedParams = (await paramsOf(page, ids.mm)).value as Record<string, unknown> | null;
+
+    await selectMetamodel(page, ids.mm);
+    const dialogs10 = await openDialog(page);
+    const fieldSel = page.locator(`${DIALOG} [data-record="object"] [data-path="valueKinds.1.field"] select`);
+    if (await fieldSel.count()) { await fieldSel.selectOption(kinds[2].field); await wait(page, 500); }
+    const rows10 = await dialogRows(page);
+    const field10 = rows10.find((r) => r.record === 'object' && r.path === 'valueKinds.1.field');
+    await page.locator(`${DIALOG} [data-record="object"]`).screenshot({ path: `${OUT}/b10-kind-field-of-another-class.png` });
+    const others10 = kindRows(rows10).filter((r) => r.path !== 'valueKinds.1.field' && r.defect).map((r) => r.path);
+    out.kindField = { dialogs: dialogs10, set: kinds[2].field, value: field10?.value, defect: field10?.defect, others: others10 };
+    check('B-10 a kind whose field belongs to another class shows as incompatible on its row, naming the class the kind creates',
+        dialogs10 === 1 && field10?.value === kinds[2].field && !!field10?.defect
+        && field10.defect.includes(`${kinds[2].field} is owned by`) && field10.defect.includes(`which ${kinds[1].create} (the class the value kind creates) neither is nor inherits`)
+        && others10.length === 0, out.kindField);
+    await button(page, 'Cancel').click(); await wait(page, 400);
+
+    await writeParams({ ...(storedParams ?? { v: 1 }), valueKinds: [...kinds, { ...kinds[2], when: 'primitive:Boolean' }] });
+    await selectMetamodel(page, ids.mm);
+    const dialogs11 = await openDialog(page);
+    const rows11 = await dialogRows(page);
+    const dup = rows11.find((r) => r.record === 'object' && r.path === 'valueKinds.4.create');
+    await page.locator(`${DIALOG} [data-record="object"]`).screenshot({ path: `${OUT}/b11-kind-duplicate-when.png` });
+    const others11 = kindRows(rows11).filter((r) => r.path !== 'valueKinds.4.create' && r.defect).map((r) => r.path);
+    out.kindWhen = { dialogs: dialogs11, rows: kindRows(rows11).length, defect: dup?.defect, others: others11 };
+    check('B-11 two kinds with the same when show as incompatible on the later kind\'s literal row',
+        dialogs11 === 1 && kindRows(rows11).length === 10 && !!dup?.defect && dup.defect.includes('the kind primitive:Boolean is given twice')
+        && others11.length === 0, out.kindWhen);
+    await button(page, 'Cancel').click(); await wait(page, 400);
+
+    await writeParams(storedParams);
+    await selectMetamodel(page, ids.mm);
+    const dialogs12 = await openDialog(page);
+    const rows12 = await dialogRows(page);
+    const params12 = await paramsOf(page, ids.mm);
+    out.kindTable = { dialogs: dialogs12, kindRows: kindRows(rows12).length, defects: rows12.filter((r) => r.defect).map((r) => `${r.record}:${r.path}`),
+        restored: JSON.stringify(canon(params12.value)) === JSON.stringify(canon(storedParams)), errors: errors.slice(errors9, errors9 + 5) };
+    check('B-12 the table of the console setup shows no finding on any row; page errors [] since B-9',
+        dialogs12 === 1 && kindRows(rows12).length === 8 && rows12.every((r) => !r.defect) && (out.kindTable as { restored: boolean }).restored
+        && errors.length === errors9, out.kindTable);
+    await button(page, 'Cancel').click(); await wait(page, 400);
     await page.context().close();
 } catch (e) {
     check('B-X the probe ran to the end', false, String((e as Error)?.stack ?? e).slice(0, 800));

@@ -356,6 +356,44 @@ describe('the instantiation services on two metamodels bound to one catalog (dec
         expect(brief(checkBindings([a.object, a.link], sketchOf(a.db)))).toEqual(uml);
     });
 
+    it('the value kinds of both fixtures, judged from the parameters, give the same verdict up to the renaming (P-2026-11-28-2352)', () => {
+        const { u, a } = both();
+        const brief = (v: BindingVerdict) => ({
+            ok: v.ok,
+            findings: [...v.defects, ...(v.warnings ?? [])].map(f => `${f.binding}:${f.role}:${f.grade}`),
+            status: v.checkability?.status,
+        });
+        const verdict = (d: Dialect, kinds: OntoValueKind[]) => brief(checkBindings([d.object, d.link], sketchOf(d.db), { v: 1, valueKinds: kinds }));
+        const uml = verdict(u, u.kinds);
+        expect(uml.ok).toBe(true);
+        expect(uml.findings.filter(f => f.includes(':valueKinds:'))).toEqual([]);
+        expect(verdict(a, a.kinds)).toEqual(uml);
+        // A broken table, the same on both: the String kind holds its value in the Integer class's field, and a second
+        // Boolean kind. Two incompatible findings on the kinds, on both metamodels.
+        const broken = (d: Dialect): OntoValueKind[] => {
+            const k = (when: string) => d.kinds.find(x => x.when === when)!;
+            return [k('primitive:Boolean'), { ...k('primitive:String'), field: k('primitive:Integer').field }, k('primitive:Integer'), k('instance'),
+                { ...k('primitive:Integer'), when: 'primitive:Boolean' }];
+        };
+        const bad = verdict(u, broken(u));
+        expect(bad.ok).toBe(false);
+        expect(bad.findings.filter(f => f.includes(':valueKinds:'))).toEqual(['object:valueKinds:incompatible', 'object:valueKinds:incompatible']);
+        expect(verdict(a, broken(a))).toEqual(bad);
+    });
+
+    it('the payload is written by the name of the kind\'s field, not by its id (P-2026-11-28-2352, Step 2, pinned)', () => {
+        // The Integer kind names the String class's `value`: the plan seeds `value` on a LiteralInteger, the feature of
+        // that class with the same name, typed by the field the kind names. The checker reports the kind.
+        const u = umlDialect();
+        u.kinds = u.kinds.map(k => (k.when === 'primitive:Integer' ? { ...k, field: 'a_LiteralString_value' } : k));
+        const lu = library(u);
+        lu.defaultOf('p_Publication_year', '2026');
+        const book = asPlan(synthesisPlan(lu.get, lu.object, 'Book'));
+        expect(book.slots.map(s => s.value).filter(v => v !== null && v.metaclass === 'LiteralInteger')).toEqual([{ metaclass: 'LiteralInteger', seed: { value: '2026' } }]);
+        const v = checkBindings([u.object, u.link], sketchOf(u.db), { v: 1, valueKinds: u.kinds });
+        expect(v.defects.map(f => `${f.binding}:${f.role}`)).toEqual(['object:valueKinds']);
+    });
+
     it('creationOptions: the same classifiers', () => {
         const { lu, la } = both();
         const uml = creationOptions(lu.get, lu.object, 'M1');

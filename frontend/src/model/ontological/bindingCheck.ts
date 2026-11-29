@@ -29,6 +29,15 @@
  *   classifier has no type, and no feature is ever due more than one level below it); `featurePotency` together with
  *   `featureSources` is a defect until a front gives the pair a meaning.
  * Across records: a name is held once.
+ * The value kinds as a parameter (P-2026-11-28-2352): `checkBindings(bindings, sketch, params)` judges the kinds of the
+ * parameters once, on the record that holds the value holder (`object` first), and no record's own; parameters with no
+ * kinds leave each record its own (as `valueKindsOf` reads them). Every kind so judged, each failure incompatible:
+ * - its `create` a class, its field a feature of that class (the owner rule, the derived role `literalValue` in the
+ *   context of the literal class), as a record's kinds are judged;
+ * - one `literalValue` per literal class: a second kind on one `create` with another field is a defect;
+ * - one kind per `when`: a second is a defect, every reader takes the first;
+ * - the literal class is concrete and a kind of the type of the value holder (when it is a reference to a class).
+ * Without `params` the function is what it was: a record's kinds get the first rule only.
  *
  * `checkBinding` returns the incompatible findings, `gradeBinding` every finding. `checkBindings` keeps the
  * incompatible ones in `defects` (so `ok` means what it meant), the warnings apart, and the checkability of the whole
@@ -49,10 +58,10 @@ import type { MetamodelSketch, SketchAttribute, SketchReference } from '../simul
 import { Index, attributeTypeRule, containmentRule, ownerRule, referenceTypeRule } from '../simulation/bindingCompat';
 import type { CandidateVerdict, Issue } from '../simulation/bindingCompat';
 import type { CheckabilityStatus } from '../simulation/simProfiles';
-import type { OntoBinding } from './bindingCodec';
+import type { OntoBinding, OntoParameters, OntoValueKind } from './bindingCodec';
 import { clabjectPotency, featurePotencyOf, typeChain, type OntoReadView } from './bindingReader';
 import {
-    ONTO_CATALOG, ONTO_CLASS_ROLES, ontoRole, rolesOfGroup, shapeOf, missingOf,
+    ONTO_CATALOG, ONTO_CLASS_ROLES, ONTO_FEATURE_ROLES, ONTO_RECORDS, ontoRole, rolesOfGroup, shapeOf, missingOf,
     type OntoClassRole, type OntoElementSort, type OntoRequiredItem, type OntoRoleId, type OntoShapeId, type OntoTarget,
 } from './ontoCatalog';
 
@@ -67,6 +76,9 @@ export interface BindingDefect {
     message: string;
     /** Set by this module on every finding (P-2026-11-28-1200); absent reads as `incompatible`. */
     grade?: BindingGrade;
+    /** The row of the finding, a part of a value kind of the parameters (`valueKinds.<i>.create`), where the checker
+     *  knows it (P-2026-11-28-2352): two kinds may share an id, so the message alone does not tell the row. */
+    path?: string;
 }
 
 /** The checkability of a binding (R-SIM-48, decision 4): its status, and per record its shape and what it misses. */
@@ -127,53 +139,71 @@ function contextWording(role: OntoClassRole): string {
     return `${end} of the ${((part ? d.parts?.[part]?.label : d.label) ?? from).toLowerCase()}`;
 }
 
+/** The sort of `id` in the sketch, `null` when it is not there. */
+function sortIn(ix: Index, id: string): Sort | null {
+    return ix.references.has(id) ? 'reference' : ix.attributes.has(id) ? 'attribute' : ix.classes.has(id) ? 'class' : null;
+}
+
+/** Judges one element against a rule: one finding, the worst grade, the messages in rule order. `literal` is the class
+ *  a value kind creates; `extra` holds issues of the caller's (the value-kind checks), added after the sort. */
+type Judge = (role: string, path: string, id: string | undefined, rule: ElementRule, literal?: string, extra?: readonly Issue[]) => void;
+
+function judgeOf(ix: Index, cx: Partial<Record<OntoClassRole, string>>, name: string, findings: BindingDefect[]): Judge {
+    const { attributes, references } = ix;
+    const defect = (role: string, message: string) => findings.push({ binding: name, role, message, grade: 'incompatible' });
+    const sentence = (why: string) => `${why}.`;
+    return (role, path, id, rule, literal, extra = []) => {
+        if (id === undefined) return;
+        const sort = sortIn(ix, id);
+        if (sort === null) return void defect(role, `${id} is not in the metamodel.`);
+        if (!rule.sorts.includes(sort)) return void defect(role, `${id} is a ${sort}, the role needs a ${rule.sorts.join(' or ')}.`);
+        const issues: Issue[] = [];
+        if (sort !== 'class') {
+            const f = (references.get(id) ?? attributes.get(id)) as SketchReference | SketchAttribute;
+            const owner = rule.context === 'literal' ? literal : rule.context ? cx[rule.context] : undefined;
+            if (owner && rule.context) {
+                const issue = ownerRule(ix, f, owner);
+                if (issue) {
+                    issues.push(issue.verdict === 'warn' ? { verdict: 'warn', why: sentence(issue.why) } : {
+                        verdict: 'incompatible',
+                        why: `${f.id} is owned by ${f.owner}, which ${owner} (the ${contextWording(rule.context)}) neither is nor inherits.`,
+                    });
+                }
+            }
+            const push = (issue: Issue | null) => { if (issue) issues.push({ verdict: issue.verdict, why: sentence(issue.why) }); };
+            if (sort === 'reference') {
+                const r = f as SketchReference;
+                if (rule.composition) push(containmentRule(ix, r, true));
+                // The target class of a role that defines it (the type reference defines the classifier) is not judged.
+                const target = rule.target !== null && rule.target in ONTO_CLASS_ROLES ? rule.target as OntoClassRole : undefined;
+                const values = target && ONTO_CLASS_ROLES[target].from !== path ? cx[target] : undefined;
+                if (values) push(referenceTypeRule(ix, r, values));
+            } else {
+                const a = f as SketchAttribute;
+                if (rule.target === 'boolean' && a.type !== SKETCH_TYPE.boolean) push({ verdict: 'incompatible', why: `${ix.name(a.id)} is not a boolean attribute` });
+                if (rule.target === 'integer') push(attributeTypeRule(ix, a, 'intAttribute'));
+            }
+        }
+        issues.push(...extra);
+        if (issues.length === 0) return;
+        const grade: BindingGrade = issues.some(i => i.verdict === 'incompatible') ? 'incompatible' : 'warn';
+        findings.push({ binding: name, role, message: issues.map(i => i.why).join(' '), grade });
+    };
+}
+
 /** Every finding of one record against the sketch, graded; the name clash is `checkBindings`'s. */
 export function gradeBinding(binding: OntoBinding, sketch: MetamodelSketch): BindingDefect[] {
+    return gradeRecord(binding, sketch, true);
+}
+
+/** `gradeBinding`, with the record's own value kinds judged or not (`checkBindings` with parameters judges them apart). */
+function gradeRecord(binding: OntoBinding, sketch: MetamodelSketch, withKinds: boolean): BindingDefect[] {
     const findings: BindingDefect[] = [];
     const defect = (role: string, message: string) => findings.push({ binding: binding.name, role, message, grade: 'incompatible' });
     const ix = new Index(sketch);
-    const { classes, attributes, references } = ix;
-    const cx = classRolesOf(ix, binding);
-
-    const sortOf = (id: string): Sort | null => (references.has(id) ? 'reference' : attributes.has(id) ? 'attribute' : classes.has(id) ? 'class' : null);
-    const sentence = (why: string) => `${why}.`;
-
-    /** One element, every rule of `rule`: one finding, the worst grade, the messages in rule order. */
-    const judge = (role: string, path: string, id: string | undefined, rule: ElementRule, literal?: string): void => {
-        if (id === undefined) return;
-        const sort = sortOf(id);
-        if (sort === null) return void defect(role, `${id} is not in the metamodel.`);
-        if (!rule.sorts.includes(sort)) return void defect(role, `${id} is a ${sort}, the role needs a ${rule.sorts.join(' or ')}.`);
-        if (sort === 'class') return;
-        const issues: Issue[] = [];
-        const f = (references.get(id) ?? attributes.get(id)) as SketchReference | SketchAttribute;
-        const owner = rule.context === 'literal' ? literal : rule.context ? cx[rule.context] : undefined;
-        if (owner && rule.context) {
-            const issue = ownerRule(ix, f, owner);
-            if (issue) {
-                issues.push(issue.verdict === 'warn' ? { verdict: 'warn', why: sentence(issue.why) } : {
-                    verdict: 'incompatible',
-                    why: `${f.id} is owned by ${f.owner}, which ${owner} (the ${contextWording(rule.context)}) neither is nor inherits.`,
-                });
-            }
-        }
-        const push = (issue: Issue | null) => { if (issue) issues.push({ verdict: issue.verdict, why: sentence(issue.why) }); };
-        if (sort === 'reference') {
-            const r = f as SketchReference;
-            if (rule.composition) push(containmentRule(ix, r, true));
-            // The target class of a role that defines it (the type reference defines the classifier) is not judged.
-            const target = rule.target !== null && rule.target in ONTO_CLASS_ROLES ? rule.target as OntoClassRole : undefined;
-            const values = target && ONTO_CLASS_ROLES[target].from !== path ? cx[target] : undefined;
-            if (values) push(referenceTypeRule(ix, r, values));
-        } else {
-            const a = f as SketchAttribute;
-            if (rule.target === 'boolean' && a.type !== SKETCH_TYPE.boolean) push({ verdict: 'incompatible', why: `${ix.name(a.id)} is not a boolean attribute` });
-            if (rule.target === 'integer') push(attributeTypeRule(ix, a, 'intAttribute'));
-        }
-        if (issues.length === 0) return;
-        const grade: BindingGrade = issues.some(i => i.verdict === 'incompatible') ? 'incompatible' : 'warn';
-        findings.push({ binding: binding.name, role, message: issues.map(i => i.why).join(' '), grade });
-    };
+    const { classes, references } = ix;
+    const judge = judgeOf(ix, classRolesOf(ix, binding), binding.name, findings);
+    const sortOf = (id: string): Sort | null => sortIn(ix, id);
 
     // The roles in catalog order, the generalization's parts in their order, then the value kinds.
     for (const d of ONTO_CATALOG) {
@@ -188,7 +218,7 @@ export function gradeBinding(binding: OntoBinding, sketch: MetamodelSketch): Bin
         }
     }
     const kindParts = ontoRole('valueKinds').parts ?? {};
-    for (const kind of binding.valueKinds ?? []) {
+    for (const kind of withKinds ? binding.valueKinds ?? [] : []) {
         judge('valueKinds', 'valueKinds.create', kind.create, kindParts.create);
         judge('valueKinds', 'valueKinds.field', kind.field, kindParts.field, classes.has(kind.create) ? kind.create : undefined);
     }
@@ -272,12 +302,62 @@ export function checkabilityOf(bindings: readonly OntoBinding[], defects: readon
     return { status: broken ? 'notCheckable' : warnings.length > 0 ? 'warnings' : 'checkable', records };
 }
 
+/** The derived role the field of a value kind binds (ontoCatalog.ts): its sorts, and the literal class as context. */
+const LITERAL_VALUE = ONTO_FEATURE_ROLES.literalValue;
+
+/** Every finding of a value-kind table, on the record `name`, whose value holder is `holder`: see the module comment. */
+function gradeKinds(ix: Index, kinds: readonly OntoValueKind[], name: string, holder: string | undefined): BindingDefect[] {
+    const findings: BindingDefect[] = [];
+    const judge = judgeOf(ix, {}, name, findings);
+    const parts = ontoRole('valueKinds').parts ?? {};
+    const field: ElementRule = { ...parts.field, sorts: LITERAL_VALUE.sorts, context: LITERAL_VALUE.context };
+    const holderRef = holder !== undefined ? ix.references.get(holder) : undefined;
+    const holderType = holderRef && ix.classes.has(holderRef.type) ? holderRef.type : undefined;
+    const no = (why: string): Issue => ({ verdict: 'incompatible', why });
+    const kindOfWhen = new Map<string, OntoValueKind>();
+    const valueOf = new Map<string, OntoValueKind>();
+    const at = (from: number, path: string) => { for (let i = from; i < findings.length; i++) findings[i].path = path; };
+    kinds.forEach((kind, i) => {
+        const cls = ix.classes.get(kind.create);
+        const onCreate: Issue[] = [];
+        if (cls?.abstract) onCreate.push(no(`${kind.create} is abstract: no value of the kind ${kind.when} can be created.`));
+        if (cls && holderType && !ix.isKind(kind.create, holderType)) {
+            onCreate.push(no(`${kind.create} is no ${holderType}, the type of the value holder ${holder}: a slot cannot hold it.`));
+        }
+        const first = kindOfWhen.get(kind.when);
+        if (first) onCreate.push(no(`${kind.create}: the kind ${kind.when} is given twice, first to ${first.create}; every reader takes the first.`));
+        else kindOfWhen.set(kind.when, kind);
+        let from = findings.length;
+        judge('valueKinds', 'valueKinds.create', kind.create, parts.create, undefined, onCreate);
+        at(from, `valueKinds.${i}.create`);
+
+        const onField: Issue[] = [];
+        const held = cls ? valueOf.get(kind.create) : undefined;
+        if (held && held.field !== kind.field) {
+            onField.push(no(`${kind.field}: ${kind.create} holds its literal value in ${held.field} already (the kind ${held.when}); a literal class has one.`));
+        } else if (cls && !held) valueOf.set(kind.create, kind);
+        from = findings.length;
+        judge('valueKinds', 'valueKinds.field', kind.field, field, cls ? kind.create : undefined, onField);
+        at(from, `valueKinds.${i}.field`);
+    });
+    return findings;
+}
+
+/** The records' findings, their value kinds judged from `params`: see the module comment. */
+function gradeWithParameters(bindings: readonly OntoBinding[], sketch: MetamodelSketch, params: OntoParameters): BindingDefect[] {
+    const ix = new Index(sketch);
+    const records = bindings.flatMap(b => gradeRecord(b, sketch, false));
+    if (params.valueKinds === undefined) return [...records, ...bindings.flatMap(b => gradeKinds(ix, b.valueKinds ?? [], b.name, b.valueHolder))];
+    const holder = bindings.find(b => b.name === ONTO_RECORDS[0] && b.valueHolder !== undefined) ?? bindings.find(b => b.valueHolder !== undefined);
+    return [...records, ...gradeKinds(ix, params.valueKinds, holder?.name ?? bindings[0]?.name ?? ONTO_RECORDS[0], holder?.valueHolder)];
+}
+
 /**
  * The verdict on a list of records: each one's incompatible findings, then a defect for every name held more than
- * once; the warnings apart; the checkability of the whole.
+ * once; the warnings apart; the checkability of the whole. With `params`, the value kinds are the parameters'.
  */
-export function checkBindings(bindings: readonly OntoBinding[], sketch: MetamodelSketch): BindingVerdict {
-    const graded = bindings.flatMap(b => gradeBinding(b, sketch));
+export function checkBindings(bindings: readonly OntoBinding[], sketch: MetamodelSketch, params?: OntoParameters | null): BindingVerdict {
+    const graded = params ? gradeWithParameters(bindings, sketch, params) : bindings.flatMap(b => gradeBinding(b, sketch));
     const defects = graded.filter(d => d.grade !== 'warn');
     const warnings = graded.filter(d => d.grade === 'warn');
     const seen = new Set<string>();
