@@ -1118,3 +1118,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Phase 2 not entered. The row is a slot-mode field compartment (segments name, type, value, literal, no transform); PathExpr forbids calls; the `expression` source reads the metamodel binding, empty on a string slot. Only an IR change keeps the row reading the model. Recommended: an optional flag on the `value` segment (report option A). Causa (a): the prompt presumed an IR-only route might exist.
 **Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — feat: DCN inv rows without self. through omitSelf on the IR value piece
+**Prompt**: P-2026-11-29-0850, Phase 2 after the go-ahead of 08:54 (option A, critical zone) and the fix-1 decision of 09:48: the `inv:` row of the «DCN class diagram» paints the invariant without `self.`, the model keeps it; both fixtures re-run, probes extended (K-12 drone, K-13 crossing), crops, gates
+**Files touched**: 8bec617ea — `frontend/src/components/editor-v2/viewpoint/ir/irTypes.ts`, `omitSelf.ts` (new), `IRNodeContent.tsx`, `irValidate.ts`, `__tests__/irOmitSelf.test.ts` (new), `frontend/scripts/probe/dcn-drone-fixture.ts`, `dcn-crossing-fixture.ts`, `dcn-class-viewpoint-probe.ts`, `dcn-crossing-probe.ts`; docs commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: produced
+**Smoke visivo**: passato
+**Notes**: Nine files (Rule 19): the five under ir/ came from the go-ahead on option A, not the prompt's list; LIR in 643db9f9a. With omitSelf the piece skips renderRowValue: the inv rows lose the ladder's mm-object__scalar span (weight 500, title tooltip), measured before the fix. Drone fixture 40/0, probe 15/0; crossing 34/0, probe 31/32 (C-27 known). Unit 14/14, bench 9/9 killed. Vitest 3 known failures, build 0, typecheck 0. Exports kept: the fixture change is part of the diff.
+**Prompt document name**: 2026-11-29 08:50
