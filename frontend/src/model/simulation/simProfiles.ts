@@ -189,7 +189,7 @@ const SYSTEM_ROWS: readonly SystemRow[] = [
     },
     {
         id: 'extendedStateMachine', name: 'Extended state machine', shape: 'controlFlow',
-        active: [...EVENTS, 'guard', 'terminal', 'action', 'entry', 'exit', 'stateAttributes'], constraints: ['singleToken'],
+        active: [...EVENTS, 'guard', 'terminal', 'halting', 'action', 'entry', 'exit', 'stateAttributes'], constraints: ['singleToken'],
     },
     {
         id: 'dfa', name: 'DFA', shape: 'controlFlow', active: [...EVENTS, 'accepting'],

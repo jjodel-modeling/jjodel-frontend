@@ -623,6 +623,10 @@ function declarationDefectsOf(
     // The model's key (R-SIM-94) says so: its records are numbered in its own key, not after the metamodel's.
     const own = bag === 'model' ? 'model ' : '';
     return defects.map((d): CompileDefect => {
+        // R-SIM-149: a halting state marked at Reset is named by the state, not by a declaration.
+        if (d.code === 'halting-initial' && d.element !== undefined) {
+            return { element: elementName(lookup, d.element), role: 'declaration', reason: 'declaration', detail: d.message, source: '' };
+        }
         const element = d.code === 'key' ? `${own}state attributes` : d.name ?? `${own}record ${(d.index ?? 0) + 1}`;
         const source = EQUATION_CODES.has(d.code) && d.index !== null ? attributes[d.index]?.equation ?? '' : '';
         if (d.code === 'derived') {
@@ -1047,6 +1051,7 @@ export function haltMessage(reason: HaltReason, lookup: Lookup, features?: Actio
             return `Halted: derived '${reason.attr}' of ${elementName(lookup, reason.element)} failed: ${reason.detail.replace(/^JjelEvaluationError: /, '')}.`;
         case 'unclassified': return `Halted: ${elementName(lookup, reason.element)} falls in no class of ${reason.viewpoint}.`;
         case 'ambiguous': return `Halted: ${elementName(lookup, reason.element)} is in ${reason.classes.join(' and ')} of the non-overlapping ${reason.viewpoint}.`;
+        case 'halting': return `Halted: ${elementName(lookup, reason.place)} is a halting state.`;
     }
 }
 

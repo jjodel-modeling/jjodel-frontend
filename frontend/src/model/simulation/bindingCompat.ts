@@ -93,7 +93,7 @@ const SORT: Readonly<Partial<Record<RoleBindingKind, Sort>>> = {
 
 /** The class roles that name a kind of their context class. */
 const SUBCLASS_OF: Readonly<Partial<Record<RoleId, Context>>> = {
-    initial: 'node', terminal: 'node', accepting: 'node', activityFinal: 'node', fork: 'node', join: 'node',
+    initial: 'node', terminal: 'node', accepting: 'node', activityFinal: 'node', halting: 'node', fork: 'node', join: 'node',
     inhibitorArc: 'arc',
 };
 
