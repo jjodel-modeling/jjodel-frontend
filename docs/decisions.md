@@ -1679,6 +1679,7 @@ Base: discussione in chat del 2026-09-23 sulla spec
   sono disgiunti rispetto a `isKindOf` (un'istanza evento non può essere anche nodo o arco), con
   controllo al salvataggio della STC. I parametri di un evento sono attributi congelati della sua
   istanza; gli eventi con parametri liberi sono fuori scope.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the button rule «un pulsante per istanza, abilitazione strutturale» now has an exception for DCN runs: commit `69d4a4da7` («an input is on only when admissible») makes an input on only when admissible (read from the commit subject and files, the diff was not read), `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-17** (2026-09-23). **Guardie e azioni come tipi del core, con caso degenere.** Due tipi
   primitivi nuovi: `Expression` (stringa JjEL la cui validità sintattica è controllata dal tipo) e
   `Action` (`<bersaglio> := <Expression>`). Il controllo contestuale (risultato booleano della
@@ -1727,6 +1728,7 @@ Base: discussione in chat del 2026-09-23 sulla spec
   valore: l'esportatore genera la frame condition esplicita (ultimo ramo `TRUE : x` del `case`),
   altrimenti nuXmv lo lascerebbe non deterministico. Rinviati: attributi indicizzati e
   assegnamenti quantificati su collezioni.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the `domain` kinds are now four, the fourth being `word` `{kind: 'word', widthFeature, signed}` (`frontend/src/model/simulation/stateAttributesCodec.ts:76-79`), from R-BV-7, commit `9b4ded919`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-20** (2026-09-24). **Emenda la spec §7: nessuna stabilità prima di un evento.** Il
   passo ε e il passo con evento sono ingressi indipendenti scelti dall'ambiente; il motore non
   richiede che gli archi senza trigger siano esauriti prima di accettare un evento
@@ -1810,6 +1812,7 @@ R-SIM-26.
   I pulsanti restano strutturali (R-SIM-16: preset abilitato e trigger, guardie non valutate); il
   pannello li disabilita tutti in `Terminated`, `Deadlock` e `Halted`, così un run bloccato dalle
   sole guardie non mostra pulsanti attivi.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the Halted list («unsafe», violazione di dominio, doppio assegnamento, difetto d'azione) now also holds the DCN verdicts `unclassified` and `ambiguous` (`frontend/src/model/simulation/netTypes.ts:374-376`), besides `derived`, `undeclared` and `read-only` of earlier rows; and the buttons are no longer purely structural in DCN runs, per `69d4a4da7`, as noted under R-SIM-16, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-30** (2026-09-25). **Accessore del marking.** Nel nucleo: `SimStateAccess`, cioè
   `SimStateReader` (`guardContext.ts`) più `tokens(id)`. Nella superficie JjEL: `x.[marked]`
   (booleano, la vista derivata di R-SIM-11) e `x.[tokens]` (0..k), di sola lettura, raggiungibili da
@@ -1998,6 +2001,7 @@ reversibili: vedi «Punti aperti chiusi» in fondo. Ratificare non è schedulare
   delle dipendenze del memo; i gruppi Control flow e Petri net si escludono (forma da `simArc`,
   R-SIM-31(4)). Checkable: ogni ruolo richiesto legato e nessun legame incompatibile; «with warnings»
   se qualche legame è un avviso.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the exclusion of the groups Control flow and Petri net («forma da `simArc`») now has a third shape, `dcn`: `startRun` picks Petri first and a DCN run only when the Petri roles are incomplete (`frontend/src/components/editor-v2/sim/simBridge.ts:748-750`), from the R-DCN commits `8de3f6ae8`, `f6b918db1`, `a5bef0684`, `839affc1a`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-49** (2026-09-25). **Parametri e vincoli del profilo.** Parametri: k (`simBound`), politica
   del selettore (lista, R-SIM-35), ipotesi d'ambiente dell'esportatore (R-SIM-16, R-SIM-20). Vincoli:
   proprietà strutturali di M1 («nessun arco ε», «deterministico», «un solo token») che non entrano nel
@@ -2029,6 +2033,7 @@ reversibili: vedi «Punti aperti chiusi» in fondo. Ratificare non è schedulare
   («compiled from control flow»), non `derived`; `derived` solo per Bound = 1 e Initial marking
   «1 on Initial» (R-SIM-28).
   **Emendata il 2026-09-27** (ratifica di Alfonso in chat, C-2026-09-26-1702, punto A3 del digest della notte): nel profilo Petri net (P/T) il ruolo Guard è `edit`, non `off`, così una rete con una guardia sulla transizione (b2net, la rete della corsia C1) è checkable senza «Set but off: Guard.»; codice `7455d0075`.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): «Otto» system profiles is now nine: the eight of this row plus «Dynamic classification» (R-DCN-8), `frontend/src/model/simulation/simProfiles.ts:213`, from the R-DCN commits `8de3f6ae8`, `f6b918db1`, `a5bef0684`, `839affc1a`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-55** (2026-09-25). **Persistenza additiva.** Il profilo attivo si salva nel bag M2 con la
   chiave additiva `simProfile` (id del profilo di sistema o definizione serializzata del profilo
   utente). Chiavi dei ruoli di R-SIM-37 invariate. Senza `simProfile` il modale ricostruisce un
@@ -2139,6 +2144,7 @@ o una corsia.
   `Verified: la stringa non ha copie shallow che scappano e runSignature confronta la stringa grezza; sarebbe
   falsa se la serializzazione non fosse deterministica nell'ordine dei campi, da cui la regola dell'ordine
   fisso.`
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the `domain` kinds of the record are now four, `word` added by R-BV-7 (commit `9b4ded919`, `frontend/src/model/simulation/stateAttributesCodec.ts:76-79`), `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-68** (2026-09-26, ratified by Alfonso 2026-09-28). **Decodifica tollerante, difetti per record.** Un record
   malformato è un difetto di quel record e gli altri compilano; una stringa che non è JSON, o non ha `v` e
   `attrs`, è un difetto di compilazione sulla chiave, mai un insieme vuoto silenzioso; i campi sconosciuti
@@ -2146,6 +2152,7 @@ o una corsia.
   `attrs`, mai `undefined` sulla chiave (ticket sul mancato `set_state` a `undefined`, §7.6 del report). Nel
   catalogo `stateAttributes.key` diventa `'simStateAttributes'`; `action`, `entry`, `exit` dipendono da
   `stateAttributes`. Emenda la decodifica tutto-o-niente di `decodeProfile` solo per questa chiave.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): `decodeProfile` now also fills `DCN_OFF` and `COHERENCE_OFF` for the roles of the `dcn` group and the coherence roles when `shape` is `dcn` (`frontend/src/model/simulation/profileCodec.ts:117-118`), from the R-DCN coherence commits `d6e051d6c`, `ae14c5fa9`, `31744a717`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-69** (2026-09-26, ratified by Alfonso 2026-09-28). **Le tre chiavi delle azioni entrano in `NetStc`.**
   `action`, `entry`, `exit` campi opzionali di `NetStc` e tre coppie in `ROLE_KEYS`; i valori `Action [0..*]`
   si leggono per ruolo con `objectSlotValues` dal lookup, in ordine, in una tabella costruita al Reset accanto
@@ -2707,6 +2714,8 @@ Evidence: `docs/discovery/discovery_2026-10-10_sim_event_attributes.md` (P-2026-
 
 - **R-SIM-144** (2026-10-10, ratified by Alfonso 2026-10-10, evidence: measured, verified: none, reversible: branch). **Amends R-SIM-16 (its last sentence made precise) and spec §8.**
   **A guard or an action reads the attributes of the event that fired the step as `event.a`; Reset checks where and what.** The root stays `event` (R-SIM-14, R-SIM-18, R-SIM-42): bound to the pool handle of the event instance, `null` on an ε step. Measured on the trunk: `event.a` already reads in guards, arc actions, entry and exit, on Petri and fused transitions, in the node bench and in the app; the memo's vending machine (one arc, a multi-valued trigger on every coin, `model.[credit] := model.[credit] + event.amount`) gives 10, 30, 80. At Reset two checks are added, defects of the line of R-SIM-61 and of the problems registry as every compile defect (R-SIM-70): (P3) a read of `event` in a guard or an action of a transition without a trigger, or in an entry or an exit action, is the defect `event`, whatever its form (`event == null` included); a guard or action site carried by more than one transition is judged on each, and the trigger of a transition fused by a fork or a join is that of its choice edge (R-SIM-31(3)); (P4) `event.a` where `a` is neither a feature of the trigger's declared type or of its ancestors (R-SIM-38, no downcast) nor a key of the handle (`name`, `id`, `instanceOf`, `parent`) is the defect `event-feature`. The run does not change. An unset attribute reads what the frozen M holds: a mandatory `EInt` 0, an attribute with a default its default, an optional one without default `null`; a guard compares `null` (false, true for `== null`) and an action that uses it halts as today; a warning at Reset on the run warning line (R-SIM-37) lists the trigger instances whose read attributes are unset. `event.a := …` stays a parse error (R-SIM-40); `event.[x]`, σ declared on the event metaclass, is unchanged and outside this row. nuXmv: one `DEFINE event_a` by cases on the event `IVAR` (spec §8). A model that never reads `event` behaves as before: the parity oracle of the lane.
+
+- **Note for R-SIM-145** (2026-11-29, P-2026-11-29-0057; no row yet, guard evaluation errors). When R-SIM-145 is written it cites the JjEL fixes `1daf90c86` (`and`/`or` short-circuit: `a and <error>` no longer raises when `a` is false) and `a065ce9c0` (`is` as kind-of), both among whose files is `subsetChecker.ts`; no row of this file cites their prompts P-2026-11-13-1246 and P-2026-11-13-1305. Source: `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4.
 
 ### Decisions 2026-10-10: the RC-26 points of 2026-10-06 (R-SIM-146)
 
