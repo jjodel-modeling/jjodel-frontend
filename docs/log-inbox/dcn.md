@@ -1105,3 +1105,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries and 2 tickets, then branch 1 entry and its ticket paragraph, verbatim; against trunk +15 -0 (the branch's diff), 83 headings, none duplicated. The 2325 prompt carries no Status line on either side; its log entry reads completed. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-29 00:16
+
+## 2026-11-29 — discovery: DCN scenario replay diverges at step 1 (P-2026-11-29-0855)
+**Prompt**: `claude_2026-11-29_0855_prompt_dcn_replay_discovery.md`, read-only lane on the ticket of P-2026-11-28-2025: where and why a saved DCN scenario diverges at step 1, other nuclei, at most three fix options
+**Files touched**: `5ea3a50bc` `docs/discovery/discovery_2026-11-29_dcn_scenario_replay.md` (new); this entry. Throwaway checks under `/tmp/dcnreplay/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No file under `frontend/`; `simScenarios.test.ts` 24/24 on HEAD `f0477b893`
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (read-only; sim panel files only, none in §3.1)
+**Smoke visivo**: non applicabile — the crossing measured in the real app on 3188 by a /tmp probe copy, no UI change
+**Notes**: Cause: `simScenarios.ts:86` reads `netStep.candidates`; the DCN nucleus folds a redefinition into its static operation, a made-up candidate when the static precondition is false (crossing `switch()`, spec §7.2). Crossing: generic offers `dcn-67rdfd4vsg`, nucleus the stored `dcn-19z8vl6rsg8`; with the nucleus all 27 steps replay to the servedQueue@ew hit. Drone with unguarded `takeOff` replays. Recommended: export `runCandidates` (option A). Report §F1-F5.
+**Prompt document name**: 2026-11-29 08:55
