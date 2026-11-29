@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: full (one source file of the checker, the dialog, two test files, the probe, one log entry)
 Depends: P-2026-11-28-2352 (branch `onto-literal-roles` at `980c3f9e2`, not merged)
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane full · b07fa8824 · verifica visiva passata 2026-11-29 (Alfonso on 3094, «procedi in /lane auto» 12:36)
 
 Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-literal-roles`, head `980c3f9e2` or later. Before anything
 else run `pwd` and `git branch --show-current`; if either differs, stop and say so. Read `CLAUDE.md`.

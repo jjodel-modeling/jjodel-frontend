@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: light (one probe script, one log entry)
 Depends: P-2026-11-28-2350 (the merge commit `31ae8e3fd`, waiting for its GO)
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane light · 34b7bd7ae
 
 Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-literal-roles`, cut from `alfonso-frontend-jjtl` at
 `31ae8e3fd`. Before anything else run `pwd` and `git branch --show-current`; if either differs, stop and say so.

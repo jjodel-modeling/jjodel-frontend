@@ -6,7 +6,7 @@ Request: https://claude.ai/code/session_01DQt9R4EocpAW69zEwue5e7 (Alfonso, 2026-
 Lane: full (four source files, three test files, one decision block, one log entry)
 Depends: P-2026-11-28-2340, and the merge of `onto-stc-graded` into `alfonso-frontend-jjtl`
 Front: instance-of
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane full · b3db0b1f1 · verifica visiva passata 2026-11-29 (Alfonso on 3094, with P-2026-11-29-1146)
 
 Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-literal-roles`, cut from `alfonso-frontend-jjtl` at
 `91fe7c90d` (it contains the merge of `onto-stc-graded`, `31ae8e3fd`) and carrying the probe update of
