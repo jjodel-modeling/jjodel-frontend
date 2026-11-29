@@ -10,12 +10,15 @@ import {
     COLORS_DISABLED_TITLE,
     CUSTOM_PALETTES_SECTION,
     NOTATION_OPTIONS,
+    SHOW_MEMBERS_DISABLED_TITLE,
     VIEWPOINTS_SECTION,
     canvasViewOf,
     colorChoices,
     publishCanvasView,
     retractCanvasView,
+    showMembersChoice,
     subscribeCanvasViews,
+    syntaxChipChoices,
     syntaxChipLabel,
     syntaxChipLabels,
     syntaxChoices,
@@ -197,6 +200,83 @@ describe('colorChoices', () => {
         expect(all.every(c => c.disabled === true && c.title === COLORS_DISABLED_TITLE)).toBe(true);
         const onAbstract = colorChoices(makeView().view);
         expect([...onAbstract, ...(onAbstract[2].children ?? [])].some(c => c.disabled)).toBe(false);
+    });
+});
+
+describe('showMembersChoice (P-2026-11-29-1741)', () => {
+    it('is «Show members», described as «Attributes, operations and literals», and a toggle', () => {
+        const entry = showMembersChoice(makeView().view);
+        expect(entry.label).toBe('Show members');
+        expect(entry.desc).toBe('Attributes, operations and literals');
+        expect(entry.toggle).toBe(true);
+        expect(entry.children).toBeUndefined();
+    });
+
+    it('is checked when members are shown and unchecked when they are hidden', () => {
+        expect(showMembersChoice(makeView({ showMembers: true }).view).checked).toBe(true);
+        expect(showMembersChoice(makeView({ showMembers: false }).view).checked).toBe(false);
+    });
+
+    it('flips the value it reads: hides shown members, shows hidden ones', () => {
+        const shown = makeView({ showMembers: true });
+        showMembersChoice(shown.view).run?.();
+        expect(shown.calls).toEqual(['setShowMembers:false']);
+        const hidden = makeView({ showMembers: false });
+        showMembersChoice(hidden.view).run?.();
+        expect(hidden.calls).toEqual(['setShowMembers:true']);
+        expect(hidden.actions.setNotation).not.toHaveBeenCalled();
+        expect(hidden.actions.pickSyntax).not.toHaveBeenCalled();
+    });
+
+    it('is disabled, with a title of its own, while a viewpoint is shown, and live on abstract syntax', () => {
+        const onVp = showMembersChoice(makeView({ shownViewpointId: 'Pointer_vp_a' }).view);
+        expect(onVp.disabled).toBe(true);
+        expect(onVp.title).toBe(SHOW_MEMBERS_DISABLED_TITLE);
+        expect(SHOW_MEMBERS_DISABLED_TITLE).not.toBe(COLORS_DISABLED_TITLE);
+        expect(SHOW_MEMBERS_DISABLED_TITLE).toMatch(/switch to Abstract syntax/);
+        const onAbstract = showMembersChoice(makeView().view);
+        expect(onAbstract.disabled).toBe(false);
+        expect(onAbstract.title).toBeUndefined();
+    });
+});
+
+describe('syntaxChipChoices — the chip popover (P-2026-11-29-1741)', () => {
+    it('puts «Show members» right after the five notations, above a hairline of its own, then the rest of the syntax list', () => {
+        const { view } = makeView();
+        const chip = syntaxChipChoices(view);
+        const syntax = syntaxChoices(view);
+        const n = NOTATION_OPTIONS.length;
+        expect(chip.map(c => c.label)).toEqual([
+            ...syntax.slice(0, n).map(c => c.label), 'Show members', ...syntax.slice(n).map(c => c.label),
+        ]);
+        expect(chip[n].sep).toBe(true);
+        expect(chip[n].toggle).toBe(true);
+        // The rest keeps its own headings and hairline.
+        expect(chip.slice(n + 1).map(c => [c.section ?? null, !!c.sep])).toEqual(syntax.slice(n).map(c => [c.section ?? null, !!c.sep]));
+    });
+
+    it('on a metamodel is the five notations, then «Show members» last', () => {
+        const chip = syntaxChipChoices(makeView({ concreteSyntaxes: [] }).view);
+        expect(chip.map(c => c.label)).toEqual([...NOTATION_OPTIONS.map(o => o.name), 'Show members']);
+    });
+
+    it('leaves View › Syntax without it: the menu places it beside Syntax and Colors', () => {
+        expect(syntaxChoices(makeView().view).some(c => c.label === 'Show members')).toBe(false);
+    });
+
+    it('gives every entry a distinct key, and its toggle runs the same flip as the menu entry', () => {
+        const { view, calls } = makeView({ showMembers: false });
+        const chip = syntaxChipChoices(view);
+        expect(new Set(chip.map(c => c.key)).size).toBe(chip.length);
+        expect(chip[NOTATION_OPTIONS.length].key).toBe(showMembersChoice(view).key);
+        chip[NOTATION_OPTIONS.length].run?.();
+        expect(calls).toEqual(['setShowMembers:true']);
+    });
+
+    it('carries the disabled state on a viewpoint, without changing the check marks of the syntax entries', () => {
+        const chip = syntaxChipChoices(makeView({ shownViewpointId: 'Pointer_vp_b' }).view);
+        expect(chip[NOTATION_OPTIONS.length].disabled).toBe(true);
+        expect(chip.filter(c => c.checked && !c.toggle).map(c => c.label)).toEqual(['A much longer viewpoint name']);
     });
 });
 

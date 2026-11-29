@@ -281,7 +281,9 @@ describe('NAV2 — accessibility parity with the control it replaces', () => {
         expect(body).toContain('role="listbox"');
         expect(body).toContain('role="option"');
         // REMAPPED (P-2026-11-20-2310): read `aria-selected={entry.value === shownViewpointId}`; the entry says it.
-        expect(body).toContain('aria-selected={entry.checked}');
+        // REMAPPED (P-2026-11-29-1741): a toggle (Show members) reports aria-checked, so only the syntax is selected.
+        expect(body).toContain('aria-selected={entry.toggle ? false : entry.checked}');
+        expect(body).toContain('aria-checked={entry.toggle ? entry.checked : undefined}');
     });
 
     it('the keyboard cursor is published as aria-activedescendant, with real ids', () => {
