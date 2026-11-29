@@ -1,0 +1,66 @@
+== DCN: Tank, level 0, fill fill drain fill fill fill
+MEAS  DCN step 1 fill  {"outcome":"fired","level":1,"Mode":["Low"]}
+MEAS  DCN step 2 fill  {"outcome":"fired","level":2,"Mode":["High"]}
+MEAS  DCN step 3 drain  {"outcome":"fired","level":1,"Mode":["Low"]}
+MEAS  DCN step 4 fill  {"outcome":"fired","level":2,"Mode":["High"]}
+MEAS  DCN step 5 fill  {"outcome":"halted {\"kind\":\"unclassified\",\"element\":\"tank1\",\"viewpoint\":\"Mode\"}","level":2,"Mode":["High"]}
+PASS  DCN halts at step 5 (unclassified), σ kept at level 2  stop 5, level 2
+MEAS  DCN drain at level 0  halted {"kind":"domain","element":"tank1","attr":"level","value":-1}
+PASS  DCN drain at level 0 is a domain halt (no ESM transition on push from Low: the generator must write one)
+== Positive control: DemoESM as committed
+PASS  control: DemoESM step 10 reads «coin: tc (locked → locked) halted the run»  coin: tc (locked → locked) halted the run
+MEAS  control bag keys  ["simAction","simEnabled","simEntry","simGuard","simInitial","simNextState","simNode","simOwnedTransitions","simProfile","simTerminal","simTransition","simTrigger"]
+== B: system ESM profile, off is a Terminal
+MEAS  B step 1  {"step":1,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"coin: tc (locked → locked) fired"}
+MEAS  B step 2  {"step":2,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  B step 3  {"step":3,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"push: tu (unlocked → locked) fired"}
+MEAS  B step 4  {"step":4,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  B step 5  {"step":5,"kind":"fired","level":3,"marking":"off","status":"Terminated","line":"coin: ts (unlocked → off) fired"}
+MEAS  B step 6  {"step":6,"kind":"input off","level":3,"marking":"off","status":"Terminated","line":""}
+PASS  B: step 6 has its input off (Terminated)  {"step":6,"kind":"input off","level":3,"marking":"off","status":"Terminated","line":""}
+PASS  B: step 5 fires into off, level 3, Terminated  {"step":5,"kind":"fired","level":3,"marking":"off","status":"Terminated","line":"coin: ts (unlocked → off) fired"}
+== T negative control: simActivityFinal under the system ESM profile
+PASS  runBag drops simActivityFinal under the system ESM profile (off there: R-SIM-78)
+MEAS  net.activityFinal under system ESM  null
+== T: user profile ESM + activityFinal (edit), bound to Terminal
+MEAS  T stored profile  {"id":"esm-halting","custom":false,"readable":true,"activityFinal":{"mode":"edit"}}
+MEAS  T net.activityFinal  ["off"]
+MEAS  T step 1  {"step":1,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"coin: tc (locked → locked) fired"}
+MEAS  T step 2  {"step":2,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  T step 3  {"step":3,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"push: tu (unlocked → locked) fired"}
+MEAS  T step 4  {"step":4,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  T step 5  {"step":5,"kind":"fired","level":3,"marking":"off","status":"Terminated","line":"coin: ts (unlocked → off) fired"}
+MEAS  T step 6  {"step":6,"kind":"input off","level":3,"marking":"off","status":"Terminated","line":""}
+MEAS  two tokens {off, locked}: terminated  {"B":false,"T":true}
+PASS  two tokens: off as Terminal does not end the run (B), off as activity final does (T)
+PASS  T: step 5 fires into off, level 3, Terminated (as B: under singleToken an activity final adds nothing to a Terminal)  {"step":5,"kind":"fired","level":3,"marking":"off","status":"Terminated","line":"coin: ts (unlocked → off) fired"}
+PASS  T: step 6 has its input off (Terminated)  {"step":6,"kind":"input off","level":3,"marking":"off","status":"Terminated","line":""}
+== H1: emulated halting role on off (refuse, σ kept)
+MEAS  H1 step 1  {"step":1,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"coin: tc (locked → locked) fired"}
+MEAS  H1 step 2  {"step":2,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  H1 step 3  {"step":3,"kind":"fired","level":1,"marking":"locked","status":"Running","line":"push: tu (unlocked → locked) fired"}
+MEAS  H1 step 4  {"step":4,"kind":"fired","level":2,"marking":"unlocked","status":"Running","line":"coin: tp (locked → unlocked) fired"}
+MEAS  H1 step 5  {"step":5,"kind":"halted","level":2,"marking":"unlocked","status":"Halted","line":"coin: ts (unlocked → off) halted the run"}
+MEAS  H1 step 6  {"step":6,"kind":"input off","level":2,"marking":"unlocked","status":"Halted","line":""}
+PASS  H1: step 5 is halted, level 2 kept, unlocked marked, status Halted  {"step":5,"kind":"halted","level":2,"marking":"unlocked","status":"Halted","line":"coin: ts (unlocked → off) halted the run"}
+PASS  H1 and DCN stop at the same step with the same kind and level
+PASS  T and DCN diverge at step 5 (kind fired vs halted, level 3 vs 2)
+PASS  H1: step 6 has its input off (Halted until Reset)  {"step":6,"kind":"input off","level":2,"marking":"unlocked","status":"Halted","line":""}
+MEAS  H1 run.halt  {"kind":"halting","place":"Pointer1790585665641_USER_54"}
+MEAS  H1 haltMessage for the unknown kind  undefined
+PASS  haltMessage has no line for a kind it does not know (a new kind needs its case)
+MEAS  H1 trace kinds  ["fired","fired","fired","fired","halted"]
+PASS  H1: configAt replays every step of the halted record through the run nucleus
+MEAS  H1 step back  {"result":"true","halt":null,"status":"Running","trace":4}
+PASS  H1: step back drops the halt with its step (status Running)
+== K: runSignature
+PASS  K: a slot edit of a model object moves runSignature
+PASS  K: an edit of a model global (R-SIM-94) moves runSignature
+PASS  K: a non-sim key of the model bag (ontoBindings) does not move runSignature
+== P: profile codec and a new RoleId
+PASS  P: the user profile round-trips
+MEAS  P: decode with one control-flow role missing  null
+PASS  P: a user profile missing a non-dcn role does not decode (a new RoleId needs a fill-in)
+MEAS  P: storedProfile on it  {"custom":true,"readable":false}
+PASS  P: a system profile is stored as its id
+ALL GREEN

@@ -60,3 +60,18 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato — chat, unattended: docs only (simulation guide and semantics reference), no UI; all gates green
 **Notes**: Rollback tag `pre-sim-docs` on `48fa3567e` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-10-22-1313/result.json`.
 **Prompt document name**: 2026-10-22 13:13
+
+## 2026-11-28 — discovery: simulator roles for dcn_to_esm machines (P-2026-11-28-2245)
+**Prompt**: `claude_2026-11-28_2245_prompt_sim_dcn_esm_roles_discovery.md`, Phase 1 read-only: variables as model objects and a halting state for the machines `dcn_to_esm` will generate (memo of R-DCN-53), a DCN vs ESM probe, the shared-simulator changes since 2026-10-10, parity, draft R-SIM-148/149. Continued after a context ceiling.
+**Files touched**: `frontend/scripts/probe/sim-dcn-esm-roles.ts` (`e2f6fdac6`); `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md`, `docs/discovery/assets/sim-dcn-esm-roles/probe-output.txt`, `docs/log-inbox/simulation.md` (this commit)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probe ALL GREEN (22 PASS, 0 FAIL, exit 0), positive control DemoESM step 10; check:scripts PASS. No file under frontend/src/ touched. Recommended H1 (new halting role, Halted, σ kept): matches DCN at the halting step, T diverges. Seven decisions await Alfonso, report closing sections.
+**Prompt document name**: 2026-11-28 22:45
+
+**Ticket** (for the `dcn` front, read, not measured): a DCN run reads `ontoBindings` from the M2 bag (`dcnToProblems.ts:125,128`) but `runSignature` hashes only that bag's `sim*` keys (`simBridge.ts:945`), so a binding edit does not interrupt a running DCN run; report §4.
