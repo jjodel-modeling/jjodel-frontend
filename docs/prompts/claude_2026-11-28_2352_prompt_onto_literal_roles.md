@@ -8,8 +8,9 @@ Depends: P-2026-11-28-2340, and the merge of `onto-stc-graded` into `alfonso-fro
 Front: instance-of
 Status: da eseguire
 
-Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-literal-roles`, cut from `alfonso-frontend-jjtl` after the
-merge of `onto-stc-graded`. Before anything else run `pwd` and `git branch --show-current`; if either differs, or
+Worktree: `/Users/alfonso/jjodel-w-ostc`, branch `onto-literal-roles`, cut from `alfonso-frontend-jjtl` at
+`91fe7c90d` (it contains the merge of `onto-stc-graded`, `31ae8e3fd`) and carrying the probe update of
+P-2026-11-29-0038 (`34b7bd7ae`, `eb1a63a49`). Before anything else run `pwd` and `git branch --show-current`; if either differs, or
 if `git merge-base --is-ancestor f2e7eb4b2 HEAD` fails (the branch does not contain the discovery), stop and say
 so. Read `CLAUDE.md` and `docs/discovery/discovery_2026-11-28_onto_literal_roles.md` (sections 2 to 5 and 8).
 
@@ -55,6 +56,14 @@ Tests:
   renaming of the bindings. Do not change the existing tests.
 - `ontoCatalog.test.ts`: the new derived role.
 
+Probe (amended 2026-11-29, after P-2026-11-29-0038 brought it up to date, 10 PASS at `34b7bd7ae`):
+
+- `frontend/scripts/probe/onto-binding-editor.ts`: new checks after B-9, numbered on from it, each read from the
+  DOM: a kind whose field belongs to another class shows as incompatible on its row in the dialog; two kinds
+  with the same `when` show as incompatible; the table of the console setup shows no finding; the same two
+  defects appear in the Problems panel and disappear when the table is corrected. Never remove or weaken an
+  existing check.
+
 Docs: `docs/decisions.md`, one decision block with the next free R-OI numbers (Design 1; a failed check is
 incompatible; the literal class is concrete and a kind of the holder's type), dated 2026-11-28, ratified by
 Alfonso at 23:44, evidence the discovery report. `docs/log-inbox/instance-of.md`: one entry.
@@ -88,10 +97,16 @@ class, the Problems path reports it (a test, not a screenshot).
 2. `docs(onto): R-OI rows for the literal roles (P-2026-11-28-2352)`: the decision block.
 3. `docs(log): literal roles of the instantiation STC (P-2026-11-28-2352)`: the log entry, after the docs gate.
 
-**Visual check, for Alfonso, after the commits.** In the binding dialog of an instantiation STC on
-`http://localhost:3001/`: a kind whose field belongs to another class shows as incompatible; two kinds with the
-same `when` show as incompatible; a correct table shows no finding. The same defects appear in the Problems
-panel. Stop after the commits with `Outcome: hard-stop` and wait for the GO.
+**Probe run, before the commits.** One run per tool call, never in the trunk tree:
+`node frontend/scripts/lane-run.mjs probe /Users/alfonso/jjodel-w-ostc frontend/scripts/probe/onto-binding-editor.ts --port 3094 --id P-2026-11-28-2352`,
+all checks PASS, `EXIT=0`; then `.../onto-s2-instantiate.ts` with the same port and id, 57 PASS. The second
+probe writes into `docs/discovery/assets/onto-s2/`: put the tracked files back and delete the new ones, as
+P-2026-11-29-0038 did, so that the tree is clean before each commit. The probe goes in commit 1 with the tests.
+
+**Visual check, for Alfonso, after the commits.** The probe is the chat's smoke; his own check is the same
+three things by eye on the lane's dev server: a kind whose field belongs to another class shows as incompatible;
+two kinds with the same `when` show as incompatible; a correct table shows no finding, in the dialog and in the
+Problems panel. Stop after the commits with `Outcome: hard-stop` and wait for the GO.
 
 ## RIFERIMENTI
 
