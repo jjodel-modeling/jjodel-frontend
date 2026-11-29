@@ -589,3 +589,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: The binding checker's findings show only in the dialog: `detectInstantiationProblems` does not call `checkBindings`. Bringing them to Problems needs (1) a metamodel sketch inside `detectInstantiationProblems`; (2) a new finding kind in the exported `InstantiationFindingKind` union; (3) an anchor for an M2 binding defect, the anchors being M1 ids today; (4) the refresh after a parameters-only edit, the open ticket on the `InstantiationProblemSync` signature
 **Priority**: medium
 **Found in**: P-2026-11-28-2352
+
+## 2026-11-29 — fix: binding findings name elements and the derivation behind them
+**Prompt**: P-2026-11-29-1146 (chat C-2026-11-27-1925): the binding dialog showed ids (`Pointer…_USER_…`) cut by the row, and four red rows with no cause when Type reference was `Enumeration.ownedLiterals`. Names instead of ids; the derivation in every failure against a derived class role; a warn on the source row; the full message wrapped in the dialog
+**Files touched**: `b07fa8824`: frontend/src/model/ontological/bindingCheck.ts, frontend/src/components/editor-v2/onto/OntoBindingModal.tsx, OntoBindingModal.scss, the tests bindingCheck.test.ts and metamodelIndependence.test.ts, frontend/scripts/probe/onto-binding-editor.ts (B-3, B-10 reworded, B-13 new). `0d8855682`: docs/decisions.md (R-OI-46). This entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 23:52
+**Causa**: (a)
+**Regressions**: no — red first (6 new failing, 70 passing), then 76/76 on the two files; src/model/ontological 171 (166 + 5, stated before the run); the five service importers 160 (159 + 1); typecheck exit 0; build exit 0; check:scripts exit 0; probes on 3095 onto-binding-editor 14 PASS, onto-s2-instantiate 57 PASS
+**Out-of-scope changes**: yes — eight files across the lane; metamodelIndependence.test.ts got the message sweep though no message there changed (the two fixtures live there and are not importable from another test file)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe B-13 in the dialog; Alfonso's visual check on 3094 pending)
+**Notes**: The prompt's example names the instances as Enumeration for Class.ownedAttributes; the class role there is the classifier, EnumerationLiteral (the type of the reference), and the messages name that one. The source warn also lands on Type reference when Feature container is the wrong side (test 'owner rule: a feature of an unrelated class' now expects it): R-OI-46 says why. bindingCompat.ts unchanged. Commit 1 subject is 73 chars, as the prompt dictated it.
+**Prompt document name**: 2026-11-29 11:46
