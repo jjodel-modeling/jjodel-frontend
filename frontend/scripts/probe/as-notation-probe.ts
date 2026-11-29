@@ -1,0 +1,289 @@
+/**
+ * as-notation probe (P-2026-11-29-1741): «Show members», per tab, in the syntax chip and in View.
+ *
+ * DemoESM imported (fixtures/scene_3_DemoESM.jjodel), Advanced mode, 1600x1000. A JjScript seed adds one class with
+ * two attributes and one enumeration with two literals to the metamodel, then Save. The metamodel opens in group A,
+ * Split Right puts a second tab on it in group B. Checks:
+ *   - the chip popover lists «Show members» right after the five notations, with a hairline above it;
+ *   - toggled off in A by mouse (chip): no class or enum node of A shows a body (`.mm-node__body`), B still does;
+ *   - the two groups keep different values, in the DOM and in the editor-groups record;
+ *   - a reload keeps each (A off, B on);
+ *   - View › Show members on the active group A turns it back on: the bodies return, B unchanged;
+ *   - on a model tab showing a viewpoint the chip entry is aria-disabled with its title, and the View entry disabled.
+ * Every read is from the DOM or localStorage. Crops of group A with the toggle on and off.
+ *
+ * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-asnotation scripts/probe/as-notation-probe.ts --port 3150 --id P-2026-11-29-1741
+ * Env:  AS_NOTATION_OUT   folder of the JSON result and the crops (default ~/.jjodel-lanes/P-2026-11-29-1741/shots)
+ */
+import { chromium, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { seed } from '../smoke/states.ts';
+
+const URL = (process.env.PROBE_URL || 'http://localhost:3150/').replace(/\/$/, '');
+if (/:(3000|3001|3003)$/.test(URL)) throw new Error('never 3000, 3001 or 3003');
+const OUT = process.env.AS_NOTATION_OUT || `${homedir()}/.jjodel-lanes/P-2026-11-29-1741/shots`;
+const FIXTURE = new globalThis.URL('./fixtures/scene_3_DemoESM.jjodel', import.meta.url).pathname;
+const MM = 'DemoESM', M1 = 'demoESM';
+const VIEWPORT = { width: 1600, height: 1000 };
+const SEED = [
+    'create class ProbeShape',
+    'create attribute width in ProbeShape type Integer',
+    'create attribute label in ProbeShape type String',
+    'create enum ProbeColor',
+    'create literal RED in ProbeColor',
+    'create literal GREEN in ProbeColor value 1',
+];
+mkdirSync(OUT, { recursive: true });
+
+let failures = 0;
+let passes = 0;
+const result: any = { url: URL, checks: [] as any[], meas: {} as Record<string, unknown>, errors: [] as string[] };
+const note = (label: string, d: unknown) => { result.meas[label] = d; console.log(`MEAS  ${label}  ${JSON.stringify(d)}`); };
+const check = (label: string, ok: boolean, detail: unknown) => {
+    if (ok) passes++; else failures++;
+    result.checks.push({ label, ok, detail });
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : '  ' + JSON.stringify(detail)}`);
+};
+const wait = (page: Page, ms: number) => page.waitForTimeout(ms);
+
+async function poll(page: Page, expr: string, ms: number): Promise<any> {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const v = await page.evaluate(expr).catch(() => null); if (v) return v; await wait(page, 250); }
+    return null;
+}
+
+// In-page helpers: window.__sm. Groups are the dock panels that show a visible canvas, left to right.
+const H = String.raw`(() => {
+  const vis = (el) => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true }) : true); };
+  const panels = () => [...document.querySelectorAll('.dock-panel')].filter((p) => [...p.querySelectorAll('.editor-v2')].some(vis)).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x);
+  const group = (i) => {
+    const p = panels()[i]; if (!p) return null;
+    const ed = [...p.querySelectorAll('.editor-v2')].find(vis);
+    const nodes = [...ed.querySelectorAll('.mm-node')].filter(vis);
+    const name = (n) => n.querySelector('.mm-node__name')?.textContent?.trim() ?? null;
+    const r = p.getBoundingClientRect();
+    return {
+      x: Math.round(r.x), w: Math.round(r.width),
+      tab: p.querySelector('.dock-tab-active')?.textContent?.trim() ?? null,
+      chip: [...p.querySelectorAll('.syntax-chip')].find(vis)?.getAttribute('aria-label') ?? null,
+      classes: nodes.filter((n) => n.classList.contains('mm-class')).map(name),
+      enums: nodes.filter((n) => n.classList.contains('mm-enum')).map(name),
+      withBody: nodes.filter((n) => n.querySelector('.mm-node__body')).map(name),
+      fields: ed.querySelectorAll('.mm-field').length,
+      literals: ed.querySelectorAll('.mm-literal').length,
+      probeShapeBody: !!nodes.find((n) => name(n) === 'ProbeShape')?.querySelector('.mm-node__body'),
+      probeColorBody: !!nodes.find((n) => name(n) === 'ProbeColor')?.querySelector('.mm-node__body'),
+    };
+  };
+  const rect = (i) => { const p = panels()[i]; const ed = p && [...p.querySelectorAll('.editor-v2')].find(vis); if (!ed) return null; const r = ed.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+  const records = () => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('jjodel.editorGroups.')) continue; const rec = JSON.parse(localStorage.getItem(k)); const tabs = []; const walk = (n) => { if (!n) return; if (Array.isArray(n.tabs)) n.tabs.forEach((t) => tabs.push({ id: t.id, viewpointId: t.viewpointId ?? null, showMembers: t.showMembers })); (n.children || []).forEach(walk); }; walk(rec.layout && rec.layout.dockbox); o[k] = tabs; } return o; };
+  const menu = () => { const m = document.querySelector('.toolbar-viewpoint-menu'); if (!m) return null; const out = []; for (const el of m.children) { if (el.classList.contains('toolbar-viewpoint-menu__sep')) out.push({ sep: true }); else if (el.getAttribute('role') === 'option') out.push({ label: el.querySelector('.toolbar-viewpoint-menu__label')?.textContent, selected: el.getAttribute('aria-selected'), checked: el.getAttribute('aria-checked'), disabled: el.getAttribute('aria-disabled'), title: el.getAttribute('title'), opacity: getComputedStyle(el).opacity }); } return out; };
+  const viewEntry = () => { const li = document.getElementById('navbar_view_show_members'); if (!li) return null; return { text: li.textContent.trim(), title: li.getAttribute('title'), disabled: !!li.querySelector('label.disabled') }; };
+  window.__sm = { vis, panels, group, rect, records, menu, viewEntry };
+  return true;
+})()`;
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: VIEWPORT });
+await ctx.addInitScript(() => { (globalThis as any).__name = (f: any) => f; });
+await seed(ctx, true);
+const page = await ctx.newPage();
+page.on('pageerror', (e: Error) => result.errors.push('pageerror: ' + e.message.slice(0, 200)));
+
+const G = (i: number) => page.evaluate(`window.__sm.group(${i})`) as Promise<any>;
+const dm = (body: string) => page.evaluate(String.raw`(async () => { const dm = (await import('/src/components/abstract/DockManager.tsx')).default; ${body} })()`);
+/** Group i, left to right: the page tags the panels each time, so a reload or a new tab cannot shift the index. */
+async function panel(i: number) {
+    await page.evaluate(`window.__sm.panels().forEach((p, k) => p.setAttribute('data-sm-group', String(k)))`);
+    return page.locator(`.dock-panel[data-sm-group="${i}"]`);
+}
+
+/** Focus group i by its active tab header, so the bar's fieldset of that group is live. */
+async function activate(i: number) {
+    await (await panel(i)).locator('.dock-tab-active').first().click();
+    await wait(page, 600);
+}
+
+/** The chip popover of group i, its entries, and optionally a click on «Show members». */
+async function chip(i: number, pick: boolean) {
+    await activate(i);
+    await (await panel(i)).locator('.syntax-chip:visible').first().click();
+    await wait(page, 400);
+    const entries = await page.evaluate(`window.__sm.menu()`);
+    if (pick) {
+        await page.locator('.toolbar-viewpoint-menu [role=option]', { hasText: 'Show members' }).first().click();
+        await wait(page, 900);
+    } else {
+        await page.keyboard.press('Escape');
+        await wait(page, 300);
+    }
+    return entries as any[];
+}
+
+/** View › Show members by mouse: hover View, then click the entry. */
+async function viewMenu(click: boolean) {
+    const top = page.locator('.nav-hamburger', { has: page.locator(':scope > .menu-title', { hasText: /^\s*View\s*$/ }) }).first();
+    await top.hover();
+    await wait(page, 400);
+    const entry = page.locator('#navbar_view_show_members');
+    const visible = await entry.isVisible().catch(() => false);
+    const read = await page.evaluate(`window.__sm.viewEntry()`) as { text: string; title: string | null; disabled: boolean } | null;
+    if (click && visible) { await entry.click(); await wait(page, 900); }
+    await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 6);
+    await wait(page, 300);
+    return { visible, read };
+}
+
+async function crop(name: string) {
+    const r = await page.evaluate(`window.__sm.rect(0)`) as any;
+    const path = `${OUT}/${name}.png`;
+    await page.screenshot({ path, clip: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) } });
+    console.log(`CROP  ${path}`);
+    result.meas['crop:' + name] = path;
+}
+
+const bodiesHidden = (g: any) => g && g.withBody.length === 0 && g.fields === 0 && g.literals === 0 && g.classes.length > 0 && g.enums.length > 0;
+const bodiesShown = (g: any) => g && g.probeShapeBody && g.probeColorBody && g.fields > 0 && g.literals > 0;
+
+try {
+    await page.goto(`${URL}/#/allProjects`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await poll(page, `!!(window.windoww && window.windoww.store && window.LPointerTargetable)`, 180000);
+    await wait(page, 2000);
+    const text = readFileSync(FIXTURE, 'utf8');
+    const pid = await page.evaluate(String.raw`(async () => { const api = await import('/src/api/persistance/projects.ts'); const c = () => JSON.parse(localStorage.getItem('projects') || '[]').length; const b = c(); await api.ProjectsApi.importFromText(${JSON.stringify(text)}); for (let i = 0; i < 75 && c() <= b; i++) await new Promise(r => setTimeout(r, 200)); const a = JSON.parse(localStorage.getItem('projects') || '[]'); return a.length > b ? a[a.length - 1].id : null; })()`);
+    if (!pid) throw new Error('import failed');
+    const projectUrl = `${URL}/?open=${encodeURIComponent(pid as string)}#/project?id=${pid}`;
+    await page.goto(projectUrl, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    const ids = await poll(page, String.raw`(() => { try { const all = Object.values(window.windoww.store.getState().idlookup).filter((d) => d && typeof d === 'object'); const a = all.find((d) => d.className === 'DModel' && d.isMetamodel && d.name === ${JSON.stringify(MM)}); const b = all.find((d) => d.className === 'DModel' && !d.isMetamodel && d.name === ${JSON.stringify(M1)}); return a && b && document.querySelector('.dock-layout') ? { mm: a.id, m1: b.id } : null; } catch { return null; } })()`, 120000) as { mm: string; m1: string } | null;
+    if (!ids) throw new Error('project did not load');
+    note('ids', ids);
+    await wait(page, 3000);
+
+    // Seed: one class with two attributes, one enumeration with two literals.
+    const seeded = await page.evaluate(String.raw`(async () => {
+      const svc = await import('/src/jjscript/services/JjScriptService.ts');
+      const mm = window.LPointerTargetable.fromPointer(${JSON.stringify(ids.mm)});
+      const out = [];
+      for (const line of ${JSON.stringify(SEED)}) {
+        const r = await svc.JjScriptService.execute(line, { level: 'M2', metamodelId: mm.id, metamodelName: mm.name });
+        out.push(!!(r && r.success));
+        await new Promise(r => setTimeout(r, 500));
+      }
+      return out;
+    })()`) as boolean[];
+    check('seed script ran', seeded.every(Boolean), seeded);
+
+    // Metamodel in group A, Split Right: a second tab on it in group B.
+    await dm(`await dm.open2(window.LPointerTargetable.fromPointer(${JSON.stringify(ids.mm)}));`);
+    await wait(page, 4000);
+    const split = await dm(`return dm.splitRight(${JSON.stringify(ids.mm)}, null);`);
+    check('split right made group B', split === true, split);
+    await wait(page, 5000);
+    await page.evaluate(H);
+    // Save, so the seed survives the reload.
+    await page.locator('button', { hasText: /^\s*Save\s*$/ }).first().click().catch(() => page.keyboard.press('Meta+s'));
+    await wait(page, 3000);
+    // A reload mounts both groups after the seed: group A was mounted before it and does not frame the new nodes.
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+    await poll(page, `!!(window.windoww && window.windoww.store && document.querySelectorAll('.editor-v2').length >= 2)`, 180000);
+    await wait(page, 8000);
+    await page.evaluate(H);
+
+    const a0 = await G(0), b0 = await G(1);
+    note('before', { a: a0, b: b0 });
+    check('two groups, each a canvas on the metamodel', !!a0 && !!b0, { a0, b0 });
+    check('A shows the seeded class and enum with their bodies', bodiesShown(a0), a0);
+    check('B shows the seeded class and enum with their bodies', bodiesShown(b0), b0);
+    await crop('show-members-on');
+
+    // The chip popover: «Show members» right after the five notations, a hairline above it, a toggle.
+    const entriesA = await chip(0, false);
+    note('chipEntries', entriesA);
+    const labels = entriesA.filter((e: any) => !e.sep).map((e: any) => e.label);
+    const at = entriesA.findIndex((e: any) => e.label === 'Show members');
+    check('chip lists «Show members» after the five notations, above a hairline',
+        labels.indexOf('Show members') === 5 && !!entriesA[at - 1]?.sep, labels);
+    check('chip entry is a checked toggle (aria-checked true, aria-selected false), not disabled',
+        entriesA[at]?.checked === 'true' && entriesA[at]?.selected === 'false' && entriesA[at]?.disabled === null, entriesA[at]);
+
+    // Off in A, by mouse.
+    await chip(0, true);
+    const a1 = await G(0), b1 = await G(1);
+    note('afterOffInA', { a: a1, b: b1 });
+    check('toggle off in A: no class or enum node of A shows body rows', bodiesHidden(a1), a1);
+    check('B keeps its members (different value per group)', bodiesShown(b1), b1);
+    await crop('show-members-off');
+    await wait(page, 1200); // the 400 ms persister
+    const rec1 = await page.evaluate(`window.__sm.records()`);
+    note('recordAfterOff', rec1);
+    const recTabs1 = Object.values(rec1 as Record<string, any[]>).flat();
+    check('record holds false for one metamodel tab and not for the other',
+        recTabs1.filter((t: any) => t.showMembers === false).length === 1 && recTabs1.some((t: any) => t.showMembers !== false), recTabs1);
+    const entriesOff = await chip(0, false);
+    check('chip entry reads unchecked after the toggle', entriesOff.find((e: any) => e.label === 'Show members')?.checked === 'false', entriesOff);
+
+    // Reload: each group keeps its value.
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+    await poll(page, `!!(window.windoww && window.windoww.store && document.querySelectorAll('.editor-v2').length >= 2)`, 180000);
+    await wait(page, 8000);
+    await page.evaluate(H);
+    const a2 = await G(0), b2 = await G(1);
+    note('afterReload', { a: a2, b: b2 });
+    check('after reload A still hides the members', bodiesHidden(a2), a2);
+    check('after reload B still shows the members', bodiesShown(b2), b2);
+
+    // View › Show members on the active group A: back on.
+    await activate(0);
+    const v1 = await viewMenu(true);
+    note('viewMenuOnA', v1);
+    check('View › Show members is listed, enabled, unchecked on A', v1.visible && !!v1.read && !v1.read.disabled && !/✓/.test(v1.read.text), v1);
+    const a3 = await G(0), b3 = await G(1);
+    note('afterViewOnA', { a: a3, b: b3 });
+    check('View entry on A brings the bodies back', bodiesShown(a3), a3);
+    check('B unchanged by the View entry on A', bodiesShown(b3), b3);
+    const v2 = await viewMenu(false);
+    check('View entry reads checked on A', !!v2.read && /✓/.test(v2.read.text), v2);
+
+    // A viewpoint tab: a model tab on a viewpoint of its own.
+    const vpId = await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); return j.DViewPoint.newVP('ProbeVP', undefined, true, 'Pointer_AsNotationProbeVP').id; })()`);
+    await wait(page, 1500);
+    await dm(`await dm.openModelTab(${JSON.stringify(ids.m1)}, ${JSON.stringify(vpId)});`);
+    await wait(page, 5000);
+    await page.evaluate(H);
+    // With no tab on the model open, openModelTab opens its first tab on abstract syntax: pick the viewpoint from its chip.
+    const modelIndex = ((await page.evaluate(`window.__sm.panels().map((p, i) => window.__sm.group(i))`)) as any[]).findIndex((g) => g && g.tab === M1);
+    if (modelIndex >= 0) {
+        await activate(modelIndex);
+        await (await panel(modelIndex)).locator('.syntax-chip:visible').first().click();
+        await wait(page, 400);
+        await page.locator('.toolbar-viewpoint-menu [role=option]', { hasText: 'ProbeVP' }).first().click();
+        await wait(page, 3000);
+    }
+    const vpGroups = await page.evaluate(`window.__sm.panels().map((p, i) => window.__sm.group(i))`);
+    note('viewpointTab', { vpId, groups: vpGroups });
+    // The active group holds the new tab: find its index by the chip's label.
+    const vpIndex = (vpGroups as any[]).findIndex((g) => g && /ProbeVP/.test(g.chip || ''));
+    check('a group shows the model tab on the viewpoint', vpIndex >= 0, vpGroups);
+    if (vpIndex >= 0) {
+        const entriesVp = await chip(vpIndex, false);
+        const e = entriesVp.find((x: any) => x.label === 'Show members');
+        note('chipOnViewpoint', entriesVp);
+        check('on a viewpoint tab the chip entry is disabled, with its title, at half opacity',
+            e?.disabled === 'true' && /viewpoint defines what a node shows/.test(e?.title || '') && e?.opacity === '0.5', e);
+        await activate(vpIndex);
+        const v3 = await viewMenu(false);
+        note('viewMenuOnViewpoint', v3);
+        check('on a viewpoint tab View › Show members is disabled with its title',
+            !!v3.read && v3.read.disabled && /viewpoint defines what a node shows/.test(v3.read.title || ''), v3);
+    }
+} catch (e) {
+    check('probe ran to the end', false, String(e));
+}
+check('no page errors', result.errors.length === 0, result.errors);
+result.passes = passes;
+result.failures = failures;
+writeFileSync(`${OUT}/as-notation-probe.json`, JSON.stringify(result, null, 2));
+console.log(`RESULT  ${passes}/${passes + failures}  ${OUT}/as-notation-probe.json`);
+await browser.close();
+process.exit(failures ? 1 : 0);
