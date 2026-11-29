@@ -1118,3 +1118,18 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — the crossing measured in the real app on 3188 by a /tmp probe copy, no UI change
 **Notes**: Cause: `simScenarios.ts:86` reads `netStep.candidates`; the DCN nucleus folds a redefinition into its static operation, a made-up candidate when the static precondition is false (crossing `switch()`, spec §7.2). Crossing: generic offers `dcn-67rdfd4vsg`, nucleus the stored `dcn-19z8vl6rsg8`; with the nucleus all 27 steps replay to the servedQueue@ew hit. Drone with unguarded `takeOff` replays. Recommended: export `runCandidates` (option A). Report §F1-F5.
 **Prompt document name**: 2026-11-29 08:55
+
+## 2026-11-29 — fix: DCN scenario replay reads the press's own candidates (P-2026-11-29-0920)
+**Prompt**: `claude_2026-11-29_0920_prompt_dcn_replay_fix.md`, fix A of `docs/discovery/discovery_2026-11-29_dcn_scenario_replay.md`: memo to the simulation front, `runCandidates` exported and read at `simScenarios.ts:86`, a DCN and a Petri scenario test, C-26 of the crossing probe without `knownFailing`
+**Files touched**: `f3a8f3ce1` `docs/ratifiche/claude_2026-11-29_memo_scenario_replay_candidates.md` (new); `b5a71b0d7` `frontend/src/components/editor-v2/sim/simBridge.ts`, `simScenarios.ts`, `__tests__/simScenarios.test.ts`; `380f2f593` `frontend/scripts/probe/dcn-crossing-probe.ts`; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. simScenarios 26/26 (24 + 2); line 86 restored kills the DCN case («not offered»), the press without its selector kills the Petri case; crossing probe 31/31, known 0, C-26 «Passed · 27 steps» with the hit at 27 before and after the reload; drone fixture 40/0 (GV_SAVE, DCN_OUT, DCN_CROPS in /tmp); typecheck, typecheck:scripts exit 0; vitest 16954 passed, the 3 known import reds plus 2 Chromium `afterAll` timeouts under load 51-68, both 18/18 alone; hooks 22/990; build exit 0
+**Out-of-scope changes**: no (6 files, above five, all named by the prompt: the memo, three `sim/` files, the probe, this inbox)
+**Layer Impact Report**: not-required (`sim/` only, not in §3.1; no sync, D-layer or persistence file)
+**Smoke visivo**: non applicabile — no UI change; the replay measured in the real app by the crossing probe on 3189, its crops not looked at by eye
+**Notes**: The crossing probe ran without DCN_CROPS and overwrote the three crops of P-2026-11-28-2025 in place (same fixture, 09:40-09:42); exports are only read. The drone run started at load 51, above the 40 the prompt sets. B, `explain` and `enabledElements` left to the simulation front in the memo.
+**Prompt document name**: 2026-11-29 09:20
+
+**Ticket** (low, simulation front): a press on a run in Deadlock commits a `quiescence` step and `recordScenario` records it, but its replay diverges at that step with «the run is Deadlock» (check 1 of `checkScenarioStep`). Met while writing the Petri case (p1 emptied, then ε); the committed case stops before it. Not fixed: R-SIM-139 semantics.
