@@ -75,3 +75,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Prompt document name**: 2026-11-28 22:45
 
 **Ticket** (for the `dcn` front, read, not measured): a DCN run reads `ontoBindings` from the M2 bag (`dcnToProblems.ts:125,128`) but `runSignature` hashes only that bag's `sim*` keys (`simBridge.ts:945`), so a binding edit does not interrupt a running DCN run; report §4.
+
+## 2026-11-29 — docs: R-SIM cross-references after the dcn front (P-2026-11-29-0057)
+**Prompt**: `claude_2026-11-29_0057_prompt_sim_xref_notes.md`, A7 of P-2026-11-28-2245: append a dated cross-reference line under R-SIM-16, 19, 29, 48, 54, 67, 68 (rows not amended) from §4 of the dcn_esm_roles report, plus a note for R-SIM-145 (no row yet).
+**Files touched**: `docs/decisions.md` (`7c9087778`); `docs/log-inbox/simulation.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The report was absent from the tree at start (only on sim-dcn-roles), so the lane stopped (rule 15); resumed after merge 152bff11f. The file:line citations of §4 re-read on the tree and hold. R-SIM-16/29 note on 69d4a4da7 is from its subject and files, diff not read. The R-SIM-145 note stands between the R-SIM-144 row and the R-SIM-146 heading.
+**Prompt document name**: 2026-11-29 00:57
