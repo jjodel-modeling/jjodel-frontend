@@ -8,7 +8,7 @@ Decided on Alfonso's delegation of 2026-11-29 00:43. Evidence: `docs/discovery/d
 
 - **R-SIM-148, variables (ratified as asked).** A variable is an M1 object in a dedicated ESM metamodel; DemoESM is unchanged. Roles `variable`, `variableDomain`, `variableInitial`. Domain text: `boolean`, `m..n`, `{A, B}`. Two variables with one name are the compile defect `twice`. Edited in the Flowchart/Activity and ESM panels. Not implemented yet: slices S3+S4 come after the halting lane.
 - **R-SIM-149, halting state (amended, option H1).** Your memo asked for the activity final of R-SIM-53, which ends Terminated with the post-step σ. The DCN nucleus refuses the step and keeps σ, so the simulator does the same: a step that would mark a place with role `halting` is refused, the run is Halted `{kind: 'halting', place}`, and σ stays the pre-step marking. Reset never halts; a σ0 that marks a halting place is a declaration defect. ESM only. Panel line: `Halted: <state> is a halting state.` nuXmv: an absorbing `halted` variable and `INVARSPEC !halted` (slice S5, to agree with the exporter owner).
-- **Status of the halting role.** Implemented on branch `sim-dcn-halting` (f542854e3 red, 67ff9eff0 feat, 2379cac8f probe). Its visual check is pending, so it is not on the trunk yet. Do not build on it before the merge.
+- **Status of the halting role.** Implemented on branch `sim-dcn-halting` (f542854e3 red, 67ff9eff0 feat, 2379cac8f probe). Merged on the trunk on 2026-11-29 (c0a5d7746), after the visual check of the halt line.
 
 ## Correction to the memo
 
