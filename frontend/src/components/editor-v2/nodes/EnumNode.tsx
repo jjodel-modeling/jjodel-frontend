@@ -147,7 +147,8 @@ function EnumNode({ id, data, selected }: NodeProps<EnumNodeType>) {
 
     const notation = editorContext?.notation ?? 'uml';
     const hasLiterals = data.literals.length > 0;
-    const showBody = notation !== 'compact';
+    // The tab's members pref hides the whole body as `compact` does (P-2026-11-29-1740).
+    const showBody = (editorContext?.showMembers ?? true) && notation !== 'compact';
 
     return (
         <div

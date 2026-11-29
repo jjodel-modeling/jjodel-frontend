@@ -52,6 +52,8 @@ export interface CanvasViewState {
     readonly shownViewpointId: string;
     /** In picker order: the viewpoints, then the entries that open a tab. Empty on a metamodel. */
     readonly concreteSyntaxes: readonly ConcreteSyntaxOption[];
+    /** Whether the abstract syntax nodes show their members (P-2026-11-29-1740); no choice reads it yet. */
+    readonly showMembers: boolean;
 }
 
 /** The setters the canvas already had; nothing here writes state of its own. */
@@ -62,6 +64,8 @@ export interface CanvasViewActions {
     setColorScheme(scheme: ActiveColorScheme): void;
     /** Opens the palette editor (create, rename, delete), the one ColorSchemeSelector already holds. */
     managePalettes(): void;
+    /** Shows or hides the members of the abstract syntax nodes (P-2026-11-29-1740); no choice calls it yet. */
+    setShowMembers(show: boolean): void;
 }
 
 export interface CanvasView {

@@ -38,6 +38,7 @@ function makeView(state: Partial<CanvasViewState> = {}) {
         pickSyntax: vi.fn((v: string) => { calls.push('pickSyntax:' + v); }),
         setColorScheme: vi.fn((c: string) => { calls.push('setColorScheme:' + c); }),
         managePalettes: vi.fn(() => { calls.push('managePalettes'); }),
+        setShowMembers: vi.fn((s: boolean) => { calls.push('setShowMembers:' + s); }),
     };
     const view: CanvasView = {
         state: {
@@ -46,6 +47,7 @@ function makeView(state: Partial<CanvasViewState> = {}) {
             customPalettes: [],
             shownViewpointId: '',
             concreteSyntaxes: [...VIEWPOINTS, ...TAB_ENTRIES],
+            showMembers: true,
             ...state,
         },
         actions: actions as unknown as CanvasView['actions'],

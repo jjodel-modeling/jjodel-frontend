@@ -36,6 +36,9 @@ interface EditorContextValue {
     viewpointId?: string | null;
     /** Sets the tab's viewpoint; the toolbar picker calls it beside `activateViewpoint` (Q2). */
     onViewpointChange?: (viewpointId: string | null) => void;
+    /** Whether the abstract syntax nodes show their members, the tab's view pref (P-2026-11-29-1740).
+     *  Absent is shown: a reader falls back to true. */
+    showMembers?: boolean;
 }
 
 export const EditorContext = createContext<EditorContextValue | null>(null);

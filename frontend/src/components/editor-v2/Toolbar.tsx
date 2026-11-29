@@ -69,6 +69,10 @@ interface ToolbarProps {
     onDuplicateSelected?: () => void;
     colorScheme: ActiveColorScheme;
     onColorSchemeChange: (scheme: ActiveColorScheme) => void;
+    /** Whether the abstract syntax nodes show their members (P-2026-11-29-1740); absent is shown. Published only. */
+    showMembers?: boolean;
+    /** Sets it on the tab's canvas (P-2026-11-29-1740); reached only through the published canvas view. */
+    onShowMembersChange?: (show: boolean) => void;
     customPalettes: CustomColorScheme[];
     onCreateCustomPalette: (name: string, seed: string) => void;
     onRenamePalette: (id: string, name: string) => void;
@@ -267,6 +271,8 @@ function Toolbar({
     onDuplicateSelected,
     colorScheme,
     onColorSchemeChange,
+    showMembers,
+    onShowMembersChange,
     customPalettes,
     onCreateCustomPalette,
     onRenamePalette,
@@ -521,6 +527,7 @@ function Toolbar({
         setNotation: onNotationChange,
         pickSyntax: handleViewpointChange,
         setColorScheme: onColorSchemeChange,
+        setShowMembers: show => onShowMembersChange?.(show),
         managePalettes: () => {
             const bar = syntaxTriggerRef.current?.closest('.editor-v2-toolbar');
             if (bar) setPaletteManagerRect(bar.getBoundingClientRect());
@@ -532,12 +539,13 @@ function Toolbar({
         pickSyntax: v => viewActionsRef.current?.pickSyntax(v),
         setColorScheme: c => viewActionsRef.current?.setColorScheme(c),
         managePalettes: () => viewActionsRef.current?.managePalettes(),
+        setShowMembers: s => viewActionsRef.current?.setShowMembers(s),
     }), []);
     // `concreteSyntaxes` is rebuilt every render; its signature is the dependency.
     const canvasView = useMemo<CanvasView>(() => ({
-        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes },
+        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes, showMembers: showMembers ?? true },
         actions: viewActions,
-    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions]);
+    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions, showMembers]);
     useEffect(() => {
         if (!tabId) return;
         publishCanvasView(tabId, canvasView);
