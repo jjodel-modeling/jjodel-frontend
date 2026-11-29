@@ -394,6 +394,47 @@ describe('the instantiation services on two metamodels bound to one catalog (dec
         expect(v.defects.map(f => `${f.binding}:${f.role}`)).toEqual(['object:valueKinds']);
     });
 
+    it('every message the checker gives on both fixtures names elements, never an id (P-2026-11-29-1146)', () => {
+        // Every part of both records bound in turn to every element of the sketch, and to one that is not there; the
+        // value kinds broken one part at a time. The ids of these fixtures (`r_Owner_name`, `a_Owner_name`) are not
+        // their names, so an id in a message shows. UML gets `Enumeration.ownedLiterals`, the type reference of the
+        // screenshot of 2026-11-29 11:44.
+        const ID = /Pointer\d|_USER_|\bid\b|\b[ra]_[A-Z]\w*_\w+|\bgone\b/;
+        expect(['r_Class_ownedAttributes', 'a_Named_name', 'Pointer1795948634038_USER_86']
+            .every(s => ID.test(s))).toBe(true);
+        for (const d of [umlDialect(), conceptDialect()]) {
+            const base = sketchOf(d.db);
+            const sketch: MetamodelSketch = d.entity !== 'Class' ? base : { ...base, references: [...base.references,
+                { id: 'r_Enumeration_ownedLiterals', name: 'ownedLiterals', owner: 'Enumeration', type: 'EnumerationLiteral', composition: true, aggregation: false }] };
+            const elements = [...sketch.classes, ...sketch.references, ...sketch.attributes].map(x => x.id).concat('gone');
+            const messages: string[] = [];
+            const collect = (records: OntoBinding[], kinds: OntoValueKind[] = d.kinds) => {
+                const v = checkBindings(records, sketch, { v: 1, valueKinds: kinds });
+                messages.push(...[...v.defects, ...(v.warnings ?? [])].map(f => f.message));
+            };
+            for (const [i, rec] of [d.object, d.link].entries()) {
+                const put = (changed: OntoBinding) => collect(i === 0 ? [changed, d.link] : [d.object, changed]);
+                for (const e of elements) {
+                    for (const role of ['typeReference', 'featureContainer', 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag',
+                        'featureType', 'defaultValue', 'potency', 'featurePotency']) put({ ...rec, [role]: e });
+                    const g = rec.generalization as Record<string, string> | undefined;
+                    if (g?.direct !== undefined) put({ ...rec, generalization: { direct: e } });
+                    if (g?.via !== undefined) { put({ ...rec, generalization: { ...g, via: e } as OntoBinding['generalization'] }); put({ ...rec, generalization: { ...g, general: e } as OntoBinding['generalization'] }); }
+                    put({ ...rec, featureSources: [{ path: [rec.featureContainer!, e] }, { path: [e] }] });
+                }
+            }
+            for (const e of elements) {
+                d.kinds.forEach((k, j) => {
+                    collect([d.object, d.link], d.kinds.map((x, n) => (n === j ? { ...k, create: e } : x)));
+                    collect([d.object, d.link], d.kinds.map((x, n) => (n === j ? { ...k, field: e } : x)));
+                });
+            }
+            collect([d.object, d.link], [...d.kinds, { ...d.kinds[0], create: d.kinds[1].create }]);
+            expect(messages.length, d.entity).toBeGreaterThan(1000);
+            expect(messages.filter(m => ID.test(m)), d.entity).toEqual([]);
+        }
+    });
+
     it('creationOptions: the same classifiers', () => {
         const { lu, la } = both();
         const uml = creationOptions(lu.get, lu.object, 'M1');

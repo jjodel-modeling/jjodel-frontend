@@ -27,12 +27,16 @@
  *   B-10 back in Advanced, the dialog: the String kind's field set by hand to the Integer class's shows as incompatible
  *        on its row, the owner rule naming the class the kind creates (P-2026-11-28-2352, the kinds of the parameters);
  *   B-11 parameters with a second Boolean kind: incompatible on that kind's literal row, naming the `when`;
- *   B-12 the parameters of the console setup back: no row shows a finding; page errors [] since B-9.
+ *   B-12 the parameters of the console setup back: no row shows a finding; page errors [] since B-9;
+ *   B-13 Type reference set to `Enumeration.ownedLiterals` (the screenshot of 2026-11-29 11:44): no message in the
+ *        dialog holds an id, each red row names `Enumeration`, Type reference shows the warn listing the rows that fail
+ *        with it; Detect clears every finding.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-oi-rail frontend/scripts/probe/onto-binding-editor.ts \
  *         --port 3093 --id P-2026-11-08-0113
  * Expectations of B-2, B-3 and B-4 brought to the catalog lane P-2026-11-28-1200 (R-OI-32..42) by P-2026-11-29-0038.
  * B-10..B-12 added by P-2026-11-28-2352 (the literal roles): the dialog judges the value kinds Confirm would write.
+ * B-13 added, B-3 and B-10 brought to the wording by name, by P-2026-11-29-1146 (informative binding findings).
  * Env:  ONTO_OUT   output directory (default /tmp/onto-binding-editor)
  *       UML_FILE   the exported project (default ~/jjodel-demo-exports/uml-s3b/uml-class-object.jjodel)
  */
@@ -118,6 +122,7 @@ const dialogRows = (page: Page) => page.evaluate((sel) => [...document.querySele
     record: (r.closest('[data-record]') as HTMLElement | null)?.dataset.record, path: (r as HTMLElement).dataset.path,
     found: !!r.querySelector('.onto-binding-modal__verdict--found'), missing: !!r.querySelector('.onto-binding-modal__verdict--missing'),
     defect: r.querySelector('.onto-binding-modal__help--error')?.textContent ?? null,
+    warn: r.querySelector('.onto-binding-modal__help--warn')?.textContent ?? null,
     value: (r.querySelector('select') as HTMLSelectElement | null)?.value ?? null,
 })), DIALOG);
 const button = (page: Page, text: string) => page.locator(`${DIALOG} button`, { hasText: new RegExp(`^\\s*${text}\\s*$`) }).first();
@@ -243,13 +248,16 @@ try {
     await button(page, 'Detect').click();
     await wait(page, 500);
     const rows3b = await dialogRows(page);
-    // The owner rule of R-OI-34 replaced the equality check and its message: «<feature> is owned by <owner>, which <slot
-    // class> (the type of the slot container) neither is nor inherits.», then the reference-type finding. Matched on the
-    // feature set by hand, its owner read from the store, and the rule's wording; not on the whole sentence.
+    // The owner rule of R-OI-34, worded by name since P-2026-11-29-1146: «<Owner.feature> is declared on <Owner>; the
+    // slot class of this record is <Slot> (the type of Slot container = <Owner.slots>), which is not a kind of <Owner>.»,
+    // then the reference-type finding. Matched on the feature set by hand and its owner, both by name from the store.
     const owner3 = await ev<string | null>(page, `const r = w.store.getState().idlookup[a]; return r ? r.father ?? null : null;`, typeRef, 0);
+    const nameOf = (id: string) => ev<string | null>(page, `const r = w.store.getState().idlookup[a]; return r ? r.name ?? null : null;`, id, 0);
+    const ownerName3 = owner3 ? await nameOf(owner3) : null;
+    const feature3 = `${ownerName3}.${await nameOf(typeRef)}`;
     const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const ownerRule = new RegExp(`${esc(typeRef)} is owned by ${esc(owner3 ?? '?')}, which \\S+ \\(the [^)]*slot container\\) neither is nor inherits\\.`);
-    out.hand = { set: typeRef, owner: owner3, defect: hand?.defect, afterDetect: rows3b.filter((r) => r.defect).length };
+    const ownerRule = new RegExp(`^${esc(feature3)} is declared on ${esc(ownerName3 ?? '?')}; the slot class of this record is \\S+ \\(the type of Slot container = [^)]+\\), which is not a kind of ${esc(ownerName3 ?? '?')}\\.`);
+    out.hand = { set: typeRef, owner: owner3, feature: feature3, defect: hand?.defect, afterDetect: rows3b.filter((r) => r.defect).length };
     check('B-3 a defining feature not owned by the slot metaclass shows its defect on its row, naming the owner; Detect again clears it',
         !!typeRef && !!owner3 && !!hand?.defect && ownerRule.test(hand.defect) && rows3b.every((r) => !r.defect), out.hand);
 
@@ -373,10 +381,12 @@ try {
     const field10 = rows10.find((r) => r.record === 'object' && r.path === 'valueKinds.1.field');
     await page.locator(`${DIALOG} [data-record="object"]`).screenshot({ path: `${OUT}/b10-kind-field-of-another-class.png` });
     const others10 = kindRows(rows10).filter((r) => r.path !== 'valueKinds.1.field' && r.defect).map((r) => r.path);
-    out.kindField = { dialogs: dialogs10, set: kinds[2].field, value: field10?.value, defect: field10?.defect, others: others10 };
+    const field2 = await ev<string | null>(page, `const l = w.store.getState().idlookup; const f = l[a]; return f && l[f.father] ? l[f.father].name + '.' + f.name : null;`, kinds[2].field, 0);
+    const create1 = await nameOf(kinds[1].create);
+    out.kindField = { dialogs: dialogs10, set: kinds[2].field, field: field2, create: create1, value: field10?.value, defect: field10?.defect, others: others10 };
     check('B-10 a kind whose field belongs to another class shows as incompatible on its row, naming the class the kind creates',
-        dialogs10 === 1 && field10?.value === kinds[2].field && !!field10?.defect
-        && field10.defect.includes(`${kinds[2].field} is owned by`) && field10.defect.includes(`which ${kinds[1].create} (the class the value kind creates) neither is nor inherits`)
+        dialogs10 === 1 && field10?.value === kinds[2].field && !!field10?.defect && !!field2 && !!create1
+        && field10.defect.startsWith(`${field2} is declared on`) && field10.defect.includes(`this value kind creates ${create1}, which is not a kind of`)
         && others10.length === 0, out.kindField);
     await button(page, 'Cancel').click(); await wait(page, 400);
 
@@ -403,6 +413,36 @@ try {
     check('B-12 the table of the console setup shows no finding on any row; page errors [] since B-9',
         dialogs12 === 1 && kindRows(rows12).length === 8 && rows12.every((r) => !r.defect) && (out.kindTable as { restored: boolean }).restored
         && errors.length === errors9, out.kindTable);
+    await button(page, 'Cancel').click(); await wait(page, 400);
+
+    // ── B-13: the type reference of the screenshot (P-2026-11-29-1146) ──────────────────────────────────────────────
+    const literals = await ev<string | null>(page, `const l = w.store.getState().idlookup;
+        const r = Object.values(l).find((x) => x && x.className === 'DReference' && x.name === 'ownedLiterals' && l[x.father] && l[x.father].name === 'Enumeration');
+        return r ? r.id : null;`, undefined, 0);
+    await selectMetamodel(page, ids.mm);
+    const dialogs13 = await openDialog(page);
+    const typeSel = page.locator(`${DIALOG} [data-record="object"] [data-path="typeReference"] select`);
+    if (literals && await typeSel.count()) { await typeSel.selectOption(literals); await wait(page, 500); }
+    const rows13 = await dialogRows(page);
+    const messages13 = await page.evaluate((sel) => [
+        ...[...document.querySelectorAll(`${sel} .onto-binding-modal__help--error, ${sel} .onto-binding-modal__help--warn`)].map((e) => e.textContent ?? ''),
+        ...[...document.querySelectorAll(`${sel} .onto-binding-modal__warning`)].map((e) => e.textContent ?? ''),
+    ], DIALOG);
+    await page.locator(`${DIALOG} [data-record="object"]`).screenshot({ path: `${OUT}/b13-type-reference-enumeration.png` });
+    const red13 = rows13.filter((r) => r.record === 'object' && r.defect);
+    const source13 = rows13.find((r) => r.record === 'object' && r.path === 'typeReference');
+    const ids13 = messages13.filter((m) => /Pointer\d|_USER_|\bid\b/.test(m));
+    await button(page, 'Detect').click();
+    await wait(page, 500);
+    const rows13b = await dialogRows(page);
+    out.enumeration = {
+        dialogs: dialogs13, set: literals, value: source13?.value, red: red13.map((r) => `${r.path}: ${r.defect}`), source: source13?.warn,
+        withIds: ids13, afterDetect: rows13b.filter((r) => r.defect || /on this choice/.test(r.warn ?? '')).map((r) => `${r.record}:${r.path}`),
+    };
+    check('B-13 Type reference on Enumeration.ownedLiterals: no message holds an id, each red row names Enumeration, Type reference warns; Detect clears all',
+        dialogs13 === 1 && !!literals && source13?.value === literals && red13.length >= 4 && messages13.length > red13.length
+        && ids13.length === 0 && red13.every((r) => (r.defect ?? '').includes('Enumeration'))
+        && /rows? depends? on this choice and fails?: /.test(source13?.warn ?? '') && rows13b.every((r) => !r.defect && !/on this choice/.test(r.warn ?? '')), out.enumeration);
     await button(page, 'Cancel').click(); await wait(page, 400);
     await page.context().close();
 } catch (e) {

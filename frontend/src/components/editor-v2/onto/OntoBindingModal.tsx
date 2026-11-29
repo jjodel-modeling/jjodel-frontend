@@ -212,7 +212,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
                                     : detectedHere ? <i className="bi bi-check2 onto-binding-modal__verdict--found" title="Found by Detect" /> : null}
                         </span>
                     </span>
-                    <span className={`onto-binding-modal__help${rowDefects.length > 0 ? ' onto-binding-modal__help--error' : ''}`} title={help}>{help}</span>
+                    <span className={`onto-binding-modal__help${rowDefects.length > 0 ? ' onto-binding-modal__help--error' : !missing && rowWarnings.length > 0 ? ' onto-binding-modal__help--warn' : ''}`} title={help}>{help}</span>
                 </span>
             </div>
         );

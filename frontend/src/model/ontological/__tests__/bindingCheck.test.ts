@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MetamodelSketch } from '../../simulation/profileBinder';
-import type { OntoBinding } from '../bindingCodec';
+import type { OntoBinding, OntoParameters, OntoValueKind } from '../bindingCodec';
 import { checkBinding, checkBindings, checkLevels, gradeBinding } from '../bindingCheck';
 import type { OntoReadView } from '../bindingReader';
 
@@ -124,7 +124,7 @@ describe('bindingCheck', () => {
         const { slotContainer: _s, ...noContainer } = OBJECT;
         const { definingFeature: _d, ...noDefining } = OBJECT;
         const { valueHolder: _h, ...noHolder } = OBJECT;
-        for (const [b, missing] of [[noContainer, 'slotContainer'], [noDefining, 'definingFeature'], [noHolder, 'valueHolder']] as const) {
+        for (const [b, missing] of [[noContainer, 'Slot container'], [noDefining, 'Defining feature'], [noHolder, 'Value holder']] as const) {
             const d = checkBinding(b as OntoBinding, SKETCH);
             expect(roles(d)).toEqual(['slotRoles']);
             expect(d[0].message).toContain(missing);
@@ -193,7 +193,7 @@ describe('bindingCheck of feature sources (DCN)', () => {
 
     it('a hop that is an attribute or a class is a defect', () => {
         expect(roles(checkBinding(withPath(['Class.viewpoints', 'Viewpoint.name']), DCN_SKETCH))).toEqual(['featureSources']);
-        expect(checkBinding(withPath(['Class.viewpoints', 'Viewpoint.name']), DCN_SKETCH)[0].message).toContain('is a attribute');
+        expect(checkBinding(withPath(['Class.viewpoints', 'Viewpoint.name']), DCN_SKETCH)[0].message).toContain('is an attribute');
         expect(roles(checkBinding(withPath(['Viewpoint', 'DynamicClass.attributes']), DCN_SKETCH))).toEqual(['featureSources']);
     });
 
@@ -213,7 +213,7 @@ describe('bindingCheck of feature sources (DCN)', () => {
 
     it('every path is judged and its index named; the conformance of the last hop needs a defining feature', () => {
         const d = checkBinding(withPath(PATH, ['Class.viewpoints', 'DynamicClass.attributes'], ['Class.viewpoints', 'Viewpoint.classes']), DCN_SKETCH);
-        expect(d.map(x => x.message.slice(0, 18))).toEqual(['featureSources[1].', 'featureSources[2].']);
+        expect(d.map(x => x.message.slice(0, 16))).toEqual(['Feature source 2', 'Feature source 3']);
         const { slotContainer, definingFeature, valueHolder, valueKinds, ...noSlots } = withPath(['Class.viewpoints', 'Viewpoint.classes']);
         void slotContainer; void definingFeature; void valueHolder; void valueKinds;
         expect(checkBinding(noSlots as OntoBinding, DCN_SKETCH)).toEqual([]);
@@ -271,8 +271,8 @@ describe('bindingCheck of the level roles (R-OI-25)', () => {
     it('potency belongs to the instance metaclass, featurePotency to the feature metaclass', () => {
         const wrong = checkBinding({ ...MLM, potency: 'Field.potency', featurePotency: 'Clabject.potency' }, MLM_SKETCH);
         expect(roles(wrong)).toEqual(['potency', 'featurePotency']);
-        expect(wrong[0].message).toContain('Field.potency is owned by Field');
-        expect(wrong[1].message).toContain('the type of the feature container');
+        expect(wrong[0].message).toContain('Field.potency is declared on Field');
+        expect(wrong[1].message).toContain('the type of Feature container = Clabject.Clabject.fields');
     });
 
     it('featurePotency needs the classifier to have a type: on UML (a Class is no InstanceSpecification) it is a defect', () => {
@@ -280,7 +280,7 @@ describe('bindingCheck of the level roles (R-OI-25)', () => {
         expect(checkBinding({ ...OBJECT, potency: 'IS.potency' }, uml)).toEqual([]);
         const d = checkBinding({ ...OBJECT, featurePotency: 'Property.potency' }, uml);
         expect(roles(d)).toEqual(['featurePotency']);
-        expect(d[0].message).toContain('owned by Class, which is no InstanceSpecification');
+        expect(d[0].message).toContain('declared on Class, which is no InstanceSpecification');
     });
 
     it('featurePotency together with feature sources is a defect', () => {
@@ -411,8 +411,10 @@ describe('bindingCheck graded verdicts (P-2026-11-28-1200)', () => {
     it('owner rule: a feature of an unrelated class is incompatible and names the context', () => {
         const d = gradeBinding({ ...UML_OBJECT, featureContainer: 'Operation.ownedParameters' }, UML);
         // The feature class becomes Parameter: the roles judged against it follow (lower and upper are inherited).
-        expect(d.map(x => `${x.role}:${x.grade}`)).toEqual(['featureContainer:incompatible', 'definingFeature:incompatible', 'defaultValue:incompatible', 'visibility:incompatible']);
-        expect(d[0].message).toContain('which Classifier (the type of the type reference) neither is nor inherits');
+        // The feature container fails against the classifier class: the type reference, where it comes from, warns
+        // (P-2026-11-29-1146); the feature container has its own incompatible finding, so it gets none.
+        expect(d.map(x => `${x.role}:${x.grade}`)).toEqual(['featureContainer:incompatible', 'definingFeature:incompatible', 'defaultValue:incompatible', 'visibility:incompatible', 'typeReference:warn']);
+        expect(d[0].message).toContain('the classifier class of this record is Classifier (the type of Type reference = InstanceSpecification.classifier), which is not a kind of Operation');
         // A feature on a superclass of the context is ok: the slot class reads the inherited one.
         expect(graded({ ...UML_OBJECT, abstractFlag: 'Classifier.isAbstract', featureType: 'TypedElement.type' })).toEqual(['featureContainer:warn']);
     });
@@ -526,7 +528,7 @@ describe('bindingCheck of the value kinds given by the parameters (P-2026-11-28-
         const d = kindFindings({ when: 'primitive:String', create: 'LiteralString', field: 'LiteralInteger.value' });
         expect(d.map(x => x.grade)).toEqual(['incompatible']);
         expect(d[0].message.startsWith('LiteralInteger.value')).toBe(true);
-        expect(d[0].message).toContain('which LiteralString (the class the value kind creates) neither is nor inherits');
+        expect(d[0].message).toContain('this value kind creates LiteralString, which is not a kind of LiteralInteger');
         // The same kind on a record, without the parameters, as before (bindingCheck.ts, the field of its own kind).
         expect(graded({ ...UML_OBJECT, valueKinds: [{ when: 'primitive:String', create: 'LiteralString', field: 'LiteralInteger.value' }] }))
             .toEqual(['featureContainer:warn', 'valueKinds:incompatible']);
@@ -572,5 +574,133 @@ describe('bindingCheck of the value kinds given by the parameters (P-2026-11-28-
         expect(d[0].message.startsWith('Property')).toBe(true);
         expect(d[0].message).toContain('ValueSpecification');
         expect(d[0].message).toContain('Slot.values');
+    });
+});
+
+// Informative findings (P-2026-11-29-1146): a message names elements, never ids, and a rule that fails against a derived
+// class role names the derivation; the row the class comes from carries the count of the rows that fail with it.
+describe('bindingCheck findings name elements and the derivation behind them (P-2026-11-29-1146)', () => {
+    const ENUM: MetamodelSketch = {
+        classes: [...UML.classes, { id: 'Enumeration', name: 'Enumeration', abstract: false, supers: ['DataType'] },
+            { id: 'EnumerationLiteral', name: 'EnumerationLiteral', abstract: false, supers: ['InstanceSpecification'] }],
+        references: [...UML.references, { id: 'Enumeration.ownedLiterals', name: 'ownedLiterals', owner: 'Enumeration', type: 'EnumerationLiteral', composition: true, aggregation: false }],
+        attributes: UML.attributes,
+    };
+    /** The screenshot of 2026-11-29 11:44: the type reference set to `Enumeration.ownedLiterals`. */
+    const SHOT: OntoBinding = { ...UML_OBJECT, typeReference: 'Enumeration.ownedLiterals' };
+    const FROM = 'Type reference = Enumeration.ownedLiterals';
+
+    it('the four rows of the screenshot each name their feature, its class and the derivation', () => {
+        const v = checkBindings([SHOT], ENUM);
+        const row = (d: { role: string; path?: string }) => d.path ?? d.role;
+        expect(v.defects.map(row)).toEqual(['featureContainer', 'generalization.via', 'generalization.general', 'slotContainer', 'abstractFlag']);
+        const [container, via, general, slots, flag] = v.defects.map(d => d.message);
+        expect(container).toBe(`Class.ownedAttributes is declared on Class; the classifier class of this record is EnumerationLiteral (the type of ${FROM}), which is not a kind of Class.`);
+        expect(via).toBe(`Classifier.generalizations is declared on Classifier; the classifier class of this record is EnumerationLiteral (the type of ${FROM}), which is not a kind of Classifier.`);
+        expect(general).toContain('Generalization.general does not lead to EnumerationLiteral');
+        expect(general).toContain(`the classifier class of this record, the type of ${FROM}`);
+        expect(slots).toBe(`InstanceSpecification.slots is declared on InstanceSpecification; the instance class of this record is Enumeration (the owner of ${FROM}), which is not a kind of InstanceSpecification.`);
+        expect(flag).toContain('Classifier.isAbstract is declared on Classifier');
+        expect(flag).toContain(FROM);
+        expect(v.checkability?.status).toBe('notCheckable');
+    });
+
+    it('the type reference carries one warn listing the rows that depend on it and fail; it does not decide the checkability', () => {
+        const v = checkBindings([SHOT], ENUM);
+        expect(v.warnings?.filter(d => d.role === 'typeReference')).toEqual([{
+            binding: 'object', role: 'typeReference', grade: 'warn',
+            message: '5 rows depend on this choice and fail: Feature container, Generalization, General, Slot container, Abstract flag. '
+                + 'Enumeration.ownedLiterals makes EnumerationLiteral the classifier class and Enumeration the instance class.',
+        }]);
+        // The record is not checkable through the failing rows: without them it is not, and the warn never comes alone.
+        expect(checkBindings([UML_OBJECT], UML).warnings?.map(d => d.role)).toEqual(['featureContainer']);
+        // A source row with an incompatible finding of its own gets no warn: the worse grade is already there.
+        const own = gradeBinding({ ...UML_OBJECT, featureContainer: 'Operation.ownedParameters' }, UML);
+        expect(own.filter(d => d.role === 'featureContainer').map(d => d.grade)).toEqual(['incompatible']);
+    });
+
+    it('a warning against a derived class names the derivation too', () => {
+        const [w] = checkBindings([UML_OBJECT], UML).warnings ?? [];
+        expect(w.message).toContain('a subclass of Classifier');
+        expect(w.message).toContain('Classifier is the classifier class of this record, the type of Type reference = InstanceSpecification.classifier.');
+    });
+
+    it('a generalization finding carries its row, so the dialog does not read the row from the message', () => {
+        const d = checkBindings([SHOT], ENUM).defects.filter(x => x.role === 'generalization');
+        expect(d.map(x => x.path)).toEqual(['generalization.via', 'generalization.general']);
+    });
+
+    // Every element renamed to a Jjodel id, its name kept: an id in a message shows (the screenshot's `Pointer…_USER_86`).
+    function pointerized(sketch: MetamodelSketch, bindings: OntoBinding[], params?: OntoParameters) {
+        const ids = new Map<string, string>();
+        [...sketch.classes, ...sketch.references, ...sketch.attributes].forEach((x, n) => ids.set(x.id, `Pointer17959486340${String(n).padStart(2, '0')}_USER_${n}`));
+        const to = (id: string) => ids.get(id) ?? id;
+        const deep = <T,>(x: T): T => JSON.parse(JSON.stringify(x), (k, v) => (typeof v === 'string' && k !== 'name' && k !== 'when' ? to(v) : v));
+        return {
+            sketch: {
+                classes: sketch.classes.map(c => ({ ...c, id: to(c.id), supers: c.supers.map(to) })),
+                references: sketch.references.map(r => ({ ...r, id: to(r.id), owner: to(r.owner), type: to(r.type) })),
+                attributes: sketch.attributes.map(a => ({ ...a, id: to(a.id), owner: to(a.owner), type: to(a.type) })),
+            },
+            bindings: deep(bindings),
+            params: params && deep(params),
+        };
+    }
+
+    it('no message of the defective cases of this file holds an id, on Jjodel ids', () => {
+        const ID = /Pointer\d|_USER_|\bid\b/;
+        expect(ID.test(pointerized(SKETCH, [OBJECT]).sketch.classes[0].id)).toBe(true);
+        const MLM_SOURCES: MetamodelSketch = { ...MLM_SKETCH, references: [...MLM_SKETCH.references, ref('Clabject.more', 'Clabject', 'Field')] };
+        const UML_POTENCY: MetamodelSketch = { ...SKETCH, attributes: [...SKETCH.attributes, attr('Property.potency', 'Property', 'Pointer_EINT')] };
+        const WIDE: MetamodelSketch = { ...UML, references: [...UML.references, { id: 'Slot.wide', name: 'wide', owner: 'Slot', type: 'TypedElement', composition: false, aggregation: false }] };
+        const PLAIN: MetamodelSketch = { ...UML, references: UML.references.map(r => (r.id === 'InstanceSpecification.slots' ? { ...r, composition: false } : r)) };
+        const { slotContainer: _s, ...noContainer } = OBJECT;
+        const noKinds = (b: OntoBinding): OntoBinding => { const { valueKinds: _k, ...r } = b; return r as OntoBinding; };
+        const kinds = (...k: OntoValueKind[]): OntoParameters => ({ v: 1, valueKinds: k });
+        const CASES: Array<[MetamodelSketch, OntoBinding[], OntoParameters?]> = [
+            [SKETCH, [OBJECT, { name: 'link', typeReference: 'IS.classifier', featureContainer: 'Association.memberEnds' }]],
+            [SKETCH, [{ ...OBJECT, generalization: { direct: 'Class.isAbstract' } }]],
+            [SKETCH, [{ ...OBJECT, featureContainer: 'Class.nope' }]],
+            [SKETCH, [{ ...OBJECT, typeReference: 'Class.isAbstract' }]],
+            [SKETCH, [{ ...OBJECT, featureContainer: 'Class' }]],
+            [SKETCH, [{ ...OBJECT, abstractFlag: 'IS.slots' }]],
+            [SKETCH, [{ ...OBJECT, defaultValue: 'Property.type' }]],
+            [SKETCH, [{ ...OBJECT, featureType: 'Class.isAbstract' }]],
+            [SKETCH, [{ ...OBJECT, valueHolder: 'Slot' }]],
+            [SKETCH, [{ ...OBJECT, valueHolder: 'LiteralString.value' }]],
+            [SKETCH, [{ ...OBJECT, valueKinds: [{ when: 'primitive:String', create: 'LiteralString.value', field: 'LiteralString' }] }]],
+            [SKETCH, [{ ...OBJECT, slotContainer: 'Other.slots' }]],
+            [SKETCH, [{ ...OBJECT, definingFeature: 'Class.generalizations' }]],
+            [SKETCH, [noContainer as OntoBinding]],
+            [SKETCH, [OBJECT, { ...OBJECT }]],
+            [SKETCH, [{ ...OBJECT, typeReference: 'nope' }, { name: 'b', typeReference: 'also-nope' }]],
+            [DCN_SKETCH, [withPath(['Class.viewpoints', 'Viewpoint.nope', 'DynamicClass.attributes'])]],
+            [DCN_SKETCH, [withPath(['Class.viewpoints', 'Viewpoint.name'])]],
+            [DCN_SKETCH, [withPath(['Viewpoint', 'DynamicClass.attributes'])]],
+            [DCN_SKETCH, [withPath(PATH, ['Class.viewpoints', 'DynamicClass.attributes'], ['Class.viewpoints', 'Viewpoint.classes'])]],
+            [DCN_SKETCH, [withPath(['Class.viewpoints', 'Viewpoint.classes', 'DynamicClass.events'])]],
+            [MLM_SKETCH, [{ ...MLM, potency: 'Clabject.type' }, { ...MLM, name: 'b', featurePotency: 'Field.nope' }]],
+            [MLM_SKETCH, [{ ...MLM, potency: 'Field.potency', featurePotency: 'Clabject.potency' }]],
+            [MLM_SOURCES, [{ ...MLM, featureSources: [{ path: ['Clabject.more'] }] }]],
+            [UML_POTENCY, [{ ...OBJECT, featurePotency: 'Property.potency' }]],
+            [UML, [{ ...UML_OBJECT, featureContainer: 'Operation.ownedParameters' }]],
+            [UML, [{ ...UML_OBJECT, abstractFlag: 'NamedElement.name', upper: 'Property.defaultValue', potency: 'InstanceSpecification.weight' }]],
+            [UML, [{ ...UML_OBJECT, definingFeature: 'Slot.values' }]],
+            [WIDE, [{ ...UML_OBJECT, definingFeature: 'Slot.wide' }]],
+            [PLAIN, [UML_LINK]],
+            [ENUM, [SHOT]],
+            [UML, [noKinds(UML_OBJECT)], kinds({ when: 'primitive:String', create: 'LiteralString', field: 'LiteralInteger.value' })],
+            [UML, [noKinds(UML_OBJECT)], kinds({ when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' }, { when: 'primitive:Text', create: 'LiteralString', field: 'NamedElement.name' })],
+            [UML, [noKinds(UML_OBJECT)], kinds({ when: 'primitive:String', create: 'LiteralString', field: 'LiteralString.value' }, { when: 'primitive:String', create: 'LiteralInteger', field: 'LiteralInteger.value' })],
+            [UML, [noKinds(UML_OBJECT)], kinds({ when: 'primitive:String', create: 'ValueSpecification', field: 'LiteralString.value' })],
+            [UML, [noKinds(UML_OBJECT)], kinds({ when: 'primitive:String', create: 'Property', field: 'Property.defaultValue' })],
+        ];
+        const messages = CASES.flatMap(([sketch, bindings, params]) => {
+            const p = pointerized(sketch, bindings, params);
+            const v = checkBindings(p.bindings, p.sketch, p.params);
+            return [...v.defects, ...(v.warnings ?? [])].map(d => d.message);
+        });
+        expect(messages.length).toBeGreaterThan(CASES.length);
+        expect(messages.filter(m => ID.test(m))).toEqual([]);
     });
 });
