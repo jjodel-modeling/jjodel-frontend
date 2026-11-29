@@ -18,8 +18,8 @@
  *     light leaves green within 2 steps with a switch, no ψ3 hit; ns.switch, ns.breakDown(), 3 ticks with the light kept
  *     green is a ψ3 hit (the constraint is live).
  *   - Scenario round trip: the ψ2 run saved as a scenario (the inspector's «Save as scenario»), replayed once before the
- *     reload, the project saved, the page reloaded, the scenario replayed: the same hit at the same step. Known-failing: the
- *     DCN replay diverges at step 1 (simScenarios.ts:86); the persistence half is its own check.
+ *     reload, the project saved, the page reloaded, the scenario replayed: the same hit at the same step. The replay reads
+ *     the press's own candidates (P-2026-11-29-0920); the persistence half is its own check.
  *   - φ1 demo, last, in memory only (never saved, never exported): W2 fires on a class test of the opposite light (the
  *     control of the W checks), then Red.switch without the opposite-red guard, and φ1 hits.
  * Crops, light theme: 1-class-diagram, 2-objects-green (normal run, one light green), 3-psi2-hit (the hit line and the
@@ -650,13 +650,12 @@ async function objectLevel(page: Page, errors: string[]) {
     const replayed = await readRun(page, mid);
     const result = await page.locator('.sim-inspector__scenario-result').first().textContent().catch(() => null);
     meas('replayed', { hasReplay, result, trace: replayed.trace, hits: replayed.hits, line: (await readPanel(page)).hit });
-    // Known-failing (P-2026-11-28-2025): the replay diverges at step 1 before the reload too, while the panel offers the same
-    // input; checkScenarioStep takes the offered choices from netStep `candidates` over run.net (simScenarios.ts:86), a DCN run
-    // steps through its nucleus (simBridge.ts:868-887). The persistence half holds: the scenario is stored and survives the reload.
-    check('scenario round trip: saved, reloaded, replayed: the same servedQueue@ew hit at the same step (known-failing: DCN replay, simScenarios.ts:86)',
+    // Known-failing until P-2026-11-29-0920: checkScenarioStep read netStep `candidates` over run.net and diverged at step 1;
+    // it now reads `runCandidates`, the DCN nucleus's folded choices a press reads. The persistence half is its own check.
+    check('scenario round trip: saved, reloaded, replayed: the same servedQueue@ew hit at the same step',
         canSave && stored.saved && !!stored.raw && hasReplay
         && replayed.trace === psi2.step && replayed.hits.some((h) => /servedQueue@ew/.test(h)) && /^Passed/.test(result ?? ''),
-        { canSave, saved: stored.saved, hasReplay, result, replayedAt: replayed.trace, hitAt: psi2.step, hits: replayed.hits }, true);
+        { canSave, saved: stored.saved, hasReplay, result, replayedAt: replayed.trace, hitAt: psi2.step, hits: replayed.hits });
     check('scenario persistence: the saved scenario is stored on the model and offered for replay after the reload', canSave && stored.saved && !!stored.raw && hasReplay,
         { canSave, saved: stored.saved, stored: !!stored.raw, hasReplay });
 
