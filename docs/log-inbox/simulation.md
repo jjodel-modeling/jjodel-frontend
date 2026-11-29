@@ -114,3 +114,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, probe): no UI change, gates green, no visual check needed
 **Notes**: Rollback tag `pre-sim-stc-facts` on `9451fb768` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0113/result.json`.
 **Prompt document name**: 2026-11-29 01:13
+
+## 2026-11-29 — feat: mixin rule for the reference-type and subclass verdicts (P-2026-11-29-0055)
+**Prompt**: `claude_2026-11-29_0055_prompt_sim_verdict_mixin.md`: implement R-SIM-150 in `bindingCompat.ts` `judge`: an unrelated class (SUBCLASS_OF roles) or reference type (VALUES_OF roles) with a common concrete subclass warns instead of being incompatible; tests first, parity on the four demo metamodels, mutation bench.
+**Files touched**: `bef84048a` test: `frontend/src/model/simulation/__tests__/bindingCompat.test.ts`, `frontend/scripts/probe/sim-verdict-parity.ts` (new probe); `57852b5dc` feat: `frontend/src/model/simulation/bindingCompat.ts`; the closure commit: `docs/log-inbox/simulation.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck exit 0; bindingCompat 40 of 40; src/model/simulation 961 of 961; full suite 16924 passed, 3 known import failures plus 2 Chromium files that timed out under load and pass alone (18 of 18); build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Parity: the probe dumps 190 verdicts (every role, four scenes), empty diff before and after (the 94 judged by the two tests are a subset). Mutation bench: 5 mutants, all killed (6, 6, 7, 1, 4 tests). The VALUES_OF text is the prompt's single template for all three roles; for ownedTransitions the outsider is a no-target edge, not left out.
+**Prompt document name**: 2026-11-29 00:55
