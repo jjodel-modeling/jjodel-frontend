@@ -17,14 +17,16 @@
  *   control flow excepted (R-SIM-81);
  * - subclass: Initial, Terminal, Accepting, Activity final, Fork and Join are a
  *   proper subclass of Node, Inhibitor arc of Arc; the context class or a
- *   superclass of it warns (every instance would play the role);
+ *   superclass of it warns (every instance would play the role), and so does an
+ *   unrelated class with a common concrete subclass (R-SIM-150), else it is incompatible;
  * - owner: a feature is declared on the lineage of the class whose instances
  *   the role reads (Node, Transition, Arc, the event class); on a proper
  *   subclass of it it warns (the other instances do not carry it); on an
  *   unrelated class it warns too when a common concrete subclass exists (a
  *   mixin owner, R-SIM-89), else it is incompatible;
  * - reference type: Next state and Source lead to Node, Owned transitions to
- *   Transition, a wider type warns; an arc end covers Node and Transition, one
+ *   Transition, a wider type warns, an unrelated one with a common concrete
+ *   subclass too (R-SIM-150); an arc end covers Node and Transition, one
  *   of them warns; Trigger leads to a class unrelated to both (R-SIM-16), else
  *   there is no event role (R-SIM-38);
  * - containment: Owned transitions is a composition, the other references are
@@ -224,7 +226,10 @@ function judge(
         const ctx = SUBCLASS_OF[role] && cx[SUBCLASS_OF[role] as Context];
         if (ctx) {
             if (ix.isKind(ctx, id)) warn(`every ${ix.name(ctx)} would be ${label}: choose a subclass of ${ix.name(ctx)}`);
-            else if (!ix.isKind(id, ctx)) bad(`${name} is not a kind of ${ix.name(ctx)}`);
+            else if (!ix.isKind(id, ctx)) {
+                if (ix.hasCommonConcreteSubclass(ctx, id)) warn(`only ${name} instances that are also ${ix.name(ctx)} are ${label}; the others are not read`);
+                else bad(`${name} is not a kind of ${ix.name(ctx)}`);
+            }
         }
         return verdictOf(id, issues);
     }
@@ -287,10 +292,16 @@ export function containmentRule(ix: Index, r: SketchReference, composition: bool
     return r.composition || r.aggregation ? { verdict: 'warn', why: `${name} is a containment, not a plain reference` } : null;
 }
 
-/** The reference-type rule: `r` leads to a kind of `values`; a wider type warns, an unrelated one is incompatible. */
+/**
+ * The reference-type rule: `r` leads to a kind of `values`; a wider type warns, and so does an unrelated one with a
+ * common concrete subclass (R-SIM-150); any other is incompatible.
+ */
 export function referenceTypeRule(ix: Index, r: SketchReference, values: string): Issue | null {
     if (ix.isKind(r.type, values)) return null;
     if (ix.isKind(values, r.type)) return { verdict: 'warn', why: `${ix.name(r.type)} is wider than ${ix.name(values)}: some values may not be one` };
+    if (ix.hasCommonConcreteSubclass(values, r.type)) {
+        return { verdict: 'warn', why: `${ix.name(r.type)} is not a ${ix.name(values)}: values that are not ${ix.name(values)} are left out with a compile defect` };
+    }
     return { verdict: 'incompatible', why: `${ix.name(r.id)} does not lead to ${ix.name(values)}` };
 }
 

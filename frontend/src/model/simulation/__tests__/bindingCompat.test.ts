@@ -119,6 +119,25 @@ const MIXIN: MetamodelSketch = {
 
 const MIXIN_BAG = { simNode: 'Node' };
 
+/**
+ * Mixin targets (R-SIM-150): X and W are unrelated to Node and Tr. NX is a Node that is also an X, WT a Tr that is
+ * also a W: each pair has a common concrete subclass. Y and V share nothing with either. Z and U share only an
+ * abstract descendant (AZ, AU), which no instance can be.
+ */
+const MIX2: MetamodelSketch = {
+    classes: [
+        C('Node'), C('Tr'), C('X'), C('NX', ['Node', 'X']), C('W'), C('WT', ['Tr', 'W']),
+        C('Y'), C('V'), C('Z'), C('AZ', ['Node', 'Z'], true), C('U'), C('AU', ['Tr', 'U'], true),
+    ],
+    attributes: [],
+    references: [
+        R('Tr', 'toX', 'X'), R('Tr', 'toY', 'Y'), R('Tr', 'toZ', 'Z'),
+        R('Node', 'outW', 'W', true), R('Node', 'outV', 'V', true), R('Node', 'outU', 'U', true),
+    ],
+};
+
+const MIX2_BAG = { simNode: 'Node', simTransition: 'Tr' };
+
 // ---------------------------------------------------------------------------
 
 describe('output shape', () => {
@@ -357,6 +376,64 @@ describe('owner roles: a mixin owner (R-SIM-89)', () => {
     it('an abstract common subclass with no concrete descendant does not count: still incompatible (killed by counting an abstract common subclass)', () => {
         const v = bindingVerdicts(profile('extendedStateMachine'), MIXIN_BAG, MIXIN);
         expect(why(v, 'entry', 'MixinBase.thing')).toContain('is not a feature of Node');
+    });
+});
+
+describe('the subclass test, a mixin class (R-SIM-150)', () => {
+    it('a class unrelated to Node with a common concrete subclass warns, with the exact text, for every role of the test (killed by leaving it incompatible, or dropping the concrete check)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'initial')).toMatchObject({ X: warn, NX: ok });
+        expect(why(v, 'initial', 'X')).toBe('only X instances that are also Node are Initial; the others are not read');
+        expect(mapOf(v, 'terminal').X).toBe(warn);
+        expect(why(v, 'terminal', 'X')).toBe('only X instances that are also Node are Terminal; the others are not read');
+        const fc = bindingVerdicts(profile('flowchart'), MIX2_BAG, MIX2);
+        for (const role of ['fork', 'join', 'activityFinal'] as RoleId[]) expect(mapOf(fc, role).X).toBe(warn);
+    });
+
+    it('a class with nothing in common with Node stays incompatible, with the old text (killed by warning on any unrelated class)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'initial')).toMatchObject({ Y: bad, V: bad, Tr: bad });
+        expect(why(v, 'initial', 'Y')).toBe('Y is not a kind of Node');
+    });
+
+    it('a class whose only common descendant is abstract stays incompatible (killed by counting an abstract common subclass)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'initial').Z).toBe(bad);
+        expect(why(v, 'initial', 'Z')).toBe('Z is not a kind of Node');
+    });
+
+    it('the Inhibitor arc takes the same rule against Arc (killed by applying the mixin rule to the node context only)', () => {
+        const sketch: MetamodelSketch = {
+            classes: [C('Place'), C('PTrans'), C('Arc'), C('Tagged'), C('TaggedArc', ['Arc', 'Tagged']), C('Other')],
+            attributes: [], references: [],
+        };
+        const v = bindingVerdicts(profile('petri'), { simNode: 'Place', simTransition: 'PTrans', simArc: 'Arc' }, sketch);
+        expect(mapOf(v, 'inhibitorArc')).toMatchObject({ Tagged: warn, Other: bad, TaggedArc: ok });
+    });
+});
+
+describe('the reference-type test, a mixin type (R-SIM-150)', () => {
+    it('a type unrelated to the target with a common concrete subclass warns, with the exact text, for Next state, Source and Owned transitions (killed by leaving it incompatible, or dropping the concrete check)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'nextState')['Tr.toX']).toBe(warn);
+        expect(why(v, 'nextState', 'Tr.toX')).toBe('X is not a Node: values that are not Node are left out with a compile defect');
+        expect(mapOf(v, 'source')['Tr.toX']).toBe(warn);
+        expect(mapOf(v, 'ownedTransitions')['Node.outW']).toBe(warn);
+        expect(why(v, 'ownedTransitions', 'Node.outW')).toBe('W is not a Tr: values that are not Tr are left out with a compile defect');
+    });
+
+    it('a type with nothing in common with the target stays incompatible, with the old text (killed by warning on any unrelated type)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'nextState')['Tr.toY']).toBe(bad);
+        expect(why(v, 'nextState', 'Tr.toY')).toBe('Tr.toY does not lead to Node');
+        expect(mapOf(v, 'ownedTransitions')['Node.outV']).toBe(bad);
+        expect(why(v, 'ownedTransitions', 'Node.outV')).toBe('Node.outV does not lead to Tr');
+    });
+
+    it('a type whose only common descendant is abstract stays incompatible (killed by counting an abstract common subclass)', () => {
+        const v = bindingVerdicts(profile('stateMachine'), MIX2_BAG, MIX2);
+        expect(mapOf(v, 'nextState')['Tr.toZ']).toBe(bad);
+        expect(mapOf(v, 'ownedTransitions')['Node.outU']).toBe(bad);
     });
 });
 

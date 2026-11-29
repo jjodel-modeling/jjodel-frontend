@@ -76,6 +76,97 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 
 **Ticket** (for the `dcn` front, read, not measured): a DCN run reads `ontoBindings` from the M2 bag (`dcnToProblems.ts:125,128`) but `runSignature` hashes only that bag's `sim*` keys (`simBridge.ts:945`), so a binding edit does not interrupt a running DCN run; report §4.
 
+## 2026-11-29 — merge: sim-dcn-roles into alfonso-frontend-jjtl (P-2026-11-29-0059)
+**Prompt**: `claude_2026-11-29_0059_prompt_merge_sim-dcn-roles.md`, a direct merge by `lane-run merge --direct`, no session: `sim-dcn-roles` at `609c49599` into `alfonso-frontend-jjtl`, merge base `9b9773ef8`, 4 commits on the branch side.
+**Files touched**: merge `152bff11f`: 5 files from the branch side (`docs/discovery/assets/sim-dcn-esm-roles/probe-output.txt`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md`, `docs/log-inbox/simulation.md`, `docs/prompts/claude_2026-11-28_2245_prompt_sim_dcn_esm_roles_discovery.md`, `frontend/scripts/probe/sim-dcn-esm-roles.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `152bff11f` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16920 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, probe, log-inbox lines): no UI change, gates green, no visual check needed
+**Notes**: Rollback tag `pre-sim-dcn-roles` on `20a4164ea` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0059/result.json`.
+**Prompt document name**: 2026-11-29 00:59
+
+## 2026-11-29 — discovery: STC paper facts and request 5 verdicts, measured
+**Prompt**: P-2026-11-28-2355, Phase 1: confirm or correct the seven facts of the STC memo's request 4, measure the subclass and reference-type verdicts of request 5 against an engine run, the printed numbers, and the freeze conditions of request 6
+**Files touched**: frontend/scripts/probe/sim-stc-verdicts.ts (689f86d7b); docs/discovery/discovery_2026-11-28_sim_stc_paper_facts.md, docs/discovery/assets/sim-stc-facts/probe-output.txt, docs/log-inbox/simulation.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probe ALL GREEN, 36 checks. Facts 1, 2, 5 confirmed; 3, 4, 6, 7 corrected. Request 5: mixin outsider treated no worse than today's warn in all ten roles, no crash or wrong token, 0 of 94 demo candidates move. Freeze: 3 of 4 conditions open. Continued after a context ceiling. Detail in the report.
+**Prompt document name**: 2026-11-28 23:55
+
+## 2026-11-29 — merge: sim-stc-facts into alfonso-frontend-jjtl (P-2026-11-29-0113)
+**Prompt**: `claude_2026-11-29_0113_prompt_merge_sim-stc-facts.md`, a direct merge by `lane-run merge --direct`, no session: `sim-stc-facts` at `8ac543a3b` into `alfonso-frontend-jjtl`, merge base `9b9773ef8`, 3 commits on the branch side.
+**Files touched**: merge `a81105858`: 5 files from the branch side (`docs/discovery/assets/sim-stc-facts/probe-output.txt`, `docs/discovery/discovery_2026-11-28_sim_stc_paper_facts.md`, `docs/log-inbox/simulation.md`, `docs/prompts/claude_2026-11-28_2355_prompt_sim_stc_paper_facts_discovery.md`, `frontend/scripts/probe/sim-stc-verdicts.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a81105858` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16920 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, probe): no UI change, gates green, no visual check needed
+**Notes**: Rollback tag `pre-sim-stc-facts` on `9451fb768` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0113/result.json`.
+**Prompt document name**: 2026-11-29 01:13
+
+## 2026-11-29 — feat: mixin rule for the reference-type and subclass verdicts (P-2026-11-29-0055)
+**Prompt**: `claude_2026-11-29_0055_prompt_sim_verdict_mixin.md`: implement R-SIM-150 in `bindingCompat.ts` `judge`: an unrelated class (SUBCLASS_OF roles) or reference type (VALUES_OF roles) with a common concrete subclass warns instead of being incompatible; tests first, parity on the four demo metamodels, mutation bench.
+**Files touched**: `bef84048a` test: `frontend/src/model/simulation/__tests__/bindingCompat.test.ts`, `frontend/scripts/probe/sim-verdict-parity.ts` (new probe); `57852b5dc` feat: `frontend/src/model/simulation/bindingCompat.ts`; the closure commit: `docs/log-inbox/simulation.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck exit 0; bindingCompat 40 of 40; src/model/simulation 961 of 961; full suite 16924 passed, 3 known import failures plus 2 Chromium files that timed out under load and pass alone (18 of 18); build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Parity: the probe dumps 190 verdicts (every role, four scenes), empty diff before and after (the 94 judged by the two tests are a subset). Mutation bench: 5 mutants, all killed (6, 6, 7, 1, 4 tests). The VALUES_OF text is the prompt's single template for all three roles; for ownedTransitions the outsider is a no-target edge, not left out.
+**Prompt document name**: 2026-11-29 00:55
+
+## 2026-11-29 — merge: sim-verdict-mixin into alfonso-frontend-jjtl (P-2026-11-29-0128)
+**Prompt**: `claude_2026-11-29_0128_prompt_merge_sim-verdict-mixin.md`, a direct merge by `lane-run merge --direct`, no session: `sim-verdict-mixin` at `2fef4c7a4` into `alfonso-frontend-jjtl`, merge base `296f675c6`, 3 commits on the branch side.
+**Files touched**: merge `61e4c9861`: 4 files from the branch side (`docs/log-inbox/simulation.md`, `frontend/scripts/probe/sim-verdict-parity.ts`, `frontend/src/model/simulation/__tests__/bindingCompat.test.ts`, `frontend/src/model/simulation/bindingCompat.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `61e4c9861` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16927 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: bindingCompat verdict change for mixin cases only (R-SIM-150); 0 of 94 demo binding candidates move (P-2026-11-28-2355 probe); gates green; no demo scene change
+**Notes**: Rollback tag `pre-sim-verdict-mixin` on `b0876b20c` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0128/result.json`.
+**Prompt document name**: 2026-11-29 01:28
+
+## 2026-11-29 — docs: R-SIM cross-references after the dcn front (P-2026-11-29-0057)
+**Prompt**: `claude_2026-11-29_0057_prompt_sim_xref_notes.md`, A7 of P-2026-11-28-2245: append a dated cross-reference line under R-SIM-16, 19, 29, 48, 54, 67, 68 (rows not amended) from §4 of the dcn_esm_roles report, plus a note for R-SIM-145 (no row yet).
+**Files touched**: `docs/decisions.md` (`7c9087778`); `docs/log-inbox/simulation.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The report was absent from the tree at start (only on sim-dcn-roles), so the lane stopped (rule 15); resumed after merge 152bff11f. The file:line citations of §4 re-read on the tree and hold. R-SIM-16/29 note on 69d4a4da7 is from its subject and files, diff not read. The R-SIM-145 note stands between the R-SIM-144 row and the R-SIM-146 heading.
+**Prompt document name**: 2026-11-29 00:57
+
+## 2026-11-29 — merge: sim-xref-notes into alfonso-frontend-jjtl (P-2026-11-29-0143)
+**Prompt**: `claude_2026-11-29_0143_prompt_merge_sim-xref-notes.md`, a direct merge by `lane-run merge --direct`, no session: `sim-xref-notes` at `1a5969e37` into `alfonso-frontend-jjtl`, merge base `152bff11f`, 2 commits on the branch side.
+**Files touched**: merge `e5f7d70a2`: 2 files from the branch side (`docs/decisions.md`, `docs/log-inbox/simulation.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e5f7d70a2` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16927 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (cross-reference lines in decisions.md): no UI change, gates green
+**Notes**: Rollback tag `pre-sim-xref-notes` on `ff5278c05` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0143/result.json`.
+**Prompt document name**: 2026-11-29 01:43
+
 ## 2026-11-29 — feat(sim): halting role H1 and the late-role codec fill-in (P-2026-11-29-0056)
 **Prompt**: Slices S1 and S2 of the dcn ESM roles report as R-SIM-149 fixes them: late roles a stored profile may lack decode `off` (profileCodec); role `halting` (simHalting), a step marking a halting place returns `halted` with σ pre-step; panel line, coverage, ESM `edit`; tests first, probes, visual check.
 **Files touched**: `f542854e3` halting.test.ts, simHalting.test.ts (new); `67ff9eff0` profileCodec.ts, roleCatalog.ts, stcFromRoles.ts, netTypes.ts, netCompile.ts, netStep.ts, simProfiles.ts, bindingCompat.ts, simBridge.ts, simCoverage.ts, pins in roleCatalog.test, simProfiles.test, profileBinder.test, simRoleStatus.test, simRolesDraft.test; `2379cac8f` scripts/probe/sim-dcn-halting.ts; `20fd7e80f` scripts/probe/sim-dcn-halting-visual.ts

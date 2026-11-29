@@ -1,0 +1,138 @@
+── R5 subclass test (SUBCLASS_OF), control flow ──
+MEAS  R5 initial := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 initial := XN run  {"places":"a,b,e","σ0":"b:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tbe"],"fired":"tbe fired → e:1"}
+MEAS  R5 initial := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 initial := X run  {"places":"a,b,e","σ0":"b:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tbe"],"fired":"tbe fired → e:1"}
+MEAS  R5 initial := today warn: Element, a superclass of Node verdict  warn («every Node would be Initial: choose a subclass of Node»)
+MEAS  R5 initial := Element run  {"places":"a,b,e","σ0":"a:1,b:1,e:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab","tbe"],"fired":"tab halted → a:1,b:1,e:1"}
+MEAS  R5 terminal := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 terminal := XN run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"b","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 terminal := XN run, non-conformant M1 (tac→c, tad→d)  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":["not-a-place@tac","not-a-place@tad"],"final":"b","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 terminal := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 terminal := X run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"b","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 terminal := X run, non-conformant M1 (tac→c, tad→d)  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":["not-a-place@tac","not-a-place@tad"],"final":"b","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 terminal := today warn: Element, a superclass of Node verdict  warn («every Node would be Terminal: choose a subclass of Node»)
+MEAS  R5 terminal := Element run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"a,b,e","accepting":"null","activityFinal":"null","terminatedAtσ0":true,"candidates":[],"fired":"no candidate"}
+MEAS  R5 terminal := Element run, non-conformant M1 (tac→c, tad→d)  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":["not-a-place@tac","not-a-place@tad"],"final":"a,b,e","accepting":"null","activityFinal":"null","terminatedAtσ0":true,"candidates":[],"fired":"no candidate"}
+MEAS  R5 accepting := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 accepting := XN run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"b","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 accepting := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 accepting := X run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"b","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 accepting := today warn: Element, a superclass of Node verdict  warn («every Node would be Accepting: choose a subclass of Node»)
+MEAS  R5 accepting := Element run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"a,b,e","activityFinal":"null","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 activityFinal := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 activityFinal := XN run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"b","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 activityFinal := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 activityFinal := X run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"b","terminatedAtσ0":false,"candidates":["tab"],"fired":"tab fired → b:1"}
+MEAS  R5 activityFinal := today warn: Element, a superclass of Node verdict  warn («every Node would be Activity final: choose a subclass of Node»)
+MEAS  R5 activityFinal := Element run  {"places":"a,b,e","σ0":"a:1","transitions":["tab(a→b)","tbe(b→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"a,b,e","terminatedAtσ0":true,"candidates":[],"fired":"no candidate"}
+MEAS  R5 fork := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 fork := XN run  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 fork := XN run, non-conformant M1 (tac→c, tad→d)  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":["not-a-place@tac","not-a-place@tad"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 fork := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 fork := X run  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 fork := X run, non-conformant M1 (tac→c, tad→d)  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":["not-a-place@tad","pseudo-open@c"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 fork := today warn: Element, a superclass of Node verdict  warn («every Node would be Fork: choose a subclass of Node»)
+MEAS  R5 fork := Element run  {"places":"∅","σ0":"∅","transitions":[],"defects":["pseudo-chain@tab","pseudo-chain@tbe"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+MEAS  R5 fork := Element run, non-conformant M1 (tac→c, tad→d)  {"places":"∅","σ0":"∅","transitions":[],"defects":["pseudo-chain@tab","not-a-place@tac","pseudo-chain@tad","pseudo-chain@tbe"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+MEAS  R5 join := ok: XN, a proper kind of Node verdict  ok
+MEAS  R5 join := XN run  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 join := XN run, non-conformant M1 (tac→c, tad→d)  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":["not-a-place@tac","not-a-place@tad"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 join := mixin: X, unrelated to Node, common concrete XN verdict  incompatible («X is not a kind of Node»)
+MEAS  R5 join := X run  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 join := X run, non-conformant M1 (tac→c, tad→d)  {"places":"a,e","σ0":"a:1","transitions":["b(a→e)"],"defects":["not-a-place@tad","pseudo-open@c"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["b"],"fired":"b fired → e:1"}
+MEAS  R5 join := today warn: Element, a superclass of Node verdict  warn («every Node would be Join: choose a subclass of Node»)
+MEAS  R5 join := Element run  {"places":"∅","σ0":"∅","transitions":[],"defects":["pseudo-chain@tab","pseudo-chain@tbe"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+MEAS  R5 join := Element run, non-conformant M1 (tac→c, tad→d)  {"places":"∅","σ0":"∅","transitions":[],"defects":["pseudo-chain@tab","not-a-place@tac","pseudo-chain@tad","pseudo-chain@tbe"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+PASS  R5 initial := X: the X that is not a Node gets no token and no defect
+PASS  R5 fork := X, conformant M1: the isolated X is neither a place nor a transition, no defect
+PASS  R5 fork := X, non-conformant M1: the edge into the X is pseudo-open where XN gives not-a-place
+PASS  R5 fork := Element (today warn): every Node is a fork, every edge is pseudo-chain, the net has no place and no transition
+── R5 subclass test (SUBCLASS_OF), Petri: Inhibitor arc ──
+MEAS  R5 inhibitorArc := ok: XA, a proper kind of Arc verdict  ok
+MEAS  R5 inhibitorArc := XA run  {"places":"p1,p2,p3","σ0":"p1:1,p3:1","transitions":["t1(p1→p2 ⊸p3)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+MEAS  R5 inhibitorArc := mixin: X, unrelated to Arc, common concrete XA verdict  incompatible («X is not a kind of Arc»)
+MEAS  R5 inhibitorArc := X run  {"places":"p1,p2,p3","σ0":"p1:1,p3:1","transitions":["t1(p1→p2 ⊸p3)"],"defects":["bad-arc@x"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+MEAS  R5 inhibitorArc := today warn: ArcBase, a superclass of Arc verdict  warn («every Arc would be Inhibitor arc: choose a subclass of Arc»)
+MEAS  R5 inhibitorArc := ArcBase run  {"places":"p1,p2,p3","σ0":"p1:1,p3:1","transitions":["t1(→ ⊸p1+p3)"],"defects":["bad-arc@a2","bad-arc@ab"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":[],"fired":"no candidate"}
+PASS  R5 inhibitorArc := X: the X that is not an Arc is read as an arc and is the compile defect bad-arc
+PASS  R5 inhibitorArc := ArcBase (today warn): the ArcBase that is not an Arc is bad-arc too
+── R5 reference-type test (VALUES_OF) ──
+MEAS  R5 nextState := ok: Tr.next (Node) verdict  ok
+MEAS  R5 nextState := Tr.next run  {"places":"a,b,e","σ0":"a:1","transitions":["t1(a→b)","t2(a→e)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1","t2"],"fired":"t1 fired → b:1"}
+MEAS  R5 nextState := mixin: Tr.nextY (Y, unrelated to Node, common concrete YN) verdict  incompatible («Tr.nextY does not lead to Node»)
+MEAS  R5 nextState := Tr.nextY run  {"places":"a,b","σ0":"a:1","transitions":["t1(a→b)"],"defects":["not-a-place@t2"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → b:1"}
+MEAS  R5 nextState := today warn: Tr.nextE (Element, wider than Node) verdict  warn («Element is wider than Node: some values may not be one»)
+MEAS  R5 nextState := Tr.nextE run  {"places":"a,b","σ0":"a:1","transitions":["t1(a→b)"],"defects":["not-a-place@t2"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → b:1"}
+PASS  R5 nextState := Tr.nextY: the edge into a Y that is not a Node is not-a-place, the edge into the YN compiles
+MEAS  R5 source := ok: Tr.src (Node) verdict  ok
+MEAS  R5 source := Tr.src run  {"places":"a,b,e","σ0":"b:1","transitions":["t1(b→a)","t2(e→a)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → a:1"}
+MEAS  R5 source := mixin: Tr.srcY (Y, unrelated to Node, common concrete YN) verdict  incompatible («Tr.srcY does not lead to Node»)
+MEAS  R5 source := Tr.srcY run  {"places":"a,b","σ0":"b:1","transitions":["t1(b→a)"],"defects":["not-a-place@t2"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → a:1"}
+MEAS  R5 source := today warn: Tr.srcE (Element, wider than Node) verdict  warn («Element is wider than Node: some values may not be one»)
+MEAS  R5 source := Tr.srcE run  {"places":"a,b","σ0":"b:1","transitions":["t1(b→a)"],"defects":["not-a-place@t2"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → a:1"}
+PASS  R5 source := Tr.srcY: the edge from a Y that is not a Node is not-a-place, the edge from the YNI fires
+MEAS  R5 ownedTransitions := ok: Node.out (Tr) verdict  ok
+MEAS  R5 ownedTransitions := Node.out run  {"places":"a,b","σ0":"a:1","transitions":["t1(a→b)"],"defects":[],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → b:1"}
+MEAS  R5 ownedTransitions := mixin: Node.outZ (Z, unrelated to Tr, common concrete ZT) verdict  incompatible («Node.outZ does not lead to Tr»)
+MEAS  R5 ownedTransitions := Node.outZ run  {"places":"a,b","σ0":"a:1","transitions":["zt(a→b)"],"defects":["no-target@z","no-target@zn"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["zt"],"fired":"zt fired → b:1"}
+MEAS  R5 ownedTransitions := today warn: Node.outB (TrBase, wider than Tr) verdict  warn («TrBase is wider than Tr: some values may not be one»)
+MEAS  R5 ownedTransitions := Node.outB run  {"places":"a,b","σ0":"a:1","transitions":["tb(a→b)"],"defects":["no-target@tbase"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tb"],"fired":"tb fired → b:1"}
+MEAS  R5 ownedTransitions := today warn: Node.outR (Root, wider than Tr and than Node) verdict  warn («Root is wider than Tr: some values may not be one»)
+MEAS  R5 ownedTransitions := Node.outR run  {"places":"a,b","σ0":"a:1","transitions":["tr(a→b)"],"defects":["no-target@en"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["tr"],"fired":"tr fired → b:1"}
+PASS  R5 ownedTransitions := Node.outZ: an owned Z that is not a Tr is an edge with no target (no-target)
+PASS  R5 ownedTransitions := Node.outZ: an owned ZN (a Node) is taken as an edge and is no longer a place
+PASS  R5 ownedTransitions := Node.outR (today warn): an owned Node is taken as an edge too
+── R5D the four demo metamodels ──
+MEAS  R5D scene_1_DemoPEST.jjodel (stateMachine) candidates judged by the two tests  {"judged":19,"wouldMoveToWarn":[]}
+MEAS  R5D scene_2_DemoPetri.jjodel (petri) candidates judged by the two tests  {"judged":10,"wouldMoveToWarn":[]}
+MEAS  R5D scene_3_DemoESM.jjodel (extendedStateMachine) candidates judged by the two tests  {"judged":19,"wouldMoveToWarn":[]}
+MEAS  R5D scene_4_DemoFlowB.jjodel (flowchart) candidates judged by the two tests  {"judged":46,"wouldMoveToWarn":[]}
+PASS  R5D: on the four demo metamodels no candidate of the two tests would move  0 would move
+── F1..F7 the seven facts ──
+MEAS  F1 simBound  ["absent → k=1","\"\" → k=1","1 → k=1","\" 3 \" → k=3","3 (number) → k=3","0 → no STC","-1 → no STC","1.5 → no STC","2.0 (number) → k=2","2.5 (number) → no STC","abc → no STC"]
+PASS  F1 the bound is 1 when unset; 0, -1, 1.5, 2.5 and abc give no STC
+MEAS  F2 Initial and Initial marking both set, k=1  {"σ0":"d:1","defects":["initial-over-bound@b: initial marking 2: an integer in 0..1 is required","initial-over-bound@c: initial marking 1: an integer in 0..1 is required","initial-over-bound@e: initial marking 1.5: an integer in 0..1 is required"]}
+PASS  F2 with Initial marking set, Initial is not read: the NInit with no value starts empty
+PASS  F2 2 over k=1, the string "1" and 1.5 are initial-over-bound and start empty
+PASS  F2 without Initial marking: one token on each instance of Initial
+MEAS  F3 else-twice  {"defects":["else-twice@e1","else-twice@e2"],"transitions":["tk(k→m)","e3(a→b)"]}
+PASS  F3 else-twice: the defect is listed and the control edge still compiles
+MEAS  F3 else-position  {"defects":["else-position@e1"],"transitions":["tk(k→m)"]}
+PASS  F3 else-position: the defect is listed and the control edge still compiles
+MEAS  F3 pseudo-chain  {"defects":["pseudo-chain@e1","pseudo-open@f","pseudo-open@j"],"transitions":["tk(k→m)"]}
+PASS  F3 pseudo-chain: the defect is listed and the control edge still compiles
+MEAS  F3 pseudo-open  {"defects":["pseudo-open@f"],"transitions":["tk(k→m)"]}
+PASS  F3 pseudo-open: the defect is listed and the control edge still compiles
+PASS  F3 pseudo-chain: the chained edge goes, and both fork and join it left behind become pseudo-open
+PASS  F3 else-position: the whole fork goes, its other edges with it (no transition carries e0 or e2)
+PASS  F3 else-twice: both else edges go, the sibling stays
+MEAS  F3 bad-weight  {"places":"p1,p2","σ0":"∅","transitions":["t1(→p2)"],"defects":["bad-weight@a1"],"final":"null","accepting":"null","activityFinal":"null","terminatedAtσ0":false,"candidates":["t1"],"fired":"t1 fired → p2:1"}
+PASS  F3 bad-weight: the arc goes, its transition stays with a smaller preset, and fires from an empty p1
+MEAS  F4 guards  {"x ==":"parse-error: 1:5 Expected expression","now() == 1":"subset: E-CALL: `now(…)` calls a function, and guards have none: builtins such as now() are not available.","node.[x] == 1":"subset: E-NODE: `node` is presentation state: a guard cannot depend on it (R-SIM-18).","self.[x] == 1":"no defect"}
+MEAS  F4 actions  {"model.[x] :=":"1:13 Expected expression","model.[x] := now()":"no defect","model.[x] := node.[y]":"E-NODE: `node` is presentation state: a semantic assignment cannot read it (R-SIM-18).","model.[x] := if true then 1":"no defect"}
+PASS  F4 a guard that does not parse, or with a subset error, is a compiled defect
+PASS  F4 an action carries a compiled defect only when it does not parse or reads node (E-NODE); E-CALL and E-NOELSE do not
+MEAS  F5 fused transitions and their outputs  {"transitions":["f origin e0,f,e2,e1","j origin e3,e4,j,e5"],"outputs":{"f":["in","x","y","x"],"j":["p","q","out"]}}
+PASS  F5 fork: the edge in first, then the edges out in the order the owner lists them; duplicates kept
+PASS  F5 join: the edges in, then the edge out
+MEAS  F6 a model global over a metamodel global  {"merged":["coins=2"],"mergeDefects":[],"compileDefects":[],"coins":2}
+MEAS  F6 two model globals of one name  {"merged":["coins=1","coins=2"],"mergeDefects":[],"compileDefects":["twice@M"],"coins":1}
+MEAS  F6 two metamodel globals of one name  {"merged":["coins=1","coins=2"],"mergeDefects":[],"compileDefects":["twice@M"],"coins":1}
+MEAS  F6 a model presentation global over a metamodel semantic one  {"merged":["coins=2"],"mergeDefects":[],"compileDefects":[],"coins":2}
+PASS  F6 the model global replaces the metamodel one by name, no defect
+PASS  F6 two model globals: the merge keeps both, the compiler keeps the first and lists the second as twice
+PASS  F6 two metamodel globals: the first holds, the second is twice
+PASS  F6 a model global of another space replaces the metamodel one with no two-spaces defect
+MEAS  F7 Source and Owned transitions both bound: presets  {"e1":"a","e2":"b","e3":"b"}
+PASS  F7 per edge: an edge with no Source value takes its owner, a Source value wins over the owner, an unowned edge with a Source compiles
+MEAS  F7 validateProfile on a copy of Flowchart  {"sourceOff":[],"ownedOff":[],"bothOff":["closureRoleOff"]}
+PASS  F7 Source off alone is valid, Owned transitions off alone is valid, both off is closureRoleOff
+MEAS  F7 the modes of Source and Owned transitions in the control-flow system profiles  ["flowchart: source edit, ownedTransitions edit","stateMachine: source edit, ownedTransitions edit","extendedStateMachine: source edit, ownedTransitions edit","dfa: source edit, ownedTransitions edit","nfa: source edit, ownedTransitions edit","moore: source edit, ownedTransitions edit","mealy: source edit, ownedTransitions edit"]
+── N the numbers ──
+MEAS  N roles  {"all":48,"catalog":48,"withoutDcn":28,"byGroup":{"general":8,"controlFlow":5,"petri":5,"events":3,"data":5,"output":2,"dcn":20}}
+MEAS  N shapes  ["controlFlow","petri","dcn"]
+MEAS  N system profiles  ["petri (petri)","flowchart (controlFlow)","stateMachine (controlFlow)","extendedStateMachine (controlFlow)","dfa (controlFlow)","nfa (controlFlow)","moore (controlFlow)","mealy (controlFlow)","dynamicClassification (dcn)"]
+PASS  N the paper's 28 roles are the catalog without the dcn group  28
+PASS  N the paper's eight profiles are the system profiles without Dynamic classification
+ALL GREEN
