@@ -79,3 +79,23 @@ answered by the GO at 23:31. The first Phase 2 session ran out of context after 
 handoff headings, sealed the handoff and resumed fresh. Under `/lane auto` the fresh session finished in 17 minutes
 with green gates; the merge lane resolved one union conflict in `dcn.md`, passed the full suite, took the chat's
 smoke (3001 answered 200) and flipped its Status. The worktree was removed; the branch is kept.
+
+## Addendum 2026-11-29 morning
+
+Alfonso, 08:42: «per il ticket decidi tu con /lane auto». The chat chose a public accessor. Lane P-2026-11-29-0845
+(fast): `TraceLinkBuilder.lastBinding()` replaces the cast on the private `link` (`3e7db5f78`); two tests
+(`f1e3ac9d0`): a bare `{ self: m }` key in `translate` is accepted and equals `'self'`; a term bound inside a `forall`
+creation is translated in the object, and the trace carries it only inside the enclosing binding's `targetValue`;
+log `c2fd9c9dd`. JjTL suite 942 tests. Merged as P-2026-11-29-0853 (`73a88156e`, docs `5060f50a3`); worktree removed.
+
+Simulator answer to the memo (`docs/ratifiche/claude_2026-11-29_memo_simulator_answer_dcn_roles.md`), decided by
+chat C-2026-10-10-1620 on Alfonso's delegation:
+
+- R-SIM-148: variables are M1 objects in a dedicated ESM metamodel, roles `variable`, `variableDomain`,
+  `variableInitial`, domain `boolean`, `m..n` or `{A, B}`; DemoESM unchanged. Slices S3+S4 in lane P-2026-11-29-0858.
+- R-SIM-149: role `halting` refuses the step and keeps the pre-step σ (the memo's activity-final proposal ended with
+  the post-step σ, which would part the traces from the DCN nucleus). Merged `c0a5d7746`.
+- Tickets for the dcn front: `ontoBindings` not covered by `runSignature`; `simRoleStatus.ts` has no `halting` row;
+  the JS codegen target does not copy `halting`.
+
+(d') can start once S3+S4 land; until then (e) could emit bag records, a choice left to Alfonso.
