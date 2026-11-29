@@ -101,3 +101,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: non applicabile
 **Notes**: Probe ALL GREEN, 36 checks. Facts 1, 2, 5 confirmed; 3, 4, 6, 7 corrected. Request 5: mixin outsider treated no worse than today's warn in all ten roles, no crash or wrong token, 0 of 94 demo candidates move. Freeze: 3 of 4 conditions open. Continued after a context ceiling. Detail in the report.
 **Prompt document name**: 2026-11-28 23:55
+
+## 2026-11-29 — merge: sim-stc-facts into alfonso-frontend-jjtl (P-2026-11-29-0113)
+**Prompt**: `claude_2026-11-29_0113_prompt_merge_sim-stc-facts.md`, a direct merge by `lane-run merge --direct`, no session: `sim-stc-facts` at `8ac543a3b` into `alfonso-frontend-jjtl`, merge base `9b9773ef8`, 3 commits on the branch side.
+**Files touched**: merge `a81105858`: 5 files from the branch side (`docs/discovery/assets/sim-stc-facts/probe-output.txt`, `docs/discovery/discovery_2026-11-28_sim_stc_paper_facts.md`, `docs/log-inbox/simulation.md`, `docs/prompts/claude_2026-11-28_2355_prompt_sim_stc_paper_facts_discovery.md`, `frontend/scripts/probe/sim-stc-verdicts.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a81105858` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16920 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, probe): no UI change, gates green, no visual check needed
+**Notes**: Rollback tag `pre-sim-stc-facts` on `9451fb768` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0113/result.json`.
+**Prompt document name**: 2026-11-29 01:13
