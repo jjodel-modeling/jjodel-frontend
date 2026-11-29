@@ -11,6 +11,29 @@ This report is a set of hypotheses with evidence, not a reference. Whoever uses 
 
 Tags: **[read]** = read in a file in this phase; **[measured]** = a run in this phase, on HEAD `78b9cafeb`, vite dev server on port 3147, Chromium through Playwright, a throwaway probe under `/tmp/astheme/` (not committed).
 
+## 0. Answer in brief
+
+**Answer.** The direction can be cut into lanes without a data migration. No project file carries a notation or scheme id. They live only in the browser's `localStorage` (§4.1, §4.3). An unknown stored id already opens on Structured + Default, with 0 page errors and 0 console errors (§4.2). The abstract syntax is drawn from code and SCSS, so no VersionFixer migration is needed, and no file of the critical zone has to be touched. The one indirect contact is the IR reading four root variables (§6). `er` has node and edge code of its own. `simplified` and `wireframe` are SCSS only, and both also drop composition diamonds (§1, H2). Edge ink, edge labels, cardinality text and the selection rings bypass the schemes (§2.4). Today only the `compact` notation hides attributes (§7).
+
+**Recommendation.** Option A. It adds two root classes, `nodestyle-<id>` and `colorset-<id>`. The ramps live in tokens, and each style maps fixed steps onto today's consumer variables. Custom palettes keep their stored shape `{id, name, seed}` (§8). Slicing (§8): 1 retire-notations; 2 attributes-toggle; 3 attributes-toggle-ui; 4 ramps-and-styles; 5 style-and-set-selector; 6 custom-palettes-as-ramps; 7 retire-old-schemes (a deletion that waits for a yes). Start with lane 1.
+
+**Decisions awaiting Alfonso.** Ratify the direction and Option A. Give a yes before any narrowing of the exported `NotationMode` / `ColorScheme` unions (Rule 11) and before any deletion (Rule 9, lane 7). Answer the seven questions below.
+
+1. Ramp roles: primary, neutral and enum accent. Is a fourth role needed for packages and objects?
+   Recommended: none, Alfonso decides
+2. Should the edge ink follow the color set, or stay the neutral slate-900 ink?
+   Recommended: none, Alfonso decides
+3. High Contrast and Print: keep both as color sets, turn Print into a style plus a set, or retire them?
+   Recommended: Print becomes the outlined style plus a neutral set (Option A). High Contrast: none, Alfonso decides
+4. The five curated palettes (Sapphire to Crimson): do they become color sets, or go?
+   Recommended: they go in lane 7 after a yes, with stored ids falling back to Default (§4.2)
+5. Compact as a toggle: hide attributes only, or attributes and operations?
+   Recommended: none, Alfonso decides
+6. Where do the ramps live: `styles/tokens/` (Rule 28) or beside `_themes.scss`?
+   Recommended: none, Alfonso decides
+7. Delete the `er`, `simplified` and `wireframe` code in the same series, or leave it unreachable?
+   Recommended: leave it unreachable with `// TODO: cleanup` until a yes. The deletion is lane 7 (§8)
+
 ## Goal
 
 Measure what the five notations and the nine built-in color schemes do today, where their ids are stored and who names them, so that the agreed direction can be cut into lanes: one notation (Structured), `compact` as a View toggle, and two independent axes, node style and color set as tonal ramps.
