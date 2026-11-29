@@ -143,6 +143,9 @@ const overlap = (a: R, b: R) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > to
 const inside = (a: R, b: R) => a.x0 >= b.x0 - tol && a.y0 >= b.y0 - tol && a.x1 <= b.x1 + tol && a.y1 <= b.y1 + tol;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** P-2026-11-29-0850: the stored invariant as the `inv:` row paints it (`omitSelf`), every `self.` prefix removed. A regex of
+ *  the probe's own, not the app's omitSelf.ts: no invariant of this fixture holds a `self.` inside a string literal. */
+const shortInv = (s: string) => s.replace(/(^|[^A-Za-z0-9_.])self\.(?=[A-Za-z0-9_])/g, '$1');
 
 /** Spec §8: every dynamic class inside its viewpoint; the viewpoint is drawn, and is not inside its static class. */
 function containment(g: G[], st: Record<string, Record<string, string[]>>) {
@@ -322,7 +325,8 @@ try {
     const uncapped = dcs.filter((n) => n.inv && n.inv.w < MAX_W - tol).map((n) => n.w - n.inv!.w);
     const chrome = uncapped.length ? Math.min(...uncapped) : Math.max(0, ...dcs.map((n) => n.chrome));
     const inv = dcs.map((n) => {
-        const want = norm(model.invariants[n.name] ?? '');
+        // P-2026-11-29-0850: the row paints the stored text without its `self.` prefixes (omitSelf on the value piece).
+        const want = norm(shortInv(model.invariants[n.name] ?? ''));
         const shown = n.inv ? norm(n.inv.spans.slice(1).join(' ')) : '';
         return { name: n.name, full: !!n.inv && want.length > 0 && shown === want, lead: n.inv?.spans[0] ?? null, rowW: n.inv?.w ?? null,
             w: n.w, limit: r1(MAX_W + chrome), ok: !!n.inv && n.w <= MAX_W + chrome + tol && n.inv.w <= MAX_W + tol && n.inv.spans[0] === 'inv:',
@@ -386,6 +390,29 @@ try {
     check('K-11 the ψ and range rows read their literals\' spacing: textContent and painted text equal, column gap 0, no space between spans',
         run.every((r: any) => r.found && r.painted === r.t && r.gap === '0px' && r.between.every((d: number) => Math.abs(d) <= 0.5)), run);
 
+    // K-12 (P-2026-11-29-0850) the `inv:` rows without `self.`, the model keeping it; a double click on Empty's value opens the
+    // input on the stored text, Escape closes it with nothing written.
+    const invRows = dcs.map((n) => ({ name: n.name, row: n.inv ? norm(n.inv.spans.join(' ')) : null, stored: model.invariants[n.name] ?? '' }));
+    const empty = dcs.find((n) => n.name === 'Empty');
+    const valueSpan = empty ? page.locator(`${ACTIVE} .react-flow__node[data-id="${empty.vertex}"] .ir-row`, { hasText: /^inv:/ }).locator('.ir-row__value--editable').first() : null;
+    let seed: string | null = null, openAfterEscape = -1;
+    if (valueSpan && await valueSpan.count()) {
+        await valueSpan.dblclick();
+        const input = page.locator(`${ACTIVE} .react-flow__node[data-id="${empty!.vertex}"] input.ir-row__input`).first();
+        seed = await input.inputValue({ timeout: 3000 }).catch(() => null);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+        openAfterEscape = await page.locator(`${ACTIVE} input.ir-row__input`).count();
+    }
+    const afterEdit = await modelOf(page);
+    const emptyAfter = (await geom(page)).find((n) => n.name === 'Empty');
+    check('K-12 no `inv:` row contains `self.`, Empty reads `inv: battery == 0`, every stored invariant keeps `self.`; the inline edit opens on `self.battery == 0`, Escape writes nothing',
+        invRows.length === 7 && invRows.every((r) => r.row !== null && !r.row.includes('self.') && r.stored.includes('self.'))
+        && norm(empty?.inv?.spans.join(' ') ?? '') === 'inv: battery == 0' && model.invariants['Empty'] === 'self.battery == 0'
+        && seed === 'self.battery == 0' && openAfterEscape === 0 && afterEdit.invariants['Empty'] === 'self.battery == 0'
+        && norm(emptyAfter?.inv?.spans.join(' ') ?? '') === 'inv: battery == 0',
+        { invRows, seed, openAfterEscape, storedAfter: afterEdit.invariants['Empty'], rowAfter: emptyAfter?.inv?.spans ?? null });
+
     // Crops at rest, light theme, viewport fitted.
     const st = model.structure;
     const family = (sc: string) => [sc, ...Object.entries(st[sc] ?? {}).flatMap(([vp, cs]) => [vp, ...cs])];
@@ -394,6 +421,7 @@ try {
     await crop(page, rest.filter((n) => n.mc === 'CoherenceConstraint').map((n) => n.name), '3-coherence.png');
     await crop(page, [], '4-whole-class-level.png');
     await crop(page, [...rest.filter((n) => n.mc === 'CoherenceConstraint').map((n) => n.name), 'Drone', 'Charging'], '1-coherence-and-ranges.png');
+    await crop(page, ['Mode'], '5-mode-viewpoint.png');
 
     // D-1 drag Mode on its name label in the band, the viewport fitted to it and its class.
     const vpFamily = (vp: string) => [vp, ...Object.values(st).flatMap((vps) => vps[vp] ?? [])];
