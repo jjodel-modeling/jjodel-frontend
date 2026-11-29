@@ -5,7 +5,7 @@ Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 23:07: «Ok A», explicit go-ahead for the critical zone)
 Front: dcn
 Lane: full (critical zone: `useJjomSync.ts`)
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane full · a31aafe67 · verifica visiva passata 2026-11-29
 
 Worktree: `/Users/alfonso/jjodel-w-vpswitch`, branch `vp-switch`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-vpswitch` on `vp-switch`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-28-2310 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task. No push.
 
