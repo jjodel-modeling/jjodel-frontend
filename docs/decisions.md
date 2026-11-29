@@ -6976,6 +6976,26 @@ P-2026-10-20-1835.
   **Confirm writes the binding and the parameters in one `state` assignment, one undo step; Remove writes the binding
   alone.** `set_state` merges the delta in one TRANSACTION and skips the unchanged keys (`joiner/classes.ts`).
   Unreadable parameters show an error line, and Confirm writes them anew. Lane P-2026-11-28-1200, step 3.
+- **R-OI-43** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **The payload of a literal is a derived feature role of the catalog, and the checker judges the value kinds of the
+  service parameters wherever it runs** (Design 1). `ONTO_FEATURE_ROLES.literalValue` reads the fields of the value
+  kinds (`valueKinds.field`) in the context of the derived class role `literal`, sorts reference or attribute,
+  cardinality multi; the `literal` row of `ONTO_CLASS_ROLES` stays. `checkBindings(bindings, sketch, params?)` judges
+  the parameters' kinds once, on the record that holds the value holder (`object` first), and no record's own; without
+  `params` it is what it was. The field of a kind is still judged against the class of its own kind. No rule of
+  `bindingCompat.ts`, no DCN reader and no stored form changes. Discovery
+  `docs/discovery/discovery_2026-11-28_onto_literal_roles.md` §2 and §4, question 1 of §9; prompt P-2026-11-28-2352; code `b3db0b1f1`.
+- **R-OI-44** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **A failed check of the value-kind table is incompatible.** One `literalValue` field per literal class: a second kind
+  on one `create` with another field is a defect. One kind per `when`: a second is a defect, every reader takes the
+  first. Discovery §4, question 2 of §9; code `b3db0b1f1`.
+- **R-OI-45** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **The literal class of a kind is concrete and a kind of the type of the value holder**; either failure is
+  incompatible. The type is judged only when `valueHolder` is a reference whose type is a class of the sketch.
+  Discovery §4, question 3 of §9; code `b3db0b1f1`.
 
 ## R-BV: fixed-width bit-vector values in JjEL (decisions 2026-10-20)
 
