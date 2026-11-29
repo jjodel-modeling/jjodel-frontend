@@ -1263,3 +1263,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): take-trunk `3ed2061af` drone 40/0 15/0, crossing 34/0 32/32; RC-23 ok 10:35 on the Mode and Aspect crops; merge gates green, no conflicts. Alfonso in the morning digest.
 **Notes**: No conflict, no union: merge-tree 10ad63681 equal to the merge's index tree; no file changed on both sides; governance files untouched. Probes: the 3 branch headings of `dcn.md` once each. Tip did not move after the prompt commit. The prompt expected check:docs 4/4; the gate now runs 5 checks (E added), all PASS. Lane board not restarted (no file changed); 3001 up, PID 88292, not restarted.
 **Prompt document name**: 2026-11-29 11:36
+
+## 2026-11-29 — discovery: DCN bare slot names, R vs P measured (P-2026-11-29-1400)
+**Prompt**: P-2026-11-29-1400, Phase 1 read-only: where the DCN inv, pre, post, monitor, φ/ψ and redefinition texts are parsed and evaluated, who stores and shows them, collisions in the drone and crossing fixtures, precedent, cost of R (`with self do`) and P (parse-time `self.` rewrite); throwaway check; hard stop
+**Files touched**: `docs/discovery/discovery_2026-11-29_dcn_bare_names.md` (c502ef60c), `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Throwaway bench on the dcnHandles builders, deleted, tree clean. Prompt premises partly falsified: a bare slot reads the M1 Property of that name (silent false), and quantifier variables beat `with` (lexical scopes). R fails at E-WITH, readsOf (classificationSpace), wp (silent) and action targets. Collisions with builtins, reserved names, keywords or binders: 0 in both fixtures. No `post` exists. 9 questions in the report.
+**Prompt document name**: 2026-11-29 14:00
+
+**Ticket** (medium, dcn front): today a bare slot name in a DCN guard, `pre`, φ/ψ or invariant (`battery == 0`) evaluates against the M1 element of that name (`buildEvalContext` binds unique element names, `eval.ts:377-378`): a silent `false`, no absence defect. Measured C1/C2 in the report. Holds whatever R or P decides.
