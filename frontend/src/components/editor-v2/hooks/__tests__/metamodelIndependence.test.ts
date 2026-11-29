@@ -356,6 +356,85 @@ describe('the instantiation services on two metamodels bound to one catalog (dec
         expect(brief(checkBindings([a.object, a.link], sketchOf(a.db)))).toEqual(uml);
     });
 
+    it('the value kinds of both fixtures, judged from the parameters, give the same verdict up to the renaming (P-2026-11-28-2352)', () => {
+        const { u, a } = both();
+        const brief = (v: BindingVerdict) => ({
+            ok: v.ok,
+            findings: [...v.defects, ...(v.warnings ?? [])].map(f => `${f.binding}:${f.role}:${f.grade}`),
+            status: v.checkability?.status,
+        });
+        const verdict = (d: Dialect, kinds: OntoValueKind[]) => brief(checkBindings([d.object, d.link], sketchOf(d.db), { v: 1, valueKinds: kinds }));
+        const uml = verdict(u, u.kinds);
+        expect(uml.ok).toBe(true);
+        expect(uml.findings.filter(f => f.includes(':valueKinds:'))).toEqual([]);
+        expect(verdict(a, a.kinds)).toEqual(uml);
+        // A broken table, the same on both: the String kind holds its value in the Integer class's field, and a second
+        // Boolean kind. Two incompatible findings on the kinds, on both metamodels.
+        const broken = (d: Dialect): OntoValueKind[] => {
+            const k = (when: string) => d.kinds.find(x => x.when === when)!;
+            return [k('primitive:Boolean'), { ...k('primitive:String'), field: k('primitive:Integer').field }, k('primitive:Integer'), k('instance'),
+                { ...k('primitive:Integer'), when: 'primitive:Boolean' }];
+        };
+        const bad = verdict(u, broken(u));
+        expect(bad.ok).toBe(false);
+        expect(bad.findings.filter(f => f.includes(':valueKinds:'))).toEqual(['object:valueKinds:incompatible', 'object:valueKinds:incompatible']);
+        expect(verdict(a, broken(a))).toEqual(bad);
+    });
+
+    it('the payload is written by the name of the kind\'s field, not by its id (P-2026-11-28-2352, Step 2, pinned)', () => {
+        // The Integer kind names the String class's `value`: the plan seeds `value` on a LiteralInteger, the feature of
+        // that class with the same name, typed by the field the kind names. The checker reports the kind.
+        const u = umlDialect();
+        u.kinds = u.kinds.map(k => (k.when === 'primitive:Integer' ? { ...k, field: 'a_LiteralString_value' } : k));
+        const lu = library(u);
+        lu.defaultOf('p_Publication_year', '2026');
+        const book = asPlan(synthesisPlan(lu.get, lu.object, 'Book'));
+        expect(book.slots.map(s => s.value).filter(v => v !== null && v.metaclass === 'LiteralInteger')).toEqual([{ metaclass: 'LiteralInteger', seed: { value: '2026' } }]);
+        const v = checkBindings([u.object, u.link], sketchOf(u.db), { v: 1, valueKinds: u.kinds });
+        expect(v.defects.map(f => `${f.binding}:${f.role}`)).toEqual(['object:valueKinds']);
+    });
+
+    it('every message the checker gives on both fixtures names elements, never an id (P-2026-11-29-1146)', () => {
+        // Every part of both records bound in turn to every element of the sketch, and to one that is not there; the
+        // value kinds broken one part at a time. The ids of these fixtures (`r_Owner_name`, `a_Owner_name`) are not
+        // their names, so an id in a message shows. UML gets `Enumeration.ownedLiterals`, the type reference of the
+        // screenshot of 2026-11-29 11:44.
+        const ID = /Pointer\d|_USER_|\bid\b|\b[ra]_[A-Z]\w*_\w+|\bgone\b/;
+        expect(['r_Class_ownedAttributes', 'a_Named_name', 'Pointer1795948634038_USER_86']
+            .every(s => ID.test(s))).toBe(true);
+        for (const d of [umlDialect(), conceptDialect()]) {
+            const base = sketchOf(d.db);
+            const sketch: MetamodelSketch = d.entity !== 'Class' ? base : { ...base, references: [...base.references,
+                { id: 'r_Enumeration_ownedLiterals', name: 'ownedLiterals', owner: 'Enumeration', type: 'EnumerationLiteral', composition: true, aggregation: false }] };
+            const elements = [...sketch.classes, ...sketch.references, ...sketch.attributes].map(x => x.id).concat('gone');
+            const messages: string[] = [];
+            const collect = (records: OntoBinding[], kinds: OntoValueKind[] = d.kinds) => {
+                const v = checkBindings(records, sketch, { v: 1, valueKinds: kinds });
+                messages.push(...[...v.defects, ...(v.warnings ?? [])].map(f => f.message));
+            };
+            for (const [i, rec] of [d.object, d.link].entries()) {
+                const put = (changed: OntoBinding) => collect(i === 0 ? [changed, d.link] : [d.object, changed]);
+                for (const e of elements) {
+                    for (const role of ['typeReference', 'featureContainer', 'slotContainer', 'definingFeature', 'valueHolder', 'abstractFlag',
+                        'featureType', 'defaultValue', 'potency', 'featurePotency']) put({ ...rec, [role]: e });
+                    const g = rec.generalization as Record<string, string> | undefined;
+                    if (g?.direct !== undefined) put({ ...rec, generalization: { direct: e } });
+                    if (g?.via !== undefined) { put({ ...rec, generalization: { ...g, via: e } as OntoBinding['generalization'] }); put({ ...rec, generalization: { ...g, general: e } as OntoBinding['generalization'] }); }
+                    put({ ...rec, featureSources: [{ path: [rec.featureContainer!, e] }, { path: [e] }] });
+                }
+            }
+            for (const e of elements) {
+                d.kinds.forEach((k, j) => {
+                    collect([d.object, d.link], d.kinds.map((x, n) => (n === j ? { ...k, create: e } : x)));
+                    collect([d.object, d.link], d.kinds.map((x, n) => (n === j ? { ...k, field: e } : x)));
+                });
+            }
+            collect([d.object, d.link], [...d.kinds, { ...d.kinds[0], create: d.kinds[1].create }]);
+            expect(messages.length, d.entity).toBeGreaterThan(1000);
+            expect(messages.filter(m => ID.test(m)), d.entity).toEqual([]);
+        }
+    });
+
     it('creationOptions: the same classifiers', () => {
         const { lu, la } = both();
         const uml = creationOptions(lu.get, lu.object, 'M1');

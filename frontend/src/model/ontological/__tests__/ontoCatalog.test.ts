@@ -3,7 +3,7 @@ import { decodeOntoBindings, encodeOntoBindings } from '../bindingCodec';
 import type { OntoBinding } from '../bindingCodec';
 import { keptKeys, rolePaths, roleSorts } from '../bindingDetect';
 import {
-    ONTO_CATALOG, ONTO_ID_ROLES, ONTO_ROLE_IDS, ONTO_SHAPES, boundRoles, missingOf, ontoRole, rolesOfGroup, shapeOf, shapeRoles,
+    ONTO_CATALOG, ONTO_CLASS_ROLES, ONTO_FEATURE_ROLES, ONTO_ID_ROLES, ONTO_ROLE_IDS, ONTO_SHAPES, boundRoles, missingOf, ontoRole, rolesOfGroup, shapeOf, shapeRoles,
 } from '../ontoCatalog';
 import type { OntoRoleId } from '../ontoCatalog';
 
@@ -127,5 +127,19 @@ describe('ontoCatalog shapes (decision 3)', () => {
 
     it('boundRoles reads the catalog’s keys only', () => {
         expect(boundRoles({ ...base, hint: 1 } as Record<string, unknown>)).toEqual(['typeReference'] as OntoRoleId[]);
+    });
+});
+
+describe('ontoCatalog derived roles (P-2026-11-28-2352)', () => {
+    it('literalValue is a derived feature role: the field of a value kind, in the context of the literal class', () => {
+        expect(ONTO_FEATURE_ROLES.literalValue).toEqual({
+            from: 'valueKinds.field', context: 'literal', sorts: ['reference', 'attribute'], cardinality: 'multi', label: 'literal value',
+        });
+        // It reads the part the dialog edits, with that part's sorts and context.
+        const field = ontoRole('valueKinds').parts?.field;
+        expect(field?.sorts).toEqual(ONTO_FEATURE_ROLES.literalValue.sorts);
+        expect(field?.context).toBe(ONTO_FEATURE_ROLES.literalValue.context);
+        // The derived class role it lives on stays, and stays the class a value kind creates.
+        expect(ONTO_CLASS_ROLES.literal).toEqual({ from: 'valueKinds.create', end: 'class', label: 'literal class' });
     });
 });

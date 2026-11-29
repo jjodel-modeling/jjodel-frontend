@@ -87,6 +87,7 @@ function optionsOf(sketch: MetamodelSketch, sorts: readonly RoleSort[]): RoleOpt
 
 /** The row a defect belongs to, `null` for the record (the slot roles together, the name, the feature sources). */
 function defectRow(d: BindingDefect, b: OntoBinding): RolePath | null {
+    if (d.path !== undefined && rolePaths(b).includes(d.path)) return d.path;
     if (d.role === 'generalization' || d.role === 'valueKinds') {
         const paths = rolePaths(b).filter(p => p.startsWith(`${d.role}.`));
         return paths.find(p => { const v = roleValue(b, p); return v !== undefined && d.message.startsWith(v); }) ?? paths[0] ?? null;
@@ -125,8 +126,10 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
     const afterDecode = after !== null ? decodeOntoBindings(after.bindings) : null;
     const unchanged = base ? writeAfterConfirm(base, parameters, storedRecords, proposal) : null;
     const pending = after !== null && (replacing || after.bindings !== unchanged?.bindings || after.parameters !== unchanged?.parameters);
-    // The verdict on the bag as Confirm leaves it; the rows show the defects of the two records they edit.
-    const verdict = checkBindings([...records, ...foreign], sketch);
+    // The verdict on the bag as Confirm leaves it, its value kinds the parameters Confirm writes (P-2026-11-28-2352);
+    // the rows show the defects of the two records they edit.
+    const afterParameters = after !== null ? decodeOntoParameters(after.parameters) : null;
+    const verdict = checkBindings([...records, ...foreign], sketch, afterParameters?.ok ? afterParameters.value : null);
     const mine = (d: BindingDefect) => records.some(r => r.name === d.binding);
     const defects = verdict.defects.filter(mine);
     const warnings = (verdict.warnings ?? []).filter(mine);
@@ -209,7 +212,7 @@ export function OntoBindingModal(props: OntoBindingModalProps): ReactElement {
                                     : detectedHere ? <i className="bi bi-check2 onto-binding-modal__verdict--found" title="Found by Detect" /> : null}
                         </span>
                     </span>
-                    <span className={`onto-binding-modal__help${rowDefects.length > 0 ? ' onto-binding-modal__help--error' : ''}`} title={help}>{help}</span>
+                    <span className={`onto-binding-modal__help${rowDefects.length > 0 ? ' onto-binding-modal__help--error' : !missing && rowWarnings.length > 0 ? ' onto-binding-modal__help--warn' : ''}`} title={help}>{help}</span>
                 </span>
             </div>
         );
