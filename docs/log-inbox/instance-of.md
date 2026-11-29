@@ -571,3 +571,21 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile (probe script only)
 **Notes**: All three FAILs explained by ratified rows; no check removed. The default roles are looked up through the ancestors as Detect does: the first rerun failed B-4 on Property.lower/upper (own-feature lookup), so the new check can fail. onto-s2 wrote 17 assets into docs/discovery/assets/onto-s2 (its default OUT); reverted to HEAD. Closes the ticket «probe onto-binding-editor is out of date after the catalog lane».
 **Prompt document name**: 2026-11-29 00:38
+
+## 2026-11-29 — feat: literalValue as a derived role of the instantiation STC, kinds judged from the parameters (P-2026-11-28-2352)
+**Prompt**: P-2026-11-28-2352 (chat C-2026-11-27-1925), Phase 2 of the literal roles, Design 1 ratified: `literalValue` a derived feature role; `checkBindings(bindings, sketch, params?)`; three incompatible checks (one field per literal class, one kind per `when`, the literal class concrete and a kind of the holder's type); Step 2, the write by name, guarded. Cut by the chat's Option A: no Problems gate
+**Files touched**: `b3db0b1f1`: frontend/src/model/ontological/ontoCatalog.ts, frontend/src/model/ontological/bindingCheck.ts, frontend/src/components/editor-v2/onto/OntoBindingModal.tsx, the tests bindingCheck.test.ts, ontoCatalog.test.ts, metamodelIndependence.test.ts, frontend/scripts/probe/onto-binding-editor.ts (B-10..B-12). `6d4b38b89`: docs/decisions.md (R-OI-43..45). This entry
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no — red first (9 new failing, 76 passing), then 85/85 on the three files; src/model/ontological 166 (159 + 7, stated before the run); the five service importers 159 (157 + 2); typecheck exit 0; build exit 0; check:scripts exit 0; probes onto-binding-editor 13 PASS, onto-s2-instantiate 57 PASS
+**Out-of-scope changes**: yes — nine files across the lane; the probe was not in the prompt's list (added on the chat's answer), and `BindingDefect.path?` is an optional property on an exported interface
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe onto-binding-editor B-10..B-12 in the dialog; Alfonso's visual check pending)
+**Notes**: Callers of checkBindings: one, OntoBindingModal.tsx:129, passing decodeOntoParameters(after.parameters), or null. BindingDefect.path? added (optional): a duplicate `when` shares its create id, so the message prefix put the finding on the wrong row. Step 2 not changed: the writer addresses a new object's feature by name (createAdapter.ts:513, `$name`) and nothing keeps field on create's lineage (R-VAL-4); a test pins it. Option A (chat): no Problems gate, see the ticket.
+**Prompt document name**: 2026-11-28 23:52
+
+## 2026-11-29 — ticket: binding defects in the Problems panel
+**Ticket**: The binding checker's findings show only in the dialog: `detectInstantiationProblems` does not call `checkBindings`. Bringing them to Problems needs (1) a metamodel sketch inside `detectInstantiationProblems`; (2) a new finding kind in the exported `InstantiationFindingKind` union; (3) an anchor for an M2 binding defect, the anchors being M1 ids today; (4) the refresh after a parameters-only edit, the open ticket on the `InstantiationProblemSync` signature
+**Priority**: medium
+**Found in**: P-2026-11-28-2352
