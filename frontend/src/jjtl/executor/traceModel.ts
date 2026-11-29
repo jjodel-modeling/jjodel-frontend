@@ -334,6 +334,13 @@ export class TraceLinkBuilder {
 
         return this;
     }
+
+    /**
+     * The binding trace most recently added to this link, or undefined when it has none.
+     */
+    lastBinding(): BindingTrace | undefined {
+        return this.link.bindings[this.link.bindings.length - 1];
+    }
 }
 
 // ============================================

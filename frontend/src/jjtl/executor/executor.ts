@@ -65,7 +65,7 @@ import {
     TraceElementRef,
     TraceLinkBuilder,
 } from './traceModel';
-import type { TraceLink, BindingTrace } from './traceModel';
+import type { BindingTrace } from './traceModel';
 
 /**
  * `U.asNumber` of common/U.tsx, verbatim, and the only thing this file took from the
@@ -3741,17 +3741,10 @@ export class JjtlExecutor {
         return r.action && r.errors.length === 0 ? { ast: r.action } : { error: first(r.errors) };
     }
 
-    /** The trace binding `addBinding` just recorded on `traceLink`. */
-    private lastBindingOf(traceLink: TraceLinkBuilder): BindingTrace | undefined {
-        // TraceLinkBuilder keeps its link private and exposes no accessor; the link is a plain record.
-        const link = (traceLink as unknown as { link?: TraceLink }).link;
-        return link?.bindings[link.bindings.length - 1];
-    }
-
     /** Attach the terms recorded since `from` to the trace binding just added; true when there was any. */
     private attachTerms(from: number, traceLink: TraceLinkBuilder): boolean {
         if (this.pendingTerms.length === from) return false;
-        const binding = this.lastBindingOf(traceLink);
+        const binding = traceLink.lastBinding();
         for (let i = from; i < this.pendingTerms.length; i++) this.pendingTerms[i].traceBinding = binding;
         return true;
     }
