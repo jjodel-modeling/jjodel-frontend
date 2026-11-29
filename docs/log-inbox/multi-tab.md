@@ -845,3 +845,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: docs-only merge of the discovery, no visual surface
 **Notes**: Rollback tag `pre-as-theme` on `78b9cafeb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-1509/result.json`.
 **Prompt document name**: 2026-11-29 15:09
+
+## 2026-11-29 — feat: per-tab showMembers view pref, state and persistence, no UI (P-2026-11-29-1740)
+**Prompt**: `claude_2026-11-29_1740_prompt_as_show_members_pref.md`, Phase 2 of P-2026-11-29-1405: a third per-tab view pref `showMembers` (boolean, default true) on the path of R-MT-40; false hides the whole body of class and enum nodes as `compact` does. No menu entry.
+**Files touched**: 2b16a75b3 (`groupPersistence.ts` + test, `DockManager.tsx`, `EditorV2.tsx`, `canvasViewChoices.ts` + test, `ClassNode.tsx`, `EnumNode.tsx`, `contexts/EditorContext.tsx`, `Toolbar.tsx`); the docs commit of this entry (`docs/decisions.md` R-MT-41, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. groupPersistence 26/26 (5 new, red before the code); vitest `src/components/abstract` + `src/components/editor-v2` 242 files, 5359 passed; typecheck exit 0; build exit 0.
+**Out-of-scope changes**: yes. Ten files (eight plus two tests): `EditorContext.tsx` and `Toolbar.tsx` were not named; the first run stopped with `Outcome: question`, Alfonso ratified the widening unattended (RC-21): one optional `showMembers` on `EditorContextValue`, two optional Toolbar props passed into `canvasView`.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile. Nothing visible changes: no entry sets the pref yet.
+**Notes**: Why the widening: the nodes read the editor context, typed in `EditorContext.tsx`; the canvas view is built in `Toolbar.tsx:520-538`, not in EditorV2. `openingViewPref` and `chooseViewPref` now take `StringViewPref` (notation, colorScheme); the boolean has `openingShowMembers` and `chooseShowMembers`. Gap: the Toolbar forwarding is not benched (the file does not import in vitest).
+**Prompt document name**: 2026-11-29 17:40

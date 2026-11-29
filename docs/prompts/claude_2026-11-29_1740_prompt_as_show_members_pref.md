@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-29-1740
 Chat: C-2026-11-29-1405
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane as-notation · 2b16a75b3
 Lane: full (Phase 2 of the discovery P-2026-11-29-1405; more than three files, exported types gain optional members; no critical zone)
 Depends: P-2026-11-29-1405 (merged, c8d171d80)
 Request: https://claude.ai/code/session_01DQt9R3GH9beKi53TrsUqtX (Alfonso, 2026-11-29 17:33: «ok alle raccomandazioni in /lane auto»)
