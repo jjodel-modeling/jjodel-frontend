@@ -10,17 +10,23 @@ import {
     COLORS_DISABLED_TITLE,
     CUSTOM_PALETTES_SECTION,
     NOTATION_OPTIONS,
+    SHOW_MEMBERS_DISABLED_TITLE,
     VIEWPOINTS_SECTION,
     canvasViewOf,
     colorChoices,
     publishCanvasView,
     retractCanvasView,
+    showMembersChoice,
     subscribeCanvasViews,
+    syntaxChipChoices,
     syntaxChipLabel,
     syntaxChipLabels,
     syntaxChoices,
+    RETIRED_NOTATIONS,
+    openingNotationView,
 } from '../canvasViewChoices';
 import type { CanvasView, CanvasViewState } from '../canvasViewChoices';
+import { GLOBAL_VIEW_PREF_KEYS, noteTabViewPref, resetTabViewPrefs } from '../../abstract/tabs/groupPersistence';
 
 const VIEWPOINTS = [
     { value: 'Pointer_vp_a', label: 'Blueprint', icon: 'bi-eye' },
@@ -38,6 +44,7 @@ function makeView(state: Partial<CanvasViewState> = {}) {
         pickSyntax: vi.fn((v: string) => { calls.push('pickSyntax:' + v); }),
         setColorScheme: vi.fn((c: string) => { calls.push('setColorScheme:' + c); }),
         managePalettes: vi.fn(() => { calls.push('managePalettes'); }),
+        setShowMembers: vi.fn((s: boolean) => { calls.push('setShowMembers:' + s); }),
     };
     const view: CanvasView = {
         state: {
@@ -46,6 +53,7 @@ function makeView(state: Partial<CanvasViewState> = {}) {
             customPalettes: [],
             shownViewpointId: '',
             concreteSyntaxes: [...VIEWPOINTS, ...TAB_ENTRIES],
+            showMembers: true,
             ...state,
         },
         actions: actions as unknown as CanvasView['actions'],
@@ -53,19 +61,27 @@ function makeView(state: Partial<CanvasViewState> = {}) {
     return { view, actions, calls };
 }
 
+describe('NOTATION_OPTIONS — one notation for the abstract syntax (P-2026-11-29-1742)', () => {
+    it('keeps one entry, uml, with the label and description it had («Structured», «Class diagram like»)', () => {
+        expect(NOTATION_OPTIONS.map(o => [o.id, o.name, o.desc])).toEqual([['uml', 'Structured', 'Class diagram like']]);
+    });
+
+    it('lists none of the four retired ids, which are the keys of RETIRED_NOTATIONS', () => {
+        expect(Object.keys(RETIRED_NOTATIONS).sort()).toEqual(['compact', 'er', 'simplified', 'wireframe']);
+        expect(NOTATION_OPTIONS.some(o => o.id in RETIRED_NOTATIONS)).toBe(false);
+    });
+});
+
 describe('syntaxChoices — the order and the headings', () => {
-    it('lists the five notations first, under «Abstract syntax», then the viewpoints, then the tab entries', () => {
+    it('lists the one notation first, under «Abstract syntax», then the viewpoints, then the tab entries', () => {
         const list = syntaxChoices(makeView().view);
         expect(list.map(c => c.label)).toEqual([
-            ...NOTATION_OPTIONS.map(o => o.name),
-            'Blueprint', 'A much longer viewpoint name', 'Text (Families)', 'Data manager',
+            'Structured', 'Blueprint', 'A much longer viewpoint name', 'Text (Families)', 'Data manager',
         ]);
-        expect(list.map(c => c.section ?? null)).toEqual([
-            ABSTRACT_SYNTAX_SECTION, null, null, null, null, VIEWPOINTS_SECTION, null, null, null,
-        ]);
+        expect(list.map(c => c.section ?? null)).toEqual([ABSTRACT_SYNTAX_SECTION, VIEWPOINTS_SECTION, null, null, null]);
         // One hairline, above the first entry that opens a tab.
-        expect(list.map(c => !!c.sep)).toEqual([false, false, false, false, false, false, false, true, false]);
-        expect(list.map(c => !!c.opensTab)).toEqual([false, false, false, false, false, false, false, true, true]);
+        expect(list.map(c => !!c.sep)).toEqual([false, false, false, true, false]);
+        expect(list.map(c => !!c.opensTab)).toEqual([false, false, false, true, true]);
     });
 
     it('carries the notations\' one-line descriptions and icons', () => {
@@ -76,15 +92,15 @@ describe('syntaxChoices — the order and the headings', () => {
         });
     });
 
-    it('on a metamodel (no concrete syntax) is the five notations and nothing else', () => {
+    it('on a metamodel (no concrete syntax) is the one notation, under its heading, and nothing else', () => {
         const list = syntaxChoices(makeView({ concreteSyntaxes: [] }).view);
-        expect(list.map(c => c.label)).toEqual(NOTATION_OPTIONS.map(o => o.name));
+        expect(list.map(c => [c.label, c.section ?? null])).toEqual([['Structured', ABSTRACT_SYNTAX_SECTION]]);
     });
 
     it('puts the hairline on the first tab entry when there is no viewpoint, and no «Viewpoints» heading', () => {
         const list = syntaxChoices(makeView({ concreteSyntaxes: TAB_ENTRIES }).view);
         expect(list.filter(c => c.section === VIEWPOINTS_SECTION)).toHaveLength(0);
-        expect(list[5].sep).toBe(true);
+        expect(list[1].sep).toBe(true);
     });
 
     it('gives every entry a distinct key', () => {
@@ -94,13 +110,13 @@ describe('syntaxChoices — the order and the headings', () => {
 });
 
 describe('syntaxChoices — the check mark', () => {
-    it('on abstract syntax, checks the current notation and only it', () => {
-        const list = syntaxChoices(makeView({ notation: 'compact' }).view);
-        expect(list.filter(c => c.checked).map(c => c.label)).toEqual(['Compact']);
+    it('on abstract syntax, checks the notation and only it', () => {
+        const list = syntaxChoices(makeView({ notation: 'uml' }).view);
+        expect(list.filter(c => c.checked).map(c => c.label)).toEqual(['Structured']);
     });
 
     it('on a viewpoint, checks the viewpoint and no notation', () => {
-        const list = syntaxChoices(makeView({ notation: 'compact', shownViewpointId: 'Pointer_vp_b' }).view);
+        const list = syntaxChoices(makeView({ notation: 'uml', shownViewpointId: 'Pointer_vp_b' }).view);
         expect(list.filter(c => c.checked).map(c => c.label)).toEqual(['A much longer viewpoint name']);
     });
 
@@ -113,43 +129,47 @@ describe('syntaxChoices — the check mark', () => {
 describe('syntaxChoices — what an entry runs', () => {
     it('a notation on abstract syntax sets the notation and does not touch the syntax', () => {
         const { view, actions, calls } = makeView();
-        syntaxChoices(view)[3].run?.();
-        expect(calls).toEqual(['setNotation:wireframe']);
+        syntaxChoices(view)[0].run?.();
+        expect(calls).toEqual(['setNotation:uml']);
         expect(actions.pickSyntax).not.toHaveBeenCalled();
     });
 
     it('a notation on a viewpoint brings the tab back to abstract syntax first, then sets the notation', () => {
         const { view, calls } = makeView({ shownViewpointId: 'Pointer_vp_a' });
-        syntaxChoices(view)[4].run?.();
-        expect(calls).toEqual(['pickSyntax:', 'setNotation:er']);
+        syntaxChoices(view)[0].run?.();
+        expect(calls).toEqual(['pickSyntax:', 'setNotation:uml']);
     });
 
     it('a viewpoint or a tab entry goes to the old picker handler with its own value', () => {
         const { view, calls } = makeView();
         const list = syntaxChoices(view);
-        list[5].run?.();
-        list[8].run?.();
+        list[1].run?.();
+        list[4].run?.();
         expect(calls).toEqual(['pickSyntax:Pointer_vp_a', 'pickSyntax:@data-manager']);
     });
 });
 
 describe('syntaxChipLabel / syntaxChipLabels', () => {
     it('reads the notation on abstract syntax and the viewpoint name on a viewpoint', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'simplified' }).view.state)).toBe('Simplified');
+        expect(syntaxChipLabel(makeView({ notation: 'uml' }).view.state)).toBe('Structured');
         expect(syntaxChipLabel(makeView({ shownViewpointId: 'Pointer_vp_a' }).view.state)).toBe('Blueprint');
     });
 
     it('falls back to the notation when the viewpoint shown has no entry', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'er', shownViewpointId: 'Pointer_gone' }).view.state)).toBe('ER');
+        expect(syntaxChipLabel(makeView({ notation: 'uml', shownViewpointId: 'Pointer_gone' }).view.state)).toBe('Structured');
     });
 
-    it('falls back to the first notation on an unknown notation', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'nope' as never }).view.state)).toBe(NOTATION_OPTIONS[0].name);
+    it('reads «Structured» on an unknown or a retired notation', () => {
+        expect(syntaxChipLabel(makeView({ notation: 'nope' as never }).view.state)).toBe('Structured');
+        for (const id of ['simplified', 'compact', 'wireframe', 'er'] as const) {
+            expect(syntaxChipLabel(makeView({ notation: id }).view.state)).toBe('Structured');
+        }
     });
 
     it('lists every label the chip can read, the tab entries excluded, so the chip is as wide as the longest', () => {
         const labels = syntaxChipLabels(makeView().view.state);
-        expect(labels).toEqual([...NOTATION_OPTIONS.map(o => o.name), 'Blueprint', 'A much longer viewpoint name']);
+        expect(labels).toEqual(['Structured', 'Blueprint', 'A much longer viewpoint name']);
+        expect(syntaxChipLabels(makeView({ concreteSyntaxes: [] }).view.state)).toEqual(['Structured']);
         const state = makeView({ shownViewpointId: 'Pointer_vp_b' }).view.state;
         expect(syntaxChipLabels(state)).toContain(syntaxChipLabel(state));
     });
@@ -198,6 +218,83 @@ describe('colorChoices', () => {
     });
 });
 
+describe('showMembersChoice (P-2026-11-29-1741)', () => {
+    it('is «Show members», described as «Attributes, operations and literals», and a toggle', () => {
+        const entry = showMembersChoice(makeView().view);
+        expect(entry.label).toBe('Show members');
+        expect(entry.desc).toBe('Attributes, operations and literals');
+        expect(entry.toggle).toBe(true);
+        expect(entry.children).toBeUndefined();
+    });
+
+    it('is checked when members are shown and unchecked when they are hidden', () => {
+        expect(showMembersChoice(makeView({ showMembers: true }).view).checked).toBe(true);
+        expect(showMembersChoice(makeView({ showMembers: false }).view).checked).toBe(false);
+    });
+
+    it('flips the value it reads: hides shown members, shows hidden ones', () => {
+        const shown = makeView({ showMembers: true });
+        showMembersChoice(shown.view).run?.();
+        expect(shown.calls).toEqual(['setShowMembers:false']);
+        const hidden = makeView({ showMembers: false });
+        showMembersChoice(hidden.view).run?.();
+        expect(hidden.calls).toEqual(['setShowMembers:true']);
+        expect(hidden.actions.setNotation).not.toHaveBeenCalled();
+        expect(hidden.actions.pickSyntax).not.toHaveBeenCalled();
+    });
+
+    it('is disabled, with a title of its own, while a viewpoint is shown, and live on abstract syntax', () => {
+        const onVp = showMembersChoice(makeView({ shownViewpointId: 'Pointer_vp_a' }).view);
+        expect(onVp.disabled).toBe(true);
+        expect(onVp.title).toBe(SHOW_MEMBERS_DISABLED_TITLE);
+        expect(SHOW_MEMBERS_DISABLED_TITLE).not.toBe(COLORS_DISABLED_TITLE);
+        expect(SHOW_MEMBERS_DISABLED_TITLE).toMatch(/switch to Abstract syntax/);
+        const onAbstract = showMembersChoice(makeView().view);
+        expect(onAbstract.disabled).toBe(false);
+        expect(onAbstract.title).toBeUndefined();
+    });
+});
+
+describe('syntaxChipChoices — the chip popover (P-2026-11-29-1741)', () => {
+    it('puts «Show members» right after the one notation, above a hairline of its own, then the rest of the syntax list', () => {
+        const { view } = makeView();
+        const chip = syntaxChipChoices(view);
+        const syntax = syntaxChoices(view);
+        const n = NOTATION_OPTIONS.length;
+        expect(chip.map(c => c.label)).toEqual([
+            ...syntax.slice(0, n).map(c => c.label), 'Show members', ...syntax.slice(n).map(c => c.label),
+        ]);
+        expect(chip[n].sep).toBe(true);
+        expect(chip[n].toggle).toBe(true);
+        // The rest keeps its own headings and hairline.
+        expect(chip.slice(n + 1).map(c => [c.section ?? null, !!c.sep])).toEqual(syntax.slice(n).map(c => [c.section ?? null, !!c.sep]));
+    });
+
+    it('on a metamodel is the one notation, then «Show members» last', () => {
+        const chip = syntaxChipChoices(makeView({ concreteSyntaxes: [] }).view);
+        expect(chip.map(c => c.label)).toEqual(['Structured', 'Show members']);
+    });
+
+    it('leaves View › Syntax without it: the menu places it beside Syntax and Colors', () => {
+        expect(syntaxChoices(makeView().view).some(c => c.label === 'Show members')).toBe(false);
+    });
+
+    it('gives every entry a distinct key, and its toggle runs the same flip as the menu entry', () => {
+        const { view, calls } = makeView({ showMembers: false });
+        const chip = syntaxChipChoices(view);
+        expect(new Set(chip.map(c => c.key)).size).toBe(chip.length);
+        expect(chip[NOTATION_OPTIONS.length].key).toBe(showMembersChoice(view).key);
+        chip[NOTATION_OPTIONS.length].run?.();
+        expect(calls).toEqual(['setShowMembers:true']);
+    });
+
+    it('carries the disabled state on a viewpoint, without changing the check marks of the syntax entries', () => {
+        const chip = syntaxChipChoices(makeView({ shownViewpointId: 'Pointer_vp_b' }).view);
+        expect(chip[NOTATION_OPTIONS.length].disabled).toBe(true);
+        expect(chip.filter(c => c.checked && !c.toggle).map(c => c.label)).toEqual(['A much longer viewpoint name']);
+    });
+});
+
 describe('the registry of canvases by tab id', () => {
     it('returns what a tab published, null for another tab and for no tab', () => {
         const { view } = makeView();
@@ -210,7 +307,7 @@ describe('the registry of canvases by tab id', () => {
 
     it('withdraws only the view still published: a remount that replaced it keeps its own', () => {
         const first = makeView().view;
-        const second = makeView({ notation: 'er' }).view;
+        const second = makeView({ showMembers: false }).view;
         publishCanvasView('tab-reg-2', first);
         publishCanvasView('tab-reg-2', second);
         retractCanvasView('tab-reg-2', first);
@@ -232,5 +329,74 @@ describe('the registry of canvases by tab id', () => {
         publishCanvasView('tab-reg-3', view);
         expect(listener).toHaveBeenCalledTimes(2);
         retractCanvasView('tab-reg-3', view);
+    });
+});
+
+class MemoryStorage {
+    private data = new Map<string, string>();
+    getItem(k: string): string | null { return this.data.has(k) ? this.data.get(k)! : null; }
+    setItem(k: string, v: string): void { this.data.set(k, String(v)); }
+    removeItem(k: string): void { this.data.delete(k); }
+}
+
+describe('openingNotationView — the retired notation ids mapped at open (P-2026-11-29-1742)', () => {
+    const fresh = () => { resetTabViewPrefs(); return new MemoryStorage() as unknown as Storage; };
+
+    it('opens on uml with members shown when nothing is stored', () => {
+        expect(openingNotationView('T', fresh())).toEqual({ notation: 'uml', showMembers: true });
+    });
+
+    it('maps er, simplified and wireframe on the tab to uml, members as they were', () => {
+        for (const id of ['er', 'simplified', 'wireframe']) {
+            const storage = fresh();
+            noteTabViewPref('T', 'notation', id);
+            expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: true });
+            storage.setItem(GLOBAL_VIEW_PREF_KEYS.showMembers, 'false');
+            expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: false });
+        }
+    });
+
+    it('maps compact on the tab to uml with members hidden', () => {
+        const storage = fresh();
+        noteTabViewPref('T', 'notation', 'compact');
+        expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: false });
+        // The global members key does not undo the mapping: only the tab's own value does.
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.showMembers, 'true');
+        expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: false });
+    });
+
+    it('lets a showMembers stored on the tab win over the mapping from compact', () => {
+        const storage = fresh();
+        noteTabViewPref('T', 'notation', 'compact');
+        noteTabViewPref('T', 'showMembers', true);
+        expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: true });
+    });
+
+    it('maps the global key the same way when the tab has no notation of its own', () => {
+        for (const [id, shown] of [['er', true], ['simplified', true], ['wireframe', true], ['compact', false]] as const) {
+            const storage = fresh();
+            storage.setItem(GLOBAL_VIEW_PREF_KEYS.notation, id);
+            expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: shown });
+            expect(openingNotationView(undefined, storage)).toEqual({ notation: 'uml', showMembers: shown });
+        }
+    });
+
+    it('reads the tab notation before the global key, and skips an invalid one', () => {
+        const storage = fresh();
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.notation, 'compact');
+        noteTabViewPref('T', 'notation', 'er');
+        expect(openingNotationView('T', storage).showMembers).toBe(true);
+        noteTabViewPref('T', 'notation', 'nope');
+        expect(openingNotationView('T', storage).showMembers).toBe(false);
+    });
+
+    it('keeps uml and the members pref as before, and treats a prototype key as unknown', () => {
+        const storage = fresh();
+        noteTabViewPref('T', 'notation', 'uml');
+        noteTabViewPref('T', 'showMembers', false);
+        expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: false });
+        resetTabViewPrefs();
+        noteTabViewPref('T', 'notation', 'toString');
+        expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: true });
     });
 });

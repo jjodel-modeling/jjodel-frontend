@@ -39,7 +39,7 @@ import { buildVertexResolver } from './problems/vertexResolver';
 import { buildValidationSignature, noteValidationRun, resetFreshness } from './problems/validationFreshness';
 import { useValidationFreshness } from './problems/ValidationFreshnessSync';
 // The syntax chip, its popover and View › Syntax read one entry list (P-2026-11-20-2310).
-import { NOTATION_OPTIONS, publishCanvasView, retractCanvasView, syntaxChipLabel, syntaxChipLabels, syntaxChoices } from './canvasViewChoices';
+import { NOTATION_OPTIONS, publishCanvasView, retractCanvasView, syntaxChipChoices, syntaxChipLabel, syntaxChipLabels } from './canvasViewChoices';
 import type { CanvasView, CanvasViewActions, ConcreteSyntaxOption, ViewChoice } from './canvasViewChoices';
 import ToolbarOverflow, { useOverflowFit } from './ToolbarOverflow';
 import type { OverflowEntry } from './ToolbarOverflow';
@@ -69,6 +69,10 @@ interface ToolbarProps {
     onDuplicateSelected?: () => void;
     colorScheme: ActiveColorScheme;
     onColorSchemeChange: (scheme: ActiveColorScheme) => void;
+    /** Whether the abstract syntax nodes show their members (P-2026-11-29-1740); absent is shown. Published only. */
+    showMembers?: boolean;
+    /** Sets it on the tab's canvas (P-2026-11-29-1740); reached only through the published canvas view. */
+    onShowMembersChange?: (show: boolean) => void;
     customPalettes: CustomColorScheme[];
     onCreateCustomPalette: (name: string, seed: string) => void;
     onRenamePalette: (id: string, name: string) => void;
@@ -267,6 +271,8 @@ function Toolbar({
     onDuplicateSelected,
     colorScheme,
     onColorSchemeChange,
+    showMembers,
+    onShowMembersChange,
     customPalettes,
     onCreateCustomPalette,
     onRenamePalette,
@@ -521,6 +527,7 @@ function Toolbar({
         setNotation: onNotationChange,
         pickSyntax: handleViewpointChange,
         setColorScheme: onColorSchemeChange,
+        setShowMembers: show => onShowMembersChange?.(show),
         managePalettes: () => {
             const bar = syntaxTriggerRef.current?.closest('.editor-v2-toolbar');
             if (bar) setPaletteManagerRect(bar.getBoundingClientRect());
@@ -532,18 +539,20 @@ function Toolbar({
         pickSyntax: v => viewActionsRef.current?.pickSyntax(v),
         setColorScheme: c => viewActionsRef.current?.setColorScheme(c),
         managePalettes: () => viewActionsRef.current?.managePalettes(),
+        setShowMembers: s => viewActionsRef.current?.setShowMembers(s),
     }), []);
     // `concreteSyntaxes` is rebuilt every render; its signature is the dependency.
     const canvasView = useMemo<CanvasView>(() => ({
-        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes },
+        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes, showMembers: showMembers ?? true },
         actions: viewActions,
-    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions]);
+    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions, showMembers]);
     useEffect(() => {
         if (!tabId) return;
         publishCanvasView(tabId, canvasView);
         return () => retractCanvasView(tabId, canvasView);
     }, [tabId, canvasView]);
-    const syntaxList = syntaxChoices(canvasView);
+    // The popover adds «Show members» below the notations (P-2026-11-29-1741); View › Syntax stays `syntaxChoices`.
+    const syntaxList = syntaxChipChoices(canvasView);
     const chipLabel = syntaxChipLabel(canvasView.state);
     const chipLabels = syntaxChipLabels(canvasView.state);
     const chipCurrent = chipLabels.indexOf(chipLabel);
@@ -552,13 +561,16 @@ function Toolbar({
         const el = syntaxTriggerRef.current;
         if (!el) return;
         setSyntaxRect(el.getBoundingClientRect());
-        const i = syntaxList.findIndex(e => e.checked);
+        // The cursor opens on the syntax shown, never on the toggle's check.
+        const i = syntaxList.findIndex(e => e.checked && !e.toggle);
         setSyntaxHighlighted(i >= 0 ? i : 0);
         syntaxTypeahead.current = { buf: '', at: 0 };
         setSyntaxOpen(true);
     };
 
     const pickSyntax = (choice: ViewChoice | undefined) => {
+        // A disabled entry (Show members on a viewpoint) takes no pick, and the listbox stays open, as a <select> does.
+        if (choice?.disabled) return;
         setSyntaxOpen(false);
         if (!choice) return;
         // Focus goes back to the trigger, as it does when a `<select>` closes — except for
@@ -1336,7 +1348,10 @@ function Toolbar({
                                 className={'toolbar-viewpoint-menu__option'
                                     + (i === syntaxHighlighted ? ' toolbar-viewpoint-menu__option--highlighted' : '')}
                                 role="option"
-                                aria-selected={entry.checked}
+                                aria-selected={entry.toggle ? false : entry.checked}
+                                aria-checked={entry.toggle ? entry.checked : undefined}
+                                aria-disabled={entry.disabled || undefined}
+                                title={entry.title}
                                 onClick={() => pickSyntax(entry)}
                                 onMouseEnter={() => setSyntaxHighlighted(i)}
                             >

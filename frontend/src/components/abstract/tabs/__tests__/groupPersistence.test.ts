@@ -3,8 +3,8 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-    buildGroupsRecord, chooseViewPref, createGroupsPersister, editorGroupsKey, GLOBAL_VIEW_PREF_KEYS, noteTabViewPref,
-    noteTabViewpoint, openingViewPref, pruneGroupsRecord, readGroupsRecord, resetTabViewPrefs, resetTabViewpoints,
+    buildGroupsRecord, chooseShowMembers, chooseViewPref, createGroupsPersister, editorGroupsKey, GLOBAL_VIEW_PREF_KEYS, noteTabViewPref,
+    noteTabViewpoint, openingShowMembers, openingViewPref, pruneGroupsRecord, readGroupsRecord, resetTabViewPrefs, resetTabViewpoints,
     retainTabViewPrefs, setGroupsChangeListener, tabViewPrefsOf, tabViewpointOf, validateGroupsRecord, writeGroupsRecord,
     type EditorGroupsRecord,
 } from '../groupPersistence';
@@ -304,5 +304,73 @@ describe('groupPersistence', () => {
         expect(tabViewPrefsOf('A~tab2')).toBeUndefined();
         expect(tabViewPrefsOf('A')).toEqual({ notation: 'er' });
         expect(openingViewPref('A~tab2', 'notation', isNotation, 'uml', storage)).toBe('er');
+    });
+
+    // P-2026-11-29-1740: whether the abstract syntax nodes show their members, a boolean, default shown.
+    it('members shown: the tab value, else the global key, else true; a non-boolean global value counts as absent', () => {
+        const storage = new MemoryStorage() as any;
+        expect(GLOBAL_VIEW_PREF_KEYS.showMembers).toBe('editor-v2-show-members');
+        expect(openingShowMembers('A', storage)).toBe(true);
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.showMembers, 'false');
+        expect(openingShowMembers('A', storage)).toBe(false);
+        noteTabViewPref('A', 'showMembers', true);
+        expect(openingShowMembers('A', storage)).toBe(true);
+        expect(openingShowMembers('B', storage)).toBe(false);
+        expect(openingShowMembers(undefined, storage)).toBe(false);
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.showMembers, 'nope');
+        expect(openingShowMembers('B', storage)).toBe(true);
+        expect(openingShowMembers('B', throwing)).toBe(true);
+    });
+
+    it('a members choice writes the tab value and the global key as text; noting does not touch the global key', () => {
+        const storage = new MemoryStorage() as any;
+        const listener = vi.fn();
+        setGroupsChangeListener(listener);
+        noteTabViewPref('A', 'showMembers', false);
+        expect(storage.getItem(GLOBAL_VIEW_PREF_KEYS.showMembers)).toBeNull();
+        chooseShowMembers('B', false, storage);
+        expect(tabViewPrefsOf('B')).toEqual({ showMembers: false });
+        expect(storage.getItem(GLOBAL_VIEW_PREF_KEYS.showMembers)).toBe('false');
+        chooseShowMembers('B', true, storage);
+        expect(storage.getItem(GLOBAL_VIEW_PREF_KEYS.showMembers)).toBe('true');
+        expect(listener).toHaveBeenCalledTimes(3);
+        expect(() => chooseShowMembers('A', true, throwing)).not.toThrow();
+        expect(tabViewPrefsOf('A')?.showMembers).toBe(true);
+    });
+
+    it('round trip: the members pref travels with the tab beside notation and colors, false included', () => {
+        const storage = new MemoryStorage() as any;
+        const prefs: Record<string, any> = { A: { notation: 'compact', showMembers: false }, B: { showMembers: true } };
+        const r = buildGroupsRecord(saved(panel('+2', ['A']), panel('+3', ['B', 'M'])), '+3',
+            { isArtifactTab, viewpointOf: () => null, viewPrefsOf: id => prefs[id] });
+        writeGroupsRecord('k', r, storage);
+        const plan = pruneGroupsRecord(readGroupsRecord('k', storage)!, keepAll);
+        const [g1, g2] = plan.layout.dockbox.children as any[];
+        expect(g1.tabs[0]).toEqual({ id: 'A', modelId: 'A', viewpointId: null, notation: 'compact', showMembers: false });
+        expect(g2.tabs[0]).toEqual({ id: 'B', modelId: 'B', viewpointId: null, showMembers: true });
+        expect('showMembers' in g2.tabs[1]).toBe(false);
+        expect(plan.tabs.map(t => [t.id, t.showMembers])).toEqual([['A', false], ['B', true], ['M', undefined]]);
+    });
+
+    it('a record whose members pref is not a boolean is refused', () => {
+        const ok = twoGroups();
+        for (const v of ['false', 0, 1, null, {}]) {
+            const bad = JSON.parse(JSON.stringify(ok));
+            (bad.layout.dockbox.children[0] as any).tabs[0].showMembers = v;
+            expect(validateGroupsRecord(bad)).toBeNull();
+        }
+        const good = JSON.parse(JSON.stringify(ok));
+        (good.layout.dockbox.children[0] as any).tabs[0].showMembers = false;
+        expect(validateGroupsRecord(good)).not.toBeNull();
+    });
+
+    it('a closed tab loses its members pref, so a later tab on the same id opens on the last value chosen', () => {
+        const storage = new MemoryStorage() as any;
+        chooseShowMembers('A~tab2', true, storage);
+        chooseShowMembers('A', false, storage);
+        retainTabViewPrefs(['A', 'B']);
+        expect(tabViewPrefsOf('A~tab2')).toBeUndefined();
+        expect(tabViewPrefsOf('A')).toEqual({ showMembers: false });
+        expect(openingShowMembers('A~tab2', storage)).toBe(false);
     });
 });

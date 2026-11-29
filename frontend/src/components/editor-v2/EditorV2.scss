@@ -814,6 +814,12 @@
     box-shadow: inset 3px 0 0 var(--color-selection-bar), var(--color-form-focus-ring);
 }
 
+// An entry the listbox lists but does not take (Show members on a viewpoint, P-2026-11-29-1741).
+.toolbar-viewpoint-menu__option[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
+}
+
 // ── Viewpoint editor badge + back button ──
 .toolbar-vp-editor-group {
     gap: 6px;

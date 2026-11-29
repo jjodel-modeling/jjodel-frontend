@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-29-1742
 Chat: C-2026-11-29-1405
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane as-notation · e1445d755
 Lane: full (Phase 2 of the discovery P-2026-11-29-1405; the syntax choices of the canvas, no critical zone)
 Depends: P-2026-11-29-1741
 Request: https://claude.ai/code/session_01DQt9R3GH9beKi53TrsUqtX (Alfonso, 2026-11-29 13:58: «ER puoi eliminarla»; 17:33: «ok alle raccomandazioni in /lane auto»)

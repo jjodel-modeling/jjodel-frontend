@@ -443,7 +443,8 @@ function ClassNode({ id, data, selected, width, height }: NodeProps<ClassNodeTyp
     const isAbstract = data.isAbstract ?? false;
     const isSingleton = data.isSingleton ?? false;
     const hasContent = attributes.length > 0 || operations.length > 0;
-    const showBody = notation !== 'compact';
+    // The tab's members pref hides the whole body as `compact` does (P-2026-11-29-1740).
+    const showBody = (editorContext?.showMembers ?? true) && notation !== 'compact';
 
     // Format bounds for display
     const formatBounds = (lower: number, upper: number): string | null => {

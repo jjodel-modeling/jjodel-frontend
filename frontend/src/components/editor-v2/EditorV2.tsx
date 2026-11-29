@@ -138,7 +138,8 @@ import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polym
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { createViewInWorkbench, hasCreatableViewpoint, resolveParentViewpoint } from '../../utils/lastViewpoint';
 import DockManager from '../abstract/DockManager';
-import { chooseViewPref, noteTabViewPref, openingViewPref } from '../abstract/tabs/groupPersistence';
+import { chooseShowMembers, chooseViewPref, noteTabViewPref, openingViewPref } from '../abstract/tabs/groupPersistence';
+import { openingNotationView } from './canvasViewChoices';
 import SimulationPanel from './sim/SimulationPanel';
 import { simPillVisible } from './sim/simRoleStatus';
 import { getSimRun, useSimVersion } from './sim/simRunState';
@@ -1183,9 +1184,11 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // else on the last value chosen anywhere (the global key), else on the default. The tab's value is noted at mount
     // and on every change, as EditorSwitch notes the viewpoint; only a choice writes the global key, so a reload that
     // mounts several tabs leaves it on the last choice.
-    const VALID_NOTATIONS: NotationMode[] = ['uml', 'simplified', 'compact', 'wireframe', 'er'];
-    const [notation, setNotation] = useState<NotationMode>(() =>
-        openingViewPref<NotationMode>(tabId, 'notation', v => VALID_NOTATIONS.includes(v as NotationMode), 'uml'));
+    // One notation since P-2026-11-29-1742: a retired id, on the tab or in the global key, opens as uml, and compact
+    // with members hidden (openingNotationView). Both states are seeded from one read; the effects below rewrite the
+    // tab record to the mapped values at mount, as for an unknown id.
+    const [openingView] = useState(() => openingNotationView(tabId));
+    const [notation, setNotation] = useState<NotationMode>(openingView.notation);
 
     useEffect(() => { noteTabViewPref(tabId, 'notation', notation); }, [tabId, notation]);
 
@@ -1193,6 +1196,17 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const chooseNotation = useCallback((next: NotationMode) => {
         setNotation(next);
         chooseViewPref(tabId, 'notation', next);
+    }, [tabId]);
+
+    // Members shown or hidden, the third per-tab view pref (P-2026-11-29-1740): seeded and noted as the notation,
+    // default shown. No menu entry sets it yet; the canvas view publishes it.
+    const [showMembers, setShowMembers] = useState<boolean>(openingView.showMembers);
+
+    useEffect(() => { noteTabViewPref(tabId, 'showMembers', showMembers); }, [tabId, showMembers]);
+
+    const chooseMembersShown = useCallback((next: boolean) => {
+        setShowMembers(next);
+        chooseShowMembers(tabId, next);
     }, [tabId]);
 
     // User-created (seed-driven) palettes — declared above colorScheme so the
@@ -5250,7 +5264,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         });
     }, []);
 
-    const editorContextValue = useMemo(() => ({ takeSnapshot, notation, onEdgeDataChange: handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelId: modelid, viewpointId, onViewpointChange }), [takeSnapshot, notation, handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelid, viewpointId, onViewpointChange]);
+    const editorContextValue = useMemo(() => ({ takeSnapshot, notation, onEdgeDataChange: handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelId: modelid, viewpointId, onViewpointChange, showMembers }), [takeSnapshot, notation, handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelid, viewpointId, onViewpointChange, showMembers]);
 
     // Model info for PropertiesPanel (when nothing is selected)
     const modelInfoData = useMemo(() => {
@@ -5568,6 +5582,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         onNotationChange={chooseNotation}
                         colorScheme={colorScheme}
                         onColorSchemeChange={chooseColorScheme}
+                        showMembers={showMembers}
+                        onShowMembersChange={chooseMembersShown}
                         customPalettes={customPalettes}
                         onCreateCustomPalette={handleCreateCustomPalette}
                         onRenamePalette={handleRenameCustomPalette}
