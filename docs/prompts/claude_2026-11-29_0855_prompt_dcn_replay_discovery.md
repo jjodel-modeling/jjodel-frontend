@@ -5,7 +5,7 @@ Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-29 08:43: «ok alle raccomandazioni»; ticket from P-2026-11-28-2025)
 Front: dcn
 Lane: discovery (read-only)
-Status: da eseguire
+Status: eseguito 2026-11-29 · lane discovery · 5ea3a50bc
 
 Worktree: `/Users/alfonso/jjodel-w-replay`, branch `dcn-replay`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-replay` on `dcn-replay`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-29-0855 · session <id>]` and ends with an `Outcome:` line (P16). No push. Change no tracked file except the report and its log entry; throwaway checks go under `/tmp`.
 
