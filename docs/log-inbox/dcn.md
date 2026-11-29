@@ -1118,3 +1118,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — no UI change
 **Notes**: Ticket closed. The helper went: its one call site calls `traceLink.lastBinding()`, and the `TraceLink` import it alone used went with it. (a) The bare `{ self: m }` key is accepted and equals `'self'`. (b) A forall-created object records no trace binding of its own: the `guard` term is translated in the object, and the trace carries it only inside the enclosing `steps` binding's `targetValue`; the test asserts that form.
 **Prompt document name**: 2026-11-29 08:45
+
+## 2026-11-29 — merge: trace-last-binding into alfonso-frontend-jjtl (P-2026-11-29-0853)
+**Prompt**: P-2026-11-29-0853, lane merge: bring `trace-last-binding` at `c2fd9c9dd` into the trunk with one `--no-ff` merge commit, gates, smoke on 3001 by the chat
+**Files touched**: merge `73a88156e` (the branch's 4 files: `traceModel.ts`, `executor.ts`, `expression-translation.test.ts`, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `73a88156e`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16954 passed, 3 skipped (16957), equal to the expected trunk tip 16952 plus the branch's 2 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (JjTL executor and trace model only; no sync or D-L file)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
+**Notes**: Zero conflicts, no union. The tip moved to `461940ff7` (another chat's docs-only prompt, P-2026-11-29-0854), accepted as trunk. The 0845 prompt is on the trunk and carries no Status line. Branch measure under concurrent load showed timeouts outside its files (Chromium hooks, `tolerant.test.ts`); green on the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 08:53
