@@ -159,6 +159,19 @@ function rebuild(e: JjelExpression, f: (c: Child) => JjelExpression): JjelExpres
     }
 }
 
+/**
+ * `e` with every direct subexpression mapped by `f`, as a new node: `binds` are
+ * the names `e` binds over that child (a lambda's parameters, the variable of a
+ * forall or exists), `withBody` marks the body of `with ... do`. The walk of
+ * `qualify.ts` (R-DCN-54) rides on it, so the binders are tracked in one place.
+ */
+export function mapJjelChildren(
+    e: JjelExpression,
+    f: (child: JjelExpression, binds: readonly string[], withBody: boolean) => JjelExpression,
+): JjelExpression {
+    return rebuild(e, c => f(c.expr, c.binds, c.withBody));
+}
+
 /** The direct subexpressions of `e`, left to right. */
 function children(e: JjelExpression): Child[] {
     const out: Child[] = [];
