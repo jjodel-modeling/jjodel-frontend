@@ -148,6 +148,9 @@ const overlap = (a: R, b: R) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > to
 const inside = (a: R, b: R) => a.x0 >= b.x0 - tol && a.y0 >= b.y0 - tol && a.x1 <= b.x1 + tol && a.y1 <= b.y1 + tol;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** P-2026-11-29-0850: the stored invariant as the `inv:` row paints it (`omitSelf`), every `self.` prefix removed. A regex of
+ *  the probe's own, not the app's omitSelf.ts: no invariant of this fixture holds a `self.` inside a string literal. */
+const shortInv = (s: string) => s.replace(/(^|[^A-Za-z0-9_.])self\.(?=[A-Za-z0-9_])/g, '$1');
 
 function containment(g: G[], st: Record<string, Record<string, string[]>>) {
     const by = (nm: string) => g.find((x) => x.name === nm);
@@ -414,7 +417,8 @@ try {
     const uncapped = dcs.filter((x) => x.inv && x.inv.w < MAX_W - tol).map((x) => x.w - x.inv!.w);
     const chrome = uncapped.length ? Math.min(...uncapped) : Math.max(0, ...dcs.map((x) => x.chrome));
     const inv = dcs.map((x) => {
-        const want = norm(model.invariants[x.name] ?? '');
+        // P-2026-11-29-0850: the row paints the stored text without its `self.` prefixes (omitSelf on the value piece).
+        const want = norm(shortInv(model.invariants[x.name] ?? ''));
         const shown = x.inv ? norm(x.inv.spans.slice(1).join(' ')) : '';
         return { name: x.name, full: !!x.inv && want.length > 0 && shown === want, lead: x.inv?.spans[0] ?? null, rowW: x.inv?.w ?? null,
             w: x.w, limit: r1(MAX_W + chrome), ok: !!x.inv && x.w <= MAX_W + chrome + tol && x.inv.w <= MAX_W + tol && x.inv.spans[0] === 'inv:',
@@ -501,7 +505,15 @@ try {
     check('K-11 the ψ and range rows: textContent and painted text equal, column gap 0, no space between spans',
         run.every((r: any) => r.found && r.painted === r.t && r.gap === '0px' && r.between.every((d: number) => Math.abs(d) <= 0.5)), run);
 
+    // K-13 (P-2026-11-29-0850) the `inv:` rows without `self.`, the model keeping it.
+    const invRows = dcs.map((x) => ({ name: x.name, row: x.inv ? norm(x.inv.spans.join(' ')) : null, stored: model.invariants[x.name] ?? '' }));
+    const red = dcs.find((x) => x.name === 'Red');
+    check('K-13 no `inv:` row contains `self.`, Red reads `inv: color == \'R\'`, every stored invariant keeps `self.`',
+        invRows.length === 6 && invRows.every((r) => r.row !== null && !r.row.includes('self.') && r.stored.includes('self.'))
+        && norm(red?.inv?.spans.join(' ') ?? '') === "inv: color == 'R'" && model.invariants['Red'] === "self.color == 'R'", { invRows });
+
     await crop(page, [], '1-class-diagram.png');
+    await crop(page, ['Aspect'], '1b-aspect-viewpoint.png');
 
     // ── Object level, the runs ──
     // A new page: a hash navigation in the same document keeps the class-level project loaded.

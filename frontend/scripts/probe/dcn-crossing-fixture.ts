@@ -610,7 +610,7 @@ const dynamicClassView = (creation: boolean): [string, Record<string, unknown>] 
         labels: [{ position: 'top', source: I('name'), style: { fontWeight: 'bold' } }] },
     fieldCompartments: [
         // No trailing space after `inv:`: a wrapped row already keeps a 4 px gap between its spans (irStyle.ts ROW_WRAP_CSS).
-        { id: 'inv', title: 'Invariant', separator: true, rowFormat: { segments: [{ kind: 'literal', text: 'inv:' }, { kind: 'value' }], style: { ...MONO, wrap: { maxWidth: DCN_INV_MAX_W } } },
+        { id: 'inv', title: 'Invariant', separator: true, rowFormat: { segments: [{ kind: 'literal', text: 'inv:' }, { kind: 'value', omitSelf: true }], style: { ...MONO, wrap: { maxWidth: DCN_INV_MAX_W } } },
             source: { from: 'attributes', exclude: ['name', 'isCreation'] } },
         // Only the first `children` compartment renders (discovery §3f): attributes, operations and monitors share one, in model order.
         { id: 'features', title: 'Features', separator: true, rowFormat: { segments: [{ kind: 'name' }] },

@@ -271,6 +271,10 @@ function c2KeysError(ir: AnyViewIR): string | null {
                 const segments: unknown = fc?.rowFormat?.segments;
                 if (Array.isArray(segments)) {
                     for (let k = 0; k < segments.length; k++) {
+                        // P-2026-11-29-0850: `omitSelf` on a value piece is a boolean or absent.
+                        if (segments[k]?.kind === 'value' && segments[k].omitSelf !== undefined && typeof segments[k].omitSelf !== 'boolean') {
+                            return `[ir] ${at}.rowFormat.segments[${k}].omitSelf must be a boolean, or absent for the stored text, read ${readOf(segments[k].omitSelf)}`;
+                        }
                         if (segments[k]?.kind !== 'literal') continue;
                         const bad = textStyleKeyError(segments[k].style, `${at}.rowFormat.segments[${k}].style`);
                         if (bad) return bad;

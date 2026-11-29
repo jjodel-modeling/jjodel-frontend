@@ -1211,3 +1211,42 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): sim only, no visual change; DCN replay test fails without the fix; crossing probe 31/0; drone 40/0. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 5 entries, then branch 2 and its ticket paragraph, verbatim; +28 against the trunk, +65 against the branch, 91 headings, none duplicated. Tip did not move after the prompt commit. First trunk baseline ran concurrently with the branch count and showed 2 Chromium afterAll timeouts; 3 red alone, the known three. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-29 10:19
+
+## 2026-11-29 — discovery: DCN inv row without self. needs an IR change (P-2026-11-29-0850)
+**Prompt**: P-2026-11-29-0850, Phase 1 read-only: can the `inv:` row of the «DCN class diagram» show the invariant without `self.` (outside string literals) with what the IR already offers, no change under `frontend/src/`; else hard stop with the options
+**Files touched**: `docs/discovery/discovery_2026-11-29_dcn_inv_without_self.md` (a18a45683), `docs/log-inbox/dcn.md`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Phase 2 not entered. The row is a slot-mode field compartment (segments name, type, value, literal, no transform); PathExpr forbids calls; the `expression` source reads the metamodel binding, empty on a string slot. Only an IR change keeps the row reading the model. Recommended: an optional flag on the `value` segment (report option A). Causa (a): the prompt presumed an IR-only route might exist.
+**Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — feat: DCN inv rows without self. through omitSelf on the IR value piece
+**Prompt**: P-2026-11-29-0850, Phase 2 after the go-ahead of 08:54 (option A, critical zone) and the fix-1 decision of 09:48: the `inv:` row of the «DCN class diagram» paints the invariant without `self.`, the model keeps it; both fixtures re-run, probes extended (K-12 drone, K-13 crossing), crops, gates
+**Files touched**: 8bec617ea — `frontend/src/components/editor-v2/viewpoint/ir/irTypes.ts`, `omitSelf.ts` (new), `IRNodeContent.tsx`, `irValidate.ts`, `__tests__/irOmitSelf.test.ts` (new), `frontend/scripts/probe/dcn-drone-fixture.ts`, `dcn-crossing-fixture.ts`, `dcn-class-viewpoint-probe.ts`, `dcn-crossing-probe.ts`; docs commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: produced
+**Smoke visivo**: passato
+**Notes**: Nine files (Rule 19): the five under ir/ came from the go-ahead on option A, not the prompt's list; LIR in 643db9f9a. With omitSelf the piece skips renderRowValue: the inv rows lose the ladder's mm-object__scalar span (weight 500, title tooltip), measured before the fix. Drone fixture 40/0, probe 15/0; crossing 34/0, probe 31/32 (C-27 known). Unit 14/14, bench 9/9 killed. Vitest 3 known failures, build 0, typecheck 0. Exports kept: the fixture change is part of the diff.
+**Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — merge: inv-self takes alfonso-frontend-jjtl (P-2026-11-29-1048)
+**Prompt**: P-2026-11-29-1048, lane full: bring the trunk `alfonso-frontend-jjtl` at `314698afa` into `inv-self` with one `--no-ff` merge commit (RC-14), union of the `dcn.md` conflict, gates, then the branch's probes on the merge
+**Files touched**: merge `3ed2061af` (the trunk's 27 files since `aa8f12c22`, `docs/log-inbox/dcn.md` resolved by union); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3ed2061af`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16971 passed, 3 skipped (16974), equal to the trunk tip 16957 plus the branch's 14 (`irOmitSelf.test.ts`), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's IR change carries its own report, `claude_2026-11-29_layer_impact_row_omit_self.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): on 3190, exports in /tmp, drone fixture 40/0, probe 15/0 (K-12); crossing fixture 34/0, probe 32/32, known 0 (K-13 C-21, ψ2 at step 27, replay C-27); RC-23 ok 10:35 on the Mode and Aspect crops. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: base prefix, trunk 10 entries with the 0920 ticket, then branch 2, verbatim; +26 against the trunk, +106 against the branch, 94 headings, none duplicated. `dcn-crossing-probe.ts` auto-merged, hunks disjoint, read top to bottom. Trunk tip did not move. The crossing table numbers the ψ2 hit C-26 and the round trip C-27: K-13 shifted them by one. No server left running; 3190 free.
+**Prompt document name**: 2026-11-29 10:48

@@ -112,6 +112,7 @@ import { getMarkerDef, MARKER_STROKE_WIDTH, MARKER_VIEWBOX } from './markerRegis
 import IRRow from './IRRow';
 import { instanceFlight, instanceRows, materializeSlot, subscribeInstanceFlights, type InstanceRows } from '../../hooks/instantiate';
 import { resolveTextStyle, wrapMaxWidth } from './irCompile';
+import { valuePieceText } from './omitSelf';
 
 /**
  * A badge sits in its corner on every form (P-2026-09-29-2122). On the five SVG-painted forms
@@ -929,6 +930,9 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                         case 'type': return <span key={si}>{row.typeName}</span>;
                                         case 'value': {
                                             const editable = row.editableValue && (seg as any).editable !== false;
+                                            // P-2026-11-29-0850: `omitSelf` shortens the painted text only; the
+                                            // inline edit opens on the stored text (omitSelf.ts).
+                                            const text = valuePieceText(seg, row.value);
                                             // A reference row becomes a select ONLY while the
                                             // singletons are hidden: with them on screen the
                                             // gesture stays the arrow (R-SGL-4). `=== false` and
@@ -944,7 +948,7 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                                         className="ir-row__value--editable ir-row__value--select"
                                                         onDoubleClick={(e) => openRowSelect(row, e.currentTarget.getBoundingClientRect())}
                                                     >
-                                                        {row.value}
+                                                        {text.shown}
                                                         {selectingRow?.key === row.key && (
                                                             <InlineObjectSelect
                                                                 value={selectingRow.value}
@@ -981,17 +985,19 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                             // input replaces everything, and the reference
                                             // select is handled before that — the two gestures
                                             // that own the row keep owning it.
-                                            const painted = renderRowValue?.(row.name) ?? null;
+                                            // P-2026-11-29-0850: a piece that declares `omitSelf` paints its own
+                                            // short text; the ladder would paint the stored one.
+                                            const painted = (seg as any).omitSelf === true ? null : (renderRowValue?.(row.name) ?? null);
                                             return (
                                                 <span
                                                     key={si}
                                                     className={editable ? 'ir-row__value--editable' : undefined}
                                                     onDoubleClick={editable ? () => {
                                                         setEditingRow({ key: row.key, name: row.name });
-                                                        setEditValue(row.value);
+                                                        setEditValue(text.edit);
                                                     } : undefined}
                                                 >
-                                                    {painted ?? row.value}
+                                                    {painted ?? text.shown}
                                                 </span>
                                             );
                                         }
