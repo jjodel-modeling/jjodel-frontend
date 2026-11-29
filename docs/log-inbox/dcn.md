@@ -1105,3 +1105,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries and 2 tickets, then branch 1 entry and its ticket paragraph, verbatim; against trunk +15 -0 (the branch's diff), 83 headings, none duplicated. The 2325 prompt carries no Status line on either side; its log entry reads completed. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-29 00:16
+
+## 2026-11-29 — refactor: public accessor for the last binding of a trace link (P-2026-11-29-0845)
+**Prompt**: P-2026-11-29-0845, lane fast: `TraceLinkBuilder.lastBinding()` replaces the cast in `executor.ts` `lastBindingOf`; two tests for the cases P-2026-11-28-2325 left covered only by reading. Closes the low ticket of that entry.
+**Files touched**: `3e7db5f78` `frontend/src/jjtl/executor/traceModel.ts`, `frontend/src/jjtl/executor/executor.ts`; `f1e3ac9d0` `frontend/src/jjtl/executor/__tests__/expression-translation.test.ts` (+2 tests); this commit: this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: typecheck exit 0, no `error TS`; `npx vitest run src/jjtl` 50 passed files of 51, 942 tests pass (940 + 2), the red file `ai-prompt-sanitization.test.ts` at import (`window is not defined`, known). Build not run: no file outside the four.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (JjTL executor and trace model only; no sync or D-L file)
+**Smoke visivo**: non applicabile — no UI change
+**Notes**: Ticket closed. The helper went: its one call site calls `traceLink.lastBinding()`, and the `TraceLink` import it alone used went with it. (a) The bare `{ self: m }` key is accepted and equals `'self'`. (b) A forall-created object records no trace binding of its own: the `guard` term is translated in the object, and the trace carries it only inside the enclosing `steps` binding's `targetValue`; the test asserts that form.
+**Prompt document name**: 2026-11-29 08:45
