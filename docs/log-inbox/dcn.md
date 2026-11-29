@@ -1157,3 +1157,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — automated first-frame probe passes with the fix and fails without; crops in `~/.jjodel-lanes/P-2026-11-28-2310/crops/`, Alfonso's visual check pending.
 **Notes**: Layout-key change runs the incremental pass in a useLayoutEffect and flushes at once (flushNow); rAF flush kept for model edits. Probe switch scenes bad 0 with fix; without: DCN 18/71 and 23/23, BPMN 5/12, SC 8/15. New TabKey test dies on the revert (1 of 32). Drone 40/0 (GV_SAVE /tmp), dcn-class 14/0, BPMN 12/12, reload scene unchanged. Gates green; vitest only the 3 known import reds.
 **Prompt document name**: 2026-11-28 23:10
+
+## 2026-11-29 — merge: vp-switch into alfonso-frontend-jjtl (P-2026-11-29-0933)
+**Prompt**: P-2026-11-29-0933, lane merge: bring `vp-switch` at `0e2800fd2` into the trunk with one `--no-ff` merge commit, union of the log inbox conflict, gates, smoke on 3001 by the chat
+**Files touched**: merge `f955ecbb4` (the branch's 10 files: `useJjomSync.ts`, its 3 test files, `partition-first-frame.ts`, the discovery, the Layer Impact Report, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `f955ecbb4`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16955 passed, 3 skipped (16958), equal to the expected trunk tip 16954 plus the branch's 1 new test, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's sync change carries its own report, `claude_2026-11-28_layer_impact_viewpoint_switch_positions.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): Alfonso ok 08:43 on the fix/nofix crops; probe 0 bad on 4 scenes with the fix; drone 40/0, 14/0, BPMN 12/12. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 10 entries, then branch 2, verbatim; +26 against the trunk, +116 against the branch, 88 headings, none duplicated. The tip moved to `015c5957a` (another chat's docs-only sessioni commit), accepted as trunk. Trunk baseline run showed an `irSelectionRing` afterAll timeout under concurrent load, 5/5 alone, green on the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 09:33
