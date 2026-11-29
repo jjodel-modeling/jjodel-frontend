@@ -642,7 +642,7 @@ describe('the dialog opened on a Semantic type proposes what the picker path pro
     const SCENES: Array<[string, 'stateMachine' | 'petri' | 'extendedStateMachine' | 'flowchart', MetamodelSketch, string]> = [
         ['2.1 PEST', 'stateMachine', PEST, '7 of 10'],
         ['2.2 Petri', 'petri', PETRI_NET, '9 of 10'],
-        ['2.3 ESM', 'extendedStateMachine', ESM_MM, '10 of 13'],
+        ['2.3 ESM', 'extendedStateMachine', ESM_MM, '10 of 14'],
         ['2.4 Flow B', 'flowchart', FLOW_B, '10 of 13'],
     ];
     // The dialog's input (SimRolesModal.tsx): today the picker sets the preset; after Properties, the stored profile.

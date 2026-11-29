@@ -37,6 +37,8 @@ export const ROLE_IDS = [
     'trigger', 'event', 'eventIdentifier',
     'guard', 'action', 'entry', 'exit', 'stateAttributes',
     'stateOutput', 'transitionOutput',
+    // R-SIM-149: a late role, after the base catalog the profile hashes read and before the dcn group.
+    'halting',
     'staticClass', 'viewpoints', 'dynamicClasses', 'invariant', 'operation', 'precondition', 'body',
     'redefines', 'monitor', 'overlapping', 'complete',
     'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
@@ -100,6 +102,10 @@ const DESCRIPTORS: { readonly [K in RoleId]: Omit<RoleDescriptor, 'id'> } = {
     activityFinal: {
         group: 'general', key: 'simActivityFinal', kind: 'class', dependsOn: ['node'], label: 'Activity final',
         description: 'The node metaclass whose marked instance terminates the run, other tokens aside.',
+    },
+    halting: {
+        group: 'general', key: 'simHalting', kind: 'class', dependsOn: ['node'], label: 'Halting',
+        description: 'The node metaclass whose marked instance stops the run as an error, σ kept as before the step.',
     },
     bound: {
         group: 'general', key: 'simBound', kind: 'int', dependsOn: [], label: 'Bound',

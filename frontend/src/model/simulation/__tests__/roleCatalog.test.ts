@@ -58,7 +58,7 @@ describe('roleCatalog: shape of the catalog', () => {
     it('has one descriptor per RoleId, in the order of ROLE_IDS, with unique ids', () => {
         expect(ROLE_CATALOG.map(d => d.id)).toEqual([...ROLE_IDS]);
         expect(new Set(ROLE_IDS).size).toBe(ROLE_IDS.length);
-        expect(ROLE_IDS).toHaveLength(48);
+        expect(ROLE_IDS).toHaveLength(49);
     });
 
     it('has unique non-null keys, and simEvent is not one of them (R-SIM-38)', () => {
@@ -135,7 +135,7 @@ describe('roleCatalog: the keys against the code', () => {
 
     it('finds every existing key of the catalog as a string literal in the code', () => {
         const existing = ROLE_CATALOG.map(d => d.key).filter((k): k is string => k !== null && !NEW_KEYS.includes(k));
-        expect(existing).toHaveLength(27);
+        expect(existing).toHaveLength(28);
         for (const key of existing) {
             expect([...sources.values()].some(s => quoted(s, key)), key).toBe(true);
         }
@@ -207,7 +207,7 @@ describe('the dcn group (P-2026-11-07-0941, R-DCN-8): the roles of the «Dynamic
     ];
 
     it('are the last twenty ids of the catalog, in this order, and the only roles of the group', () => {
-        expect(ROLE_IDS.slice(28)).toEqual(DCN);
+        expect(ROLE_IDS.slice(29)).toEqual(DCN);
         expect(ROLE_CATALOG.filter(d => d.group === 'dcn').map(d => d.id)).toEqual(DCN);
     });
 

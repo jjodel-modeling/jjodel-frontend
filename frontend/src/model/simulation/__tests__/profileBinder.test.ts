@@ -143,14 +143,14 @@ describe('bindProfile on the report fixtures (§6.5)', () => {
         });
         expect(counts(sm)).toEqual({ bound: 8, candidates: 0, none: 2 });
         const esm = bindProfile(profile('extendedStateMachine'), PEST_SM_RECONSTRUCTED);
-        expect(counts(esm)).toEqual({ bound: 8, candidates: 0, none: 5 });
+        expect(counts(esm)).toEqual({ bound: 8, candidates: 0, none: 6 });
         expect(checkability(profile('extendedStateMachine'), bagOf(esm)).status).toBe('checkable');
     });
 
     it('Extended SM with effect, entry, exit: the Action attributes go to their sites', () => {
         const b = bindProfile(profile('extendedStateMachine'), ESM_ACTIONS);
         expect(statuses(b)).toMatchObject({ action: 'Transition.effect', entry: 'State.entry', exit: 'State.exit' });
-        expect(counts(b)).toEqual({ bound: 11, candidates: 0, none: 2 });
+        expect(counts(b)).toEqual({ bound: 11, candidates: 0, none: 3 });
     });
 
     it('flow (3b) x Flowchart: an EString named guard is Guard when no Expression attribute exists', () => {
