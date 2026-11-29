@@ -1,6 +1,6 @@
 # Variables declared as model objects: domain-text parser and the variable roles (R-SIM-148)
 
-Prompt-ID: P-2026-11-29-0850
+Prompt-ID: P-2026-11-29-0858
 Chat: C-2026-10-10-1620
 Request: https://claude.ai/code/session_01CjZSPxRbbXhjGTtAKkf96c
 Front: simulator
@@ -16,7 +16,7 @@ clean. `git log -1 --format=%H` equals `git log -1 --format=%H -- <this prompt f
 
 ## Lane discipline
 
-Every reply opens with `[P-2026-11-29-0850 · session <id>]`. Every final message ends with
+Every reply opens with `[P-2026-11-29-0858 · session <id>]`. Every final message ends with
 `Outcome: done | hard-stop | question | blocked`. Every question with a recommendation carries `Recommended: <one line>`.
 Do not touch the `Status` line. The previous lane of this front hit the context ceiling every 9 to 15 minutes: read only
 the lines each step needs (the report sections named below, `grep -n` before `sed -n`), and commit S3 before starting S4,
@@ -82,7 +82,7 @@ Then typecheck (baseline), vitest, build, `check:docs`, `check:addonly`.
   `level` on the board's Watch list with value 2 after Reset, and its domain text on the State page.
 - Probe on a port 3080-3099 (never 3000, 3001, 3003; check `lane-run ports`), at most two retries. Build the fixture in
   memory through the proxy on a copy of DemoESM (never saved), as the 0056 probe did for the Tank. Crops at 600 px in
-  `~/.jjodel-lanes/P-2026-11-29-0850/crops/`: `watch_600.png` (the Watch list with `level`), `state_page_600.png`. The
+  `~/.jjodel-lanes/P-2026-11-29-0858/crops/`: `watch_600.png` (the Watch list with `level`), `state_page_600.png`. The
   roles dialog is not required: no probe has reached `SimRolesModal` yet (ticket of 0056); do not spend retries on it.
 
 ## DOVE
