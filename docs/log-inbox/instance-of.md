@@ -615,3 +615,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato (probe B-13 in the dialog; Alfonso's visual check on 3094 pending)
 **Notes**: The prompt's example names the instances as Enumeration for Class.ownedAttributes; the class role there is the classifier, EnumerationLiteral (the type of the reference), and the messages name that one. The source warn also lands on Type reference when Feature container is the wrong side (test 'owner rule: a feature of an unrelated class' now expects it): R-OI-46 says why. bindingCompat.ts unchanged. Commit 1 subject is 73 chars, as the prompt dictated it.
 **Prompt document name**: 2026-11-29 11:46
+
+## 2026-11-29 — merge: onto-literal-roles into alfonso-frontend-jjtl (P-2026-11-29-1236)
+**Prompt**: `claude_2026-11-29_1236_prompt_merge_onto-literal-roles.md`, lane full, merge rendered by `lane-run merge`: `onto-literal-roles` at `5a045baed` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `91fe7c90d`, 12 commits on the branch side, 97 on the trunk side (the 96 of the prompt and this prompt's `a574f858b`).
+**Files touched**: merge `0a22e6eea`, 13 files from the branch side: `docs/decisions.md` (R-OI-43..46), `docs/log-inbox/instance-of.md`, three prompt files (2352 Status, 0038 and 1146 added), `frontend/src/model/ontological/` (`bindingCheck`, `ontoCatalog`), `editor-v2/onto/OntoBindingModal.tsx` and `.scss`, `scripts/probe/onto-binding-editor.ts`, three test files. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0a22e6eea`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16986 passed, 3 skipped (16989), equal to the trunk tip 16971 plus the branch's 15 new tests (three test files 76 -> 91, no new file), the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L write path touched; ontological model, binding dialog and probe only)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): onto-binding-editor 14/14 PASS, EXIT=0, on the merged tree on 3095, read from the DOM; Alfonso checked the branch on 3094 («procedi in /lane auto», 12:36). Alfonso in the morning digest.
+**Notes**: One conflict, `docs/log-inbox/instance-of.md`, resolved by union: the trunk's onto-stc-graded merge entry first, then the branch's three entries and ticket, verbatim, checked by diff (1-573 = trunk, last 43 = branch). `decisions.md` merged automatically. check:docs runs 5 checks, not the 4 of the prompt. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 12:36
