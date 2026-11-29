@@ -127,3 +127,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: non applicabile
 **Notes**: Parity: the probe dumps 190 verdicts (every role, four scenes), empty diff before and after (the 94 judged by the two tests are a subset). Mutation bench: 5 mutants, all killed (6, 6, 7, 1, 4 tests). The VALUES_OF text is the prompt's single template for all three roles; for ownedTransitions the outsider is a no-target edge, not left out.
 **Prompt document name**: 2026-11-29 00:55
+
+## 2026-11-29 — merge: sim-verdict-mixin into alfonso-frontend-jjtl (P-2026-11-29-0128)
+**Prompt**: `claude_2026-11-29_0128_prompt_merge_sim-verdict-mixin.md`, a direct merge by `lane-run merge --direct`, no session: `sim-verdict-mixin` at `2fef4c7a4` into `alfonso-frontend-jjtl`, merge base `296f675c6`, 3 commits on the branch side.
+**Files touched**: merge `61e4c9861`: 4 files from the branch side (`docs/log-inbox/simulation.md`, `frontend/scripts/probe/sim-verdict-parity.ts`, `frontend/src/model/simulation/__tests__/bindingCompat.test.ts`, `frontend/src/model/simulation/bindingCompat.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `61e4c9861` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16927 tests in 651 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: bindingCompat verdict change for mixin cases only (R-SIM-150); 0 of 94 demo binding candidates move (P-2026-11-28-2355 probe); gates green; no demo scene change
+**Notes**: Rollback tag `pre-sim-verdict-mixin` on `b0876b20c` (RC-31). Union: `docs/log-inbox/simulation.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0128/result.json`.
+**Prompt document name**: 2026-11-29 01:28
