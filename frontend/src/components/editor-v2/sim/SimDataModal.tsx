@@ -160,10 +160,12 @@ export function SimDataModal(props: SimDataModalProps): ReactElement {
                         />
                         {variables.length > 0 && (
                             <div className="sim-roles-modal__variables" aria-label="Variables">
-                                <div className="sim-roles-modal__section">
-                                    <i className="bi bi-box" />
-                                    Variables<span className="sim-roles-modal__count">{variables.length}</span>
-                                    <span className="sim-roles-modal__data-note">&nbsp;objects of the model, read as model.[name]; edited on the object</span>
+                                <div className="sim-roles-modal__data-head">
+                                    <div className="sim-roles-modal__section">
+                                        <i className="bi bi-box" />
+                                        Variables<span className="sim-roles-modal__count">{variables.length}</span>
+                                    </div>
+                                    <span className="sim-roles-modal__data-note">read as model.[name], edited on the object</span>
                                 </div>
                                 {variables.map(v => (
                                     <div key={v.name} className="sim-roles-modal__variable" title={`${v.name}: ${v.domain ? printDomainText(v.domain) : ''}, initial ${v.initial}`}>
