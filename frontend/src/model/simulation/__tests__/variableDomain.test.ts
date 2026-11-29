@@ -69,7 +69,7 @@ describe('parseDomainText: the rejected forms', () => {
         ['', 'empty'],
         ['   ', 'empty'],
         ['Boolean', 'syntax'],
-        ['99999999999999999999..1e30', 'syntax'],
+        ['0..99999999999999999999', 'syntax'],
     ])('%s is rejected as %s (dies if the form is accepted or the reason changes)', (text, reason) => {
         const out = parseDomainText(text);
         expect(out.ok).toBe(false);
