@@ -899,3 +899,16 @@ active log is not touched by this lane.
 **Ticket**: the popover is capped at `max-width: 260px` (`EditorV2.scss:740`); the «Show members» row keeps its description «Attributes, operations and literals» at `flex: none` (`CanvasViewControls.scss:92`), so the label shrinks to «Sho…» (crop `~/.jjodel-lanes/P-2026-11-29-1742/shots/chip-popover-one-notation.png`). Present since P-2026-11-29-1741: the cap and the row are unchanged by P-2026-11-29-1742, which forbade SCSS changes.
 **Priority**: medium
 **Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — merge: as-notation into alfonso-frontend-jjtl (P-2026-11-29-1922)
+**Prompt**: `claude_2026-11-29_1922_prompt_merge_as-notation.md`, direct merge by `lane-run merge --direct` (no conflicts, no file changed on both sides), rollback tag `pre-as-notation` on 8c69ca361.
+**Files touched**: d7a58fca4 (merge), 19 files from the branch (lanes P-2026-11-29-1740, P-2026-11-29-1741 and P-2026-11-29-1742: the per-tab `showMembers` pref, «Show members» in View and in the syntax chip, one abstract syntax notation with the retired ids mapped at open, the probe `as-notation-probe.ts`, decisions R-MT-41 to R-MT-43, prompts, this inbox); 662b0c120 (R-MT-43 header).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no in the product. Gates on the merge: typecheck 0, typecheck:scripts 0, build 0, check:docs, check:agents, check:scripts, check:addonly ok; vitest red with 2 failures beyond the 3 known import failures, both in the decisions parser gates (`docsDigest.test.ts` and `decisionsQuery.test.ts`, HeaderParseError): the R-MT-43 header carried a nested parenthesis. Fixed in 662b0c120; both files then pass (85 of 85), check:addonly and check:docs exit 0.
+**Out-of-scope changes**: yes (662b0c120, the R-MT-43 header of this merge's own branch).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat RC-23 on the DOM measures of the as-notation probe, 21 of 21 after P-2026-11-29-1741 and 29 of 29 after P-2026-11-29-1742, 0 page errors, 2026-11-29 19:22; Alfonso to look on 3001)
+**Notes**: The direct worker exited `blocked` on the red vitest gate and left the merge commit in place, as designed; the chat fixed the cause on the trunk and recorded it with `lane-run resolve`. `lane-run go` refuses a closure over a blocked merge, so this entry and the Status flip are written by the chat. Second header defect of the series: R-MT-41 said `verified: test` (fixed on the branch in c0f25cf52).
+**Prompt document name**: 2026-11-29 19:22
