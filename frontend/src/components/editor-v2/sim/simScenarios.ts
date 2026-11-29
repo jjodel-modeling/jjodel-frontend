@@ -29,12 +29,12 @@
  * panel's Reset, which also keeps the clocks from arming (C2).
  */
 
-import { candidates, structuralInputs } from '../../../model/simulation/netStep';
+import { structuralInputs } from '../../../model/simulation/netStep';
 import { compileWatch, evaluateWatch } from '../../../model/simulation/watchEvaluator';
 import type { WatchReading } from '../../../model/simulation/watchEvaluator';
 import { encodeScenarios, SCENARIO_MAX_STEPS } from '../../../model/simulation/scenarioCodec';
 import type { ScenarioRecord, ScenarioStep, ScenarioStepKind } from '../../../model/simulation/scenarioCodec';
-import { candidateLabel, inputAsks, inputLabel, panelInputs, pressInput, runStatus } from './simBridge';
+import { candidateLabel, inputAsks, inputLabel, panelInputs, pressInput, runCandidates, runStatus } from './simBridge';
 import type { InputLabel, InputPress } from './simBridge';
 import { getSimRun, withInputs } from './simRunState';
 import type { SimRun } from './simRunState';
@@ -83,7 +83,8 @@ export function checkScenarioStep(run: SimRun, step: ScenarioStep, lookup: Looku
     const missing = inputAsks(run, step.event).find(a => !given.some(g => g.element === a.element && g.attr === a.attr));
     if (missing) return `the input ${inputLabel(missing, run.net, lookup)} is not given`;
     const reads = step.inputs ? withInputs(run, step.inputs) : run;
-    const offered = candidates(run.net, { state: run.config.state, event: step.event }, reads.guards).candidates.map(c => c.transition);
+    // The press's own candidates: a DCN run offers its folded invocation, not the raw redefinitions (R-DCN-22).
+    const offered = runCandidates(run, { state: run.config.state, event: step.event }, reads.guards).candidates.map(c => c.transition);
     if (step.selector === null) return offered.length > 0 ? 'a candidate where the scenario had none' : null;
     return offered.includes(step.selector) ? null : `the choice ${candidateLabel(run.net, step.selector, lookup)} is not offered`;
 }
