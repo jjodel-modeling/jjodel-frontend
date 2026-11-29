@@ -858,3 +858,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile. Nothing visible changes: no entry sets the pref yet.
 **Notes**: Why the widening: the nodes read the editor context, typed in `EditorContext.tsx`; the canvas view is built in `Toolbar.tsx:520-538`, not in EditorV2. `openingViewPref` and `chooseViewPref` now take `StringViewPref` (notation, colorScheme); the boolean has `openingShowMembers` and `chooseShowMembers`. Gap: the Toolbar forwarding is not benched (the file does not import in vitest).
 **Prompt document name**: 2026-11-29 17:40
+
+## 2026-11-29 — feat: View › Show members and its entry in the syntax chip (P-2026-11-29-1741)
+**Prompt**: `claude_2026-11-29_1741_prompt_as_show_members_ui.md`, Phase 2 of P-2026-11-29-1405: the «Show members» toggle over the per-tab pref of P-2026-11-29-1740, one entry in `canvasViewChoices.ts`, in View beside Syntax and Colors and in the chip below the notations, disabled on viewpoints; a Playwright probe.
+**Files touched**: 2e8eb6c63 (`canvasViewChoices.ts` + test, `Toolbar.tsx`, `Navbar.tsx`, `EditorV2.scss`, `__tests__/dataManagerPicker.test.ts`); 4c9e649bc (`frontend/scripts/probe/as-notation-probe.ts`); the closure commit (`docs/decisions.md` R-MT-42, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. canvasViewChoices 32/32 (9 new, 8 red before the code); vitest `src/components/abstract` + `editor-v2` + `src/pages` 246 files, 5429 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 21/21 on port 3150, 0 page errors.
+**Out-of-scope changes**: yes. `__tests__/dataManagerPicker.test.ts` was not named: a source-text assertion pinned `aria-selected={entry.checked}`, and the toggle reports `aria-checked` instead, so it is remapped (one assertion, two lines). Four source files, within the cap.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, 21/21 (RC-23, GO 2026-11-29): from `~/.jjodel-lanes/P-2026-11-29-1741/shots/as-notation-probe.json`, 0 page errors; off hides every attribute and literal row in one group while the other keeps them, a reload keeps both, View › Show members restores them, both entries disabled on a viewpoint tab. Crops `show-members-on.png`, `show-members-off.png`.
+**Notes**: `syntaxChipChoices` puts the entry after the notations, so the chip's order is unit-tested; View › Syntax stays `syntaxChoices`. The probe seeds an enum with JjScript (no fixture has one) and reloads once after Save: group A, mounted before the seed, did not render the new nodes in its 600px viewport. Gap: the Toolbar and Navbar wiring is covered by the probe only (neither file imports in vitest).
+**Prompt document name**: 2026-11-29 17:41
