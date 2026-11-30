@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-2215
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: fast (wording only in `frontend/src/jjel/SPEC.md`; no behaviour change; no visual line)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane fast · a940dd619 · docs-only, no visual line
 Request: Alfonso, chat C-2026-11-30-2155 of 2026-11-30 22:10 («la tua proposta va bene»): the docs-only lane left open by R-DCN-54 and by question 9 of `docs/discovery/discovery_2026-11-29_dcn_bare_names.md`
 Protocollo: docs/PROTOCOL.md — clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
