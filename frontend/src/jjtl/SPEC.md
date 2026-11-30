@@ -761,7 +761,11 @@ The app's write-back of several targets per source element is B2 (list below).
   same arguments under an equal environment returns the same target. Arguments compare by
   value key, a source element by its id, any other object by identity; an `Env` argument is
   left out of the arguments and counts as the environment of the application. Placing that one
-  target twice is the double-claim error of R-JTG-4.
+  target twice is the double-claim error of R-JTG-4. The target of a `unique` rule exists, and is
+  registered under its key, before its bindings run (P-2026-11-30-2225): a call or a reach that
+  comes back to it during its own application returns it, so cycles through `unique` rules
+  (a state whose transition leads back to it) terminate, and a binding may see a partially
+  filled target. A cycle through rules not `unique` still stops at the depth limit.
 - **`let` (R-JTG-15).** A `let` holds the value of its expression, computed once, at the
   binding (P-2026-11-03-2111, #515): the calls and the `envLookup` closures it holds are
   carried out there, so two uses of the name are the same object, and a `unique` or a fresh
