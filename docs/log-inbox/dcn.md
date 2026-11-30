@@ -1276,3 +1276,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Recommends A': pure TS planner exposed to JjTL by an optional executor host-builtin hook (rule 5 approval, Q1). Measured by a throwaway vitest, deleted, never staged: Mode 6 states, 11 transitions, 25 pruned; Alert 4 states, 0; every guard strict-parses, every effect plain-parses; wp pruning falls to the full product, 163216 valuations per call. R-SIM-148 not on the trunk: slices e3-e5 wait. Continued after a context ceiling.
 **Prompt document name**: 2026-11-30 12:15
+
+## 2026-11-30 — feat: optional host builtins for the JjTL executor, slice e2 (P-2026-11-30-1321)
+**Prompt**: P-2026-11-30-1321, lane full: an optional `hostBuiltins` executor option, SPEC §7.2 "Host builtins", tests; no DCN builtin registered
+**Files touched**: `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjtl/executor/__tests__/host-builtins.test.ts` (`8ca1e57d0`); `frontend/src/jjtl/SPEC.md` (`7ea26b834`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Constructor option `new JjtlExecutor(ast, { hostBuiltins })`: one optional parameter, `execute` keeps two positional args. Name `hostBuiltins` absent from src and scripts before. Clash with builtin, helper or called rule is a run error. Gates: typecheck 0; new file 14/14, guard mutation kills 6; vitest src/jjtl 956 passed, 1 file red at import (`ai-prompt-sanitization`, known §17); build exit 0.
+**Prompt document name**: 2026-11-30 13:21
