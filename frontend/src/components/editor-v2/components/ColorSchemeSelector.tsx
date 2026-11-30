@@ -47,6 +47,8 @@ export const MAIN_OPTIONS: SchemeOption[] = [
     { id: 'print',          name: 'Print',           desc: 'No fills, B&W',   icon: 'bi-printer' },
 ];
 
+// No longer listed since 2026-11-30 15:24 (P-2026-11-30-1438): a stored curated palette opens as `default` with a
+// pair (openingColorView). Kept, with its SCSS, until the deletion lane of P-2026-11-29-1405 (memo point 9).
 export const PALETTE_OPTIONS: PaletteOption[] = [
     { id: 'sapphire',    name: 'Sapphire',    swatches: ['#3b82f6', '#94a3b8', '#38bdf8', '#475569'] },
     { id: 'amethyst',    name: 'Amethyst',    swatches: ['#8b5cf6', '#6d5da0', '#a78bfa', '#4c1d95'] },
@@ -299,30 +301,11 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                 onMouseEnter={handleSubmenuEnter}
                                 onMouseLeave={handleSubmenuLeave}
                             >
-                                {PALETTE_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        className={`scheme-selector__sub-option ${colorScheme === opt.id ? 'active' : ''}`}
-                                        onClick={() => handleSelect(opt.id)}
-                                    >
-                                        <i className={`bi ${colorScheme === opt.id ? 'bi-check2' : ''}`} />
-                                        <span className="scheme-selector__sub-option-name">{opt.name}</span>
-                                        <div className="scheme-selector__swatches">
-                                            {opt.swatches.map((color, i) => (
-                                                <span
-                                                    key={i}
-                                                    className="scheme-selector__swatch"
-                                                    style={{ backgroundColor: color }}
-                                                />
-                                            ))}
-                                        </div>
-                                    </button>
-                                ))}
-
+                                {/* The five curated palettes are no longer listed (P-2026-11-30-1438): the submenu holds
+                                    the user's palettes and «New palette». */}
                                 {/* Your palettes (user-created, seed-driven) */}
                                 {customPalettes.length > 0 && (
                                     <>
-                                        <div className="scheme-selector__divider" />
                                         <div className="scheme-selector__section-label">Your palettes</div>
                                         {customPalettes.map(p => {
                                             const active = colorScheme === p.id;
@@ -430,7 +413,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                 )}
 
                                 {/* New palette: trigger + inline mini-editor */}
-                                <div className="scheme-selector__divider" />
+                                {customPalettes.length > 0 && <div className="scheme-selector__divider" />}
                                 {!creating ? (
                                     <button
                                         className="scheme-selector__new-btn"

@@ -14,7 +14,6 @@
 import { useSyncExternalStore } from 'react';
 import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
 import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readColorSet, readNodeStyle } from './types';
-import { PALETTE_OPTIONS } from './components/ColorSchemeSelector';
 import { JjodelEvents } from '../../events/registry';
 import { openingShowMembers, openingViewPref, tabViewPrefsOf } from '../abstract/tabs/groupPersistence';
 
@@ -66,12 +65,18 @@ export function openingAbstractSyntaxLook(tabId: string | null | undefined, stor
 /**
  * The color schemes folded into a pair (P-2026-11-30-1438): a stored one opens as `default` with the node style and
  * color set below, each axis unless the tab stores its own. They are no longer listed; their SCSS stays, unreachable,
- * until the deletion lane.
+ * until the deletion lane. The five curated palettes joined them on Alfonso's decision of 2026-11-30 15:24: no pair of
+ * their own, so they open on the tab's pair or the default one (memo point 6).
  */
 export const RETIRED_COLOR_SCHEMES: Readonly<Record<string, { readonly nodeStyle?: NodeStyle; readonly colorSet?: ColorSet }>> = {
     monochrome: { colorSet: 'slate' },
     'high-contrast': { colorSet: 'high-contrast' },
     print: { nodeStyle: 'ink', colorSet: 'slate' },
+    sapphire: {},
+    amethyst: {},
+    jade: {},
+    terracotta: {},
+    crimson: {},
 };
 
 /**
@@ -272,12 +277,13 @@ export function syntaxChipLabels(state: CanvasViewState): string[] {
 
 /** Why View › Style is disabled on a viewpoint, built like COLORS_DISABLED_TITLE (P-2026-11-30-1438). */
 export const STYLE_DISABLED_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
-/** Why View › Style is disabled while a palette, curated or custom, is active (P-2026-11-30-1438). */
-export const STYLE_PALETTE_TITLE = 'This palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
+/** Why View › Style is disabled while a custom palette is active (P-2026-11-30-1438). */
+export const STYLE_PALETTE_TITLE = 'A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
 
 /**
  * The style entries (P-2026-11-30-1438): the three node styles, the tab's checked while the scheme is `default`. A
- * viewpoint draws its own nodes, and a palette its own look, so the styles are inert while either is shown.
+ * viewpoint draws its own nodes, and a custom palette its own look, so the styles are inert while either is shown. No
+ * other scheme than `default` and a custom palette is listed or opened since the curated palettes were retired.
  */
 export function styleChoices({ state, actions }: CanvasView): ViewChoice[] {
     const onDefault = state.colorScheme === 'default';
@@ -291,32 +297,30 @@ export function styleChoices({ state, actions }: CanvasView): ViewChoice[] {
 }
 
 /**
- * The color entries (P-2026-11-30-1438): the three color sets, then Palette ›. Default, Monochrome, High Contrast and
- * Print are no longer listed; a stored one opens as a pair (`openingColorView`).
+ * The color entries (P-2026-11-30-1438): the three color sets, the custom palettes under «Your palettes» after a
+ * hairline, then «Manage palettes…». Default, Monochrome, High Contrast, Print and the five curated palettes are no
+ * longer listed; a stored one opens as a pair (`openingColorView`). PALETTE_OPTIONS stays in ColorSchemeSelector,
+ * unread here, until the deletion lane.
  */
 export function colorChoices({ state, actions }: CanvasView): ViewChoice[] {
     // As before: a viewpoint defines its own colors, so the scheme is inert while one is shown.
     const disabled = state.shownViewpointId !== '';
     const title = disabled ? COLORS_DISABLED_TITLE : undefined;
-    const scheme = (id: string, label: string, icon: string, desc?: string, section?: string): ViewChoice => ({
-        key: 'color:' + id, value: id, label, desc, icon, section, disabled, title,
-        checked: state.colorScheme === id,
-        run: () => actions.setColorScheme(id as ActiveColorScheme),
-    });
-    const palettes: ViewChoice[] = PALETTE_OPTIONS.map(o => scheme(o.id, o.name, 'bi-gem'));
-    state.customPalettes.forEach((p, i) => palettes.push(scheme(p.id, p.name, 'bi-gem', undefined, i === 0 ? CUSTOM_PALETTES_SECTION : undefined)));
-    palettes.push({
-        key: 'color:manage', value: '', label: 'Manage palettes…', icon: 'bi-sliders', checked: false, sep: true,
-        disabled, title, run: () => actions.managePalettes(),
-    });
     const sets: ViewChoice[] = COLOR_SET_OPTIONS.map(o => ({
         key: 'colorset:' + o.id, value: o.id, label: o.name, icon: o.icon, disabled, title,
         checked: state.colorScheme === 'default' && state.colorSet === o.id,
         run: () => { actions.setColorScheme('default'); actions.setColorSet(o.id); },
     }));
+    const custom: ViewChoice[] = state.customPalettes.map((p, i) => ({
+        key: 'color:' + p.id, value: p.id, label: p.name, icon: 'bi-gem', disabled, title,
+        section: i === 0 ? CUSTOM_PALETTES_SECTION : undefined, sep: i === 0 ? true : undefined,
+        checked: state.colorScheme === p.id,
+        run: () => actions.setColorScheme(p.id as ActiveColorScheme),
+    }));
     return [
         ...sets,
-        { key: 'color:palette', value: '', label: 'Palette', icon: 'bi-gem', checked: palettes.some(c => c.checked), disabled, title, children: palettes },
+        ...custom,
+        { key: 'color:manage', value: '', label: 'Manage palettes…', icon: 'bi-sliders', checked: false, sep: true, disabled, title, run: () => actions.managePalettes() },
     ];
 }
 

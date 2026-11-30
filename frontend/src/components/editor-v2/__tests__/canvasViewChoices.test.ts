@@ -188,56 +188,51 @@ describe('syntaxChipLabel / syntaxChipLabels', () => {
 });
 
 describe('colorChoices (P-2026-11-30-1438)', () => {
-    it('lists the three color sets first, then Palette; Default, Monochrome, High Contrast and Print are gone', () => {
+    const MINE = [{ id: 'custom-1', name: 'Mine', seed: '#123456' }, { id: 'custom-2', name: 'Yours', seed: '#654321' }];
+    const RETIRED_LABELS = ['Default', 'Monochrome', 'High Contrast', 'Print', 'Sapphire', 'Amethyst', 'Jade', 'Terracotta', 'Crimson'];
+    const RETIRED_IDS = ['default', 'monochrome', 'high-contrast', 'print', 'sapphire', 'amethyst', 'jade', 'terracotta', 'crimson'];
+
+    it('lists the three color sets, then «Manage palettes…»; no Palette submenu, none of the nine retired entries', () => {
         const list = colorChoices(makeView().view);
-        expect(list.map(c => c.label)).toEqual(['Blue', 'Slate', 'High contrast', 'Palette']);
+        expect(list.map(c => c.label)).toEqual(['Blue', 'Slate', 'High contrast', 'Manage palettes…']);
         expect(list.map(c => c.value).slice(0, 3)).toEqual(['blue', 'slate', 'high-contrast']);
-        const every = [...list, ...(list[3].children ?? [])];
-        for (const retired of ['default', 'monochrome', 'high-contrast', 'print']) {
-            expect(every.some(c => c.key === 'color:' + retired)).toBe(false);
-        }
-        expect(every.some(c => ['Default', 'Monochrome', 'High Contrast', 'Print'].includes(c.label))).toBe(false);
-        expect(new Set(every.map(c => c.key)).size).toBe(every.length);
+        expect(list.some(c => c.children !== undefined)).toBe(false);
+        for (const retired of RETIRED_IDS) expect(list.some(c => c.key === 'color:' + retired)).toBe(false);
+        expect(list.some(c => RETIRED_LABELS.includes(c.label))).toBe(false);
+        expect(new Set(list.map(c => c.key)).size).toBe(list.length);
         expect(list.slice(0, 3).map(c => c.icon)).toEqual(COLOR_SET_OPTIONS.map(o => o.icon));
         expect(COLOR_SET_OPTIONS.map(o => o.id)).toEqual(['blue', 'slate', 'high-contrast']);
+        expect(list[3].sep).toBe(true);
     });
 
-    it('lists the built-in palettes, the custom ones under their heading, then «Manage palettes…» after a hairline', () => {
-        const { view } = makeView({ customPalettes: [{ id: 'custom-1', name: 'Mine', seed: '#123456' }, { id: 'custom-2', name: 'Yours', seed: '#654321' }] });
-        const palette = colorChoices(view)[3];
-        const children = palette.children ?? [];
-        expect(children.map(c => c.label)).toEqual(['Sapphire', 'Amethyst', 'Jade', 'Terracotta', 'Crimson', 'Mine', 'Yours', 'Manage palettes…']);
-        expect(children.map(c => c.section ?? null)).toEqual([null, null, null, null, null, CUSTOM_PALETTES_SECTION, null, null]);
-        expect(children[children.length - 1].sep).toBe(true);
+    it('lists the custom palettes under their heading after a hairline, then «Manage palettes…» after another', () => {
+        const list = colorChoices(makeView({ customPalettes: MINE }).view);
+        expect(list.map(c => c.label)).toEqual(['Blue', 'Slate', 'High contrast', 'Mine', 'Yours', 'Manage palettes…']);
+        expect(list.map(c => c.section ?? null)).toEqual([null, null, null, CUSTOM_PALETTES_SECTION, null, null]);
+        expect(list.map(c => c.sep === true)).toEqual([false, false, false, true, false, true]);
+        expect(list.some(c => c.children !== undefined)).toBe(false);
     });
 
-    it('checks the tab\'s set only while the scheme is default, and Palette when a palette is active', () => {
+    it('checks the tab\'s set only while the scheme is default, and a custom palette when it is active', () => {
         const onDefault = colorChoices(makeView({ colorSet: 'slate' }).view);
         expect(onDefault.filter(c => c.checked).map(c => c.label)).toEqual(['Slate']);
-        const inPalette = colorChoices(makeView({ colorScheme: 'jade', colorSet: 'slate' }).view);
-        expect(inPalette.filter(c => c.checked).map(c => c.label)).toEqual(['Palette']);
-        expect(inPalette[3].children?.filter(c => c.checked).map(c => c.label)).toEqual(['Jade']);
-        const custom = colorChoices(makeView({ colorScheme: 'custom-1', customPalettes: [{ id: 'custom-1', name: 'Mine', seed: '#123456' }] }).view);
-        expect(custom.slice(0, 3).some(c => c.checked)).toBe(false);
-        expect(custom[3].checked).toBe(true);
+        const custom = colorChoices(makeView({ colorScheme: 'custom-1', colorSet: 'slate', customPalettes: MINE }).view);
+        expect(custom.filter(c => c.checked).map(c => c.label)).toEqual(['Mine']);
     });
 
-    it('a set sets the scheme to default and then the set; a palette sets the scheme; «Manage palettes…» opens the editor', () => {
-        const { view, calls } = makeView({ colorScheme: 'sapphire' });
+    it('a set sets the scheme to default and then the set; a custom palette sets the scheme; «Manage palettes…» opens the editor', () => {
+        const { view, calls } = makeView({ colorScheme: 'custom-1', customPalettes: MINE });
         const list = colorChoices(view);
         list[2].run?.();
-        const children = list[3].children ?? [];
-        children[1].run?.();
-        children[children.length - 1].run?.();
-        expect(calls).toEqual(['setColorScheme:default', 'setColorSet:high-contrast', 'setColorScheme:amethyst', 'managePalettes']);
+        list[4].run?.();
+        list[list.length - 1].run?.();
+        expect(calls).toEqual(['setColorScheme:default', 'setColorSet:high-contrast', 'setColorScheme:custom-2', 'managePalettes']);
     });
 
     it('is disabled, with the old tooltip, while a viewpoint is shown, and live on abstract syntax', () => {
-        const onVp = colorChoices(makeView({ shownViewpointId: 'Pointer_vp_a' }).view);
-        const all = [...onVp, ...(onVp[3].children ?? [])];
-        expect(all.every(c => c.disabled === true && c.title === COLORS_DISABLED_TITLE)).toBe(true);
-        const onAbstract = colorChoices(makeView().view);
-        expect([...onAbstract, ...(onAbstract[3].children ?? [])].some(c => c.disabled)).toBe(false);
+        const onVp = colorChoices(makeView({ shownViewpointId: 'Pointer_vp_a', customPalettes: MINE }).view);
+        expect(onVp.every(c => c.disabled === true && c.title === COLORS_DISABLED_TITLE)).toBe(true);
+        expect(colorChoices(makeView({ customPalettes: MINE }).view).some(c => c.disabled)).toBe(false);
     });
 });
 
@@ -273,17 +268,18 @@ describe('styleChoices (P-2026-11-30-1438)', () => {
         expect(styleChoices(makeView().view).some(c => c.disabled || c.title)).toBe(false);
     });
 
-    it('is disabled, unchecked, with the palette title while a curated or a custom palette is active', () => {
-        for (const scheme of ['sapphire', 'crimson', 'custom-1']) {
-            const list = styleChoices(makeView({ colorScheme: scheme, nodeStyle: 'ink' }).view);
-            expect(list.every(c => c.disabled === true && c.title === STYLE_PALETTE_TITLE)).toBe(true);
-            expect(list.some(c => c.checked)).toBe(false);
-        }
-        expect(STYLE_PALETTE_TITLE).toBe('This palette has its own node look. Choose Blue, Slate or High contrast to pick a style');
+    it('is disabled, unchecked, with the custom palette title while a custom palette is active', () => {
+        const mine = [{ id: 'custom-1', name: 'Mine', seed: '#123456' }];
+        const list = styleChoices(makeView({ colorScheme: 'custom-1', nodeStyle: 'ink', customPalettes: mine }).view);
+        expect(list.every(c => c.disabled === true && c.title === STYLE_PALETTE_TITLE)).toBe(true);
+        expect(list.some(c => c.checked)).toBe(false);
+        expect(STYLE_PALETTE_TITLE).toBe('A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style');
+        expect(STYLE_PALETTE_TITLE).not.toContain('—');
     });
 
-    it('on a viewpoint tab with a palette active, the viewpoint title wins', () => {
-        const list = styleChoices(makeView({ shownViewpointId: 'Pointer_vp_a', colorScheme: 'jade' }).view);
+    it('on a viewpoint tab with a custom palette active, the viewpoint title wins', () => {
+        const mine = [{ id: 'custom-1', name: 'Mine', seed: '#123456' }];
+        const list = styleChoices(makeView({ shownViewpointId: 'Pointer_vp_a', colorScheme: 'custom-1', customPalettes: mine }).view);
         expect(list.every(c => c.disabled === true && c.title === STYLE_DISABLED_TITLE)).toBe(true);
     });
 });
@@ -530,7 +526,23 @@ describe('openingColorView — the retired color schemes mapped at open (P-2026-
             noteTabViewPref('T', 'colorScheme', id);
             expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', ...pair });
         }
-        expect(Object.keys(RETIRED_COLOR_SCHEMES).sort()).toEqual(['high-contrast', 'monochrome', 'print']);
+        expect(Object.keys(RETIRED_COLOR_SCHEMES).sort()).toEqual(
+            ['amethyst', 'crimson', 'high-contrast', 'jade', 'monochrome', 'print', 'sapphire', 'terracotta']);
+    });
+
+    it('maps the five curated palettes, on the tab or in the global key, to default with the tab\'s pair or the default pair', () => {
+        for (const id of ['sapphire', 'amethyst', 'jade', 'terracotta', 'crimson']) {
+            let storage = fresh();
+            noteTabViewPref('T', 'colorScheme', id);
+            expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'bar', colorSet: 'blue' });
+            noteTabViewPref('T', 'nodeStyle', 'solid');
+            noteTabViewPref('T', 'colorSet', 'slate');
+            expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'solid', colorSet: 'slate' });
+            storage = fresh();
+            storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorScheme, id);
+            expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'bar', colorSet: 'blue' });
+            expect(storage.getItem(GLOBAL_VIEW_PREF_KEYS.colorScheme)).toBe(id);
+        }
     });
 
     it('maps the global key the same way when the tab has no scheme of its own, and never rewrites it', () => {
@@ -564,11 +576,11 @@ describe('openingColorView — the retired color schemes mapped at open (P-2026-
         expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'bar', colorSet: 'high-contrast' });
     });
 
-    it('keeps a palette, a custom palette and default as they are, with the pair of openingAbstractSyntaxLook', () => {
+    it('keeps a custom palette and default as they are, with the pair of openingAbstractSyntaxLook', () => {
         const storage = fresh();
         storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'solid');
         noteTabViewPref('T', 'colorScheme', 'sapphire');
-        expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'sapphire', nodeStyle: 'solid', colorSet: 'blue' });
+        expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'solid', colorSet: 'blue' });
         noteTabViewPref('T', 'colorScheme', 'custom-1');
         expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'custom-1', nodeStyle: 'solid', colorSet: 'blue' });
         noteTabViewPref('T', 'colorScheme', 'custom-gone');
@@ -579,7 +591,7 @@ describe('openingColorView — the retired color schemes mapped at open (P-2026-
         const storage = fresh();
         storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorScheme, 'print');
         noteTabViewPref('T', 'colorScheme', 'jade');
-        expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'jade', nodeStyle: 'bar', colorSet: 'blue' });
+        expect(openingColorView('T', valid, storage)).toEqual({ colorScheme: 'default', nodeStyle: 'bar', colorSet: 'blue' });
         resetTabViewPrefs();
         const anyValid = () => true;
         noteTabViewPref('T', 'colorScheme', 'toString');
