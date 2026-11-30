@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ColorScheme, ActiveColorScheme, CustomColorScheme, ColorSet, ActiveColorSet } from '../types';
+import type { ActiveColorScheme, CustomColorScheme, ColorSet, ActiveColorSet } from '../types';
 import { deriveColorSetSwatches } from '../utils/derivePalette';
 
 interface ColorSchemeSelectorProps {
@@ -26,45 +26,9 @@ interface ColorSchemeSelectorProps {
     onColorSetChange?: (set: ActiveColorSet) => void;
 }
 
-interface SchemeOption {
-    id: ColorScheme;
-    name: string;
-    desc: string;
-    icon: string;
-}
-
-interface PaletteOption {
-    id: ColorScheme;
-    name: string;
-    swatches: string[]; // 4 hex colors: [class, abstract, enum, package]
-}
-
-export const MAIN_OPTIONS: SchemeOption[] = [
-    { id: 'default',        name: 'Default',        desc: 'Theme colors',     icon: 'bi-palette' },
-    { id: 'monochrome',     name: 'Monochrome',     desc: 'Uniform grays',    icon: 'bi-circle-half' },
-    // pastel group handled separately
-    { id: 'high-contrast',  name: 'High Contrast',  desc: 'Bold, saturated',  icon: 'bi-brightness-high' },
-    { id: 'print',          name: 'Print',           desc: 'No fills, B&W',   icon: 'bi-printer' },
-];
-
-// No longer listed since 2026-11-30 15:24 (P-2026-11-30-1438): a stored curated palette opens as `default` with a
-// pair (openingColorView). Kept, with its SCSS, until the deletion lane of P-2026-11-29-1405 (memo point 9).
-export const PALETTE_OPTIONS: PaletteOption[] = [
-    { id: 'sapphire',    name: 'Sapphire',    swatches: ['#3b82f6', '#94a3b8', '#38bdf8', '#475569'] },
-    { id: 'amethyst',    name: 'Amethyst',    swatches: ['#8b5cf6', '#6d5da0', '#a78bfa', '#4c1d95'] },
-    { id: 'jade',        name: 'Jade',        swatches: ['#10b981', '#3d7a60', '#2dd4bf', '#134e4a'] },
-    { id: 'terracotta',  name: 'Terracotta',  swatches: ['#d97706', '#a08060', '#fb923c', '#78350f'] },
-    { id: 'crimson',     name: 'Crimson',     swatches: ['#ef4444', '#9a4040', '#fb7185', '#881337'] },
-];
-
-// Build a lookup for trigger display
-const ALL_OPTIONS = new Map<ColorScheme, { name: string; icon: string }>([
-    ...MAIN_OPTIONS.map(o => [o.id, { name: o.name, icon: o.icon }] as const),
-    ...PALETTE_OPTIONS.map(o => [o.id, { name: o.name, icon: 'bi-gem' }] as const),
-]);
-
-// Lower-cased built-in labels — reserved names a custom palette cannot reuse.
-const BUILTIN_NAMES = [...MAIN_OPTIONS, ...PALETTE_OPTIONS].map(o => o.name.toLowerCase());
+// Lower-cased built-in labels — reserved names a custom palette cannot reuse. The names of the retired schemes and
+// palettes, kept as they were when their option arrays went (P-2026-11-30-2205), so a rename refuses what it refused.
+const BUILTIN_NAMES = ['default', 'monochrome', 'high contrast', 'print', 'sapphire', 'amethyst', 'jade', 'terracotta', 'crimson'];
 
 function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes, onCreateCustomPalette, onRenamePalette, onDeletePalette, disabled = false, defaultOpen = false, onOpenChange, colorSetOptions = [], colorSet, onColorSetChange }: ColorSchemeSelectorProps) {
     const [open, setOpen] = useState(defaultOpen);
@@ -100,8 +64,8 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
     const activeSet = colorScheme === 'default' ? colorSetOptions.find(o => o.id === colorSet) : undefined;
     const current = customActive
         ? { name: customActive.name, icon: 'bi-gem' }
-        : activeSet ?? (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
-    const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customActive !== undefined;
+        : activeSet ?? { name: 'Default', icon: 'bi-palette' };
+    const isPaletteActive = customActive !== undefined;
 
     const updateCreating = useCallback((v: boolean) => {
         creatingRef.current = v;
@@ -217,13 +181,6 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         return () => document.removeEventListener('mousedown', onDown);
     }, [editingId, confirmingDeleteId]);
 
-    // TODO: cleanup, no caller since a custom palette is picked as a set (P-2026-11-30-1750).
-    const handleSelect = useCallback((id: ActiveColorScheme) => {
-        onColorSchemeChange(id);
-        setOpen(false);
-        setSubmenuOpen(false);
-    }, [onColorSchemeChange]);
-
     const handleSelectSet = useCallback((id: ActiveColorSet) => {
         onColorSchemeChange('default');
         onColorSetChange?.(id);
@@ -250,11 +207,6 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         if (creatingRef.current || actionActiveRef.current) return;
         submenuTimeout.current = setTimeout(() => setSubmenuOpen(false), 150);
     }, []);
-
-    // TODO: cleanup — Default, Monochrome, High Contrast and Print are no longer listed (P-2026-11-30-1438); the sets
-    // take their place above the palette group. Kept until the deletion lane.
-    const topOptions = MAIN_OPTIONS.slice(0, 2);    // default, monochrome
-    const bottomOptions = MAIN_OPTIONS.slice(2);     // high-contrast, print
 
     return (
         <div className="scheme-selector" ref={dropdownRef}>

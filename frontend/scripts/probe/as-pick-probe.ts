@@ -12,8 +12,9 @@
  *     the set's name; neither lists Default, Monochrome, High Contrast, Print or the five curated palettes, and
  *     View › Colors has no Palette submenu;
  *   - the two groups keep different pairs, in the DOM and in the editor-groups record, and a reload keeps each;
- *   - a custom palette created in the palette editor by mouse: the root carries neither class, View › Style's three
- *     entries are disabled with the custom palette title, View › Colors checks it under «Your palettes»;
+ *   - a custom palette created in the palette editor by mouse: the root carries its color set
+ *     `colorset-custom-<uuid>` and no scheme- class, View › Style's three entries stay enabled (R-MT-48),
+ *     View › Colors checks it under «Your palettes»;
  *   - the record rewritten to `monochrome` (A) and `print` (B), their pairs dropped, opens as default plus slate, and
  *     default plus ink plus slate; the global key `high-contrast` with A's scheme dropped opens A on colorset
  *     high-contrast and the key is not rewritten, while B stored as sapphire opens as default with its own pair;
@@ -47,6 +48,7 @@ const SEED = [
 const SETS = ['blue', 'slate', 'high-contrast'] as const;
 const SET_NAMES: Record<string, string> = { blue: 'Blue', slate: 'Slate', 'high-contrast': 'High contrast' };
 const RETIRED_LABELS = ['Default', 'Monochrome', 'High Contrast', 'Print', 'Sapphire', 'Amethyst', 'Jade', 'Terracotta', 'Crimson'];
+// TODO: cleanup, no check reads it since a custom palette is a color set (R-MT-48, P-2026-11-30-2205).
 const STYLE_PALETTE_TITLE = 'A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
 const CUSTOM_NAME = 'Probe mine';
 const STYLE_VP_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
@@ -291,7 +293,7 @@ try {
     note('afterReload', { a: a2?.root, b: b2?.root });
     check('after a reload A keeps ink plus slate and B solid plus high-contrast', a2?.style === 'ink' && a2?.set === 'slate' && b2?.style === 'solid' && b2?.set === 'high-contrast', { a: a2?.root, b: b2?.root });
 
-    // A custom palette on A, created in the palette editor by mouse: neither class on the root, the styles disabled.
+    // A custom palette on A, created in the palette editor by mouse: its color set on the root, the styles enabled (R-MT-48).
     const edNew = await openEditor(0);
     check('the palette editor opens on A', !!edNew, edNew);
     await page.locator('.toolbar-palette-manager .scheme-selector__new-btn').first().click();
@@ -302,11 +304,11 @@ try {
     await away();
     const a3 = await G(0);
     note('customPalette', a3?.root);
-    check('with a custom palette the root carries a scheme- class and neither nodestyle- nor colorset-', !!a3?.scheme && !a3?.style && !a3?.set, a3?.root);
+    check('with a custom palette the root carries colorset-custom- and no scheme- class', !a3?.scheme && /^custom-/.test(a3?.set || ''), a3?.root);
     const styleOnPalette = await sub('view_style');
     note('viewStyleOnCustom', styleOnPalette);
-    check('with a custom palette the three styles are disabled with the custom palette title', styleOnPalette?.entries.length === 3
-        && styleOnPalette.entries.every((e: any) => e.disabled && e.title === STYLE_PALETTE_TITLE && !/✓/.test(e.text)), styleOnPalette);
+    check('with a custom palette the three styles stay enabled, one checked', styleOnPalette?.entries.length === 3
+        && styleOnPalette.entries.every((e: any) => !e.disabled) && styleOnPalette.entries.filter((e: any) => /✓/.test(e.text)).length === 1, styleOnPalette);
     const colorsOnPalette = await sub('view_colors');
     note('viewColorsOnCustom', colorsOnPalette);
     const onCustom = (colorsOnPalette?.entries || []).map((e: any) => e.text);

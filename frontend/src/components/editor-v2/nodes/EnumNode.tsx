@@ -145,10 +145,9 @@ function EnumNode({ id, data, selected }: NodeProps<EnumNodeType>) {
         setDragOver(false);
     }, [id, data.literals, setNodes, editorContext]);
 
-    const notation = editorContext?.notation ?? 'uml';
     const hasLiterals = data.literals.length > 0;
     // The tab's members pref hides the whole body as `compact` does (P-2026-11-29-1740).
-    const showBody = (editorContext?.showMembers ?? true) && notation !== 'compact';
+    const showBody = (editorContext?.showMembers ?? true);
 
     return (
         <div
@@ -187,16 +186,7 @@ function EnumNode({ id, data, selected }: NodeProps<EnumNodeType>) {
                 )}
             </div>
 
-            {/* Body with literals — ER mode: comma-separated */}
-            {showBody && hasLiterals && notation === 'er' && (
-                <div className="mm-node__body mm-node__body--er">
-                    <span className="mm-node__er-attrs">
-                        {data.literals.map(l => l.name).join(', ')}
-                    </span>
-                </div>
-            )}
-
-            {showBody && hasLiterals && notation !== 'er' && (
+            {showBody && hasLiterals && (
                 <div className="mm-node__body">
                     <div className="mm-node__fields">
                         {data.literals.map((lit) => (
