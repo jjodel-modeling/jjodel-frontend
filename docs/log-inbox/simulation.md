@@ -239,3 +239,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato — chat, unattended, 2026-11-30: the GO of Alfonso on the Variables section and the Watch list stands on the merged tree; Alfonso in the morning digest
 **Notes**: merge-tree zero conflicts; no union needed in `docs/decisions.md` or `docs/log-inbox/*.md`, 21 decision rows and 46 headings probed once each, R-MT-49 absent. `simBridge.ts` read whole: branch hunks (import, `startRun`) and trunk hunk (`runCandidates` exported) disjoint. The trunk's full run had a 4th red, `irOmitSelfEdit.test.ts` `afterAll` timeout under load; 8/8 alone.
 **Prompt document name**: 2026-11-30 20:44
+
+## 2026-11-30 — merge: sim-variables into alfonso-frontend-jjtl (P-2026-11-30-2114)
+**Prompt**: `claude_2026-11-30_2114_prompt_merge_sim-variables.md`, a direct merge by `lane-run merge --direct`, no session: `sim-variables` at `956f417cc` into `alfonso-frontend-jjtl`, merge base `5b9825256`, 13 commits on the branch side.
+**Files touched**: merge `ab7227f70`: 25 files from the branch side (`docs/log-inbox/simulation.md`, `docs/prompts/claude_2026-11-30_2044_prompt_sim-variables_take_trunk.md`, `frontend/scripts/probe/sim-variables.ts`, `frontend/src/codegen/target/js/access.ts`, `frontend/src/components/editor-v2/sim/SimDataModal.tsx`, `frontend/src/components/editor-v2/sim/SimWatchesModal.tsx`, `frontend/src/components/editor-v2/sim/__tests__/simDataModalVariables.test.ts`, `frontend/src/components/editor-v2/sim/__tests__/simRoleStatus.test.ts`, and 17 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ab7227f70` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17235 tests in 666 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: R-SIM-148 S3+S4 variables as model objects; visual GO by Alfonso 2026-11-30; DemoESM unchanged; gates green
+**Notes**: Rollback tag `pre-sim-variables` on `406686168` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-2114/result.json`.
+**Prompt document name**: 2026-11-30 21:14
