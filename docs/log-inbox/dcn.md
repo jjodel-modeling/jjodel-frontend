@@ -1412,3 +1412,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-30 21:35
 
 **Ticket** (P-2026-11-30-2135): probe (c) reads the drone from the out-of-repo export `~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel` (env `DCN_FILE`, as dcn-drone-run.ts), not from a committed fixture; and no typecheck project covers `scripts/probe/` (scripts/tsconfig.json includes smoke and gates only), so the three files are checked only by running them.
+
+## 2026-11-30 — merge: dcn-esm-e3 into alfonso-frontend-jjtl (P-2026-11-30-2156)
+**Prompt**: `claude_2026-11-30_2156_prompt_merge_dcn-esm-e3.md`, lane merge: `dcn-esm-e3` at `72591d626` into `alfonso-frontend-jjtl`, `--no-ff`, merge base `6d9bdfdd7`, 2 commits on the branch side, 1 on the trunk side plus the prompt's commit.
+**Files touched**: merge `d832247e5`: 4 files from the branch side (`docs/log-inbox/dcn.md`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/dcn-esm-target-probe.ts`, `frontend/scripts/probe/generated-esm-fixture.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d832247e5`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17235 tests in 666 files, 0 failed, 3 red at import plus 3 Chromium files red at afterAll teardown (as on the tip, 26/26 isolated); hooks 990/990; build exit 0; check:docs 5/5; check:agents PASS; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge adds only probe fixtures and a log entry, no UI change
+**Notes**: merge-tree zero conflicts, tree `1c093c0b4`; both sides: none; governance files: none. Union: none. Probe: the P-2026-11-30-2135 heading once. The full-suite teardown timeouts (`browser.close()` over 10 s hookTimeout under load) also hit the trunk tip `f6576cb07`, with 3 more files that pass in isolation: environmental, not this merge. Lane board not restarted: no change under `frontend/scripts/lane-board/`.
+**Prompt document name**: 2026-11-30 21:56
