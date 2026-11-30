@@ -1066,3 +1066,16 @@ active log is not touched by this lane.
 **Ticket**: `as-style-probe.ts` is stale: it still expects behaviour that later abstract syntax decisions replaced, and this lane left it as it is (chat, 2026-11-30 22:57). `as-clean-probe.ts` shoots the canvas pane with the animated Jodie avatar inside it and can catch the timed Support Jjodel toast after its dismiss step; masking both in the screenshot would make its tolerance-0 diff stable.
 **Priority**: medium
 **Found in**: P-2026-11-30-2205
+
+## 2026-12-01 — merge: as-clean into alfonso-frontend-jjtl (P-2026-11-30-2353)
+**Prompt**: `claude_2026-11-30_2353_prompt_merge_as-clean.md`, a direct merge by `lane-run merge --direct`, no session: `as-clean` at `f41047643` into `alfonso-frontend-jjtl`, merge base `f6576cb07`, 4 commits on the branch side.
+**Files touched**: merge `bb067f403`: 18 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-11-30_as_retired_code.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_2205_prompt_as_retired_cleanup.md`, `frontend/scripts/probe/as-clean-probe.ts`, `frontend/scripts/probe/as-pick-probe.ts`, `frontend/src/components/editor-v2/EditorV2.scss`, `frontend/src/components/editor-v2/__tests__/canvasViewChoices.test.ts`, and 10 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `bb067f403` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17252 tests in 666 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-11-30-1742: all eight gates green on bb067f403 (vitest 17252, 3 red at import); lane accepted on per-pixel evidence (as-clean probe, as-pick 44/44, as-custom 50/50); no browser smoke on 3001 by the chat; nothing visible changes by design.
+**Notes**: Rollback tag `pre-as-clean` on `08e1aefca` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-2353/result.json`.
+**Prompt document name**: 2026-11-30 23:53
