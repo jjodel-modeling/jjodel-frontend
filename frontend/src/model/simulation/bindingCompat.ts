@@ -79,7 +79,7 @@ export type BindingVerdicts = { readonly [K in RoleId]?: RoleCompatibility };
 type Sort = 'class' | 'reference' | 'attribute';
 
 /** The roles whose class the other roles are judged against. */
-type Context = 'node' | 'transition' | 'arc' | 'event';
+type Context = 'node' | 'transition' | 'arc' | 'event' | 'variable';
 
 /** The kinds that bind an element, as in the binder; `int`, `declarations` and `derived` have no candidate. */
 const SORT: Readonly<Partial<Record<RoleBindingKind, Sort>>> = {
@@ -104,6 +104,7 @@ const OWNER: Readonly<Partial<Record<RoleId, Context>>> = {
     guard: 'transition', action: 'transition', transitionOutput: 'transition',
     arcSource: 'arc', arcTarget: 'arc', arcWeight: 'arc',
     eventIdentifier: 'event',
+    variableDomain: 'variable', variableInitial: 'variable',
 };
 
 /** The class a reference role's values are a kind of. */
@@ -186,6 +187,7 @@ function contextsOf(ix: Index, bag: Readonly<Record<string, unknown>>): Partial<
         node: classOf('simNode'),
         transition: classOf('simTransition'),
         arc: classOf('simArc'),
+        variable: classOf('simVariable'),
         // The event class is the declared type of Trigger (R-SIM-38).
         event: trigger && ix.classes.has(trigger.type) ? trigger.type : undefined,
     };

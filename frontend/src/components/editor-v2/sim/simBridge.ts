@@ -108,6 +108,7 @@ import type { StcDefect, StcScope } from '../../../model/simulation/stcChecks';
 import { isKindOf } from '../../../model/simulation/isKindOf';
 import { objectLabel, objectReferences, objectSlotValues } from '../../../model/simulation/objectSlots';
 import { ROLE_CATALOG, roleValues } from '../../../model/simulation/roleCatalog';
+import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { drawTransition, seededRng } from '../../../model/simulation/simRandom';
 import type { SimRng } from '../../../model/simulation/simRandom';
 import { decodeWatches, RUN_WATCHES_KEY } from '../../../model/simulation/watchCodec';
@@ -758,8 +759,8 @@ export function startRun(
     const stored = bag?.[STATE_ATTRIBUTES_KEY];
     const declarations = decodeStateAttributes(stored === undefined || stored === null ? undefined : String(stored));
     // The model's globals (R-SIM-94), over the metamodel's by name; dropped with the metamodel's when the profile turns them off.
-    const own = modelRunBag(lookup, modelId, raw)[STATE_ATTRIBUTES_KEY];
-    const modelDeclarations = decodeStateAttributes(own === undefined || own === null ? undefined : String(own));
+    // R-SIM-148: then the instances of the `variable` metaclass, after the bag's globals (modelGlobals).
+    const modelDeclarations = modelGlobals(lookup, modelId, raw);
     const merged = mergeDeclarations(declarations, modelDeclarations);
     const plain = compileNet(stc, view, modelId, ids, merged.decls);
     const globals = build(evalContextFor(lookup, modelId, projectId), { extentModelId: modelId });

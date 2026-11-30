@@ -13,7 +13,8 @@
  * (P-2026-11-09-0124) came after dcn user profiles were stored: one without them
  * holds them as `COHERENCE_OFF`, filled and left out the same way. The halting
  * role (R-SIM-149, P-2026-11-29-0056) came after both: a profile of any shape
- * without it holds it as `HALTING_OFF`. The three are one declared table of late
+ * without it holds it as `HALTING_OFF`. The variable roles (R-SIM-148,
+ * P-2026-11-29-0858) came after them all, `VARIABLE_OFF` in any shape. The four are one declared table of late
  * roles (`LATE_ROLES`): a role a stored profile may lack, and the `off` it then
  * holds; a missing late role decodes to that `off`, and the encoder leaves out a
  * mode equal to it, so old JSON round-trips byte-identical.
@@ -40,6 +41,10 @@ const COHERENCE_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason:
 
 const HALTING_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the halting role' };
 
+const VARIABLE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>(['variable', 'variableDomain', 'variableInitial']);
+
+const VARIABLE_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the variable roles' };
+
 /** A role that came after user profiles were stored: the profiles it applies to, and the `off` they hold it as. */
 interface LateRole {
     readonly applies: (shape: unknown, role: RoleId) => boolean;
@@ -48,12 +53,13 @@ interface LateRole {
 
 /**
  * The late roles, in the order they came: the dcn group under a shape that hides it, the coherence roles of a dcn
- * profile, the halting role of any profile. At most one applies to a role.
+ * profile, the halting role of any profile, the variable roles of any profile. At most one applies to a role.
  */
 const LATE_ROLES: readonly LateRole[] = [
     { applies: (shape, role) => shape !== 'dcn' && roleDescriptor(role).group === 'dcn', off: DCN_OFF },
     { applies: (shape, role) => shape === 'dcn' && COHERENCE_ROLES.has(role), off: COHERENCE_OFF },
     { applies: (_shape, role) => role === 'halting', off: HALTING_OFF },
+    { applies: (_shape, role) => VARIABLE_ROLES.has(role), off: VARIABLE_OFF },
 ];
 
 /** The `off` a profile of `shape` holds `role` as when it was stored before the role, `null` when the role is not late for it. */

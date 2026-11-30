@@ -566,7 +566,8 @@ export function compileNet(
                     const twoSpaces = first.space !== decl.space;
                     declarationDefectList.push({
                         index, name: decl.name, code: twoSpaces ? 'two-spaces' : 'twice',
-                        message: twoSpaces ? `${first.space} and ${decl.space}` : 'declared twice', element: e,
+                        // R-SIM-148: a variable's defect names its instance, not the model that carries it.
+                        message: twoSpaces ? `${first.space} and ${decl.space}` : 'declared twice', element: decl.variable ?? e,
                     });
                 }
                 continue;

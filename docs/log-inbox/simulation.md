@@ -211,3 +211,31 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato — chat, unattended: halting role R-SIM-149 S1+S2, RC-23 done on the lane crop (halt line, configuration kept); DemoESM unchanged; gates green
 **Notes**: Rollback tag `pre-sim-dcn-halting` on `08915207b` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-0326/result.json`.
 **Prompt document name**: 2026-11-29 03:26
+
+## 2026-11-30 — feat: variables as model objects, domain-text parser and variable roles (P-2026-11-29-0858)
+**Prompt**: `claude_2026-11-29_0858_prompt_sim_variables.md`, R-SIM-148 slices S3 and S4 of the DCN/ESM roles report: domain-text parser of a variable instance; roles `variable`, `variableDomain`, `variableInitial`; `modelGlobals` read by the run, board, watches, State page and the JS codegen target; profiles `edit` in Flowchart / Activity and Extended state machine; `simRoleStatus` rows incl. `halting`. Owner GO added a read-only Variables list on the State page.
+**Files touched**: S3 `195d40d82` `1fe312d22`: `variableDomain.ts` (new) and `variableDomain.test.ts`. S4 `67c196f2b` `7a80de47d`: `roleCatalog.ts`, `profileCodec.ts`, `simProfiles.ts`, `bindingCompat.ts`, `netCompile.ts`, `netTypes.ts`, `variableDomain.ts`, `simBridge.ts`, `simBoard.ts`, `SimWatchesModal.tsx`, `simStateUsage.ts`, `simRoleStatus.ts`, `codegen/target/js/access.ts`, `simVariables.test.ts` (new) and the count pins of `roleCatalog`, `simProfiles`, `profileBinder`, `simRoleStatus`, `simRolesDraft` tests. State page `3b7876eb4` `cde98a416`: `SimDataModal.tsx`, `simDataModalVariables.test.ts` (new). Probe `53a5a9c0b` `aba2851f0` `ab5f36cf4`: `frontend/scripts/probe/sim-variables.ts` (new). This entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck 0 errors; vitest `editor-v2/sim` + `model/simulation` 66 files, 1994 passed; build exit 0; the four demo scenes of `sim-verif-bench.ts` identical to base but for MEAS and timing figures (`7a80de47d`).
+**Out-of-scope changes**: yes. 23 files, above five (RC-11), listed above. Outside the prompt's DOVE: `netTypes.ts` (optional `variable` on `StateAttributeDecl`, the `element` of the defects) and `SimDataModal.tsx` with its test (owner GO in chat). `stateAttributesCodec.ts` untouched: the parser is the sibling `variableDomain.ts`.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — Alfonso 2026-11-30 20:36 on `state_page_600.png` (Variables read-only, `level : 0..3 · initial 2`, the rule above VARIABLES kept) and `watch_600.png` (`level` 2 after Reset); probe all PASS, 0 page errors
+**Notes**: Mutation benches in the commit messages of `7a80de47d` and `3b7876eb4`. One survivor stated as a gap: the variables not passed to `modelDeclarationScope` in SimDataModal, visible only on row selection; the scope itself is pinned in `simVariables.test.ts`. Probe retry 2 failed on its own predicate (textContent joined «object» and «level»), fixed in `aba2851f0`. Encoding (ii) and the `.smv` side (S5) not in this lane.
+**Prompt document name**: 2026-11-29 08:58
+
+**Ticket** (to the codegen front, `frontend/src/codegen/target/js/access.ts`): the local copy of `modelRunBag` is removed. `compileModelRun` now reads the model's declarations through `modelGlobals(lookup, modelId, raw)` (`model/simulation/variableDomain.ts`), the helper `simBridge.ts` reads: the bag globals followed by the `Variable` instances in model order, both dropped when the profile turns `stateAttributes` off. The oracle parity on σ0 and five steps is pinned in `simVariables.test.ts`; a future copy in the codegen target must go through the helper (mutant «the codegen copy bypassing the helper», killed there).
+
+## 2026-11-30 — merge: sim-variables takes alfonso-frontend-jjtl (P-2026-11-30-2044)
+**Prompt**: `claude_2026-11-30_2044_prompt_sim-variables_take_trunk.md`, RC-14: the trunk `alfonso-frontend-jjtl` at `5b9825256` into `sim-variables` with one `--no-ff` merge before the branch's own merge; merge base `145bfbb1e`, 172 trunk commits against 10 of the branch.
+**Files touched**: merge `ed6907709`: 139 files from the trunk side, the only file changed on both sides `frontend/src/components/editor-v2/sim/simBridge.ts`, auto-merged; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ed6907709`: typecheck exit 0, no error; typecheck:scripts exit 0; vitest 17232 passed + 3 skipped in 666 files, 3 red at import, exactly the trunk's 17163 in 663 plus the branch's 69 in 3; hooks 990 = trunk; build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, 2026-11-30: the GO of Alfonso on the Variables section and the Watch list stands on the merged tree; Alfonso in the morning digest
+**Notes**: merge-tree zero conflicts; no union needed in `docs/decisions.md` or `docs/log-inbox/*.md`, 21 decision rows and 46 headings probed once each, R-MT-49 absent. `simBridge.ts` read whole: branch hunks (import, `startRun`) and trunk hunk (`runCandidates` exported) disjoint. The trunk's full run had a 4th red, `irOmitSelfEdit.test.ts` `afterAll` timeout under load; 8/8 alone.
+**Prompt document name**: 2026-11-30 20:44

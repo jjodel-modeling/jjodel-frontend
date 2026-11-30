@@ -55,7 +55,11 @@ export type RoleKey =
     | 'simTrigger'
     | 'simEventIdentifier'
     | 'simStateOutput'
-    | 'simTransitionOutput';
+    | 'simTransitionOutput'
+    | 'simHalting'
+    | 'simVariable'
+    | 'simVariableDomain'
+    | 'simVariableInitial';
 
 /**
  * `number`: a value, not a pointer; written as a digit string (`simBound`, R-SIM-37).
@@ -109,6 +113,11 @@ export const ROLE_SPECS: RoleSpec[] = [
     // The role-bound outputs (R-SIM-51, R-SIM-92): Moore's of the marked state, Mealy's of the fired transition.
     { key: 'simStateOutput', label: 'State output', kind: 'attribute', placeholder: 'Select an attribute' },
     { key: 'simTransitionOutput', label: 'Transition output', kind: 'attribute', placeholder: 'Select an attribute' },
+    // R-SIM-149 and R-SIM-148: rows, so the Reset overlap check sees them (R-SIM-16).
+    { key: 'simHalting', label: 'Halting', kind: 'class', placeholder: 'Select a metaclass' },
+    { key: 'simVariable', label: 'Variable', kind: 'class', placeholder: 'Select a metaclass' },
+    { key: 'simVariableDomain', label: 'Variable domain', kind: 'attribute', placeholder: 'Select an attribute' },
+    { key: 'simVariableInitial', label: 'Variable initial', kind: 'attribute', placeholder: 'Select an attribute' },
 ];
 
 /**

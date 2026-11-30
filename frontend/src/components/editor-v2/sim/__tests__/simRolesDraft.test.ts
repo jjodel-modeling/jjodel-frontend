@@ -74,7 +74,7 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
         expect(s.derived).toEqual(['initialMarking', 'bound', 'event']);
         expect(s.off).toEqual([
             'accepting', 'activityFinal', 'fork', 'join', 'arc', 'arcSource', 'arcTarget', 'arcWeight', 'inhibitorArc', 'action', 'entry', 'exit',
-            'stateOutput', 'transitionOutput', 'halting',
+            'stateOutput', 'transitionOutput', 'halting', 'variable', 'variableDomain', 'variableInitial',
         ]);
         expect(s.neededBy.trigger).toEqual(['event', 'eventIdentifier']);
         expect(s.neededBy.stateAttributes).toBeUndefined();
@@ -93,11 +93,11 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
 
     it('Extended state machine and Flowchart: Action, Entry need State attributes, which is no row (killed by listing stateAttributes as a role row)', () => {
         const esm = roleSections(ESM, {});
-        expect(esm.optional).toEqual(['terminal', 'trigger', 'eventIdentifier', 'guard', 'action', 'entry', 'exit', 'halting']);
-        expect(esm.neededBy.stateAttributes).toEqual(['action', 'entry', 'exit']);
+        expect(esm.optional).toEqual(['terminal', 'trigger', 'eventIdentifier', 'guard', 'action', 'entry', 'exit', 'halting', 'variable', 'variableDomain', 'variableInitial']);
+        expect(esm.neededBy.stateAttributes).toEqual(['action', 'entry', 'exit', 'variable']);
         const flow = roleSections(FLOW, {});
-        expect(flow.optional).toEqual(['terminal', 'activityFinal', 'fork', 'join', 'guard', 'action', 'entry']);
-        expect(flow.neededBy.stateAttributes).toEqual(['action', 'entry']);
+        expect(flow.optional).toEqual(['terminal', 'activityFinal', 'fork', 'join', 'guard', 'action', 'entry', 'variable', 'variableDomain', 'variableInitial']);
+        expect(flow.neededBy.stateAttributes).toEqual(['action', 'entry', 'variable']);
         for (const s of [esm, flow]) {
             expect([...s.optional, ...s.derived, ...s.off, ...s.required.flat()]).not.toContain('stateAttributes');
         }
@@ -110,7 +110,7 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
         }
         // The closed fold of the dialog, Â«n derived Â· m not usedÂ» (discovery Â§3.7): three more not used each.
         const fold = (p: SimProfile) => { const s = roleSections(p, {}); return [s.derived.length, s.off.length]; };
-        expect([SM, ESM, FLOW, PETRI].map(fold)).toEqual([[3, 15], [3, 11], [2, 13], [0, 17]]);
+        expect([SM, ESM, FLOW, PETRI].map(fold)).toEqual([[3, 18], [3, 11], [2, 13], [0, 20]]);
         // control: a set key reads the same
         expect(roleSections(SM, { simAccepting: 'C_Acc' }).off).toEqual(roleSections(SM, {}).off);
     });
