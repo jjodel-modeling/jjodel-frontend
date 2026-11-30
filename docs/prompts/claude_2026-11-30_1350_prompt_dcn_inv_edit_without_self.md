@@ -5,7 +5,7 @@ Chat: C-2026-11-27-2037
 Request: https://claude.ai/code/session_01DQt9R74Kg6JUVh5k7wSJtf (Alfonso, 2026-11-30 13:24: «procedi con A», critical-zone go-ahead for `viewpoint/ir/`)
 Front: dcn
 Lane: full, critical zone (`frontend/src/components/editor-v2/viewpoint/ir/`, CLAUDE.md §3.1; go-ahead in `goahead.txt`, Layer Impact Report first)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane full · 939d140b7 · verifica visiva passata 2026-11-30 (RC-23 della chat on crops 5-mode-viewpoint and 1c-coherence: inv and φ rows without self., no clipping, ψ rows keep self.in; drone 40/0 17/0, crossing 34/0 34/34)
 
 Worktree: `/Users/alfonso/jjodel-w-invedit`, branch `dcn-inv-edit`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-w-invedit` on `dcn-inv-edit`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-30-1350 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground. No push.
 
