@@ -1356,3 +1356,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Constructor option `new JjtlExecutor(ast, { hostBuiltins })`: one optional parameter, `execute` keeps two positional args. Name `hostBuiltins` absent from src and scripts before. Clash with builtin, helper or called rule is a run error. Gates: typecheck 0; new file 14/14, guard mutation kills 6; vitest src/jjtl 956 passed, 1 file red at import (`ai-prompt-sanitization`, known §17); build exit 0.
 **Prompt document name**: 2026-11-30 13:21
+
+## 2026-11-30 — merge: dcn-esm-host into alfonso-frontend-jjtl (P-2026-11-30-1436)
+**Prompt**: P-2026-11-30-1436, merge of dcn-esm-host at db044d810 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of a2c9177c7, union of the one docs conflict, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 13e7fc285 (4 files of the branch: `frontend/src/jjtl/executor/executor.ts`, its test `host-builtins.test.ts`, `frontend/src/jjtl/SPEC.md`, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1436_prompt_merge_dcn-esm-host.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One conflict as measured, `dcn.md`, both sides appended: union, trunk first, 0 deletions against either side. 24 probes once, R-MT-47 absent. Vitest 17104 as expected (17090 + 14), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, typecheck:scripts, build, check:docs 5/5, agents, scripts, addonly green. Prompt 1321 carries no Status line. Tip moved to 80793404c (1438 prompt) before the merge, accepted.
+**Prompt document name**: 2026-11-30 14:36
