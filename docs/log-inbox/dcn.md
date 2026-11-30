@@ -1278,3 +1278,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-29 14:00
 
 **Ticket** (medium, dcn front): today a bare slot name in a DCN guard, `pre`, φ/ψ or invariant (`battery == 0`) evaluates against the M1 element of that name (`buildEvalContext` binds unique element names, `eval.ts:377-378`): a silent `false`, no absence defect. Measured C1/C2 in the report. Holds whatever R or P decides.
+
+## 2026-11-29 — feat: DCN bare slot names qualified to self. at parse time (P-2026-11-29-1810)
+**Prompt**: P-2026-11-29-1810, shape P of the bare-names report: R-DCN-54 row, memo to C-2026-11-28-1305 for the JjTL translate sites, pure walker `qualifyBareNames`, `bareTarget` parser option, DCN funnels (inv, pre, bodies, φ/ψ, W1), unresolved names as W1 problems and run defects, tests, probes; hard stop
+**Files touched**: `docs/decisions.md` (3b3c41afe); `docs/ratifiche/claude_2026-11-29_memo_dcn_bare_names_translate.md` (c649b1243); `jjel/transform/{qualify.ts,substitute.ts,index.ts}`, `qualify.test.ts` (d121bd6bf); `jjel/types/ast.ts`, `jjel/parser/parser.ts`, `model/dcn/{dcnBareNames.ts,dcnWellFormedness.ts}`, `model/simulation/dcn/{dcnCoherence,dcnHandles,dcnStep}.ts`, three test files (e6d03e5bd); `scripts/probe/{dcn-class-viewpoint-probe,dcn-crossing-probe}.ts` (99150a05b); `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: More than 5 files (RC-11): 18 across 6 commits, listed above, all inside the prompt's steps; no §3.1 file, executor.ts untouched (memo). Scope is the owning static class's featureClosure, one helper (dcnBareNameScopes) for W1 and run. An unresolved name in a pre is a discard carrying the absent-identifier defect. Probes: drone fixture 40/0, probe 16/0; crossing fixture 34/0, probe 33/33. Vitest 17027 passed, 3 known import reds, 2 browser-close timeouts green alone.
+**Prompt document name**: 2026-11-29 18:10
