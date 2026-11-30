@@ -14,7 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
 import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readColorSet, readNodeStyle } from './types';
-import { MAIN_OPTIONS, PALETTE_OPTIONS } from './components/ColorSchemeSelector';
+import { PALETTE_OPTIONS } from './components/ColorSchemeSelector';
 import { JjodelEvents } from '../../events/registry';
 import { openingShowMembers, openingViewPref, tabViewPrefsOf } from '../abstract/tabs/groupPersistence';
 
@@ -63,6 +63,57 @@ export function openingAbstractSyntaxLook(tabId: string | null | undefined, stor
     return { nodeStyle: readNodeStyle(nodeStyle), colorSet: readColorSet(colorSet) };
 }
 
+/**
+ * The color schemes folded into a pair (P-2026-11-30-1438): a stored one opens as `default` with the node style and
+ * color set below, each axis unless the tab stores its own. They are no longer listed; their SCSS stays, unreachable,
+ * until the deletion lane.
+ */
+export const RETIRED_COLOR_SCHEMES: Readonly<Record<string, { readonly nodeStyle?: NodeStyle; readonly colorSet?: ColorSet }>> = {
+    monochrome: { colorSet: 'slate' },
+    'high-contrast': { colorSet: 'high-contrast' },
+    print: { nodeStyle: 'ink', colorSet: 'slate' },
+};
+
+/**
+ * What a canvas of the tab `tabId` opens on, color scheme and pair together (P-2026-11-30-1438), in the shape of
+ * `openingNotationView`: the stored scheme (the tab's, else the global key) with a retired one mapped to `default`,
+ * and each axis from the tab's own value, else the mapping, else `openingAbstractSyntaxLook`. `isValidScheme` is the
+ * caller's (a custom palette is valid while it exists). The global key is mapped on every read, never rewritten.
+ */
+export function openingColorView(
+    tabId: string | null | undefined, isValidScheme: (value: string) => boolean, storage?: Storage | null,
+): { colorScheme: ActiveColorScheme; nodeStyle: NodeStyle; colorSet: ColorSet } {
+    const stored = openingViewPref<ActiveColorScheme>(tabId, 'colorScheme', isValidScheme, 'default', storage);
+    const look = openingAbstractSyntaxLook(tabId, storage);
+    if (!Object.prototype.hasOwnProperty.call(RETIRED_COLOR_SCHEMES, stored)) return { colorScheme: stored, ...look };
+    const mapped = RETIRED_COLOR_SCHEMES[stored];
+    const own = tabId ? tabViewPrefsOf(tabId) : undefined;
+    const ownStyle = own?.nodeStyle !== undefined && readNodeStyle(own.nodeStyle) === own.nodeStyle;
+    const ownSet = own?.colorSet !== undefined && readColorSet(own.colorSet) === own.colorSet;
+    return {
+        colorScheme: 'default',
+        nodeStyle: ownStyle ? look.nodeStyle : mapped.nodeStyle ?? look.nodeStyle,
+        colorSet: ownSet ? look.colorSet : mapped.colorSet ?? look.colorSet,
+    };
+}
+
+/** The node styles of the abstract syntax (P-2026-11-30-1438), listed by View › Style. */
+export const NODE_STYLE_OPTIONS: ReadonlyArray<{ readonly id: NodeStyle; readonly name: string; readonly desc: string; readonly icon: string }> = [
+    { id: 'bar',   name: 'Accent bar', desc: 'White node, colored top bar', icon: 'bi-window' },
+    { id: 'ink',   name: 'Ink',        desc: 'Outline only, no fills',      icon: 'bi-square' },
+    { id: 'solid', name: 'Solid',      desc: 'Filled header',               icon: 'bi-square-fill' },
+];
+
+/**
+ * The color sets of the abstract syntax (P-2026-11-30-1438), listed first by View › Colors and by the palette editor.
+ * The icons are those of the schemes they replace: Default, Monochrome, High Contrast.
+ */
+export const COLOR_SET_OPTIONS: ReadonlyArray<{ readonly id: ColorSet; readonly name: string; readonly icon: string }> = [
+    { id: 'blue',          name: 'Blue',          icon: 'bi-palette' },
+    { id: 'slate',         name: 'Slate',         icon: 'bi-circle-half' },
+    { id: 'high-contrast', name: 'High contrast', icon: 'bi-brightness-high' },
+];
+
 export const ABSTRACT_SYNTAX_SECTION = 'Abstract syntax';
 export const VIEWPOINTS_SECTION = 'Viewpoints';
 export const CUSTOM_PALETTES_SECTION = 'Your palettes';
@@ -92,9 +143,9 @@ export interface CanvasViewState {
     readonly concreteSyntaxes: readonly ConcreteSyntaxOption[];
     /** Whether the abstract syntax nodes show their members (P-2026-11-29-1740); read by `showMembersChoice`. */
     readonly showMembers: boolean;
-    /** The node style of the abstract syntax (P-2026-11-30-1343); no choice reads it yet. */
+    /** The node style of the abstract syntax (P-2026-11-30-1343); read by `styleChoices`. */
     readonly nodeStyle: NodeStyle;
-    /** The color set of the abstract syntax (P-2026-11-30-1343); no choice reads it yet. */
+    /** The color set of the abstract syntax (P-2026-11-30-1343); read by `colorChoices`. */
     readonly colorSet: ColorSet;
 }
 
@@ -108,9 +159,9 @@ export interface CanvasViewActions {
     managePalettes(): void;
     /** Shows or hides the members of the abstract syntax nodes (P-2026-11-29-1740); called by `showMembersChoice`. */
     setShowMembers(show: boolean): void;
-    /** Sets the node style of the abstract syntax (P-2026-11-30-1343); no choice calls it yet. */
+    /** Sets the node style of the abstract syntax (P-2026-11-30-1343); called by `styleChoices`. */
     setNodeStyle(style: NodeStyle): void;
-    /** Sets the color set of the abstract syntax (P-2026-11-30-1343); no choice calls it yet. */
+    /** Sets the color set of the abstract syntax (P-2026-11-30-1343); called by `colorChoices`. */
     setColorSet(set: ColorSet): void;
 }
 
@@ -219,7 +270,30 @@ export function syntaxChipLabels(state: CanvasViewState): string[] {
     return [...NOTATION_OPTIONS.map(o => o.name), ...state.concreteSyntaxes.filter(c => !c.opensTab).map(c => c.label)];
 }
 
-/** The color entries, in ColorSchemeSelector's order: Default, Monochrome, Palette ›, High Contrast, Print. */
+/** Why View › Style is disabled on a viewpoint, built like COLORS_DISABLED_TITLE (P-2026-11-30-1438). */
+export const STYLE_DISABLED_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
+/** Why View › Style is disabled while a palette, curated or custom, is active (P-2026-11-30-1438). */
+export const STYLE_PALETTE_TITLE = 'This palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
+
+/**
+ * The style entries (P-2026-11-30-1438): the three node styles, the tab's checked while the scheme is `default`. A
+ * viewpoint draws its own nodes, and a palette its own look, so the styles are inert while either is shown.
+ */
+export function styleChoices({ state, actions }: CanvasView): ViewChoice[] {
+    const onDefault = state.colorScheme === 'default';
+    const title = state.shownViewpointId !== '' ? STYLE_DISABLED_TITLE : !onDefault ? STYLE_PALETTE_TITLE : undefined;
+    return NODE_STYLE_OPTIONS.map(o => ({
+        key: 'style:' + o.id, value: o.id, label: o.name, desc: o.desc, icon: o.icon,
+        checked: onDefault && state.nodeStyle === o.id,
+        disabled: title !== undefined, title,
+        run: () => actions.setNodeStyle(o.id),
+    }));
+}
+
+/**
+ * The color entries (P-2026-11-30-1438): the three color sets, then Palette ›. Default, Monochrome, High Contrast and
+ * Print are no longer listed; a stored one opens as a pair (`openingColorView`).
+ */
 export function colorChoices({ state, actions }: CanvasView): ViewChoice[] {
     // As before: a viewpoint defines its own colors, so the scheme is inert while one is shown.
     const disabled = state.shownViewpointId !== '';
@@ -235,13 +309,14 @@ export function colorChoices({ state, actions }: CanvasView): ViewChoice[] {
         key: 'color:manage', value: '', label: 'Manage palettes…', icon: 'bi-sliders', checked: false, sep: true,
         disabled, title, run: () => actions.managePalettes(),
     });
-    const [def, mono, contrast, print] = MAIN_OPTIONS;
+    const sets: ViewChoice[] = COLOR_SET_OPTIONS.map(o => ({
+        key: 'colorset:' + o.id, value: o.id, label: o.name, icon: o.icon, disabled, title,
+        checked: state.colorScheme === 'default' && state.colorSet === o.id,
+        run: () => { actions.setColorScheme('default'); actions.setColorSet(o.id); },
+    }));
     return [
-        scheme(def.id, def.name, def.icon, def.desc),
-        scheme(mono.id, mono.name, mono.icon, mono.desc),
+        ...sets,
         { key: 'color:palette', value: '', label: 'Palette', icon: 'bi-gem', checked: palettes.some(c => c.checked), disabled, title, children: palettes },
-        scheme(contrast.id, contrast.name, contrast.icon, contrast.desc),
-        scheme(print.id, print.name, print.icon, print.desc),
     ];
 }
 

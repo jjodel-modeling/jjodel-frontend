@@ -39,7 +39,7 @@ import DockManager from "../../components/abstract/DockManager";
 import { MANAGER_TAB_PREFIX, modelIdOfManagerTab } from '../../components/abstract/tabs/instanceManagerModel';
 import { modelOfTabId } from '../../components/abstract/tabs/modelTabId';
 import { activeTabId, modelGroups, SUMMARY_TAB_ID } from '../../components/abstract/tabs/dockGroups';
-import { colorChoices, showMembersChoice, syntaxChoices, useCanvasViewOf } from '../../components/editor-v2/canvasViewChoices';
+import { colorChoices, showMembersChoice, styleChoices, syntaxChoices, useCanvasViewOf } from '../../components/editor-v2/canvasViewChoices';
 import type { ViewChoice } from '../../components/editor-v2/canvasViewChoices';
 
 import {Item, Menu, UserHeader} from '../components/menu/Menu';
@@ -1652,6 +1652,13 @@ function NavbarComponent(props: AllProps) {
                     disabled: !activeCanvasView,
                     title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
                     subItems: activeCanvasView ? viewChoiceEntries(syntaxChoices(activeCanvasView)) : undefined
+                },
+                /* Style (P-2026-11-30-1438): the node style of the abstract syntax, per tab, beside Colors. */
+                {id: 'view_style', name: 'Style',
+                    icon: <i className="bi bi-window" />,
+                    disabled: !activeCanvasView,
+                    title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
+                    subItems: activeCanvasView ? viewChoiceEntries(styleChoices(activeCanvasView)) : undefined
                 },
                 {id: 'view_colors', name: 'Colors',
                     icon: <i className="bi bi-palette" />,

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ColorScheme, ActiveColorScheme, CustomColorScheme } from '../types';
+import type { ColorScheme, ActiveColorScheme, CustomColorScheme, ColorSet } from '../types';
 import { derivePaletteSwatches } from '../utils/derivePalette';
 
 interface ColorSchemeSelectorProps {
@@ -15,6 +15,15 @@ interface ColorSchemeSelectorProps {
     defaultOpen?: boolean;
     /** Told when the menu opens or closes, so a host that mounted it open can unmount it on close. */
     onOpenChange?: (open: boolean) => void;
+    /**
+     * The color sets listed first, in place of Default, Monochrome, High Contrast and Print (P-2026-11-30-1438):
+     * canvasViewChoices.ts's COLOR_SET_OPTIONS, passed in so this file does not import the module that imports it.
+     */
+    colorSetOptions?: ReadonlyArray<{ readonly id: ColorSet; readonly name: string; readonly icon: string }>;
+    /** The tab's color set: checked, and the button's label, while the scheme is `default`. */
+    colorSet?: ColorSet;
+    /** A set picked: the scheme is set to `default` first, then this runs. */
+    onColorSetChange?: (set: ColorSet) => void;
 }
 
 interface SchemeOption {
@@ -55,7 +64,7 @@ const ALL_OPTIONS = new Map<ColorScheme, { name: string; icon: string }>([
 // Lower-cased built-in labels — reserved names a custom palette cannot reuse.
 const BUILTIN_NAMES = [...MAIN_OPTIONS, ...PALETTE_OPTIONS].map(o => o.name.toLowerCase());
 
-function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes, onCreateCustomPalette, onRenamePalette, onDeletePalette, disabled = false, defaultOpen = false, onOpenChange }: ColorSchemeSelectorProps) {
+function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes, onCreateCustomPalette, onRenamePalette, onDeletePalette, disabled = false, defaultOpen = false, onOpenChange, colorSetOptions = [], colorSet, onColorSetChange }: ColorSchemeSelectorProps) {
     const [open, setOpen] = useState(defaultOpen);
     const [submenuOpen, setSubmenuOpen] = useState(defaultOpen);
     const [creating, setCreating] = useState(false);
@@ -84,9 +93,11 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
     }, [disabled]);
 
     const customActive = customPalettes.find(p => p.id === colorScheme);
+    // On `default` the button reads the tab's set (P-2026-11-30-1438), a palette's name otherwise.
+    const activeSet = colorScheme === 'default' ? colorSetOptions.find(o => o.id === colorSet) : undefined;
     const current = customActive
         ? { name: customActive.name, icon: 'bi-gem' }
-        : (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
+        : activeSet ?? (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
     const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customPalettes.some(p => p.id === colorScheme);
 
     const updateCreating = useCallback((v: boolean) => {
@@ -209,6 +220,13 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         setSubmenuOpen(false);
     }, [onColorSchemeChange]);
 
+    const handleSelectSet = useCallback((id: ColorSet) => {
+        onColorSchemeChange('default');
+        onColorSetChange?.(id);
+        setOpen(false);
+        setSubmenuOpen(false);
+    }, [onColorSchemeChange, onColorSetChange]);
+
     // Submenu hover with delay to avoid flickering
     const handlePastelEnter = useCallback(() => {
         if (submenuTimeout.current) clearTimeout(submenuTimeout.current);
@@ -229,7 +247,8 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         submenuTimeout.current = setTimeout(() => setSubmenuOpen(false), 150);
     }, []);
 
-    // Insert palette group after monochrome (index 1)
+    // TODO: cleanup — Default, Monochrome, High Contrast and Print are no longer listed (P-2026-11-30-1438); the sets
+    // take their place above the palette group. Kept until the deletion lane.
     const topOptions = MAIN_OPTIONS.slice(0, 2);    // default, monochrome
     const bottomOptions = MAIN_OPTIONS.slice(2);     // high-contrast, print
 
@@ -246,17 +265,18 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
             </button>
             {open && (
                 <div className="scheme-selector__dropdown">
-                    {/* Top options: Default, Monochrome */}
-                    {topOptions.map(opt => (
+                    {/* The color sets (P-2026-11-30-1438), in place of Default and Monochrome above and High
+                        Contrast and Print below the palette group. */}
+                    {colorSetOptions.map(opt => (
                         <button
                             key={opt.id}
-                            className={`scheme-selector__option ${colorScheme === opt.id ? 'active' : ''}`}
-                            onClick={() => handleSelect(opt.id)}
+                            className={`scheme-selector__option ${colorScheme === 'default' && colorSet === opt.id ? 'active' : ''}`}
+                            data-color-set={opt.id}
+                            onClick={() => handleSelectSet(opt.id)}
                         >
                             <i className={`bi ${opt.icon}`} />
                             <div style={{ flex: 1 }}>
                                 <div className="scheme-selector__option-name">{opt.name}</div>
-                                <div className="scheme-selector__option-desc">{opt.desc}</div>
                             </div>
                             <i className={`bi bi-check2 scheme-selector__check`} />
                         </button>
@@ -467,22 +487,6 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                             </div>
                         )}
                     </div>
-
-                    {/* Bottom options: High Contrast, Print */}
-                    {bottomOptions.map(opt => (
-                        <button
-                            key={opt.id}
-                            className={`scheme-selector__option ${colorScheme === opt.id ? 'active' : ''}`}
-                            onClick={() => handleSelect(opt.id)}
-                        >
-                            <i className={`bi ${opt.icon}`} />
-                            <div style={{ flex: 1 }}>
-                                <div className="scheme-selector__option-name">{opt.name}</div>
-                                <div className="scheme-selector__option-desc">{opt.desc}</div>
-                            </div>
-                            <i className={`bi bi-check2 scheme-selector__check`} />
-                        </button>
-                    ))}
                 </div>
             )}
         </div>

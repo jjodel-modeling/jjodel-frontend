@@ -139,8 +139,8 @@ import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polym
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { createViewInWorkbench, hasCreatableViewpoint, resolveParentViewpoint } from '../../utils/lastViewpoint';
 import DockManager from '../abstract/DockManager';
-import { chooseShowMembers, chooseViewPref, noteTabViewPref, openingViewPref } from '../abstract/tabs/groupPersistence';
-import { openingAbstractSyntaxLook, openingNotationView } from './canvasViewChoices';
+import { chooseShowMembers, chooseViewPref, noteTabViewPref } from '../abstract/tabs/groupPersistence';
+import { openingColorView, openingNotationView } from './canvasViewChoices';
 import SimulationPanel from './sim/SimulationPanel';
 import { simPillVisible } from './sim/simRoleStatus';
 import { getSimRun, useSimVersion } from './sim/simRunState';
@@ -1228,21 +1228,22 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     useCustomPaletteStyleSheet(customPalettes);
 
     // Color scheme: per tab, as the notation above. A custom palette id is valid while the palette exists.
+    // Monochrome, High Contrast and Print open as `default` with a pair since P-2026-11-30-1438 (openingColorView):
+    // the scheme and the pair below are seeded from one read, and the effects rewrite the tab record to the mapped values.
     const VALID_SCHEMES: ColorScheme[] = ['default', 'monochrome', 'sapphire', 'amethyst', 'jade', 'terracotta', 'crimson', 'high-contrast', 'print'];
-    const [colorScheme, setColorScheme] = useState<ActiveColorScheme>(() =>
-        openingViewPref<ActiveColorScheme>(tabId, 'colorScheme',
-            v => VALID_SCHEMES.includes(v as ColorScheme) || customPalettes.some(p => p.id === v), 'default'));
+    const [openingColors] = useState(() => openingColorView(tabId,
+        v => VALID_SCHEMES.includes(v as ColorScheme) || customPalettes.some(p => p.id === v)));
+    const [colorScheme, setColorScheme] = useState<ActiveColorScheme>(openingColors.colorScheme);
 
     useEffect(() => { noteTabViewPref(tabId, 'colorScheme', colorScheme); }, [tabId, colorScheme]);
 
     // Node style and color set of the abstract syntax (P-2026-11-30-1205): on the root only while the scheme is
     // `default`. Per tab since P-2026-11-30-1343, as the notation: the tab's value, else the global keys
     // `editor-v2-node-style` and `editor-v2-color-set`, else Accent bar plus Blue; an unknown value is the default.
-    // No menu entry sets them yet; the canvas view publishes them. The editor context does not carry them: no node
-    // reads the pair, the look is the root classes below.
-    const [openingLook] = useState(() => openingAbstractSyntaxLook(tabId));
-    const [nodeStyle, setNodeStyle] = useState<NodeStyle>(openingLook.nodeStyle);
-    const [colorSet, setColorSet] = useState<ColorSet>(openingLook.colorSet);
+    // View › Style and View › Colors set them (P-2026-11-30-1438), seeded with the scheme by `openingColorView`. The
+    // editor context does not carry them: no node reads the pair, the look is the root classes below.
+    const [nodeStyle, setNodeStyle] = useState<NodeStyle>(openingColors.nodeStyle);
+    const [colorSet, setColorSet] = useState<ColorSet>(openingColors.colorSet);
 
     useEffect(() => { noteTabViewPref(tabId, 'nodeStyle', nodeStyle); }, [tabId, nodeStyle]);
     useEffect(() => { noteTabViewPref(tabId, 'colorSet', colorSet); }, [tabId, colorSet]);
