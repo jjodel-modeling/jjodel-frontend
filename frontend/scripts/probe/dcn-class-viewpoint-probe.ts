@@ -22,10 +22,15 @@
  *     what paints (their spans' innerText joined), `ψ: persistence(self.battery < 20, 10)`,
  *     `ψ: response(self.battery < 20, self.speed == 0, 15)`, `+ battery : Integer [0..100]`, `+ chargeRate : Integer [0..10] = 1`,
  *     with a column gap of 0 and no space painted between consecutive spans (box to box, 0.5 px);
+ *   - K-12 (P-2026-11-29-0850, P-2026-11-30-1350) no `inv:` row and no φ row contains `self.`, the model keeping it; a double
+ *     click on Empty's value opens the input on `battery == 0` (the painted text: dropping `self.` keeps the meaning),
+ *     Escape closes it with nothing written. The ψ rows print through row views, not a value piece, and keep `self.` (K-11);
  *   - D-1 after a drag of `Mode` with the viewport fitted to it: Mode moved, its dynamic classes with it, containment holds;
  *   - R-1 after a save and a real reload: the tab back on the viewpoint, the dragged position kept, containment holds.
  *   - bare names (P-2026-11-29-1810, R-DCN-54), on the object export in a page of its own: every invariant written without
- *     `self.`, saved, reloaded: stored as typed, and 20 ticks, dji.takeOff(), 3 ticks give the same run as the `self.` form.
+ *     `self.`, saved, reloaded: stored as typed, and 20 ticks, dji.takeOff(), 3 ticks give the same run as the `self.` form;
+ *     K-12b (P-2026-11-30-1350) Empty's written through its row in «DCN class diagram» (the input opens on `battery == 0`,
+ *     `battery==0` typed, Enter), the others through the model: stored as typed before and after the reload.
  * The first painted frame is not asserted: the gate of branch `partition-fix` (`partition-first-frame.ts`) is not on
  * this trunk, so the jump is known and recorded as a MEAS line.
  * Crops, light theme, viewport fitted: 1-drone-mode, 2-wau-alert, 3-coherence, 4-whole-class-level, and
@@ -52,10 +57,12 @@ const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28
 mkdirSync(CROPS, { recursive: true });
 // The BPMN module writes into its GV_OUT at load: kept out of the tree.
 process.env.GV_OUT = '/tmp/P-2026-11-28-0310-gv';
-const { ev, openPage } = await import('./bpmn-lanes-fixture.ts');
+const { ev, openPage, pickViewpoint } = await import('./bpmn-lanes-fixture.ts');
 const { setTheme, SETTLE_MS } = await import('../smoke/states.ts');
 
 const VP = 'DCN class diagram';
+/** The viewpoint the object export opens in (dcn-drone-fixture.ts VP_OBJECT). */
+const OBJECT_VP = 'UML object diagram';
 const MAX_W = 480;
 const ACTIVE = '.dock-tabpane-active .react-flow';
 const EXPECTED: Record<string, number> = { StaticClass: 7, Enumeration: 1, Viewpoint: 2, DynamicClass: 7, CoherenceConstraint: 3 };
@@ -278,6 +285,9 @@ async function openModel(page: Page) {
         const dm = await import('/src/components/abstract/DockManager.tsx'); await dm.default.open2(w.LPointerTargetable.fromPointer(m.id)); return 1;`, undefined, 6000);
 }
 const chip = (page: Page) => page.locator('.dock-tabpane-active button.syntax-chip').first().textContent().catch(() => null);
+/** The syntax the active pane shows, `Syntax: <label>` (P-2026-11-30-1350): the chip's aria-label; its textContent stacks
+ *  every label the chip can read, so a test on it matches whatever is shown. */
+const syntaxNow = (page: Page) => page.locator('.dock-tabpane-active button.syntax-chip').first().getAttribute('aria-label').catch(() => null);
 
 // ── Run helpers, copied from dcn-crossing-probe.ts (P-2026-11-29-1810) ─────────────────────────────────────────
 
@@ -351,7 +361,8 @@ const invariantsOf = (page: Page, strip: boolean) => ev<Record<string, { before:
         if (after !== before) slot.values = [after]; out[l.name] = { before, after }; }
     return out;`, strip, 800);
 
-async function bareRoundTrip(page: Page, mid: string, names: string[], presses: RegExp[]) {
+/** `between` (P-2026-11-30-1350) runs after the `self.` walk and before the model writes: an edit made through the UI. */
+async function bareRoundTrip(page: Page, mid: string, names: string[], presses: RegExp[], between?: () => Promise<void>) {
     const walk = async () => {
         await reset(page);
         const steps: BareStep[] = [];
@@ -364,6 +375,7 @@ async function bareRoundTrip(page: Page, mid: string, names: string[], presses: 
         return steps;
     };
     const canonical = await walk();
+    if (between) await between();
     const written = await invariantsOf(page, true);
     const saved = await ev<boolean>(page, `const api = await import('/src/api/persistance/projects.ts'); const d = await api.ProjectsApi.save(w.LProject.getProject()); return !!d;`, undefined, 1500);
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
@@ -382,6 +394,35 @@ async function bareRoundTrip(page: Page, mid: string, names: string[], presses: 
         saved && rewritten.length > 0 && asTyped && canonical.length === presses.length && canonical.every((s) => s.ok && s.trace !== null)
         && JSON.stringify(bare) === JSON.stringify(canonical),
         { saved, rewritten, asTyped, presses: presses.length, firstDiff });
+    return { written, stored };
+}
+
+/**
+ * P-2026-11-30-1350: an invariant edited through its row in «DCN class diagram», on the object page: the text the input
+ * opens on, the text typed (no `self.`), what Enter stores; then back to the object viewpoint the export opens in.
+ * Copied in dcn-crossing-probe.ts.
+ */
+async function editInvariantRow(page: Page, name: string, typed: string, objectVp: string) {
+    // The run inspector, left open by the checks before, can cover the node: closed first (a view; the run is kept).
+    const closeInspector = page.locator('[role="dialog"][aria-label="Run inspector"] button[aria-label="Close the inspector"]').filter({ visible: true }).first();
+    const inspectorClosed = (await closeInspector.count()) > 0;
+    if (inspectorClosed) { await closeInspector.click(); await page.waitForTimeout(300); }
+    await pickViewpoint(page, VP);
+    const chipIn = await syntaxNow(page);
+    await fitFlow(page, [name]);
+    const node = (await geom(page)).find((n) => n.name === name);
+    const span = node ? page.locator(`${ACTIVE} .react-flow__node[data-id="${node.vertex}"] .ir-row`, { hasText: /^inv:/ }).locator('.ir-row__value--editable').first() : null;
+    let seed: string | null = null;
+    if (span && await span.count()) {
+        await span.dblclick();
+        const input = page.locator(`${ACTIVE} .react-flow__node[data-id="${node!.vertex}"] input.ir-row__input`).first();
+        seed = await input.inputValue({ timeout: 3000 }).catch(() => null);
+        if (seed !== null) { await input.fill(typed); await input.press('Enter'); await page.waitForTimeout(800); }
+    }
+    const storedNow = (await modelOf(page)).invariants[name] ?? null;
+    const rowNow = (await geom(page)).find((n) => n.name === name)?.inv?.spans ?? null;
+    await pickViewpoint(page, objectVp);
+    return { inspectorClosed, chip: chipIn, seed, typed, storedNow, rowNow, back: await syntaxNow(page) };
 }
 
 const browser = await chromium.launch();
@@ -502,9 +543,15 @@ try {
     check('K-11 the ψ and range rows read their literals\' spacing: textContent and painted text equal, column gap 0, no space between spans',
         run.every((r: any) => r.found && r.painted === r.t && r.gap === '0px' && r.between.every((d: number) => Math.abs(d) <= 0.5)), run);
 
-    // K-12 (P-2026-11-29-0850) the `inv:` rows without `self.`, the model keeping it; a double click on Empty's value opens the
-    // input on the stored text, Escape closes it with nothing written.
+    // K-12 (P-2026-11-29-0850, P-2026-11-30-1350) the `inv:` and φ rows without `self.`, the model keeping it; a double click on
+    // Empty's value opens the input on the painted text (dropping `self.` keeps its meaning), Escape closes it with nothing written.
     const invRows = dcs.map((n) => ({ name: n.name, row: n.inv ? norm(n.inv.spans.join(' ')) : null, stored: model.invariants[n.name] ?? '' }));
+    const phiRows = await page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .ir-row`))
+        .map((q) => (q.textContent ?? '').replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('φ:')), ACTIVE);
+    const pointwise = await ev<string[]>(page, `const idl = w.store.getState().idlookup; const out = [];
+        for (const k of Object.keys(idl)) { const o = idl[k]; if (!o || !/Object$/.test(String(o.className)) || !idl[o.instanceof] || idl[o.instanceof].name !== 'CoherenceConstraint') continue;
+            const l = w.LPointerTargetable.fromPointer(k); if (l.$pointwise && l.$pointwise.value) out.push(String(l.$pointwise.value)); }
+        return out;`, undefined, 0);
     const empty = dcs.find((n) => n.name === 'Empty');
     const valueSpan = empty ? page.locator(`${ACTIVE} .react-flow__node[data-id="${empty.vertex}"] .ir-row`, { hasText: /^inv:/ }).locator('.ir-row__value--editable').first() : null;
     let seed: string | null = null, openAfterEscape = -1;
@@ -518,12 +565,13 @@ try {
     }
     const afterEdit = await modelOf(page);
     const emptyAfter = (await geom(page)).find((n) => n.name === 'Empty');
-    check('K-12 no `inv:` row contains `self.`, Empty reads `inv: battery == 0`, every stored invariant keeps `self.`; the inline edit opens on `self.battery == 0`, Escape writes nothing',
+    check('K-12 no `inv:` or φ row contains `self.`, Empty reads `inv: battery == 0`, φ reads `φ: speed <= vmax`, every stored text keeps `self.`; the inline edit opens on `battery == 0`, Escape writes nothing',
         invRows.length === 7 && invRows.every((r) => r.row !== null && !r.row.includes('self.') && r.stored.includes('self.'))
         && norm(empty?.inv?.spans.join(' ') ?? '') === 'inv: battery == 0' && model.invariants['Empty'] === 'self.battery == 0'
-        && seed === 'self.battery == 0' && openAfterEscape === 0 && afterEdit.invariants['Empty'] === 'self.battery == 0'
+        && JSON.stringify(phiRows) === JSON.stringify(['φ: speed <= vmax']) && JSON.stringify(pointwise) === JSON.stringify(['self.speed <= self.vmax'])
+        && seed === 'battery == 0' && openAfterEscape === 0 && afterEdit.invariants['Empty'] === 'self.battery == 0'
         && norm(emptyAfter?.inv?.spans.join(' ') ?? '') === 'inv: battery == 0',
-        { invRows, seed, openAfterEscape, storedAfter: afterEdit.invariants['Empty'], rowAfter: emptyAfter?.inv?.spans ?? null });
+        { invRows, phiRows, pointwise, seed, openAfterEscape, storedAfter: afterEdit.invariants['Empty'], rowAfter: emptyAfter?.inv?.spans ?? null });
 
     // Crops at rest, light theme, viewport fitted.
     const st = model.structure;
@@ -589,7 +637,17 @@ try {
     await page2.waitForTimeout(SETTLE_MS);
     const mid = await ev<string>(page2, `return w.LProject.getProject().models.find((x) => !x.isMetamodel).id;`, undefined, 0);
     await openPanel(page2);
-    await bareRoundTrip(page2, mid, ['dji', 'wau1'], [...Array(20).fill(TICK), /^dji\.takeOff\(/, TICK, TICK, TICK]);
+    // K-12b (P-2026-11-30-1350): Empty's invariant written through its row, between the `self.` walk and the model writes.
+    let rowEdit: Awaited<ReturnType<typeof editInvariantRow>> | null = null;
+    const objectVp = await syntaxNow(page2);
+    const trip = await bareRoundTrip(page2, mid, ['dji', 'wau1'], [...Array(20).fill(TICK), /^dji\.takeOff\(/, TICK, TICK, TICK],
+        async () => { rowEdit = await editInvariantRow(page2, 'Empty', 'battery==0', OBJECT_VP); });
+    const re = rowEdit as Awaited<ReturnType<typeof editInvariantRow>> | null;
+    check('K-12b on the object page, in DCN class diagram: a double click on Empty opens `battery == 0`; `battery==0` typed and Enter store it as typed (no self. put back), the row reads it; back on UML object diagram; after the save and the reload still as typed (the run: the bare-names check)',
+        !!re && re.chip === `Syntax: ${VP}` && re.seed === 'battery == 0' && re.storedNow === 'battery==0'
+        && norm((re.rowNow ?? []).join(' ')) === 'inv: battery==0' && objectVp === `Syntax: ${OBJECT_VP}` && re.back === `Syntax: ${OBJECT_VP}`
+        && trip.written['Empty']?.before === 'battery==0' && trip.stored['Empty']?.after === 'battery==0',
+        { rowEdit: re, objectVp, written: trip.written['Empty'] ?? null, reloaded: trip.stored['Empty'] ?? null });
     meas('page errors (object level)', second.errors.slice(0, 8));
 } catch (e) {
     check('the probe ran to its end', false, String(e));

@@ -652,8 +652,10 @@ const DCN_CLASS_VIEWS: Array<[string, Record<string, unknown>]> = [
     ['CoherenceConstraint', { kind: 'vertex', metaclasses: ['CoherenceConstraint'], label: 'Coherence constraint',
         shape: { ...BOX, labels: [{ position: 'top', source: L('«coherence»'), style: { fontWeight: 'normal' } }, { position: 'top', source: I('name'), style: { fontWeight: 'bold' } }] },
         fieldCompartments: [
+            // P-2026-11-30-1350: φ without `self.`, as inv: (omitSelf); the ψ rows print through row views
+            // (P('$condition.value')), not a value piece, and keep it.
             { id: 'phi', title: 'Pointwise', separator: true, visible: shown(exists('$pointwise.value')),
-                rowFormat: { segments: [{ kind: 'literal', text: 'φ: ' }, { kind: 'value' }], style: MONO }, source: { from: 'attributes', exclude: ['name'] } },
+                rowFormat: { segments: [{ kind: 'literal', text: 'φ: ' }, { kind: 'value', omitSelf: true }], style: MONO }, source: { from: 'attributes', exclude: ['name'] } },
             { id: 'psi', title: 'Pattern', separator: true, rowFormat: { segments: [{ kind: 'name' }] }, source: { from: 'children', filter: kind('TrajectoryPattern') } }] }],
     ['BoundedPersistence', { kind: 'row', metaclasses: ['BoundedPersistence'], label: 'Persistence', style: MONO, gap: 0,
         template: [L('ψ: persistence('), P('$condition.value'), L(', '), P('$k.value'), L(')')] }],
