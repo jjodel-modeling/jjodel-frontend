@@ -1438,3 +1438,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: applyRule takes optional onCreated, called after the target is created and traced, before bindings; realizeCall and realizeSource store the realized key there. Mutation bench: commenting out app.onCreated?.(target) fails the 8 cycle tests (8 failed, 68 passed). The existing non-unique loop test and a new non-unique self-loop still stop at depth 256. dcn_to_esm on the ranged drone not rerun here: that is the e4 lane.
 **Prompt document name**: 2026-11-30 22:25
+
+## 2026-11-30 — discovery: DCN to nuXmv through the object layer (P-2026-11-30-2255)
+**Prompt**: P-2026-11-30-2255, lane discovery read-only: §9.4 of the object-layer note against dcnCompile/dcnStep, a DCN front end C, step mode as a model property (C7), halting and S5, first case and oracle, scope of the JjTL form (OL-Core metamodel plus bridge)
+**Files touched**: `docs/discovery/discovery_2026-11-30_dcn_object_layer.md` (`0ab0c02a6`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Main finding: dcnStep fires an active redefinition when the static guard is false (dcnStep.ts:382-406), against R-OL-2; read, not measured. compileModelRun refuses DCN, so a fromDcnRun.ts front end is needed. OL-Core lacks a conditional and a post-state halt (A1, A2) for S5, double writes, unclassified/ambiguous. Step mode: S1 recommended. Draft R-OL-9 in report §6.5; ten questions in §9.
+**Prompt document name**: 2026-11-30 22:55
