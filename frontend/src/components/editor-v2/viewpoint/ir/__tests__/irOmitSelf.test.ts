@@ -5,9 +5,9 @@
  * ── The subjects ──
  * `omitSelfText` and `valuePieceText` (omitSelf.ts), executed; IRNodeContent rendered by `renderToStaticMarkup` in
  * node, on the bench of `irRowGap.test.ts` (the joiner barrel and the canvas write-back mocked, the view compiled by
- * the real `compileView`). The bench has no DOM, so it cannot double-click: that the inline edit opens on the stored
- * text is pinned on `valuePieceText().edit`, the value IRNodeContent seeds the input with, and measured end to end by
- * the lane probe (dcn-class-viewpoint-probe, the double click on `Empty`).
+ * the real `compileView`). The bench has no DOM, so it cannot double-click: the text the inline edit opens on is
+ * pinned on `valuePieceText().edit`, the value IRNodeContent seeds the input with; the gesture itself is driven in
+ * Chromium by irOmitSelfEdit.test.ts (P-2026-11-30-1350) and end to end by the lane probes.
  *
  * «Absent» is measured against the tip before the key: the three digests below were taken on `643db9f9a`, before any
  * edit of this lane, so a value piece without `omitSelf` renders the bytes it rendered.
@@ -73,9 +73,13 @@ describe('omitSelfText: every self. prefix goes, outside string literals', () =>
     });
 });
 
-describe('valuePieceText: only omitSelf === true shortens, the edit is always the stored text', () => {
-    it('omitSelf true: shown short, edit stored', () => {
-        expect(valuePieceText({ omitSelf: true }, INV)).toEqual({ shown: "color == 'R' and queue > 5", edit: INV });
+describe('valuePieceText: only omitSelf === true shortens; the edit opens short only when that keeps the meaning', () => {
+    it('omitSelf true: shown short, edit short (P-2026-11-30-1350: the check holds on INV)', () => {
+        expect(valuePieceText({ omitSelf: true }, INV)).toEqual({ shown: "color == 'R' and queue > 5", edit: "color == 'R' and queue > 5" });
+    });
+    it('omitSelf true, the check refuses: shown short, edit stored', () => {
+        const bound = 'self.items.all(queue => queue > self.queue)';
+        expect(valuePieceText({ omitSelf: true }, bound)).toEqual({ shown: 'items.all(queue => queue > queue)', edit: bound });
     });
     it('absent, false, or not a boolean: both stored', () => {
         for (const seg of [undefined, {}, { omitSelf: false }, { omitSelf: 'true' }, { omitSelf: 1 }]) {
