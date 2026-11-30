@@ -12,8 +12,8 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
-import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readColorSet, readNodeStyle } from './types';
+import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet, ActiveColorSet } from './types';
+import { CUSTOM_PALETTE_PREFIX, DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readActiveColorSet, readNodeStyle } from './types';
 import { JjodelEvents } from '../../events/registry';
 import { openingShowMembers, openingViewPref, tabViewPrefsOf } from '../abstract/tabs/groupPersistence';
 
@@ -54,12 +54,15 @@ export function openingNotationView(tabId: string | null | undefined, storage?: 
 /**
  * The node style and color set a canvas of the tab `tabId` opens on (P-2026-11-30-1343): each axis the tab's own value,
  * else its global key, else the default (Accent bar plus Blue). Every value passes through `readNodeStyle` and
- * `readColorSet`, so an unknown one counts as absent and the end of the chain is the default.
+ * `readActiveColorSet`, so an unknown one counts as absent and the end of the chain is the default. A custom palette id
+ * is a set while `isCustomSet` says the palette exists (P-2026-11-30-1750); without it, none is.
  */
-export function openingAbstractSyntaxLook(tabId: string | null | undefined, storage?: Storage | null): { nodeStyle: NodeStyle; colorSet: ColorSet } {
+export function openingAbstractSyntaxLook(
+    tabId: string | null | undefined, storage?: Storage | null, isCustomSet: (id: string) => boolean = () => false,
+): { nodeStyle: NodeStyle; colorSet: ActiveColorSet } {
     const nodeStyle = openingViewPref<string>(tabId, 'nodeStyle', v => readNodeStyle(v) === v, DEFAULT_NODE_STYLE, storage);
-    const colorSet = openingViewPref<string>(tabId, 'colorSet', v => readColorSet(v) === v, DEFAULT_COLOR_SET, storage);
-    return { nodeStyle: readNodeStyle(nodeStyle), colorSet: readColorSet(colorSet) };
+    const colorSet = openingViewPref<string>(tabId, 'colorSet', v => readActiveColorSet(v, isCustomSet) === v, DEFAULT_COLOR_SET, storage);
+    return { nodeStyle: readNodeStyle(nodeStyle), colorSet: readActiveColorSet(colorSet, isCustomSet) };
 }
 
 /**
@@ -83,18 +86,26 @@ export const RETIRED_COLOR_SCHEMES: Readonly<Record<string, { readonly nodeStyle
  * What a canvas of the tab `tabId` opens on, color scheme and pair together (P-2026-11-30-1438), in the shape of
  * `openingNotationView`: the stored scheme (the tab's, else the global key) with a retired one mapped to `default`,
  * and each axis from the tab's own value, else the mapping, else `openingAbstractSyntaxLook`. `isValidScheme` is the
- * caller's (a custom palette is valid while it exists). The global key is mapped on every read, never rewritten.
+ * caller's. The global key is mapped on every read, never rewritten.
+ *
+ * A stored scheme `custom-<uuid>` (P-2026-11-30-1750) opens as `default`: with that palette as the set and the tab's own
+ * style while `isCustomSet` says it exists, with the tab's pair or the default pair once it is gone.
  */
 export function openingColorView(
     tabId: string | null | undefined, isValidScheme: (value: string) => boolean, storage?: Storage | null,
-): { colorScheme: ActiveColorScheme; nodeStyle: NodeStyle; colorSet: ColorSet } {
-    const stored = openingViewPref<ActiveColorScheme>(tabId, 'colorScheme', isValidScheme, 'default', storage);
-    const look = openingAbstractSyntaxLook(tabId, storage);
+    isCustomSet: (id: string) => boolean = () => false,
+): { colorScheme: ActiveColorScheme; nodeStyle: NodeStyle; colorSet: ActiveColorSet } {
+    const isCustomScheme = (v: string) => v.startsWith(CUSTOM_PALETTE_PREFIX);
+    const stored = openingViewPref<ActiveColorScheme>(tabId, 'colorScheme', v => isValidScheme(v) || isCustomScheme(v), 'default', storage);
+    const look = openingAbstractSyntaxLook(tabId, storage, isCustomSet);
+    if (isCustomScheme(stored)) {
+        return { colorScheme: 'default', nodeStyle: look.nodeStyle, colorSet: isCustomSet(stored) ? stored : look.colorSet };
+    }
     if (!Object.prototype.hasOwnProperty.call(RETIRED_COLOR_SCHEMES, stored)) return { colorScheme: stored, ...look };
     const mapped = RETIRED_COLOR_SCHEMES[stored];
     const own = tabId ? tabViewPrefsOf(tabId) : undefined;
     const ownStyle = own?.nodeStyle !== undefined && readNodeStyle(own.nodeStyle) === own.nodeStyle;
-    const ownSet = own?.colorSet !== undefined && readColorSet(own.colorSet) === own.colorSet;
+    const ownSet = own?.colorSet !== undefined && readActiveColorSet(own.colorSet, isCustomSet) === own.colorSet;
     return {
         colorScheme: 'default',
         nodeStyle: ownStyle ? look.nodeStyle : mapped.nodeStyle ?? look.nodeStyle,
@@ -150,8 +161,8 @@ export interface CanvasViewState {
     readonly showMembers: boolean;
     /** The node style of the abstract syntax (P-2026-11-30-1343); read by `styleChoices`. */
     readonly nodeStyle: NodeStyle;
-    /** The color set of the abstract syntax (P-2026-11-30-1343); read by `colorChoices`. */
-    readonly colorSet: ColorSet;
+    /** The color set of the abstract syntax (P-2026-11-30-1343), a custom palette id too (P-2026-11-30-1750); read by `colorChoices`. */
+    readonly colorSet: ActiveColorSet;
 }
 
 /** The setters the canvas already had; nothing here writes state of its own. */
@@ -166,8 +177,8 @@ export interface CanvasViewActions {
     setShowMembers(show: boolean): void;
     /** Sets the node style of the abstract syntax (P-2026-11-30-1343); called by `styleChoices`. */
     setNodeStyle(style: NodeStyle): void;
-    /** Sets the color set of the abstract syntax (P-2026-11-30-1343); called by `colorChoices`. */
-    setColorSet(set: ColorSet): void;
+    /** Sets the color set of the abstract syntax (P-2026-11-30-1343), a custom palette id too (P-2026-11-30-1750); called by `colorChoices`. */
+    setColorSet(set: ActiveColorSet): void;
 }
 
 export interface CanvasView {
@@ -277,17 +288,20 @@ export function syntaxChipLabels(state: CanvasViewState): string[] {
 
 /** Why View › Style is disabled on a viewpoint, built like COLORS_DISABLED_TITLE (P-2026-11-30-1438). */
 export const STYLE_DISABLED_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
-/** Why View › Style is disabled while a custom palette is active (P-2026-11-30-1438). */
+/**
+ * Why View › Style was disabled while a custom palette was active (P-2026-11-30-1438). Unused since a custom palette is
+ * a color set (P-2026-11-30-1750). TODO: cleanup in the deletion lane.
+ */
 export const STYLE_PALETTE_TITLE = 'A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
 
 /**
  * The style entries (P-2026-11-30-1438): the three node styles, the tab's checked while the scheme is `default`. A
- * viewpoint draws its own nodes, and a custom palette its own look, so the styles are inert while either is shown. No
- * other scheme than `default` and a custom palette is listed or opened since the curated palettes were retired.
+ * viewpoint draws its own nodes, so the styles are inert while one is shown. A custom palette is a color set since
+ * P-2026-11-30-1750 and no longer disables them.
  */
 export function styleChoices({ state, actions }: CanvasView): ViewChoice[] {
     const onDefault = state.colorScheme === 'default';
-    const title = state.shownViewpointId !== '' ? STYLE_DISABLED_TITLE : !onDefault ? STYLE_PALETTE_TITLE : undefined;
+    const title = state.shownViewpointId !== '' ? STYLE_DISABLED_TITLE : undefined;
     return NODE_STYLE_OPTIONS.map(o => ({
         key: 'style:' + o.id, value: o.id, label: o.name, desc: o.desc, icon: o.icon,
         checked: onDefault && state.nodeStyle === o.id,
@@ -314,8 +328,9 @@ export function colorChoices({ state, actions }: CanvasView): ViewChoice[] {
     const custom: ViewChoice[] = state.customPalettes.map((p, i) => ({
         key: 'color:' + p.id, value: p.id, label: p.name, icon: 'bi-gem', disabled, title,
         section: i === 0 ? CUSTOM_PALETTES_SECTION : undefined, sep: i === 0 ? true : undefined,
-        checked: state.colorScheme === p.id,
-        run: () => actions.setColorScheme(p.id as ActiveColorScheme),
+        // A custom palette is a color set (P-2026-11-30-1750): picked and checked like the three above.
+        checked: state.colorScheme === 'default' && state.colorSet === p.id,
+        run: () => { actions.setColorScheme('default'); actions.setColorSet(p.id); },
     }));
     return [
         ...sets,

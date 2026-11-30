@@ -46,8 +46,22 @@ export function readColorSet(raw: string | null | undefined): ColorSet {
     return (COLOR_SETS as readonly string[]).includes(raw ?? '') ? raw as ColorSet : DEFAULT_COLOR_SET;
 }
 
+// A built-in color set OR a custom palette id (`custom-<uuid>`), a set derived from its seed (P-2026-11-30-1750).
+/** Every custom palette id starts with it; no built-in scheme or set does. */
+export const CUSTOM_PALETTE_PREFIX = 'custom-';
+export type ActiveColorSet = ColorSet | string;
+
+/**
+ * A stored color set id that may name a custom palette (P-2026-11-30-1750): a built-in set as `readColorSet`, a custom
+ * id only while `isCustomPalette` says the palette exists; anything else reads as the default set.
+ */
+export function readActiveColorSet(raw: string | null | undefined, isCustomPalette: (id: string) => boolean): ActiveColorSet {
+    if ((COLOR_SETS as readonly string[]).includes(raw ?? '')) return raw as ColorSet;
+    return raw && isCustomPalette(raw) ? raw : DEFAULT_COLOR_SET;
+}
+
 /** Root classes of the pair, with a leading space; empty under any scheme other than `default`. */
-export function abstractSyntaxLookClasses(colorScheme: ActiveColorScheme, style: NodeStyle, set: ColorSet): string {
+export function abstractSyntaxLookClasses(colorScheme: ActiveColorScheme, style: NodeStyle, set: ActiveColorSet): string {
     return colorScheme === 'default' ? ` nodestyle-${style} colorset-${set}` : '';
 }
 

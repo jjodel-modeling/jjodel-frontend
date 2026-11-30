@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ColorScheme, ActiveColorScheme, CustomColorScheme, ColorSet } from '../types';
-import { derivePaletteSwatches } from '../utils/derivePalette';
+import type { ColorScheme, ActiveColorScheme, CustomColorScheme, ColorSet, ActiveColorSet } from '../types';
+import { deriveColorSetSwatches } from '../utils/derivePalette';
 
 interface ColorSchemeSelectorProps {
     colorScheme: ActiveColorScheme;
@@ -20,10 +20,10 @@ interface ColorSchemeSelectorProps {
      * canvasViewChoices.ts's COLOR_SET_OPTIONS, passed in so this file does not import the module that imports it.
      */
     colorSetOptions?: ReadonlyArray<{ readonly id: ColorSet; readonly name: string; readonly icon: string }>;
-    /** The tab's color set: checked, and the button's label, while the scheme is `default`. */
-    colorSet?: ColorSet;
-    /** A set picked: the scheme is set to `default` first, then this runs. */
-    onColorSetChange?: (set: ColorSet) => void;
+    /** The tab's color set: checked, and the button's label, while the scheme is `default`. A custom palette id too (P-2026-11-30-1750). */
+    colorSet?: ActiveColorSet;
+    /** A set or a custom palette picked: the scheme is set to `default` first, then this runs. */
+    onColorSetChange?: (set: ActiveColorSet) => void;
 }
 
 interface SchemeOption {
@@ -94,13 +94,14 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         if (disabled) { setOpen(false); setSubmenuOpen(false); }
     }, [disabled]);
 
-    const customActive = customPalettes.find(p => p.id === colorScheme);
+    // A custom palette is a color set since P-2026-11-30-1750: active while the scheme is `default` and the set is its id.
+    const customActive = colorScheme === 'default' ? customPalettes.find(p => p.id === colorSet) : undefined;
     // On `default` the button reads the tab's set (P-2026-11-30-1438), a palette's name otherwise.
     const activeSet = colorScheme === 'default' ? colorSetOptions.find(o => o.id === colorSet) : undefined;
     const current = customActive
         ? { name: customActive.name, icon: 'bi-gem' }
         : activeSet ?? (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
-    const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customPalettes.some(p => p.id === colorScheme);
+    const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customActive !== undefined;
 
     const updateCreating = useCallback((v: boolean) => {
         creatingRef.current = v;
@@ -216,13 +217,14 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         return () => document.removeEventListener('mousedown', onDown);
     }, [editingId, confirmingDeleteId]);
 
+    // TODO: cleanup, no caller since a custom palette is picked as a set (P-2026-11-30-1750).
     const handleSelect = useCallback((id: ActiveColorScheme) => {
         onColorSchemeChange(id);
         setOpen(false);
         setSubmenuOpen(false);
     }, [onColorSchemeChange]);
 
-    const handleSelectSet = useCallback((id: ColorSet) => {
+    const handleSelectSet = useCallback((id: ActiveColorSet) => {
         onColorSchemeChange('default');
         onColorSetChange?.(id);
         setOpen(false);
@@ -308,7 +310,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                     <>
                                         <div className="scheme-selector__section-label">Your palettes</div>
                                         {customPalettes.map(p => {
-                                            const active = colorScheme === p.id;
+                                            const active = customActive?.id === p.id;
                                             const isEditing = editingId === p.id;
                                             const isDeleting = confirmingDeleteId === p.id;
                                             const renameValid = isRenameValid(editName, p.id);
@@ -317,7 +319,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                     key={p.id}
                                                     ref={isEditing || isDeleting ? editRowRef : undefined}
                                                     className={`scheme-selector__sub-option scheme-selector__custom-row ${active ? 'active' : ''}`}
-                                                    onClick={() => { if (!isEditing && !isDeleting) handleSelect(p.id); }}
+                                                    onClick={() => { if (!isEditing && !isDeleting) handleSelectSet(p.id); }}
                                                 >
                                                     {isEditing ? (
                                                         <>
@@ -379,7 +381,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                             {/* Right slot: swatches at rest, actions on hover (same fixed slot, no overlay) */}
                                                             <div className="scheme-selector__row-slot">
                                                                 <div className="scheme-selector__swatches">
-                                                                    {derivePaletteSwatches(p.seed).map((color, i) => (
+                                                                    {deriveColorSetSwatches(p.seed).map((color, i) => (
                                                                         <span
                                                                             key={i}
                                                                             className="scheme-selector__swatch"
@@ -442,7 +444,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                 title="Seed color"
                                             />
                                             <div className="scheme-selector__swatches">
-                                                {derivePaletteSwatches(newSeed).map((color, i) => (
+                                                {deriveColorSetSwatches(newSeed).map((color, i) => (
                                                     <span
                                                         key={i}
                                                         className="scheme-selector__swatch"
