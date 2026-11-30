@@ -1468,3 +1468,16 @@ active log is not touched by this lane.
 **MEAS** (P-2026-11-30-2200), two generated guards in full. Mode, Charging --tick (monitor charge, `dcn-21pgsbr4i8e`)--> Charging: `model.[dji_distance] == 0 and model.[dji_speed] == 0 and model.[dji_battery] + 1 < 100 and not (model.[dji_distance] == 0 and model.[dji_speed] == 0 and model.[dji_battery] + 1 == 100) and not (model.[dji_battery] + 1 > 0 and model.[dji_speed] > 0) and not (model.[dji_battery] + 1 == 0)`, effect `model.[dji_battery] := model.[dji_battery] + 1`. Sensor self-loop, temp none --temp_injectFailure (`dcn-tcoe9x4mx`)--> none: `true`, effect `model.[temp_status] := "Fault"`.
 
 **Ticket** (P-2026-11-30-2200): conformance is a probe-local structural check on the raw idlookup (class, features, multiplicities, reference types, single container, Expression/Action parse), not the app's `validateConformance`, which reads L proxies and needs the store. The executor reads inherited features only through `allAttributes`/`allReferences`: a plain descriptor giving own features plus `extends` leaves `Initial.transitions` a non-containment and its transitions in `roots`, silently.
+
+## 2026-11-30 — merge: dcn-esm-e4 into alfonso-frontend-jjtl (P-2026-11-30-2318)
+**Prompt**: `claude_2026-11-30_2318_prompt_merge_dcn-esm-e4.md`, lane merge: `dcn-esm-e4` at `9ad75b1cf` into `alfonso-frontend-jjtl`, `--no-ff`, merge base `54b853a6d`, 3 commits on the branch side, 6 on the trunk side plus the prompt's commit.
+**Files touched**: merge `b549221c3`: 5 files from the branch side (`docs/log-inbox/dcn.md`, `frontend/scripts/probe/dcn-to-esm-probe.ts`, `frontend/scripts/probe/dcn_to_esm.jjtl`, `frontend/src/model/dcn/__tests__/dcnToEsmBuiltins.test.ts`, `frontend/src/model/dcn/dcnToEsmBuiltins.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b549221c3`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17255 tests in 667 files (17252 passed, 3 skipped), 0 failed, 3 red at import plus 2 Chromium files red at afterAll teardown (13/13 isolated); hooks 990/990; build exit 0; check:docs 5/5; check:agents PASS; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge adds the dcn_to_esm adapter, .jjtl and probe, no UI change
+**Notes**: merge-tree 1 conflict, docs/log-inbox/dcn.md, tree `b8b4cb27a`; both sides: that file only; governance files: none. Union: trunk entry (P-2026-11-30-2242) then branch entry (P-2026-11-30-2200), verbatim. Probes: three headings once. Expected vitest = tip 17245 + 10 new. Tip full run also had 3 load flakes (timing budget, 2 teardowns), 80/80 isolated. Message amended once (count), tree same. Lane board not restarted.
+**Prompt document name**: 2026-11-30 23:18
