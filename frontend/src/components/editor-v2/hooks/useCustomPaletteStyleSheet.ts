@@ -14,6 +14,8 @@ import { derivePaletteVars } from '../utils/derivePalette';
 // class on the `.editor-v2` root (EditorV2.tsx), exactly like built-ins.
 // ============================================================
 
+// TODO: cleanup, no caller since P-2026-11-30-1750: customPaletteStore.ts owns the style element and writes the
+// custom palettes as color sets. Kept until the deletion lane.
 const STYLE_ID = 'jjodel-custom-palettes';
 
 function block(selector: string, vars: Record<string, string>): string {

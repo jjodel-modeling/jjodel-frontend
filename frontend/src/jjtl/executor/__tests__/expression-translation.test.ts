@@ -210,6 +210,14 @@ describe('translate(term, map)', () => {
         expect(u.guard).toBe('d1_u.[on]');
     });
 
+    it('a bare self key gives the same result as the quoted one', async () => {
+        const src = () => source([{ name: 'd1', guard: 'self.[on] and p1.[x]' }]);
+        const quoted = await units(machineRule(`    guard := translate(guard, { 'self': m })`) + PART, src());
+        const bare = await units(machineRule(`    guard := translate(guard, { self: m })`) + PART, src());
+        expect(bare.units.map(u => u.guard)).toEqual(quoted.units.map(u => u.guard));
+        expect(bare.units[0].guard).toBe('d1_u.[on] and p1_p.[x]');
+    });
+
     it('a slot the map does not hold is a defect', async () => {
         const errors = await failure(machineRule(battery) + PART, source([{ name: 'd1', guard: 'self.battery == 0 and self.distance > 1' }]));
         expect(errors).toMatch(/of 'd1': 'self.distance' is read and has no entry in the translate map/);
@@ -229,5 +237,47 @@ describe('translate(term, map)', () => {
     it('bound to a feature that is not a term, it is an error', async () => {
         const errors = await failure(machineRule(`    label := translate(label, {})`) + PART, source([{ name: 'd1', label: 'x' }]));
         expect(errors).toMatch(/translate\(\.\.\.\) is bound to 'label', which is not typed Expression or Action/);
+    });
+});
+
+describe('a term bound inside a forall creation', () => {
+    const FLOW = {
+        classes: [
+            { ...cls('Unit', [str('name')]), references: [], allReferences: [{ name: 'steps', composition: true, type: { name: 'Step' } }] },
+            cls('Step', [str('name'), exprAttr('guard')]),
+            cls('Piece', [str('name')]),
+        ],
+    };
+
+    // A forall-created object records no trace binding of its own: its trace is the
+    // binding of the enclosing feature, whose targetValue holds the created objects.
+    it('translates the slot copied from each element, in the object and in the feature binding', async () => {
+        const rules = `
+Machine m -> Unit {
+    name := name + '_u'
+    -> steps {
+        forall s in steps -> Step {
+            name := s.name
+            guard := s.guard
+        }
+    }
+}` + PART;
+        const src = [
+            { id: 'M0', name: 'm1', className: 'Machine', __type: 'Machine', steps: [{ __ref: 'S1' }, { __ref: 'S2' }] },
+            { id: 'S1', name: 's1', className: 'Stage', __type: 'Stage', guard: 'p1.[level] > 0' },
+            { id: 'S2', name: 's2', className: 'Stage', __type: 'Stage', guard: 'p2.[level] == p1.[level]' },
+            { id: 'P1', name: 'p1', className: 'Part', __type: 'Part' },
+            { id: 'P2', name: 'p2', className: 'Part', __type: 'Part' },
+        ];
+        const r = await execute(parseJjtl(rules), src, FLOW);
+        expect(r.errors).toEqual([]);
+        expect(r.success).toBe(true);
+        const unit = r.targetModel!.instances.get('Unit')![0];
+        const expected = ['p1_p.[level] > 0', 'p2_p.[level] == p1_p.[level]'];
+        expect(unit.steps.map((s: any) => s.guard)).toEqual(expected);
+        const link = r.traceModel!.links.find(l => l.rule === 'Machine -> Unit')!;
+        expect(link.bindings.map(b => b.targetAttribute)).toEqual(['name', 'steps']);
+        const steps = link.bindings.find(b => b.targetAttribute === 'steps')!;
+        expect(steps.targetValue.map((s: any) => s.guard)).toEqual(expected);
     });
 });

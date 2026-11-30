@@ -11,7 +11,8 @@
  * `ontoParameters`), a record that still carries it is read as before, and the dialog lists it on the `object` record.
  *
  * There are no class roles of their own: the instance, classifier, feature and slot classes are derived, the owners and
- * types of bound references (`ONTO_CLASS_ROLES`), as the simulation derives its event class.
+ * types of bound references (`ONTO_CLASS_ROLES`), as the simulation derives its event class. The payload of a literal is
+ * a derived feature role, `literalValue` (`ONTO_FEATURE_ROLES`), the field of a value kind on its literal class.
  *
  * `object` and `link` are two contexts of the one catalog, two records of one binding (R-OI-8), not two catalogs.
  *
@@ -182,6 +183,22 @@ export const ONTO_CLASS_ROLES: { readonly [K in OntoClassRole]: { readonly from:
     slot: { from: 'slotContainer', end: 'type', label: 'slot class' },
     generalizationLink: { from: 'generalization.via', end: 'type', label: 'generalization class' },
     literal: { from: 'valueKinds.create', end: 'class', label: 'literal class' },
+};
+
+/** The derived feature roles (P-2026-11-28-2352): a feature a part binds, read in the context of a derived class role. */
+export type OntoFeatureRole = 'literalValue';
+
+/**
+ * `literalValue` is the payload of a literal: the field of a value kind, a feature of the literal class that kind
+ * creates. `multi`: the table binds several, one per literal class, which the checker holds (bindingCheck.ts).
+ */
+export const ONTO_FEATURE_ROLES: {
+    readonly [K in OntoFeatureRole]: {
+        readonly from: string; readonly context: OntoClassRole; readonly sorts: readonly OntoElementSort[];
+        readonly cardinality: 'single' | 'multi'; readonly label: string;
+    }
+} = {
+    literalValue: { from: 'valueKinds.field', context: 'literal', sorts: ['reference', 'attribute'], cardinality: 'multi', label: 'literal value' },
 };
 
 /** The contexts of the catalog: the records a binding holds, each a partial map of the roles (R-OI-8). */

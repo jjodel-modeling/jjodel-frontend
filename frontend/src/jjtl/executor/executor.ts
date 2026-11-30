@@ -65,7 +65,7 @@ import {
     TraceElementRef,
     TraceLinkBuilder,
 } from './traceModel';
-import type { TraceLink, BindingTrace } from './traceModel';
+import type { BindingTrace } from './traceModel';
 
 /**
  * `U.asNumber` of common/U.tsx, verbatim, and the only thing this file took from the
@@ -699,6 +699,18 @@ type CreationShape =
     | { kind: 'unknownFeature'; featureName: string }
     | { kind: 'unsupportedBody'; featureName: string };
 
+/**
+ * Options a host hands to the executor (SPEC §7.2, "Host builtins").
+ *
+ * `hostBuiltins`: synchronous JjEL functions by name, registered on the run's root
+ * context after the executor's own builtins, helpers and called rules; a name one of
+ * those already holds is an error of the run, not a shadow. A host builtin that throws
+ * fails the mapping as any other builtin does (R-FA-11).
+ */
+export interface JjtlExecutorOptions {
+    hostBuiltins?: Readonly<Record<string, JjelFunction>>;
+}
+
 export class JjtlExecutor {
     private ast: TransformationAST;
     private context!: ExecutionContext;
@@ -774,7 +786,7 @@ export class JjtlExecutor {
         executionTimeMs: 0,
     };
 
-    constructor(ast: TransformationAST) {
+    constructor(ast: TransformationAST, private readonly options: JjtlExecutorOptions = {}) {
         this.ast = ast;
     }
 
@@ -854,6 +866,9 @@ export class JjtlExecutor {
 
             // Called rules become JjEL builtins (slice B)
             this.registerRules();
+
+            // Builtins the host hands over, after every name the transformation owns
+            this.registerHostBuiltins();
 
             // Create target model container
             const targetModel: TargetModel = {
@@ -3489,6 +3504,21 @@ export class JjtlExecutor {
     }
 
     /**
+     * Register the host builtins of the options (SPEC §7.2). A name taken by an executor
+     * builtin, a helper or a called rule is an error: the run stops before pass 1.
+     */
+    private registerHostBuiltins(): void {
+        const ctx = this.context.evalContext;
+        for (const [name, fn] of Object.entries(this.options.hostBuiltins ?? {})) {
+            if (ctx.getBuiltin(name)) {
+                this.errors.push(`Host builtin '${name}' has the name of a builtin, a helper or a called rule.`);
+                continue;
+            }
+            ctx.registerBuiltin(name, fn);
+        }
+    }
+
+    /**
      * The environment as JjEL sees it (R-JTG-5): `extendEnv(names, values)` returns a new
      * frame over the current environment, each value a closure over the current
      * environment, the binding site; `envHas(name)`; `envLookup(name)`, the bound value as
@@ -3741,17 +3771,10 @@ export class JjtlExecutor {
         return r.action && r.errors.length === 0 ? { ast: r.action } : { error: first(r.errors) };
     }
 
-    /** The trace binding `addBinding` just recorded on `traceLink`. */
-    private lastBindingOf(traceLink: TraceLinkBuilder): BindingTrace | undefined {
-        // TraceLinkBuilder keeps its link private and exposes no accessor; the link is a plain record.
-        const link = (traceLink as unknown as { link?: TraceLink }).link;
-        return link?.bindings[link.bindings.length - 1];
-    }
-
     /** Attach the terms recorded since `from` to the trace binding just added; true when there was any. */
     private attachTerms(from: number, traceLink: TraceLinkBuilder): boolean {
         if (this.pendingTerms.length === from) return false;
-        const binding = this.lastBindingOf(traceLink);
+        const binding = traceLink.lastBinding();
         for (let i = from; i < this.pendingTerms.length; i++) this.pendingTerms[i].traceBinding = binding;
         return true;
     }

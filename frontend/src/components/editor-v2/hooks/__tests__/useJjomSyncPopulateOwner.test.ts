@@ -16,8 +16,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Effect = { fn: () => void | (() => void); deps?: unknown[] };
-type Runtime = { slots: any[]; i: number; e: number; effects: Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }> };
-const rt: { cur: Runtime } = { cur: { slots: [], i: 0, e: 0, effects: [] } };
+type Runtime = { slots: any[]; i: number; e: number; effects: Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }>; l: number; layoutEffects: Array<{ deps?: unknown[]; cleanup?: () => void; due?: Effect }> };
+const rt: { cur: Runtime } = { cur: { slots: [], i: 0, e: 0, effects: [], l: 0, layoutEffects: [] } };
 const depsEqual = (a?: unknown[], b?: unknown[]) =>
     !!a && !!b && a.length === b.length && a.every((x, k) => Object.is(x, b[k]));
 vi.mock('react', async (importOriginal) => {
@@ -43,6 +43,12 @@ vi.mock('react', async (importOriginal) => {
         useEffect: (fn: Effect['fn'], deps?: unknown[]) => {
             const r = rt.cur; const k = r.e++;
             const slot = r.effects[k] ?? (r.effects[k] = {});
+            if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
+        },
+        // A layout effect (P-2026-11-28-2310): its own slots, run before every useEffect of the render.
+        useLayoutEffect: (fn: Effect['fn'], deps?: unknown[]) => {
+            const r = rt.cur; const k = r.l++;
+            const slot = r.layoutEffects[k] ?? (r.layoutEffects[k] = {});
             if (!slot.deps || !deps || !depsEqual(slot.deps, deps)) slot.due = { fn, deps };
         },
     };
@@ -122,7 +128,7 @@ const tabs: Tab[] = [];
 function mount(vp?: string | null): Tab {
     const rf = { nodes: [] as any[], edges: [] as any[] };
     const tab: Tab = {
-        rt: { slots: [], i: 0, e: 0, effects: [] }, rf, vp, mounted: true,
+        rt: { slots: [], i: 0, e: 0, effects: [], l: 0, layoutEffects: [] }, rf, vp, mounted: true,
         setNodes: (v: any) => { rf.nodes = typeof v === 'function' ? v(rf.nodes) : v; },
         setEdges: (v: any) => { rf.edges = typeof v === 'function' ? v(rf.edges) : v; },
     };
@@ -131,9 +137,9 @@ function mount(vp?: string | null): Tab {
     return tab;
 }
 function render(tab: Tab) {
-    rt.cur = tab.rt; tab.rt.i = 0; tab.rt.e = 0;
+    rt.cur = tab.rt; tab.rt.i = 0; tab.rt.e = 0; tab.rt.l = 0;
     useJjomSync('mm', tab.setNodes, tab.setEdges, undefined, undefined, tab.vp);
-    for (const slot of tab.rt.effects) {
+    for (const slot of [...tab.rt.layoutEffects, ...tab.rt.effects]) {
         if (!slot.due) continue;
         slot.cleanup?.();
         const c = slot.due.fn();
@@ -147,7 +153,7 @@ const commit = () => { for (const t of tabs) if (t.mounted) render(t); };
 function unmount(tab: Tab) {
     if (!tab.mounted) return;
     tab.mounted = false;
-    for (const slot of tab.rt.effects) slot.cleanup?.();
+    for (const slot of [...tab.rt.layoutEffects, ...tab.rt.effects]) slot.cleanup?.();
 }
 let frames: Array<() => void> = [];
 const frame = () => { const due = frames; frames = []; due.forEach(f => f()); };

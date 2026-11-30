@@ -11,7 +11,10 @@
  * - W1: an invariant, a precondition, an operation body or a monitor of D reads, on `self`, only a visible feature,
  *   or an attribute of another dynamic class D' of the closure of C when the same expression holds the guard
  *   `self.in(V'::D')`. In an action the expression is its value (and the receiver of its target). A read of an end
- *   owned by an association that has another end typed by a class of the closure of C says so (R-DCN-24).
+ *   owned by an association that has another end typed by a class of the closure of C says so (R-DCN-24). Every
+ *   text, a static operation's too, is first qualified as the run qualifies it (R-DCN-54, `dcnBareNames.ts`): a
+ *   bare feature name is the read `self.<name>` and judged so, a bare action target the write `self.<name>`, and
+ *   a bare name that resolves to nothing (no feature of C, no argument, no element) is a W1 error.
  * - W2: an expression of V that tests a class of V', on any receiver, is an edge V -> V', V' every viewpoint of
  *   the model so named; each viewpoint on a cycle, a self-loop included (spec §5), is an error.
  * - W3: an operation of D redefines at most one operation, an operation of the closure of C, with the same name
@@ -32,6 +35,9 @@
 
 import { parseAction, parseExpressionStrict } from '../../jjel/parser';
 import type { JjelExpression } from '../../jjel/types/ast';
+import { qualifyBareNames } from '../../jjel/transform/qualify';
+import type { BareNameScope } from '../../jjel/transform/qualify';
+import { dcnBareNameMessage, dcnBareNameScopes } from './dcnBareNames';
 import type { OntoBinding } from '../ontological/bindingCodec';
 import { featureClosure } from '../ontological/bindingReader';
 import type { DcnFeatures, DcnReadView } from '../simulation/dcn/dcnCompile';
@@ -158,22 +164,27 @@ function collect(e: JjelExpression | null | undefined, out: { reads: string[]; t
     }
 }
 
-/** The facts of a site and its write on `self`, or `null` when the text does not parse. */
-function factsOf(site: Site): { facts: Facts; write: string | null } | null {
+/**
+ * The facts of a site, its write on `self` and its bare names that resolve to nothing, or `null` when the text
+ * does not parse. The text is qualified in `scope` first (R-DCN-54), so a bare feature name is a read on `self`.
+ */
+function factsOf(site: Site, scope: BareNameScope): { facts: Facts; write: string | null; unresolved: readonly string[] } | null {
     const out = { reads: [] as string[], tests: [] as Test[] };
     if (site.kind === 'expression') {
         const parsed = parseExpressionStrict(site.text);
         if (parsed.errors.length > 0 || !parsed.expression) return null;
-        collect(parsed.expression, out);
-        return { facts: out, write: null };
+        const q = qualifyBareNames(parsed.expression, scope);
+        collect(q.ast, out);
+        return { facts: out, write: null, unresolved: q.unresolved };
     }
-    const parsed = parseAction(site.text, { dcn: true });
+    const parsed = parseAction(site.text, { dcn: true, bareTarget: true });
     if (parsed.errors.length > 0 || !parsed.action) return null;
-    const { target, value } = parsed.action;
+    const q = qualifyBareNames(parsed.action, scope);
+    const { target, value } = q.ast;
     collect(value, out);
     collect(target.object, out);
     const write = target.type === 'SlotTarget' && isSelf(target.object, false) ? target.attribute : null;
-    return { facts: out, write };
+    return { facts: out, write, unresolved: q.unresolved };
 }
 
 /** The diagnostics of the model: see the module comment. */
@@ -296,11 +307,20 @@ export function checkDcnWellFormedness(input: DcnWellFormednessInput): DcnDiagno
         byFeature.set(feature, ws);
     };
     const reported = new Set<string>();
+    const scopes = dcnBareNameScopes(view, binding);
+    const argumentsOf = (element: string) => (features.parameters !== undefined ? view.referenceTargets(element, features.parameters) : [])
+        .map(p => view.nameOf(p)).filter((n): n is string => n !== undefined);
     for (const site of sites) {
-        const r = factsOf(site);
+        const r = factsOf(site, scopes.scope(site.owner.id, argumentsOf(site.element)));
         if (r === null) continue;
         const { facts, write } = r;
         const { owner, dc } = site;
+        for (const n of r.unresolved) {
+            const key = `${site.element}|${n}`;
+            if (reported.has(key)) continue;
+            reported.add(key);
+            diag('W1', site.element, `${site.what} reads ${dcnBareNameMessage(n, owner.name)}.`);
+        }
         const others = (n: string) => closureViewpoints(owner).flatMap(v => v.classes).filter(d => d !== dc && d.own.has(n));
         if (dc !== null) {
             for (const n of facts.reads) {

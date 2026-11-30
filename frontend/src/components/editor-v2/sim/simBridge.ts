@@ -903,8 +903,11 @@ function startDcnRun(
     };
 }
 
-/** The candidates of a press on `run`: the DCN nucleus folds a redefinition into its invocation (R-DCN-22, report F3). */
-function runCandidates(run: SimRun, cfg: NetConfiguration, guards: GuardOracle): CandidateSet {
+/**
+ * The candidates of a press on `run`: the DCN nucleus folds a redefinition into its invocation (R-DCN-22, report F3).
+ * Exported for the scenario replay, which must offer what a press offers (P-2026-11-29-0920).
+ */
+export function runCandidates(run: SimRun, cfg: NetConfiguration, guards: GuardOracle): CandidateSet {
     const d = dcnRunOf(run.net);
     return d ? d.nucleus.candidates(cfg, guards) : candidates(run.net, cfg, guards);
 }

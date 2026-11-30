@@ -1105,3 +1105,295 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
 **Notes**: Union of `dcn.md`: trunk 4 entries and 2 tickets, then branch 1 entry and its ticket paragraph, verbatim; against trunk +15 -0 (the branch's diff), 83 headings, none duplicated. The 2325 prompt carries no Status line on either side; its log entry reads completed. Lane board not restarted (no file changed); 3001 up, PID 88292.
 **Prompt document name**: 2026-11-29 00:16
+
+## 2026-11-29 — refactor: public accessor for the last binding of a trace link (P-2026-11-29-0845)
+**Prompt**: P-2026-11-29-0845, lane fast: `TraceLinkBuilder.lastBinding()` replaces the cast in `executor.ts` `lastBindingOf`; two tests for the cases P-2026-11-28-2325 left covered only by reading. Closes the low ticket of that entry.
+**Files touched**: `3e7db5f78` `frontend/src/jjtl/executor/traceModel.ts`, `frontend/src/jjtl/executor/executor.ts`; `f1e3ac9d0` `frontend/src/jjtl/executor/__tests__/expression-translation.test.ts` (+2 tests); this commit: this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: typecheck exit 0, no `error TS`; `npx vitest run src/jjtl` 50 passed files of 51, 942 tests pass (940 + 2), the red file `ai-prompt-sanitization.test.ts` at import (`window is not defined`, known). Build not run: no file outside the four.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (JjTL executor and trace model only; no sync or D-L file)
+**Smoke visivo**: non applicabile — no UI change
+**Notes**: Ticket closed. The helper went: its one call site calls `traceLink.lastBinding()`, and the `TraceLink` import it alone used went with it. (a) The bare `{ self: m }` key is accepted and equals `'self'`. (b) A forall-created object records no trace binding of its own: the `guard` term is translated in the object, and the trace carries it only inside the enclosing `steps` binding's `targetValue`; the test asserts that form.
+**Prompt document name**: 2026-11-29 08:45
+
+## 2026-11-29 — merge: trace-last-binding into alfonso-frontend-jjtl (P-2026-11-29-0853)
+**Prompt**: P-2026-11-29-0853, lane merge: bring `trace-last-binding` at `c2fd9c9dd` into the trunk with one `--no-ff` merge commit, gates, smoke on 3001 by the chat
+**Files touched**: merge `73a88156e` (the branch's 4 files: `traceModel.ts`, `executor.ts`, `expression-translation.test.ts`, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `73a88156e`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16954 passed, 3 skipped (16957), equal to the expected trunk tip 16952 plus the branch's 2 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (JjTL executor and trace model only; no sync or D-L file)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): 3001 answers 200 after the merge, no UI change. Alfonso in the morning digest.
+**Notes**: Zero conflicts, no union. The tip moved to `461940ff7` (another chat's docs-only prompt, P-2026-11-29-0854), accepted as trunk. The 0845 prompt is on the trunk and carries no Status line. Branch measure under concurrent load showed timeouts outside its files (Chromium hooks, `tolerant.test.ts`); green on the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 08:53
+
+## 2026-11-28 — discovery: stale-children frame at a viewpoint switch (P-2026-11-28-2100)
+**Prompt**: `claude_2026-11-28_2100_prompt_viewpoint_switch_jump_discovery.md`, read-only discovery, critical zone: what is stale in the first frame after a viewpoint switch, why, who else is affected, at most three fix options; continued once after the context ceiling.
+**Files touched**: `docs/discovery/discovery_2026-11-28_viewpoint_switch_stale_children.md` (`554785830`); this entry. No code file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Stale are the children's RF positions, not sizes: useJjomSync queues the rekey patch in a rAF that runs after the first paint; the reload path calls setNodes directly. Seen on DCN (both ways), BPMN and Statechart whenever a container child has different records under the two keys. Recommended option A (rekey before paint in useJjomSync.ts), unattended, to ratify. Throwaway probe files deleted; port 3149 free.
+**Prompt document name**: 2026-11-28 21:00
+
+## 2026-11-29 — fix: viewpoint-switch positions before paint (P-2026-11-28-2310)
+**Prompt**: `claude_2026-11-28_2310_prompt_viewpoint_switch_fix.md`, critical zone with Alfonso's go-ahead (23:07, «Ok A»): Layer Impact Report, option A of the 2100 discovery, switch cases in partition-first-frame.ts, non-regression, crops; continued once after the context ceiling.
+**Files touched**: LIR `docs/ratifiche/claude_2026-11-28_layer_impact_viewpoint_switch_positions.md` (`7c11c11e4`); `useJjomSync.ts` + 3 test harnesses `useJjomSyncTabKey/OpenSettle/PopulateOwner.test.ts` (`a31aafe67`); `frontend/scripts/probe/partition-first-frame.ts` (`f26b18aae`); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes — 7 files (above five, RC-11), the 3 test harnesses beyond the prompt's list: their React stub had no useLayoutEffect; approved in chat, turn 3.
+**Layer Impact Report**: produced
+**Smoke visivo**: non applicabile — automated first-frame probe passes with the fix and fails without; crops in `~/.jjodel-lanes/P-2026-11-28-2310/crops/`, Alfonso's visual check pending.
+**Notes**: Layout-key change runs the incremental pass in a useLayoutEffect and flushes at once (flushNow); rAF flush kept for model edits. Probe switch scenes bad 0 with fix; without: DCN 18/71 and 23/23, BPMN 5/12, SC 8/15. New TabKey test dies on the revert (1 of 32). Drone 40/0 (GV_SAVE /tmp), dcn-class 14/0, BPMN 12/12, reload scene unchanged. Gates green; vitest only the 3 known import reds.
+**Prompt document name**: 2026-11-28 23:10
+
+## 2026-11-29 — merge: vp-switch into alfonso-frontend-jjtl (P-2026-11-29-0933)
+**Prompt**: P-2026-11-29-0933, lane merge: bring `vp-switch` at `0e2800fd2` into the trunk with one `--no-ff` merge commit, union of the log inbox conflict, gates, smoke on 3001 by the chat
+**Files touched**: merge `f955ecbb4` (the branch's 10 files: `useJjomSync.ts`, its 3 test files, `partition-first-frame.ts`, the discovery, the Layer Impact Report, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `f955ecbb4`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16955 passed, 3 skipped (16958), equal to the expected trunk tip 16954 plus the branch's 1 new test, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's sync change carries its own report, `claude_2026-11-28_layer_impact_viewpoint_switch_positions.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): Alfonso ok 08:43 on the fix/nofix crops; probe 0 bad on 4 scenes with the fix; drone 40/0, 14/0, BPMN 12/12. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 10 entries, then branch 2, verbatim; +26 against the trunk, +116 against the branch, 88 headings, none duplicated. The tip moved to `015c5957a` (another chat's docs-only sessioni commit), accepted as trunk. Trunk baseline run showed an `irSelectionRing` afterAll timeout under concurrent load, 5/5 alone, green on the merge. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 09:33
+
+## 2026-11-29 — discovery: DCN scenario replay diverges at step 1 (P-2026-11-29-0855)
+**Prompt**: `claude_2026-11-29_0855_prompt_dcn_replay_discovery.md`, read-only lane on the ticket of P-2026-11-28-2025: where and why a saved DCN scenario diverges at step 1, other nuclei, at most three fix options
+**Files touched**: `5ea3a50bc` `docs/discovery/discovery_2026-11-29_dcn_scenario_replay.md` (new); this entry. Throwaway checks under `/tmp/dcnreplay/`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No file under `frontend/`; `simScenarios.test.ts` 24/24 on HEAD `f0477b893`
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (read-only; sim panel files only, none in §3.1)
+**Smoke visivo**: non applicabile — the crossing measured in the real app on 3188 by a /tmp probe copy, no UI change
+**Notes**: Cause: `simScenarios.ts:86` reads `netStep.candidates`; the DCN nucleus folds a redefinition into its static operation, a made-up candidate when the static precondition is false (crossing `switch()`, spec §7.2). Crossing: generic offers `dcn-67rdfd4vsg`, nucleus the stored `dcn-19z8vl6rsg8`; with the nucleus all 27 steps replay to the servedQueue@ew hit. Drone with unguarded `takeOff` replays. Recommended: export `runCandidates` (option A). Report §F1-F5.
+**Prompt document name**: 2026-11-29 08:55
+
+## 2026-11-29 — fix: DCN scenario replay reads the press's own candidates (P-2026-11-29-0920)
+**Prompt**: `claude_2026-11-29_0920_prompt_dcn_replay_fix.md`, fix A of `docs/discovery/discovery_2026-11-29_dcn_scenario_replay.md`: memo to the simulation front, `runCandidates` exported and read at `simScenarios.ts:86`, a DCN and a Petri scenario test, C-26 of the crossing probe without `knownFailing`
+**Files touched**: `f3a8f3ce1` `docs/ratifiche/claude_2026-11-29_memo_scenario_replay_candidates.md` (new); `b5a71b0d7` `frontend/src/components/editor-v2/sim/simBridge.ts`, `simScenarios.ts`, `__tests__/simScenarios.test.ts`; `380f2f593` `frontend/scripts/probe/dcn-crossing-probe.ts`; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. simScenarios 26/26 (24 + 2); line 86 restored kills the DCN case («not offered»), the press without its selector kills the Petri case; crossing probe 31/31, known 0, C-26 «Passed · 27 steps» with the hit at 27 before and after the reload; drone fixture 40/0 (GV_SAVE, DCN_OUT, DCN_CROPS in /tmp); typecheck, typecheck:scripts exit 0; vitest 16954 passed, the 3 known import reds plus 2 Chromium `afterAll` timeouts under load 51-68, both 18/18 alone; hooks 22/990; build exit 0
+**Out-of-scope changes**: no (6 files, above five, all named by the prompt: the memo, three `sim/` files, the probe, this inbox)
+**Layer Impact Report**: not-required (`sim/` only, not in §3.1; no sync, D-layer or persistence file)
+**Smoke visivo**: non applicabile — no UI change; the replay measured in the real app by the crossing probe on 3189, its crops not looked at by eye
+**Notes**: The crossing probe ran without DCN_CROPS and overwrote the three crops of P-2026-11-28-2025 in place (same fixture, 09:40-09:42); exports are only read. The drone run started at load 51, above the 40 the prompt sets. B, `explain` and `enabledElements` left to the simulation front in the memo.
+**Prompt document name**: 2026-11-29 09:20
+
+**Ticket** (low, simulation front): a press on a run in Deadlock commits a `quiescence` step and `recordScenario` records it, but its replay diverges at that step with «the run is Deadlock» (check 1 of `checkScenarioStep`). Met while writing the Petri case (p1 emptied, then ε); the committed case stops before it. Not fixed: R-SIM-139 semantics.
+
+## 2026-11-29 — merge: dcn-replay into alfonso-frontend-jjtl (P-2026-11-29-1019)
+**Prompt**: P-2026-11-29-1019, lane merge: bring `dcn-replay` at `d3a25dc60` into the trunk with one `--no-ff` merge commit, union of the log inbox conflict, gates, smoke on 3001 by the chat
+**Files touched**: merge `91fc983e6` (the branch's 9 files: `simBridge.ts`, `simScenarios.ts`, `simScenarios.test.ts`, `dcn-crossing-probe.ts`, the discovery, the memo, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `91fc983e6`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 650 passed files (653), 16957 passed, 3 skipped (16960), equal to the expected trunk tip 16955 plus the branch's 2 new tests, the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch touches `sim/` only, not in §3.1)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): sim only, no visual change; DCN replay test fails without the fix; crossing probe 31/0; drone 40/0. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: trunk 5 entries, then branch 2 and its ticket paragraph, verbatim; +28 against the trunk, +65 against the branch, 91 headings, none duplicated. Tip did not move after the prompt commit. First trunk baseline ran concurrently with the branch count and showed 2 Chromium afterAll timeouts; 3 red alone, the known three. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 10:19
+
+## 2026-11-29 — discovery: DCN inv row without self. needs an IR change (P-2026-11-29-0850)
+**Prompt**: P-2026-11-29-0850, Phase 1 read-only: can the `inv:` row of the «DCN class diagram» show the invariant without `self.` (outside string literals) with what the IR already offers, no change under `frontend/src/`; else hard stop with the options
+**Files touched**: `docs/discovery/discovery_2026-11-29_dcn_inv_without_self.md` (a18a45683), `docs/log-inbox/dcn.md`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Phase 2 not entered. The row is a slot-mode field compartment (segments name, type, value, literal, no transform); PathExpr forbids calls; the `expression` source reads the metamodel binding, empty on a string slot. Only an IR change keeps the row reading the model. Recommended: an optional flag on the `value` segment (report option A). Causa (a): the prompt presumed an IR-only route might exist.
+**Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — feat: DCN inv rows without self. through omitSelf on the IR value piece
+**Prompt**: P-2026-11-29-0850, Phase 2 after the go-ahead of 08:54 (option A, critical zone) and the fix-1 decision of 09:48: the `inv:` row of the «DCN class diagram» paints the invariant without `self.`, the model keeps it; both fixtures re-run, probes extended (K-12 drone, K-13 crossing), crops, gates
+**Files touched**: 8bec617ea — `frontend/src/components/editor-v2/viewpoint/ir/irTypes.ts`, `omitSelf.ts` (new), `IRNodeContent.tsx`, `irValidate.ts`, `__tests__/irOmitSelf.test.ts` (new), `frontend/scripts/probe/dcn-drone-fixture.ts`, `dcn-crossing-fixture.ts`, `dcn-class-viewpoint-probe.ts`, `dcn-crossing-probe.ts`; docs commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: produced
+**Smoke visivo**: passato
+**Notes**: Nine files (Rule 19): the five under ir/ came from the go-ahead on option A, not the prompt's list; LIR in 643db9f9a. With omitSelf the piece skips renderRowValue: the inv rows lose the ladder's mm-object__scalar span (weight 500, title tooltip), measured before the fix. Drone fixture 40/0, probe 15/0; crossing 34/0, probe 31/32 (C-27 known). Unit 14/14, bench 9/9 killed. Vitest 3 known failures, build 0, typecheck 0. Exports kept: the fixture change is part of the diff.
+**Prompt document name**: 2026-11-29 08:50
+
+## 2026-11-29 — merge: inv-self takes alfonso-frontend-jjtl (P-2026-11-29-1048)
+**Prompt**: P-2026-11-29-1048, lane full: bring the trunk `alfonso-frontend-jjtl` at `314698afa` into `inv-self` with one `--no-ff` merge commit (RC-14), union of the `dcn.md` conflict, gates, then the branch's probes on the merge
+**Files touched**: merge `3ed2061af` (the trunk's 27 files since `aa8f12c22`, `docs/log-inbox/dcn.md` resolved by union); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3ed2061af`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16971 passed, 3 skipped (16974), equal to the trunk tip 16957 plus the branch's 14 (`irOmitSelf.test.ts`), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's IR change carries its own report, `claude_2026-11-29_layer_impact_row_omit_self.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): on 3190, exports in /tmp, drone fixture 40/0, probe 15/0 (K-12); crossing fixture 34/0, probe 32/32, known 0 (K-13 C-21, ψ2 at step 27, replay C-27); RC-23 ok 10:35 on the Mode and Aspect crops. Alfonso in the morning digest.
+**Notes**: Union of `dcn.md`: base prefix, trunk 10 entries with the 0920 ticket, then branch 2, verbatim; +26 against the trunk, +106 against the branch, 94 headings, none duplicated. `dcn-crossing-probe.ts` auto-merged, hunks disjoint, read top to bottom. Trunk tip did not move. The crossing table numbers the ψ2 hit C-26 and the round trip C-27: K-13 shifted them by one. No server left running; 3190 free.
+**Prompt document name**: 2026-11-29 10:48
+
+## 2026-11-29 — merge: inv-self into alfonso-frontend-jjtl (P-2026-11-29-1136)
+**Prompt**: P-2026-11-29-1136, lane merge: bring `inv-self` at `53e6cd3a1` into the trunk with one `--no-ff` merge commit (RC-14), zero conflicts measured, gates, smoke on 3001 by the chat
+**Files touched**: merge `b4918115c` (the branch's 14 files: `irTypes.ts`, `omitSelf.ts`, `IRNodeContent.tsx`, `irValidate.ts`, `irOmitSelf.test.ts`, 4 DCN probe and fixture scripts, the discovery, the ratification, 2 prompts, `docs/log-inbox/dcn.md`); this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b4918115c`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16971 passed, 3 skipped (16974), equal to the trunk tip 16960 plus the branch's 14 (`irOmitSelf.test.ts`), the same 3 red at import; hooks 22 files, 990 tests, equal to the trunk tip; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (merge lane; the branch's IR change carries its own report, `claude_2026-11-29_layer_impact_row_omit_self.md`)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): take-trunk `3ed2061af` drone 40/0 15/0, crossing 34/0 32/32; RC-23 ok 10:35 on the Mode and Aspect crops; merge gates green, no conflicts. Alfonso in the morning digest.
+**Notes**: No conflict, no union: merge-tree 10ad63681 equal to the merge's index tree; no file changed on both sides; governance files untouched. Probes: the 3 branch headings of `dcn.md` once each. Tip did not move after the prompt commit. The prompt expected check:docs 4/4; the gate now runs 5 checks (E added), all PASS. Lane board not restarted (no file changed); 3001 up, PID 88292, not restarted.
+**Prompt document name**: 2026-11-29 11:36
+
+## 2026-11-29 — discovery: DCN bare slot names, R vs P measured (P-2026-11-29-1400)
+**Prompt**: P-2026-11-29-1400, Phase 1 read-only: where the DCN inv, pre, post, monitor, φ/ψ and redefinition texts are parsed and evaluated, who stores and shows them, collisions in the drone and crossing fixtures, precedent, cost of R (`with self do`) and P (parse-time `self.` rewrite); throwaway check; hard stop
+**Files touched**: `docs/discovery/discovery_2026-11-29_dcn_bare_names.md` (c502ef60c), `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Throwaway bench on the dcnHandles builders, deleted, tree clean. Prompt premises partly falsified: a bare slot reads the M1 Property of that name (silent false), and quantifier variables beat `with` (lexical scopes). R fails at E-WITH, readsOf (classificationSpace), wp (silent) and action targets. Collisions with builtins, reserved names, keywords or binders: 0 in both fixtures. No `post` exists. 9 questions in the report.
+**Prompt document name**: 2026-11-29 14:00
+
+**Ticket** (medium, dcn front): today a bare slot name in a DCN guard, `pre`, φ/ψ or invariant (`battery == 0`) evaluates against the M1 element of that name (`buildEvalContext` binds unique element names, `eval.ts:377-378`): a silent `false`, no absence defect. Measured C1/C2 in the report. Holds whatever R or P decides.
+
+## 2026-11-29 — feat: DCN bare slot names qualified to self. at parse time (P-2026-11-29-1810)
+**Prompt**: P-2026-11-29-1810, shape P of the bare-names report: R-DCN-54 row, memo to C-2026-11-28-1305 for the JjTL translate sites, pure walker `qualifyBareNames`, `bareTarget` parser option, DCN funnels (inv, pre, bodies, φ/ψ, W1), unresolved names as W1 problems and run defects, tests, probes; hard stop
+**Files touched**: `docs/decisions.md` (3b3c41afe); `docs/ratifiche/claude_2026-11-29_memo_dcn_bare_names_translate.md` (c649b1243); `jjel/transform/{qualify.ts,substitute.ts,index.ts}`, `qualify.test.ts` (d121bd6bf); `jjel/types/ast.ts`, `jjel/parser/parser.ts`, `model/dcn/{dcnBareNames.ts,dcnWellFormedness.ts}`, `model/simulation/dcn/{dcnCoherence,dcnHandles,dcnStep}.ts`, three test files (e6d03e5bd); `scripts/probe/{dcn-class-viewpoint-probe,dcn-crossing-probe}.ts` (99150a05b); `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: More than 5 files (RC-11): 18 across 6 commits, listed above, all inside the prompt's steps; no §3.1 file, executor.ts untouched (memo). Scope is the owning static class's featureClosure, one helper (dcnBareNameScopes) for W1 and run. An unresolved name in a pre is a discard carrying the absent-identifier defect. Probes: drone fixture 40/0, probe 16/0; crossing fixture 34/0, probe 33/33. Vitest 17027 passed, 3 known import reds, 2 browser-close timeouts green alone.
+**Prompt document name**: 2026-11-29 18:10
+
+## 2026-11-30 — merge: dcn-bare-names into alfonso-frontend-jjtl (P-2026-11-30-1206)
+**Prompt**: P-2026-11-30-1206, merge of dcn-bare-names at a3ca8f3b5 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of d7a58fca4, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 722113ef6 (22 files of the branch: R-DCN-54, bare-names discovery and memo, qualifyBareNames, DCN funnels, tests, probes); `docs/prompts/claude_2026-11-30_1206_prompt_merge_dcn-bare-names.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Zero conflicts; docs/decisions.md on both sides merged automatically, no union. Trunk tip moved during the session to d3738f5e1 (docs-only prompt of P-2026-11-30-1215), accepted as trunk, probes rerun. Vitest 17053 as expected (17012 + 41), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, build, check:docs 5/5, agents, scripts, addonly green. Smoke by chat: no canvas change, drone 40/0 16/0, crossing 34/0 33/33.
+**Prompt document name**: 2026-11-30 12:06
+
+## 2026-11-30 — discovery: dcn_to_esm on the drone, slice e (P-2026-11-30-1215)
+**Prompt**: P-2026-11-30-1215, lane full read-only: discovery of the JjTL transformation `dcn_to_esm` on the drone, findings 1-9, report, hard stop
+**Files touched**: `docs/discovery/discovery_2026-11-30_dcn_to_esm.md` (`f2274c4d2`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Recommends A': pure TS planner exposed to JjTL by an optional executor host-builtin hook (rule 5 approval, Q1). Measured by a throwaway vitest, deleted, never staged: Mode 6 states, 11 transitions, 25 pruned; Alert 4 states, 0; every guard strict-parses, every effect plain-parses; wp pruning falls to the full product, 163216 valuations per call. R-SIM-148 not on the trunk: slices e3-e5 wait. Continued after a context ceiling.
+**Prompt document name**: 2026-11-30 12:15
+
+## 2026-11-30 — feat: dcn_to_esm planner, slice e1 (P-2026-11-30-1320)
+**Prompt**: P-2026-11-30-1320, lane full: R-DCN rows for the eight decisions, the pure dcn_to_esm planner of report §4 with its tests, log entry
+**Files touched**: `docs/decisions.md` (`0f410e95a`, R-DCN-55..62); `frontend/src/model/dcn/dcnToEsm.ts`, `frontend/src/model/dcn/__tests__/dcnToEsm.test.ts` (`5c4ad702b`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; dcnToEsm.test 17/17 in 45 s, over the 30 s of the prompt (the ranged plan in `beforeAll`, 36 pruning calls); src/model/dcn + src/jjel/transform 7 files 117/117; build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Ranged drone: Mode 6 states (none halting unclassified), initial Charging, 11 kept, 25 pruned; Alert 4 states (none halting), initial Safe, 0 transitions; temp, wind, rain, humidity 1 state, 2 self-loops each; 12 variables, 12 events; no defect. Plain drone: 6 no-range (dji distance, speed, power; temp value, wind speed, rain intensity). Bench: no prune 36/0, halting dropped 3 red. Redefinitions not split: a defect. Status domain has 3 literals, not the report's 2.
+**Prompt document name**: 2026-11-30 13:20
+
+## 2026-11-30 — merge: dcn-esm into alfonso-frontend-jjtl (P-2026-11-30-1342)
+**Prompt**: P-2026-11-30-1342, merge of dcn-esm at 2ea59d592 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of 1d4e5fd18, union of the two docs conflicts, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 5dfa3bb8a (5 files of the branch: R-DCN-55..62, dcn_to_esm discovery, `dcnToEsm.ts` and its test, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1342_prompt_merge_dcn-esm.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Two conflicts as measured, `decisions.md` and `dcn.md`, resolved by union, trunk first, 0 deletions against either side. 18 probes once, R-MT-45 absent. Vitest 17077 as expected (17060 + 17), 0 failed tests, 3 known import reds; hooks 990; typecheck, scripts, build, check:docs 5/5, agents, scripts, addonly green. Branch-only timing reds green on the merge. Prompts 1215/1320 carry no Status line. Tip moved to 4a6a6c2f5 (as-look) before this commit, accepted.
+**Prompt document name**: 2026-11-30 13:42
+
+## 2026-11-30 — feat: optional host builtins for the JjTL executor, slice e2 (P-2026-11-30-1321)
+**Prompt**: P-2026-11-30-1321, lane full: an optional `hostBuiltins` executor option, SPEC §7.2 "Host builtins", tests; no DCN builtin registered
+**Files touched**: `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjtl/executor/__tests__/host-builtins.test.ts` (`8ca1e57d0`); `frontend/src/jjtl/SPEC.md` (`7ea26b834`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Constructor option `new JjtlExecutor(ast, { hostBuiltins })`: one optional parameter, `execute` keeps two positional args. Name `hostBuiltins` absent from src and scripts before. Clash with builtin, helper or called rule is a run error. Gates: typecheck 0; new file 14/14, guard mutation kills 6; vitest src/jjtl 956 passed, 1 file red at import (`ai-prompt-sanitization`, known §17); build exit 0.
+**Prompt document name**: 2026-11-30 13:21
+
+## 2026-11-30 — merge: dcn-esm-host into alfonso-frontend-jjtl (P-2026-11-30-1436)
+**Prompt**: P-2026-11-30-1436, merge of dcn-esm-host at db044d810 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of a2c9177c7, union of the one docs conflict, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 13e7fc285 (4 files of the branch: `frontend/src/jjtl/executor/executor.ts`, its test `host-builtins.test.ts`, `frontend/src/jjtl/SPEC.md`, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1436_prompt_merge_dcn-esm-host.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One conflict as measured, `dcn.md`, both sides appended: union, trunk first, 0 deletions against either side. 24 probes once, R-MT-47 absent. Vitest 17104 as expected (17090 + 14), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, typecheck:scripts, build, check:docs 5/5, agents, scripts, addonly green. Prompt 1321 carries no Status line. Tip moved to 80793404c (1438 prompt) before the merge, accepted.
+**Prompt document name**: 2026-11-30 14:36
+
+## 2026-11-30 — feat: DCN omitSelf row editor opens without self., φ rows bare
+**Prompt**: P-2026-11-30-1350, critical zone after the go-ahead of 13:24 (option A): the inline editor of an `omitSelf` IR row opens on the shown text when dropping `self.` keeps the meaning, save writes what was typed, Escape nothing; φ rows of both fixtures get `omitSelf`; tests, mutation benches, probes K-12/K-13, crops, gates, hard stop
+**Files touched**: 5ec816f4f — `docs/ratifiche/claude_2026-11-30_layer_impact_omit_self_edit.md`; a7685313a — `viewpoint/ir/omitSelf.ts`, `__tests__/omitSelfMeaning.test.ts` (new); 8decb9ba9 — `omitSelf.ts`, `IRNodeContent.tsx`, `irTypes.ts`, `__tests__/irOmitSelf.test.ts`, `__tests__/irOmitSelfEdit.test.ts` (new); 939d140b7 — `scripts/probe/dcn-drone-fixture.ts`, `dcn-crossing-fixture.ts`, `dcn-class-viewpoint-probe.ts`, `dcn-crossing-probe.ts`; docs commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: produced
+**Smoke visivo**: passato
+**Notes**: 12 files (RC-11), listed above; irTypes.ts (a comment) was not in the prompt. Edit opens on the shown text when omitSelfKeepsMeaning holds; an input left as it opened writes the stored text. ψ rows keep self. (row views). Benches in a7685313a, 8decb9ba9. Fixtures 40/0, 34/0; probes 17/0, 34/34. Crossing fixture 29/5 twice at load 26-163, same at a7685313a, 34/0 at load 10. Vitest at load 370-550: 3 known reds and 17 timeouts, 492/492 alone; hooks 990.
+**Prompt document name**: 2026-11-30 13:50
+
+**Ticket** (low): `chip()` in `dcn-class-viewpoint-probe.ts` and `dcn-crossing-probe.ts` reads the syntax chip's textContent, which stacks every label the chip can show, so A-1 and the other checks that test it match whatever is shown. K-12b and K-13b read the aria-label instead (`syntaxNow`); the older checks are left as they were.
+
+## 2026-11-30 — merge: dcn-inv-edit into alfonso-frontend-jjtl (P-2026-11-30-1725)
+**Prompt**: P-2026-11-30-1725, merge of dcn-inv-edit at c2e3e1055 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of 2741bb7de, union of the one docs conflict, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit e20f87169 (13 files of the branch: omitSelf.ts, IRNodeContent.tsx, irTypes.ts, three IR tests, four DCN probe and fixture scripts, layer impact report, prompt 1350, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1725_prompt_merge_dcn-inv-edit.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One conflict as measured, `dcn.md`, both sides appended: union, trunk first, 0 deletions against either. 26 probes once, R-MT-48 absent. Vitest 17143 as expected (17118 + 25), 3 known import reds, tolerant timing guard red at load 58, green alone; hooks 990 at load 19 after timeouts at load 56-130; typecheck, typecheck:scripts, build, check:docs 5/5, agents, scripts, addonly green. Tip did not move.
+**Prompt document name**: 2026-11-30 17:25

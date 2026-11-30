@@ -9,8 +9,17 @@
 // the wanted set of the child-size registry (irContainerContent.ts): counts read on the page, none tied to one export.
 // Not the export's own `DCN class diagram`, which it opens on since 13:10 (23 nodes, 7 read): it paints the same names,
 // and a switch from it shows a frame with the children where that viewpoint put them (P-2026-11-28-1726, ticket).
+// Switch scenes of P-2026-11-28-2310, each in its own browser context, each from a named viewpoint picked and settled:
+// DCN «DCN class diagram» → Structured and back; BPMN «Plain (probe)» → BPMN; Statechart «Plain (probe)» → Statechart.
+// The plain viewpoints are built here with no view; some children of the target's containers get a record under the
+// plain key shifted by (+400, +300), so the two keys differ (discovery_2026-11-28_viewpoint_switch_stale_children.md).
+// A sampler records every vertex's box by id per frame; the first frame where any box differs from frame 0 is the
+// switch's first; each vertex's box in its first painted frame from there must equal its settled box within 1 px.
+// A CDP screencast keeps the painted frame matching the switch's first and the settled one, as crops (PFF_TAG names
+// them). PFF_SCENES picks the switch scenes (dcn, bpmn, sc; all by default); the two scenes above always run.
 // Run: node frontend/scripts/lane-run.mjs probe <worktree> frontend/scripts/probe/partition-first-frame.ts --port <n>
-// Needs ~/jjodel-demo-exports/dcn/dcn-drone.jjodel. Exit 1 on a failed assertion.
+// Needs ~/jjodel-demo-exports/dcn/dcn-drone.jjodel and ~/jjodel-demo-exports/graphvertex/gv-{bpmn,statechart}.jjodel.
+// Exit 1 on a failed assertion.
 import { chromium, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -218,6 +227,144 @@ async function cropDrone(page: Page, file: string) {
     // The canvas pane, not Drone's own box: that box is in canvas coordinates and may sit under the app header.
     await page.locator(ACTIVE).first().screenshot({ path: `${CROPS}/${file}.png` }).catch((e) => meas(`crop ${file} failed`, String(e)));
 }
+// ── Switch scenes (P-2026-11-28-2310) ──
+const SCENES = new Set((process.env.PFF_SCENES || 'dcn,bpmn,sc').split(',').map((s) => s.trim()));
+const TAG = process.env.PFF_TAG || 'run';
+const EPS_SWITCH = 1;
+const GV = `${homedir()}/jjodel-demo-exports/graphvertex`;
+/** Per frame, the box [x, y, w, h, painted] of every vertex of the active canvas, by id; the page's clock origin kept. */
+const ID_SAMPLER = ({ root, ms }: { root: string; ms: number }) => {
+    const W: any = window;
+    W.__pfi = []; W.__pfiDone = false;
+    const t0 = performance.now(); W.__pfiOrigin = performance.timeOrigin + t0;
+    const tick = () => {
+        const t = performance.now() - t0; const f: Record<string, unknown> = { t };
+        const rf = document.querySelector(root);
+        if (rf) for (const el of Array.from(rf.querySelectorAll('.react-flow__node'))) {
+            const e = el as HTMLElement; const id = e.getAttribute('data-id'); if (!id) continue;
+            const tr = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(e.style.transform);
+            f[id] = [tr ? +tr[1] : NaN, tr ? +tr[2] : NaN, e.offsetWidth, e.offsetHeight, getComputedStyle(e).visibility === 'hidden' ? 0 : 1];
+        }
+        W.__pfi.push(f);
+        if (t < ms) requestAnimationFrame(tick); else W.__pfiDone = true;
+    };
+    requestAnimationFrame(tick);
+};
+/** Every painted frame of the page, with its wall-clock time (CDP screencast), until stopped. */
+async function screencast(page: Page) {
+    const cdp = await page.context().newCDPSession(page);
+    const frames: Array<{ ms: number; data: string }> = [];
+    cdp.on('Page.screencastFrame', (f: any) => {
+        frames.push({ ms: (f.metadata?.timestamp ?? 0) * 1000, data: f.data });
+        cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+    });
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 1600, maxHeight: 1000, everyNthFrame: 1 });
+    return { frames, stop: async () => { await cdp.send('Page.stopScreencast').catch(() => {}); await cdp.detach().catch(() => {}); } };
+}
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Opens the syntax chip and clicks the option whose label is exactly `label` (a viewpoint or a notation). */
+async function pickExact(page: Page, label: string, settleMs = 0) {
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
+    await page.waitForTimeout(400);
+    await page.locator('.toolbar-viewpoint-menu__option')
+        .filter({ has: page.locator('.toolbar-viewpoint-menu__label', { hasText: new RegExp(`^${escRe(label)}$`) }) }).first().click();
+    if (settleMs) await page.waitForTimeout(settleMs);
+}
+/** A fresh context with `file` imported and its model open, light theme, mono preloaded. */
+async function openFixture(file: string) {
+    const { page, errors } = await openPage(browser);
+    await page.setViewportSize({ width: 2560, height: 1600 });
+    await page.context().addInitScript(() => { localStorage.setItem('jjodel_welcome_3_1_1_seen', '1'); localStorage.setItem('jjodel_welcome_3_2_seen', '1'); });
+    await page.goto(`${URL}/#/allProjects`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await page.waitForTimeout(6000);
+    const imp = await ev<{ id: string | null }>(page, `
+        const api = await import('/src/api/persistance/projects.ts');
+        const list = () => JSON.parse(localStorage.getItem('projects') || '[]');
+        const before = list().length; await api.ProjectsApi.importFromText(a);
+        for (let i = 0; i < 75 && list().length <= before; i++) await new Promise((r) => setTimeout(r, 200));
+        const l = list(); return { id: l.length > before ? l[l.length - 1].id : null };`, readFileSync(file, 'utf8'), 0);
+    if (!imp.id) throw new Error(`import failed: ${file}`);
+    await openModel(page, imp.id);
+    await setTheme(page, 'light');
+    await page.evaluate(async () => { await Promise.all(['400', '500', '700'].map((wt) => document.fonts.load(`${wt} 12px "IBM Plex Mono"`))); });
+    return { page, errors };
+}
+const activeName = (page: Page) => ev<string | null>(page, `return w.LProject.getProject().activeViewpoint?.name ?? null;`, undefined, 0);
+type IdFrame = { t: number } & Record<string, number[] | number>;
+const idBox = (f: IdFrame, id: string) => (Array.isArray(f[id]) ? (f[id] as number[]) : null);
+const idsOf = (f: IdFrame) => Object.keys(f).filter((k) => k !== 't');
+const near = (a: number[], b: number[], eps: number) => a[4] === b[4] && a.slice(0, 4).every((v, i) => Math.abs(v - b[i]) <= eps);
+/**
+ * One timed switch on the settled canvas of `page`: sampler and screencast started, `to` picked; then the verdict. Each
+ * vertex painted at the end is compared, in its first painted frame from the switch's first, with its last box.
+ */
+async function switchScene(page: Page, tag: string, to: string) {
+    const start = { active: await activeName(page), settled: await settle(page) };
+    const sc = await screencast(page);
+    await page.evaluate(ID_SAMPLER, { root: ACTIVE, ms: 4500 });
+    await page.waitForTimeout(150);
+    await pickExact(page, to);
+    for (let i = 0; i < 150 && !(await page.evaluate(() => (window as any).__pfiDone)); i++) await page.waitForTimeout(200);
+    await sc.stop();
+    const frames = await page.evaluate(() => (window as any).__pfi as IdFrame[]);
+    const origin = await page.evaluate(() => (window as any).__pfiOrigin as number);
+    const names = await ev<Record<string, string>>(page, `const idl = w.store.getState().idlookup; const o = {};
+        for (const id of a) { const m = idl[id]?.model; o[id] = (m && idl[m]?.name) || id; } return o;`, Array.from(new Set(frames.flatMap(idsOf))), 0);
+    const res: Record<string, unknown> = { start, to, active: await activeName(page), frames: frames.length };
+    const f0 = frames[0], last = frames[frames.length - 1];
+    const i = frames.findIndex((f) => new Set([...idsOf(f), ...idsOf(f0)]).size !== idsOf(f0).length
+        || idsOf(f).some((id) => !near(idBox(f, id)!, idBox(f0, id) ?? [], 0)));
+    const fail = (m: string) => failures.push(`${tag}: ${m}`);
+    if (!start.settled.stable) fail(`start not settled ${JSON.stringify(start)}`);
+    if (res.active !== (to === START_NOTATION ? null : to)) fail(`active after the switch is ${res.active}`);
+    if (i < 0) { fail('no vertex box differs from the start in any frame'); meas(`${tag} judged`, res); return res; }
+    // Settled: the last frame equals every frame of its last second.
+    const unsettled = frames.filter((f) => f.t >= last.t - 1000).some((f) => idsOf(last).some((id) => !idBox(f, id) || !near(idBox(f, id)!, idBox(last, id)!, 0)));
+    if (unsettled) fail('not settled in the last second of sampling');
+    const moved = idsOf(last).filter((id) => idBox(f0, id) && !near(idBox(f0, id)!, idBox(last, id)!, EPS_SWITCH)).length;
+    if (moved === 0) fail('precondition: no vertex present at the start has a different settled box (the two keys do not differ)');
+    const bad: unknown[] = []; let compared = 0;
+    for (const id of idsOf(last)) {
+        const b = idBox(last, id)!; if (b[4] !== 1) continue;
+        const first = frames.slice(i).find((f) => idBox(f, id)?.[4] === 1); if (!first) continue;
+        compared++;
+        const a = idBox(first, id)!;
+        if (!near(a, b, EPS_SWITCH)) bad.push({ n: names[id], t: r1(first.t), first: a.slice(0, 4).map(r1), settled: b.slice(0, 4).map(r1) });
+    }
+    if (bad.length) fail(`${bad.length} of ${compared} vertices first painted away from their settled box, ${JSON.stringify(bad.slice(0, 6))}`);
+    // The painted frames: the first at or after the switch's first sampled frame, and the last.
+    const firstMs = origin + frames[i].t;
+    const shot = sc.frames.find((f) => f.ms >= firstMs);
+    const file = (k: string) => `${CROPS}/${TAG}-${tag.replace(/[^A-Za-z]+/g, '_')}-${k}.jpg`;
+    if (shot) writeFileSync(file('first-frame'), Buffer.from(shot.data, 'base64'));
+    if (sc.frames.length) writeFileSync(file('settled'), Buffer.from(sc.frames[sc.frames.length - 1].data, 'base64'));
+    Object.assign(res, { firstIndex: i, firstT: r1(frames[i].t), lastT: r1(last.t), compared, moved, bad: bad.length,
+        screencast: { frames: sc.frames.length, firstAt: shot ? r1(shot.ms - origin) : null } });
+    meas(`${tag} judged`, res);
+    return res;
+}
+/** On a settled «Plain (probe)»: the named vertices get a record under its key at their box plus (+400, +300). */
+async function shiftUnderPlain(page: Page, vpId: string, objectNames: string[]) {
+    const boxes = (await readNodes(page)).filter((b) => objectNames.includes(b.name));
+    const updates = boxes.map((b) => ({ id: b.id, x: b.x + 400, y: b.y + 300 }));
+    await ev(page, `const c2j = await import('/src/components/editor-v2/sync/canvasToJjom.ts');
+        const m = w.LProject.getProject().models.find((x) => !x.isMetamodel);
+        c2j.syncPositionBatchToJjom(a[0], a[1], m.id); return 1;`, [updates, vpId], 3000);
+    meas('plain shift', updates.map((u) => ({ n: boxes.find((b) => b.id === u.id)!.name, x: u.x, y: u.y })));
+    if (updates.length !== objectNames.length) failures.push(`plain shift: ${updates.length} of ${objectNames.length} vertices found`);
+}
+async function plainScene(file: string, tag: string, target: string, shifted: string[]) {
+    const { page, errors } = await openFixture(file);
+    try {
+        const plain = await buildViewpoint(page, 'Plain (probe)', []);
+        await pickExact(page, 'Plain (probe)', 4000);
+        await settle(page);
+        await shiftUnderPlain(page, plain.vpId, shifted);
+        out[tag] = await switchScene(page, tag, target);
+        if (errors.length) failures.push(`${tag}: page errors ${JSON.stringify(errors.slice(0, 4))}`);
+    } finally { await page.context().close(); }
+}
+
 const browser = await chromium.launch();
 try {
     const { page, errors } = await openPage(browser);
@@ -275,6 +422,19 @@ try {
     out.reload = judge('reload', await collect(page));
     meas('page errors', errors.slice(0, 8));
     if (errors.length) failures.push(`page errors: ${errors.length}`);
+    await page.context().close();
+    // Scenes 3 to 6: viewpoint switches from a named, settled start (P-2026-11-28-2310).
+    if (SCENES.has('dcn')) {
+        const dcn = await openFixture(FILE);
+        try {
+            await pickExact(dcn.page, 'DCN class diagram', 4000);
+            out.dcnToStructured = await switchScene(dcn.page, 'DCN class diagram → Structured', START_NOTATION);
+            out.structuredToDcn = await switchScene(dcn.page, 'Structured → DCN class diagram', 'DCN class diagram');
+            if (dcn.errors.length) failures.push(`dcn switch: page errors ${JSON.stringify(dcn.errors.slice(0, 4))}`);
+        } finally { await dcn.page.context().close(); }
+    }
+    if (SCENES.has('bpmn')) await plainScene(`${GV}/gv-bpmn.jjodel`, 'BPMN Plain → BPMN', 'BPMN', ['Check order', 'Ship']);
+    if (SCENES.has('sc')) await plainScene(`${GV}/gv-statechart.jjodel`, 'Statechart Plain → Statechart', 'Statechart', ['Idle', 'Paused', 'Fetch', 'Compute']);
 } catch (e) {
     failures.push(`probe error: ${String(e)}`);
 } finally {

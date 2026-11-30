@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ColorScheme, ActiveColorScheme, CustomColorScheme } from '../types';
-import { derivePaletteSwatches } from '../utils/derivePalette';
+import type { ColorScheme, ActiveColorScheme, CustomColorScheme, ColorSet, ActiveColorSet } from '../types';
+import { deriveColorSetSwatches } from '../utils/derivePalette';
 
 interface ColorSchemeSelectorProps {
     colorScheme: ActiveColorScheme;
@@ -15,6 +15,15 @@ interface ColorSchemeSelectorProps {
     defaultOpen?: boolean;
     /** Told when the menu opens or closes, so a host that mounted it open can unmount it on close. */
     onOpenChange?: (open: boolean) => void;
+    /**
+     * The color sets listed first, in place of Default, Monochrome, High Contrast and Print (P-2026-11-30-1438):
+     * canvasViewChoices.ts's COLOR_SET_OPTIONS, passed in so this file does not import the module that imports it.
+     */
+    colorSetOptions?: ReadonlyArray<{ readonly id: ColorSet; readonly name: string; readonly icon: string }>;
+    /** The tab's color set: checked, and the button's label, while the scheme is `default`. A custom palette id too (P-2026-11-30-1750). */
+    colorSet?: ActiveColorSet;
+    /** A set or a custom palette picked: the scheme is set to `default` first, then this runs. */
+    onColorSetChange?: (set: ActiveColorSet) => void;
 }
 
 interface SchemeOption {
@@ -38,6 +47,8 @@ export const MAIN_OPTIONS: SchemeOption[] = [
     { id: 'print',          name: 'Print',           desc: 'No fills, B&W',   icon: 'bi-printer' },
 ];
 
+// No longer listed since 2026-11-30 15:24 (P-2026-11-30-1438): a stored curated palette opens as `default` with a
+// pair (openingColorView). Kept, with its SCSS, until the deletion lane of P-2026-11-29-1405 (memo point 9).
 export const PALETTE_OPTIONS: PaletteOption[] = [
     { id: 'sapphire',    name: 'Sapphire',    swatches: ['#3b82f6', '#94a3b8', '#38bdf8', '#475569'] },
     { id: 'amethyst',    name: 'Amethyst',    swatches: ['#8b5cf6', '#6d5da0', '#a78bfa', '#4c1d95'] },
@@ -55,7 +66,7 @@ const ALL_OPTIONS = new Map<ColorScheme, { name: string; icon: string }>([
 // Lower-cased built-in labels — reserved names a custom palette cannot reuse.
 const BUILTIN_NAMES = [...MAIN_OPTIONS, ...PALETTE_OPTIONS].map(o => o.name.toLowerCase());
 
-function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes, onCreateCustomPalette, onRenamePalette, onDeletePalette, disabled = false, defaultOpen = false, onOpenChange }: ColorSchemeSelectorProps) {
+function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes, onCreateCustomPalette, onRenamePalette, onDeletePalette, disabled = false, defaultOpen = false, onOpenChange, colorSetOptions = [], colorSet, onColorSetChange }: ColorSchemeSelectorProps) {
     const [open, setOpen] = useState(defaultOpen);
     const [submenuOpen, setSubmenuOpen] = useState(defaultOpen);
     const [creating, setCreating] = useState(false);
@@ -83,11 +94,14 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         if (disabled) { setOpen(false); setSubmenuOpen(false); }
     }, [disabled]);
 
-    const customActive = customPalettes.find(p => p.id === colorScheme);
+    // A custom palette is a color set since P-2026-11-30-1750: active while the scheme is `default` and the set is its id.
+    const customActive = colorScheme === 'default' ? customPalettes.find(p => p.id === colorSet) : undefined;
+    // On `default` the button reads the tab's set (P-2026-11-30-1438), a palette's name otherwise.
+    const activeSet = colorScheme === 'default' ? colorSetOptions.find(o => o.id === colorSet) : undefined;
     const current = customActive
         ? { name: customActive.name, icon: 'bi-gem' }
-        : (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
-    const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customPalettes.some(p => p.id === colorScheme);
+        : activeSet ?? (ALL_OPTIONS.get(colorScheme as ColorScheme) ?? { name: 'Default', icon: 'bi-palette' });
+    const isPaletteActive = PALETTE_OPTIONS.some(o => o.id === colorScheme) || customActive !== undefined;
 
     const updateCreating = useCallback((v: boolean) => {
         creatingRef.current = v;
@@ -203,11 +217,19 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         return () => document.removeEventListener('mousedown', onDown);
     }, [editingId, confirmingDeleteId]);
 
+    // TODO: cleanup, no caller since a custom palette is picked as a set (P-2026-11-30-1750).
     const handleSelect = useCallback((id: ActiveColorScheme) => {
         onColorSchemeChange(id);
         setOpen(false);
         setSubmenuOpen(false);
     }, [onColorSchemeChange]);
+
+    const handleSelectSet = useCallback((id: ActiveColorSet) => {
+        onColorSchemeChange('default');
+        onColorSetChange?.(id);
+        setOpen(false);
+        setSubmenuOpen(false);
+    }, [onColorSchemeChange, onColorSetChange]);
 
     // Submenu hover with delay to avoid flickering
     const handlePastelEnter = useCallback(() => {
@@ -229,7 +251,8 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
         submenuTimeout.current = setTimeout(() => setSubmenuOpen(false), 150);
     }, []);
 
-    // Insert palette group after monochrome (index 1)
+    // TODO: cleanup — Default, Monochrome, High Contrast and Print are no longer listed (P-2026-11-30-1438); the sets
+    // take their place above the palette group. Kept until the deletion lane.
     const topOptions = MAIN_OPTIONS.slice(0, 2);    // default, monochrome
     const bottomOptions = MAIN_OPTIONS.slice(2);     // high-contrast, print
 
@@ -246,17 +269,18 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
             </button>
             {open && (
                 <div className="scheme-selector__dropdown">
-                    {/* Top options: Default, Monochrome */}
-                    {topOptions.map(opt => (
+                    {/* The color sets (P-2026-11-30-1438), in place of Default and Monochrome above and High
+                        Contrast and Print below the palette group. */}
+                    {colorSetOptions.map(opt => (
                         <button
                             key={opt.id}
-                            className={`scheme-selector__option ${colorScheme === opt.id ? 'active' : ''}`}
-                            onClick={() => handleSelect(opt.id)}
+                            className={`scheme-selector__option ${colorScheme === 'default' && colorSet === opt.id ? 'active' : ''}`}
+                            data-color-set={opt.id}
+                            onClick={() => handleSelectSet(opt.id)}
                         >
                             <i className={`bi ${opt.icon}`} />
                             <div style={{ flex: 1 }}>
                                 <div className="scheme-selector__option-name">{opt.name}</div>
-                                <div className="scheme-selector__option-desc">{opt.desc}</div>
                             </div>
                             <i className={`bi bi-check2 scheme-selector__check`} />
                         </button>
@@ -279,33 +303,14 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                 onMouseEnter={handleSubmenuEnter}
                                 onMouseLeave={handleSubmenuLeave}
                             >
-                                {PALETTE_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        className={`scheme-selector__sub-option ${colorScheme === opt.id ? 'active' : ''}`}
-                                        onClick={() => handleSelect(opt.id)}
-                                    >
-                                        <i className={`bi ${colorScheme === opt.id ? 'bi-check2' : ''}`} />
-                                        <span className="scheme-selector__sub-option-name">{opt.name}</span>
-                                        <div className="scheme-selector__swatches">
-                                            {opt.swatches.map((color, i) => (
-                                                <span
-                                                    key={i}
-                                                    className="scheme-selector__swatch"
-                                                    style={{ backgroundColor: color }}
-                                                />
-                                            ))}
-                                        </div>
-                                    </button>
-                                ))}
-
+                                {/* The five curated palettes are no longer listed (P-2026-11-30-1438): the submenu holds
+                                    the user's palettes and «New palette». */}
                                 {/* Your palettes (user-created, seed-driven) */}
                                 {customPalettes.length > 0 && (
                                     <>
-                                        <div className="scheme-selector__divider" />
                                         <div className="scheme-selector__section-label">Your palettes</div>
                                         {customPalettes.map(p => {
-                                            const active = colorScheme === p.id;
+                                            const active = customActive?.id === p.id;
                                             const isEditing = editingId === p.id;
                                             const isDeleting = confirmingDeleteId === p.id;
                                             const renameValid = isRenameValid(editName, p.id);
@@ -314,7 +319,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                     key={p.id}
                                                     ref={isEditing || isDeleting ? editRowRef : undefined}
                                                     className={`scheme-selector__sub-option scheme-selector__custom-row ${active ? 'active' : ''}`}
-                                                    onClick={() => { if (!isEditing && !isDeleting) handleSelect(p.id); }}
+                                                    onClick={() => { if (!isEditing && !isDeleting) handleSelectSet(p.id); }}
                                                 >
                                                     {isEditing ? (
                                                         <>
@@ -376,7 +381,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                             {/* Right slot: swatches at rest, actions on hover (same fixed slot, no overlay) */}
                                                             <div className="scheme-selector__row-slot">
                                                                 <div className="scheme-selector__swatches">
-                                                                    {derivePaletteSwatches(p.seed).map((color, i) => (
+                                                                    {deriveColorSetSwatches(p.seed).map((color, i) => (
                                                                         <span
                                                                             key={i}
                                                                             className="scheme-selector__swatch"
@@ -410,7 +415,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                 )}
 
                                 {/* New palette: trigger + inline mini-editor */}
-                                <div className="scheme-selector__divider" />
+                                {customPalettes.length > 0 && <div className="scheme-selector__divider" />}
                                 {!creating ? (
                                     <button
                                         className="scheme-selector__new-btn"
@@ -439,7 +444,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                                                 title="Seed color"
                                             />
                                             <div className="scheme-selector__swatches">
-                                                {derivePaletteSwatches(newSeed).map((color, i) => (
+                                                {deriveColorSetSwatches(newSeed).map((color, i) => (
                                                     <span
                                                         key={i}
                                                         className="scheme-selector__swatch"
@@ -467,22 +472,6 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                             </div>
                         )}
                     </div>
-
-                    {/* Bottom options: High Contrast, Print */}
-                    {bottomOptions.map(opt => (
-                        <button
-                            key={opt.id}
-                            className={`scheme-selector__option ${colorScheme === opt.id ? 'active' : ''}`}
-                            onClick={() => handleSelect(opt.id)}
-                        >
-                            <i className={`bi ${opt.icon}`} />
-                            <div style={{ flex: 1 }}>
-                                <div className="scheme-selector__option-name">{opt.name}</div>
-                                <div className="scheme-selector__option-desc">{opt.desc}</div>
-                            </div>
-                            <i className={`bi bi-check2 scheme-selector__check`} />
-                        </button>
-                    ))}
                 </div>
             )}
         </div>

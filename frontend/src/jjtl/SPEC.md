@@ -943,6 +943,29 @@ bound into any other feature it is an error.
 
 **Helpers:** All `helper` definitions in the transformation are registered as builtins.
 
+#### Host builtins
+
+A host that runs the executor can add builtins of its own (P-2026-11-30-1321):
+`new JjtlExecutor(ast, { hostBuiltins })`, where `hostBuiltins` maps a name to a synchronous
+JjEL function (`createFunction(params, impl)`). The option is optional; without it, or with an
+empty map, a run is unchanged.
+
+- **Registration.** Each run registers them on its root evaluation context after the executor's
+  own builtins (`range`, `resolve`, `resolveAll`, `translate`, the environment functions), the
+  helpers and the called rules. They are visible wherever those are: in bindings, guards, `let`,
+  and helper bodies.
+- **Names.** A host builtin whose name is already held by an executor builtin, a helper or a
+  called rule is an error of the run, `Host builtin '<name>' has the name of a builtin, a helper
+  or a called rule.`, raised before pass 1: the run fails and returns no target model. It never
+  shadows. A helper parameter that holds a function still shadows a host builtin inside the
+  helper body, as it shadows any builtin (§3.4).
+- **Results.** The value returned is a JjEL value and binds as any expression's value: into an
+  attribute, or, as a term text, into an `Expression` or `Action` feature directly or through
+  `translate(term, map)` (§5.5).
+- **Errors.** A host builtin that throws fails as any builtin does (R-FA-11, R-FA-13): the
+  mapping stops with `Builtin '<name>' failed in expression at line L, column C (rule '...',
+  source element '...'): <message>`, and the run returns no target model.
+
 ### 7.3 Context Binding
 
 The root context binds `data` and `source` to the whole source model (`classes` and

@@ -400,6 +400,9 @@ class DockManager {
         // The tab's notation and colors, in the map before its canvas renders: rc-dock calls this inside `loadLayout`.
         if (typeof saved.notation === 'string') noteTabViewPref(id, 'notation', saved.notation);
         if (typeof saved.colorScheme === 'string') noteTabViewPref(id, 'colorScheme', saved.colorScheme);
+        if (typeof saved.showMembers === 'boolean') noteTabViewPref(id, 'showMembers', saved.showMembers);
+        if (typeof saved.nodeStyle === 'string') noteTabViewPref(id, 'nodeStyle', saved.nodeStyle);
+        if (typeof saved.colorSet === 'string') noteTabViewPref(id, 'colorSet', saved.colorSet);
         const options = { tabId: id, viewpointId };
         return model.isMetamodel ? TabDataMaker.metamodel(model, options) : TabDataMaker.model(model, options);
     };

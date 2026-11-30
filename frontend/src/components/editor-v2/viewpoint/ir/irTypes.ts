@@ -162,7 +162,11 @@ export interface BadgeSpec {
 export type FieldSegment =
     | { kind: 'name' }
     | { kind: 'type' }
-    | { kind: 'value'; editable?: boolean | { widget: 'text' | 'textarea' | 'select' | 'checkbox' | 'color' } }
+    /** `omitSelf` (P-2026-11-29-0850): paint the slot text with every `self.` prefix removed outside string
+     *  literals (omitSelf.ts); the stored value keeps it. The inline edit opens on the painted text when that keeps
+     *  the meaning, on the stored text otherwise (P-2026-11-30-1350). Absent = the stored text. Additive, no
+     *  migration. */
+    | { kind: 'value'; editable?: boolean | { widget: 'text' | 'textarea' | 'select' | 'checkbox' | 'color' }; omitSelf?: boolean }
     /** `style` (R-VP-20): the literal's own typographic style, inline on its span, over the row's (a
      *  grey `attr` prefix). Absent = the row's style. Additive, no migration. */
     | { kind: 'literal'; text: string; style?: TextStyle };

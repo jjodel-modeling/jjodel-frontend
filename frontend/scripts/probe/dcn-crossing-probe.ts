@@ -9,7 +9,10 @@
  *   - Class diagram: the acceptance K-1..K-11 of dcn-class-viewpoint-probe.ts applied to the crossing (census, containment,
  *     overlaps, invariants in full, property strings, no run card, no text clipped, no edge crossing a box, one
  *     hollowTriangleBar edge per viewpoint, range rows with their visibility, the ψ and range rows' spacing); K-7b no title
- *     under a compartment; K-12 no two edge labels overlap and the creation class's entry mark inside its viewpoint frame.
+ *     under a compartment; K-12 no two edge labels overlap and the creation class's entry mark inside its viewpoint frame;
+ *     K-13 (P-2026-11-29-0850, P-2026-11-30-1350) no `inv:` row and no φ row contains `self.`, the model keeping it, φ1 reads
+ *     `φ: not (ns.color == 'G' and ew.color == 'G')`; a double click on Red's value opens `color == 'R'`, Escape writes
+ *     nothing. The ψ rows print through row views, not a value piece, and keep `self.` (K-11).
  *   - Normal run (the object export, the Simulation panel): per light ns, ew, ns, ew a switch, 10 ticks, a switch,
  *     3 ticks, a switch, with a few arrivals kept under 6; both lights through R, G, Y twice; φ1, ψ1, ψ3 never hit;
  *     Demand unclassified throughout and the run never halts.
@@ -18,12 +21,16 @@
  *     light leaves green within 2 steps with a switch, no ψ3 hit; ns.switch, ns.breakDown(), 3 ticks with the light kept
  *     green is a ψ3 hit (the constraint is live).
  *   - Scenario round trip: the ψ2 run saved as a scenario (the inspector's «Save as scenario»), replayed once before the
- *     reload, the project saved, the page reloaded, the scenario replayed: the same hit at the same step. Known-failing: the
- *     DCN replay diverges at step 1 (simScenarios.ts:86); the persistence half is its own check.
+ *     reload, the project saved, the page reloaded, the scenario replayed: the same hit at the same step. The replay reads
+ *     the press's own candidates (P-2026-11-29-0920); the persistence half is its own check.
+ *   - Bare names (P-2026-11-29-1810, R-DCN-54): every invariant written without `self.`, saved, reloaded: stored as typed,
+ *     and a walk of ten presses gives the same run as the `self.` form, press by press; K-13b (P-2026-11-30-1350) Red's
+ *     written through its row in «DCN class diagram» (the input opens on `color == 'R'`, `color=='R'` typed, Enter), the
+ *     others through the model: stored as typed before and after the reload.
  *   - φ1 demo, last, in memory only (never saved, never exported): W2 fires on a class test of the opposite light (the
  *     control of the W checks), then Red.switch without the opposite-red guard, and φ1 hits.
- * Crops, light theme: 1-class-diagram, 2-objects-green (normal run, one light green), 3-psi2-hit (the hit line and the
- * inspector's watch rows).
+ * Crops, light theme: 1-class-diagram, 1c-coherence (the φ and ψ rows, P-2026-11-30-1350), 2-objects-green (normal run,
+ * one light green), 3-psi2-hit (the hit line and the inspector's watch rows).
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-crossing frontend/scripts/probe/dcn-crossing-probe.ts \
  *         --port 3187 --id P-2026-11-28-2025
@@ -45,10 +52,12 @@ const SEED = Number(process.env.DCN_SEED || 4242);
 mkdirSync(CROPS, { recursive: true });
 // The BPMN module writes into its GV_OUT at load: kept out of the tree.
 process.env.GV_OUT = '/tmp/P-2026-11-28-1655-gv';
-const { ev, openPage } = await import('./bpmn-lanes-fixture.ts');
+const { ev, openPage, pickViewpoint } = await import('./bpmn-lanes-fixture.ts');
 const { setTheme, SETTLE_MS } = await import('../smoke/states.ts');
 
 const VP = 'DCN class diagram';
+/** The viewpoint the object export opens in (dcn-crossing-fixture.ts VP_OBJECT). */
+const OBJECT_VP = 'UML object diagram';
 const MAX_W = 480;
 const ACTIVE = '.dock-tabpane-active .react-flow';
 const EXPECTED: Record<string, number> = { StaticClass: 2, Enumeration: 1, Viewpoint: 3, DynamicClass: 6, CoherenceConstraint: 4 };
@@ -148,6 +157,9 @@ const overlap = (a: R, b: R) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > to
 const inside = (a: R, b: R) => a.x0 >= b.x0 - tol && a.y0 >= b.y0 - tol && a.x1 <= b.x1 + tol && a.y1 <= b.y1 + tol;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** P-2026-11-29-0850: the stored invariant as the `inv:` row paints it (`omitSelf`), every `self.` prefix removed. A regex of
+ *  the probe's own, not the app's omitSelf.ts: no invariant of this fixture holds a `self.` inside a string literal. */
+const shortInv = (s: string) => s.replace(/(^|[^A-Za-z0-9_.])self\.(?=[A-Za-z0-9_])/g, '$1');
 
 function containment(g: G[], st: Record<string, Record<string, string[]>>) {
     const by = (nm: string) => g.find((x) => x.name === nm);
@@ -270,6 +282,9 @@ async function openModel(page: Page) {
         return { id: m.id, mm: (p.metamodels[0] && p.metamodels[0].id) || null };`, undefined, 6000);
 }
 const chip = (page: Page) => page.locator('.dock-tabpane-active button.syntax-chip').first().textContent().catch(() => null);
+/** The syntax the active pane shows, `Syntax: <label>` (P-2026-11-30-1350): the chip's aria-label; its textContent stacks
+ *  every label the chip can read, so a test on it matches whatever is shown. */
+const syntaxNow = (page: Page) => page.locator('.dock-tabpane-active button.syntax-chip').first().getAttribute('aria-label').catch(() => null);
 
 async function importFile(page: Page, file: string) {
     await page.goto(`${URL}/#/allProjects`, { waitUntil: 'domcontentloaded', timeout: 300000 });
@@ -367,6 +382,97 @@ const wfRead = (page: Page, mid: string) => ev<{ input: boolean; diagnostics: Ar
     const idl = w.store.getState().idlookup; const input = dp.dcnInputOf(idl, a); const d = input ? wf.checkDcnWellFormedness(input) : null;
     return { input: !!input, diagnostics: d && d.map((x) => ({ rule: x.rule, element: idl[x.element] ? idl[x.element].name : x.element, message: x.message })) };`, mid, 0);
 
+// ── Bare names (P-2026-11-29-1810, R-DCN-54) ─────────────────────────────────────────────────────────────────────
+// Every invariant written without `self.` through the model (`.in(` kept), saved, reloaded: the stored text stays as
+// typed and the run is the run of the `self.` form, press by press. Copied in dcn-crossing-probe.ts and
+// dcn-class-viewpoint-probe.ts.
+
+type BareStep = { press: string; ok: boolean; trace: number | null; status: string | null; hits: string[]; halt: string | null;
+    inst: Record<string, { attrs: Record<string, unknown>; classes: Record<string, string[]> }> };
+const readBare = (page: Page, mid: string, names: string[]) => ev<Omit<BareStep, 'press' | 'ok'> | null>(page, `
+    const s = await import('/src/components/editor-v2/sim/simRunState.ts'); const b = await import('/src/components/editor-v2/sim/simBridge.ts');
+    const idl = w.store.getState().idlookup; const r = s.getSimRun(a.mid); if (!r) return null;
+    const nm = (id) => (idl[id] && idl[id].name) || id; const st = r.config.state;
+    const cls = r.nucleus && r.nucleus.classify ? r.nucleus.classify(st) : null; const inst = {};
+    for (const [id, attrs] of st.attrs) { const name = nm(id); if (!a.names.includes(name)) continue; const c = cls && cls.classes.get(id);
+        inst[name] = { attrs: Object.fromEntries([...attrs].map(([k, v]) => [k, v !== null && typeof v === 'object' ? JSON.stringify(v) : v])),
+            classes: c ? Object.fromEntries([...c].map(([vp, ds]) => [nm(vp), ds.map(nm)])) : {} }; }
+    return { trace: (r.trace || []).length, status: b.runStatus(r), hits: b.watchResults(r, idl).filter((x) => x.hit).map((x) => x.watch.name),
+        halt: cls && cls.halt ? JSON.stringify(cls.halt) : null, inst };`, { mid, names }, 0);
+/** The invariants of every dynamic class, by name; with `strip`, each is first written back without `self.` (`self.in(` kept). */
+const invariantsOf = (page: Page, strip: boolean) => ev<Record<string, { before: string; after: string }>>(page, `
+    const idl = w.store.getState().idlookup; const out = {};
+    for (const k of Object.keys(idl)) { const d = idl[k]; if (!d || !/Object$/.test(String(d.className))) continue;
+        const l = w.LPointerTargetable.fromPointer(k); const mc = l.instanceof; if (!mc || mc.name !== 'DynamicClass') continue;
+        const slot = l.$invariant; if (!slot) continue; const before = String(slot.value ?? '');
+        const after = a ? before.replace(/(^|[^A-Za-z0-9_.])self\\.(?!in\\()(?=[A-Za-z_])/g, '$1') : before;
+        if (after !== before) slot.values = [after]; out[l.name] = { before, after }; }
+    return out;`, strip, 800);
+
+/** `between` (P-2026-11-30-1350) runs after the `self.` walk and before the model writes: an edit made through the UI. */
+async function bareRoundTrip(page: Page, mid: string, names: string[], presses: RegExp[], between?: () => Promise<void>) {
+    const walk = async () => {
+        await reset(page);
+        const steps: BareStep[] = [];
+        for (const m of presses) {
+            let ok = true;
+            try { await press(page, m); } catch { ok = false; }
+            const r = await readBare(page, mid, names);
+            steps.push({ press: m.source, ok, ...(r ?? { trace: null, status: null, hits: [], halt: null, inst: {} }) });
+        }
+        return steps;
+    };
+    const canonical = await walk();
+    if (between) await between();
+    const written = await invariantsOf(page, true);
+    const saved = await ev<boolean>(page, `const api = await import('/src/api/persistance/projects.ts'); const d = await api.ProjectsApi.save(w.LProject.getProject()); return !!d;`, undefined, 1500);
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+    await openModel(page);
+    await page.waitForTimeout(SETTLE_MS);
+    await openPanel(page);
+    const stored = await invariantsOf(page, false);
+    const bare = await walk();
+    const rewritten = Object.entries(written).filter(([, v]) => v.after !== v.before).map(([k]) => k);
+    const asTyped = Object.entries(written).every(([k, v]) => stored[k]?.after === v.after);
+    const firstDiff = bare.findIndex((s, i) => JSON.stringify(s) !== JSON.stringify(canonical[i]));
+    meas('bare names: written', written);
+    meas('bare names: the self. run', canonical.map((s) => [s.press, s.ok, s.trace, s.status, s.hits.join(), s.halt, s.inst]));
+    meas('bare names: first divergence', firstDiff < 0 ? null : { step: firstDiff, canonical: canonical[firstDiff], bare: bare[firstDiff] });
+    check('bare names (R-DCN-54): every invariant written without self., saved, reloaded: stored as typed, the same run as the self. form, press by press',
+        saved && rewritten.length > 0 && asTyped && canonical.length === presses.length && canonical.every((s) => s.ok && s.trace !== null)
+        && JSON.stringify(bare) === JSON.stringify(canonical),
+        { saved, rewritten, asTyped, presses: presses.length, firstDiff });
+    return { written, stored };
+}
+
+/**
+ * P-2026-11-30-1350: an invariant edited through its row in «DCN class diagram», on the object page: the text the input
+ * opens on, the text typed (no `self.`), what Enter stores; then back to the object viewpoint the export opens in.
+ * Copied in dcn-class-viewpoint-probe.ts.
+ */
+async function editInvariantRow(page: Page, name: string, typed: string, objectVp: string) {
+    // The run inspector, left open by the checks before, can cover the node: closed first (a view; the run is kept).
+    const closeInspector = page.locator('[role="dialog"][aria-label="Run inspector"] button[aria-label="Close the inspector"]').filter({ visible: true }).first();
+    const inspectorClosed = (await closeInspector.count()) > 0;
+    if (inspectorClosed) { await closeInspector.click(); await page.waitForTimeout(300); }
+    await pickViewpoint(page, VP);
+    const chipIn = await syntaxNow(page);
+    await fitFlow(page, [name]);
+    const node = (await geom(page)).find((x) => x.name === name);
+    const span = node ? page.locator(`${ACTIVE} .react-flow__node[data-id="${node.vertex}"] .ir-row`, { hasText: /^inv:/ }).locator('.ir-row__value--editable').first() : null;
+    let seed: string | null = null;
+    if (span && await span.count()) {
+        await span.dblclick();
+        const input = page.locator(`${ACTIVE} .react-flow__node[data-id="${node!.vertex}"] input.ir-row__input`).first();
+        seed = await input.inputValue({ timeout: 3000 }).catch(() => null);
+        if (seed !== null) { await input.fill(typed); await input.press('Enter'); await page.waitForTimeout(800); }
+    }
+    const storedNow = (await modelOf(page)).invariants[name] ?? null;
+    const rowNow = (await geom(page)).find((x) => x.name === name)?.inv?.spans ?? null;
+    await pickViewpoint(page, objectVp);
+    return { inspectorClosed, chip: chipIn, seed, typed, storedNow, rowNow, back: await syntaxNow(page) };
+}
+
 const browser = await chromium.launch();
 try {
     const { page, errors } = await openPage(browser);
@@ -414,7 +520,8 @@ try {
     const uncapped = dcs.filter((x) => x.inv && x.inv.w < MAX_W - tol).map((x) => x.w - x.inv!.w);
     const chrome = uncapped.length ? Math.min(...uncapped) : Math.max(0, ...dcs.map((x) => x.chrome));
     const inv = dcs.map((x) => {
-        const want = norm(model.invariants[x.name] ?? '');
+        // P-2026-11-29-0850: the row paints the stored text without its `self.` prefixes (omitSelf on the value piece).
+        const want = norm(shortInv(model.invariants[x.name] ?? ''));
         const shown = x.inv ? norm(x.inv.spans.slice(1).join(' ')) : '';
         return { name: x.name, full: !!x.inv && want.length > 0 && shown === want, lead: x.inv?.spans[0] ?? null, rowW: x.inv?.w ?? null,
             w: x.w, limit: r1(MAX_W + chrome), ok: !!x.inv && x.w <= MAX_W + chrome + tol && x.inv.w <= MAX_W + tol && x.inv.spans[0] === 'inv:',
@@ -501,7 +608,38 @@ try {
     check('K-11 the ψ and range rows: textContent and painted text equal, column gap 0, no space between spans',
         run.every((r: any) => r.found && r.painted === r.t && r.gap === '0px' && r.between.every((d: number) => Math.abs(d) <= 0.5)), run);
 
+    // K-13 (P-2026-11-29-0850, P-2026-11-30-1350) the `inv:` and φ rows without `self.`, the model keeping it; a double click
+    // on Red's value opens the input on the painted text (dropping `self.` keeps its meaning), Escape writes nothing.
+    const invRows = dcs.map((x) => ({ name: x.name, row: x.inv ? norm(x.inv.spans.join(' ')) : null, stored: model.invariants[x.name] ?? '' }));
+    const red = dcs.find((x) => x.name === 'Red');
+    const phiRows = await page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .ir-row`))
+        .map((q) => (q.textContent ?? '').replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('φ:')), ACTIVE);
+    const pointwise = await ev<string[]>(page, `const idl = w.store.getState().idlookup; const out = [];
+        for (const k of Object.keys(idl)) { const o = idl[k]; if (!o || !/Object$/.test(String(o.className)) || !idl[o.instanceof] || idl[o.instanceof].name !== 'CoherenceConstraint') continue;
+            const l = w.LPointerTargetable.fromPointer(k); if (l.$pointwise && l.$pointwise.value) out.push(String(l.$pointwise.value)); }
+        return out;`, undefined, 0);
+    const redSpan = red ? page.locator(`${ACTIVE} .react-flow__node[data-id="${red.vertex}"] .ir-row`, { hasText: /^inv:/ }).locator('.ir-row__value--editable').first() : null;
+    let seed: string | null = null, openAfterEscape = -1;
+    if (redSpan && await redSpan.count()) {
+        await redSpan.dblclick();
+        seed = await page.locator(`${ACTIVE} .react-flow__node[data-id="${red!.vertex}"] input.ir-row__input`).first().inputValue({ timeout: 3000 }).catch(() => null);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+        openAfterEscape = await page.locator(`${ACTIVE} input.ir-row__input`).count();
+    }
+    const redAfter = (await modelOf(page)).invariants['Red'];
+    check('K-13 no `inv:` or φ row contains `self.`, Red reads `inv: color == \'R\'`, φ1 reads `φ: not (ns.color == \'G\' and ew.color == \'G\')`, every stored text keeps `self.`; the inline edit opens on `color == \'R\'`, Escape writes nothing',
+        invRows.length === 6 && invRows.every((r) => r.row !== null && !r.row.includes('self.') && r.stored.includes('self.'))
+        && norm(red?.inv?.spans.join(' ') ?? '') === "inv: color == 'R'" && model.invariants['Red'] === "self.color == 'R'"
+        && JSON.stringify(phiRows) === JSON.stringify(["φ: not (ns.color == 'G' and ew.color == 'G')"])
+        && JSON.stringify(pointwise) === JSON.stringify(["not (self.ns.color == 'G' and self.ew.color == 'G')"])
+        && seed === "color == 'R'" && openAfterEscape === 0 && redAfter === "self.color == 'R'",
+        { invRows, phiRows, pointwise, seed, openAfterEscape, redAfter });
+
     await crop(page, [], '1-class-diagram.png');
+    await crop(page, ['Aspect'], '1b-aspect-viewpoint.png');
+    // P-2026-11-30-1350: the coherence constraints, φ1 without `self.`, the ψ rows as their row views print them.
+    await crop(page, rest.filter((x) => x.mc === 'CoherenceConstraint').map((x) => x.name), '1c-coherence.png');
 
     // ── Object level, the runs ──
     // A new page: a hash navigation in the same document keeps the class-level project loaded.
@@ -650,13 +788,12 @@ async function objectLevel(page: Page, errors: string[]) {
     const replayed = await readRun(page, mid);
     const result = await page.locator('.sim-inspector__scenario-result').first().textContent().catch(() => null);
     meas('replayed', { hasReplay, result, trace: replayed.trace, hits: replayed.hits, line: (await readPanel(page)).hit });
-    // Known-failing (P-2026-11-28-2025): the replay diverges at step 1 before the reload too, while the panel offers the same
-    // input; checkScenarioStep takes the offered choices from netStep `candidates` over run.net (simScenarios.ts:86), a DCN run
-    // steps through its nucleus (simBridge.ts:868-887). The persistence half holds: the scenario is stored and survives the reload.
-    check('scenario round trip: saved, reloaded, replayed: the same servedQueue@ew hit at the same step (known-failing: DCN replay, simScenarios.ts:86)',
+    // Known-failing until P-2026-11-29-0920: checkScenarioStep read netStep `candidates` over run.net and diverged at step 1;
+    // it now reads `runCandidates`, the DCN nucleus's folded choices a press reads. The persistence half is its own check.
+    check('scenario round trip: saved, reloaded, replayed: the same servedQueue@ew hit at the same step',
         canSave && stored.saved && !!stored.raw && hasReplay
         && replayed.trace === psi2.step && replayed.hits.some((h) => /servedQueue@ew/.test(h)) && /^Passed/.test(result ?? ''),
-        { canSave, saved: stored.saved, hasReplay, result, replayedAt: replayed.trace, hitAt: psi2.step, hits: replayed.hits }, true);
+        { canSave, saved: stored.saved, hasReplay, result, replayedAt: replayed.trace, hitAt: psi2.step, hits: replayed.hits });
     check('scenario persistence: the saved scenario is stored on the model and offered for replay after the reload', canSave && stored.saved && !!stored.raw && hasReplay,
         { canSave, saved: stored.saved, stored: !!stored.raw, hasReplay });
 
@@ -681,6 +818,19 @@ async function objectLevel(page: Page, errors: string[]) {
     const kept = await walk('kept', [SW('ns'), BRK('ns'), TICK, TICK, TICK]);
     check('ψ3 control: ns.switch, ns.breakDown(), 3 ticks with the light kept green: a flashingEndsGreen@ns hit',
         kept.hits.some((h) => /^flashingEndsGreen@ns/.test(h)), kept);
+
+    // Bare names, before the φ1 demo: the round trip saves the project, and the demo must stay in memory only.
+    // K-13b (P-2026-11-30-1350): Red's invariant written through its row, between the `self.` walk and the model writes.
+    let rowEdit: Awaited<ReturnType<typeof editInvariantRow>> | null = null;
+    const objectVp = await syntaxNow(page);
+    const trip = await bareRoundTrip(page, mid, ['ns', 'ew', 'x1'], [SW('ns'), ARR('ew'), TICK, TICK, BRK('ns'), TICK, SW('ns'), TICK, ARR('ew'), TICK],
+        async () => { rowEdit = await editInvariantRow(page, 'Red', "color=='R'", OBJECT_VP); });
+    const re = rowEdit as Awaited<ReturnType<typeof editInvariantRow>> | null;
+    check('K-13b on the object page, in DCN class diagram: a double click on Red opens `color == \'R\'`; `color==\'R\'` typed and Enter store it as typed (no self. put back), the row reads it; back on UML object diagram; after the save and the reload still as typed (the run: the bare-names check)',
+        !!re && re.chip === `Syntax: ${VP}` && re.seed === "color == 'R'" && re.storedNow === "color=='R'"
+        && norm((re.rowNow ?? []).join(' ')) === "inv: color=='R'" && objectVp === `Syntax: ${OBJECT_VP}` && re.back === `Syntax: ${OBJECT_VP}`
+        && trip.written['Red']?.before === "color=='R'" && trip.stored['Red']?.after === "color=='R'",
+        { rowEdit: re, objectVp, written: trip.written['Red'] ?? null, reloaded: trip.stored['Red'] ?? null });
 
     // φ1 demo, in memory only: never saved, never exported after this point.
     const setRedSwitchPre = (text: string) => ev<string | null>(page, `const idl = w.store.getState().idlookup;

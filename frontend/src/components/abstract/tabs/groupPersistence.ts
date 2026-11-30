@@ -25,7 +25,7 @@ const SUMMARY_TAB_ID = 'project_summary';
  * One tab of the record. The summary tab of an older record carries its id only. `notation` and `colorScheme` are the
  * tab's own canvas view (P-2026-11-21-0100), absent in an older record: the tab then opens on the last value chosen.
  */
-export interface SavedGroupTab { id: string; modelId?: string; viewpointId?: string | null; notation?: string; colorScheme?: string }
+export interface SavedGroupTab { id: string; modelId?: string; viewpointId?: string | null; notation?: string; colorScheme?: string; showMembers?: boolean; nodeStyle?: string; colorSet?: string }
 export interface SavedGroupPanel { id?: string; size?: number; group?: string; activeId?: string; tabs: SavedGroupTab[]; panelLock?: {} }
 export interface SavedGroupBox { id?: string; size?: number; mode?: string; children: Array<SavedGroupPanel | SavedGroupBox> }
 export interface EditorGroupsRecord { v: number; layout: { dockbox: SavedGroupBox }; activeGroup: number }
@@ -65,19 +65,26 @@ export function setGroupsChangeListener(listener: (() => void) | null): void { c
 // saved in the tab's entry of the record like its viewpoint. A canvas opens on the tab's own value, else on the last
 // value chosen anywhere (the global key, what every canvas read before), else on the default. A choice writes both.
 
-export type TabViewPref = 'notation' | 'colorScheme';
-export type TabViewPrefs = { notation?: string; colorScheme?: string };
+// `showMembers` (P-2026-11-29-1740) is the third: whether the abstract syntax nodes show their body, default true.
+// `nodeStyle` and `colorSet` (P-2026-11-30-1343) are the look of the abstract syntax, string ids checked by the canvas.
+export type TabViewPref = 'notation' | 'colorScheme' | 'showMembers' | 'nodeStyle' | 'colorSet';
+export type TabViewPrefs = { notation?: string; colorScheme?: string; showMembers?: boolean; nodeStyle?: string; colorSet?: string };
+/** The preferences whose value is a string id, read through `openingViewPref`. */
+export type StringViewPref = Exclude<TabViewPref, 'showMembers'>;
 
 /** The last value chosen anywhere, one key per preference. */
 export const GLOBAL_VIEW_PREF_KEYS: Readonly<Record<TabViewPref, string>> = {
     notation: 'editor-v2-notation',
     colorScheme: 'editor-v2-color-scheme',
+    showMembers: 'editor-v2-show-members',
+    nodeStyle: 'editor-v2-node-style',
+    colorSet: 'editor-v2-color-set',
 };
 
 const tabViewPrefs = new Map<string, TabViewPrefs>();
 
 /** Records the value of `pref` the tab `tabId` shows; a change tells the listener (the persister) once. */
-export function noteTabViewPref(tabId: string | null | undefined, pref: TabViewPref, value: string): void {
+export function noteTabViewPref<P extends TabViewPref>(tabId: string | null | undefined, pref: P, value: NonNullable<TabViewPrefs[P]>): void {
     if (!tabId) return;
     const prefs = tabViewPrefs.get(tabId);
     if (prefs?.[pref] === value) return;
@@ -100,7 +107,7 @@ export function retainTabViewPrefs(tabIds: Iterable<string>): void {
 
 /** The value of `pref` a canvas of the tab `tabId` opens on: the tab's own, else the global key, else `fallback`. An invalid value counts as absent. */
 export function openingViewPref<T extends string>(
-    tabId: string | null | undefined, pref: TabViewPref, isValid: (value: string) => boolean, fallback: T,
+    tabId: string | null | undefined, pref: StringViewPref, isValid: (value: string) => boolean, fallback: T,
     storage: Storage | null = pageStorage(),
 ): T {
     const own = tabId ? tabViewPrefs.get(tabId)?.[pref] : undefined;
@@ -111,9 +118,24 @@ export function openingViewPref<T extends string>(
 }
 
 /** A choice of `pref` in the tab `tabId`: the tab's value and the global key (the last value chosen anywhere). Never throws. */
-export function chooseViewPref(tabId: string | null | undefined, pref: TabViewPref, value: string, storage: Storage | null = pageStorage()): void {
+export function chooseViewPref(tabId: string | null | undefined, pref: StringViewPref, value: string, storage: Storage | null = pageStorage()): void {
     noteTabViewPref(tabId, pref, value);
     try { storage?.setItem(GLOBAL_VIEW_PREF_KEYS[pref], value); } catch { /* quota / private mode */ }
+}
+
+/** Whether a canvas of the tab `tabId` opens with members shown: the tab's own, else the global key ('true' / 'false'), else true. */
+export function openingShowMembers(tabId: string | null | undefined, storage: Storage | null = pageStorage()): boolean {
+    const own = tabId ? tabViewPrefs.get(tabId)?.showMembers : undefined;
+    if (typeof own === 'boolean') return own;
+    let global: string | null = null;
+    try { global = storage?.getItem(GLOBAL_VIEW_PREF_KEYS.showMembers) ?? null; } catch { /* no storage */ }
+    return global === 'false' ? false : true;
+}
+
+/** A members choice in the tab `tabId`: the tab's value and the global key, as text. Never throws. */
+export function chooseShowMembers(tabId: string | null | undefined, value: boolean, storage: Storage | null = pageStorage()): void {
+    noteTabViewPref(tabId, 'showMembers', value);
+    try { storage?.setItem(GLOBAL_VIEW_PREF_KEYS.showMembers, String(value)); } catch { /* quota / private mode */ }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -150,6 +172,9 @@ function viewPrefFields(prefs: TabViewPrefs | undefined): TabViewPrefs {
     const out: TabViewPrefs = {};
     if (typeof prefs?.notation === 'string') out.notation = prefs.notation;
     if (typeof prefs?.colorScheme === 'string') out.colorScheme = prefs.colorScheme;
+    if (typeof prefs?.showMembers === 'boolean') out.showMembers = prefs.showMembers;
+    if (typeof prefs?.nodeStyle === 'string') out.nodeStyle = prefs.nodeStyle;
+    if (typeof prefs?.colorSet === 'string') out.colorSet = prefs.colorSet;
     return out;
 }
 
@@ -213,6 +238,8 @@ export function validateGroupsRecord(raw: any): EditorGroupsRecord | null {
         if (t.id === SUMMARY_TAB_ID) return true;
         if (typeof t.modelId !== 'string' || modelOfTabId(t.id) !== t.modelId) return false;
         if (!isOptString(t.notation) || !isOptString(t.colorScheme)) return false;
+        if (!isOptString(t.nodeStyle) || !isOptString(t.colorSet)) return false;
+        if (t.showMembers !== undefined && typeof t.showMembers !== 'boolean') return false;
         return t.viewpointId === null || t.viewpointId === undefined || typeof t.viewpointId === 'string';
     };
     const okPanel = (p: any): boolean => Array.isArray(p.tabs) && p.tabs.length > 0 && p.tabs.every(okTab)

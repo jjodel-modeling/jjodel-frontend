@@ -819,3 +819,213 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: visual GO by Alfonso 2026-11-21 09:51 on 3008; merge gates green (typecheck, vitest, build, check:docs/agents/scripts/addonly)
 **Notes**: Rollback tag `pre-shell-rail-toggle` on `862232c6a` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-21-0951/result.json`.
 **Prompt document name**: 2026-11-21 09:51
+
+## 2026-11-29 — discovery: abstract syntax notations and color schemes before the theme axes (P-2026-11-29-1405)
+**Prompt**: `claude_2026-11-29_1405_prompt_abstract_syntax_theme_discovery.md`, read-only discovery: what each of the five notations changes, how a color scheme is applied, custom palettes, persistence and fallback of unknown ids, who names the ids, persisted views, `compact` as a toggle, options for a node-style axis and a color-set axis. Continuation after the context ceiling.
+**Files touched**: a26aa49ed (`docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`); the docs commit of this entry (this inbox).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile. Only a dev-build fallback probe ran (port 3147, killed after; outputs in `/tmp/astheme/`).
+**Notes**: Findings, measurements and 7 questions for Alfonso in `docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`. Measured: unknown notation and scheme ids open on Structured + Default with 0 page errors and 0 console errors; the saved project carries no id. Recommended: Option A (two root classes, ramps in tokens), lane 1 retires `er`, `simplified`, `wireframe`. No decision written.
+**Prompt document name**: 2026-11-29 14:05
+
+## 2026-11-29 — merge: as-theme into alfonso-frontend-jjtl (P-2026-11-29-1509)
+**Prompt**: `claude_2026-11-29_1509_prompt_merge_as-theme.md`, a direct merge by `lane-run merge --direct`, no session: `as-theme` at `2e81ffd6b` into `alfonso-frontend-jjtl`, merge base `78b9cafeb`, 4 commits on the branch side.
+**Files touched**: merge `c8d171d80`: 3 files from the branch side (`docs/discovery/discovery_2026-11-29_abstract_syntax_theme_axes.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-29_1405_prompt_abstract_syntax_theme_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c8d171d80` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 16989 tests in 654 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge of the discovery, no visual surface
+**Notes**: Rollback tag `pre-as-theme` on `78b9cafeb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-29-1509/result.json`.
+**Prompt document name**: 2026-11-29 15:09
+
+## 2026-11-29 — feat: per-tab showMembers view pref, state and persistence, no UI (P-2026-11-29-1740)
+**Prompt**: `claude_2026-11-29_1740_prompt_as_show_members_pref.md`, Phase 2 of P-2026-11-29-1405: a third per-tab view pref `showMembers` (boolean, default true) on the path of R-MT-40; false hides the whole body of class and enum nodes as `compact` does. No menu entry.
+**Files touched**: 2b16a75b3 (`groupPersistence.ts` + test, `DockManager.tsx`, `EditorV2.tsx`, `canvasViewChoices.ts` + test, `ClassNode.tsx`, `EnumNode.tsx`, `contexts/EditorContext.tsx`, `Toolbar.tsx`); the docs commit of this entry (`docs/decisions.md` R-MT-41, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. groupPersistence 26/26 (5 new, red before the code); vitest `src/components/abstract` + `src/components/editor-v2` 242 files, 5359 passed; typecheck exit 0; build exit 0.
+**Out-of-scope changes**: yes. Ten files (eight plus two tests): `EditorContext.tsx` and `Toolbar.tsx` were not named; the first run stopped with `Outcome: question`, Alfonso ratified the widening unattended (RC-21): one optional `showMembers` on `EditorContextValue`, two optional Toolbar props passed into `canvasView`.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile. Nothing visible changes: no entry sets the pref yet.
+**Notes**: Why the widening: the nodes read the editor context, typed in `EditorContext.tsx`; the canvas view is built in `Toolbar.tsx:520-538`, not in EditorV2. `openingViewPref` and `chooseViewPref` now take `StringViewPref` (notation, colorScheme); the boolean has `openingShowMembers` and `chooseShowMembers`. Gap: the Toolbar forwarding is not benched (the file does not import in vitest).
+**Prompt document name**: 2026-11-29 17:40
+
+## 2026-11-29 — feat: View › Show members and its entry in the syntax chip (P-2026-11-29-1741)
+**Prompt**: `claude_2026-11-29_1741_prompt_as_show_members_ui.md`, Phase 2 of P-2026-11-29-1405: the «Show members» toggle over the per-tab pref of P-2026-11-29-1740, one entry in `canvasViewChoices.ts`, in View beside Syntax and Colors and in the chip below the notations, disabled on viewpoints; a Playwright probe.
+**Files touched**: 2e8eb6c63 (`canvasViewChoices.ts` + test, `Toolbar.tsx`, `Navbar.tsx`, `EditorV2.scss`, `__tests__/dataManagerPicker.test.ts`); 4c9e649bc (`frontend/scripts/probe/as-notation-probe.ts`); the closure commit (`docs/decisions.md` R-MT-42, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. canvasViewChoices 32/32 (9 new, 8 red before the code); vitest `src/components/abstract` + `editor-v2` + `src/pages` 246 files, 5429 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 21/21 on port 3150, 0 page errors.
+**Out-of-scope changes**: yes. `__tests__/dataManagerPicker.test.ts` was not named: a source-text assertion pinned `aria-selected={entry.checked}`, and the toggle reports `aria-checked` instead, so it is remapped (one assertion, two lines). Four source files, within the cap.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, 21/21 (RC-23, GO 2026-11-29): from `~/.jjodel-lanes/P-2026-11-29-1741/shots/as-notation-probe.json`, 0 page errors; off hides every attribute and literal row in one group while the other keeps them, a reload keeps both, View › Show members restores them, both entries disabled on a viewpoint tab. Crops `show-members-on.png`, `show-members-off.png`.
+**Notes**: `syntaxChipChoices` puts the entry after the notations, so the chip's order is unit-tested; View › Syntax stays `syntaxChoices`. The probe seeds an enum with JjScript (no fixture has one) and reloads once after Save: group A, mounted before the seed, did not render the new nodes in its 600px viewport. Gap: the Toolbar and Navbar wiring is covered by the probe only (neither file imports in vitest).
+**Prompt document name**: 2026-11-29 17:41
+
+## 2026-11-29 — feat: one notation for the abstract syntax, retired ids mapped at open (P-2026-11-29-1742)
+**Prompt**: `claude_2026-11-29_1742_prompt_as_one_notation.md`, Phase 2 of P-2026-11-29-1405: `NOTATION_OPTIONS` keeps `uml`; `er`, `simplified`, `wireframe` open as `uml`, `compact` as `uml` with members hidden; COSA 1 amended by the chat after the hard stop (RC-25): the label stays «Structured».
+**Files touched**: 15e1f7daf (`canvasViewChoices.ts` + test, `EditorV2.tsx`); e1445d755 (`frontend/scripts/probe/as-notation-probe.ts`); the closure commit (`docs/decisions.md` R-MT-43, this inbox, the Status of the prompt file).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. canvasViewChoices 41/41 (16 red before the code); vitest `src/components/abstract` + `editor-v2` + `src/pages` 246 files, 5438 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 29/29 on port 3150, 0 page errors, 0 console errors over the whole run.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — the chat runs it after this lane (RC-23); probe 29/29 in `~/.jjodel-lanes/P-2026-11-29-1742/shots/as-notation-probe.json`, crop `chip-popover-one-notation.png`.
+**Notes**: hard stop first: five probes of other fronts pick the label «Structured», so the rename to «Abstract syntax» is deferred to the style and color set selectors lane (R-MT-43 lists the call sites). `openingNotationView` lives in `canvasViewChoices.ts` and is unit-tested there; the global `editor-v2-show-members` key does not undo `compact`'s mapping, only the tab's own value does. The probe seeds a containment (the fixture has none) for the diamonds.
+**Prompt document name**: 2026-11-29 17:42
+
+## 2026-11-29 — ticket: retired notation code left unreachable, owed to the deletion lane
+**Ticket**: after P-2026-11-29-1742 no canvas can show `er`, `simplified`, `compact` or `wireframe`; their code stays, unreachable: `nodes/ClassNode.tsx:447` (`!== 'compact'`), `:740` (er body), `:748` (`!== 'er'`); `nodes/EnumNode.tsx:151` (`!== 'compact'`), `:191` (er literals), `:199`; `edges/UnifiedEdge.tsx:204` (`isERNotation`) and its branches `:865`, `:914`, `:953`, `:1023`, `:1066`, `:1119`, `:1432`, and `:813` (`'wireframe'` in `showCardinality`); `_notations.scss` blocks `.notation-simplified` 11-19, `.notation-compact` 22-28, `.notation-wireframe` 31-66, `.notation-er` 69-105 (paths under `frontend/src/components/editor-v2/`). `RETIRED_NOTATIONS` and `NotationMode` keep the ids until then.
+**Priority**: low
+**Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — ticket: rename «Structured» to «Abstract syntax» owes five probe call sites
+**Ticket**: the rename deferred by R-MT-43 turns red every probe that picks the notation by its label: `frontend/scripts/probe/bpmn-lanes-fixture.ts:344` (`pickAbstractSyntax`, default `'Structured'`, matched as `^Structured$`), its callers `dcn-drone-fixture.ts:1210`, `:1367`, `dcn-crossing-fixture.ts:1111`, `onto-mlm.ts:324`, and `partition-first-frame.ts:124` (`START_NOTATION`, also the expected label at `:319`, `:431`). The lane of the style and color set selectors carries them, with `as-notation-probe.ts`.
+**Priority**: medium
+**Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — ticket: «Show members» label truncated in the syntax chip popover
+**Ticket**: the popover is capped at `max-width: 260px` (`EditorV2.scss:740`); the «Show members» row keeps its description «Attributes, operations and literals» at `flex: none` (`CanvasViewControls.scss:92`), so the label shrinks to «Sho…» (crop `~/.jjodel-lanes/P-2026-11-29-1742/shots/chip-popover-one-notation.png`). Present since P-2026-11-29-1741: the cap and the row are unchanged by P-2026-11-29-1742, which forbade SCSS changes.
+**Priority**: medium
+**Found in**: P-2026-11-29-1742
+
+## 2026-11-29 — merge: as-notation into alfonso-frontend-jjtl (P-2026-11-29-1922)
+**Prompt**: `claude_2026-11-29_1922_prompt_merge_as-notation.md`, direct merge by `lane-run merge --direct` (no conflicts, no file changed on both sides), rollback tag `pre-as-notation` on 8c69ca361.
+**Files touched**: d7a58fca4 (merge), 19 files from the branch (lanes P-2026-11-29-1740, P-2026-11-29-1741 and P-2026-11-29-1742: the per-tab `showMembers` pref, «Show members» in View and in the syntax chip, one abstract syntax notation with the retired ids mapped at open, the probe `as-notation-probe.ts`, decisions R-MT-41 to R-MT-43, prompts, this inbox); 662b0c120 (R-MT-43 header).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no in the product. Gates on the merge: typecheck 0, typecheck:scripts 0, build 0, check:docs, check:agents, check:scripts, check:addonly ok; vitest red with 2 failures beyond the 3 known import failures, both in the decisions parser gates (`docsDigest.test.ts` and `decisionsQuery.test.ts`, HeaderParseError): the R-MT-43 header carried a nested parenthesis. Fixed in 662b0c120; both files then pass (85 of 85), check:addonly and check:docs exit 0.
+**Out-of-scope changes**: yes (662b0c120, the R-MT-43 header of this merge's own branch).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat RC-23 on the DOM measures of the as-notation probe, 21 of 21 after P-2026-11-29-1741 and 29 of 29 after P-2026-11-29-1742, 0 page errors, 2026-11-29 19:22; Alfonso to look on 3001)
+**Notes**: The direct worker exited `blocked` on the red vitest gate and left the merge commit in place, as designed; the chat fixed the cause on the trunk and recorded it with `lane-run resolve`. `lane-run go` refuses a closure over a blocked merge, so this entry and the Status flip are written by the chat. Second header defect of the series: R-MT-41 said `verified: test` (fixed on the branch in c0f25cf52).
+**Prompt document name**: 2026-11-29 19:22
+
+## 2026-11-30 — feat: node styles and color sets of the abstract syntax, default Accent bar plus Blue (P-2026-11-30-1205)
+**Prompt**: `claude_2026-11-30_1205_prompt_as_node_styles.md`, lane 4 of P-2026-11-29-1405 (Option A): ramps of three color sets in `styles/tokens/`, three node styles beside `_themes.scss`, root classes `nodestyle-<id> colorset-<id>` under the default scheme only, two validated global keys, no selector. Two chat corrections: the attribute type follows the set (primary-700, Alfonso 12:44); ink has no accent, its enumeration icon neutral in every set (RC-25, option b).
+**Files touched**: 36d293959 (`types.ts`, `EditorV2.tsx`, `EditorV2.scss`, `_node-styles.scss` new, `styles/tokens/_as-ramps.scss` new, `__tests__/abstractSyntaxLook.test.ts` new); 59566dc31 and 631ee93b8 (`frontend/scripts/probe/as-style-probe.ts`); 9d1782c9c (`_node-styles.scss`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-44.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. abstractSyntaxLook 10/10 (10 red before the code); vitest `src/components/editor-v2` 221 files, 4831 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 66/66 on port 3160, 0 page errors, 0 console errors; baseline 7/7 recorded before the SCSS.
+**Out-of-scope changes**: yes. `EditorV2.scss` was not named by the prompt: one block of two `@import` lines, the only way to load the two new partials. Seven files in all, six of source (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO on the default look, bar plus blue, 2026-11-30 13:23; `~/.jjodel-lanes/P-2026-11-30-1205/shots/default.png` and `pairs.png`)
+**Notes**: concrete and enumeration are told apart only by the enum's header glyph in seven pairs (bar+slate, bar+high-contrast, all ink, all solid): the prompt's ramps give them under 12 L* there, and in high-contrast the same values. Probe counts the glyph as shape and records the criterion per pair. Ramps imported by `EditorV2.scss`, not by `tokens/index.scss`. Objects untouched: `instanceNode.scss` paints them.
+**Prompt document name**: 2026-11-30 12:05
+
+## 2026-11-30 — merge: as-style into alfonso-frontend-jjtl (P-2026-11-30-1325)
+**Prompt**: `claude_2026-11-30_1325_prompt_merge_as-style.md`, a direct merge by `lane-run merge --direct`, no session: `as-style` at `51faa46fa` into `alfonso-frontend-jjtl`, merge base `45952a49a`, 5 commits on the branch side.
+**Files touched**: merge `1d4e5fd18`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1205_prompt_as_node_styles.md`, `frontend/scripts/probe/as-style-probe.ts`, `frontend/src/components/editor-v2/EditorV2.scss`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/__tests__/abstractSyntaxLook.test.ts`, `frontend/src/components/editor-v2/_node-styles.scss`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1d4e5fd18` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17063 tests in 657 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 66/66 on the branch; Alfonso's visual GO on the default look from the probe crops, 2026-11-30 13:23; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-style` on `c38239ae1` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1325/result.json`.
+**Prompt document name**: 2026-11-30 13:25
+
+## 2026-11-30 — feat: node style and color set as per-tab view prefs, no UI (P-2026-11-30-1343)
+**Prompt**: `claude_2026-11-30_1343_prompt_as_look_pref.md`, first half of lane 5 of P-2026-11-29-1405: `nodeStyle` and `colorSet` per tab in the editor groups record, opening value tab then global key then default, published in the canvas view, no menu entry.
+**Files touched**: bf3fdfa3a (`groupPersistence.ts`, `EditorV2.tsx`, `canvasViewChoices.ts`, `Toolbar.tsx`, `DockManager.tsx`, `groupPersistence.test.ts`, `canvasViewChoices.test.ts`); closure: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-45.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. groupPersistence 32/32 (6 new, 5 red before the code), canvasViewChoices 45/45 (4 new, red before the code); vitest `src/components/abstract` + `src/components/editor-v2` 243 files, 5397 passed; typecheck exit 0; build exit 0; check:scripts exit 0.
+**Out-of-scope changes**: yes. `Toolbar.tsx` (publishes the canvas view) and `DockManager.tsx` (seeds the pair on restore) were not named by the prompt; added after a hard stop on six source files, ratified in chat C-2026-11-29-1405 (RC-21), with `EditorContext.tsx` left out.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no probe: no entry sets the pair, so the look does not change)
+**Notes**: the editor context does not carry the pair, unlike `showMembers`: no node reads it, the look is the root classes of R-MT-44. An unknown tab value counts as absent, as for the notation, so it falls to the global key before the default; the readers bound every read. The global keys are the ones R-MT-44 read at mount, now also written by a choice.
+**Prompt document name**: 2026-11-30 13:43
+
+## 2026-11-30 — merge: as-look into alfonso-frontend-jjtl (P-2026-11-30-1409)
+**Prompt**: `claude_2026-11-30_1409_prompt_merge_as-look.md`, a direct merge by `lane-run merge --direct`, no session: `as-look` at `6ac43e59c` into `alfonso-frontend-jjtl`, merge base `0fe6c9032`, 2 commits on the branch side.
+**Files touched**: merge `4a6a6c2f5`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1343_prompt_as_look_pref.md`, `frontend/src/components/abstract/DockManager.tsx`, `frontend/src/components/abstract/tabs/__tests__/groupPersistence.test.ts`, `frontend/src/components/abstract/tabs/groupPersistence.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/Toolbar.tsx`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `4a6a6c2f5` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17090 tests in 658 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; the lane's unit tests green on the branch; no visible change, no browser smoke by the chat
+**Notes**: Rollback tag `pre-as-look` on `5dfa3bb8a` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1409/result.json`.
+**Prompt document name**: 2026-11-30 14:09
+
+## 2026-11-30 — feat: generalizations lighter than references in the three node styles (P-2026-11-30-1338)
+**Prompt**: `claude_2026-11-30_1338_prompt_as_edge_ink.md`, Phase 2 of P-2026-11-29-1405, memo point 4: in `nodestyle-bar`, `-ink` and `-solid` the generalization line, trunk, junction and triangle outline read two new variables set to neutral-500; references, IR and instance edges keep `--edge-color` and `--edge-marker-stroke`. Probe extended with an edge baseline taken before the SCSS.
+**Files touched**: 619d17413 (`EditorV2.scss`, `_node-styles.scss`, `edges/__tests__/inheritanceStyle.test.ts`); ea128e753 (`frontend/scripts/probe/as-style-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-46.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; check:scripts exit 0; vitest `src/components/editor-v2` 221 files, 4831 tests: two full runs each had 2 different reds under load (`irSelectionRing` hook timeout, then `instantiate` timing), both files 73/73 in isolation; probe baseline 8/8 before the SCSS, 89/89 after, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. `inheritanceStyle.test.ts` was not named: it pinned by source text the generalization ink to `var(--edge-color)`, the wiring this lane replaces; it now pins the fallback chain. Four files, three of source.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO 2026-11-30 14:04 on `~/.jjodel-lanes/P-2026-11-30-1338/shots/edges-before.png` and `edges-default.png`)
+**Notes**: Rules changed in `EditorV2.scss`: `.inheritance-edge` stroke (3041), `.inheritance-junction` fill (3055), `.inheritance-marker` stroke (3105), new `marker[id^='ir-triangle-hollow-'] > .inheritance-marker` (3117) so the IR hollow-triangle termination keeps `--edge-marker-stroke`. IR edge views decorate only `instanceRef` and `composition` edges (`irEdgeViews.ts:235`), so no IR edge carries `.inheritance-edge`. Contrast 4.34:1 on #f1f5f9.
+**Prompt document name**: 2026-11-30 13:38
+
+## 2026-11-30 — merge: as-edge into alfonso-frontend-jjtl (P-2026-11-30-1422)
+**Prompt**: `claude_2026-11-30_1422_prompt_merge_as-edge.md`, a direct merge by `lane-run merge --direct`, no session: `as-edge` at `5f954f07a` into `alfonso-frontend-jjtl`, merge base `7f541bb5d`, 3 commits on the branch side.
+**Files touched**: merge `a2c9177c7`: 7 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1338_prompt_as_edge_ink.md`, `frontend/scripts/probe/as-style-probe.ts`, `frontend/src/components/editor-v2/EditorV2.scss`, `frontend/src/components/editor-v2/_node-styles.scss`, `frontend/src/components/editor-v2/edges/__tests__/inheritanceStyle.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a2c9177c7` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17090 tests in 658 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 89/89 on the branch; Alfonso's visual GO on edges-before.png and edges-default.png, 2026-11-30 14:04; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-edge` on `baebff868` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/multi-tab.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1422/result.json`.
+**Prompt document name**: 2026-11-30 14:22
+
+## 2026-11-30 — feat: View › Style and the three color sets, nine old schemes opened as a pair (P-2026-11-30-1438)
+**Prompt**: `claude_2026-11-30_1438_prompt_as_look_ui.md`, Phase 2 of P-2026-11-29-1405, memo points 2, 5, 6, as narrowed by the ACK of chat C-2026-11-29-1405 (reading A) and corrected after Alfonso's visual check: View › Style with three styles; View › Colors and the palette editor list Blue, Slate, High contrast, then the custom palettes; Default, Monochrome, High Contrast, Print and the five curated palettes unlisted and mapped at open; a custom palette or a viewpoint disables Style.
+**Files touched**: 191366919 and 7a3b4ea8f (`canvasViewChoices.ts`, `EditorV2.tsx`, `Navbar.tsx`, `ColorSchemeSelector.tsx`, `Toolbar.tsx`, `__tests__/canvasViewChoices.test.ts`); 4317255cc and 540411faf (`frontend/scripts/probe/as-pick-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-47.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors; build exit 0; check:scripts exit 0; canvasViewChoices 59/59, 9 tests red before the correction; vitest editor-v2 and pages 4910/4910 on the correction. Probe 44/44 on port 3171, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. `Toolbar.tsx` was put in scope by the ACK, not by the prompt: it passes the sets to the palette editor. Six files, five of source.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01, after his correction of 15:24; crops in `~/.jjodel-lanes/P-2026-11-30-1438/shots/`)
+**Notes**: Hard stop on the colors chip premise: the bar has no chip since P-2026-11-20-2310; the ACK put the palette editor in its place. Nine retired entries: the five palettes by Alfonso on 2026-11-30 15:24, after his visual check. The editor's Theme button is hidden by `CanvasViewControls.scss:213`, so the crop shows its room empty. Custom palettes are per canvas: one made on A is not in B's editor until a reload.
+**Prompt document name**: 2026-11-30 14:38
+
+## 2026-11-30 — merge: as-pick into alfonso-frontend-jjtl (P-2026-11-30-1606)
+**Prompt**: `claude_2026-11-30_1606_prompt_merge_as-pick.md`, a direct merge by `lane-run merge --direct`, no session: `as-pick` at `b12868c95` into `alfonso-frontend-jjtl`, merge base `80793404c`, 5 commits on the branch side.
+**Files touched**: merge `2741bb7de`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1438_prompt_as_look_ui.md`, `frontend/scripts/probe/as-pick-probe.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/Toolbar.tsx`, `frontend/src/components/editor-v2/__tests__/canvasViewChoices.test.ts`, `frontend/src/components/editor-v2/canvasViewChoices.ts`, `frontend/src/components/editor-v2/components/ColorSchemeSelector.tsx`, `frontend/src/pages/components/Navbar.tsx`); this commit: the Status line of the merge prompt and this entry, written by the chat after `lane-run resolve`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `2741bb7de` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17118 tests in 659 files, 3 red at import, hooks 990, 10 failed under load; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0. The 10 failures are in `scripts/hooks/__tests__/laneRun.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts` and `src/codegen/textual/__tests__/completion.test.ts`, `languageService.test.ts`, `outline.test.ts`, none touched by the branch; rerun alone on the merged trunk they pass (28/28, 62/62, 245/245).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates: seven of eight green in the worker, vitest red with 10 failures in five files the branch does not touch under a load average of 250 to 590, all green when rerun alone on the merged trunk (outline 28/28, languageService 62/62, then completion, laneRun and laneRunDirect 245/245 at load 10); as-pick probe 44/44 on the branch; Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-pick` on `f113fa74a` (RC-31). The worker exited blocked on the vitest gate; resolved by the chat on 2026-11-30 17:23 (`lane-run resolve`), closure written by hand because `lane-run go` refuses a closure over a blocked merge. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1606/result.json`; reruns: `rerun-alone-1.log`, `rerun-alone-2.log` in the same folder.
+**Prompt document name**: 2026-11-30 16:06
+
+## 2026-11-30 — feat: custom palettes as color sets, one store for every canvas (P-2026-11-30-1750)
+**Prompt**: `claude_2026-11-30_1750_prompt_as_custom_ramps.md`: a custom palette becomes a color set, two ramps derived from its seed (accent on the opposite hue, contrast floor on step 700) usable with the three node styles; one shared store, `useCustomPalettes()`, holds the list and the one style element for every canvas; stored `custom-<uuid>` schemes open as `default` plus the set.
+**Files touched**: 1fd850c15 (`utils/derivePalette.ts`, `hooks/customPaletteStore.ts` new, `types.ts`, `canvasViewChoices.ts`, `EditorV2.tsx`, `components/ColorSchemeSelector.tsx`, `Toolbar.tsx`, `hooks/useCustomPaletteStyleSheet.ts` TODO comment only, three test files, all under `frontend/src/components/editor-v2/`); 1275b00c5 (`frontend/scripts/probe/as-custom-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-48.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors; build exit 0; check:scripts exit 0; red before the code: canvasViewChoices 6 failing, the two new suites failing at import; then 82/82 on the three files and vitest editor-v2 4897/4897 in 225 files. Probe 50/50 on port 3172, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. Eight source files, the cap of the prompt, plus three tests and the probe. The exported `CanvasViewState.colorSet` and `CanvasViewActions.setColorSet` widened to `ActiveColorSet`, accepted by the chat on 2026-11-30 19:06; `Toolbar.tsx` only widens two prop types.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO live on port 3173, 2026-11-30 20:34: custom palette as a color set in the three styles, second group without reload, reload keeps pairs, delete falls back to Blue; crops in `~/.jjodel-lanes/P-2026-11-30-1750/shots/`)
+**Notes**: Closes the ticket «custom palettes are held per canvas» (P-2026-11-30-1438 Notes): the probe lists a palette made in A in B's View › Colors and editor without a reload. Fixed: the unmount of one canvas removed the shared style element for all; it now survives closing a group. `useCustomPaletteStyleSheet.ts` is left without callers, not made the store's writer. Continued once past the context ceiling.
+**Prompt document name**: 2026-11-30 17:50

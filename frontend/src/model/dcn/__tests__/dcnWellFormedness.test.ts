@@ -519,3 +519,50 @@ describe('dcnWellFormedness: W1 on association-owned ends (R-DCN-24)', () => {
         expect(messageOf(ds, 'W1', 'Safe')).toBe('The invariant of Safe reads sensors, which is no feature of WeatherAssessmentUnit or of Safe.');
     });
 });
+
+// ── bare names (R-DCN-54) ────────────────────────────────────────────────────
+
+describe('dcnWellFormedness: bare names are qualified first (R-DCN-54, P-2026-11-29-1810)', () => {
+    it('a bare invariant, precondition and body of the clean drone give no diagnostic (mutant: W1 reading the unqualified text)', () => {
+        expect(mutated(
+            inv('Empty', 'battery == 0'),
+            m => { m.op_Flying_rampUp.attrs!['Operation.pre'] = 'speed < vmax'; },
+            body('mon_Flying_drain', 'battery := battery - 1', 'distance := distance + speed'),
+        )).toEqual([]);
+    });
+
+    it('a bare read of an attribute of Charging in Flying is the W1 of self.plugged (mutant: bare names not qualified, the read lost)', () => {
+        const bare = mutated(inv('Flying', `${FLYING} and plugged`));
+        expect(bare).toEqual(mutated(inv('Flying', `${FLYING} and self.plugged`)));
+        expect(rows(bare)).toEqual(['W1 Flying']);
+        const value = mutated(body('mon_Flying_drain', 'self.battery := self.battery - 1', 'self.distance := plugged'));
+        expect(value).toEqual(mutated(body('mon_Flying_drain', 'self.battery := self.battery - 1', 'self.distance := self.plugged')));
+        expect(rows(value)).toEqual(['W1 mon_Flying_drain']);
+    });
+
+    it('a bare action target is the write on self (mutant: the bare target refused or not a write on self)', () => {
+        expect(rows(mutated(body('op_Ready_takeOff', 'nope := 1')))).toEqual(rows(mutated(body('op_Ready_takeOff', 'self.nope := 1'))));
+        expect(rows(mutated(body('op_Ready_takeOff', 'nope := 1')))).not.toEqual([]);
+    });
+
+    it('an argument named as a feature stays the argument (mutant: the arguments left out of the scope)', () => {
+        const withArg = (m: Model) => {
+            m.par_plugged = { meta: 'Parameter', name: 'plugged', refs: { 'TypedElement.type': ['Boolean'] } };
+            (m.op_Flying_rampUp.refs ??= {})['Operation.ownedParameters'] = ['par_plugged'];
+            m.op_Flying_rampUp.attrs!['Operation.pre'] = 'self.speed < self.vmax and plugged';
+        };
+        expect(rows(mutated(withArg), 'W1')).toEqual([]);
+    });
+
+    it('a bare name that resolves to nothing is a W1 error naming it and the static class, once (mutants: unresolved names dropped, no dedup)', () => {
+        const ds = mutated(inv('Empty', 'batery == 0 or batery == 1'));
+        expect(rows(ds)).toEqual(['W1 Empty']);
+        expect(messageOf(ds, 'W1', 'Empty')).toBe(
+            'The invariant of Empty reads the bare name batery, which is no feature of Drone, no argument and no element of the model.');
+        const twice = mutated(
+            m => { m.op_Flying_rampUp.attrs!['Operation.pre'] = 'batery > 0'; },
+            body('op_Flying_rampUp', 'self.speed := batery'),
+        );
+        expect(twice.filter(d => d.rule === 'W1' && d.element === 'op_Flying_rampUp')).toHaveLength(1);
+    });
+});

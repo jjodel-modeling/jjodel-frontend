@@ -39,7 +39,7 @@ import DockManager from "../../components/abstract/DockManager";
 import { MANAGER_TAB_PREFIX, modelIdOfManagerTab } from '../../components/abstract/tabs/instanceManagerModel';
 import { modelOfTabId } from '../../components/abstract/tabs/modelTabId';
 import { activeTabId, modelGroups, SUMMARY_TAB_ID } from '../../components/abstract/tabs/dockGroups';
-import { colorChoices, syntaxChoices, useCanvasViewOf } from '../../components/editor-v2/canvasViewChoices';
+import { colorChoices, showMembersChoice, styleChoices, syntaxChoices, useCanvasViewOf } from '../../components/editor-v2/canvasViewChoices';
 import type { ViewChoice } from '../../components/editor-v2/canvasViewChoices';
 
 import {Item, Menu, UserHeader} from '../components/menu/Menu';
@@ -1653,11 +1653,24 @@ function NavbarComponent(props: AllProps) {
                     title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
                     subItems: activeCanvasView ? viewChoiceEntries(syntaxChoices(activeCanvasView)) : undefined
                 },
+                /* Style (P-2026-11-30-1438): the node style of the abstract syntax, per tab, beside Colors. */
+                {id: 'view_style', name: 'Style',
+                    icon: <i className="bi bi-window" />,
+                    disabled: !activeCanvasView,
+                    title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
+                    subItems: activeCanvasView ? viewChoiceEntries(styleChoices(activeCanvasView)) : undefined
+                },
                 {id: 'view_colors', name: 'Colors',
                     icon: <i className="bi bi-palette" />,
                     disabled: !activeCanvasView,
                     title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
                     subItems: activeCanvasView ? viewChoiceEntries(colorChoices(activeCanvasView)) : undefined
+                },
+                /* Show members (P-2026-11-29-1741): per tab, the same entry the chip lists below the notations. */
+                activeCanvasView ? viewChoiceEntries([showMembersChoice(activeCanvasView)])[0] : {id: 'view_show_members', name: 'Show members',
+                    icon: <i className="bi bi-card-list" />,
+                    disabled: true,
+                    title: NO_CANVAS_TITLE
                 },
                 {name: 'divisor', function: placeholder},
                 {name: `${isFullscreen ? 'Exit Fullscreen Mode' : 'Fullscreen Mode [F11]'}`, function: toggleFullScreen, icon: <i className="bi bi-arrows-fullscreen" />},

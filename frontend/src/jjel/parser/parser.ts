@@ -144,6 +144,7 @@ export class JjelParser {
      * the expression. Expects the tokens of an action-mode lexer (`ASSIGN`).
      * With `dcn` (R-DCN-12) the target may also be a member, `<expr>.<feature>`,
      * and becomes a `SlotTarget`; the caller selects the mode, never the text.
+     * With `bareTarget` too (R-DCN-54) a bare `<feature>` is the target `self.<feature>`.
      */
     parseAction(options?: JjelActionParseOptions): JjelActionParserResult {
         try {
@@ -160,6 +161,13 @@ export class JjelParser {
                 target = path;
             } else if (options?.dcn === true && path.type === 'MemberAccess') {
                 target = { type: 'SlotTarget', object: path.object, attribute: path.property, location: path.location };
+            } else if (options?.dcn === true && options.bareTarget === true && path.type === 'Identifier') {
+                // R-DCN-54: a bare target is a slot of `self`; a reserved name is never one.
+                if (STATE_RESERVED.roots.includes(path.name) || STATE_RESERVED.readOnlyAttributes.includes(path.name)) {
+                    throw this.error(this.previous(), `'${path.name}' is a reserved name: an action cannot assign it`);
+                }
+                const self: JjelExpression = path.location ? { type: 'Identifier', name: 'self', location: path.location } : { type: 'Identifier', name: 'self' };
+                target = { type: 'SlotTarget', object: self, attribute: path.name, location: path.location };
             } else {
                 throw this.error(this.peek(), options?.dcn === true
                     ? "The target of an action must end in '.[attribute]' or in '.feature'"
@@ -1253,7 +1261,8 @@ export function parseTemplateText(source: string): JjelParserResult {
 
 /**
  * Parse an action, `<target>.[attribute] := <expression>` (R-SIM-17, R-SIM-40).
- * `options.dcn` admits `<expr>.<feature> := <expression>` too (R-DCN-12).
+ * `options.dcn` admits `<expr>.<feature> := <expression>` too (R-DCN-12), and
+ * with `options.bareTarget` a bare `<feature> := <expression>` as `self.<feature>` (R-DCN-54).
  */
 export function parseAction(source: string, options?: JjelActionParseOptions): JjelActionParserResult {
     const lexer = new JjelLexer(source, { actionMode: true });
