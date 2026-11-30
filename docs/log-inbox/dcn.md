@@ -1330,3 +1330,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Ranged drone: Mode 6 states (none halting unclassified), initial Charging, 11 kept, 25 pruned; Alert 4 states (none halting), initial Safe, 0 transitions; temp, wind, rain, humidity 1 state, 2 self-loops each; 12 variables, 12 events; no defect. Plain drone: 6 no-range (dji distance, speed, power; temp value, wind speed, rain intensity). Bench: no prune 36/0, halting dropped 3 red. Redefinitions not split: a defect. Status domain has 3 literals, not the report's 2.
 **Prompt document name**: 2026-11-30 13:20
+
+## 2026-11-30 — merge: dcn-esm into alfonso-frontend-jjtl (P-2026-11-30-1342)
+**Prompt**: P-2026-11-30-1342, merge of dcn-esm at 2ea59d592 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of 1d4e5fd18, union of the two docs conflicts, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 5dfa3bb8a (5 files of the branch: R-DCN-55..62, dcn_to_esm discovery, `dcnToEsm.ts` and its test, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1342_prompt_merge_dcn-esm.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Two conflicts as measured, `decisions.md` and `dcn.md`, resolved by union, trunk first, 0 deletions against either side. 18 probes once, R-MT-45 absent. Vitest 17077 as expected (17060 + 17), 0 failed tests, 3 known import reds; hooks 990; typecheck, scripts, build, check:docs 5/5, agents, scripts, addonly green. Branch-only timing reds green on the merge. Prompts 1215/1320 carry no Status line. Tip moved to 4a6a6c2f5 (as-look) before this commit, accepted.
+**Prompt document name**: 2026-11-30 13:42
