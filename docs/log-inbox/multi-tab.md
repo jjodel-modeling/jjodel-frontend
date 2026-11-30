@@ -912,3 +912,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (chat RC-23 on the DOM measures of the as-notation probe, 21 of 21 after P-2026-11-29-1741 and 29 of 29 after P-2026-11-29-1742, 0 page errors, 2026-11-29 19:22; Alfonso to look on 3001)
 **Notes**: The direct worker exited `blocked` on the red vitest gate and left the merge commit in place, as designed; the chat fixed the cause on the trunk and recorded it with `lane-run resolve`. `lane-run go` refuses a closure over a blocked merge, so this entry and the Status flip are written by the chat. Second header defect of the series: R-MT-41 said `verified: test` (fixed on the branch in c0f25cf52).
 **Prompt document name**: 2026-11-29 19:22
+
+## 2026-11-30 — feat: node styles and color sets of the abstract syntax, default Accent bar plus Blue (P-2026-11-30-1205)
+**Prompt**: `claude_2026-11-30_1205_prompt_as_node_styles.md`, lane 4 of P-2026-11-29-1405 (Option A): ramps of three color sets in `styles/tokens/`, three node styles beside `_themes.scss`, root classes `nodestyle-<id> colorset-<id>` under the default scheme only, two validated global keys, no selector. Two chat corrections: the attribute type follows the set (primary-700, Alfonso 12:44); ink has no accent, its enumeration icon neutral in every set (RC-25, option b).
+**Files touched**: 36d293959 (`types.ts`, `EditorV2.tsx`, `EditorV2.scss`, `_node-styles.scss` new, `styles/tokens/_as-ramps.scss` new, `__tests__/abstractSyntaxLook.test.ts` new); 59566dc31 and 631ee93b8 (`frontend/scripts/probe/as-style-probe.ts`); 9d1782c9c (`_node-styles.scss`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-44.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. abstractSyntaxLook 10/10 (10 red before the code); vitest `src/components/editor-v2` 221 files, 4831 passed; typecheck exit 0; build exit 0; check:scripts exit 0; probe 66/66 on port 3160, 0 page errors, 0 console errors; baseline 7/7 recorded before the SCSS.
+**Out-of-scope changes**: yes. `EditorV2.scss` was not named by the prompt: one block of two `@import` lines, the only way to load the two new partials. Seven files in all, six of source (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO on the default look, bar plus blue, 2026-11-30 13:23; `~/.jjodel-lanes/P-2026-11-30-1205/shots/default.png` and `pairs.png`)
+**Notes**: concrete and enumeration are told apart only by the enum's header glyph in seven pairs (bar+slate, bar+high-contrast, all ink, all solid): the prompt's ramps give them under 12 L* there, and in high-contrast the same values. Probe counts the glyph as shape and records the criterion per pair. Ramps imported by `EditorV2.scss`, not by `tokens/index.scss`. Objects untouched: `instanceNode.scss` paints them.
+**Prompt document name**: 2026-11-30 12:05

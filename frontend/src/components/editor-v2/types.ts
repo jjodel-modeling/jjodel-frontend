@@ -23,6 +23,34 @@ export interface CustomColorScheme {
 // A built-in scheme id OR a custom palette id (`custom-<uuid>`).
 export type ActiveColorScheme = ColorScheme | string;
 
+// === Look of the abstract syntax: node style x color set (P-2026-11-30-1205) ===
+// Two independent root classes, `nodestyle-<id>` and `colorset-<id>`, carried only
+// while the color scheme is `default`. A set declares ramps (styles/tokens/_as-ramps.scss),
+// a style maps ramp steps onto the node variables (_node-styles.scss).
+export const NODE_STYLES = ['bar', 'ink', 'solid'] as const;
+export type NodeStyle = typeof NODE_STYLES[number];
+
+export const COLOR_SETS = ['blue', 'slate', 'high-contrast'] as const;
+export type ColorSet = typeof COLOR_SETS[number];
+
+export const DEFAULT_NODE_STYLE: NodeStyle = 'bar';
+export const DEFAULT_COLOR_SET: ColorSet = 'blue';
+
+/** A stored node style id, validated; anything unknown reads as the default. */
+export function readNodeStyle(raw: string | null | undefined): NodeStyle {
+    return (NODE_STYLES as readonly string[]).includes(raw ?? '') ? raw as NodeStyle : DEFAULT_NODE_STYLE;
+}
+
+/** A stored color set id, validated; anything unknown reads as the default. */
+export function readColorSet(raw: string | null | undefined): ColorSet {
+    return (COLOR_SETS as readonly string[]).includes(raw ?? '') ? raw as ColorSet : DEFAULT_COLOR_SET;
+}
+
+/** Root classes of the pair, with a leading space; empty under any scheme other than `default`. */
+export function abstractSyntaxLookClasses(colorScheme: ActiveColorScheme, style: NodeStyle, set: ColorSet): string {
+    return colorScheme === 'default' ? ` nodestyle-${style} colorset-${set}` : '';
+}
+
 // === Tipi primitivi Ecore ===
 export type EDataType =
     | 'EString'
