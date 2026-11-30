@@ -752,3 +752,105 @@ Main m = m.expr
         expect(result.errors[0]).toMatch(/\n  at .* on Main 'm1'/);
     });
 });
+
+// ---------------------------------------------------------------------------
+// Cycles through `unique` rules (P-2026-11-30-2225): the target is created and registered
+// before its bindings run, so a call or a reach that comes back to it during its own run
+// returns that target, still being filled, and the run terminates. A state machine toy:
+// source State(next), target St(name, out: contains Tr), Tr(next: pointer to St).
+
+const MACHINE_TARGET = {
+    classes: [
+        cls('St', ['name'], [contains('out', 'Tr')]),
+        cls('Tr', [], [pointsTo('next', 'St')]),
+    ],
+};
+
+const UNIQUE_STATES = `
+unique rule mkState(s) -> St {
+    name := s.name
+    out := mkTr(s.next)
+}
+
+rule mkTr(t) -> Tr {
+    next := mkState(t)
+}
+
+Main m = mkState(m.start)
+`;
+
+const UNIQUE_LAZY_STATES = `
+unique lazy State s -> St {
+    name := s.name
+    out := mkTr(s.next)
+}
+
+rule mkTr(t) -> Tr {
+    next := t
+}
+
+Main m = m.start
+`;
+
+const selfLoop = [
+    el('m1', 'Main', { start: ref('s1') }),
+    el('s1', 'State', { next: ref('s1') }),
+];
+const twoStateCycle = [
+    el('m1', 'Main', { start: ref('s1') }),
+    el('s1', 'State', { next: ref('s2') }),
+    el('s2', 'State', { next: ref('s1') }),
+];
+
+const one = (v: any) => (Array.isArray(v) ? v[0] : v);
+/** The St the one transition of `st` points to: a pointer holds exactly one target. */
+const nextOf = (st: any) => {
+    const pointer = one(st.out).next;
+    expect(pointer.__ref_result).toBe(true);
+    expect(pointer.targets).toHaveLength(1);
+    return pointer.targets[0];
+};
+
+describe.each([
+    ['legacy parser (no source)', false],
+    ['JjEL parser (source)', true],
+] as const)('cycles through unique rules — %s', (_label, withSource) => {
+    const run = (rules: string, source: any[]) => execute(parseJjtl(rules, withSource), source, MACHINE_TARGET);
+
+    describe.each([
+        ['unique rule', UNIQUE_STATES],
+        ['unique lazy rule', UNIQUE_LAZY_STATES],
+    ] as const)('%s', (_kind, rules) => {
+        it('closes a self-loop on the target being filled: one St, one Tr', async () => {
+            const result = await run(rules, selfLoop);
+            expect(result.errors).toEqual([]);
+            const states = result.targetModel!.instances.get('St')!;
+            expect(states).toHaveLength(1);
+            expect(result.targetModel!.instances.get('Tr')).toHaveLength(1);
+            expect(states[0].name).toBe('s1');
+            expect(nextOf(states[0])).toBe(states[0]);
+        });
+
+        it('closes a two-state cycle on the first state: two St, two Tr', async () => {
+            const result = await run(rules, twoStateCycle);
+            expect(result.errors).toEqual([]);
+            const states = result.targetModel!.instances.get('St')!;
+            expect(states).toHaveLength(2);
+            expect(result.targetModel!.instances.get('Tr')).toHaveLength(2);
+            const s1 = states.find(s => s.name === 's1');
+            const s2 = states.find(s => s.name === 's2');
+            expect(s1).toBeDefined();
+            expect(s2).toBeDefined();
+            expect(nextOf(s1)).toBe(s2);
+            expect(nextOf(s2)).toBe(s1);
+        });
+    });
+
+    it('still stops a self-loop through a rule not declared unique at the depth limit', async () => {
+        const result = await run(UNIQUE_STATES.replace('unique rule', 'rule'), selfLoop);
+        expect(result.success).toBe(false);
+        const depth = result.errors.filter(e => /depth limit/.test(e));
+        expect(depth).toHaveLength(1);
+        expect(depth[0]).toMatch(/depth limit \(256\) exceeded applying 'rule (mkState\(s\) -> St|mkTr\(t\) -> Tr)'/);
+    });
+});

@@ -1425,3 +1425,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge adds only probe fixtures and a log entry, no UI change
 **Notes**: merge-tree zero conflicts, tree `1c093c0b4`; both sides: none; governance files: none. Union: none. Probe: the P-2026-11-30-2135 heading once. The full-suite teardown timeouts (`browser.close()` over 10 s hookTimeout under load) also hit the trunk tip `f6576cb07`, with 3 more files that pass in isolation: environmental, not this merge. Lane board not restarted: no change under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-11-30 21:56
+
+## 2026-11-30 — fix: unique JjTL rules register their target before bindings (P-2026-11-30-2225)
+**Prompt**: P-2026-11-30-2225, lane full: create-then-bind for `unique` called and `unique lazy` rules, so cycles through them (dcn_to_esm states and transitions) terminate; SPEC §5.3; tests for self-loop, two-state cycle, unique lazy, non-unique depth limit
+**Files touched**: `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjtl/executor/__tests__/called-lazy-rules.test.ts` (`fb5358144`); `frontend/src/jjtl/SPEC.md` (`dd19dfd5b`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; called-lazy-rules 76/76 (10 new); vitest src/jjtl 966/966, 51/52 files, the one red the known window-is-not-defined import of ai-prompt-sanitization.test.ts; build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: applyRule takes optional onCreated, called after the target is created and traced, before bindings; realizeCall and realizeSource store the realized key there. Mutation bench: commenting out app.onCreated?.(target) fails the 8 cycle tests (8 failed, 68 passed). The existing non-unique loop test and a new non-unique self-loop still stop at depth 256. dcn_to_esm on the ranged drone not rerun here: that is the e4 lane.
+**Prompt document name**: 2026-11-30 22:25
