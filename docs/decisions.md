@@ -8293,6 +8293,34 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   (`battery := battery - 1`) are accepted in DCN mode through an optional parser option. `post` is out of scope: the
   metamodel has none. The qualification runs before the R-DCN-45 `translate` in the JjTL executor; the walker is
   exported for chat C-2026-11-28-1305 to call there, memo `docs/ratifiche/claude_2026-11-29_memo_dcn_bare_names_translate.md`.
+- **R-DCN-55** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **`dcn_to_esm` is a pure TypeScript planner exposed to JjTL through optional host builtins; the `.jjtl` creates every
+  target element.** Architecture A' of the report, §1. The planner `frontend/src/model/dcn/dcnToEsm.ts` writes no store;
+  the optional host-builtin option on `JjtlExecutor` is approved (rule 5) and built by the sibling lane P-2026-11-30-1321.
+  R-DCN-54 is the trunk's (`dcn-bare-names`), so this series starts at 55.
+- **R-DCN-56** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **The planner returns guards and effects in the source vocabulary; the `.jjtl` translates them.** Amends the report's
+  §1 last paragraph. A guard is `pre and wp(body, inv_C')` already composed, with the R-DCN-49 navigations folded to
+  `self.<feature>` places of the right object (`self.battery`, `self.speed := 1`). The `.jjtl` hands each term to one
+  `translate(term, map)` per binding (slice b), so the trace records the translation; the planner returns, per machine,
+  the substitution map (`'self.battery'` to `'model.[dji_battery]'`, ...) that the `.jjtl` passes to `translate`.
+- **R-DCN-57** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **The generated model has one root `EsmModel` holding the machines, the events and the variables.** Report Q3.
+- **R-DCN-58** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **`power` is kept as a variable, domain `-1..15`.** Report Q4: written by `rampUp` and `rampDown`, read by no
+  invariant; no cone-of-influence slicing.
+- **R-DCN-59** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **One ESM model with interleaved machines, one transition per step; `tick` is offered to every enabled monitor as a
+  separate candidate.** Report Q5, the shape of the DCN Interleave selector (R-DCN-52).
+- **R-DCN-60** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **Enumeration values are string literals in effects** (`"Fault"`, not `SensorStatus.Fault`). Report Q6; how the ESM
+  evaluator compares the string with an enum domain value stays unmeasured until slice e4.
+- **R-DCN-61** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **`vmax` and the coherence verdict `speedLimit` stay out of slice e.** Report Q7: no constant variable is generated
+  for a slot read only by a coherence constraint.
+- **R-DCN-62** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **The ranged copy of the drone declares distance 0..100, speed 0..15, wind 0..30, temperature -20..50, rain 0..10.**
+  Report Q8, the R-DCN-48 precondition; battery and humidity keep their own ranges.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

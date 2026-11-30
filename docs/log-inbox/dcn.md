@@ -1304,3 +1304,29 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: Zero conflicts; docs/decisions.md on both sides merged automatically, no union. Trunk tip moved during the session to d3738f5e1 (docs-only prompt of P-2026-11-30-1215), accepted as trunk, probes rerun. Vitest 17053 as expected (17012 + 41), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, build, check:docs 5/5, agents, scripts, addonly green. Smoke by chat: no canvas change, drone 40/0 16/0, crossing 34/0 33/33.
 **Prompt document name**: 2026-11-30 12:06
+
+## 2026-11-30 — discovery: dcn_to_esm on the drone, slice e (P-2026-11-30-1215)
+**Prompt**: P-2026-11-30-1215, lane full read-only: discovery of the JjTL transformation `dcn_to_esm` on the drone, findings 1-9, report, hard stop
+**Files touched**: `docs/discovery/discovery_2026-11-30_dcn_to_esm.md` (`f2274c4d2`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Recommends A': pure TS planner exposed to JjTL by an optional executor host-builtin hook (rule 5 approval, Q1). Measured by a throwaway vitest, deleted, never staged: Mode 6 states, 11 transitions, 25 pruned; Alert 4 states, 0; every guard strict-parses, every effect plain-parses; wp pruning falls to the full product, 163216 valuations per call. R-SIM-148 not on the trunk: slices e3-e5 wait. Continued after a context ceiling.
+**Prompt document name**: 2026-11-30 12:15
+
+## 2026-11-30 — feat: dcn_to_esm planner, slice e1 (P-2026-11-30-1320)
+**Prompt**: P-2026-11-30-1320, lane full: R-DCN rows for the eight decisions, the pure dcn_to_esm planner of report §4 with its tests, log entry
+**Files touched**: `docs/decisions.md` (`0f410e95a`, R-DCN-55..62); `frontend/src/model/dcn/dcnToEsm.ts`, `frontend/src/model/dcn/__tests__/dcnToEsm.test.ts` (`5c4ad702b`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; dcnToEsm.test 17/17 in 45 s, over the 30 s of the prompt (the ranged plan in `beforeAll`, 36 pruning calls); src/model/dcn + src/jjel/transform 7 files 117/117; build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Ranged drone: Mode 6 states (none halting unclassified), initial Charging, 11 kept, 25 pruned; Alert 4 states (none halting), initial Safe, 0 transitions; temp, wind, rain, humidity 1 state, 2 self-loops each; 12 variables, 12 events; no defect. Plain drone: 6 no-range (dji distance, speed, power; temp value, wind speed, rain intensity). Bench: no prune 36/0, halting dropped 3 red. Redefinitions not split: a defect. Status domain has 3 literals, not the report's 2.
+**Prompt document name**: 2026-11-30 13:20
