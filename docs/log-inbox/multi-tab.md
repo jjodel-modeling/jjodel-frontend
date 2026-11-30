@@ -1016,3 +1016,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: merge gates: seven of eight green in the worker, vitest red with 10 failures in five files the branch does not touch under a load average of 250 to 590, all green when rerun alone on the merged trunk (outline 28/28, languageService 62/62, then completion, laneRun and laneRunDirect 245/245 at load 10); as-pick probe 44/44 on the branch; Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-pick` on `f113fa74a` (RC-31). The worker exited blocked on the vitest gate; resolved by the chat on 2026-11-30 17:23 (`lane-run resolve`), closure written by hand because `lane-run go` refuses a closure over a blocked merge. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1606/result.json`; reruns: `rerun-alone-1.log`, `rerun-alone-2.log` in the same folder.
 **Prompt document name**: 2026-11-30 16:06
+
+## 2026-11-30 — feat: custom palettes as color sets, one store for every canvas (P-2026-11-30-1750)
+**Prompt**: `claude_2026-11-30_1750_prompt_as_custom_ramps.md`: a custom palette becomes a color set, two ramps derived from its seed (accent on the opposite hue, contrast floor on step 700) usable with the three node styles; one shared store, `useCustomPalettes()`, holds the list and the one style element for every canvas; stored `custom-<uuid>` schemes open as `default` plus the set.
+**Files touched**: 1fd850c15 (`utils/derivePalette.ts`, `hooks/customPaletteStore.ts` new, `types.ts`, `canvasViewChoices.ts`, `EditorV2.tsx`, `components/ColorSchemeSelector.tsx`, `Toolbar.tsx`, `hooks/useCustomPaletteStyleSheet.ts` TODO comment only, three test files, all under `frontend/src/components/editor-v2/`); 1275b00c5 (`frontend/scripts/probe/as-custom-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-48.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors; build exit 0; check:scripts exit 0; red before the code: canvasViewChoices 6 failing, the two new suites failing at import; then 82/82 on the three files and vitest editor-v2 4897/4897 in 225 files. Probe 50/50 on port 3172, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. Eight source files, the cap of the prompt, plus three tests and the probe. The exported `CanvasViewState.colorSet` and `CanvasViewActions.setColorSet` widened to `ActiveColorSet`, accepted by the chat on 2026-11-30 19:06; `Toolbar.tsx` only widens two prop types.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO live on port 3173, 2026-11-30 20:34: custom palette as a color set in the three styles, second group without reload, reload keeps pairs, delete falls back to Blue; crops in `~/.jjodel-lanes/P-2026-11-30-1750/shots/`)
+**Notes**: Closes the ticket «custom palettes are held per canvas» (P-2026-11-30-1438 Notes): the probe lists a palette made in A in B's View › Colors and editor without a reload. Fixed: the unmount of one canvas removed the shared style element for all; it now survives closing a group. `useCustomPaletteStyleSheet.ts` is left without callers, not made the store's writer. Continued once past the context ceiling.
+**Prompt document name**: 2026-11-30 17:50
