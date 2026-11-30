@@ -1438,3 +1438,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: applyRule takes optional onCreated, called after the target is created and traced, before bindings; realizeCall and realizeSource store the realized key there. Mutation bench: commenting out app.onCreated?.(target) fails the 8 cycle tests (8 failed, 68 passed). The existing non-unique loop test and a new non-unique self-loop still stop at depth 256. dcn_to_esm on the ranged drone not rerun here: that is the e4 lane.
 **Prompt document name**: 2026-11-30 22:25
+
+## 2026-11-30 — merge: jjtl-unique-cycle into alfonso-frontend-jjtl (P-2026-11-30-2242)
+**Prompt**: `claude_2026-11-30_2242_prompt_merge_jjtl-unique-cycle.md`, lane merge: `jjtl-unique-cycle` at `8b1511053` into `alfonso-frontend-jjtl`, `--no-ff`, merge base `d832247e5`, 5 commits on the branch side, 1 on the trunk side plus the prompt's commit.
+**Files touched**: merge `99d2c95d4`: 5 files from the branch side (`docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-11-30_2225_prompt_jjtl_unique_cycle.md`, `frontend/src/jjtl/SPEC.md`, `frontend/src/jjtl/executor/__tests__/called-lazy-rules.test.ts`, `frontend/src/jjtl/executor/executor.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `99d2c95d4`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17245 tests in 666 files (17242 passed, 3 skipped), 0 failed, 3 red at import plus 3 Chromium files red at afterAll teardown (as on the tip, 26/26 isolated); hooks 990/990; build exit 0; check:docs 5/5; check:agents PASS; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge touches executor.ts, SPEC and tests only, no UI change
+**Notes**: merge-tree 1 conflict, docs/log-inbox/dcn.md, tree `ca5ab6ca5`; both sides: that file only; governance files: none. Union: trunk entry (P-2026-11-30-2156) then branch entry (P-2026-11-30-2225), verbatim. Probes: both headings once. Expected vitest = tip 17235 + 10 new. Lane board not restarted: no change under `frontend/scripts/lane-board/`.
+**Prompt document name**: 2026-11-30 22:42
