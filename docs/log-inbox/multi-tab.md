@@ -1003,3 +1003,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01, after his correction of 15:24; crops in `~/.jjodel-lanes/P-2026-11-30-1438/shots/`)
 **Notes**: Hard stop on the colors chip premise: the bar has no chip since P-2026-11-20-2310; the ACK put the palette editor in its place. Nine retired entries: the five palettes by Alfonso on 2026-11-30 15:24, after his visual check. The editor's Theme button is hidden by `CanvasViewControls.scss:213`, so the crop shows its room empty. Custom palettes are per canvas: one made on A is not in B's editor until a reload.
 **Prompt document name**: 2026-11-30 14:38
+
+## 2026-11-30 — merge: as-pick into alfonso-frontend-jjtl (P-2026-11-30-1606)
+**Prompt**: `claude_2026-11-30_1606_prompt_merge_as-pick.md`, a direct merge by `lane-run merge --direct`, no session: `as-pick` at `b12868c95` into `alfonso-frontend-jjtl`, merge base `80793404c`, 5 commits on the branch side.
+**Files touched**: merge `2741bb7de`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1438_prompt_as_look_ui.md`, `frontend/scripts/probe/as-pick-probe.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/Toolbar.tsx`, `frontend/src/components/editor-v2/__tests__/canvasViewChoices.test.ts`, `frontend/src/components/editor-v2/canvasViewChoices.ts`, `frontend/src/components/editor-v2/components/ColorSchemeSelector.tsx`, `frontend/src/pages/components/Navbar.tsx`); this commit: the Status line of the merge prompt and this entry, written by the chat after `lane-run resolve`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `2741bb7de` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17118 tests in 659 files, 3 red at import, hooks 990, 10 failed under load; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0. The 10 failures are in `scripts/hooks/__tests__/laneRun.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts` and `src/codegen/textual/__tests__/completion.test.ts`, `languageService.test.ts`, `outline.test.ts`, none touched by the branch; rerun alone on the merged trunk they pass (28/28, 62/62, 245/245).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates: seven of eight green in the worker, vitest red with 10 failures in five files the branch does not touch under a load average of 250 to 590, all green when rerun alone on the merged trunk (outline 28/28, languageService 62/62, then completion, laneRun and laneRunDirect 245/245 at load 10); as-pick probe 44/44 on the branch; Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-pick` on `f113fa74a` (RC-31). The worker exited blocked on the vitest gate; resolved by the chat on 2026-11-30 17:23 (`lane-run resolve`), closure written by hand because `lane-run go` refuses a closure over a blocked merge. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1606/result.json`; reruns: `rerun-alone-1.log`, `rerun-alone-2.log` in the same folder.
+**Prompt document name**: 2026-11-30 16:06
