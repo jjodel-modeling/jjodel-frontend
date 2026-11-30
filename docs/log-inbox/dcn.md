@@ -1412,3 +1412,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-30 21:35
 
 **Ticket** (P-2026-11-30-2135): probe (c) reads the drone from the out-of-repo export `~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel` (env `DCN_FILE`, as dcn-drone-run.ts), not from a committed fixture; and no typecheck project covers `scripts/probe/` (scripts/tsconfig.json includes smoke and gates only), so the three files are checked only by running them.
+
+## 2026-11-30 — fix: unique JjTL rules register their target before bindings (P-2026-11-30-2225)
+**Prompt**: P-2026-11-30-2225, lane full: create-then-bind for `unique` called and `unique lazy` rules, so cycles through them (dcn_to_esm states and transitions) terminate; SPEC §5.3; tests for self-loop, two-state cycle, unique lazy, non-unique depth limit
+**Files touched**: `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjtl/executor/__tests__/called-lazy-rules.test.ts` (`fb5358144`); `frontend/src/jjtl/SPEC.md` (`dd19dfd5b`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; called-lazy-rules 76/76 (10 new); vitest src/jjtl 966/966, 51/52 files, the one red the known window-is-not-defined import of ai-prompt-sanitization.test.ts; build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: applyRule takes optional onCreated, called after the target is created and traced, before bindings; realizeCall and realizeSource store the realized key there. Mutation bench: commenting out app.onCreated?.(target) fails the 8 cycle tests (8 failed, 68 passed). The existing non-unique loop test and a new non-unique self-loop still stop at depth 256. dcn_to_esm on the ranged drone not rerun here: that is the e4 lane.
+**Prompt document name**: 2026-11-30 22:25
