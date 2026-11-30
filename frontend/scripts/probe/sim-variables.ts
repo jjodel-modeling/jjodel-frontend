@@ -18,6 +18,8 @@
  * text), yet its check failed: textContent joins the header note and the row («…on the objectlevel»), so `\blevel\b`
  * found no boundary. The check now reads the row text `level : 0..3`; validated on the dumped text of retry 2, not
  * rerun (retry budget spent).
+ * Status (owner rerun, 2026-11-29, after cde98a416): every check PASS, 0 page errors; crops overwritten. Visual GO by
+ * the owner 2026-11-30 on state_page_600.png and watch_600.png.
  *
  * Run:  ~/.local/bin/node frontend/scripts/lane-run.mjs probe <worktree> frontend/scripts/probe/sim-variables.ts \
  *         --port 3084
