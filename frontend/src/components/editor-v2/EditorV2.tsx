@@ -69,14 +69,14 @@ import { HighlightProvider, type HighlightState } from './contexts/HighlightCont
 import { getNextFreeHandleIndex, computePortDistribution } from './utils/portDistribution';
 import { getSideFromHandle } from './utils/edgeUtils';
 import { isMetamodelConnectionValid } from './utils/connectionValidity';
-import type { ClassNodeData, EnumNodeData, PackageNodeData, ObjectNodeData, ReferenceEdgeData, InheritanceEdgeData, CompositionEdgeData, InstanceReferenceEdgeData, AnchorConfig, ReferenceKind, NotationMode, ColorScheme, CustomColorScheme, ActiveColorScheme, NodeStyle, ColorSet } from './types';
-import { readNodeStyle, readColorSet, abstractSyntaxLookClasses } from './types';
+import type { ClassNodeData, EnumNodeData, PackageNodeData, ObjectNodeData, ReferenceEdgeData, InheritanceEdgeData, CompositionEdgeData, InstanceReferenceEdgeData, AnchorConfig, ReferenceKind, NotationMode, ColorScheme, ActiveColorScheme, NodeStyle, ActiveColorSet } from './types';
+import { readNodeStyle, readActiveColorSet, abstractSyntaxLookClasses, DEFAULT_COLOR_SET } from './types';
 import { EdgeTypePopup, type EdgeTypeChoice } from './components/EdgeTypePopup';
 import { M1ReferencePopup } from './components/M1ReferencePopup';
 import { useJjomSync } from './hooks/useJjomSync';
 import { useM1ReferenceEdges } from './hooks/useM1ReferenceEdges';
 import { useLayoutAutosave } from './hooks/useLayoutAutosave';
-import { useCustomPaletteStyleSheet } from './hooks/useCustomPaletteStyleSheet';
+import { createCustomPalette, customPaletteExists, deleteCustomPalette, isCustomPaletteId, renameCustomPalette, useCustomPalettes } from './hooks/customPaletteStore';
 import { useJjomSelection } from './hooks/useJjomSelection';
 import { useEditorMode, type MetaclassInfo, type MetaclassReference } from './hooks/useEditorMode';
 import { useClassRemoval } from './hooks/useClassRemoval';
@@ -1210,29 +1210,17 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         chooseShowMembers(tabId, next);
     }, [tabId]);
 
-    // User-created (seed-driven) palettes — declared above colorScheme so the
-    // colorScheme initializer below can validate a persisted custom id.
-    const [customPalettes, setCustomPalettes] = useState<CustomColorScheme[]>(() => {
-        try {
-            const raw = localStorage.getItem('jjodel.customPalettes');
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed : [];
-        } catch { return []; }
-    });
+    // User-created (seed-driven) palettes: one store for every canvas since P-2026-11-30-1750, which also owns the
+    // one runtime <style> of their color sets. Declared above colorScheme so the opening read below sees the list.
+    const customPalettes = useCustomPalettes();
 
-    useEffect(() => {
-        try { localStorage.setItem('jjodel.customPalettes', JSON.stringify(customPalettes)); } catch { /* quota / private mode */ }
-    }, [customPalettes]);
-
-    // Inject the runtime <style> for the custom palettes (built-ins are static SCSS).
-    useCustomPaletteStyleSheet(customPalettes);
-
-    // Color scheme: per tab, as the notation above. A custom palette id is valid while the palette exists.
+    // Color scheme: per tab, as the notation above.
     // Monochrome, High Contrast and Print open as `default` with a pair since P-2026-11-30-1438 (openingColorView):
     // the scheme and the pair below are seeded from one read, and the effects rewrite the tab record to the mapped values.
+    // A stored custom palette scheme opens as `default` with the palette as the set while it exists (P-2026-11-30-1750).
     const VALID_SCHEMES: ColorScheme[] = ['default', 'monochrome', 'sapphire', 'amethyst', 'jade', 'terracotta', 'crimson', 'high-contrast', 'print'];
     const [openingColors] = useState(() => openingColorView(tabId,
-        v => VALID_SCHEMES.includes(v as ColorScheme) || customPalettes.some(p => p.id === v)));
+        v => VALID_SCHEMES.includes(v as ColorScheme), undefined, customPaletteExists));
     const [colorScheme, setColorScheme] = useState<ActiveColorScheme>(openingColors.colorScheme);
 
     useEffect(() => { noteTabViewPref(tabId, 'colorScheme', colorScheme); }, [tabId, colorScheme]);
@@ -1243,7 +1231,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // View › Style and View › Colors set them (P-2026-11-30-1438), seeded with the scheme by `openingColorView`. The
     // editor context does not carry them: no node reads the pair, the look is the root classes below.
     const [nodeStyle, setNodeStyle] = useState<NodeStyle>(openingColors.nodeStyle);
-    const [colorSet, setColorSet] = useState<ColorSet>(openingColors.colorSet);
+    const [colorSet, setColorSet] = useState<ActiveColorSet>(openingColors.colorSet);
 
     useEffect(() => { noteTabViewPref(tabId, 'nodeStyle', nodeStyle); }, [tabId, nodeStyle]);
     useEffect(() => { noteTabViewPref(tabId, 'colorSet', colorSet); }, [tabId, colorSet]);
@@ -1254,8 +1242,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         setNodeStyle(style);
         chooseViewPref(tabId, 'nodeStyle', style);
     }, [tabId]);
-    const chooseColorSet = useCallback((next: ColorSet) => {
-        const set = readColorSet(next);
+    const chooseColorSet = useCallback((next: ActiveColorSet) => {
+        const set = readActiveColorSet(next, customPaletteExists);
         setColorSet(set);
         chooseViewPref(tabId, 'colorSet', set);
     }, [tabId]);
@@ -1266,27 +1254,26 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         chooseViewPref(tabId, 'colorScheme', next);
     }, [tabId]);
 
-    // Create a seed-driven palette and immediately activate it.
+    // Create a seed-driven palette in the shared store and pick it, as a color set, in this tab only.
     const handleCreateCustomPalette = useCallback((name: string, seed: string) => {
-        const uuid = (typeof crypto !== 'undefined' && crypto.randomUUID)
-            ? crypto.randomUUID()
-            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-        const id = `custom-${uuid}`;
-        setCustomPalettes(prev => [...prev, { id, name, seed }]);
-        chooseColorScheme(id);
-    }, [chooseColorScheme]);
+        const id = createCustomPalette(name, seed);
+        chooseColorScheme('default');
+        chooseColorSet(id);
+    }, [chooseColorScheme, chooseColorSet]);
 
-    // Rename a custom palette (name only — id/seed unchanged, so colors and the
-    // active scheme are unaffected). Persistence runs through the existing effect.
+    // Rename a custom palette (name only, id and seed unchanged): every canvas reads the new label at once.
     const handleRenameCustomPalette = useCallback((id: string, name: string) => {
-        setCustomPalettes(prev => prev.map(p => (p.id === id ? { ...p, name } : p)));
+        renameCustomPalette(id, name);
     }, []);
 
-    // Delete a custom palette; if it was the active scheme, fall back to default.
+    // Delete a custom palette: every canvas whose set it was falls back to Blue at once (the effect below).
     const handleDeleteCustomPalette = useCallback((id: string) => {
-        setCustomPalettes(prev => prev.filter(p => p.id !== id));
-        setColorScheme(prev => (prev === id ? 'default' : prev));
+        deleteCustomPalette(id);
     }, []);
+
+    useEffect(() => {
+        if (isCustomPaletteId(colorSet) && !customPalettes.some(p => p.id === colorSet)) setColorSet(DEFAULT_COLOR_SET);
+    }, [customPalettes, colorSet]);
 
     // Block native text selection on the canvas. CSS `user-select: none` is
     // not enough — the browser ignores it once a drag is already in flight,

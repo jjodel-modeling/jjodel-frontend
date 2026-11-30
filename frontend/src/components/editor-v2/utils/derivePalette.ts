@@ -62,6 +62,7 @@ export interface DerivedPaletteVars {
  * Derive the full set of canvas vars (both themes) from a seed hex.
  * Mirrors the structure of the curated palette blocks 1:1.
  */
+// TODO: cleanup, no caller since a custom palette is a color set (P-2026-11-30-1750); kept until the deletion lane.
 export function derivePaletteVars(seed: string): DerivedPaletteVars {
     const [h, s] = hexToHsl(seed);
     const sC = clamp(s, 55, 95);   // saturated channel (accents / borders)
@@ -107,6 +108,7 @@ export function derivePaletteVars(seed: string): DerivedPaletteVars {
  * light header fills (L 91-97%) are near-white and illegible at swatch
  * size, so the menu shows saturated representatives instead.
  */
+// TODO: cleanup, no caller since the swatches come from the ramps (deriveColorSetSwatches, P-2026-11-30-1750).
 export function derivePaletteSwatches(seed: string): [string, string, string, string] {
     const [h, s] = hexToHsl(seed);
     const sC = clamp(s, 55, 95);
@@ -117,4 +119,91 @@ export function derivePaletteSwatches(seed: string): [string, string, string, st
         hsl(eH, 85, 52),  // enum (sibling color)
         hsl(h, 20, 40),   // package (dark slate tint)
     ];
+}
+
+// ============================================================
+// A custom palette as a color set (P-2026-11-30-1750)
+//
+// The seed gives the hue and the saturation; its lightness is ignored. The
+// primary ramp sits on the seed's hue, the accent ramp on the opposite hue
+// (seed hue + 180, the relation of blue and amber in the Blue set), both with
+// the lightness and saturation profile of the Blue primary ramp of
+// `styles/tokens/_as-ramps.scss`, so that a blue seed reproduces Blue. The
+// neutral ramp is the shared slate. Step 700, read by the attribute type, is
+// darkened until it reaches 4.5:1 against white and against step 50 of its
+// ramp; 800 and 900 keep their ratio to it.
+// ============================================================
+
+export const AS_RAMP_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
+export type AsRampStep = typeof AS_RAMP_STEPS[number];
+export type AsRamp = Record<AsRampStep, string>;
+
+/** `$as-neutral` of `styles/tokens/_as-ramps.scss`, by value: the custom block declares it like every set. */
+export const AS_NEUTRAL_RAMP: AsRamp = {
+    50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8',
+    500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a',
+};
+
+// Fitted to the Blue primary ramp: HSL lightness per step, and saturation per step relative to step 600 (46.7%).
+const RAMP_LIGHTNESS = [96.7, 93.1, 86.5, 76.3, 64.1, 53.3, 44.9, 35.7, 28.0, 21.2];
+const RAMP_SATURATION = [1.13, 1.16, 0.96, 0.90, 0.95, 0.92, 1.00, 1.04, 1.00, 1.03];
+const STEP_700 = 7;
+const CONTRAST_FLOOR = 4.5;
+
+/** HSL (h 0-360, s/l 0-100) to #rrggbb. */
+export function hslToHex(h: number, s: number, l: number): string {
+    const sat = clamp(s, 0, 100) / 100;
+    const lig = clamp(l, 0, 100) / 100;
+    const a = sat * Math.min(lig, 1 - lig);
+    const f = (n: number): string => {
+        const k = (n + wrap(h) / 30) % 12;
+        const c = lig - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+        return Math.round(c * 255).toString(16).padStart(2, '0');
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+/** WCAG relative luminance of a #rrggbb color. */
+export function relativeLuminance(hex: string): number {
+    const h = hex.replace('#', '');
+    const ch = (i: number): number => {
+        const c = parseInt(h.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4);
+}
+
+/** WCAG contrast ratio of two #rrggbb colors, 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+    const la = relativeLuminance(a);
+    const lb = relativeLuminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function deriveRamp(hue: number, sat: number): AsRamp {
+    const satAt = (i: number): number => clamp(sat * RAMP_SATURATION[i], 0, 100);
+    const lightness = [...RAMP_LIGHTNESS];
+    const step50 = hslToHex(hue, satAt(0), lightness[0]);
+    const at700 = (l: number): string => hslToHex(hue, satAt(STEP_700), l);
+    let l700 = lightness[STEP_700];
+    while (l700 > 1 && (contrastRatio(at700(l700), '#ffffff') < CONTRAST_FLOOR || contrastRatio(at700(l700), step50) < CONTRAST_FLOOR)) {
+        l700 -= 0.5;
+    }
+    const scale = l700 / lightness[STEP_700];
+    for (let i = STEP_700; i < lightness.length; i++) lightness[i] *= scale;
+    const ramp = {} as AsRamp;
+    AS_RAMP_STEPS.forEach((step, i) => { ramp[step] = hslToHex(hue, satAt(i), lightness[i]); });
+    return ramp;
+}
+
+/** The three ramps of a custom palette's color set, as #rrggbb, steps 50 to 900. */
+export function deriveColorSetRamps(seed: string): { primary: AsRamp; accent: AsRamp; neutral: AsRamp } {
+    const [h, s] = hexToHsl(seed);
+    return { primary: deriveRamp(h, s), accent: deriveRamp(wrap(h + 180), s), neutral: { ...AS_NEUTRAL_RAMP } };
+}
+
+/** The four menu swatches of a custom palette, from its ramps: primary-600, primary-200, accent-600, neutral-500. */
+export function deriveColorSetSwatches(seed: string): [string, string, string, string] {
+    const { primary, accent, neutral } = deriveColorSetRamps(seed);
+    return [primary[600], primary[200], accent[600], neutral[500]];
 }

@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useRef, useCallback, useMemo } from 'rea
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
-import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
+import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ActiveColorSet } from './types';
 import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE } from './types';
 import ColorSchemeSelector from './components/ColorSchemeSelector';
 import HighlightPalette from './components/HighlightPalette';
@@ -78,10 +78,10 @@ interface ToolbarProps {
     nodeStyle?: NodeStyle;
     /** Sets it on the tab's canvas (P-2026-11-30-1343); reached only through the published canvas view. */
     onNodeStyleChange?: (style: NodeStyle) => void;
-    /** The color set of the abstract syntax (P-2026-11-30-1343); absent is the default. Published only. */
-    colorSet?: ColorSet;
-    /** Sets it on the tab's canvas (P-2026-11-30-1343); reached only through the published canvas view. */
-    onColorSetChange?: (set: ColorSet) => void;
+    /** The color set of the abstract syntax (P-2026-11-30-1343), a custom palette id too (P-2026-11-30-1750); absent is the default. */
+    colorSet?: ActiveColorSet;
+    /** Sets it on the tab's canvas (P-2026-11-30-1343); reached through the published canvas view and the palette editor. */
+    onColorSetChange?: (set: ActiveColorSet) => void;
     customPalettes: CustomColorScheme[];
     onCreateCustomPalette: (name: string, seed: string) => void;
     onRenamePalette: (id: string, name: string) => void;
