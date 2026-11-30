@@ -938,3 +938,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 66/66 on the branch; Alfonso's visual GO on the default look from the probe crops, 2026-11-30 13:23; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-style` on `c38239ae1` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1325/result.json`.
 **Prompt document name**: 2026-11-30 13:25
+
+## 2026-11-30 — feat: generalizations lighter than references in the three node styles (P-2026-11-30-1338)
+**Prompt**: `claude_2026-11-30_1338_prompt_as_edge_ink.md`, Phase 2 of P-2026-11-29-1405, memo point 4: in `nodestyle-bar`, `-ink` and `-solid` the generalization line, trunk, junction and triangle outline read two new variables set to neutral-500; references, IR and instance edges keep `--edge-color` and `--edge-marker-stroke`. Probe extended with an edge baseline taken before the SCSS.
+**Files touched**: 619d17413 (`EditorV2.scss`, `_node-styles.scss`, `edges/__tests__/inheritanceStyle.test.ts`); ea128e753 (`frontend/scripts/probe/as-style-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-46.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; check:scripts exit 0; vitest `src/components/editor-v2` 221 files, 4831 tests: two full runs each had 2 different reds under load (`irSelectionRing` hook timeout, then `instantiate` timing), both files 73/73 in isolation; probe baseline 8/8 before the SCSS, 89/89 after, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. `inheritanceStyle.test.ts` was not named: it pinned by source text the generalization ink to `var(--edge-color)`, the wiring this lane replaces; it now pins the fallback chain. Four files, three of source.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO 2026-11-30 14:04 on `~/.jjodel-lanes/P-2026-11-30-1338/shots/edges-before.png` and `edges-default.png`)
+**Notes**: Rules changed in `EditorV2.scss`: `.inheritance-edge` stroke (3041), `.inheritance-junction` fill (3055), `.inheritance-marker` stroke (3105), new `marker[id^='ir-triangle-hollow-'] > .inheritance-marker` (3117) so the IR hollow-triangle termination keeps `--edge-marker-stroke`. IR edge views decorate only `instanceRef` and `composition` edges (`irEdgeViews.ts:235`), so no IR edge carries `.inheritance-edge`. Contrast 4.34:1 on #f1f5f9.
+**Prompt document name**: 2026-11-30 13:38
