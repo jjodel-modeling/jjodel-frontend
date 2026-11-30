@@ -4126,7 +4126,8 @@ export class JjtlExecutor {
         const argKey = args.filter((_, i) => i !== envParam).map(a => this.valueKey(a)).join(',');
         const key = `call|${this.ruleIds.get(rule)}|(${argKey})|${this.envKey(env)}`;
         if (this.realized.has(key)) return this.realized.get(key);
-        const lowered = await this.applyRule(rule, { args, env: callerEnv });
+        // Registered at creation, before the bindings: a cycle back to this call gets the target.
+        const lowered = await this.applyRule(rule, { args, env: callerEnv, onCreated: t => this.realized.set(key, t) });
         this.realized.set(key, lowered);
         return lowered;
     }
@@ -4170,7 +4171,8 @@ export class JjtlExecutor {
         const sourceKey = String(element?.id ?? element?.name ?? this.valueKey(element));
         const key = `${this.ruleIds.get(rule)}|${sourceKey}|${this.envKey(env)}`;
         if (this.realized.has(key)) return this.realized.get(key);
-        const lowered = await this.applyRule(rule, { source: element, env });
+        // Registered at creation, before the bindings: a cycle back to this source gets the target.
+        const lowered = await this.applyRule(rule, { source: element, env, onCreated: t => this.realized.set(key, t) });
         this.realized.set(key, lowered);
         if (rule.result) {
             const targets = (Array.isArray(lowered) ? lowered : [lowered]).filter(isRuleTarget);
@@ -4214,11 +4216,13 @@ export class JjtlExecutor {
     /**
      * Apply a called, lazy or delegating rule now, during pass 2, under `env`. A rule that
      * creates a target returns it, after its body is bound; a delegating rule returns what
-     * its expression lowers to; a guard that fails returns null with a warning.
+     * its expression lowers to; a guard that fails returns null with a warning. `onCreated`
+     * receives the new target before its bindings run, so a `unique` rule can register it and
+     * a cycle back to the same application returns it, still being filled (P-2026-11-30-2225).
      */
     private async applyRule(
         rule: ClassMappingAST,
-        app: { source?: any; args?: any[]; env: TraceEnvironment; untraced?: boolean },
+        app: { source?: any; args?: any[]; env: TraceEnvironment; untraced?: boolean; onCreated?: (target: any) => void },
     ): Promise<any> {
         const label = this.ruleLabel(rule);
         const source = rule.ruleKind === 'called' ? this.calledRuleSource(rule, app.args ?? []) : app.source;
@@ -4281,6 +4285,7 @@ export class JjtlExecutor {
             if (sourceElement && !app.untraced) {
                 this.registerTargetsBySourceName(sourceElement, [target], rule, rule.targetClass, env);
             }
+            app.onCreated?.(target);
 
             await this.executeAttributeMappingsWithTrace(rule.body, source, target, traceLink, alias);
             this.stats.classMappingsExecuted++;
