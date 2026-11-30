@@ -1494,3 +1494,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Order verified on evaluator.ts:380-439, context.ts:467-542, with/forall/exists/lambda at evaluator.ts:1117-1224. JjTL source properties: one child scope of the root context (executor.ts createInstanceContext, :3103-3148), not a step of their own. Commit subject shortened from the prompt's 75 characters to 72 (CLAUDE.md 6.2 hook). No other normative text repeats the old order.
 **Prompt document name**: 2026-11-30 22:15
+
+## 2026-11-30 — merge: spec-names into alfonso-frontend-jjtl (P-2026-11-30-2344)
+**Prompt**: `claude_2026-11-30_2344_prompt_merge_spec-names.md`, a direct merge by `lane-run merge --direct`, no session: `spec-names` at `0cdaafc00` into `alfonso-frontend-jjtl`, merge base `10894181d`, 3 commits on the branch side.
+**Files touched**: merge `08e1aefca`: 3 files from the branch side (`docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-11-30_2215_prompt_jjel_spec_name_resolution.md`, `frontend/src/jjel/SPEC.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `08e1aefca` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17255 tests in 667 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge, all gates green, 3 known import reds
+**Notes**: Rollback tag `pre-spec-names` on `57a90a54a` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-2344/result.json`.
+**Prompt document name**: 2026-11-30 23:44
