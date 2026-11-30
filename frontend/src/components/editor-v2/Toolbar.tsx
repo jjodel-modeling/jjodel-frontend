@@ -40,7 +40,7 @@ import { buildVertexResolver } from './problems/vertexResolver';
 import { buildValidationSignature, noteValidationRun, resetFreshness } from './problems/validationFreshness';
 import { useValidationFreshness } from './problems/ValidationFreshnessSync';
 // The syntax chip, its popover and View › Syntax read one entry list (P-2026-11-20-2310).
-import { NOTATION_OPTIONS, publishCanvasView, retractCanvasView, syntaxChipChoices, syntaxChipLabel, syntaxChipLabels } from './canvasViewChoices';
+import { COLOR_SET_OPTIONS, NOTATION_OPTIONS, publishCanvasView, retractCanvasView, syntaxChipChoices, syntaxChipLabel, syntaxChipLabels } from './canvasViewChoices';
 import type { CanvasView, CanvasViewActions, ConcreteSyntaxOption, ViewChoice } from './canvasViewChoices';
 import ToolbarOverflow, { useOverflowFit } from './ToolbarOverflow';
 import type { OverflowEntry } from './ToolbarOverflow';
@@ -1402,6 +1402,9 @@ function Toolbar({
                         onCreateCustomPalette={onCreateCustomPalette}
                         onRenamePalette={onRenamePalette}
                         onDeletePalette={onDeletePalette}
+                        colorSetOptions={COLOR_SET_OPTIONS}
+                        colorSet={colorSet ?? DEFAULT_COLOR_SET}
+                        onColorSetChange={set => onColorSetChange?.(set)}
                     />
                 </div>,
                 document.body,
