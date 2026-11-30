@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-2037
 Chat: —
 Request: none (rendered by lane-run, no chat URL known for no --chat)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane merge · 5b9825256 · verifica visiva passata 2026-11-30 (merge gates: seven of eight green in the worker, vitest red with 1 failure, the time budget of languageService.test.ts at load 59, a file the branch does not touch, green when rerun alone on the merged trunk at load 32 (62/62); as-custom probe 50/50 on the branch; Alfonso tried it live on the dev server of the worktree and gave the GO, 2026-11-30 20:34; no browser smoke on 3001 by the chat)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-30-2037 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
