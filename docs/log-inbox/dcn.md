@@ -1263,3 +1263,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): take-trunk `3ed2061af` drone 40/0 15/0, crossing 34/0 32/32; RC-23 ok 10:35 on the Mode and Aspect crops; merge gates green, no conflicts. Alfonso in the morning digest.
 **Notes**: No conflict, no union: merge-tree 10ad63681 equal to the merge's index tree; no file changed on both sides; governance files untouched. Probes: the 3 branch headings of `dcn.md` once each. Tip did not move after the prompt commit. The prompt expected check:docs 4/4; the gate now runs 5 checks (E added), all PASS. Lane board not restarted (no file changed); 3001 up, PID 88292, not restarted.
 **Prompt document name**: 2026-11-29 11:36
+
+## 2026-11-30 — discovery: dcn_to_esm on the drone, slice e (P-2026-11-30-1215)
+**Prompt**: P-2026-11-30-1215, lane full read-only: discovery of the JjTL transformation `dcn_to_esm` on the drone, findings 1-9, report, hard stop
+**Files touched**: `docs/discovery/discovery_2026-11-30_dcn_to_esm.md` (`f2274c4d2`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Recommends A': pure TS planner exposed to JjTL by an optional executor host-builtin hook (rule 5 approval, Q1). Measured by a throwaway vitest, deleted, never staged: Mode 6 states, 11 transitions, 25 pruned; Alert 4 states, 0; every guard strict-parses, every effect plain-parses; wp pruning falls to the full product, 163216 valuations per call. R-SIM-148 not on the trunk: slices e3-e5 wait. Continued after a context ceiling.
+**Prompt document name**: 2026-11-30 12:15
