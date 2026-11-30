@@ -1291,3 +1291,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: More than 5 files (RC-11): 18 across 6 commits, listed above, all inside the prompt's steps; no §3.1 file, executor.ts untouched (memo). Scope is the owning static class's featureClosure, one helper (dcnBareNameScopes) for W1 and run. An unresolved name in a pre is a discard carrying the absent-identifier defect. Probes: drone fixture 40/0, probe 16/0; crossing fixture 34/0, probe 33/33. Vitest 17027 passed, 3 known import reds, 2 browser-close timeouts green alone.
 **Prompt document name**: 2026-11-29 18:10
+
+## 2026-11-30 — merge: dcn-bare-names into alfonso-frontend-jjtl (P-2026-11-30-1206)
+**Prompt**: P-2026-11-30-1206, merge of dcn-bare-names at a3ca8f3b5 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of d7a58fca4, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit 722113ef6 (22 files of the branch: R-DCN-54, bare-names discovery and memo, qualifyBareNames, DCN funnels, tests, probes); `docs/prompts/claude_2026-11-30_1206_prompt_merge_dcn-bare-names.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Zero conflicts; docs/decisions.md on both sides merged automatically, no union. Trunk tip moved during the session to d3738f5e1 (docs-only prompt of P-2026-11-30-1215), accepted as trunk, probes rerun. Vitest 17053 as expected (17012 + 41), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, build, check:docs 5/5, agents, scripts, addonly green. Smoke by chat: no canvas change, drone 40/0 16/0, crossing 34/0 33/33.
+**Prompt document name**: 2026-11-30 12:06
