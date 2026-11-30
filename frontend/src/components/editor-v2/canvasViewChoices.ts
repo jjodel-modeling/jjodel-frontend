@@ -12,7 +12,8 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { NotationMode, ActiveColorScheme, CustomColorScheme } from './types';
+import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
+import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readColorSet, readNodeStyle } from './types';
 import { MAIN_OPTIONS, PALETTE_OPTIONS } from './components/ColorSchemeSelector';
 import { JjodelEvents } from '../../events/registry';
 import { openingShowMembers, openingViewPref, tabViewPrefsOf } from '../abstract/tabs/groupPersistence';
@@ -51,6 +52,17 @@ export function openingNotationView(tabId: string | null | undefined, storage?: 
     return { notation: 'uml', showMembers: typeof own === 'boolean' ? own : mapped ?? openingShowMembers(tabId, storage) };
 }
 
+/**
+ * The node style and color set a canvas of the tab `tabId` opens on (P-2026-11-30-1343): each axis the tab's own value,
+ * else its global key, else the default (Accent bar plus Blue). Every value passes through `readNodeStyle` and
+ * `readColorSet`, so an unknown one counts as absent and the end of the chain is the default.
+ */
+export function openingAbstractSyntaxLook(tabId: string | null | undefined, storage?: Storage | null): { nodeStyle: NodeStyle; colorSet: ColorSet } {
+    const nodeStyle = openingViewPref<string>(tabId, 'nodeStyle', v => readNodeStyle(v) === v, DEFAULT_NODE_STYLE, storage);
+    const colorSet = openingViewPref<string>(tabId, 'colorSet', v => readColorSet(v) === v, DEFAULT_COLOR_SET, storage);
+    return { nodeStyle: readNodeStyle(nodeStyle), colorSet: readColorSet(colorSet) };
+}
+
 export const ABSTRACT_SYNTAX_SECTION = 'Abstract syntax';
 export const VIEWPOINTS_SECTION = 'Viewpoints';
 export const CUSTOM_PALETTES_SECTION = 'Your palettes';
@@ -80,6 +92,10 @@ export interface CanvasViewState {
     readonly concreteSyntaxes: readonly ConcreteSyntaxOption[];
     /** Whether the abstract syntax nodes show their members (P-2026-11-29-1740); read by `showMembersChoice`. */
     readonly showMembers: boolean;
+    /** The node style of the abstract syntax (P-2026-11-30-1343); no choice reads it yet. */
+    readonly nodeStyle: NodeStyle;
+    /** The color set of the abstract syntax (P-2026-11-30-1343); no choice reads it yet. */
+    readonly colorSet: ColorSet;
 }
 
 /** The setters the canvas already had; nothing here writes state of its own. */
@@ -92,6 +108,10 @@ export interface CanvasViewActions {
     managePalettes(): void;
     /** Shows or hides the members of the abstract syntax nodes (P-2026-11-29-1740); called by `showMembersChoice`. */
     setShowMembers(show: boolean): void;
+    /** Sets the node style of the abstract syntax (P-2026-11-30-1343); no choice calls it yet. */
+    setNodeStyle(style: NodeStyle): void;
+    /** Sets the color set of the abstract syntax (P-2026-11-30-1343); no choice calls it yet. */
+    setColorSet(set: ColorSet): void;
 }
 
 export interface CanvasView {

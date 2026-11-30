@@ -24,6 +24,7 @@ import {
     syntaxChoices,
     RETIRED_NOTATIONS,
     openingNotationView,
+    openingAbstractSyntaxLook,
 } from '../canvasViewChoices';
 import type { CanvasView, CanvasViewState } from '../canvasViewChoices';
 import { GLOBAL_VIEW_PREF_KEYS, noteTabViewPref, resetTabViewPrefs } from '../../abstract/tabs/groupPersistence';
@@ -45,6 +46,8 @@ function makeView(state: Partial<CanvasViewState> = {}) {
         setColorScheme: vi.fn((c: string) => { calls.push('setColorScheme:' + c); }),
         managePalettes: vi.fn(() => { calls.push('managePalettes'); }),
         setShowMembers: vi.fn((s: boolean) => { calls.push('setShowMembers:' + s); }),
+        setNodeStyle: vi.fn((n: string) => { calls.push('setNodeStyle:' + n); }),
+        setColorSet: vi.fn((c: string) => { calls.push('setColorSet:' + c); }),
     };
     const view: CanvasView = {
         state: {
@@ -54,6 +57,8 @@ function makeView(state: Partial<CanvasViewState> = {}) {
             shownViewpointId: '',
             concreteSyntaxes: [...VIEWPOINTS, ...TAB_ENTRIES],
             showMembers: true,
+            nodeStyle: 'bar',
+            colorSet: 'blue',
             ...state,
         },
         actions: actions as unknown as CanvasView['actions'],
@@ -398,5 +403,44 @@ describe('openingNotationView — the retired notation ids mapped at open (P-202
         resetTabViewPrefs();
         noteTabViewPref('T', 'notation', 'toString');
         expect(openingNotationView('T', storage)).toEqual({ notation: 'uml', showMembers: true });
+    });
+});
+
+describe('openingAbstractSyntaxLook — node style and color set per tab (P-2026-11-30-1343)', () => {
+    const fresh = () => { resetTabViewPrefs(); return new MemoryStorage() as unknown as Storage; };
+
+    it('opens on Accent bar plus Blue when nothing is stored', () => {
+        expect(openingAbstractSyntaxLook('T', fresh())).toEqual({ nodeStyle: 'bar', colorSet: 'blue' });
+    });
+
+    it('opens on the global keys when the tab has no value of its own', () => {
+        const storage = fresh();
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'ink');
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorSet, 'high-contrast');
+        expect(openingAbstractSyntaxLook('T', storage)).toEqual({ nodeStyle: 'ink', colorSet: 'high-contrast' });
+        expect(openingAbstractSyntaxLook(undefined, storage)).toEqual({ nodeStyle: 'ink', colorSet: 'high-contrast' });
+    });
+
+    it('the tab value wins over the global key, each axis on its own; two tabs keep different pairs', () => {
+        const storage = fresh();
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'ink');
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorSet, 'slate');
+        noteTabViewPref('T', 'nodeStyle', 'solid');
+        expect(openingAbstractSyntaxLook('T', storage)).toEqual({ nodeStyle: 'solid', colorSet: 'slate' });
+        noteTabViewPref('T~tab2', 'colorSet', 'blue');
+        noteTabViewPref('T~tab2', 'nodeStyle', 'bar');
+        expect(openingAbstractSyntaxLook('T~tab2', storage)).toEqual({ nodeStyle: 'bar', colorSet: 'blue' });
+        expect(openingAbstractSyntaxLook('T', storage)).toEqual({ nodeStyle: 'solid', colorSet: 'slate' });
+    });
+
+    it('an unknown value is the default: in the global key, and on the tab when the global key is absent or unknown', () => {
+        const storage = fresh();
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'neon');
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorSet, 'monochrome');
+        expect(openingAbstractSyntaxLook('T', storage)).toEqual({ nodeStyle: 'bar', colorSet: 'blue' });
+        noteTabViewPref('T', 'nodeStyle', 'toString');
+        noteTabViewPref('T', 'colorSet', '');
+        expect(openingAbstractSyntaxLook('T', storage)).toEqual({ nodeStyle: 'bar', colorSet: 'blue' });
+        expect(openingAbstractSyntaxLook('T', null)).toEqual({ nodeStyle: 'bar', colorSet: 'blue' });
     });
 });

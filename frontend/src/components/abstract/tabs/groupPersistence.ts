@@ -25,7 +25,7 @@ const SUMMARY_TAB_ID = 'project_summary';
  * One tab of the record. The summary tab of an older record carries its id only. `notation` and `colorScheme` are the
  * tab's own canvas view (P-2026-11-21-0100), absent in an older record: the tab then opens on the last value chosen.
  */
-export interface SavedGroupTab { id: string; modelId?: string; viewpointId?: string | null; notation?: string; colorScheme?: string; showMembers?: boolean }
+export interface SavedGroupTab { id: string; modelId?: string; viewpointId?: string | null; notation?: string; colorScheme?: string; showMembers?: boolean; nodeStyle?: string; colorSet?: string }
 export interface SavedGroupPanel { id?: string; size?: number; group?: string; activeId?: string; tabs: SavedGroupTab[]; panelLock?: {} }
 export interface SavedGroupBox { id?: string; size?: number; mode?: string; children: Array<SavedGroupPanel | SavedGroupBox> }
 export interface EditorGroupsRecord { v: number; layout: { dockbox: SavedGroupBox }; activeGroup: number }
@@ -66,8 +66,9 @@ export function setGroupsChangeListener(listener: (() => void) | null): void { c
 // value chosen anywhere (the global key, what every canvas read before), else on the default. A choice writes both.
 
 // `showMembers` (P-2026-11-29-1740) is the third: whether the abstract syntax nodes show their body, default true.
-export type TabViewPref = 'notation' | 'colorScheme' | 'showMembers';
-export type TabViewPrefs = { notation?: string; colorScheme?: string; showMembers?: boolean };
+// `nodeStyle` and `colorSet` (P-2026-11-30-1343) are the look of the abstract syntax, string ids checked by the canvas.
+export type TabViewPref = 'notation' | 'colorScheme' | 'showMembers' | 'nodeStyle' | 'colorSet';
+export type TabViewPrefs = { notation?: string; colorScheme?: string; showMembers?: boolean; nodeStyle?: string; colorSet?: string };
 /** The preferences whose value is a string id, read through `openingViewPref`. */
 export type StringViewPref = Exclude<TabViewPref, 'showMembers'>;
 
@@ -76,6 +77,8 @@ export const GLOBAL_VIEW_PREF_KEYS: Readonly<Record<TabViewPref, string>> = {
     notation: 'editor-v2-notation',
     colorScheme: 'editor-v2-color-scheme',
     showMembers: 'editor-v2-show-members',
+    nodeStyle: 'editor-v2-node-style',
+    colorSet: 'editor-v2-color-set',
 };
 
 const tabViewPrefs = new Map<string, TabViewPrefs>();
@@ -170,6 +173,8 @@ function viewPrefFields(prefs: TabViewPrefs | undefined): TabViewPrefs {
     if (typeof prefs?.notation === 'string') out.notation = prefs.notation;
     if (typeof prefs?.colorScheme === 'string') out.colorScheme = prefs.colorScheme;
     if (typeof prefs?.showMembers === 'boolean') out.showMembers = prefs.showMembers;
+    if (typeof prefs?.nodeStyle === 'string') out.nodeStyle = prefs.nodeStyle;
+    if (typeof prefs?.colorSet === 'string') out.colorSet = prefs.colorSet;
     return out;
 }
 
@@ -233,6 +238,7 @@ export function validateGroupsRecord(raw: any): EditorGroupsRecord | null {
         if (t.id === SUMMARY_TAB_ID) return true;
         if (typeof t.modelId !== 'string' || modelOfTabId(t.id) !== t.modelId) return false;
         if (!isOptString(t.notation) || !isOptString(t.colorScheme)) return false;
+        if (!isOptString(t.nodeStyle) || !isOptString(t.colorSet)) return false;
         if (t.showMembers !== undefined && typeof t.showMembers !== 'boolean') return false;
         return t.viewpointId === null || t.viewpointId === undefined || typeof t.viewpointId === 'string';
     };

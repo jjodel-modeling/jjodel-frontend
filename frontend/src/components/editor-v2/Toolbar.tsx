@@ -2,7 +2,8 @@ import { Fragment, useState, useEffect, useRef, useCallback, useMemo } from 'rea
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
-import type { NotationMode, ActiveColorScheme, CustomColorScheme } from './types';
+import type { NotationMode, ActiveColorScheme, CustomColorScheme, NodeStyle, ColorSet } from './types';
+import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE } from './types';
 import ColorSchemeSelector from './components/ColorSchemeSelector';
 import HighlightPalette from './components/HighlightPalette';
 // Geometry of the portalled syntax menu. Imported, not re-derived: this helper is the
@@ -73,6 +74,14 @@ interface ToolbarProps {
     showMembers?: boolean;
     /** Sets it on the tab's canvas (P-2026-11-29-1740); reached only through the published canvas view. */
     onShowMembersChange?: (show: boolean) => void;
+    /** The node style of the abstract syntax (P-2026-11-30-1343); absent is the default. Published only. */
+    nodeStyle?: NodeStyle;
+    /** Sets it on the tab's canvas (P-2026-11-30-1343); reached only through the published canvas view. */
+    onNodeStyleChange?: (style: NodeStyle) => void;
+    /** The color set of the abstract syntax (P-2026-11-30-1343); absent is the default. Published only. */
+    colorSet?: ColorSet;
+    /** Sets it on the tab's canvas (P-2026-11-30-1343); reached only through the published canvas view. */
+    onColorSetChange?: (set: ColorSet) => void;
     customPalettes: CustomColorScheme[];
     onCreateCustomPalette: (name: string, seed: string) => void;
     onRenamePalette: (id: string, name: string) => void;
@@ -273,6 +282,10 @@ function Toolbar({
     onColorSchemeChange,
     showMembers,
     onShowMembersChange,
+    nodeStyle,
+    onNodeStyleChange,
+    colorSet,
+    onColorSetChange,
     customPalettes,
     onCreateCustomPalette,
     onRenamePalette,
@@ -528,6 +541,8 @@ function Toolbar({
         pickSyntax: handleViewpointChange,
         setColorScheme: onColorSchemeChange,
         setShowMembers: show => onShowMembersChange?.(show),
+        setNodeStyle: style => onNodeStyleChange?.(style),
+        setColorSet: set => onColorSetChange?.(set),
         managePalettes: () => {
             const bar = syntaxTriggerRef.current?.closest('.editor-v2-toolbar');
             if (bar) setPaletteManagerRect(bar.getBoundingClientRect());
@@ -540,12 +555,15 @@ function Toolbar({
         setColorScheme: c => viewActionsRef.current?.setColorScheme(c),
         managePalettes: () => viewActionsRef.current?.managePalettes(),
         setShowMembers: s => viewActionsRef.current?.setShowMembers(s),
+        setNodeStyle: s => viewActionsRef.current?.setNodeStyle(s),
+        setColorSet: s => viewActionsRef.current?.setColorSet(s),
     }), []);
     // `concreteSyntaxes` is rebuilt every render; its signature is the dependency.
     const canvasView = useMemo<CanvasView>(() => ({
-        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes, showMembers: showMembers ?? true },
+        state: { notation, colorScheme, customPalettes, shownViewpointId, concreteSyntaxes, showMembers: showMembers ?? true,
+            nodeStyle: nodeStyle ?? DEFAULT_NODE_STYLE, colorSet: colorSet ?? DEFAULT_COLOR_SET },
         actions: viewActions,
-    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions, showMembers]);
+    }), [notation, colorScheme, customPalettes, shownViewpointId, concreteSignature, viewActions, showMembers, nodeStyle, colorSet]);
     useEffect(() => {
         if (!tabId) return;
         publishCanvasView(tabId, canvasView);
