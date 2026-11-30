@@ -1343,3 +1343,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: Two conflicts as measured, `decisions.md` and `dcn.md`, resolved by union, trunk first, 0 deletions against either side. 18 probes once, R-MT-45 absent. Vitest 17077 as expected (17060 + 17), 0 failed tests, 3 known import reds; hooks 990; typecheck, scripts, build, check:docs 5/5, agents, scripts, addonly green. Branch-only timing reds green on the merge. Prompts 1215/1320 carry no Status line. Tip moved to 4a6a6c2f5 (as-look) before this commit, accepted.
 **Prompt document name**: 2026-11-30 13:42
+
+## 2026-11-30 — feat: optional host builtins for the JjTL executor, slice e2 (P-2026-11-30-1321)
+**Prompt**: P-2026-11-30-1321, lane full: an optional `hostBuiltins` executor option, SPEC §7.2 "Host builtins", tests; no DCN builtin registered
+**Files touched**: `frontend/src/jjtl/executor/executor.ts`, `frontend/src/jjtl/executor/__tests__/host-builtins.test.ts` (`8ca1e57d0`); `frontend/src/jjtl/SPEC.md` (`7ea26b834`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Constructor option `new JjtlExecutor(ast, { hostBuiltins })`: one optional parameter, `execute` keeps two positional args. Name `hostBuiltins` absent from src and scripts before. Clash with builtin, helper or called rule is a run error. Gates: typecheck 0; new file 14/14, guard mutation kills 6; vitest src/jjtl 956 passed, 1 file red at import (`ai-prompt-sanitization`, known §17); build exit 0.
+**Prompt document name**: 2026-11-30 13:21

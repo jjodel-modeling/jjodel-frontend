@@ -699,6 +699,18 @@ type CreationShape =
     | { kind: 'unknownFeature'; featureName: string }
     | { kind: 'unsupportedBody'; featureName: string };
 
+/**
+ * Options a host hands to the executor (SPEC §7.2, "Host builtins").
+ *
+ * `hostBuiltins`: synchronous JjEL functions by name, registered on the run's root
+ * context after the executor's own builtins, helpers and called rules; a name one of
+ * those already holds is an error of the run, not a shadow. A host builtin that throws
+ * fails the mapping as any other builtin does (R-FA-11).
+ */
+export interface JjtlExecutorOptions {
+    hostBuiltins?: Readonly<Record<string, JjelFunction>>;
+}
+
 export class JjtlExecutor {
     private ast: TransformationAST;
     private context!: ExecutionContext;
@@ -774,7 +786,7 @@ export class JjtlExecutor {
         executionTimeMs: 0,
     };
 
-    constructor(ast: TransformationAST) {
+    constructor(ast: TransformationAST, private readonly options: JjtlExecutorOptions = {}) {
         this.ast = ast;
     }
 
@@ -854,6 +866,9 @@ export class JjtlExecutor {
 
             // Called rules become JjEL builtins (slice B)
             this.registerRules();
+
+            // Builtins the host hands over, after every name the transformation owns
+            this.registerHostBuiltins();
 
             // Create target model container
             const targetModel: TargetModel = {
@@ -3485,6 +3500,21 @@ export class JjtlExecutor {
             this.context.evalContext.registerBuiltin(name, createFunction(params, (args: JjelValue[]) =>
                 this.makeDemand({ kind: 'call', rule, args: [...args], callerEnv: this.currentEnvironment() }) as JjelValue
             ));
+        }
+    }
+
+    /**
+     * Register the host builtins of the options (SPEC §7.2). A name taken by an executor
+     * builtin, a helper or a called rule is an error: the run stops before pass 1.
+     */
+    private registerHostBuiltins(): void {
+        const ctx = this.context.evalContext;
+        for (const [name, fn] of Object.entries(this.options.hostBuiltins ?? {})) {
+            if (ctx.getBuiltin(name)) {
+                this.errors.push(`Host builtin '${name}' has the name of a builtin, a helper or a called rule.`);
+                continue;
+            }
+            ctx.registerBuiltin(name, fn);
         }
     }
 
