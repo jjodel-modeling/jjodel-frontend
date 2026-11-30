@@ -8,6 +8,7 @@ import {
     retainTabViewPrefs, setGroupsChangeListener, tabViewPrefsOf, tabViewpointOf, validateGroupsRecord, writeGroupsRecord,
     type EditorGroupsRecord,
 } from '../groupPersistence';
+import { DEFAULT_COLOR_SET, DEFAULT_NODE_STYLE, readColorSet, readNodeStyle } from '../../../editor-v2/types';
 
 const panel = (id: string, ids: string[], activeId = ids[0], size = 500) =>
     ({ id, size, group: 'models', activeId, tabs: ids.map(t => ({ id: t })) });
@@ -372,5 +373,89 @@ describe('groupPersistence', () => {
         expect(tabViewPrefsOf('A~tab2')).toBeUndefined();
         expect(tabViewPrefsOf('A')).toEqual({ showMembers: false });
         expect(openingShowMembers('A~tab2', storage)).toBe(false);
+    });
+
+    // P-2026-11-30-1343: node style and color set of the abstract syntax, two string prefs read through their readers.
+    const isNodeStyle = (v: string) => readNodeStyle(v) === v;
+    const isColorSet = (v: string) => readColorSet(v) === v;
+    const openStyle = (tabId: string | undefined, storage: any) =>
+        readNodeStyle(openingViewPref(tabId, 'nodeStyle', isNodeStyle, DEFAULT_NODE_STYLE, storage));
+    const openSet = (tabId: string | undefined, storage: any) =>
+        readColorSet(openingViewPref(tabId, 'colorSet', isColorSet, DEFAULT_COLOR_SET, storage));
+
+    it('node style and color set: the global keys are the ones the look already read', () => {
+        expect(GLOBAL_VIEW_PREF_KEYS.nodeStyle).toBe('editor-v2-node-style');
+        expect(GLOBAL_VIEW_PREF_KEYS.colorSet).toBe('editor-v2-color-set');
+    });
+
+    it('node style and color set open on the tab value, else on the global key, else on Accent bar plus Blue', () => {
+        const storage = new MemoryStorage() as any;
+        expect([openStyle('A', storage), openSet('A', storage)]).toEqual(['bar', 'blue']);
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'ink');
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorSet, 'slate');
+        expect([openStyle('A', storage), openSet('A', storage)]).toEqual(['ink', 'slate']);
+        noteTabViewPref('A', 'nodeStyle', 'solid');
+        noteTabViewPref('A', 'colorSet', 'high-contrast');
+        expect([openStyle('A', storage), openSet('A', storage)]).toEqual(['solid', 'high-contrast']);
+        // Two tabs of the same model keep different pairs.
+        noteTabViewPref('A~tab2', 'nodeStyle', 'bar');
+        noteTabViewPref('A~tab2', 'colorSet', 'blue');
+        expect([openStyle('A~tab2', storage), openSet('A~tab2', storage)]).toEqual(['bar', 'blue']);
+        expect([openStyle('B', storage), openSet('B', storage)]).toEqual(['ink', 'slate']);
+        expect([openStyle(undefined, storage), openSet(undefined, storage)]).toEqual(['ink', 'slate']);
+    });
+
+    it('an unknown node style or color set is the default, in the global key and with a throwing storage', () => {
+        const storage = new MemoryStorage() as any;
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.nodeStyle, 'neon');
+        storage.setItem(GLOBAL_VIEW_PREF_KEYS.colorSet, 'monochrome');
+        expect([openStyle('A', storage), openSet('A', storage)]).toEqual(['bar', 'blue']);
+        // An unknown tab value counts as absent, as for the notation: the global key, here unknown too, so the default.
+        noteTabViewPref('A', 'nodeStyle', 'gone');
+        noteTabViewPref('A', 'colorSet', 'gone');
+        expect([openStyle('A', storage), openSet('A', storage)]).toEqual(['bar', 'blue']);
+        expect([openStyle('B', throwing), openSet('B', throwing)]).toEqual(['bar', 'blue']);
+    });
+
+    it('a node style or color set choice writes the tab value and the global key', () => {
+        const storage = new MemoryStorage() as any;
+        chooseViewPref('B', 'nodeStyle', 'ink', storage);
+        chooseViewPref('B', 'colorSet', 'slate', storage);
+        expect(tabViewPrefsOf('B')).toEqual({ nodeStyle: 'ink', colorSet: 'slate' });
+        expect(storage.getItem('editor-v2-node-style')).toBe('ink');
+        expect(storage.getItem('editor-v2-color-set')).toBe('slate');
+        retainTabViewPrefs(['A']);
+        expect(tabViewPrefsOf('B')).toBeUndefined();
+    });
+
+    it('round trip: node style and color set travel with the tab; a tab with none stores none', () => {
+        const storage = new MemoryStorage() as any;
+        const prefs: Record<string, any> = { A: { nodeStyle: 'solid', colorSet: 'slate', showMembers: false }, B: { colorSet: 'high-contrast' } };
+        const r = buildGroupsRecord(saved(panel('+2', ['A']), panel('+3', ['B', 'M'])), '+3',
+            { isArtifactTab, viewpointOf: () => null, viewPrefsOf: id => prefs[id] });
+        writeGroupsRecord('k', r, storage);
+        const plan = pruneGroupsRecord(readGroupsRecord('k', storage)!, keepAll);
+        const [g1, g2] = plan.layout.dockbox.children as any[];
+        expect(g1.tabs[0]).toEqual({ id: 'A', modelId: 'A', viewpointId: null, nodeStyle: 'solid', colorSet: 'slate', showMembers: false });
+        expect(g2.tabs[0]).toEqual({ id: 'B', modelId: 'B', viewpointId: null, colorSet: 'high-contrast' });
+        expect('nodeStyle' in g2.tabs[1] || 'colorSet' in g2.tabs[1]).toBe(false);
+        expect(plan.tabs.map(t => [t.id, t.nodeStyle, t.colorSet])).toEqual([['A', 'solid', 'slate'], ['B', undefined, 'high-contrast'], ['M', undefined, undefined]]);
+    });
+
+    it('a record whose node style or color set is not a string is refused; an older record without them is read as before', () => {
+        const ok = twoGroups();
+        const older = JSON.parse(JSON.stringify(ok));
+        expect(validateGroupsRecord(older)).toEqual(ok);
+        for (const field of ['nodeStyle', 'colorSet']) {
+            for (const v of [3, true, null, {}, ['bar']]) {
+                const bad = JSON.parse(JSON.stringify(ok));
+                (bad.layout.dockbox.children[0] as any).tabs[0][field] = v;
+                expect(validateGroupsRecord(bad)).toBeNull();
+            }
+        }
+        // A string the readers do not know is still a well-formed record: it reads as the default at open.
+        const unknown = JSON.parse(JSON.stringify(ok));
+        (unknown.layout.dockbox.children[0] as any).tabs[0].nodeStyle = 'neon';
+        expect(validateGroupsRecord(unknown)).not.toBeNull();
     });
 });

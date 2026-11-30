@@ -140,7 +140,7 @@ import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { createViewInWorkbench, hasCreatableViewpoint, resolveParentViewpoint } from '../../utils/lastViewpoint';
 import DockManager from '../abstract/DockManager';
 import { chooseShowMembers, chooseViewPref, noteTabViewPref, openingViewPref } from '../abstract/tabs/groupPersistence';
-import { openingNotationView } from './canvasViewChoices';
+import { openingAbstractSyntaxLook, openingNotationView } from './canvasViewChoices';
 import SimulationPanel from './sim/SimulationPanel';
 import { simPillVisible } from './sim/simRoleStatus';
 import { getSimRun, useSimVersion } from './sim/simRunState';
@@ -1236,13 +1236,28 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     useEffect(() => { noteTabViewPref(tabId, 'colorScheme', colorScheme); }, [tabId, colorScheme]);
 
     // Node style and color set of the abstract syntax (P-2026-11-30-1205): on the root only while the scheme is
-    // `default`. Two global keys, read once at mount and validated, override the pair until the selector lane exists.
-    const [nodeStyle] = useState<NodeStyle>(() => {
-        try { return readNodeStyle(localStorage.getItem('editor-v2-node-style')); } catch { return readNodeStyle(null); }
-    });
-    const [colorSet] = useState<ColorSet>(() => {
-        try { return readColorSet(localStorage.getItem('editor-v2-color-set')); } catch { return readColorSet(null); }
-    });
+    // `default`. Per tab since P-2026-11-30-1343, as the notation: the tab's value, else the global keys
+    // `editor-v2-node-style` and `editor-v2-color-set`, else Accent bar plus Blue; an unknown value is the default.
+    // No menu entry sets them yet; the canvas view publishes them. The editor context does not carry them: no node
+    // reads the pair, the look is the root classes below.
+    const [openingLook] = useState(() => openingAbstractSyntaxLook(tabId));
+    const [nodeStyle, setNodeStyle] = useState<NodeStyle>(openingLook.nodeStyle);
+    const [colorSet, setColorSet] = useState<ColorSet>(openingLook.colorSet);
+
+    useEffect(() => { noteTabViewPref(tabId, 'nodeStyle', nodeStyle); }, [tabId, nodeStyle]);
+    useEffect(() => { noteTabViewPref(tabId, 'colorSet', colorSet); }, [tabId, colorSet]);
+
+    // A choice: the tab's value and the global key, as a notation or colors choice.
+    const chooseNodeStyle = useCallback((next: NodeStyle) => {
+        const style = readNodeStyle(next);
+        setNodeStyle(style);
+        chooseViewPref(tabId, 'nodeStyle', style);
+    }, [tabId]);
+    const chooseColorSet = useCallback((next: ColorSet) => {
+        const set = readColorSet(next);
+        setColorSet(set);
+        chooseViewPref(tabId, 'colorSet', set);
+    }, [tabId]);
 
     // A choice (View › Colors, its Palette submenu, the palette manager, a new palette): the tab's value and the global key.
     const chooseColorScheme = useCallback((next: ActiveColorScheme) => {
@@ -5594,6 +5609,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         onColorSchemeChange={chooseColorScheme}
                         showMembers={showMembers}
                         onShowMembersChange={chooseMembersShown}
+                        nodeStyle={nodeStyle}
+                        onNodeStyleChange={chooseNodeStyle}
+                        colorSet={colorSet}
+                        onColorSetChange={chooseColorSet}
                         customPalettes={customPalettes}
                         onCreateCustomPalette={handleCreateCustomPalette}
                         onRenamePalette={handleRenameCustomPalette}
