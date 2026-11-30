@@ -73,3 +73,13 @@ On branch `as-pick` (worktree `~/jjodel-w-aspick`), waiting for Alfonso's visual
 ## Chronology
 
 Morning: mockup B chosen, lane 1205 written and run, the Ink defect found by Alfonso and fixed, two context ceilings handled by handoff. 13:23 GO on the default; merge of `as-style`. 13:37 and 13:41 the edge lane and the pref lane start in parallel; the pref lane asks for two more files and gets them. 14:04 GO on the edges. 14:09 to 14:35 the two merges land in sequence. 14:37 the selector lane starts, stops on the missing chip, resumes at 14:46, commits code and probe by 15:10, hits its ceiling, resumes fresh for the closure texts.
+
+## Addendum 2026-11-30 17:30: the selectors on the trunk
+
+- Alfonso tried the selectors live at 15:22 on a dev server the chat started from the worktree (`http://localhost:3170/`). Finding: picking a curated palette dropped the node style and the old header fill read as another style.
+- Decision, Alfonso 15:24 «procedi così»: the five curated palettes (Sapphire to Crimson) leave View › Colors and the palette editor and open as `default`, keeping the tab's pair; Style is disabled only while a custom palette is active; nothing deleted. Commits `7a3b4ea8f` (code) and `540411faf` (probe, 44 of 44). R-MT-47, closure `b12868c95`. Visual GO at 16:01.
+- Merge P-2026-11-30-1606: `as-pick` into the trunk as `2741bb7de`, rollback tag `pre-as-pick` on `f113fa74a`. The worker exited blocked: 10 vitest failures of 17118 in five files the branch does not touch, while the load average was 250 to 590. Rerun alone on the merged trunk: outline 28/28, languageService 62/62, then completion, laneRun and laneRunDirect 245/245 at load 10. Resolved with `lane-run resolve`; Status flip and log entry written by the chat (`61555fe21`).
+- State: R-MT-41 to R-MT-47 are on the trunk, nothing pushed. Open for Alfonso: a look on 3001 after a hard refresh, then the push.
+- Remaining lanes, only on his word: custom palettes as ramps; deletion of the old schemes, the five palettes and the retired notation code; rename of «Structured»; optionally the node style inside the syntax chip.
+- Tickets: custom palettes are held per canvas, so one made in a group is missing from another group's editor until a reload; the «Theme:» button of the palette editor is hidden by `CanvasViewControls.scss:213`; the time-budget and corpus tests of the textual service and the harness tests of `lane-run` fail under heavy load (the 532 s corpus test in `completion.test.ts` first).
+- Lessons: for a UI lane start a dev server from the worktree and let Alfonso try it, crops are not enough; do not merge while the load average is in the hundreds, the vitest gate fails on timeouts and a rerun under the same load proves nothing.
