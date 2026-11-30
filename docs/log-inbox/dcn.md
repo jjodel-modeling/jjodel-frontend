@@ -1520,3 +1520,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Main finding: dcnStep fires an active redefinition when the static guard is false (dcnStep.ts:382-406), against R-OL-2; read, not measured. compileModelRun refuses DCN, so a fromDcnRun.ts front end is needed. OL-Core lacks a conditional and a post-state halt (A1, A2) for S5, double writes, unclassified/ambiguous. Step mode: S1 recommended. Draft R-OL-9 in report §6.5; ten questions in §9.
 **Prompt document name**: 2026-11-30 22:55
+
+## 2026-12-01 — merge: dcn-ol-disc into alfonso-frontend-jjtl (P-2026-12-01-0006)
+**Prompt**: `claude_2026-12-01_0006_prompt_merge_dcn-ol-disc.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-ol-disc` at `9c0d08c2a` into `alfonso-frontend-jjtl`, merge base `10894181d`, 3 commits on the branch side.
+**Files touched**: merge `0bae56672`: 3 files from the branch side (`docs/discovery/discovery_2026-11-30_dcn_object_layer.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-11-30_2255_prompt_dcn_object_layer_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0bae56672` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17252 tests in 666 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge, all gates green, 3 known import reds
+**Notes**: Rollback tag `pre-dcn-ol-disc` on `743fa4e9f` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0006/result.json`.
+**Prompt document name**: 2026-12-01 00:06
