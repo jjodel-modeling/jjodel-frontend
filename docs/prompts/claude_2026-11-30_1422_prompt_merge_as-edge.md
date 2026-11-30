@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-1422
 Chat: C-2026-11-29-1405
 Request: https://claude.ai/code/session_01DQt9R3GH9beKi53TrsUqtX (merge of as-edge launched by chat C-2026-11-29-1405)
 Lane: full (merge; 2 conflicts: `docs/decisions.md`, `docs/log-inbox/multi-tab.md` measured)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane merge · a2c9177c7 · verifica visiva passata 2026-11-30 (merge gates green per result.json, eight of eight; as-style probe 89/89 on the branch; Alfonso's visual GO on edges-before.png and edges-default.png, 2026-11-30 14:04; no browser smoke on 3001 by the chat)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-30-1422 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

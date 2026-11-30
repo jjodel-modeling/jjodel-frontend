@@ -977,3 +977,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (Alfonso's visual GO 2026-11-30 14:04 on `~/.jjodel-lanes/P-2026-11-30-1338/shots/edges-before.png` and `edges-default.png`)
 **Notes**: Rules changed in `EditorV2.scss`: `.inheritance-edge` stroke (3041), `.inheritance-junction` fill (3055), `.inheritance-marker` stroke (3105), new `marker[id^='ir-triangle-hollow-'] > .inheritance-marker` (3117) so the IR hollow-triangle termination keeps `--edge-marker-stroke`. IR edge views decorate only `instanceRef` and `composition` edges (`irEdgeViews.ts:235`), so no IR edge carries `.inheritance-edge`. Contrast 4.34:1 on #f1f5f9.
 **Prompt document name**: 2026-11-30 13:38
+
+## 2026-11-30 — merge: as-edge into alfonso-frontend-jjtl (P-2026-11-30-1422)
+**Prompt**: `claude_2026-11-30_1422_prompt_merge_as-edge.md`, a direct merge by `lane-run merge --direct`, no session: `as-edge` at `5f954f07a` into `alfonso-frontend-jjtl`, merge base `7f541bb5d`, 3 commits on the branch side.
+**Files touched**: merge `a2c9177c7`: 7 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1338_prompt_as_edge_ink.md`, `frontend/scripts/probe/as-style-probe.ts`, `frontend/src/components/editor-v2/EditorV2.scss`, `frontend/src/components/editor-v2/_node-styles.scss`, `frontend/src/components/editor-v2/edges/__tests__/inheritanceStyle.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a2c9177c7` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17090 tests in 658 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 89/89 on the branch; Alfonso's visual GO on edges-before.png and edges-default.png, 2026-11-30 14:04; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-edge` on `baebff868` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/multi-tab.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1422/result.json`.
+**Prompt document name**: 2026-11-30 14:22
