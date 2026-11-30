@@ -69,3 +69,11 @@ Chat C-2026-11-27-2037, session https://claude.ai/code/session_01DQt9R74Kg6JUVh5
 - `resume --fresh` takes no text: write the decision into `handoff.md` before `lane-run handoff`.
 - After a take-trunk merge, ask the lane to rerun the visual probes on the merged tree before the GO; the merge lane's
   gates do not include them.
+
+## Addendum 2026-11-30: bare slot names in DCN expressions (R-DCN-54)
+
+- Alfonso 2026-11-29 13:56-18:07: `inv:` rows drop `self.` only in the view; he asked that the text itself may omit it. Discovery P-2026-11-29-1400 (`c502ef60c`) measured that today a bare slot name in a DCN guard or invariant silently reads the Property element of the same name (`false`, no warning), and that `with self do` breaks the guard compiler, the classification space, `wp` and the JjTL translate. Alfonso 18:07 «ok»: shape P and the nine recommendations, recorded as R-DCN-54.
+- Lane P-2026-11-29-1810 (three sessions, two context ceilings, then killed by a Mac DNS failure after the gates; the chat committed the log `ee7400791` and the Status flip `a3ca8f3b5`): row `3b3c41afe`, memo to C-2026-11-28-1305 `c649b1243`, walker `qualifyBareNames` in `jjel/transform/qualify.ts` `d121bd6bf`, parser option `bareTarget` and the DCN funnels with the shared scope helper `dcnBareNames.ts` `e6d03e5bd`, probes `99150a05b`. A bare name resolves on the owning static class's feature closure; bound names and roots win (OCL order); an unresolved name is a W1 problem and a run defect. C1/C2/C5/C6 now equal the `self.` form. Drone 40/0 and 16/0, crossing 34/0 and 33/33.
+- Merge P-2026-11-30-1206: `722113ef6`, closure `51458dafb`; vitest 17050 passed, 0 failed, hook tests 990.
+- Worktrees `~/jjodel-w-vpswitch`, `-replay`, `-invself`, `-barenames` removed on Alfonso's «decidi tu» (2026-11-30 13:15); branches kept.
+- Open: SPEC §6.1 of JjEL describes a resolution order the evaluator does not apply (lexical scopes, innermost first); docs-only lane, not launched. The JjTL call of `qualifyBareNames` before `translate` belongs to C-2026-11-28-1305 (memo). Tickets as above.
