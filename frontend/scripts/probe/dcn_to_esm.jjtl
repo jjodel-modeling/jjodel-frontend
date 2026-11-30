@@ -1,0 +1,80 @@
+transformation dcn_to_esm
+from DCN
+to GeneratedESM
+
+-- dcn_to_esm, slice e4 (P-2026-11-30-2200; R-DCN-45, R-DCN-51, R-DCN-55..61).
+--
+-- The planner (frontend/src/model/dcn/dcnToEsm.ts) decides machines, states, transitions,
+-- variables and events; dcnToEsmBuiltins.ts hands its plan to this transformation as the
+-- host builtins esmMachines, esmStates, esmState, esmTransitions, esmEvents, esmEvent,
+-- esmVariables and esmTranslateMap. Every element of GeneratedESM is created here, by a
+-- rule whose first argument is the DCN element it is traced back to:
+--   EsmModel    the DCN model root (the Package), matched
+--   Machine     the object (InstanceSpecification), one per (object, viewpoint) and one per
+--               object with no viewpoint (R-DCN-51)
+--   State       the object, as Initial, State or Halting, unique per (object, machine, state)
+--   Transition  the operation or monitor of its DCN entry
+--   Event       the operation of its first transition; tick, the model root (R-DCN-59)
+--   Variable    the object whose slot it stands for
+-- Guards and effects come in the source vocabulary (self.battery) and are translated here,
+-- one translate(term, map) per binding, with the machine's map (R-DCN-56): the trace records
+-- the translation.
+
+-- The source element with this id; the model root for null.
+helper subject(id: String) -> Any {
+    if id == null then data.filter(x => x.className == 'Package').first() else data.filter(x => x.id == id).first()
+}
+
+Package p -> EsmModel {
+    machines := data.flatMap(o => esmMachines(o.id).map(m => mkMachine(o, m)))
+    events := esmEvents().map(e => eventOf(e.name))
+    variables := esmVariables().map(v => mkVariable(subject(v.objectId), v))
+}
+
+rule mkMachine(o, m) -> Machine {
+    name := m.name
+    object := m.object
+    viewpoint := m.viewpoint
+    states := esmStates(m.name).map(s => stateOf(o, m.name, s.name))
+}
+
+-- One target per (object, machine, state): the states of a machine and every nextState
+-- that names the state reach the same element.
+rule stateOf(o, mn, sn) = if esmState(mn, sn).kind == 'Initial' then mkInitial(o, mn, sn) else if esmState(mn, sn).kind == 'Halting' then mkHalting(o, mn, sn) else mkState(o, mn, sn)
+
+unique rule mkInitial(o, mn, sn) -> Initial {
+    classes := esmState(mn, sn).classes
+    transitions := esmTransitions(mn, sn).map(t => mkTransition(subject(t.subjectId), t))
+}
+
+unique rule mkState(o, mn, sn) -> State {
+    classes := esmState(mn, sn).classes
+    transitions := esmTransitions(mn, sn).map(t => mkTransition(subject(t.subjectId), t))
+}
+
+unique rule mkHalting(o, mn, sn) -> Halting {
+    classes := esmState(mn, sn).classes
+    reason := esmState(mn, sn).halting
+}
+
+rule mkTransition(e, t) -> Transition {
+    guard := translate(t.guard, esmTranslateMap(t.machine))
+    effect := translate(t.effect, esmTranslateMap(t.machine))
+    dcnEntry := t.entry
+    nextState := stateOf(subject(t.objectId), t.machine, t.to)
+    event := eventOf(t.event)
+}
+
+rule eventOf(en) = mkEvent(subject(esmEvent(en).subjectId), en)
+
+unique rule mkEvent(s, en) -> Event {
+    name := en
+}
+
+rule mkVariable(o, v) -> Variable {
+    name := v.name
+    domain := v.domain
+    initial := v.initial
+    object := v.object
+    feature := v.feature
+}
