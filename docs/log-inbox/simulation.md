@@ -226,3 +226,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Prompt document name**: 2026-11-29 08:58
 
 **Ticket** (to the codegen front, `frontend/src/codegen/target/js/access.ts`): the local copy of `modelRunBag` is removed. `compileModelRun` now reads the model's declarations through `modelGlobals(lookup, modelId, raw)` (`model/simulation/variableDomain.ts`), the helper `simBridge.ts` reads: the bag globals followed by the `Variable` instances in model order, both dropped when the profile turns `stateAttributes` off. The oracle parity on σ0 and five steps is pinned in `simVariables.test.ts`; a future copy in the codegen target must go through the helper (mutant «the codegen copy bypassing the helper», killed there).
+
+## 2026-11-30 — merge: sim-variables takes alfonso-frontend-jjtl (P-2026-11-30-2044)
+**Prompt**: `claude_2026-11-30_2044_prompt_sim-variables_take_trunk.md`, RC-14: the trunk `alfonso-frontend-jjtl` at `5b9825256` into `sim-variables` with one `--no-ff` merge before the branch's own merge; merge base `145bfbb1e`, 172 trunk commits against 10 of the branch.
+**Files touched**: merge `ed6907709`: 139 files from the trunk side, the only file changed on both sides `frontend/src/components/editor-v2/sim/simBridge.ts`, auto-merged; this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ed6907709`: typecheck exit 0, no error; typecheck:scripts exit 0; vitest 17232 passed + 3 skipped in 666 files, 3 red at import, exactly the trunk's 17163 in 663 plus the branch's 69 in 3; hooks 990 = trunk; build exit 0; check:docs 5/5; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, 2026-11-30: the GO of Alfonso on the Variables section and the Watch list stands on the merged tree; Alfonso in the morning digest
+**Notes**: merge-tree zero conflicts; no union needed in `docs/decisions.md` or `docs/log-inbox/*.md`, 21 decision rows and 46 headings probed once each, R-MT-49 absent. `simBridge.ts` read whole: branch hunks (import, `startRun`) and trunk hunk (`runCandidates` exported) disjoint. The trunk's full run had a 4th red, `irOmitSelfEdit.test.ts` `afterAll` timeout under load; 8/8 alone.
+**Prompt document name**: 2026-11-30 20:44

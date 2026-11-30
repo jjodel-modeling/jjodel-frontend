@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-2044
 Chat: —
 Request: none (rendered by lane-run, no chat URL known for no --chat)
 Lane: full (merge of the trunk into the branch; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane sim-variables · ed6907709 · verifica visiva passata 2026-11-30 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-simvars`, branch `sim-variables`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-simvars`, branch `sim-variables`, `git log -1` is the commit that adds this file (its parent `84b20175a`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-30-2044 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
