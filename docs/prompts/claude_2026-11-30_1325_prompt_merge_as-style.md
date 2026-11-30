@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-1325
 Chat: C-2026-11-29-1405
 Request: https://claude.ai/code/session_01DQt9R3GH9beKi53TrsUqtX (merge of as-style launched by chat C-2026-11-29-1405)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane merge · 1d4e5fd18 · verifica visiva passata 2026-11-30 (merge gates green per result.json, eight of eight; as-style probe 66/66 on the branch; Alfonso's visual GO on the default look from the probe crops, 2026-11-30 13:23; no browser smoke on 3001 by the chat)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-11-30-1325 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

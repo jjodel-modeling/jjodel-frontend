@@ -925,3 +925,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato (Alfonso's visual GO on the default look, bar plus blue, 2026-11-30 13:23; `~/.jjodel-lanes/P-2026-11-30-1205/shots/default.png` and `pairs.png`)
 **Notes**: concrete and enumeration are told apart only by the enum's header glyph in seven pairs (bar+slate, bar+high-contrast, all ink, all solid): the prompt's ramps give them under 12 L* there, and in high-contrast the same values. Probe counts the glyph as shape and records the criterion per pair. Ramps imported by `EditorV2.scss`, not by `tokens/index.scss`. Objects untouched: `instanceNode.scss` paints them.
 **Prompt document name**: 2026-11-30 12:05
+
+## 2026-11-30 — merge: as-style into alfonso-frontend-jjtl (P-2026-11-30-1325)
+**Prompt**: `claude_2026-11-30_1325_prompt_merge_as-style.md`, a direct merge by `lane-run merge --direct`, no session: `as-style` at `51faa46fa` into `alfonso-frontend-jjtl`, merge base `45952a49a`, 5 commits on the branch side.
+**Files touched**: merge `1d4e5fd18`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1205_prompt_as_node_styles.md`, `frontend/scripts/probe/as-style-probe.ts`, `frontend/src/components/editor-v2/EditorV2.scss`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/__tests__/abstractSyntaxLook.test.ts`, `frontend/src/components/editor-v2/_node-styles.scss`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1d4e5fd18` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17063 tests in 657 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 66/66 on the branch; Alfonso's visual GO on the default look from the probe crops, 2026-11-30 13:23; no browser smoke on 3001 by the chat
+**Notes**: Rollback tag `pre-as-style` on `c38239ae1` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1325/result.json`.
+**Prompt document name**: 2026-11-30 13:25
