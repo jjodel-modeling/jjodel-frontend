@@ -1481,3 +1481,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge adds the dcn_to_esm adapter, .jjtl and probe, no UI change
 **Notes**: merge-tree 1 conflict, docs/log-inbox/dcn.md, tree `b8b4cb27a`; both sides: that file only; governance files: none. Union: trunk entry (P-2026-11-30-2242) then branch entry (P-2026-11-30-2200), verbatim. Probes: three headings once. Expected vitest = tip 17245 + 10 new. Tip full run also had 3 load flakes (timing budget, 2 teardowns), 80/80 isolated. Message amended once (count), tree same. Lane board not restarted.
 **Prompt document name**: 2026-11-30 23:18
+
+## 2026-11-30 — docs: JjEL SPEC states identifier resolution as the evaluator applies it (P-2026-11-30-2215)
+**Prompt**: P-2026-11-30-2215, lane fast: rewrite JjEL SPEC §6.1 and §5.4 to the order evaluateIdentifier applies (shadowing helper parameter, builtins, lexical scopes innermost first, null), add the DCN bare-name paragraph of R-DCN-54; no behaviour change
+**Files touched**: `frontend/src/jjel/SPEC.md` (`a940dd619`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Wording only, no source or test file in the diff (git diff --stat: SPEC.md alone).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Order verified on evaluator.ts:380-439, context.ts:467-542, with/forall/exists/lambda at evaluator.ts:1117-1224. JjTL source properties: one child scope of the root context (executor.ts createInstanceContext, :3103-3148), not a step of their own. Commit subject shortened from the prompt's 75 characters to 72 (CLAUDE.md 6.2 hook). No other normative text repeats the old order.
+**Prompt document name**: 2026-11-30 22:15
