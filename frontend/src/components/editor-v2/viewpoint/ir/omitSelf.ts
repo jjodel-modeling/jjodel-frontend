@@ -6,11 +6,10 @@
  * an identifier character or a dot is not a prefix (`myself.x`, `a.self.x`) and stays; so do `self` with no dot and
  * `self .x`. An unterminated literal runs to the end of the text. Nothing else in the text changes.
  *
- * The stored value is never rewritten: `valuePieceText` gives the painted text and, apart, the text an inline edit
- * opens on, which is the stored one whatever the flag says, so a commit never writes the short form back.
- *
- * `omitSelfKeepsMeaning` (P-2026-11-30-1350) says whether the short text means what the stored one means, so that an
- * inline edit may open on it.
+ * The flag never rewrites the stored value by itself: `valuePieceText` gives the painted text and, apart, the text an
+ * inline edit opens on. P-2026-11-30-1350: that text is the short one when `omitSelfKeepsMeaning` holds (the short
+ * text means what the stored one means), the stored one otherwise; a commit writes what the user typed, and an input
+ * left as it opened writes the stored text back (`rowEditCommitText`).
  *
  * Pure: it imports the JjEL parser and transform and the DCN builtins, none of which reaches the joiner barrel, so the
  * row bench still imports it without that barrel.
@@ -88,13 +87,29 @@ export function omitSelfKeepsMeaning(stored: string): boolean {
     return sameTree(qualifyBareNames(a.expression, scope).ast, qualifyBareNames(b.expression, scope).ast);
 }
 
-/** The two texts of a value piece: `shown` is painted, `edit` seeds the inline edit (always the stored text). */
+/** The two texts of a value piece: `shown` is painted, `edit` seeds the inline edit. */
 export interface ValuePieceText {
     shown: string;
     edit: string;
 }
 
-/** The painted and the edit text of a value piece over its stored text; only `omitSelf === true` shortens `shown`. */
+/**
+ * The painted and the edit text of a value piece over its stored text; only `omitSelf === true` shortens `shown`.
+ * P-2026-11-30-1350: the edit opens on `shown` too when `omitSelfKeepsMeaning(stored)` holds, on the stored text
+ * otherwise, so the row and its editor agree whenever dropping `self.` is meaning-preserving.
+ */
 export function valuePieceText(segment: { omitSelf?: unknown } | undefined, stored: string): ValuePieceText {
-    return { shown: segment?.omitSelf === true ? omitSelfText(stored) : stored, edit: stored };
+    if (segment?.omitSelf !== true) return { shown: stored, edit: stored };
+    const shown = omitSelfText(stored);
+    return { shown, edit: shown !== stored && omitSelfKeepsMeaning(stored) ? shown : stored };
+}
+
+/**
+ * What a row edit commits (P-2026-11-30-1350): what the user typed, never with `self.` put back (R-DCN-54); but an
+ * input committed with the text it opened on (`seed`) writes `stored`, so opening a row and leaving it changes no
+ * byte even when the seed was the short text. `stored` or `seed` undefined (the row is gone, no seed recorded): what
+ * was typed, since a string `typed` never equals an undefined `seed`.
+ */
+export function rowEditCommitText(stored: string | undefined, seed: string | undefined, typed: string): string {
+    return stored !== undefined && typed === seed ? stored : typed;
 }

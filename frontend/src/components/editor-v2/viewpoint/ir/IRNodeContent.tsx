@@ -112,7 +112,7 @@ import { getMarkerDef, MARKER_STROKE_WIDTH, MARKER_VIEWBOX } from './markerRegis
 import IRRow from './IRRow';
 import { instanceFlight, instanceRows, materializeSlot, subscribeInstanceFlights, type InstanceRows } from '../../hooks/instantiate';
 import { resolveTextStyle, wrapMaxWidth } from './irCompile';
-import { valuePieceText } from './omitSelf';
+import { rowEditCommitText, valuePieceText } from './omitSelf';
 
 /**
  * A badge sits in its corner on every form (P-2026-09-29-2122). On the five SVG-painted forms
@@ -303,7 +303,8 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
     const collapsedBadge = resolveCollapsedBadge(compiled, readCtx, objectId, collapsed);
 
     // In-place editing state
-    const [editingRow, setEditingRow] = useState<{ key: string; name: string } | null>(null);
+    // `seed` (P-2026-11-30-1350): the text the input opened on, when it is not the stored one's to tell.
+    const [editingRow, setEditingRow] = useState<{ key: string; name: string; seed?: string } | null>(null);
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
     // Singleton select (R-SGL-4). Disjoint from editingRow by construction: a reference row is
@@ -440,8 +441,10 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
         if (editingRow) {
             const before = rows.attributes.find(r => r.key === editingRow.key)
                 ?? rows.references.find(r => r.key === editingRow.key);
-            syncUpdateFeatureValue(vertexId, editingRow.name, editValue);
-            if (!before || before.value !== editValue) U.isProjectModified = true;
+            // P-2026-11-30-1350: what was typed; an input left as it opened writes the stored text (omitSelf.ts).
+            const value = rowEditCommitText(before?.value, editingRow.seed, editValue);
+            syncUpdateFeatureValue(vertexId, editingRow.name, value);
+            if (!before || before.value !== value) U.isProjectModified = true;
             setEditingRow(null);
         }
     }, [editingRow, editValue, vertexId, rows]);
@@ -930,8 +933,9 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                         case 'type': return <span key={si}>{row.typeName}</span>;
                                         case 'value': {
                                             const editable = row.editableValue && (seg as any).editable !== false;
-                                            // P-2026-11-29-0850: `omitSelf` shortens the painted text only; the
-                                            // inline edit opens on the stored text (omitSelf.ts).
+                                            // P-2026-11-29-0850: `omitSelf` shortens the painted text; the inline
+                                            // edit opens on it when that keeps the meaning, on the stored text
+                                            // otherwise (P-2026-11-30-1350, omitSelf.ts).
                                             const text = valuePieceText(seg, row.value);
                                             // A reference row becomes a select ONLY while the
                                             // singletons are hidden: with them on screen the
@@ -993,7 +997,7 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                                     key={si}
                                                     className={editable ? 'ir-row__value--editable' : undefined}
                                                     onDoubleClick={editable ? () => {
-                                                        setEditingRow({ key: row.key, name: row.name });
+                                                        setEditingRow({ key: row.key, name: row.name, seed: text.edit });
                                                         setEditValue(text.edit);
                                                     } : undefined}
                                                 >
