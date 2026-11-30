@@ -355,7 +355,7 @@ Establishes a context object whose properties are directly accessible in the bod
 with <expression> do <body>
 ```
 
-**Semantics:** Properties of the context object are resolved first during identifier lookup in the body. Useful in the Console where there is no implicit source.
+**Semantics:** `with` opens a scope holding the properties of the context object, which hide outer bindings of the same name in the body. Variables bound inside the body (quantifiers, lambdas, a nested `with`) hide them in turn; builtins win over both (§6.1). Useful in the Console where there is no implicit source.
 
 **Examples:**
 ```
@@ -496,12 +496,19 @@ model.[i] := 0                                         -- a global attribute
 
 ### 6.1 Identifier Resolution
 
-In order of priority:
-1. Built-in functions (`now()`, `String()`, etc.)
-2. `with` context properties (if inside a `with...do`)
-3. JjTL implicit source properties (if in a JjTL rule)
-4. Context variables (scope chain)
-5. `null` for undefined identifiers
+A bare identifier is resolved in this order:
+1. A JjTL helper parameter with the name of a builtin, inside the helper's body, when it is bound
+2. Built-in functions (`now()`, `String()`, etc.)
+3. Lexical scopes, innermost first
+4. `null`
+
+`with...do`, quantifiers (`forall`, `exists`) and lambdas each open a lexical scope, and the innermost binding of a name wins. So `with self do (exists battery in [5] such that battery == 5)` is `true` even when `self` has a `battery` property: the quantifier variable hides the `with` property, and the `with` property hides what is bound outside it (roots, instance names, operation arguments).
+
+In a JjTL rule the source element's properties are not a step of their own. The executor binds `source`, `self`, `it`, the alias, `parent` and the element's properties in one scope, a child of the root context, so they hide the root bindings (`data`, for example) and are hidden by `let`, `forall` and lambda variables inside the rule. Builtins win over them, as over any scope.
+
+An identifier that resolves to nothing evaluates to `null`. Where the context collects diagnostics, a warning is recorded; elsewhere the `null` is silent.
+
+In expressions attached to a DCN class, a bare name that is a feature of the owning static class is qualified to `self.<name>` at parse time (`frontend/src/jjel/transform/qualify.ts`, scope from `frontend/src/model/dcn/dcnBareNames.ts`), so the evaluator sees the qualified form. Names bound by operation arguments, quantifiers and lambdas, the reserved roots (`self`, `event`, `model`, ...) and builtins win over a slot of the same name. A bare name that resolves to nothing is a W1 problem and a defect at run time, never a silent `null`. See R-DCN-54 in `docs/decisions.md`.
 
 ### 6.2 Truthiness
 
