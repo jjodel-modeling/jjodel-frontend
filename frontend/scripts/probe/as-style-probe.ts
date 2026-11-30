@@ -19,8 +19,16 @@
  *                        style or set renders the default; 0 page errors, 0 console errors. Writes
  *                        as-style-probe.json, default.png, pairs.png.
  *
- * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-asstyle scripts/probe/as-style-probe.ts --port 3160 --id P-2026-11-30-1205
- * Env:  AS_STYLE_OUT   folder of the JSON results and the images (default ~/.jjodel-lanes/P-2026-11-30-1205/shots)
+ * Edge ink (P-2026-11-30-1338): the seed adds two classes that specialize AsAbstract (AsLeafA, AsLeafB) and one
+ * reference AsLeafA.peer to AsEmpty. The baseline also records the computed resting paint of the generalization lines,
+ * trunks, junction dots and triangles and of the reference lines and markers, under the default pair and under
+ * `scheme-monochrome`, and saves edges-before.png. The assert mode checks, under each pair, that the generalization
+ * line, trunk, junction and triangle outline compute to neutral-500 rgb(100, 116, 139) with at least 3:1 on the canvas,
+ * that references and the triangle fill equal the baseline, that Monochrome equals its baseline, and that a selected
+ * generalization computes to --edge-selected; it saves edges-default.png.
+ *
+ * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-asedge scripts/probe/as-style-probe.ts --port 3160 --id P-2026-11-30-1338
+ * Env:  AS_STYLE_OUT   folder of the JSON results and the images (default ~/.jjodel-lanes/P-2026-11-30-1338/shots)
  */
 import { chromium, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,7 +37,7 @@ import { seed } from '../smoke/states.ts';
 
 const URL = (process.env.PROBE_URL || 'http://localhost:3160/').replace(/\/$/, '');
 if (/:(3000|3001|3003)$/.test(URL)) throw new Error('never 3000, 3001 or 3003');
-const OUT = process.env.AS_STYLE_OUT || `${homedir()}/.jjodel-lanes/P-2026-11-30-1205/shots`;
+const OUT = process.env.AS_STYLE_OUT || `${homedir()}/.jjodel-lanes/P-2026-11-30-1338/shots`;
 const BASELINE = process.env.AS_STYLE_BASELINE === '1';
 const BASELINE_FILE = `${OUT}/baseline.json`;
 const FIXTURE = new globalThis.URL('./fixtures/scene_3_DemoESM.jjodel', import.meta.url).pathname;
@@ -45,7 +53,11 @@ const SEED = [
     'create enum AsColor',
     'create literal RED in AsColor',
     'create literal GREEN in AsColor value 1',
+    'create class AsLeafA extends AsAbstract',
+    'create class AsLeafB extends AsAbstract',
+    'create reference peer in AsLeafA type AsEmpty',
 ];
+const GEN_INK = 'rgb(100, 116, 139)'; // --as-neutral-500, #64748b
 const PROBE_NODES = ['AsConcrete', 'AsEmpty', 'AsAbstract', 'AsColor'];
 const STYLES = ['bar', 'ink', 'solid'] as const;
 const PRIMARY_700: Record<string, string> = { blue: '#2f5887', slate: '#334155', 'high-contrast': '#0f172a' };
@@ -155,7 +167,44 @@ const H = String.raw`(() => {
     }
     return { slateMax: +slateMax.toFixed(1), offenders: out };
   };
-  window.__st = { vis, mm, ir, box, probeBox, allBox, tabs, mmEditor, vpEditor, hues };
+  // Edge ink on the metamodel canvas (P-2026-11-30-1338): resting paint only, a selected element is skipped.
+  const varColor = (ed, v) => { const t = document.createElement('div'); t.style.color = 'var(' + v + ')'; ed.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return c; };
+  const resting = (ed, sel) => [...ed.querySelectorAll(sel)].filter((e) => !e.classList.contains('selected'));
+  const uniq = (els, prop) => [...new Set([...els].map((e) => getComputedStyle(e)[prop]))].sort();
+  const edgeInk = () => {
+    const ed = mmEditor(); if (!ed) return null;
+    const lines = resting(ed, 'path.inheritance-edge');
+    const trunks = lines.filter((p) => p.hasAttribute('marker-end'));
+    const junctions = resting(ed, 'circle.inheritance-junction');
+    const tri = resting(ed, 'marker[id^="inheritance-triangle"] path.inheritance-marker');
+    const refs = resting(ed, 'path.reference-edge');
+    const rm = (k) => [...ed.querySelectorAll('marker:not([id^="ir-"]) path.reference-marker.' + k)];
+    const refMarkers = Object.fromEntries(['filled', 'hollow', 'arrow'].map((k) => [k, { n: rm(k).length, stroke: uniq(rm(k), 'stroke'), fill: uniq(rm(k), 'fill') }]));
+    const ink = lines[0] ? rgba(getComputedStyle(lines[0]).stroke) : null;
+    const canvasVar = rgba(varColor(ed, '--canvas-bg'));
+    const canvasEff = lines[0] && lines[0].ownerSVGElement ? effBg(lines[0].ownerSVGElement) : null;
+    return {
+      n: { lines: lines.length, trunks: trunks.length, junctions: junctions.length, triangles: tri.length, refs: refs.length },
+      genLine: uniq(lines, 'stroke'), genTrunk: uniq(trunks, 'stroke'), genJunction: uniq(junctions, 'fill'),
+      genTriangleStroke: uniq(tri, 'stroke'), genTriangleFill: uniq(tri, 'fill'),
+      refLine: uniq(refs, 'stroke'), refMarkers,
+      canvasBg: { var: hex(canvasVar), eff: hex(canvasEff) },
+      genContrast: ink && canvasVar && canvasEff ? Math.min(contrast(ink, canvasVar), contrast(ink, canvasEff)) : null,
+    };
+  };
+  // Screen point at the middle of the longest generalization line: a click there selects that edge.
+  const genPoint = () => {
+    const ed = mmEditor(); if (!ed) return null;
+    const ps = [...ed.querySelectorAll('path.inheritance-edge')].sort((a, b) => b.getTotalLength() - a.getTotalLength());
+    const p = ps[0]; if (!p) return null;
+    const q = p.getPointAtLength(p.getTotalLength() / 2); const m = p.getScreenCTM();
+    return { x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f };
+  };
+  const selectedInk = () => {
+    const ed = mmEditor(); if (!ed) return null;
+    return { edgeSelected: varColor(ed, '--edge-selected'), lines: uniq(ed.querySelectorAll('path.inheritance-edge.selected'), 'stroke'), n: ed.querySelectorAll('path.inheritance-edge.selected').length };
+  };
+  window.__st = { vis, mm, ir, box, probeBox, allBox, tabs, mmEditor, vpEditor, hues, edgeInk, genPoint, selectedInk };
   return true;
 })()`;
 
@@ -190,6 +239,7 @@ page.on('console', (m) => { if (m.type() === 'error') result.consoleErrors.push(
 const dm = (body: string) => page.evaluate(String.raw`(async () => { const dm = (await import('/src/components/abstract/DockManager.tsx')).default; ${body} })()`);
 const MMR = () => page.evaluate(`window.__st.mm()`) as Promise<any>;
 const IRR = () => page.evaluate(`window.__st.ir()`) as Promise<any>;
+const EDG = () => page.evaluate(`window.__st.edgeInk()`) as Promise<any>;
 
 /** Reload with the given global keys (null removes a key) and an optional colorScheme patch on every tab. */
 async function reloadWith(keys: Record<string, string | null>, scheme?: string) {
@@ -260,20 +310,30 @@ try {
 
     const irNow = await IRR();
     const mmNow = await MMR();
+    const edgesNow = await EDG();
     note('ir', irNow);
+    note('edgesDefault', edgesNow);
+    check('the metamodel canvas shows generalization lines, their triangles and reference lines',
+        !!edgesNow && edgesNow.n.lines > 0 && edgesNow.n.trunks > 0 && edgesNow.n.triangles > 0 && edgesNow.n.refs > 0, edgesNow?.n);
+    {
+        // edges-before.png (baseline) and edges-default.png: the metamodel in the default pair, cropped to its nodes.
+        const b = await page.evaluate(`window.__st.allBox()`) as any;
+        if (b) await shot(`${OUT}/${BASELINE ? 'edges-before' : 'edges-default'}.png`, { x: b.x - 24, y: b.y - 24, w: b.w + 48, h: b.h + 48 });
+    }
     check('the metamodel canvas shows the four probe nodes', !!mmNow && PROBE_NODES.every((n) => !!mmNow.nodes[n]), mmNow && Object.keys(mmNow.nodes).filter((n) => !mmNow.nodes[n]));
     check('a canvas shows the model on ProbeVP with at least one IR node', !!irNow && (irNow.nObjects > 0 || irNow.nContent > 0), irNow);
 
     await reloadWith({}, 'monochrome');
     const mono = await MMR();
     const monoFill = mono?.nodes?.AsConcrete?.header?.bg ?? null;
-    note('monochrome', { root: mono?.root, headerFill: monoFill });
+    const monoEdges = await EDG();
+    note('monochrome', { root: mono?.root, headerFill: monoFill, edges: monoEdges });
     check('monochrome: the root carries scheme-monochrome and neither style nor set class',
         !!mono && /\bscheme-monochrome\b/.test(mono.root) && !/\b(nodestyle|colorset)-/.test(mono.root), mono?.root);
     await reloadWith({ 'editor-v2-color-scheme': 'default' }, 'default');
 
     if (BASELINE) {
-        writeFileSync(BASELINE_FILE, JSON.stringify({ monochromeHeaderFill: monoFill, ir: irNow, mmRootVars: mmNow?.vars ?? null, recordedAt: new Date().toISOString() }, null, 2));
+        writeFileSync(BASELINE_FILE, JSON.stringify({ monochromeHeaderFill: monoFill, ir: irNow, mmRootVars: mmNow?.vars ?? null, edges: { default: edgesNow, monochrome: monoEdges }, recordedAt: new Date().toISOString() }, null, 2));
         console.log(`BASELINE  ${BASELINE_FILE}`);
     } else {
         if (!existsSync(BASELINE_FILE)) throw new Error(`no baseline at ${BASELINE_FILE}: run with AS_STYLE_BASELINE=1 before the SCSS`);
@@ -285,6 +345,24 @@ try {
             JSON.stringify(irPart(irNow)) === JSON.stringify(irPart(base.ir)), { now: irPart(irNow), base: irPart(base.ir) });
         check('metamodel root variables read by the IR unchanged against the baseline',
             JSON.stringify(mmNow?.vars) === JSON.stringify(base.mmRootVars), { now: mmNow?.vars, base: base.mmRootVars });
+        const eb = base.edges?.default, em = base.edges?.monochrome;
+        if (!eb || !em) throw new Error('the baseline has no edge ink: rerun with AS_STYLE_BASELINE=1 before the SCSS');
+        check('monochrome: generalization and reference ink unchanged against the baseline',
+            JSON.stringify(monoEdges) === JSON.stringify(em), { now: monoEdges, base: em });
+        const one = (xs: any, v: string) => Array.isArray(xs) && xs.length === 1 && xs[0] === v;
+        // Under one pair: generalization in neutral-500, references and the triangle fill as in the baseline.
+        const edgeChecks = (pair: string, e: any) => {
+            const gen = e && { line: e.genLine, trunk: e.genTrunk, junction: e.genJunction, triangle: e.genTriangleStroke, contrast: e.genContrast, canvasBg: e.canvasBg, n: e.n };
+            check(`${pair}: generalization line, trunk${e?.n?.junctions ? ', junction' : ''} and triangle outline compute to ${GEN_INK}, contrast >= 3:1 on the canvas`,
+                !!e && one(e.genLine, GEN_INK) && one(e.genTrunk, GEN_INK) && (e.n.junctions === 0 || one(e.genJunction, GEN_INK)) && one(e.genTriangleStroke, GEN_INK)
+                && typeof e.genContrast === 'number' && e.genContrast >= 3, gen);
+            const refNow = e && { line: e.refLine, markers: e.refMarkers, triangleFill: e.genTriangleFill };
+            const refBase = { line: eb.refLine, markers: eb.refMarkers, triangleFill: eb.genTriangleFill };
+            check(`${pair}: reference line, its markers and the triangle fill equal the baseline`,
+                JSON.stringify(refNow) === JSON.stringify(refBase), { now: refNow, base: refBase });
+        };
+        note('edgeBaseline', { default: eb, monochrome: em });
+        edgeChecks('default', edgesNow);
 
         // Default pair: no key stored.
         const d = mmNow;
@@ -342,7 +420,9 @@ try {
                 }
                 if (s === 'ink') inkTypes[set] = n.AsConcrete?.type?.color ?? null;
                 if (s === 'ink') inkIcons[set] = n.AsColor?.icon ?? null;
-                pairs.push({ pair, contrasts, dist, types, nodes: n });
+                const pe = await EDG();
+                edgeChecks(pair, pe);
+                pairs.push({ pair, contrasts, dist, types, nodes: n, edges: pe });
                 const pb = await page.evaluate(`window.__st.probeBox()`) as any;
                 if (pb) await shot(`${OUT}/_cell-${s}-${set}.png`, { x: pb.x - 24, y: pb.y - 24, w: pb.w + 48, h: pb.h + 48 });
                 if (s === 'bar' && set === 'blue') {
@@ -364,6 +444,16 @@ try {
         check('an unknown stored style and set render the default pair',
             !!u && /\bnodestyle-bar\b/.test(u.root) && /\bcolorset-blue\b/.test(u.root) && sameAsDefault(u.nodes.AsConcrete, C) && sameAsDefault(u.nodes.AsColor, E), u?.root);
         await reloadWith({ 'editor-v2-node-style': null, 'editor-v2-color-set': null });
+
+        // A selected generalization keeps --edge-selected.
+        const gp = await page.evaluate(`window.__st.genPoint()`) as any;
+        if (gp) await page.mouse.click(gp.x, gp.y);
+        await wait(page, 800);
+        const sel = await page.evaluate(`window.__st.selectedInk()`) as any;
+        note('selectedGeneralization', { point: gp, sel });
+        check('a selected generalization computes to --edge-selected',
+            !!sel && sel.n > 0 && one(sel.lines, sel.edgeSelected), sel);
+        await page.keyboard.press('Escape');
 
         // pairs.png: the nine cells in a 3x3 grid, each labelled.
         const cell = (s: string, set: string) => { const p = `${OUT}/_cell-${s}-${set}.png`; return existsSync(p) ? `data:image/png;base64,${readFileSync(p).toString('base64')}` : ''; };
