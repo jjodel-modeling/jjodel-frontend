@@ -1384,3 +1384,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-11-30 13:50
 
 **Ticket** (low): `chip()` in `dcn-class-viewpoint-probe.ts` and `dcn-crossing-probe.ts` reads the syntax chip's textContent, which stacks every label the chip can show, so A-1 and the other checks that test it match whatever is shown. K-12b and K-13b read the aria-label instead (`syntaxNow`); the older checks are left as they were.
+
+## 2026-11-30 — merge: dcn-inv-edit into alfonso-frontend-jjtl (P-2026-11-30-1725)
+**Prompt**: P-2026-11-30-1725, merge of dcn-inv-edit at c2e3e1055 into alfonso-frontend-jjtl, one --no-ff merge commit in the shape of 2741bb7de, union of the one docs conflict, probes, gates, hard stop for the smoke on 3001, then the closing docs commit
+**Files touched**: merge commit e20f87169 (13 files of the branch: omitSelf.ts, IRNodeContent.tsx, irTypes.ts, three IR tests, four DCN probe and fixture scripts, layer impact report, prompt 1350, `docs/log-inbox/dcn.md`); `docs/prompts/claude_2026-11-30_1725_prompt_merge_dcn-inv-edit.md`, `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One conflict as measured, `dcn.md`, both sides appended: union, trunk first, 0 deletions against either. 26 probes once, R-MT-48 absent. Vitest 17143 as expected (17118 + 25), 3 known import reds, tolerant timing guard red at load 58, green alone; hooks 990 at load 19 after timeouts at load 56-130; typecheck, typecheck:scripts, build, check:docs 5/5, agents, scripts, addonly green. Tip did not move.
+**Prompt document name**: 2026-11-30 17:25
