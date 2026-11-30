@@ -1042,3 +1042,27 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — Alfonso tried the branch live on the dev server of the worktree (port 3173) and gave the GO on 2026-11-30 20:34; as-custom probe 50/50 on the branch; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-custom` on `c97ec4f9d` (RC-31). The worker exited blocked on the vitest gate; resolved by the chat on 2026-11-30 20:53 (`lane-run resolve`), closure written by hand because `lane-run go` refuses a closure over a blocked merge. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-2037/result.json`; rerun: `rerun-alone-1.log` in the same folder.
 **Prompt document name**: 2026-11-30 20:37
+
+## 2026-11-30 — refactor: delete the retired notations, color schemes and palettes
+**Prompt**: P-2026-11-30-2205, lane as-clean: delete the code and SCSS that no menu, stored value or opening rule reaches, nothing visible may change; inventory first, baseline and after shots pixel-diffed at tolerance 0
+**Files touched**: docs/discovery/discovery_2026-11-30_as_retired_code.md (c081c31fc); 1fd74636d: editor-v2 `EditorV2.scss`, `_color-schemes.scss`, `_notations.scss`, `canvasViewChoices.ts`, `__tests__/canvasViewChoices.test.ts`, `components/ColorSchemeSelector.tsx`, `edges/UnifiedEdge.tsx`, `nodes/ClassNode.tsx`, `nodes/EnumNode.tsx`, `utils/derivePalette.ts`; deleted `hooks/useCustomPaletteStyleSheet.ts` and the test `utils/__tests__/derivePaletteLight.test.ts`; probes `scripts/probe/as-clean-probe.ts` (new), `scripts/probe/as-pick-probe.ts`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no. typecheck 0; build exit 0; vitest editor-v2 4897 passed, two files timed out at load 28 and pass 18/18 alone; check:scripts, check:addonly exit 0; as-pick 44/44 (42/44 on the trunk, the two superseded checks updated); as-custom 50/50; each pixel of every shot matched the baseline in at least one after run
+**Out-of-scope changes**: yes. `as-pick-probe.ts` is not in the prompt: its two expectations superseded by R-MT-48 updated on the chat's instruction of 2026-11-30 22:57
+**Layer Impact Report**: not-required
+**Smoke visivo**: fallito (viewpoint-tab differs in both after runs: the animated Jodie avatar, 1269 px, in run 1; 3 px of an M1 edge arrowhead in run 2; the other 24 shots identical in run 1)
+**Notes**: The first baseline was not reproducible (layout and zoom of the seeded nodes depend on timing); the probe now pins them by Auto layout, Save and a reload, and the baseline was retaken on c081c31fc in a temporary worktree, since removed. Run 2 also caught the timed Support Jjodel toast on pair-bar-slate. Shots and diffs: `~/.jjodel-lanes/P-2026-11-30-2205/shots/`.
+**Prompt document name**: 2026-11-30 22:05
+
+## 2026-11-30 — ticket: narrow NotationMode and ColorScheme to the live members
+**Ticket**: The exported unions `NotationMode` (`types.ts`, still naming `er`, `simplified`, `wireframe`, `compact`) and `ColorScheme` (still naming `monochrome`, `high-contrast`, `print` and the five curated palettes) keep members that only the opening maps `openingNotationView` and `openingColorView` read. Narrowing needs those maps to take a stored string instead, and touches `VALID_SCHEMES` and the `scheme-` root class branch of `EditorV2.tsx`, the notation dropdown leftovers of `Toolbar.tsx`, and the exported interface `DerivedPaletteVars` of `utils/derivePalette.ts`, which has no reader.
+**Priority**: low
+**Found in**: P-2026-11-30-2205
+**Detail**: docs/discovery/discovery_2026-11-30_as_retired_code.md
+
+## 2026-11-30 — ticket: two abstract syntax probes are not reliable
+**Ticket**: `as-style-probe.ts` is stale: it still expects behaviour that later abstract syntax decisions replaced, and this lane left it as it is (chat, 2026-11-30 22:57). `as-clean-probe.ts` shoots the canvas pane with the animated Jodie avatar inside it and can catch the timed Support Jjodel toast after its dismiss step; masking both in the screenshot would make its tolerance-0 diff stable.
+**Priority**: medium
+**Found in**: P-2026-11-30-2205

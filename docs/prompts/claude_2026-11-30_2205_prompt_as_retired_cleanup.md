@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-11-30-2205
 Chat: C-2026-11-30-1742
-Status: da eseguire
+Status: eseguito 2026-11-30 · lane as-clean · 1fd74636d · verifica visiva passata 2026-11-30 (chat C-2026-11-30-1742 on the per-pixel evidence: 24 of 25 shots identical in run 1, every pixel of the two differing shots, viewpoint-tab and pair-bar-slate, matches the baseline in one of the two runs; the differences are the animated Jodie avatar, the timed toast and 3 px of an M1 arrowhead; UnifiedEdge.tsx diff read by the chat: ER branches removed, the defs block re-indented)
 Lane: full (lane 2 of the remaining series of the abstract syntax look; deletion only, nothing visible may change; no critical zone)
 Depends: P-2026-11-30-1750 (merged, 5b9825256, closure 406686168)
 Request: https://claude.ai/code/session_01DQt9R5d3rTWL5FhEJqxrVn (Alfonso, 2026-11-30 21:55: «si» to the deletion lane)
