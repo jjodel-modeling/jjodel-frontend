@@ -8279,6 +8279,20 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   variables as M1 objects of a dedicated metamodel for generated machines, DemoESM unchanged, read through a new role
   of the simulation STC; the state for an unclassified object halts the run the way an activity final does. Not an
   R-SIM row until the simulator front ratifies it; memo `docs/ratifiche/claude_2026-11-28_memo_dcn_esm_simulator_roles.md`.
+- **R-DCN-54** (2026-11-29, ratified by Alfonso 18:07 «ok» on the recommendation of the project chat C-2026-11-27-2037 after docs/discovery/discovery_2026-11-29_dcn_bare_names.md, evidence: measured, verified: none, reversible: branch).
+  **A bare feature name in an expression attached to a DCN class is qualified to `self.<name>` at parse time.** One
+  pure AST walker rewrites a head identifier that names a feature of the class scope into `self.<name>`; the
+  evaluator, the transform layer and the exporters keep seeing the canonical form. The `with self do` shape is
+  rejected: it fails at `E-WITH`, in the classification space, silently in `wp`, and cannot reach action targets. A
+  bare name that is a feature of the scope reads the slot, also when a unique M1 element has the same name (today's
+  silent `false` becomes the right value). OCL order: operation arguments, variables bound by `forall`, `exists` and
+  lambdas, and the roots `self`, `event`, `model` and the other reserved names win over a slot of the same name;
+  builtins keep their priority. The stored text stays as the user typed it and is qualified at every parse; nothing
+  is canonicalized on commit. `omitSelf` stays on the `inv:` rows. A bare name that resolves to nothing in a DCN
+  funnel is an error in Problems (W1) and a defect at run time, never a silent `null` or element. Bare action targets
+  (`battery := battery - 1`) are accepted in DCN mode through an optional parser option. `post` is out of scope: the
+  metamodel has none. The qualification runs before the R-DCN-45 `translate` in the JjTL executor; the walker is
+  exported for chat C-2026-11-28-1305 to call there, memo `docs/ratifiche/claude_2026-11-29_memo_dcn_bare_names_translate.md`.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

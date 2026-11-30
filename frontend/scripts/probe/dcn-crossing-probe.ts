@@ -20,6 +20,8 @@
  *   - Scenario round trip: the ψ2 run saved as a scenario (the inspector's «Save as scenario»), replayed once before the
  *     reload, the project saved, the page reloaded, the scenario replayed: the same hit at the same step. The replay reads
  *     the press's own candidates (P-2026-11-29-0920); the persistence half is its own check.
+ *   - Bare names (P-2026-11-29-1810, R-DCN-54): every invariant written without `self.`, saved, reloaded: stored as typed,
+ *     and a walk of ten presses gives the same run as the `self.` form, press by press.
  *   - φ1 demo, last, in memory only (never saved, never exported): W2 fires on a class test of the opposite light (the
  *     control of the W checks), then Red.switch without the opposite-red guard, and φ1 hits.
  * Crops, light theme: 1-class-diagram, 2-objects-green (normal run, one light green), 3-psi2-hit (the hit line and the
@@ -370,6 +372,66 @@ const wfRead = (page: Page, mid: string) => ev<{ input: boolean; diagnostics: Ar
     const idl = w.store.getState().idlookup; const input = dp.dcnInputOf(idl, a); const d = input ? wf.checkDcnWellFormedness(input) : null;
     return { input: !!input, diagnostics: d && d.map((x) => ({ rule: x.rule, element: idl[x.element] ? idl[x.element].name : x.element, message: x.message })) };`, mid, 0);
 
+// ── Bare names (P-2026-11-29-1810, R-DCN-54) ─────────────────────────────────────────────────────────────────────
+// Every invariant written without `self.` through the model (`.in(` kept), saved, reloaded: the stored text stays as
+// typed and the run is the run of the `self.` form, press by press. Copied in dcn-crossing-probe.ts and
+// dcn-class-viewpoint-probe.ts.
+
+type BareStep = { press: string; ok: boolean; trace: number | null; status: string | null; hits: string[]; halt: string | null;
+    inst: Record<string, { attrs: Record<string, unknown>; classes: Record<string, string[]> }> };
+const readBare = (page: Page, mid: string, names: string[]) => ev<Omit<BareStep, 'press' | 'ok'> | null>(page, `
+    const s = await import('/src/components/editor-v2/sim/simRunState.ts'); const b = await import('/src/components/editor-v2/sim/simBridge.ts');
+    const idl = w.store.getState().idlookup; const r = s.getSimRun(a.mid); if (!r) return null;
+    const nm = (id) => (idl[id] && idl[id].name) || id; const st = r.config.state;
+    const cls = r.nucleus && r.nucleus.classify ? r.nucleus.classify(st) : null; const inst = {};
+    for (const [id, attrs] of st.attrs) { const name = nm(id); if (!a.names.includes(name)) continue; const c = cls && cls.classes.get(id);
+        inst[name] = { attrs: Object.fromEntries([...attrs].map(([k, v]) => [k, v !== null && typeof v === 'object' ? JSON.stringify(v) : v])),
+            classes: c ? Object.fromEntries([...c].map(([vp, ds]) => [nm(vp), ds.map(nm)])) : {} }; }
+    return { trace: (r.trace || []).length, status: b.runStatus(r), hits: b.watchResults(r, idl).filter((x) => x.hit).map((x) => x.watch.name),
+        halt: cls && cls.halt ? JSON.stringify(cls.halt) : null, inst };`, { mid, names }, 0);
+/** The invariants of every dynamic class, by name; with `strip`, each is first written back without `self.` (`self.in(` kept). */
+const invariantsOf = (page: Page, strip: boolean) => ev<Record<string, { before: string; after: string }>>(page, `
+    const idl = w.store.getState().idlookup; const out = {};
+    for (const k of Object.keys(idl)) { const d = idl[k]; if (!d || !/Object$/.test(String(d.className))) continue;
+        const l = w.LPointerTargetable.fromPointer(k); const mc = l.instanceof; if (!mc || mc.name !== 'DynamicClass') continue;
+        const slot = l.$invariant; if (!slot) continue; const before = String(slot.value ?? '');
+        const after = a ? before.replace(/(^|[^A-Za-z0-9_.])self\\.(?!in\\()(?=[A-Za-z_])/g, '$1') : before;
+        if (after !== before) slot.values = [after]; out[l.name] = { before, after }; }
+    return out;`, strip, 800);
+
+async function bareRoundTrip(page: Page, mid: string, names: string[], presses: RegExp[]) {
+    const walk = async () => {
+        await reset(page);
+        const steps: BareStep[] = [];
+        for (const m of presses) {
+            let ok = true;
+            try { await press(page, m); } catch { ok = false; }
+            const r = await readBare(page, mid, names);
+            steps.push({ press: m.source, ok, ...(r ?? { trace: null, status: null, hits: [], halt: null, inst: {} }) });
+        }
+        return steps;
+    };
+    const canonical = await walk();
+    const written = await invariantsOf(page, true);
+    const saved = await ev<boolean>(page, `const api = await import('/src/api/persistance/projects.ts'); const d = await api.ProjectsApi.save(w.LProject.getProject()); return !!d;`, undefined, 1500);
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+    await openModel(page);
+    await page.waitForTimeout(SETTLE_MS);
+    await openPanel(page);
+    const stored = await invariantsOf(page, false);
+    const bare = await walk();
+    const rewritten = Object.entries(written).filter(([, v]) => v.after !== v.before).map(([k]) => k);
+    const asTyped = Object.entries(written).every(([k, v]) => stored[k]?.after === v.after);
+    const firstDiff = bare.findIndex((s, i) => JSON.stringify(s) !== JSON.stringify(canonical[i]));
+    meas('bare names: written', written);
+    meas('bare names: the self. run', canonical.map((s) => [s.press, s.ok, s.trace, s.status, s.hits.join(), s.halt, s.inst]));
+    meas('bare names: first divergence', firstDiff < 0 ? null : { step: firstDiff, canonical: canonical[firstDiff], bare: bare[firstDiff] });
+    check('bare names (R-DCN-54): every invariant written without self., saved, reloaded: stored as typed, the same run as the self. form, press by press',
+        saved && rewritten.length > 0 && asTyped && canonical.length === presses.length && canonical.every((s) => s.ok && s.trace !== null)
+        && JSON.stringify(bare) === JSON.stringify(canonical),
+        { saved, rewritten, asTyped, presses: presses.length, firstDiff });
+}
+
 const browser = await chromium.launch();
 try {
     const { page, errors } = await openPage(browser);
@@ -692,6 +754,9 @@ async function objectLevel(page: Page, errors: string[]) {
     const kept = await walk('kept', [SW('ns'), BRK('ns'), TICK, TICK, TICK]);
     check('ψ3 control: ns.switch, ns.breakDown(), 3 ticks with the light kept green: a flashingEndsGreen@ns hit',
         kept.hits.some((h) => /^flashingEndsGreen@ns/.test(h)), kept);
+
+    // Bare names, before the φ1 demo: the round trip saves the project, and the demo must stay in memory only.
+    await bareRoundTrip(page, mid, ['ns', 'ew', 'x1'], [SW('ns'), ARR('ew'), TICK, TICK, BRK('ns'), TICK, SW('ns'), TICK, ARR('ew'), TICK]);
 
     // φ1 demo, in memory only: never saved, never exported after this point.
     const setRedSwitchPre = (text: string) => ev<string | null>(page, `const idl = w.store.getState().idlookup;

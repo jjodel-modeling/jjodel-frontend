@@ -410,3 +410,31 @@ describe('a pure fold, cached per configuration (R-DCN-31)', () => {
         expect(coherenceHits(compile(RESPONSE), [])).toEqual(NOTHING);
     });
 });
+
+describe('bare names, qualified to self. in the scope of the context (R-DCN-54, P-2026-11-29-1810)', () => {
+    it('a bare φ is monitored as its self. form (mutant: φ not qualified, the Property element read)', () => {
+        const trace = along('battery', [80, 5, 80]);
+        expect(hitsOf(compile(phi('battery > 10')), trace)).toEqual(hitsOf(compile(phi('self.battery > 10')), trace));
+        expect(hitsOf(compile(phi('battery > 10')), trace)).toEqual([hit(1, 'pointwise')]);
+    });
+
+    it('a bare pattern condition is monitored as its self. form (mutant: pattern expressions not qualified)', () => {
+        const trace = along('highLoad', [true, true]);
+        expect(hitsOf(compile(persistence('highLoad', 1)), trace)).toEqual([hit(1, 'persistence')]);
+    });
+
+    it('the scope is the context: faulty is the slot on TempSensor (mutant: the scope of another class, faulty left the Property element)', () => {
+        const trace = along('highLoad', [true]);
+        expect(hitsOf(compile(phi('faulty', { context: 'TempSensor' })), trace)).toEqual(hitsOf(compile(phi('self.faulty', { context: 'TempSensor' })), trace));
+        expect(hitsOf(compile(phi('faulty', { context: 'TempSensor' })), trace)).toEqual([hit(0, 'pointwise', 'temp1')]);
+    });
+
+    it('a bare name that resolves to nothing is a subset defect naming it, and φ is not monitored (mutant: the unresolved φ kept)', () => {
+        const compiled = compile(phi('batery > 10'));
+        expect(compiled.defects).toEqual([{
+            index: null, name: 'c1', code: 'subset', element: 'c1',
+            message: 'pointwise: reads the bare name batery, which is no feature of Drone, no argument and no element of the model',
+        }]);
+        expect(coherenceHits(compiled, along('battery', [5]))).toEqual(NOTHING);
+    });
+});

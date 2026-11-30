@@ -21,7 +21,9 @@
  * guards of the DCN subset, in the context the invariants are read in (`event`
  * null, no state accessor, `.in(V::D)` and the instances by name). A text that
  * does not compile is a `DeclarationDefect` and drops its own part only, φ or
- * the pattern. `coherenceHits` is a fold over the configurations: the counters
+ * the pattern. Bare feature names are qualified to `self.` in the
+ * scope of the constraint's context (R-DCN-54, `dcnBareNames.ts`), and one that
+ * resolves to nothing is a `subset` defect of its part. `coherenceHits` is a fold over the configurations: the counters
  * are not part of σ and are recomputed from σ0 at every call, so step back,
  * scenarios and the slider replay them (R-DCN-31). What is remembered, per
  * configuration object, is what each expression answered on it: a configuration
@@ -33,6 +35,8 @@
  * `generalizationClosure` is not exported. Pure: JjEL, no React, no store.
  */
 
+import { qualifyBareNames } from '../../../jjel/transform/qualify';
+import { dcnBareNameMessage, dcnBareNameScopes } from '../../dcn/dcnBareNames';
 import type { OntoBinding } from '../../ontological/bindingCodec';
 import { buildGuardContext } from '../guardContext';
 import type { SimSnapshot } from '../guardContext';
@@ -135,16 +139,25 @@ function generalizationClosure(view: DcnReadView, binding: OntoBinding, classifi
 export function compileDcnCoherence(input: DcnCoherenceInput): DcnCompiledCoherence {
     const { constraints, model, view, binding, snapshot } = input;
     const defects: DeclarationDefect[] = [];
+    const scopes = dcnBareNameScopes(view, binding);
+    /** The static class of the constraint being compiled, whose scope its bare names resolve in. */
+    let context: string | null = null;
 
-    /** The guard of `source`, or `null` with a defect when it is blank or does not compile. */
+    /** The guard of `source`, or `null` with a defect when it is blank, does not compile or reads a bare name that resolves to nothing. */
     const expression = (name: string, element: string, what: string, source: string | null): CompiledGuard | null => {
         if (source === null) {
             defects.push({ index: null, name, code: 'record', message: `a pattern with no ${what}`, element });
             return null;
         }
         const guard = compileGuard(source, { dcn: true });
-        if (guard.defect === null) return guard;
-        defects.push({ index: null, name, code: guard.defect.reason === 'parse-error' ? 'parse' : 'subset', message: `${what}: ${guard.defect.detail}`, element });
+        if (guard.defect !== null) {
+            defects.push({ index: null, name, code: guard.defect.reason === 'parse-error' ? 'parse' : 'subset', message: `${what}: ${guard.defect.detail}`, element });
+            return null;
+        }
+        if (context === null || guard.expr === null) return guard;
+        const q = qualifyBareNames(guard.expr, scopes.scope(context));
+        if (q.unresolved.length === 0) return { ...guard, expr: q.ast };
+        defects.push({ index: null, name, code: 'subset', message: `${what}: reads ${dcnBareNameMessage(q.unresolved[0], view.nameOf(context) ?? context)}`, element });
         return null;
     };
 
@@ -173,6 +186,7 @@ export function compileDcnCoherence(input: DcnCoherenceInput): DcnCompiledCohere
             defects.push({ index: null, name: c.name, code: 'record', message: 'a constraint with no context', element: c.id });
             continue;
         }
+        context = c.context;
         const pointwise = c.pointwise !== null ? expression(c.name, c.id, 'pointwise', c.pointwise) : null;
         const pattern = patternOf(c);
         if (pointwise === null && pattern === null) continue;
