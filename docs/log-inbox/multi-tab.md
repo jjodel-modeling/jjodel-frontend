@@ -990,3 +990,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 89/89 on the branch; Alfonso's visual GO on edges-before.png and edges-default.png, 2026-11-30 14:04; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-edge` on `baebff868` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/multi-tab.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1422/result.json`.
 **Prompt document name**: 2026-11-30 14:22
+
+## 2026-11-30 — feat: View › Style and the three color sets, nine old schemes opened as a pair (P-2026-11-30-1438)
+**Prompt**: `claude_2026-11-30_1438_prompt_as_look_ui.md`, Phase 2 of P-2026-11-29-1405, memo points 2, 5, 6, as narrowed by the ACK of chat C-2026-11-29-1405 (reading A) and corrected after Alfonso's visual check: View › Style with three styles; View › Colors and the palette editor list Blue, Slate, High contrast, then the custom palettes; Default, Monochrome, High Contrast, Print and the five curated palettes unlisted and mapped at open; a custom palette or a viewpoint disables Style.
+**Files touched**: 191366919 and 7a3b4ea8f (`canvasViewChoices.ts`, `EditorV2.tsx`, `Navbar.tsx`, `ColorSchemeSelector.tsx`, `Toolbar.tsx`, `__tests__/canvasViewChoices.test.ts`); 4317255cc and 540411faf (`frontend/scripts/probe/as-pick-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-47.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors; build exit 0; check:scripts exit 0; canvasViewChoices 59/59, 9 tests red before the correction; vitest editor-v2 and pages 4910/4910 on the correction. Probe 44/44 on port 3171, 0 page errors, 0 console errors.
+**Out-of-scope changes**: yes. `Toolbar.tsx` was put in scope by the ACK, not by the prompt: it passes the sets to the palette editor. Six files, five of source.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Alfonso's visual GO on the live dev server of the worktree, 2026-11-30 16:01, after his correction of 15:24; crops in `~/.jjodel-lanes/P-2026-11-30-1438/shots/`)
+**Notes**: Hard stop on the colors chip premise: the bar has no chip since P-2026-11-20-2310; the ACK put the palette editor in its place. Nine retired entries: the five palettes by Alfonso on 2026-11-30 15:24, after his visual check. The editor's Theme button is hidden by `CanvasViewControls.scss:213`, so the crop shows its room empty. Custom palettes are per canvas: one made on A is not in B's editor until a reload.
+**Prompt document name**: 2026-11-30 14:38
