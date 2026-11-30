@@ -12,9 +12,12 @@
  *                        writes baseline.json and stops.
  *   default              asserts: the default pair resolves to the values of the prompt; for each of the nine pairs the
  *                        name on header contrast is at least 4.5:1 and concrete, abstract and enumeration differ by shape
- *                        or by at least 12 points of L* on bar or header; Monochrome and IR unchanged against the
- *                        baseline; a member-less class has no body strip; an unknown stored style or set renders the
- *                        default; 0 page errors, 0 console errors. Writes as-style-probe.json, default.png, pairs.png.
+ *                        or by at least 12 points of L* on bar or header; the attribute type is primary-700 of the
+ *                        set with contrast at least 4.5:1, and the three ink pairs differ in it; ink+slate paints no
+ *                        hue; the ink enumeration icon is the same neutral in the three sets; Monochrome and IR
+ *                        unchanged against the baseline; a member-less class has no body strip; an unknown stored
+ *                        style or set renders the default; 0 page errors, 0 console errors. Writes
+ *                        as-style-probe.json, default.png, pairs.png.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-asstyle scripts/probe/as-style-probe.ts --port 3160 --id P-2026-11-30-1205
  * Env:  AS_STYLE_OUT   folder of the JSON results and the images (default ~/.jjodel-lanes/P-2026-11-30-1205/shots)
@@ -45,6 +48,7 @@ const SEED = [
 ];
 const PROBE_NODES = ['AsConcrete', 'AsEmpty', 'AsAbstract', 'AsColor'];
 const STYLES = ['bar', 'ink', 'solid'] as const;
+const PRIMARY_700: Record<string, string> = { blue: '#2f5887', slate: '#334155', 'high-contrast': '#0f172a' };
 const SETS = ['blue', 'slate', 'high-contrast'] as const;
 mkdirSync(OUT, { recursive: true });
 
@@ -103,6 +107,7 @@ const H = String.raw`(() => {
       nameStyle: ns ? { color: hex(nameColor), weight: ns.fontWeight, italic: ns.fontStyle === 'italic' } : null,
       contrast: nameColor && headerEff ? contrast(nameColor, headerEff) : null,
       icon: icon ? { color: hex(rgba(is.color)), opacity: is.opacity, box: !!(iconBg && iconBg.a > 0), boxBg: iconBg && iconBg.a > 0 ? hex(iconBg) : null } : null,
+      type: (() => { const t = [...n.querySelectorAll('.mm-field__type')].find(vis); if (!t) return null; const c = rgba(getComputedStyle(t).color); return { color: hex(c), contrast: contrast(c, effBg(t)) }; })(),
       hasBody: !!n.querySelector('.mm-node__body'),
       emptyStrip: empty ? Math.round(empty.getBoundingClientRect().height) : 0,
       nodeH: Math.round(nr.height), headerH: hr ? Math.round(hr.height) : null,
@@ -125,7 +130,32 @@ const H = String.raw`(() => {
   const probeBox = () => { const rs = ${JSON.stringify(PROBE_NODES)}.map((n) => node(n)).filter(Boolean).map((n) => n.rect); if (!rs.length) return null; const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y)); return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }; };
   const allBox = () => { const ed = mmEditor(); if (!ed) return null; const rs = [...ed.querySelectorAll('.mm-node')].filter(vis).map((n) => n.getBoundingClientRect()); if (!rs.length) return null; const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y)); return { x, y, w: Math.max(...rs.map((r) => r.right)) - x, h: Math.max(...rs.map((r) => r.bottom)) - y }; };
   const tabs = () => [...document.querySelectorAll('.dock-tab')].map((t) => t.textContent.trim());
-  window.__st = { vis, mm, ir, box, probeBox, allBox, tabs, mmEditor, vpEditor };
+  // LCh chroma of an sRGB colour (D65).
+  const chroma = (c) => { const X = (0.4124 * lin(c.r) + 0.3576 * lin(c.g) + 0.1805 * lin(c.b)) / 0.95047, Y = 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b), Z = (0.0193 * lin(c.r) + 0.1192 * lin(c.g) + 0.9505 * lin(c.b)) / 1.08883; const f = (t) => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116; const a = 500 * (f(X) - f(Y)), b = 200 * (f(Y) - f(Z)); return Math.hypot(a, b); };
+  // The hue budget: the most chromatic step of the shared slate scale (neutral), plus 0.5.
+  const SLATE = ['#f8fafc', '#f1f5f9', '#e2e8f0', '#cbd5e1', '#94a3b8', '#64748b', '#475569', '#334155', '#1e293b', '#0f172a'];
+  const slateMax = Math.max(...SLATE.map((h) => chroma({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) })));
+  const hues = () => {
+    const ed = mmEditor(); if (!ed) return null;
+    const out = [];
+    const shown = (el) => el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true, opacityProperty: true }) : vis(el);
+    for (const nd of ed.querySelectorAll('.mm-node.mm-class:not(.viewpoint-wrapper), .mm-node.mm-enum')) {
+      for (const el of [nd, ...nd.querySelectorAll('*')]) {
+        if (!shown(el)) continue;
+        const s = getComputedStyle(el);
+        const paints = [['color', s.color, !!el.textContent.trim() && el.children.length === 0 || el.tagName === 'I']];
+        paints.push(['background', s.backgroundColor, true]);
+        for (const side of ['Top', 'Right', 'Bottom', 'Left']) paints.push(['border' + side, s['border' + side + 'Color'], parseFloat(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none']);
+        for (const [prop, val, painted] of paints) {
+          if (!painted) continue; const c = rgba(val); if (!c || c.a === 0) continue;
+          const C = chroma(c);
+          if (C > slateMax + 0.5) out.push({ node: nameOf(nd), el: (el.className && el.className.toString().slice(0, 40)) || el.tagName, prop, color: hex(c), alpha: c.a, chroma: +C.toFixed(1) });
+        }
+      }
+    }
+    return { slateMax: +slateMax.toFixed(1), offenders: out };
+  };
+  window.__st = { vis, mm, ir, box, probeBox, allBox, tabs, mmEditor, vpEditor, hues };
   return true;
 })()`;
 
@@ -269,10 +299,14 @@ try {
             E?.bar?.width === 4 && near(E?.bar?.color, '#d97706') && near(E?.header?.bgHex, '#fcefd9') && near(E?.nameStyle?.color, '#0f172a') && E?.nameStyle?.weight === '600' && near(E?.icon?.color, '#b45309'), E);
         check('default frame: white body, 1px solid #cfd8e3, radius 4px, light shadow',
             [C, A, E].every((n) => n && near(n.bodyBg, '#ffffff') && n.border.width === '1px' && n.border.style === 'solid' && near(n.border.color, '#cfd8e3') && n.radius === '4px' && /rgba\(15, 23, 42, 0\.07\) 0px 1px 2px/.test(n.shadow)), [C, A, E].map((n) => n && { body: n.bodyBg, border: n.border, radius: n.radius, shadow: n.shadow }));
+        check('default: the attribute type reads #2f5887 (blue primary-700)',
+            near(C?.type?.color, '#2f5887') && near(A?.type?.color, '#2f5887'), [C?.type, A?.type]);
         check('default hairline neutral-200 under the header of a node with members',
             [C, A, E].every((n) => n && n.header.borderBottom === '1px solid #e2e8f0'), [C, A, E].map((n) => n?.header?.borderBottom));
 
         const pairs: any[] = [];
+        const inkTypes: Record<string, string | null> = {};
+        const inkIcons: Record<string, any> = {};
         for (const s of STYLES) {
             for (const set of SETS) {
                 await reloadWith({ 'editor-v2-node-style': s, 'editor-v2-color-set': set });
@@ -298,7 +332,17 @@ try {
                 check(`${pair}: concrete, abstract and enumeration differ by shape or by >= 12 L*`, Object.values(dist).every((x) => x.ok), dist);
                 const z = n.AsEmpty;
                 check(`${pair}: a member-less class shows its header only`, !!z && !z.hasBody && z.emptyStrip === 0 && z.belowHeader !== null && z.belowHeader <= 0, z && { hasBody: z.hasBody, emptyStrip: z.emptyStrip, nodeH: z.nodeH, headerH: z.headerH, belowHeader: z.belowHeader });
-                pairs.push({ pair, contrasts, dist, nodes: n });
+                const types = [n.AsConcrete?.type, n.AsAbstract?.type];
+                check(`${pair}: attribute type is primary-700 of the set (${PRIMARY_700[set]}), contrast >= 4.5:1 on the body`,
+                    types.every((t: any) => t && near(t.color, PRIMARY_700[set]) && t.contrast >= 4.5), types);
+                const hue = s === 'ink' && set === 'slate' ? await page.evaluate(`window.__st.hues()`) as any : null;
+                if (hue) {
+                    note('inkSlateHues', hue);
+                    check('ink+slate: no hue on class and enumeration nodes (every painted colour within the chroma of the slate scale)', hue.offenders.length === 0, hue);
+                }
+                if (s === 'ink') inkTypes[set] = n.AsConcrete?.type?.color ?? null;
+                if (s === 'ink') inkIcons[set] = n.AsColor?.icon ?? null;
+                pairs.push({ pair, contrasts, dist, types, nodes: n });
                 const pb = await page.evaluate(`window.__st.probeBox()`) as any;
                 if (pb) await shot(`${OUT}/_cell-${s}-${set}.png`, { x: pb.x - 24, y: pb.y - 24, w: pb.w + 48, h: pb.h + 48 });
                 if (s === 'bar' && set === 'blue') {
@@ -309,6 +353,9 @@ try {
             }
         }
         note('pairs', pairs);
+        check('the three ink pairs differ from each other in type color', new Set(Object.values(inkTypes).filter(Boolean)).size === 3, inkTypes);
+        check('ink: the enumeration icon is the same neutral in the three sets (#334155 on a #e2e8f0 square)',
+            SETS.every((set) => near(inkIcons[set]?.color, '#334155') && inkIcons[set]?.box === true && near(inkIcons[set]?.boxBg, '#e2e8f0')), inkIcons);
 
         // Unknown stored values render the default.
         await reloadWith({ 'editor-v2-node-style': 'outlined', 'editor-v2-color-set': 'sapphire' });
