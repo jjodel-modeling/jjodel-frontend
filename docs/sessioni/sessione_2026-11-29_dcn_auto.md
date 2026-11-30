@@ -77,3 +77,11 @@ Chat C-2026-11-27-2037, session https://claude.ai/code/session_01DQt9R74Kg6JUVh5
 - Merge P-2026-11-30-1206: `722113ef6`, closure `51458dafb`; vitest 17050 passed, 0 failed, hook tests 990.
 - Worktrees `~/jjodel-w-vpswitch`, `-replay`, `-invself`, `-barenames` removed on Alfonso's «decidi tu» (2026-11-30 13:15); branches kept.
 - Open: SPEC §6.1 of JjEL describes a resolution order the evaluator does not apply (lexical scopes, innermost first); docs-only lane, not launched. The JjTL call of `qualifyBareNames` before `translate` belongs to C-2026-11-28-1305 (memo). Tickets as above.
+
+## Addendum 2026-11-30: the row editor opens without `self.` (option A)
+
+- Alfonso 2026-11-30 13:24, on a screenshot of the DCN class diagram where editing an `inv:` row showed `self.`: «procedi con A ... vai a chiudere in /lane auto», with the critical-zone go-ahead for `viewpoint/ir/`.
+- Lane P-2026-11-30-1350 (three sessions, two context ceilings; the chat committed the Status flip `c2e3e1055`): LIR `5ec816f4f`; `omitSelfKeepsMeaning` in `viewpoint/ir/omitSelf.ts` `a7685313a` (the stripped text is offered only when it parses and gives the same tree after `qualifyBareNames`; 16/16 tests, 8/10 mutants killed, the other two equivalent); the editor opens on the stripped text and a commit of the untouched seed writes the stored text back `8decb9ba9`; φ rows of both fixtures with `omitSelf`, probes K-12b/K-13b `939d140b7`; log `f89e1075b`. Drone 40/0 and 17/0, crossing 34/0 and 34/34; RC-23 by the chat on the crops.
+- Merge P-2026-11-30-1725: `e20f87169`, closure `6877903db`; vitest 17143 in 661 files, hook tests 990/990 at low load (earlier reds were timeouts at load 56-550 from other chats' lanes). Worktree `~/jjodel-w-invedit` removed; branch kept.
+- Next: push; look on 3001 (hard refresh): double-click an `inv:` or φ row, the editor shows the text without `self.`.
+- New ticket: the viewpoint chip checks (A-1 and older) read the chip's visible text, which lists every viewpoint name; they should read its `aria-label`.
