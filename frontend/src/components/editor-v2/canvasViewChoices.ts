@@ -288,11 +288,6 @@ export function syntaxChipLabels(state: CanvasViewState): string[] {
 
 /** Why View › Style is disabled on a viewpoint, built like COLORS_DISABLED_TITLE (P-2026-11-30-1438). */
 export const STYLE_DISABLED_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
-/**
- * Why View › Style was disabled while a custom palette was active (P-2026-11-30-1438). Unused since a custom palette is
- * a color set (P-2026-11-30-1750). TODO: cleanup in the deletion lane.
- */
-export const STYLE_PALETTE_TITLE = 'A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
 
 /**
  * The style entries (P-2026-11-30-1438): the three node styles, the tab's checked while the scheme is `default`. A
@@ -313,8 +308,7 @@ export function styleChoices({ state, actions }: CanvasView): ViewChoice[] {
 /**
  * The color entries (P-2026-11-30-1438): the three color sets, the custom palettes under «Your palettes» after a
  * hairline, then «Manage palettes…». Default, Monochrome, High Contrast, Print and the five curated palettes are no
- * longer listed; a stored one opens as a pair (`openingColorView`). PALETTE_OPTIONS stays in ColorSchemeSelector,
- * unread here, until the deletion lane.
+ * longer listed; a stored one opens as a pair (`openingColorView`).
  */
 export function colorChoices({ state, actions }: CanvasView): ViewChoice[] {
     // As before: a viewpoint defines its own colors, so the scheme is inert while one is shown.

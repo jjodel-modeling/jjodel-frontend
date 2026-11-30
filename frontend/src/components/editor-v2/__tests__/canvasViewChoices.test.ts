@@ -31,7 +31,6 @@ import {
     NODE_STYLE_OPTIONS,
     COLOR_SET_OPTIONS,
     STYLE_DISABLED_TITLE,
-    STYLE_PALETTE_TITLE,
 } from '../canvasViewChoices';
 import type { CanvasView, CanvasViewState } from '../canvasViewChoices';
 import { GLOBAL_VIEW_PREF_KEYS, noteTabViewPref, resetTabViewPrefs } from '../../abstract/tabs/groupPersistence';
@@ -270,13 +269,11 @@ describe('styleChoices (P-2026-11-30-1438)', () => {
         expect(styleChoices(makeView().view).some(c => c.disabled || c.title)).toBe(false);
     });
 
-    it('is live and checked with a custom palette as the set (P-2026-11-30-1750); the old title stays, unused', () => {
+    it('is live and checked with a custom palette as the set (P-2026-11-30-1750)', () => {
         const mine = [{ id: 'custom-1', name: 'Mine', seed: '#123456' }];
         const list = styleChoices(makeView({ colorScheme: 'default', colorSet: 'custom-1', nodeStyle: 'ink', customPalettes: mine }).view);
         expect(list.some(c => c.disabled || c.title)).toBe(false);
         expect(list.filter(c => c.checked).map(c => c.value)).toEqual(['ink']);
-        expect(STYLE_PALETTE_TITLE).toBe('A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style');
-        expect(STYLE_PALETTE_TITLE).not.toContain('—');
     });
 
     it('only a viewpoint tab disables it, with or without a custom set', () => {

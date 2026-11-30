@@ -1,14 +1,5 @@
 // ============================================================
 // derivePalette — seed-driven canvas palette derivation
-//
-// A user palette is defined by a single seed hex color. From it we
-// derive the same ~12 CSS custom properties (× light/dark theme) that
-// the curated palettes in `_color-schemes.scss` hardcode, plus the
-// light-only per-node-type text re-overrides.
-//
-// The HSL formulas below were fitted to the 5 curated palettes so that
-// a blue seed reproduces "Sapphire" closely; every seed yields an
-// internally-consistent palette. Pure functions of the seed — no drift.
 // ============================================================
 
 type HSL = [number, number, number];
@@ -42,10 +33,10 @@ export function hexToHsl(hex: string): HSL {
     return [Math.round(hue), Math.round(sat * 100), Math.round(l * 100)];
 }
 
-const hsl = (h: number, s: number, l: number): string => `hsl(${Math.round(wrap(h))}, ${Math.round(s)}%, ${Math.round(l)}%)`;
 // TODO: cleanup — no caller since the dark set went (D-UI-15, P-2026-10-10-0910).
 const hsla = (h: number, s: number, l: number, a: number): string => `hsla(${Math.round(wrap(h))}, ${Math.round(s)}%, ${Math.round(l)}%, ${a})`;
 
+// TODO: cleanup, no caller since derivePaletteVars went (P-2026-11-30-2205); kept, deleting an exported interface needs approval.
 /** The CSS custom properties a palette controls, grouped for the injector. */
 export interface DerivedPaletteVars {
     /** Root vars for `.theme-light`. */
@@ -56,69 +47,6 @@ export interface DerivedPaletteVars {
     lightEnum: Record<string, string>;
     /** Light-only `.mm-package` re-override. */
     lightPackage: Record<string, string>;
-}
-
-/**
- * Derive the full set of canvas vars (both themes) from a seed hex.
- * Mirrors the structure of the curated palette blocks 1:1.
- */
-// TODO: cleanup, no caller since a custom palette is a color set (P-2026-11-30-1750); kept until the deletion lane.
-export function derivePaletteVars(seed: string): DerivedPaletteVars {
-    const [h, s] = hexToHsl(seed);
-    const sC = clamp(s, 55, 95);   // saturated channel (accents / borders)
-    const eH = wrap(h - 14);       // enum sibling hue
-
-    const classBgLight = hsl(h, 85, 92);
-
-    const light: Record<string, string> = {
-        '--class-header-bg': classBgLight,
-        '--class-abstract-header-bg': hsl(h, 30, 95),
-        '--enum-header-bg': hsl(eH, 88, 93),
-        '--package-header-bg': hsl(h, 35, 97),
-        '--object-header-bg': classBgLight,
-        '--orphan-border-color': hsl(h, sC, 47),
-        '--orphan-header-bg': hsl(h, 18, 90),
-        '--node-header-text': hsl(h, 55, 26),
-        '--stereotype-color': hsl(h, 25, 38),
-        '--field-type-color': hsl(h, sC, 45),
-        '--enum-accent': hsl(eH, 85, 42),
-        '--package-accent': hsl(h, sC, 41),
-    };
-
-    const lightAbstract: Record<string, string> = {
-        '--node-header-text': hsl(h, 12, 35),
-        '--stereotype-color': hsl(h, 10, 45),
-    };
-    const lightEnum: Record<string, string> = {
-        '--node-header-text': hsl(eH, 80, 27),
-    };
-    const lightPackage: Record<string, string> = {
-        '--package-header-text': hsl(h, 30, 28),
-    };
-
-    return { light, lightAbstract, lightEnum, lightPackage };
-}
-
-/**
- * Derive the 4 menu-preview swatches for a seed, in the same order the
- * curated `PALETTE_OPTIONS` use: [class, abstract, enum, package].
- * Mirrors the curated swatch logic (saturated color / light slate /
- * sibling color / dark slate) so custom rows read consistently next to
- * the built-ins. Kept separate from `derivePaletteVars` on purpose: the
- * light header fills (L 91-97%) are near-white and illegible at swatch
- * size, so the menu shows saturated representatives instead.
- */
-// TODO: cleanup, no caller since the swatches come from the ramps (deriveColorSetSwatches, P-2026-11-30-1750).
-export function derivePaletteSwatches(seed: string): [string, string, string, string] {
-    const [h, s] = hexToHsl(seed);
-    const sC = clamp(s, 55, 95);
-    const eH = wrap(h - 14);
-    return [
-        hsl(h, sC, 50),   // class
-        hsl(h, 16, 70),   // abstract (light slate tint)
-        hsl(eH, 85, 52),  // enum (sibling color)
-        hsl(h, 20, 40),   // package (dark slate tint)
-    ];
 }
 
 // ============================================================
