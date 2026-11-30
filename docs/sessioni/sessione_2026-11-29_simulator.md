@@ -54,3 +54,11 @@ Polls: 35 over 9 lanes, 17 of them on 0056.
 - A prompt that cites a discovery report on an unmerged branch stops the lane: merge the discovery branch before launching.
 - `resume --fresh` takes no text: put answers in `handoff.md` (the heading names must be the six exact names) before `lane-run handoff`.
 - Check `curl https://api.anthropic.com` (not `host`) before resuming a lane: the Mac resolver failed while `host` worked.
+
+## Update 2026-11-30
+
+- R-SIM-147 ratified by Alfonso (2026-11-29 08:41, 2b441547f).
+- R-SIM-148 S3+S4 (P-2026-11-29-0858): domain-text parser, roles `variable`, `variableDomain`, `variableInitial`, the shared `modelGlobals` helper (run, board, watches, State page, JS codegen target), a read-only Variables section on the State page, the `halting` row in `simRoleStatus.ts`. Visual GO by Alfonso 2026-11-30 20:36. The branch took the trunk first (P-2026-11-30-2044, `simBridge.ts` changed on both sides), then merged as P-2026-11-30-2114: merge ab7227f70, flip 48a30a258, rollback tag `pre-sim-variables`. Vitest 17235.
+- Tag `stc-paper-eval-1` (annotated, not pushed) on 48a30a258: 52 roles, 20 in the dcn group, 32 in the STC part; 9 system profiles, 8 outside the dcn one.
+- The dcn front can build slices e3-e5 of `dcn_to_esm` on ab7227f70.
+- Next: S5 (`.smv` halt mapping) with the exporter / object-layer owner; tickets as listed above.
