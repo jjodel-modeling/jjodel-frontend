@@ -4,7 +4,7 @@ Prompt-ID: P-2026-11-30-2255
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: discovery (read-only; one report; no source change)
-Status: da eseguire
+Status: eseguito 2026-11-30 · discovery · 0ab0c02a6 · questions 1-10 open for Alfonso
 Request: Alfonso, chat C-2026-11-30-2155, 2026-11-30 22:53: «va bene la 2, poi però voglio anche la trasformazione JjTL»; 23:00: the JjTL form targets an OL-Core metamodel with a bridge to `OlProgram`. Route 2: DCN reaches nuXmv through the object layer (OL-Core, `frontend/src/model/objectLayer/`), not through a dedicated `dcnToSmv.ts` and not through `dcn_to_esm`. The TypeScript front end comes first; a JjTL form of the same mapping comes after it.
 Protocollo: docs/PROTOCOL.md — clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
