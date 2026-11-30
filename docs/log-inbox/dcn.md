@@ -1397,3 +1397,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: One conflict as measured, `dcn.md`, both sides appended: union, trunk first, 0 deletions against either. 26 probes once, R-MT-48 absent. Vitest 17143 as expected (17118 + 25), 3 known import reds, tolerant timing guard red at load 58, green alone; hooks 990 at load 19 after timeouts at load 56-130; typecheck, typecheck:scripts, build, check:docs 5/5, agents, scripts, addonly green. Tip did not move.
 **Prompt document name**: 2026-11-30 17:25
+
+## 2026-11-30 — test: GeneratedESM target and ranged drone fixtures, slice e3 (P-2026-11-30-2135)
+**Prompt**: P-2026-11-30-2135, lane full: the GeneratedESM metamodel fixture with its role bindings, the ranged drone copy (R-DCN-62, R-DCN-58), the probe dcn-esm-target-probe.ts (a) roles, (b) two machines with variables and a halting state, (c) the planner on the ranged copy
+**Files touched**: `frontend/scripts/probe/generated-esm-fixture.ts`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/dcn-esm-target-probe.ts` (`7cb5ec632`); this entry. GeneratedESM, owned features in stored order: State{entry: Action[0..*], classes: EString, transitions: Transition[0..*] comp}; Initial, Terminal extends State; Halting extends State{reason: EString}; Transition{guard: Expression, effect: Action[0..*], dcnEntry: EString, nextState: State, event: Event}; Event{name}; EsmModel{machines: Machine[0..*], events: Event[0..*], variables: Variable[0..*], all comp}; Machine{name, object, viewpoint: EString, states: State[0..*] comp}; Variable{name, domain, initial, object, feature: EString}. Roles: simNode State, simInitial Initial, simTerminal Terminal, simTransition Transition, simOwnedTransitions State.transitions, simNextState Transition.nextState, simTrigger Transition.event, simGuard Transition.guard, simAction Transition.effect, simEntry State.entry (the panel's Apply of the system ESM profile), then simHalting Halting, simVariable Variable, simVariableDomain Variable.domain, simVariableInitial Variable.initial
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; vitest src/model/dcn 3 files 64/64; check:scripts PASS (173 files); probe exit 0, 21 PASS, 0 FAIL.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: MEAS (a) Apply: overlap null, Checkable, 0 missing, 0 choices, final patch simProfile only. (b) Reset a_idle,b_off x=0 flag=false, no defect; go, flip, flip fire one machine each; step 4 go halts {halting, a_stop}, keeps a_busy,b_off x=1, Halted; enum initial OK on {OK, Fault, Calibrating} reads OK, no defect. (c) no defect; Mode 6 states 11 transitions; Alert 4/0; 4 sensors 1 state 2 self-loops; 12 variables, 12 events.
+**Prompt document name**: 2026-11-30 21:35
+
+**Ticket** (P-2026-11-30-2135): probe (c) reads the drone from the out-of-repo export `~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel` (env `DCN_FILE`, as dcn-drone-run.ts), not from a committed fixture; and no typecheck project covers `scripts/probe/` (scripts/tsconfig.json includes smoke and gates only), so the three files are checked only by running them.
