@@ -1451,3 +1451,20 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-11-28-1305, unattended: 3001 answers 200; the merge touches executor.ts, SPEC and tests only, no UI change
 **Notes**: merge-tree 1 conflict, docs/log-inbox/dcn.md, tree `ca5ab6ca5`; both sides: that file only; governance files: none. Union: trunk entry (P-2026-11-30-2156) then branch entry (P-2026-11-30-2225), verbatim. Probes: both headings once. Expected vitest = tip 17235 + 10 new. Lane board not restarted: no change under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-11-30 22:42
+
+## 2026-11-30 — feat: dcn_to_esm JjTL transformation on the drone, slice e4 (P-2026-11-30-2200)
+**Prompt**: P-2026-11-30-2200, lane full: host-builtin adapter of the planner, `dcn_to_esm.jjtl` creating every GeneratedESM element with one `translate` per guard/effect binding (R-DCN-56), probe on the ranged drone, adapter tests
+**Files touched**: `frontend/src/model/dcn/dcnToEsmBuiltins.ts`, `frontend/src/model/dcn/__tests__/dcnToEsmBuiltins.test.ts`, `frontend/scripts/probe/dcn_to_esm.jjtl` (`5c4233502`); `frontend/scripts/probe/dcn-to-esm-probe.ts` (`724d05565`); this entry. Fast-forward merge of `jjtl-unique-cycle` (`54b853a6d`) before them, as asked
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; adapter test 10/10; vitest src/jjtl + src/model/dcn 1040/1040, 55/56 files, the one red the known window-is-not-defined import of ai-prompt-sanitization.test.ts; check:scripts PASS; build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: MEAS (probe ALL GREEN, live plan 18 s): 6 machines; Mode 6 states/11 transitions, Alert 4/0, 4 sensors 1/2; 12 variables, 12 events, all equal the plan; 19 guards strict-parse, effects parse plain, no self; trace 64 links = 64 elements, each from a DCN element; conforms (structural check, raw idlookup); ESM compile no defect; Reset Mode Charging, Alert Safe; one Tick: DCN and ESM both Charging/Safe, battery 81. Hard stop mid-lane on unique-rule cycles, fixed by P-2026-11-30-2225.
+**Prompt document name**: 2026-11-30 22:00
+
+**MEAS** (P-2026-11-30-2200), two generated guards in full. Mode, Charging --tick (monitor charge, `dcn-21pgsbr4i8e`)--> Charging: `model.[dji_distance] == 0 and model.[dji_speed] == 0 and model.[dji_battery] + 1 < 100 and not (model.[dji_distance] == 0 and model.[dji_speed] == 0 and model.[dji_battery] + 1 == 100) and not (model.[dji_battery] + 1 > 0 and model.[dji_speed] > 0) and not (model.[dji_battery] + 1 == 0)`, effect `model.[dji_battery] := model.[dji_battery] + 1`. Sensor self-loop, temp none --temp_injectFailure (`dcn-tcoe9x4mx`)--> none: `true`, effect `model.[temp_status] := "Fault"`.
+
+**Ticket** (P-2026-11-30-2200): conformance is a probe-local structural check on the raw idlookup (class, features, multiplicities, reference types, single container, Expression/Action parse), not the app's `validateConformance`, which reads L proxies and needs the store. The executor reads inherited features only through `allAttributes`/`allReferences`: a plain descriptor giving own features plus `extends` leaves `Initial.transitions` a non-containment and its transitions in `roots`, silently.
