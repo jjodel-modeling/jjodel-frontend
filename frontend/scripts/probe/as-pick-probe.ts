@@ -1,24 +1,28 @@
 /**
  * as-pick probe (P-2026-11-30-1438): View › Style, the color sets in View › Colors and in the palette editor (View ›
- * Colors › Palette › Manage palettes…), and the three retired schemes mapped when a canvas opens. The canvas bar has no
- * colors chip since P-2026-11-20-2310 and none is added: the palette editor stands in for it (ACK of C-2026-11-29-1405).
+ * Colors › Manage palettes…), and the retired schemes mapped when a canvas opens. The canvas bar has no colors chip
+ * since P-2026-11-20-2310 and none is added: the palette editor stands in for it (ACK of C-2026-11-29-1405). The five
+ * curated palettes left the lists on Alfonso's decision of 2026-11-30 15:24.
  *
  * DemoESM imported (fixtures/scene_3_DemoESM.jjodel), Advanced mode, 1600x1000. A JjScript seed adds a class, an
  * abstract class and an enumeration to the metamodel, then Save. The metamodel opens in group A, Split Right puts a
  * second tab on it in group B. Checks, all by mouse on the menus:
  *   - each style picked from View › Style puts `nodestyle-<id>` on the canvas root (A);
  *   - each set picked from View › Colors puts `colorset-<id>` (A), and from the palette editor (B), whose button reads
- *     the set's name; neither lists Default, Monochrome, High Contrast or Print;
+ *     the set's name; neither lists Default, Monochrome, High Contrast, Print or the five curated palettes, and
+ *     View › Colors has no Palette submenu;
  *   - the two groups keep different pairs, in the DOM and in the editor-groups record, and a reload keeps each;
- *   - with Sapphire active the root carries neither class and View › Style's three entries are disabled with their title;
+ *   - a custom palette created in the palette editor by mouse: the root carries neither class, View › Style's three
+ *     entries are disabled with the custom palette title, View › Colors checks it under «Your palettes»;
  *   - the record rewritten to `monochrome` (A) and `print` (B), their pairs dropped, opens as default plus slate, and
  *     default plus ink plus slate; the global key `high-contrast` with A's scheme dropped opens A on colorset
- *     high-contrast and the key is not rewritten; the record holds the mapped values;
+ *     high-contrast and the key is not rewritten, while B stored as sapphire opens as default with its own pair;
+ *     the record holds the mapped values;
  *   - on a model tab showing a viewpoint, View › Style and View › Colors entries are disabled with their titles;
  *   - 0 page errors, 0 console errors.
  * Every read is from the DOM or localStorage. Crops: view-style-menu.png, view-colors-menu.png, palette-editor.png.
  *
- * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-aspick scripts/probe/as-pick-probe.ts --port 3170
+ * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-aspick scripts/probe/as-pick-probe.ts --port 3171
  * Env:  AS_PICK_OUT   folder of the JSON result and the crops (default ~/.jjodel-lanes/P-2026-11-30-1438/shots)
  */
 import { chromium, type Page } from '@playwright/test';
@@ -26,7 +30,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { seed } from '../smoke/states.ts';
 
-const URL = (process.env.PROBE_URL || 'http://localhost:3170/').replace(/\/$/, '');
+const URL = (process.env.PROBE_URL || 'http://localhost:3171/').replace(/\/$/, '');
 if (/:(3000|3001|3003)$/.test(URL)) throw new Error('never 3000, 3001 or 3003');
 const OUT = process.env.AS_PICK_OUT || `${homedir()}/.jjodel-lanes/P-2026-11-30-1438/shots`;
 const FIXTURE = new globalThis.URL('./fixtures/scene_3_DemoESM.jjodel', import.meta.url).pathname;
@@ -42,8 +46,9 @@ const SEED = [
 ];
 const SETS = ['blue', 'slate', 'high-contrast'] as const;
 const SET_NAMES: Record<string, string> = { blue: 'Blue', slate: 'Slate', 'high-contrast': 'High contrast' };
-const RETIRED_LABELS = ['Default', 'Monochrome', 'High Contrast', 'Print'];
-const STYLE_PALETTE_TITLE = 'This palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
+const RETIRED_LABELS = ['Default', 'Monochrome', 'High Contrast', 'Print', 'Sapphire', 'Amethyst', 'Jade', 'Terracotta', 'Crimson'];
+const STYLE_PALETTE_TITLE = 'A custom palette has its own node look. Choose Blue, Slate or High contrast to pick a style';
+const CUSTOM_NAME = 'Probe mine';
 const STYLE_VP_TITLE = 'The active viewpoint defines the node look. Switch to Abstract syntax to change it';
 const COLORS_VP_TITLE = /viewpoint defines the colors/;
 mkdirSync(OUT, { recursive: true });
@@ -158,11 +163,14 @@ async function viewMenu(path: string[], opts: { click?: boolean; crop?: string }
 }
 const sub = (id: string) => page.evaluate(`window.__ap.sub(${JSON.stringify('navbar_' + id)})`) as Promise<any>;
 
-/** Group i: View › Colors › Palette › Manage palettes…, by mouse; returns what the palette editor shows. */
+/** Group i: View › Colors › Manage palettes…, by mouse; returns what the palette editor shows. */
 async function openEditor(i: number) {
     await activate(i);
-    await viewMenu(['view_colors', 'view_color_palette', 'view_color_manage'], { click: true });
+    await viewMenu(['view_colors', 'view_color_manage'], { click: true });
     await poll(page, `!!document.querySelector('.toolbar-palette-manager .scheme-selector__dropdown')`, 5000);
+    // The View menu stays painted while focus sits in it: drop the focus so only the editor is on screen.
+    await page.evaluate(`document.activeElement && document.activeElement.blur && document.activeElement.blur()`);
+    await wait(page, 300);
     return page.evaluate(`window.__ap.editor()`) as Promise<any>;
 }
 
@@ -229,17 +237,16 @@ try {
     await activate(0);
     await viewMenu(['view_style', 'view_style_ink'], { click: true });
 
-    // View › Colors on A: each set by mouse; the four retired entries are not listed.
+    // View › Colors on A: each set by mouse; the nine retired entries are not listed, and there is no Palette submenu.
     const colorsList = await sub('view_colors');
     note('viewColorsEntries', colorsList);
     const colorTexts = (colorsList?.entries || []).map((e: any) => e.text.replace(/\s+✓$/, ''));
-    check('View › Colors lists Blue, Slate, High contrast, then Palette', ['Blue', 'Slate', 'High contrast', 'Palette'].every((l, k) => (colorTexts[k] || '').startsWith(l)) && colorTexts.length === 4, colorTexts);
-    const paletteList = await sub('view_color_palette');
-    const allColorTexts = [...colorTexts, ...(paletteList?.entries || []).map((e: any) => e.text.replace(/\s+✓$/, ''))];
-    check('View › Colors lists none of Default, Monochrome, High Contrast, Print', !allColorTexts.some((t: string) => RETIRED_LABELS.includes(t)), allColorTexts);
+    check('View › Colors lists Blue, Slate, High contrast, then Manage palettes…', ['Blue', 'Slate', 'High contrast', 'Manage palettes'].every((l, k) => (colorTexts[k] || '').startsWith(l)) && colorTexts.length === 4, colorTexts);
+    check('View › Colors has no Palette submenu', (await sub('view_color_palette')) === null, null);
+    check('View › Colors lists none of the nine retired entries', !colorTexts.some((t: string) => RETIRED_LABELS.some((l) => t.startsWith(l))), colorTexts);
     for (const s of ['slate', 'high-contrast', 'blue', 'slate'] as const) {
         await activate(0);
-        const ok = await viewMenu(['view_colors', `view_colorset_${s}`], { click: true, crop: s === 'high-contrast' ? 'view-colors-menu' : undefined });
+        const ok = await viewMenu(['view_colors', `view_colorset_${s}`], { click: true });
         const a = await G(0);
         check(`View › Colors › ${SET_NAMES[s]} on A puts colorset-${s} on A's root`, ok && a?.set === s && a?.style === 'ink' && !a?.scheme, a?.root);
     }
@@ -247,13 +254,9 @@ try {
     // The palette editor on B: each set by mouse; its button reads the set's name.
     for (const s of ['high-contrast', 'slate', 'blue', 'high-contrast'] as const) {
         const ed = await openEditor(1);
-        if (s === 'high-contrast' && !result.meas['crop:palette-editor'] && ed?.rect) {
-            const file = `${OUT}/palette-editor.png`;
-            await page.screenshot({ path: file, clip: { x: Math.max(0, Math.round(ed.rect.x) - 8), y: Math.max(0, Math.round(ed.rect.y) - 8), width: Math.round(ed.rect.w) + 16, height: Math.round(ed.rect.h) + 16 } });
-            console.log(`CROP  ${file}`);
-            result.meas['crop:palette-editor'] = file;
+        if (s === 'high-contrast' && !result.meas['paletteEditor'] && ed?.rect) {
             note('paletteEditor', ed);
-            check('palette editor lists Blue, Slate, High contrast first and no retired entry',
+            check('palette editor lists Blue, Slate, High contrast first and none of the nine retired entries',
                 JSON.stringify(ed.options.map((o: any) => o.set)) === JSON.stringify(SETS) && !ed.names.some((n: string) => RETIRED_LABELS.includes(n)), ed);
             check('palette editor button reads «Theme: Blue» and checks Blue', ed.trigger === 'Theme: Blue' && ed.options.find((o: any) => o.active)?.set === 'blue', ed);
         }
@@ -288,18 +291,45 @@ try {
     note('afterReload', { a: a2?.root, b: b2?.root });
     check('after a reload A keeps ink plus slate and B solid plus high-contrast', a2?.style === 'ink' && a2?.set === 'slate' && b2?.style === 'solid' && b2?.set === 'high-contrast', { a: a2?.root, b: b2?.root });
 
-    // Sapphire on A: neither class on the root, the styles disabled with their title.
-    await activate(0);
-    await viewMenu(['view_colors', 'view_color_palette', 'view_color_sapphire'], { click: true });
+    // A custom palette on A, created in the palette editor by mouse: neither class on the root, the styles disabled.
+    const edNew = await openEditor(0);
+    check('the palette editor opens on A', !!edNew, edNew);
+    await page.locator('.toolbar-palette-manager .scheme-selector__new-btn').first().click();
+    await wait(page, 300);
+    await page.locator('.toolbar-palette-manager .scheme-selector__editor-name').first().fill(CUSTOM_NAME);
+    await page.locator('.toolbar-palette-manager .scheme-selector__editor-btn--primary').first().click();
+    await wait(page, 1500);
+    await away();
     const a3 = await G(0);
-    note('sapphire', a3?.root);
-    check('with Sapphire the root carries scheme-sapphire and neither nodestyle- nor colorset-', a3?.scheme === 'sapphire' && !a3?.style && !a3?.set, a3?.root);
+    note('customPalette', a3?.root);
+    check('with a custom palette the root carries a scheme- class and neither nodestyle- nor colorset-', !!a3?.scheme && !a3?.style && !a3?.set, a3?.root);
     const styleOnPalette = await sub('view_style');
-    note('viewStyleOnSapphire', styleOnPalette);
-    check('with Sapphire the three styles are disabled with the palette title', styleOnPalette?.entries.length === 3
+    note('viewStyleOnCustom', styleOnPalette);
+    check('with a custom palette the three styles are disabled with the custom palette title', styleOnPalette?.entries.length === 3
         && styleOnPalette.entries.every((e: any) => e.disabled && e.title === STYLE_PALETTE_TITLE && !/✓/.test(e.text)), styleOnPalette);
     const colorsOnPalette = await sub('view_colors');
-    check('with Sapphire no set is checked and Palette is', !colorsOnPalette?.entries.slice(0, 3).some((e: any) => /✓/.test(e.text)) && /✓/.test(colorsOnPalette?.entries[3]?.text || ''), colorsOnPalette);
+    note('viewColorsOnCustom', colorsOnPalette);
+    const onCustom = (colorsOnPalette?.entries || []).map((e: any) => e.text);
+    check('with a custom palette View › Colors lists the sets, the palette checked, then Manage palettes…',
+        onCustom.length === 5 && !onCustom.slice(0, 3).some((t: string) => /✓/.test(t)) && new RegExp('^' + CUSTOM_NAME + '\\s+✓').test(onCustom[3] || '') && /^Manage palettes/.test(onCustom[4] || ''), onCustom);
+    // The crops of the Colors menu and of the palette editor, now that «Your palettes» has an entry.
+    await activate(0);
+    await viewMenu(['view_colors', 'view_colorset_blue'], { crop: 'view-colors-menu' });
+    const edCrop = await openEditor(0);
+    if (edCrop?.rect) {
+        const file = `${OUT}/palette-editor.png`;
+        await page.screenshot({ path: file, clip: { x: Math.max(0, Math.round(edCrop.rect.x) - 8), y: Math.max(0, Math.round(edCrop.rect.y) - 8), width: Math.round(edCrop.rect.w) + 16, height: Math.round(edCrop.rect.h) + 16 } });
+        console.log(`CROP  ${file}`);
+        result.meas['crop:palette-editor'] = file;
+        note('paletteEditorCrop', edCrop);
+        const menuLeft = await page.evaluate(`window.__ap.viewMenuRect()`);
+        check('the View menu is closed when the palette editor is cropped', menuLeft === null, menuLeft);
+        check('the palette editor lists the custom palette under «Your palettes» and none of the nine retired entries',
+            edCrop.names.includes(CUSTOM_NAME) && !edCrop.names.some((n: string) => RETIRED_LABELS.includes(n)), edCrop.names);
+    }
+    await page.keyboard.press('Escape');
+    await wait(page, 400);
+    await away();
 
     // The retired schemes at open: A monochrome, B print on the tab, their pairs dropped.
     const [tabA, tabB] = [mmTabs[0].id, mmTabs[1].id];
@@ -321,8 +351,8 @@ try {
         r.every((g) => !!g && !g.scheme && g.set === 'slate') && r.some((g) => g?.style === 'ink'), r.map((g) => g?.root));
     check('the roots match the rewritten record', r.every((g) => rec2.some((t) => t.id.startsWith(ids.mm) && t.nodeStyle === g?.style && t.colorSet === g?.set)), { roots: r.map((g) => g?.root), rec2 });
 
-    // high-contrast from the global key: A drops its scheme and pair.
-    await page.evaluate(`localStorage.setItem('__asPickPatch', ${JSON.stringify(JSON.stringify({ tabs: { [tabA]: { colorScheme: null, nodeStyle: null, colorSet: null } }, global: { 'editor-v2-color-scheme': 'high-contrast' } }))})`);
+    // high-contrast from the global key: A drops its scheme and pair. B stored as sapphire, its pair (ink, slate) kept.
+    await page.evaluate(`localStorage.setItem('__asPickPatch', ${JSON.stringify(JSON.stringify({ tabs: { [tabA]: { colorScheme: null, nodeStyle: null, colorSet: null }, [tabB]: { colorScheme: 'sapphire' } }, global: { 'editor-v2-color-scheme': 'high-contrast' } }))})`);
     await reload();
     await wait(page, 1500);
     const rec3 = await page.evaluate(`window.__ap.records()`) as any[];
@@ -331,6 +361,9 @@ try {
     note('globalHighContrast', { recA3, roots: roots3.map((g) => g?.root) });
     check('the global key high-contrast opens A as default plus colorset high-contrast', !!recA3 && recA3.colorScheme === 'default' && recA3.colorSet === 'high-contrast'
         && roots3.some((g) => g?.set === 'high-contrast' && !g?.scheme), { recA3, roots: roots3.map((g) => g?.root) });
+    const recB3 = rec3.find((t) => t.id === tabB);
+    check('stored sapphire opens B as default with its own pair, ink plus slate', !!recB3 && recB3.colorScheme === 'default' && recB3.nodeStyle === 'ink' && recB3.colorSet === 'slate'
+        && roots3.some((g) => g?.style === 'ink' && g?.set === 'slate' && !g?.scheme), { recB3, roots: roots3.map((g) => g?.root) });
     const globalAfter = await page.evaluate(`localStorage.getItem('editor-v2-color-scheme')`);
     check('the global key is not rewritten at open', globalAfter === 'high-contrast', globalAfter);
     check('no console errors while the retired schemes reopen', result.consoleErrors.length === consoleBefore, result.consoleErrors.slice(consoleBefore));
@@ -357,12 +390,11 @@ try {
         await activate(vpIndex);
         const st = await sub('view_style');
         const co = await sub('view_colors');
-        const pa = await sub('view_color_palette');
-        note('viewMenusOnViewpoint', { st, co, pa });
+        note('viewMenusOnViewpoint', { st, co });
         check('on a viewpoint tab the three styles are disabled with the viewpoint title',
             st?.entries.length === 3 && st.entries.every((e: any) => e.disabled && e.title === STYLE_VP_TITLE), st);
         check('on a viewpoint tab the colors entries are disabled with the colors title',
-            (co?.entries.length ?? 0) === 4 && co.entries.every((e: any) => e.disabled && COLORS_VP_TITLE.test(e.title || '')), co);
+            (co?.entries.length ?? 0) >= 4 && co.entries.every((e: any) => e.disabled && COLORS_VP_TITLE.test(e.title || '')), co);
     }
 } catch (e) {
     check('probe ran to the end', false, String(e));
