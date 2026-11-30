@@ -3035,8 +3035,10 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // Same declarations as .reference-edge above, on purpose: an inheritance line and
 // an association line are the same stroke, and pointing at the same tokens is what
 // keeps them identical in every theme instead of by coincidence.
+// P-2026-11-30-1338: a node style may set --edge-inheritance-color to draw the
+// generalization lighter than a reference; unset, the line keeps --edge-color.
 .inheritance-edge {
-    stroke: var(--edge-color);
+    stroke: var(--edge-inheritance-color, var(--edge-color));
     stroke-width: 1;
     fill: none;
 
@@ -3050,7 +3052,7 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // inheritance. Filled with the line colour, so it reads as a thickening of the
 // stroke and tells a connection apart from a crossing, which stays bare.
 .inheritance-junction {
-    fill: var(--edge-color);
+    fill: var(--edge-inheritance-color, var(--edge-color));
     stroke: none;
     pointer-events: none;
 
@@ -3100,7 +3102,7 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // Inheritance edge marker (hollow triangle) — same stroke as the line it closes
 .inheritance-marker {
     fill: var(--edge-marker-fill);
-    stroke: var(--edge-marker-stroke);
+    stroke: var(--edge-inheritance-marker-stroke, var(--edge-marker-stroke));
     // 1, the same weight as the line. Inside a marker this is a marker-space unit,
     // so raising it thickens the outline of a shape only 12x10 units wide.
     stroke-width: 1;
@@ -3108,6 +3110,12 @@ html[data-mode="advanced"] .editor-v2-toolbar {
     &.selected {
         stroke: var(--edge-selected);
     }
+}
+
+// The IR hollow-triangle termination (UnifiedEdge, ir-triangle-hollow-<id>) reuses
+// the class on any IR edge: it keeps the edge ink, not the generalization one.
+marker[id^='ir-triangle-hollow-'] > .inheritance-marker {
+    stroke: var(--edge-marker-stroke);
 }
 
 .reference-badge {

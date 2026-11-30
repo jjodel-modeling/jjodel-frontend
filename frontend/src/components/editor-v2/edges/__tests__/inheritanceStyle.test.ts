@@ -14,6 +14,11 @@ import { resolve } from 'node:path';
  * getComputedStyle on a real tree, and compares it with a reference edge in the
  * same scene (measured 2026-08-27: both rgba(0, 0, 0, 0.45) at 1px in the light
  * theme; a selected inheritance edge is rgb(2, 132, 199)).
+ *
+ * P-2026-11-30-1338 (memo point 4, R-MT-44's node styles): a node style may draw
+ * the generalization lighter through --edge-inheritance-color and
+ * --edge-inheritance-marker-stroke. Unset, as in every scheme but the default
+ * pair, each falls back to the reference token, so the two stay identical there.
  */
 
 const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf8');
@@ -44,14 +49,14 @@ describe('inheritance edge — the same stroke as a reference edge', () => {
         return m![1].trim();
     };
 
-    it('line: the same colour token and the same width as .reference-edge', () => {
+    it('line: its own colour token, falling back to the one of .reference-edge, and the same width', () => {
         const ref = topLevelDecls(scssBlock('.reference-edge'));
         const inh = topLevelDecls(scssBlock('.inheritance-edge'));
         // Compared against the reference edge, not against a literal: the point is
-        // that the two stay identical in every theme, not that they are slate today.
-        expect(declOf(inh, 'stroke')).toBe(declOf(ref, 'stroke'));
+        // that without a node style the two stay identical in every theme.
+        expect(declOf(inh, 'stroke')).toBe(`var(--edge-inheritance-color, ${declOf(ref, 'stroke')})`);
         expect(declOf(inh, 'stroke-width')).toBe(declOf(ref, 'stroke-width'));
-        expect(declOf(inh, 'stroke')).toBe('var(--edge-color)');
+        expect(declOf(inh, 'stroke')).toBe('var(--edge-inheritance-color, var(--edge-color))');
     });
 
     it('no dedicated token is left behind for the two to drift on', () => {
@@ -68,9 +73,9 @@ describe('inheritance edge — the same stroke as a reference edge', () => {
     });
 
     it('the dot takes the colour of the line, the triangle the marker tokens', () => {
-        expect(topLevelDecls(scssBlock('.inheritance-junction'))).toMatch(/fill:\s*var\(--edge-color\)/);
+        expect(topLevelDecls(scssBlock('.inheritance-junction'))).toMatch(/fill:\s*var\(--edge-inheritance-color, var\(--edge-color\)\)/);
         const marker = topLevelDecls(scssBlock('.inheritance-marker'));
-        expect(marker).toMatch(/stroke:\s*var\(--edge-marker-stroke\)/);
+        expect(marker).toMatch(/stroke:\s*var\(--edge-inheritance-marker-stroke, var\(--edge-marker-stroke\)\)/);
         expect(marker).toMatch(/fill:\s*var\(--edge-marker-fill\)/);
     });
 });

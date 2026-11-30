@@ -48,6 +48,11 @@ $as-node-shadow: 0 1px 2px rgba(15, 23, 42, 0.07);
 
 // --- Accent bar: a 4px bar on top of a tinted header ---
 .editor-v2.nodestyle-bar {
+  // P-2026-11-30-1338: a generalization in neutral-500, lighter than a reference;
+  // --edge-color and --edge-marker-stroke stay, IR and instance edges read them.
+  --edge-inheritance-color: var(--as-neutral-500);
+  --edge-inheritance-marker-stroke: var(--as-neutral-500);
+
   #{$as-class},
   .mm-enum {
     background: #ffffff;
@@ -110,6 +115,11 @@ $as-node-shadow: 0 1px 2px rgba(15, 23, 42, 0.07);
 
 // --- Ink: no header fill, the kind in the frame and the type ---
 .editor-v2.nodestyle-ink {
+  // P-2026-11-30-1338: a generalization in neutral-500, lighter than a reference;
+  // --edge-color and --edge-marker-stroke stay, IR and instance edges read them.
+  --edge-inheritance-color: var(--as-neutral-500);
+  --edge-inheritance-marker-stroke: var(--as-neutral-500);
+
   #{$as-class},
   .mm-enum {
     background: #ffffff;
@@ -164,6 +174,11 @@ $as-node-shadow: 0 1px 2px rgba(15, 23, 42, 0.07);
 
 // --- Solid: a filled header for the concrete kinds, an outline for abstract ---
 .editor-v2.nodestyle-solid {
+  // P-2026-11-30-1338: a generalization in neutral-500, lighter than a reference;
+  // --edge-color and --edge-marker-stroke stay, IR and instance edges read them.
+  --edge-inheritance-color: var(--as-neutral-500);
+  --edge-inheritance-marker-stroke: var(--as-neutral-500);
+
   #{$as-class},
   .mm-enum {
     background: #ffffff;
