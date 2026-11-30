@@ -1304,3 +1304,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: Zero conflicts; docs/decisions.md on both sides merged automatically, no union. Trunk tip moved during the session to d3738f5e1 (docs-only prompt of P-2026-11-30-1215), accepted as trunk, probes rerun. Vitest 17053 as expected (17012 + 41), 0 failed tests, 3 known import reds, 2 browser-close timeouts green alone; hooks 990; typecheck, build, check:docs 5/5, agents, scripts, addonly green. Smoke by chat: no canvas change, drone 40/0 16/0, crossing 34/0 33/33.
 **Prompt document name**: 2026-11-30 12:06
+
+## 2026-11-30 — feat: DCN omitSelf row editor opens without self., φ rows bare
+**Prompt**: P-2026-11-30-1350, critical zone after the go-ahead of 13:24 (option A): the inline editor of an `omitSelf` IR row opens on the shown text when dropping `self.` keeps the meaning, save writes what was typed, Escape nothing; φ rows of both fixtures get `omitSelf`; tests, mutation benches, probes K-12/K-13, crops, gates, hard stop
+**Files touched**: 5ec816f4f — `docs/ratifiche/claude_2026-11-30_layer_impact_omit_self_edit.md`; a7685313a — `viewpoint/ir/omitSelf.ts`, `__tests__/omitSelfMeaning.test.ts` (new); 8decb9ba9 — `omitSelf.ts`, `IRNodeContent.tsx`, `irTypes.ts`, `__tests__/irOmitSelf.test.ts`, `__tests__/irOmitSelfEdit.test.ts` (new); 939d140b7 — `scripts/probe/dcn-drone-fixture.ts`, `dcn-crossing-fixture.ts`, `dcn-class-viewpoint-probe.ts`, `dcn-crossing-probe.ts`; docs commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: produced
+**Smoke visivo**: passato
+**Notes**: 12 files (RC-11), listed above; irTypes.ts (a comment) was not in the prompt. Edit opens on the shown text when omitSelfKeepsMeaning holds; an input left as it opened writes the stored text. ψ rows keep self. (row views). Benches in a7685313a, 8decb9ba9. Fixtures 40/0, 34/0; probes 17/0, 34/34. Crossing fixture 29/5 twice at load 26-163, same at a7685313a, 34/0 at load 10. Vitest at load 370-550: 3 known reds and 17 timeouts, 492/492 alone; hooks 990.
+**Prompt document name**: 2026-11-30 13:50
+
+**Ticket** (low): `chip()` in `dcn-class-viewpoint-probe.ts` and `dcn-crossing-probe.ts` reads the syntax chip's textContent, which stacks every label the chip can show, so A-1 and the other checks that test it match whatever is shown. K-12b and K-13b read the aria-label instead (`syntaxNow`); the older checks are left as they were.
