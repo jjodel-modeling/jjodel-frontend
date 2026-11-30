@@ -938,3 +938,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 66/66 on the branch; Alfonso's visual GO on the default look from the probe crops, 2026-11-30 13:23; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-style` on `c38239ae1` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1325/result.json`.
 **Prompt document name**: 2026-11-30 13:25
+
+## 2026-11-30 — feat: node style and color set as per-tab view prefs, no UI (P-2026-11-30-1343)
+**Prompt**: `claude_2026-11-30_1343_prompt_as_look_pref.md`, first half of lane 5 of P-2026-11-29-1405: `nodeStyle` and `colorSet` per tab in the editor groups record, opening value tab then global key then default, published in the canvas view, no menu entry.
+**Files touched**: bf3fdfa3a (`groupPersistence.ts`, `EditorV2.tsx`, `canvasViewChoices.ts`, `Toolbar.tsx`, `DockManager.tsx`, `groupPersistence.test.ts`, `canvasViewChoices.test.ts`); closure: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-45.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. groupPersistence 32/32 (6 new, 5 red before the code), canvasViewChoices 45/45 (4 new, red before the code); vitest `src/components/abstract` + `src/components/editor-v2` 243 files, 5397 passed; typecheck exit 0; build exit 0; check:scripts exit 0.
+**Out-of-scope changes**: yes. `Toolbar.tsx` (publishes the canvas view) and `DockManager.tsx` (seeds the pair on restore) were not named by the prompt; added after a hard stop on six source files, ratified in chat C-2026-11-29-1405 (RC-21), with `EditorContext.tsx` left out.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no probe: no entry sets the pair, so the look does not change)
+**Notes**: the editor context does not carry the pair, unlike `showMembers`: no node reads it, the look is the root classes of R-MT-44. An unknown tab value counts as absent, as for the notation, so it falls to the global key before the default; the readers bound every read. The global keys are the ones R-MT-44 read at mount, now also written by a choice.
+**Prompt document name**: 2026-11-30 13:43
