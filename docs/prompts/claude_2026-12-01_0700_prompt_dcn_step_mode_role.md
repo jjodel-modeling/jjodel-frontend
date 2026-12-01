@@ -5,10 +5,10 @@ Chat: C-2026-11-30-2155
 Front: dcn
 Lane: full (simulation model and role catalog; no critical zone)
 Status: da eseguire
-Request: Alfonso, chat C-2026-11-30-2155, 2026-12-01 06:48: «ok alle raccomandazioni» (question 3 of `docs/discovery/discovery_2026-11-30_dcn_object_layer.md` §9, option S1), recorded as R-DCN-63
+Request: Alfonso, chat C-2026-11-30-2155, 2026-12-01 06:48: «ok alle raccomandazioni» (question 3 of `docs/discovery/discovery_2026-11-30_dcn_object_layer.md` §9, option S1), recorded as R-DCN-63; 22:44 «1»: S1 reusing the unmerged branch `dcn-step-mode` (P-2026-11-27-1815)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
-Worktree: `~/jjodel-w-dcnstep`, branch `dcn-step-mode`, cut from `alfonso-frontend-jjtl` at the commit that adds this
+Worktree: `~/jjodel-w-dcnstepmodel`, branch `dcn-step-model`, cut from `alfonso-frontend-jjtl` at the commit that adds this
 prompt. Model and tier as pinned (RC-16). Before anything else: `pwd`, branch, `git log -1` and `git status` are as
 stated here. Otherwise stop.
 
@@ -27,6 +27,19 @@ Today the DCN step mode is a run parameter that defaults to Interleave and the b
 simulator and the `.smv` exporter run the same step. R-DCN-63 (option S1 of report §3): a dcn role, `simDcnStep`,
 names an attribute of the root metaclass; the simulator reads its value on the M1 root object; absent or unreadable
 means Interleave. Make Sync reachable in the app this way, with no change for models that do not bind the role.
+
+## Prior work to reuse
+
+An unmerged branch, `dcn-step-mode` (P-2026-11-27-1815, chat C-2026-11-27-1430), already implements the step mode
+with option S3: commits `a9adccf1d` (discovery), `565a1523c` (feat), `8fc9fe0c3` (close, R-DCN-33 provisional). It
+stores the mode as `simStepMode` in the metamodel's simulation bag, has the bridge pass it to the nucleus (whose
+policy lost its default), adds an M2 select under the profile summary and a read-only M1 row under Choices, with a
+mutation bench of 7/7 in `dcnRoles.test.ts` and `simBridge.test.ts`. Alfonso chose (2026-12-01 22:44) to keep R-DCN-63
+(S1, the value lives in the model) and to reuse that work. Read `git show 565a1523c` and its discovery report before
+Phase 1. Reuse: the bridge passing the mode, the read-only M1 row, the tests and the mutation bench, adapted to the
+new source. Do not reuse: the `simStepMode` bag key and the M2 select (the mode is set in the model, not in the
+profile). Do not merge or cherry-pick that branch as a whole: port the pieces by hand onto this branch, and name in the
+log which hunks came from `565a1523c`. R-DCN-33 stays on that branch only; R-DCN-63 is the rule.
 
 ## Phase 1: verify (read-only, short)
 
