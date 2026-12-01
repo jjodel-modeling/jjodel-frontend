@@ -1684,3 +1684,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 4 files checked (context probes, probe full mode, inbox), scripts only, no UI change, 3001 up, GO given
 **Notes**: Zero conflicts, no union resolution; merge tree `12c371d6c` equals the committed tree. The baseline runs (trunk and branch in parallel) each had one Chromium afterAll hook timeout (`irCollapsedRender`, `irSelectionRing`), 18/18 alone; the merge run had none. The 1041 prompt reads `da eseguire` at the branch tip: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-12-01 11:49
+
+## 2026-12-01 — fix: dcn oracle compares the DCN input with the ESM event, slice f1b (P-2026-12-01-1451)
+**Prompt**: `claude_2026-12-01_1451_prompt_dcn_oracle_f1b.md`: the mutation bench (P-2026-12-01-1040) found every event-rewiring mutant survives; the bridge maps each DCN input to its ESM event, per configuration and per input the candidates map one to one, a mismatch is an `event` divergence.
+**Files touched**: `f8f0c9a50` — `frontend/src/model/dcn/dcnOracle.ts`, `frontend/src/model/dcn/__tests__/dcnOracle.test.ts`; this commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-01 09:26
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Mapping read off the ESM net triggers of the transitions whose dcnEntry the input presses; no event, ε or two are bridge defects. vitest dcn 282/282 (+5), typecheck 0. Bench: per-input check commented out, rewire test dies (1/18). Drone probe unchanged: walks 53601 steps 0 div; reduced BFS 142974 states exhausted 0 div, held, certified, bridge 0 defects. BFS 340 s vs 255 s before. Causa (c): f1 paired steps by dcnEntry only.
+**Prompt document name**: 2026-12-01 14:51

@@ -6,7 +6,8 @@
  * state for the unclassified exit. The bisimilar pair gives no divergence on a replay, on seeded walks and on the
  * BFS; three broken copies of the ESM (an effect, a guard, a Halting state) each give the divergence of their own
  * kind, at their own step. The bridge refuses a plan with defects, a Variable whose object is no DCN instance, and a
- * DCN name that is not unique.
+ * DCN name that is not unique. The event check (P-2026-12-01-1451): a transition rewired to another event is an
+ * `event` divergence, and an input whose transitions have no event or two makes the bridge refuse.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -389,6 +390,71 @@ describe('dcnOracle: a broken ESM is caught at its step, with its cause', () => 
         expect(d.choice).toEqual({ input: id('op_bump'), entry: id('op_bump') });
         expect(d.dcn).toBe('halted unclassified');
         expect(d.esm).toBe('fired');
+    });
+});
+
+// ── the DCN input against the ESM event (P-2026-12-01-1451) ──────────────────
+
+describe('dcnOracle: the DCN input and the ESM event', () => {
+    it('maps every input of the bisimilar pair to one event, and finds no divergence', () => {
+        const { oracle, id } = oracleOf();
+        expect(oracle.bridge.defects).toEqual([]);
+        expect(Object.fromEntries(oracle.bridge.eventOf!)).toEqual({
+            [DCN_TICK_EVENT]: DCN_TICK_EVENT, [id('op_reset')]: id('op_reset'), [id('op_mark')]: id('op_mark'), [id('op_bump')]: id('op_bump'),
+        });
+        expect(oracle.enabled(oracle.initial).divergence).toBeNull();
+        expect(oracle.bfs().divergences).toBe(0);
+        expect(oracle.walks([1, 2, 3], 20).divergences).toBe(0);
+    });
+
+    it('a transition rewired to another event: an event divergence at Reset, with the input and both events', () => {
+        const { oracle, id } = oracleOf(spec => {
+            spec.transitions.find(t => t.id === 't3')!.event = spec.transitions.find(t => t.id === 't6')!.event;
+        });
+        // The pairing by dcnEntry alone still holds: only the event tells the mutant apart.
+        expect(oracle.bridge.defects).toEqual([]);
+        expect(oracle.bridge.eventOf!.get(id('op_bump'))).toBe(id('op_mark'));
+        const r = oracle.replay(['mon_grow', 'mon_grow', 'op_bump'].map(id));
+        expect(r.divergences).toHaveLength(1);
+        const d = r.divergences[0];
+        expect(d.kind).toBe('event');
+        expect(d.step).toBe(0);
+        expect(d.choice).toBeNull();
+        expect(d.input).toBe(id('op_bump'));
+        expect(d.cause).toBe(`input ${id('op_bump')} (ESM event ${id('op_mark')}): dcn enables [], esm enables [${id('op_mark')}]`);
+        expect(d.dcn).toEqual({ input: id('op_bump'), event: id('op_mark'), entries: [] });
+        expect(d.esm).toEqual({ event: id('op_mark'), entries: [id('op_mark')] });
+        const b = oracle.bfs();
+        expect(b.divergences).toBeGreaterThan(0);
+        expect(b.firstDivergences[0].kind).toBe('event');
+        expect(oracle.report({ bfs: b }).certified).toBe(false);
+    });
+
+    it('a step taken on an input whose event is not the image transition\'s', () => {
+        const { oracle, id } = oracleOf();
+        const r = oracle.lockstep(oracle.initial, { input: DCN_TICK_EVENT, entry: id('op_reset') });
+        expect(r.divergence?.kind).toBe('event');
+        expect(r.divergence?.input).toBe(DCN_TICK_EVENT);
+        expect(r.divergence?.dcn).toBe(DCN_TICK_EVENT);
+        expect(r.divergence?.esm).toBe(id('op_reset'));
+        expect(r.next).toBeNull();
+    });
+
+    it('refuses an input whose transitions are triggered by two events', () => {
+        const { oracle, id } = oracleOf(spec => {
+            spec.transitions.find(t => t.id === 't6')!.event = spec.transitions.find(t => t.id === 't4')!.event;
+        });
+        const two = [id('op_mark'), id('op_reset')].sort().join(', ');
+        expect(oracle.bridge.defects).toContain(`the DCN input ${id('op_mark')} maps to 2 ESM events (${two})`);
+        expect(oracle.report({ walks: oracle.walks([1, 2, 3], 20) }).certified).toBe(false);
+    });
+
+    it('refuses an input with no ESM event', () => {
+        const { oracle, id } = oracleOf(spec => {
+            spec.transitions = spec.transitions.filter(t => t.id !== 't6' && t.id !== 't7');
+        });
+        expect(oracle.bridge.defects).toContain(`the DCN input ${id('op_mark')} maps to no ESM event`);
+        expect(oracle.report({ replay: oracle.replay([]) }).certified).toBe(false);
     });
 });
 
