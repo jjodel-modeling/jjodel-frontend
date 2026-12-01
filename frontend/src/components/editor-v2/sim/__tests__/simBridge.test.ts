@@ -35,6 +35,9 @@ import { encodeRoleValues, ROLE_IDS, roleDescriptor } from '../../../../model/si
 import type { RoleId } from '../../../../model/simulation/roleCatalog';
 import { EVENT_FROM_TRIGGER, systemProfile } from '../../../../model/simulation/simProfiles';
 import type { ProfileShape, RoleMode } from '../../../../model/simulation/simProfiles';
+import { DCN_SYNC_SELECTOR } from '../../../../model/simulation/dcn/dcnStep';
+import type { DcnNucleus } from '../../../../model/simulation/dcn/dcnStep';
+import { dcnRunOf } from '../simDcnRuns';
 import type { CompiledNet, NetRunStatus, NetTransition, SimState, SimValue } from '../../../../model/simulation/netTypes';
 
 type Lookup = Record<string, any>;
@@ -3330,6 +3333,73 @@ describe('DCN L4.5: the press through the DCN nucleus (decisions 2-3, R-DCN-22)'
         const after = getSimRun('M')!;
         expect(after.config.state.attrs.get('dji')?.get('alt')).toBe(0);
         expect(markingLine(after.config.state, after.net, lookup).line).toBe('Classification: dji: Mode = Flying');
+    });
+});
+
+describe('DCN step mode declared by the model through simDcnStep (R-DCN-63, P-2026-12-01-0700; tests ported from 565a1523c)', () => {
+    /**
+     * The Sync bench of dcnStep.test.ts in the bridge: two viewpoints, one monitor each on the same tick, each reading
+     * what the other writes (W6 holds: Mode writes alt, Level writes speed). Flying climbs, Any paces speed on alt.
+     * The root metaclass Package owns stepMode; `pkg` is the root object, held by the model.
+     */
+    const BAG = { ...DCN_BAG, simMonitor: 'D_monitors', simDcnStep: 'D_stepMode' };
+    const EXTRA = (step: unknown[] = [], nested: unknown[] = []): Record<string, Obj & { name?: string }> => ({
+        sub: { cls: 'D_Package', name: 'Inner', model: 'pkg', slots: { D_stepMode: nested } },
+        pkg: { cls: 'D_Package', name: 'DroneModel', slots: { D_stepMode: step } },
+        Drone: { cls: 'D_Static', name: 'Drone', slots: { D_ownedAttributes: ['p_speed', 'p_alt'], D_ownedOperations: ['op_takeOff'], D_viewpoints: ['vp_Mode', 'vp_Level'] } },
+        dc_Flying: { cls: 'D_Dynamic', name: 'Flying', slots: { D_invariant: ['self.speed > 0'], D_dynOperations: ['op_Flying_takeOff'], D_monitors: ['mon_climb'] } },
+        mon_climb: { cls: 'D_Operation', name: 'climb', slots: { D_body: ['self.alt := self.alt + 1'] } },
+        vp_Level: { cls: 'D_Viewpoint', name: 'Level', slots: { D_classes: ['dc_Any'] } },
+        dc_Any: { cls: 'D_Dynamic', name: 'Any', slots: { D_invariant: ['self.alt >= 0'], D_monitors: ['mon_pace'] } },
+        mon_pace: { cls: 'D_Operation', name: 'pace', slots: { D_body: ['self.speed := self.alt + 2'] } },
+    });
+    const lookupOf = (bag: Record<string, unknown>, step: unknown[] = [], nested: unknown[] = []): Lookup => {
+        const lookup = dcnLookup(bag, 1, EXTRA(step, nested));
+        lookup.D_Package = { className: 'DClass', id: 'D_Package', name: 'Package', father: 'PKG', extends: ['D_Named'] };
+        lookup.D_stepMode = { className: 'DAttribute', id: 'D_stepMode', name: 'stepMode', father: 'D_Package' };
+        return lookup;
+    };
+    const DCN_TICK = 'dcn-tick';
+    const tickCandidates = (run: ReturnType<typeof dcnStarted>['run']) =>
+        (run.nucleus as DcnNucleus).candidates({ state: run.config.state, event: DCN_TICK }, run.guards).candidates.map(c => c.transition);
+
+    it('stepMode sync on the root: the tick has one candidate, the fused Sync step, and the run records Sync (mutant: the bridge passes no mode to the nucleus)', () => {
+        const run = dcnStarted(lookupOf(BAG, ['sync'])).run;
+        expect(run.alphabet).toContain(DCN_TICK);
+        expect(tickCandidates(run)).toEqual([DCN_SYNC_SELECTOR]);
+        expect(dcnRunOf(run.net)?.model.policy).toBe('sync');
+    });
+
+    it('the attribute unset, or the role unbound, steps the same model under Interleave: one candidate per monitor (mutant: the bridge passes Sync)', () => {
+        for (const lookup of [lookupOf(BAG), lookupOf({ ...DCN_BAG, simMonitor: 'D_monitors' }, ['sync'])]) {
+            const run = dcnStarted(lookup).run;
+            const c = tickCandidates(run);
+            expect(c).toHaveLength(2);
+            expect(c).not.toContain(DCN_SYNC_SELECTOR);
+            expect(dcnRunOf(run.net)?.model.policy).toBe('interleave');
+        }
+    });
+
+    it('a nested Package holding sync is not the root: the run stays Interleave (mutant: the bridge passes no roots, so the first Package in model order is read)', () => {
+        const run = dcnStarted(lookupOf(BAG, [], ['sync'])).run;
+        expect(tickCandidates(run)).toHaveLength(2);
+    });
+
+    it('a Tick under Sync fires both monitors on the previous σ, as the Sync bench: alt 1, speed 0 + 2 (mutant: the bridge passes no mode, so the Tick asks between the two monitors)', () => {
+        const lookup = lookupOf(BAG, ['Sync']);
+        const run = dcnStarted(lookup).run;
+        simReset('M', run);
+        const p = pressInput('M', DCN_TICK, undefined, lookup, 'Tick');
+        expect(p.pending).toBeNull();
+        expect(p.outcome?.kind).toBe('fired');
+        const after = getSimRun('M')!;
+        expect(after.trace).toHaveLength(1);
+        expect([after.config.state.attrs.get('dji')?.get('alt'), after.config.state.attrs.get('dji')?.get('speed')]).toEqual([1, 2]);
+    });
+
+    it('the run signature folds the root slot and the role key: a change of either interrupts the open run, so the next Reset reads it', () => {
+        expect(runSignature(lookupOf(BAG, ['sync']), 'M', 'MM')).not.toBe(runSignature(lookupOf(BAG), 'M', 'MM'));
+        expect(runSignature(lookupOf(BAG, ['sync']), 'M', 'MM')).not.toBe(runSignature(lookupOf({ ...DCN_BAG, simMonitor: 'D_monitors' }, ['sync']), 'M', 'MM'));
     });
 });
 

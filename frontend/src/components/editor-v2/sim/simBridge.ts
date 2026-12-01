@@ -869,8 +869,10 @@ function startDcnRun(
         if (e instanceof SimSnapshotError) return { kind: 'refused', reason: `The model cannot be frozen: ${e.message}.` };
         throw e;
     }
-    const stepModel = readDcnStep(input, model);
-    const nucleus = dcnNucleus(stepModel, snapshot);
+    // The step mode is the model's (R-DCN-63): read on the root object, an object the model holds directly.
+    const roots = found.view.objects().filter(id => lookup[id]?.father === modelId);
+    const stepModel = readDcnStep(input, model, roots);
+    const nucleus = dcnNucleus(stepModel, snapshot, stepModel.policy);
     const net = nucleus.net;
     const coherence = dcnCoherenceFromRoles(found.stc, found.view);
     const compiledCoherence = compileDcnCoherence({ constraints: coherence.constraints, model, view: found.view, binding: found.binding, snapshot });

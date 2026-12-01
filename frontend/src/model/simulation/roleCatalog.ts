@@ -22,8 +22,8 @@
  *
  * The `dcn` group (R-DCN-8, P-2026-11-07-0941) holds the roles of the profile
  * «Dynamic classification»: a static class, its viewpoints, their dynamic
- * classes with an invariant each, operations, monitors, and the two flags of a
- * viewpoint. Instance-of is not a role: the classifier of an instance is the
+ * classes with an invariant each, operations, monitors, the two flags of a
+ * viewpoint, and the step mode of the model (R-DCN-63). Instance-of is not a role: the classifier of an instance is the
  * R-OI binding (`ontoBindings`), which the nucleus reads. `dcnStcFromRoles`
  * (dcn/dcnRoles.ts) resolves the group; no run reads it yet.
  *
@@ -42,7 +42,7 @@ export const ROLE_IDS = [
     // R-SIM-148: late roles too, a model's globals declared as M1 objects.
     'variable', 'variableDomain', 'variableInitial',
     'staticClass', 'viewpoints', 'dynamicClasses', 'invariant', 'operation', 'precondition', 'body',
-    'redefines', 'monitor', 'overlapping', 'complete',
+    'redefines', 'monitor', 'overlapping', 'complete', 'dcnStep',
     'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
     'persistenceCondition', 'persistenceBound', 'responseTrigger', 'responseResponse', 'responseBound',
 ] as const;
@@ -255,6 +255,11 @@ const DESCRIPTORS: { readonly [K in RoleId]: Omit<RoleDescriptor, 'id'> } = {
     complete: {
         group: 'dcn', key: 'simComplete', kind: 'attribute', dependsOn: ['viewpoints'], label: 'Complete',
         description: 'The boolean attribute of a viewpoint that requires every state to fall in one of its classes.',
+    },
+    // R-DCN-63: the step mode is declared by the model, on its root object; absent or unreadable is Interleave (R-OL-1).
+    dcnStep: {
+        group: 'dcn', key: 'simDcnStep', kind: 'attribute', dependsOn: ['staticClass'], label: 'Step mode',
+        description: 'The attribute of the root metaclass whose value on the root object sets the step: sync (or true) for Sync, else Interleave.',
     },
     // The coherence constraints (R-DCN-28, spec §3), all optional. `dcnCoherenceFromRoles` (dcn/dcnRoles.ts) reads them.
     coherence: {

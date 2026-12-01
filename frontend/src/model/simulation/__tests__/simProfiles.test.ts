@@ -28,7 +28,7 @@ const PETRI_GROUP: RoleId[] = ['arc', 'arcSource', 'arcTarget', 'arcWeight', 'in
 const DCN_CLOSURE: RequiredItem[] = ['staticClass', 'viewpoints', 'dynamicClasses', 'invariant'];
 const DCN_GROUP: RoleId[] = [
     'staticClass', 'viewpoints', 'dynamicClasses', 'invariant', 'operation', 'precondition', 'body',
-    'redefines', 'monitor', 'overlapping', 'complete',
+    'redefines', 'monitor', 'overlapping', 'complete', 'dcnStep',
     'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
     'persistenceCondition', 'persistenceBound', 'responseTrigger', 'responseResponse', 'responseBound',
 ];
@@ -417,6 +417,18 @@ describe('the eight existing profiles are unchanged by the dcn group', () => {
             expect(decoded, base.id).toEqual({ ...copy, modes: { ...copy.modes, halting: late, ...vars } });
             expect(encodeProfile(decoded as SimProfile), base.id).toBe(stored);
         }
+    });
+
+    it('a dcn user profile stored before the step mode role decodes it off, and re-encodes to the stored string (R-DCN-63; mutants: the row missing, the off written)', () => {
+        const dcn = { ...sys('dynamicClassification'), id: 'user', name: 'Mine', system: false };
+        const j = JSON.parse(encodeProfile(dcn));
+        delete j.modes.dcnStep;
+        const stored = JSON.stringify(j);
+        const decoded = decodeProfile(stored);
+        expect(decoded?.modes.dcnStep).toEqual({ mode: 'off', reason: 'Off in a profile saved before the step mode role' });
+        expect(encodeProfile(decoded as SimProfile)).toBe(stored);
+        // control: a dcn copy saved with the role keeps it in edit
+        expect(decodeProfile(encodeProfile(dcn))?.modes.dcnStep).toEqual(EDIT);
     });
 
     it('a stored dcn profile must carry every mode; a dcn role in another shape decodes as written (mutant: DCN_OFF filled under dcn)', () => {
