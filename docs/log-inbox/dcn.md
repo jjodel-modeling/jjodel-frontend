@@ -1697,3 +1697,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Mapping read off the ESM net triggers of the transitions whose dcnEntry the input presses; no event, ε or two are bridge defects. vitest dcn 282/282 (+5), typecheck 0. Bench: per-input check commented out, rewire test dies (1/18). Drone probe unchanged: walks 53601 steps 0 div; reduced BFS 142974 states exhausted 0 div, held, certified, bridge 0 defects. BFS 340 s vs 255 s before. Causa (c): f1 paired steps by dcnEntry only.
 **Prompt document name**: 2026-12-01 14:51
+
+## 2026-12-01 — merge: dcn-oracle-f1b into alfonso-frontend-jjtl (P-2026-12-01-1538)
+**Prompt**: `claude_2026-12-01_1538_prompt_merge_dcn-oracle-f1b.md`: `dcn-oracle-f1b` at `975441b70` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `5c2d03f06`, branch commits of P-2026-12-01-1451 (fix `f8f0c9a50`, log `3dbf5a92b`, Status flip `975441b70`).
+**Files touched**: merge `3fb11c8b5`: `frontend/src/model/dcn/dcnOracle.ts`, `frontend/src/model/dcn/__tests__/dcnOracle.test.ts`, `docs/log-inbox/dcn.md` (branch entry), the Status flip of the 1451 prompt; this commit: this entry and the Status flip of the 1538 prompt.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no. Gates on `3fb11c8b5`: typecheck 0 errors, typecheck:scripts exit 0, vitest 17298 passed + 3 skipped (trunk 17293 + 5 new) with the 3 known files red at import, hook tests 990/990, build exit 0, check:agents, check:scripts and check:addonly green; zero conflicts, no union, 5 probes once each.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat on 3001 (200, no UI change), unattended; Alfonso in the morning digest.
+**Notes**: Partial: check:docs 3/5, B (42 entries) and D (47/40) red, identical line for line to the gate of 7f1c43b41, none from this branch. Vitest: 3 Chromium files (irCollapsedRender, irSelectionRing, irOmitSelfEdit) red on an afterAll browser.close timeout at load avg 95; alone with dcnOracle, 4 files 44 tests pass. P-2026-12-01-1518, an earlier prompt of this merge, stays da eseguire.
+**Prompt document name**: 2026-12-01 15:38
