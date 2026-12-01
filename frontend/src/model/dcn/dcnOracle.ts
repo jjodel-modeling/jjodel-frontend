@@ -14,6 +14,12 @@
  * - Enabledness (the bisimulation condition): over ε and the run's alphabet, the DCN candidates (redefinitions folded
  *   by the nucleus, R-DCN-22) and the ESM candidates keyed by their transition's `dcnEntry` must be the same set of
  *   entries, each exactly once on each side, so every DCN step has one ESM image and back.
+ * - Events (P-2026-12-01-1451): the bridge maps each DCN input to its ESM event, the one trigger of the net
+ *   transitions whose `dcnEntry` is an entry pressed by that input (an operation's to `<object>_<operation>`,
+ *   `dcn-tick` to `tick`); an input that maps to no event, to ε or to several is a bridge defect. At each
+ *   configuration, for each input, the enabled DCN candidates and the ESM transitions enabled by the mapped event
+ *   must be the same entries, and an enabled ESM event no input maps to is a divergence; the step taken must use the
+ *   mapped event. A mismatch is an `event` divergence, with the input and both events.
  * - After the pair of steps: the outcome kind, then on a halt the reason mapped (`unclassified` and `ambiguous` to the
  *   Halting state of the machine of that object and viewpoint with that reason, `domain` to the Variable of that slot),
  *   on a fired step the classification of every (object, viewpoint), as the `_`-joined sorted active classes against
@@ -121,6 +127,8 @@ export interface OracleBridge {
     readonly defects: readonly string[];
     /** The DCN slots no Variable mirrors and no DCN body writes: each must keep its start value (P-2026-12-01-0926). */
     readonly constants?: ReadonlyArray<{ readonly instance: string; readonly feature: string; readonly name: string }>;
+    /** DCN input (an invocation's id, `dcn-tick`) to the one ESM event its entries' transitions are triggered by (P-2026-12-01-1451). */
+    readonly eventOf?: ReadonlyMap<string, string>;
 }
 
 /** `name` as a whole word of `text` (conservative: a mention is a read, or on a left-hand side a write). */
@@ -183,6 +191,31 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
         else entryOf.set(id, entry);
     }
 
+    // Every DCN input that some entry is pressed by maps to the one ESM event of the transitions of its entries
+    // (P-2026-12-01-1451): an operation to `<object>_<operation>`, `dcn-tick` to `tick`; ε is no event.
+    const inputOfEntry = new Map<string, string>();
+    const dcnTriggers = new Map(dcn.model.model.compiled.net.transitions.map(t => [t.id, t.triggers] as const));
+    for (const id of dcn.model.model.compiled.entries.keys()) {
+        const input = dcn.model.redefines.get(id) ?? dcnTriggers.get(id)?.[0];
+        if (input !== undefined) inputOfEntry.set(id, input);
+    }
+    const eventsOf = new Map<string, Set<string | null>>();
+    for (const input of inputOfEntry.values()) if (!eventsOf.has(input)) eventsOf.set(input, new Set());
+    for (const t of esm.run.net.transitions) {
+        const entry = netEntryOf(entryOf, t);
+        const input = entry === null ? undefined : inputOfEntry.get(entry);
+        if (input === undefined) continue;
+        for (const e of t.triggers.length > 0 ? t.triggers : [null]) eventsOf.get(input)!.add(e);
+    }
+    const eventOf = new Map<string, string>();
+    for (const [input, events] of eventsOf) {
+        const list = [...events];
+        if (list.length === 1 && list[0] !== null) eventOf.set(input, list[0]);
+        else if (list.length === 0) defects.push(`the DCN input ${input} maps to no ESM event`);
+        else if (list.length === 1) defects.push(`the DCN input ${input} maps to no ESM event (ε)`);
+        else defects.push(`the DCN input ${input} maps to ${list.length} ESM events (${list.map(e => e ?? 'ε').sort().join(', ')})`);
+    }
+
     // Every (object, viewpoint) with classes has one machine, and back.
     const pairs = new Map<string, number>();
     for (const m of machines) if (m.viewpoint !== null) pairs.set(`${m.object}/${m.viewpoint}`, (pairs.get(`${m.object}/${m.viewpoint}`) ?? 0) + 1);
@@ -209,7 +242,19 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
             else constants.push({ instance, feature, name });
         }
     }
-    return { machines, states, variables, entryOf, instanceByName, defects, constants };
+    return { machines, states, variables, entryOf, instanceByName, defects, constants, eventOf };
+}
+
+/** A net transition's entry: its own id's, else that of the first Transition object it was compiled from. */
+function netEntryOf(entryOf: ReadonlyMap<string, string>, t: { readonly id: string; readonly origin?: readonly string[] } | undefined): string | null {
+    if (t === undefined) return null;
+    const own = entryOf.get(t.id);
+    if (own !== undefined) return own;
+    for (const o of t.origin ?? []) {
+        const e = entryOf.get(o);
+        if (e !== undefined) return e;
+    }
+    return null;
 }
 
 /** A GeneratedView over a raw idlookup (the shape of the app's store): `objectIds` the generated model's objects. */
@@ -231,7 +276,7 @@ export function generatedViewOf(lookup: Record<string, any>, objectIds: readonly
 
 // ── observations ─────────────────────────────────────────────────────────────
 
-export type DivergenceKind = 'enabled' | 'image' | 'kind' | 'halt' | 'class' | 'slot';
+export type DivergenceKind = 'enabled' | 'image' | 'kind' | 'halt' | 'class' | 'slot' | 'event';
 
 /** A DCN step: the input pressed and the entry chosen (the candidate's transition id). */
 export interface DcnChoice {
@@ -246,6 +291,8 @@ export interface OracleDivergence {
     readonly seed?: number;
     /** The DCN choice of the step; `null` for a divergence found before any step of the configuration. */
     readonly choice: DcnChoice | null;
+    /** An `event` divergence: the DCN input it is about (`null` for ε, or an ESM event no input stands for). */
+    readonly input?: string | null;
     readonly cause: string;
     readonly dcn: unknown;
     readonly esm: unknown;
@@ -414,15 +461,9 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
     const netTransitions = new Map(esmNet.transitions.map(t => [t.id, t] as const));
 
     /** A net transition's entry: its own id's, else that of the first Transition object it was compiled from. */
-    const entryOfTransition = (id: string): string | null => {
-        const own = bridge.entryOf.get(id);
-        if (own !== undefined) return own;
-        for (const o of netTransitions.get(id)?.origin ?? []) {
-            const e = bridge.entryOf.get(o);
-            if (e !== undefined) return e;
-        }
-        return null;
-    };
+    const entryOfTransition = (id: string): string | null => netEntryOf(bridge.entryOf, netTransitions.get(id) ?? { id });
+    /** The ESM event a DCN input stands for: ε for ε, `undefined` when the bridge has none (a defect). */
+    const eventOfInput = (input: string | null): string | null | undefined => (input === null ? null : bridge.eventOf?.get(input));
 
     const dcnCandidates = (state: SimState, event: string | null): CandidateSet => dcn.nucleus.candidates({ state, event }, dcn.run.guards);
     const esmCandidates = (state: SimState, event: string | null): CandidateSet => netCandidates(esmNet, { state, event }, esm.run.guards);
@@ -463,7 +504,41 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
             const parts = [missing.length ? `no ESM image for ${missing.join(', ')}` : '', extra.length ? `no DCN step for ${extra.join(', ')}` : ''].filter(Boolean);
             divergence ??= { kind: 'enabled', cause: `enabled sets differ: ${parts.join('; ') || 'multiplicities'}`, dcn: dcnEntries, esm: esmEntries };
         }
+        // Per input: the DCN candidates and the ESM transitions enabled by its event, one to one (P-2026-12-01-1451).
+        if (divergence === null) divergence = eventDivergence(dcnSteps, esmAll);
         return { dcn: dcnSteps, esm: esmSteps, divergence };
+    }
+
+    function eventDivergence(dcnSteps: readonly DcnChoice[], esmAll: readonly EsmStep[]): OracleFinding | null {
+        const esmByEvent = new Map<string | null, string[]>();
+        for (const s of esmAll) {
+            const list = esmByEvent.get(s.event) ?? [];
+            list.push(s.entry ?? `<no dcnEntry: ${s.transition}>`);
+            esmByEvent.set(s.event, list);
+        }
+        const mapped = new Set<string | null>();
+        for (const input of dcnInputs) {
+            const event = eventOfInput(input);
+            if (event !== undefined) mapped.add(event);
+            const want = dcnSteps.filter(x => x.input === input).map(x => x.entry).sort();
+            const got = event === undefined ? [] : [...(esmByEvent.get(event) ?? [])].sort();
+            if (want.join('\u0000') === got.join('\u0000')) continue;
+            const shown = event === undefined ? 'no event' : event ?? 'ε';
+            return {
+                kind: 'event', input,
+                cause: `input ${input ?? 'ε'} (ESM event ${shown}): dcn enables [${want.join(', ')}], esm enables [${got.join(', ')}]`,
+                dcn: { input, event: event ?? null, entries: want }, esm: { event: event ?? null, entries: got },
+            };
+        }
+        for (const [event, entries] of esmByEvent) {
+            if (mapped.has(event)) continue;
+            return {
+                kind: 'event', input: null,
+                cause: `ESM event ${event ?? 'ε'} stands for no DCN input, and enables [${[...entries].sort().join(', ')}]`,
+                dcn: null, esm: { event, entries: [...entries].sort() },
+            };
+        }
+        return null;
     }
 
     function observe(pair: ProductState): OracleFinding | null {
@@ -521,6 +596,11 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
     function lockstep(pair: ProductState, choice: DcnChoice): LockstepResult {
         const image = enabled(pair).esm.get(choice.entry);
         if (!image) return { kind: 'inadmissible', next: null, halt: null, haltKind: null, divergence: { kind: 'image', cause: `no ESM image for ${choice.entry}`, dcn: choice.entry, esm: null } };
+        const want = eventOfInput(choice.input);
+        if (image.event !== want) {
+            const cause = `step ${choice.entry} on input ${choice.input ?? 'ε'}: dcn event ${want === undefined ? 'none' : want ?? 'ε'}, esm event ${image.event ?? 'ε'} (${image.transition})`;
+            return { kind: 'inadmissible', next: null, halt: null, haltKind: null, divergence: { kind: 'event', input: choice.input, cause, dcn: want ?? null, esm: image.event } };
+        }
         const d = dcnStep(pair.dcn, choice);
         const e = esmStep(pair.esm, image);
         if (d.kind !== e.kind) {
