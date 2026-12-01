@@ -61,13 +61,10 @@ const EQUIVALENT: Readonly<Record<string, string>> = {};
 
 /**
  * The operators the bench samples instead of covering, each with its reason (P-2026-12-01-1450). The summary accepts
- * their runs as a sample: distinct ids, no more than the sites, a slice cut before its end allowed.
+ * their runs as a sample: distinct ids, no more than the sites, a slice cut before its end allowed. None since
+ * P-2026-12-01-2318: the event operator, sampled while the oracle did not compare events, now covers its sites.
  */
-const PARTIAL: Readonly<Partial<Record<Operator, string>>> = {
-    event: 'blind spot of the oracle, cause known: it pairs steps by dcnEntry only and never compares the DCN input with '
-        + 'the ESM event, so a rewired event cannot diverge; the fix is an event bridge in dcnOracle.ts, a separate lane; '
-        + 'the remaining event mutants are not run here',
-};
+const PARTIAL: Readonly<Partial<Record<Operator, string>>> = {};
 
 let failures = 0;
 const check = (label: string, ok: boolean, detail = ''): void => {

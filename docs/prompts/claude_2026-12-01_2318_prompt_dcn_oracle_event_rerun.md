@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-01-2318
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-01 09:14: «decidi tu in /lane auto»; 22:12: «riprendi»)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane dcn-oracle-event · 45c51c495 · event 209 of 209 killed, no survivor, no BFS needed
 Lane: full (probe runs, no product code)
 Depends: P-2026-12-01-1451 (event mapping in the oracle, merged 3fb11c8b5), P-2026-12-01-2246 (bench on the trunk, f808f36a2)
 Front: dcn
