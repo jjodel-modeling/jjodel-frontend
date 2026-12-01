@@ -8338,6 +8338,23 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   order: 3a the ranged drone under Interleave; 3b redefinitions, on the test-only `land` model; 3c Sync, after
   R-DCN-63. Report Q7, Q8, §5.
 
+- **R-DCN-66** (2026-12-01, delegated by Alfonso 09:14 «decidi tu in /lane auto», chosen by the chat C-2026-12-01-0710 against the lane's recommendation of docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md, evidence: measured, verified: none, reversible: branch).
+  **The DCN binding resolves enumeration literals.** In the DCN context, `E.L` with `E` a UML-level Enumeration of
+  the model evaluates to the name of the literal `L` as a string, the value the slots already store; so
+  `self.status := SensorStatus.Fault` and `self.status == SensorStatus.OK` work and agree with R-DCN-60 on the ESM
+  side. Fix (b) of report §6b, confined to `frontend/src/model/dcn/`; the drone's bodies keep the enumeration form,
+  because it is the natural form in a class diagram and the defect is in the binding, not in the model. Slice f0.
+- **R-DCN-67** (2026-12-01, delegated by Alfonso 09:14 «decidi tu in /lane auto», on the recommendation of docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md, evidence: measured, verified: none, reversible: branch).
+  **The trace oracle for `dcn_to_esm` reads the correspondence from the generated model, not from the JjTL trace.**
+  A pure module `frontend/src/model/dcn/dcnOracle.ts` drives both nuclei directly; objects are resolved by name and
+  the oracle refuses to certify on a non-unique name or a plan with defects; at each configuration it requires equal
+  enabled sets under a one-to-one image, then compares outcome, halt reason, classifications and variables. Evidence
+  for the paper: seeded walks plus a bounded BFS whose reduction is checked mechanically on every run; the full
+  product is run once as an artifact. The plan is cached by run signature. Slice f1 onward. Report §5, §6, §8, §10.
+- **R-DCN-68** (2026-12-01, delegated by Alfonso 09:14 «decidi tu in /lane auto», on the recommendation of the chat C-2026-12-01-0710, evidence: measured, verified: none, reversible: trunk).
+  **The crossing waits and R-DCN-50 stays.** Redefinitions and two-machine steps in the planner go to a dedicated
+  discovery after slice f3; until then the oracle's evaluation uses the drone only. Report §9.
+
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
 Evidence: the project chat C-2026-11-06-2333 of 2026-11-06 (23:38 «Le tre risposte vanno bene» on the three

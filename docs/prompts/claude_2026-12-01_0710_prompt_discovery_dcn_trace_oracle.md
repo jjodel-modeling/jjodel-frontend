@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-01-0710
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-01 06:51: start slice (f), the trace oracle, from a discovery, then propose the slices)
-Status: da eseguire
+Status: eseguito 2026-12-01, lane dcn-oracle-disc, report af43d17c1, log 537835927, merged 6ff3fc945 (P-2026-12-01-0915)
 Lane: full (discovery, read-only)
 Depends: P-2026-11-30-2318
 Front: dcn
