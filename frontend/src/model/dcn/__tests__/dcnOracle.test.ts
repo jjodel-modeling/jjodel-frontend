@@ -410,6 +410,31 @@ describe('dcnOracle: the bridge never certifies with a defect', () => {
         expect(oracle.report({ walks: oracle.walks([1], 5) }).certified).toBe(false);
     });
 
+    it('a slot no Variable mirrors and no body writes is a constant, checked at every configuration', () => {
+        const { oracle } = oracleOf(undefined, {
+            dcnEdit: m => {
+                m.p_k = { meta: 'Property', name: 'k', refs: { 'TypedElement.type': ['Integer'] }, attrs: {} };
+                m.Counter.refs!['Class.ownedAttributes'].push('p_k');
+                m.s_c1_k_v0 = { meta: 'LiteralInteger', attrs: { 'LiteralInteger.value': 7 } };
+                m.s_c1_k = { meta: 'Slot', refs: { 'Slot.definingFeature': ['p_k'], 'Slot.values': ['s_c1_k_v0'] } };
+                m.c1.refs!['InstanceSpecification.slots'].push('s_c1_k');
+            },
+        });
+        expect(oracle.bridge.defects).toEqual([]);
+        expect(oracle.bridge.constants?.map(c => c.name)).toEqual(['c1.k']);
+        const w = oracle.walks([1, 2, 3], 20);
+        expect(w.divergences).toBe(0);
+        expect(oracle.report({ walks: w }).certified).toBe(true);
+        // The mutant: the constant moved in the DCN configuration.
+        const c = oracle.bridge.constants![0];
+        const dcnState = oracle.initial.dcn;
+        const attrs = new Map([...dcnState.attrs].map(([el, a]) => [el, new Map(a)] as const));
+        attrs.get(c.instance)!.set(c.feature, 8);
+        const f = oracle.observe({ dcn: { ...dcnState, attrs }, esm: oracle.initial.esm });
+        expect(f?.kind).toBe('slot');
+        expect(f?.cause).toBe('unmirrored slot c1.k changed: 7 to 8');
+    });
+
     it('a DCN name that is not unique', () => {
         const { oracle } = oracleOf(undefined, {
             dcnEdit: m => {

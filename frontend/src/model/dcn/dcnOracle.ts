@@ -7,8 +7,10 @@
  * - The bridge is read off the generated model's own slots, never off the JjTL `TraceModel` (report §5):
  *   `Machine.object/viewpoint/states`, `State.classes`, the class and `reason` of a Halting state,
  *   `Variable.name/object/feature`, `Transition.dcnEntry`. Objects are resolved by name in the DCN model; a name
- *   that is not unique, a name that resolves to nothing, a DCN slot no Variable mirrors, a (object, viewpoint) with
- *   no machine or two, and a plan that reports defects are bridge defects, and the oracle never certifies with one.
+ *   that is not unique, a name that resolves to nothing, a DCN slot no Variable mirrors that a DCN body writes, a
+ *   (object, viewpoint) with no machine or two, and a plan that reports defects are bridge defects, and the oracle
+ *   never certifies with one. A DCN slot no Variable mirrors and no body writes (a constant, a link) is a bridge
+ *   constant: at every configuration it must hold its value of the DCN run's start, or that is a `slot` divergence.
  * - Enabledness (the bisimulation condition): over ε and the run's alphabet, the DCN candidates (redefinitions folded
  *   by the nucleus, R-DCN-22) and the ESM candidates keyed by their transition's `dcnEntry` must be the same set of
  *   entries, each exactly once on each side, so every DCN step has one ESM image and back.
@@ -117,7 +119,13 @@ export interface OracleBridge {
     /** DCN instance name to id, unique names only. */
     readonly instanceByName: ReadonlyMap<string, string>;
     readonly defects: readonly string[];
+    /** The DCN slots no Variable mirrors and no DCN body writes: each must keep its start value (P-2026-12-01-0926). */
+    readonly constants?: ReadonlyArray<{ readonly instance: string; readonly feature: string; readonly name: string }>;
 }
+
+/** `name` as a whole word of `text` (conservative: a mention is a read, or on a left-hand side a write). */
+const mentions = (text: string, name: string): boolean =>
+    new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_])`).test(text);
 
 const first = (xs: readonly unknown[]): string | null => (xs.length > 0 && xs[0] !== null && xs[0] !== undefined ? String(xs[0]) : null);
 
@@ -188,14 +196,20 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
     }
     for (const p of pairs.keys()) if (!dcnPairs.has(p)) defects.push(`the machine pair ${p} is no DCN (object, viewpoint)`);
 
-    // Every DCN slot mirrored by one Variable.
+    // Every DCN slot a body writes mirrored by one Variable; the others are constants, checked at every configuration.
+    const lhs: string[] = [];
+    for (const e of dcn.model.model.compiled.entries.values()) for (const b of e.body) if (b.includes(':=')) lhs.push(b.slice(0, b.indexOf(':=')));
     const mirrored = new Set(variables.filter(x => x.instance !== null).map(x => `${x.instance}\u0000${x.feature}`));
+    const constants: Array<{ instance: string; feature: string; name: string }> = [];
     for (const [instance, attrs] of dcn.run.config.state.attrs) {
         for (const feature of attrs.keys()) {
-            if (!mirrored.has(`${instance}\u0000${feature}`)) defects.push(`the DCN slot ${dcn.model.model.instances.get(instance)?.name ?? instance}.${feature} has no Variable`);
+            if (mirrored.has(`${instance}\u0000${feature}`)) continue;
+            const name = `${dcn.model.model.instances.get(instance)?.name ?? instance}.${feature}`;
+            if (lhs.some(t => mentions(t, feature))) defects.push(`the DCN slot ${name} has no Variable`);
+            else constants.push({ instance, feature, name });
         }
     }
-    return { machines, states, variables, entryOf, instanceByName, defects };
+    return { machines, states, variables, entryOf, instanceByName, defects, constants };
 }
 
 /** A GeneratedView over a raw idlookup (the shape of the app's store): `objectIds` the generated model's objects. */
@@ -349,7 +363,7 @@ export interface OracleReport {
     readonly model: string;
     readonly context: string;
     readonly certified: boolean;
-    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[] };
+    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[]; readonly constants?: readonly string[] };
     readonly walks: WalksReport | null;
     readonly bfs: BfsReport | null;
     readonly replay: ReplayReport | null;
@@ -474,6 +488,11 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
             const d = x.instance === null ? undefined : pair.dcn.attrs.get(x.instance)?.get(x.feature);
             const e = values?.get(x.name);
             if (valueKey(d) !== valueKey(e)) return { kind: 'slot', cause: `slot ${x.name}: ${valueKey(d)} vs ${valueKey(e)}`, dcn: plain(d), esm: plain(e) };
+        }
+        for (const c of bridge.constants ?? []) {
+            const now = pair.dcn.attrs.get(c.instance)?.get(c.feature);
+            const was = dcn.run.config.state.attrs.get(c.instance)?.get(c.feature);
+            if (valueKey(now) !== valueKey(was)) return { kind: 'slot', cause: `unmirrored slot ${c.name} changed: ${valueKey(was)} to ${valueKey(now)}`, dcn: plain(now), esm: null };
         }
         return null;
     }
@@ -727,7 +746,7 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
             && (r === null || r.divergences.length === 0);
         return {
             model: options.model, context: options.context, certified,
-            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects },
+            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects, constants: (bridge.constants ?? []).map(c => c.name) },
             walks: w, bfs: b, replay: r,
         };
     }
