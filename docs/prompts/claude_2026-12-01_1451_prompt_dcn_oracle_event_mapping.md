@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-01-1451
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-01 09:14: «decidi tu in /lane auto»; the mutation bench P-2026-12-01-1040 found that every event-rewiring mutant survives)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane dcn-oracle-f1b · f8f0c9a50
 Lane: full (implementation)
 Depends: P-2026-12-01-0926
 Front: dcn
