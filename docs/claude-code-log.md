@@ -33,7 +33,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Files touched**: `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/utils/syncPatchIdentity.ts`, `frontend/src/components/editor-v2/utils/__tests__/syncPatchIdentity.test.ts`, this entry
 **Outcome**: ✅ completed
 **Corregge**: 2026-11-20 11:05 (#223: persist initial geometry for newly created edges)
-**Causa**: c
+**Causa**: (c)
 **Regressions**: no
 **Out-of-scope changes**: no
 **Layer Impact Report**: produced
@@ -46,7 +46,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Files touched**: `frontend/src/components/editor-v2/EditorV2.tsx`, this entry
 **Outcome**: ✅ completed
 **Corregge**: 2026-11-20 10:41 (#223: prevent live edge-anchor bounce after drag)
-**Causa**: c
+**Causa**: (c)
 **Regressions**: no
 **Out-of-scope changes**: no
 **Layer Impact Report**: produced
@@ -59,7 +59,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Files touched**: `frontend/src/components/editor-v2/hooks/useJjomSync.ts`, this entry
 **Outcome**: ✅ completed
 **Corregge**: 2026-11-20 10:41 (#223: prevent live edge-anchor bounce after drag)
-**Causa**: c
+**Causa**: (c)
 **Regressions**: no
 **Out-of-scope changes**: no
 **Layer Impact Report**: produced
@@ -72,7 +72,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Files touched**: `frontend/src/components/editor-v2/sync/canvasToJjom.ts`, `frontend/src/components/editor-v2/sync/__tests__/canvasToJjomLayoutKey.test.ts`, this entry
 **Outcome**: ✅ completed
 **Corregge**: 2026-11-20 10:26 (#223: persist editor-v2 edge positions and shapes)
-**Causa**: c
+**Causa**: (c)
 **Regressions**: no
 **Out-of-scope changes**: no
 **Layer Impact Report**: produced
