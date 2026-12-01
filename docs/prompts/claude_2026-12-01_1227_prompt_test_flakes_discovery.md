@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-1227
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane discovery · 04d7d8846 · Phase 1 only, report committed, six questions for Alfonso (§6)
 Lane: discovery (read-only on `frontend/src`; probes and scratch files under `/tmp` only)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 12:19: «ok alle raccomandazioni in /lane auto», recommendation 6: one discovery lane on the unstable tests)
 Front: harness
