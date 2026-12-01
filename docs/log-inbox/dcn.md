@@ -45,3 +45,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Event 209 (209 killed, 0 equivalent, 0 survived), all event divergences: 161 at step 0, 45 at 117, 3 at 110. Slices 34/388/347/30/13/14/13 s. No walk survivor, no BFS; the nine earlier BFS verdicts stay killed. Summary ALL GREEN; other rows from the f2 JSONs of the dcnf2 archive. typecheck 0, typecheck:scripts 0, check:scripts PASS. The 30:209 loop passed the 600 s tool cap and was backgrounded by the harness, still one probe at a time.
 **Prompt document name**: 2026-12-01 23:18
+
+## 2026-12-02 — merge: dcn-oracle-event into alfonso-frontend-jjtl (P-2026-12-01-2348)
+**Prompt**: merge dcn-oracle-event at 20adc118c into the trunk with one --no-ff merge commit, base 75256778a, gates on the merge, smoke on 3001 by the chat
+**Files touched**: docs/log-inbox/dcn.md, docs/prompts/claude_2026-12-01_2318_prompt_dcn_oracle_event_rerun.md, frontend/scripts/probe/dcn-oracle-mutants.ts (by the merge 3f815904b); docs/prompts/claude_2026-12-01_2348_prompt_merge_dcn-oracle-event.md (Status), docs/log-inbox/dcn.md (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat GO: scripts and docs only, no runtime change
+**Notes**: Zero conflicts, no union, 8 probes once each, R-MT-52 absent. Gates green: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5 (prompt said 4/4), agents/scripts/addonly PASS, hooks 990/990. Vitest 17322 (17319 passed + 3 skipped) as expected (branch adds no test); UDComparator red at import as on the tip. One trunk-tip baseline irCollapsedRender afterAll timeout came from three suites run at once; 13/13 alone. Lane board untouched, 3001 up, not restarted.
+**Prompt document name**: 2026-12-01 23:48
