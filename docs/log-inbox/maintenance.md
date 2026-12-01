@@ -1554,3 +1554,22 @@ Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjode
 **Smoke visivo**: passato — chat, unattended: visual GO by Alfonso 2026-11-21 01:25 on the ui-vsplit worktree (3006); probe vsplit-uniform 435/435 after the trunk merge; merge gates green (typecheck, vitest, build, check:docs/agents/scripts/addonly)
 **Notes**: Rollback tag `pre-ui-vsplit` on `a8ecb9ef6` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-21-0235/result.json`.
 **Prompt document name**: 2026-11-21 02:35
+
+## 2026-12-01 — style(ui): dead splitter CSS deleted, five items of Q5 (P-2026-12-01-1226)
+**Prompt**: `claude_2026-12-01_1226_prompt_vsplit_dead_css.md`, full lane, deletion only: the five dead splitter items of the inventory's Q5 (sites 5, 6, 11, `.tree-view-panel-resize-handle`, `style_ap.scss`), discovery first, baseline and after shots, pixel diff at tolerance 0.
+**Files touched**: `f9e0c497f`: `docs/discovery/discovery_2026-12-01_vsplit_dead_css.md`. `7aa496c05`: `frontend/src/components/editor-v2/EditorV2.scss`, `abstract/tabs/EditorSwitch.scss`, `editors/mtm.scss`, `editors/properties-with-tree-view.scss`, `abstract/style_ap.scss` (deleted). This commit: this inbox, the prompt's Status line.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no. The five selectors count 0 in the DOM of every state, controls 1; every after shot is pixel-identical to a pre-deletion shot. Typecheck exit 0; vitest abstract, editor-v2, editors 250 files 5480 tests green; build ok; check:scripts, check:addonly exit 0.
+**Out-of-scope changes**: no. Eight files, all named by the prompt: the five code files, the report, this inbox, the Status line.
+**Layer Impact Report**: not-required
+**Smoke visivo**: fallito (rerun pair differs in 6 shots by run-to-run noise, same-code control differs alike; ~/.jjodel-lanes/P-2026-12-01-1226/shots/README.md); accepted by the chat C-2026-12-01-1207 15:19 on the per-pixel evidence
+**Notes**: Hard stop of the prompt: after one rerun 6 shots still differ, all noise (Jjodie avatar, JjTL pane corners, an M2 edge, 18px of the rail-with-jodie crops; first pair also the footer build count and M1 auto-layout). Same-code pairs differ in the same regions. Deviation: the two A..F probes ran in background, against the prompt (load 50 to 430, foreground limit 10 min). Baseline FAIL `script-tab: visible` did not recur.
+**Prompt document name**: 2026-12-01 12:26
+
+## 2026-12-01 — ticket: dead classicSlot split branch in EditorV2 and its .editor-split CSS
+**Ticket**: `EditorV2.tsx:5708-5745` renders `editor-classic-only` and `editor-split-container` only when `classicSlot` is set, and no caller passes it since Fase 5a (`EditorSwitch.tsx:282`, `MetamodelTab.tsx:175`). Dead with it: `.editor-split-container`, `-classic`, `-flow` (`EditorV2.scss:64-83`, `:4718-4738`), the `.editor-split` BEM block of `EditorSwitch.scss`, and the orphaned MTM tab (`Dock.tsx:406`, `mtm.scss`). P-2026-12-01-1226 deleted only the two dividers and the MTM separator.
+**Priority**: low
+**Found in**: P-2026-12-01-1226
+**Detail**: docs/discovery/discovery_2026-12-01_vsplit_dead_css.md

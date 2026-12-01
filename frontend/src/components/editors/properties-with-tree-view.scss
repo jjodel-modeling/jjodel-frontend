@@ -829,43 +829,6 @@ $pc-hint-indent: 26px;        // 18px checkbox + 8px gap (the design-system Chec
     }
 }
 
-// Resize handle: lato sinistro del tree panel (verso le properties).
-// 1px linea visibile + 6px hit zone, hover cyan, hidden on touch.
-// Token: usa SCSS local vars del file ($color-border, $color-highlight) per
-// consistency con il resto del file; #0ea5e9 (cyan) è il $color-highlight già
-// in uso per --highlighted / treeViewHighlight.
-.tree-view-panel-resize-handle {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -3px;   // 3px sporgenti verso le properties per facilitare il grab
-    width: 6px;   // hit zone
-    cursor: col-resize;
-    z-index: 10;
-    background: transparent;
-
-    &::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 3px;   // linea 1px centrata nella hit zone, sovrapposta al border-left esistente
-        width: 1px;
-        background-color: $color-border;
-        transition: background-color $transition-fast;
-        pointer-events: none;
-    }
-
-    &:hover::before,
-    &:active::before {
-        background-color: $color-highlight;
-    }
-
-    @media (hover: none) {
-        display: none;
-    }
-}
-
 // Keyframe animations
 @keyframes slideInFromRight {
     from {
