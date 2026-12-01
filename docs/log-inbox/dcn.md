@@ -1619,3 +1619,29 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 4 files checked, GO given
 **Notes**: Zero conflicts, no union; merge-tree `dc738febc` equals the merge tree. Two files red at suite level on the full run (`irSelectionRing`, `irOmitSelfEdit`: Chromium hook timeout under load) pass alone with `irCollapsedRender`, 26/26. The 0925 prompt reads `da eseguire` at the branch tip, as 0710 did at `6ff3fc945`: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-12-01 09:55
+
+## 2026-12-01 — feat: trace oracle for dcn_to_esm, slice f1 step 1 (P-2026-12-01-0926)
+**Prompt**: `claude_2026-12-01_0926_prompt_dcn_oracle_f1.md`: the R-DCN-67 oracle as a pure module with its vitest (step 1), then the drone probe (step 2, needs f0 on the trunk) and the rework of `dcn-to-esm-probe.ts` (step 3). Continued after a context ceiling.
+**Files touched**: `5a5a9a870` — `frontend/src/model/dcn/dcnOracle.ts` (new), `frontend/src/model/dcn/__tests__/dcnOracle.test.ts` (new); this commit — `docs/log-inbox/dcn.md`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Step 1 done: vitest src/model/dcn + src/model/simulation/dcn 263/263, typecheck exit 0. Oracle test: bisimilar Counter pair 0 divergences (replay, 40 walks, BFS 6 states / 2 halting edges, flag reduction 3 states held, n reduction refused); three broken ESMs caught at steps 1, 2, 3 (slot, enabled, kind). Steps 2-3 not started: f0 (P-2026-12-01-0925) not on alfonso-frontend-jjtl at 09:45. Causa (g): an upstream lane, not this one.
+**Prompt document name**: 2026-12-01 09:26
+
+## 2026-12-01 — test: drone trace oracle probe and dcn-to-esm-probe rework, slice f1 steps 2-3 (P-2026-12-01-0926)
+**Prompt**: `claude_2026-12-01_0926_prompt_dcn_oracle_f1.md`, continued after f0 reached the trunk (merged as `79585b83d`): the drone oracle probe (step 2) and `dcn-to-esm-probe.ts` with the report §7 conformance shim and a short oracle walks run (step 3).
+**Files touched**: `ccc5ef5ad` — `frontend/src/model/dcn/dcnOracle.ts`, `frontend/src/model/dcn/__tests__/dcnOracle.test.ts`; `8c0cc1782` — `frontend/scripts/probe/dcn-oracle-probe.ts` (new), `frontend/scripts/probe/dcn-to-esm-probe.ts`; this commit — `docs/log-inbox/dcn.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Walks 200 (seeds 1000..1199, <=500): 53601 steps, halts unclassified 103 / domain 94, 3 maxed, 0 divergences, 12.3 s. Reduced BFS: 142974 states, 1572664 edges, depth 136, exhausted, 255 s, 0 divergences, reduction held. dcn-to-esm-probe ALL GREEN, validateConformance conformant. `ccc5ef5ad`: the bridge wanted a Variable for every DCN slot; 9 no body writes are now constants checked against the start at every step (mutant killed). vitest 277/277, typecheck 0.
+**Prompt document name**: 2026-12-01 09:26
