@@ -360,6 +360,21 @@ describe('syntaxChipChoices — the chip popover (P-2026-11-29-1741)', () => {
         expect(chip[NOTATION_OPTIONS.length].disabled).toBe(true);
         expect(chip.filter(c => c.checked && !c.toggle).map(c => c.label)).toEqual(['A much longer viewpoint name']);
     });
+
+    it('drops the heading of a section with one option and keeps it on two (P-2026-12-01-2223)', () => {
+        // The one notation, cut off by the hairline of «Show members»: no «Abstract syntax» above «Abstract syntax».
+        const two = syntaxChipChoices(makeView().view);
+        expect(two.map(c => c.section ?? null)).toEqual([null, null, VIEWPOINTS_SECTION, null, null, null]);
+        // One viewpoint, cut off by the hairline above the tab entries: no «Viewpoints» either.
+        const one = syntaxChipChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0], ...TAB_ENTRIES] }).view);
+        expect(one.some(c => c.section)).toBe(false);
+        // A lone viewpoint at the end of the list: nothing follows it.
+        const last = syntaxChipChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0]] }).view);
+        expect(last.some(c => c.section)).toBe(false);
+        // View › Syntax keeps every heading.
+        expect(syntaxChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0]] }).view).map(c => c.section ?? null))
+            .toEqual([ABSTRACT_SYNTAX_SECTION, VIEWPOINTS_SECTION]);
+    });
 });
 
 describe('the registry of canvases by tab id', () => {

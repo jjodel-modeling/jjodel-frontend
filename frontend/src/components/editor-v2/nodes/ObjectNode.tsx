@@ -1356,7 +1356,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
                                         className={`mm-object__slot-label${simInitial ? ' sim-initial-marking' : ''}`}
                                         title={simInitial
                                             ? `${row.name}: the initial marking. The badge shows the count in the run.`
-                                            : `${row.name} — Alt+click the value: why this renderer`}
+                                            : `${row.name}. Alt+click the value: why this renderer`}
                                     >
                                         <span className="mm-object__feature-name">{row.name}</span>
                                         {row.cardinality && (

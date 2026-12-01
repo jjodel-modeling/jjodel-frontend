@@ -222,7 +222,7 @@ function BrokenRef({ name }: { name: string }) {
  */
 function MissingRequired() {
     return (
-        <span className="mm-object__missing" title="Required by cardinality — no value">
+        <span className="mm-object__missing" title="Required by cardinality: no value">
             <i className="bi bi-exclamation-triangle-fill mm-object__missing-icon" />
             <span className="mm-object__missing-word">missing</span>
         </span>

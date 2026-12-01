@@ -3803,7 +3803,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     },
                 },
                 ...(contextMenu.childKind === 'attr' ? [{
-                    label: rowViewVp ? 'Create row view' : 'Create row view — no viewpoint available',
+                    label: rowViewVp ? 'Create row view' : 'Create row view (no viewpoint available)',
                     icon: 'bi-eye',
                     disabled: !rowViewVp,
                     onClick: () => {
@@ -4081,7 +4081,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 items.push(
                     { divider: true },
                     {
-                        label: resolved ? `Create View${vpName ? ` in "${vpName}"` : ''}` : 'Create View — no viewpoint available',
+                        label: resolved ? `Create View${vpName ? ` in "${vpName}"` : ''}` : 'Create View (no viewpoint available)',
                         icon: 'bi-eye',
                         disabled: !resolved,
                         onClick: () => {
@@ -4216,7 +4216,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 // would never have shown it (report `dbfeb67ac`). One resolution for the gate
                 // and the destination, as the other four entries do since `86f822d50`.
                 ...(!isInheritance && (edgeData as ReferenceEdgeData | undefined)?.reference?.id ? [{
-                    label: edgeViewVp ? 'Create edge view' : 'Create edge view — no viewpoint available',
+                    label: edgeViewVp ? 'Create edge view' : 'Create edge view (no viewpoint available)',
                     icon: 'bi-eye',
                     disabled: !edgeViewVp,
                     onClick: () => {

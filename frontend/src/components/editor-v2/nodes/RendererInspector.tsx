@@ -193,7 +193,7 @@ function RendererInspector({
                                 {/* «winning rule», plain: since R-STR-6 the canvas row
                                     honours it too, so there is no second surface to
                                     qualify the claim against. */}
-                                <span className="inode-inspector__won-tag"> — winning rule</span>
+                                <span className="inode-inspector__won-tag"> (winning rule)</span>
                             </div>
                             <div className="inode-inspector__evidence">
                                 <code>{`FormSpec.widgets.${slot.featureName ?? 'property'} = "${viewOverride.widget}"`}</code>
@@ -224,8 +224,8 @@ function RendererInspector({
                             <div className="inode-inspector__rung-body">
                                 <div className="inode-inspector__rung-title">
                                     {rung.title}
-                                    {won ? <span className="inode-inspector__won-tag"> — winning rule</span> : null}
-                                    {unreached ? <span className="inode-inspector__unreached-tag"> — not evaluated</span> : null}
+                                    {won ? <span className="inode-inspector__won-tag"> (winning rule)</span> : null}
+                                    {unreached ? <span className="inode-inspector__unreached-tag"> (not evaluated)</span> : null}
                                     {/* The rung the view covers keeps its evidence and gains
                                         the badge: an override is judged by what it hides. */}
                                     {won && viewOverride ? (
