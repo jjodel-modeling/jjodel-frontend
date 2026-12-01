@@ -8321,6 +8321,22 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
 - **R-DCN-62** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
   **The ranged copy of the drone declares distance 0..100, speed 0..15, wind 0..30, temperature -20..50, rain 0..10.**
   Report Q8, the R-DCN-48 precondition; battery and humidity keep their own ranges.
+- **R-DCN-63** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **The DCN step mode is declared by the model: a dcn role names an attribute of the root metaclass.** Option S1 of
+  report §3, ticket C7. The value is read on the M1 root object, by the simulator and by the exporter through the same
+  `DcnStc`, so the two cannot diverge; a `.jjtl` can set it. Absent means Interleave (R-OL-1), so existing models keep
+  their behaviour. Owner: the DCN front. Report Q3.
+- **R-DCN-64** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **Only written unbounded `Integer` attributes are excluded from the export.** Amends R-DCN-6 without rewriting it:
+  an unbounded `Integer` attribute that some operation or monitor writes is reported and not exported, as before; one
+  that nothing writes is frozen and is exported as a folded constant. On the drone, `vmax` and the sensor readings
+  need no range on the object-layer route. Report Q6, §1.1.
+- **R-DCN-65** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **Slice 3 keeps the drone's sensor readings as model values, and commits the ranged drone export as a fixture.**
+  The readings are not environment inputs: the simulator has none today and parity comes first. Slice 3a commits the
+  ranged drone export as a repo fixture, as `scene_3_DemoESM.jjodel` is, so the parity oracle runs in vitest. Slice
+  order: 3a the ranged drone under Interleave; 3b redefinitions, on the test-only `land` model; 3c Sync, after
+  R-DCN-63. Report Q7, Q8, §5.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
@@ -8578,6 +8594,38 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   **`bvToSmv.ts` stays untouched**; `olExprToSmv.ts` wraps it for enumerations, strings, conditionals and implication. Constant folding reimplemented in the object layer with a parity test against the JS printer. The discovery recommended the additive edit; the wrapper keeps the object layer off a file of the simulator front. Note §10.6.
 - **R-OL-8** (2026-11-27, provisional, unattended, evidence: read, verified: none, reversible: trunk).
   **Answers to Q2, Q3, Q11, Q12**: flat variables; parameters as `IVAR`s; front end C reads `compileModelRun` from its caller; no state references. The DCN step mode as a model property (C7) is a ticket of the DCN front. Note §10.7.
+- **R-OL-9** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  Decided by Alfonso in chat C-2026-11-30-2155 on 2026-11-30 at 23:00, ratified 2026-12-01 at 06:48.
+  **OL-Core gets a Jjodel metamodel as the target of JjTL front ends, with a bridge to `OlProgram`; the TypeScript IR
+  stays normative.** The metamodel mirrors `olTypes.ts` one metaclass per interface, guards and effects as
+  `Expression` / `Action` features translated along the trace (R-DCN-45). Types are one text attribute in the domain
+  syntax of R-SIM-148 (`boolean`, `m..n`, `{A, B}`), extended with `word[N]`; formulas are a tree of metaclasses
+  `Atom`, `Unary`, `Binary` mirroring `OlFormula`, with no new parser. The pure bridge
+  `model/objectLayer/fromOlModel.ts` turns a conforming model into an `OlProgram` and is the only reader of the
+  metamodel; the back end is unchanged. Amends note §9.2 («no user-facing metamodel») and answer Q10 of §8: the
+  metamodel exists as a transformation target, and still has no concrete syntax beyond what Jjodel gives any
+  metamodel; no front end writes it from the TypeScript side. Parity: on the same source, `dcn_to_ol.jjtl` plus the
+  bridge and the TypeScript front end give the same `olPrint` text. `+=` is not accepted by the `Action` grammar
+  today; the metamodel lane adds it first: `parseAction` consumes only `ASSIGN` after the target,
+  `frontend/src/jjel/parser/parser.ts:176`, and a parse of `self.[count] += 1` fails with «Unexpected '='» while
+  `self.[count] := 1` parses, measured by P-2026-12-01-0650; R-OL-4's `+=` lives only in `OlAction`
+  (`olTypes.ts:94`), and the test fixture splits it on the text (`olFixture.ts:20-21`). Report Q10, §6.
+- **R-OL-10** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **For the DCN, front end C follows the simulator: an active redefinition enables its invocation also when the static
+  guard is false.** Front end C emits one operation per invocation whose `pre` is the disjunction of the static guard
+  and of each redefinition's class invariant and precondition, with each write gated by its own guard. R-OL-2 stays as
+  written, and binds front ends A and B. The §9.4 redefinition row reads «a guarded contribution whose guard also
+  enables the invocation». Report Q1, §1.1.
+- **R-OL-11** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **OL-Core gains two halting conditions, as optional properties (rule 11).** A1 `OlOperation.haltWhen`, a pre-state
+  condition that generalizes `halt: true`; A2 `OlProgram.haltUnless`, predicates checked on the post-state. A1 lands
+  first, as slice S5 of the simulator's halting role (R-SIM-149) in the object-layer front; it also covers a double
+  write of two active DCN contributions. A2 lands with DCN slice 3b, for `unclassified` and `ambiguous`. Report Q4, §4.
+- **R-OL-12** (2026-12-01, ratified by Alfonso 06:48 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_object_layer.md, evidence: read, verified: none, reversible: trunk).
+  **The DCN halts `unclassified` and `ambiguous` go into the `.smv` as halts, reported by `INVARSPEC !halted`, not as
+  separate properties.** ψ patterns in nuXmv: guarded by `!halted`; only fired steps count toward k; a response still
+  pending at the end of a finite run is not reported. The step count rule waits for the measurement of whether a
+  discard is a committed step in `dcnCoherence.ts`: the slice that exports ψ makes it first. Report Q5, Q9, §1.2.
 
 ## Superate
 

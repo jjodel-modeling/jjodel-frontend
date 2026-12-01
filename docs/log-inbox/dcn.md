@@ -1533,3 +1533,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge, all gates green, 3 known import reds
 **Notes**: Rollback tag `pre-dcn-ol-disc` on `743fa4e9f` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0006/result.json`.
 **Prompt document name**: 2026-12-01 00:06
+
+## 2026-12-01 — docs: DCN to the object layer ratified, rows, note §9.4, memo (P-2026-12-01-0650)
+**Prompt**: `claude_2026-12-01_0650_prompt_dcn_ol_ratification.md`: register Alfonso's «ok alle raccomandazioni» (06:48) on the ten questions of the DCN to object layer discovery: R-OL-9..12, R-DCN-63..65, note §9.4 and §9.2, a memo; a read-only check of `+=` in the JjEL `Action` grammar.
+**Files touched**: `docs/decisions.md` (`59a0b6c9e`), `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md` (`38d3055fa`), `docs/ratifiche/claude_2026-12-01_memo_dcn_to_object_layer.md` (`1fe4c0c84`), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. check:addonly exit 0, decisionsQuery.test.ts 25 passed, the query resolves the new rows and the edge R-DCN-64 amends R-DCN-6; check:docs below.
+**Out-of-scope changes**: yes. In §9.4 the paragraph under the old table, which called the redefinition row the test of R-OL-2, is replaced by the ratification line, since R-OL-10 contradicts it.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Step 1: `+=` is rejected, `parseAction` consumes only `ASSIGN` (`jjel/parser/parser.ts:176`); a scratch tsx parse of `self.[count] += 1` failed «Unexpected '='», control `self.[count] := 1` parsed. Not committed. The «no user-facing metamodel» sentence is in note §9.1, not §9.2: §9.1 untouched, the R-OL-9 pointer opens §9.2. `verified: none` kept on R-OL-9: the check refutes a precondition, it does not verify the decision.
+**Prompt document name**: 2026-12-01 06:50
