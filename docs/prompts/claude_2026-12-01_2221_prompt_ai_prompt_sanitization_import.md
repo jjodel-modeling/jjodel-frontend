@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-2221
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane ai-sanit-import · c20c555cf
 Lane: full (one new pure module, three import sites; no critical zone)
 Depends: P-2026-12-01-1227 (report merged, eeda15bdc)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 22:12: «ok alle raccomandazioni», §6 Q1 of the flakes report: three lanes, this is the second)
