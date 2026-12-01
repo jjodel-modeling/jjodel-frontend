@@ -19,3 +19,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Kill matrix (killed, equivalent, survived): effect 21 (20,1,0), guard 149 (37,110,2), target 55 (40,10,5), halting 2 (1,1,0), classes 21 (15,4,2); event: blind spot before P-2026-12-01-1451, 49 of 209 sampled, 49 survived, rerun pending (the prompt said 30; f725cfb62 and the JSON say 49). Reduced BFS on the 9 walk survivors: all killed, step 120 (2 guard) or 121 (5 target, 2 classes). Code 0aa3df2ea; 1450 moved from subject to body (72-char hook).
 **Prompt document name**: 2026-12-01 22:15
+
+## 2026-12-01 — merge: dcn-oracle-f2 into alfonso-frontend-jjtl (P-2026-12-01-2246)
+**Prompt**: merge dcn-oracle-f2 at 4323defd6 into the trunk with one --no-ff merge commit, base d664f97da, gates on the merge, smoke on 3001 by the chat
+**Files touched**: docs/log-inbox/dcn.md, docs/prompts/claude_2026-12-01_1040_prompt_dcn_oracle_f2_mutants.md, docs/prompts/claude_2026-12-01_1450_prompt_dcn_oracle_f2b_close.md, docs/prompts/claude_2026-12-01_2215_prompt_dcn_oracle_f2c_commit.md, frontend/scripts/probe/dcn-oracle-mutants.ts (by the merge f808f36a2); docs/prompts/claude_2026-12-01_2246_prompt_merge_dcn-oracle-f2.md (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Zero conflicts, no union, both probes 1. Gates green: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5 (prompt said 4/4), agents/scripts/addonly PASS, hooks 990/990. Vitest 17310 passed + 3 skipped as expected (branch adds no test); 2 red at import as on the tip, plus 3 Chromium files at setup timeout under load avg 40-53, 26/26 alone. Lane board untouched, 3001 up, not restarted.
+**Prompt document name**: 2026-12-01 22:46
