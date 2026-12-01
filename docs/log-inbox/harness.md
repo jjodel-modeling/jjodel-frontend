@@ -1066,3 +1066,16 @@ Workaround until fixed: before acting on a merge result, read the merge commit's
 **Ticket**: handoffBody in frontend/scripts/lane-run.mjs (HANDOFF_SECTIONS, around line 1447) matches section headings exactly (^## Name\s*\n). Lane P-2026-11-11-1925 wrote ## Decisions taken (unattended) and ## Evidence (all read at HEAD ...), so lane-run handoff refused to seal (handoff needs a nonempty section) and the project chat had to rename the headings by hand twice before resume --fresh. Fix: accept a parenthesised suffix after the section name, or have the context-ceiling hook template the exact headings.
 **Priority**: low
 **Found in**: P-2026-11-11-1925
+
+## 2026-12-01 — merge: test-flakes-disc into alfonso-frontend-jjtl (P-2026-12-01-1614)
+**Prompt**: `claude_2026-12-01_1614_prompt_merge_test-flakes-disc.md`, a direct merge from `lane-run merge --direct` (no session): `test-flakes-disc` at `8727a937f` into `alfonso-frontend-jjtl`, `--no-ff`, zero conflicts; docs only (the prompt of P-2026-12-01-1227, its report `04d7d8846`, its Status flip `8727a937f`).
+**Files touched**: merge `eeda15bdc`: `docs/discovery/discovery_2026-12-01_test_flakes.md` and the prompt of P-2026-12-01-1227; this commit: this entry and the Status flip.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no. Gates on `eeda15bdc`: typecheck 0 errors, typecheck:scripts exit 0, vitest 17301 in 670 files with the 3 red at import as expected, build exit 0, check:agents, check:scripts and check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non richiesto — docs only.
+**Notes**: Partial for check:docs only (D at 47 entries, B on the four `Causa: c` entries of `5a739aaef`, both from the origin-sync merge, parked for Alfonso); resolved with `lane-run resolve`. The report answers the three test tickets: three red-at-import files with three causes, `contextCeiling.test.ts` fixed by `69628b86f`, load-sensitive failures mostly Chromium hook timeouts at the 10 s default; six questions in its §6.
+**Prompt document name**: 2026-12-01 16:14
