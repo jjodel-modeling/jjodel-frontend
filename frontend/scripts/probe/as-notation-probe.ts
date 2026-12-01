@@ -236,8 +236,8 @@ try {
     note('chipEntries', entriesA);
     const labels = entriesA.filter((e: any) => !e.sep).map((e: any) => e.label);
     const at = entriesA.findIndex((e: any) => e.label === 'Show members');
-    check('chip lists «Show members» after the one notation «Structured», above a hairline',
-        labels[0] === 'Structured' && labels.indexOf('Show members') === 1 && !!entriesA[at - 1]?.sep, labels);
+    check('chip lists «Show members» after the one notation «Abstract syntax», above a hairline',
+        labels[0] === 'Abstract syntax' && labels.indexOf('Show members') === 1 && !!entriesA[at - 1]?.sep, labels);
     check('chip entry is a checked toggle (aria-checked true, aria-selected false), not disabled',
         entriesA[at]?.checked === 'true' && entriesA[at]?.selected === 'false' && entriesA[at]?.disabled === null, entriesA[at]);
 
@@ -321,8 +321,8 @@ try {
     await page.keyboard.press('Escape');
     await wait(page, 300);
     note('chipAfterRetire', chipNow);
-    check('the chip popover lists «Structured» once and no retired notation',
-        chipNow.filter((l: string) => l === 'Structured').length === 1 && !chipNow.some((l: string) => RETIRED_LABELS.includes(l)), chipNow);
+    check('the chip popover lists «Abstract syntax» once and no retired notation',
+        chipNow.filter((l: string) => l === 'Abstract syntax').length === 1 && !chipNow.some((l: string) => RETIRED_LABELS.includes(l)), chipNow);
     const top = page.locator('.nav-hamburger', { has: page.locator(':scope > .menu-title', { hasText: /^\s*View\s*$/ }) }).first();
     await top.hover();
     await wait(page, 400);
@@ -332,8 +332,8 @@ try {
     await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 6);
     await wait(page, 300);
     note('viewSyntaxAfterRetire', syntaxNow);
-    check('View › Syntax lists «Structured» and no retired notation',
-        !!syntaxNow && syntaxNow.some((l) => /Structured/.test(l)) && !syntaxNow.some((l) => RETIRED_LABELS.some((r) => new RegExp(`^${r}(\\b|$)`).test(l))), syntaxNow);
+    check('View › Syntax lists «Abstract syntax» and no retired notation',
+        !!syntaxNow && syntaxNow.some((l) => /^Abstract syntax\b.*Class diagram like/.test(l)) && !syntaxNow.some((l) => RETIRED_LABELS.some((r) => new RegExp(`^${r}(\\b|$)`).test(l))), syntaxNow);
     check('no console errors while the retired tabs reopen', result.consoleErrors.length === 0, result.consoleErrors);
 
     // A viewpoint tab: a model tab on a viewpoint of its own.

@@ -319,7 +319,7 @@ try {
     await wait(page, 600);
     const chip = await page.evaluate(`window.__cl.chipMenu()`) as any;
     note('chipMenu', chip);
-    check('the syntax chip popover lists Structured and Show members', !!chip && chip.options.some((o: string) => /Structured/.test(o)) && chip.options.some((o: string) => /Show members/.test(o)), chip);
+    check('the syntax chip popover lists Abstract syntax and Show members', !!chip && chip.options.some((o: string) => /Abstract syntax/.test(o)) && chip.options.some((o: string) => /Show members/.test(o)), chip);
     await shot('ui-syntax-chip', chip?.rect ?? null);
     await page.keyboard.press('Escape');
     await wait(page, 400);

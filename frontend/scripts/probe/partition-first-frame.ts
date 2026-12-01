@@ -10,7 +10,7 @@
 // Not the export's own `DCN class diagram`, which it opens on since 13:10 (23 nodes, 7 read): it paints the same names,
 // and a switch from it shows a frame with the children where that viewpoint put them (P-2026-11-28-1726, ticket).
 // Switch scenes of P-2026-11-28-2310, each in its own browser context, each from a named viewpoint picked and settled:
-// DCN «DCN class diagram» → Structured and back; BPMN «Plain (probe)» → BPMN; Statechart «Plain (probe)» → Statechart.
+// DCN «DCN class diagram» → Abstract syntax and back; BPMN «Plain (probe)» → BPMN; Statechart «Plain (probe)» → Statechart.
 // The plain viewpoints are built here with no view; some children of the target's containers get a record under the
 // plain key shifted by (+400, +300), so the two keys differ (discovery_2026-11-28_viewpoint_switch_stale_children.md).
 // A sampler records every vertex's box by id per frame; the first frame where any box differs from frame 0 is the
@@ -121,7 +121,7 @@ async function openModel(page: Page, pid: string) {
 }
 const VPNAME = 'DCN class diagram (probe)';
 /** The canvas the switch starts from: the abstract syntax in this notation, no viewpoint (measured 2026-11-28: 71 nodes, none read). */
-const START_NOTATION = 'Structured';
+const START_NOTATION = 'Abstract syntax';
 /** Every node's box on the active canvas, polled until unchanged for a second (at most 20 s); the last reading. */
 async function settle(page: Page): Promise<{ stable: boolean; ms: number }> {
     const snap = () => page.evaluate((root) => Array.from(document.querySelectorAll(`${root} .react-flow__node`))
@@ -428,8 +428,8 @@ try {
         const dcn = await openFixture(FILE);
         try {
             await pickExact(dcn.page, 'DCN class diagram', 4000);
-            out.dcnToStructured = await switchScene(dcn.page, 'DCN class diagram → Structured', START_NOTATION);
-            out.structuredToDcn = await switchScene(dcn.page, 'Structured → DCN class diagram', 'DCN class diagram');
+            out.dcnToStructured = await switchScene(dcn.page, 'DCN class diagram → Abstract syntax', START_NOTATION);
+            out.structuredToDcn = await switchScene(dcn.page, 'Abstract syntax → DCN class diagram', 'DCN class diagram');
             if (dcn.errors.length) failures.push(`dcn switch: page errors ${JSON.stringify(dcn.errors.slice(0, 4))}`);
         } finally { await dcn.page.context().close(); }
     }

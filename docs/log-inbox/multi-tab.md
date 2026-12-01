@@ -1079,3 +1079,27 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-11-30-1742: all eight gates green on bb067f403 (vitest 17252, 3 red at import); lane accepted on per-pixel evidence (as-clean probe, as-pick 44/44, as-custom 50/50); no browser smoke on 3001 by the chat; nothing visible changes by design.
 **Notes**: Rollback tag `pre-as-clean` on `08e1aefca` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-2353/result.json`.
 **Prompt document name**: 2026-11-30 23:53
+
+## 2026-12-01 — feat: label the uml notation «Abstract syntax», no long dash in two disabled titles
+**Prompt**: P-2026-12-01-1225, lane as-rename: rename the label «Structured» of the one abstract syntax notation to «Abstract syntax», update the probes and tests that pick it, drop the long dash from COLORS_DISABLED_TITLE and SHOW_MEMBERS_DISABLED_TITLE
+**Files touched**: docs/discovery/discovery_2026-12-01_as_rename_structured.md (6b13e5954); 6357573d3: editor-v2 `canvasViewChoices.ts`, `Toolbar.tsx` (one comment), `__tests__/canvasViewChoices.test.ts`; probes `as-notation-probe.ts`, `as-clean-probe.ts`, `bpmn-lanes-fixture.ts`, `partition-first-frame.ts`; closure: this entry, the Status line, `docs/decisions.md` R-MT-50
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0; typecheck:scripts 0; build exit 0; vitest editor-v2 4910/4910 in 226 files; check:scripts, check:addonly exit 0; probes on port 3180: as-notation 29/29, as-pick 44/44, as-custom 50/50, as-clean 30/30, partition-first-frame pass, bpmn-lanes-fixture 12/0
+**Out-of-scope changes**: no. Seven code files, all named by the prompt; above five, listed here (RC-11)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No existing attribute carries the id `uml` (the option id is an index), so probes select by the new label. The popover shows the heading «Abstract syntax» above the option of the same name, kept for the chat: crop `~/.jjodel-lanes/P-2026-12-01-1225/crops/chip-popover.png`, chip `syntax-chip.png`. Native title tooltips do not paint in a screenshot: the two titles are read from the DOM, `crops/disabled-titles.txt`.
+**Prompt document name**: 2026-12-01 12:25
+
+## 2026-12-01 — ticket: long dashes left in editor-v2 user strings
+**Ticket**: Sentences with a long dash remain in user strings of `components/editor-v2/`: `components/ColorSchemeSelector.tsx:217` (its own copy of the old colors title), `EditorV2.tsx:3806, 4084, 4219` («… — no viewpoint available»), `nodes/RendererInspector.tsx:196, 227, 228`, `nodes/RowValue.tsx:225`, `nodes/ObjectNode.tsx:1359`, `sim/DeriveViewpointDialog.tsx:91`, `sim/simBoard.ts:530, 534, 541, 554, 555`, `viewpoint/authoring/`: `LabelListEditor.tsx:63`, `RowAuthoringPanel.tsx:423, 424`, `EdgeAuthoringPanel.tsx:1067`, `FieldCompartmentListEditor.tsx:312`, `SymbolCatalogPicker.tsx:168`, `StructureGroups.tsx:387`, `FormAuthoringBody.tsx:594`, `VertexAuthoringPanel.tsx:763`; `viewpoint/ir/irValidate.ts:472, 612, 686` (error messages). A lone `'—'` used as an empty-value glyph is not counted.
+**Priority**: low
+**Found in**: P-2026-12-01-1225
+
+## 2026-12-01 — ticket: «Show members» truncated in the syntax chip popover
+**Ticket**: In the chip popover of a 600 px group the toggle reads «Sho…» beside «Attributes, operations and literals»; the same in the crop of P-2026-11-29-1742, so not caused by the rename. The label column is squeezed by the description.
+**Priority**: low
+**Found in**: P-2026-12-01-1225
+**Detail**: `~/.jjodel-lanes/P-2026-12-01-1225/crops/chip-popover.png`
