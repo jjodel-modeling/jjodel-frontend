@@ -1685,6 +1685,9 @@ export class DVertex extends DGraphElement { // DVoidVertex
     ghostOffsets?: { [refId: string]: { dx: number; dy: number } };
     // Persisted per-parent drag offset of cross-MM ghost-parent chips, keyed by super-type DClass id.
     ghostParentOffsets?: { [classId: string]: { dx: number; dy: number } };
+    // #225: super-type DClass ids whose inheritance arrow the user hid ("Hide inheritance"). The
+    // inheritance is then drawn as a ghost-parent chip; permanent until the extends is re-created.
+    hiddenExtends?: string[];
     // Persisted IR object-as-edge layout overrides (side pins + Manhattan waypoints),
     // carried by the hidden edge-object's vertex. undefined = fully derived routing.
     irEdgeLayout?: {
@@ -1862,6 +1865,13 @@ export class DVoidEdge extends DGraphElement {
     // personal attributes
     start!: Pointer<DGraphElement, 1, 1, LGraphElement>;
     end!: Pointer<DGraphElement, 1, 1, LGraphElement>;
+    // Persisted editor-v2 edge geometry. Handle ids are session-relative, so only
+    // endpoint sides and waypoint offsets are stored.
+    edgeLayout?: {
+        sourceSide?: 'top' | 'right' | 'bottom' | 'left';
+        targetSide?: 'top' | 'right' | 'bottom' | 'left';
+        waypoints?: { segmentIndex: number; offset: number }[];
+    };
     __isDVoidEdge!: true;
 
     midPoints!: InitialVertexSize[]; // the logic part which instructs to generate the midnodes

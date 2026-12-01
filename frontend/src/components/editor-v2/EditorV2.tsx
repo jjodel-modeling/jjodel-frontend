@@ -69,8 +69,10 @@ import { HighlightProvider, type HighlightState } from './contexts/HighlightCont
 import { getNextFreeHandleIndex, computePortDistribution } from './utils/portDistribution';
 import { getSideFromHandle } from './utils/edgeUtils';
 import { isMetamodelConnectionValid } from './utils/connectionValidity';
+
 import type { ClassNodeData, EnumNodeData, PackageNodeData, ObjectNodeData, ReferenceEdgeData, InheritanceEdgeData, CompositionEdgeData, InstanceReferenceEdgeData, AnchorConfig, ReferenceKind, NotationMode, ColorScheme, ActiveColorScheme, NodeStyle, ActiveColorSet } from './types';
 import { readNodeStyle, readActiveColorSet, abstractSyntaxLookClasses, DEFAULT_COLOR_SET } from './types';
+
 import { EdgeTypePopup, type EdgeTypeChoice } from './components/EdgeTypePopup';
 import { M1ReferencePopup } from './components/M1ReferencePopup';
 import { useJjomSync } from './hooks/useJjomSync';
@@ -92,7 +94,7 @@ import { InstantiationProblemSync } from './problems/InstantiationProblemSync';
 import { SimCheckProblemSync } from './problems/SimCheckProblemSync';
 import { DcnProblemSync } from './problems/DcnProblemSync';
 import { ValidationFreshnessSync } from './problems/ValidationFreshnessSync';
-import { getSyncMode, markDropCreated, suppressSingleton, unsuppressSingleton, clearSuppressedSingletons, getSuppressedSingletonIds, getEdgeRefId } from './sync/syncState';
+import { getSyncMode, markDropCreated, suppressSingleton, unsuppressSingleton, clearSuppressedSingletons, getSuppressedSingletonIds, getEdgeRefId, clearCanvasEdgePair } from './sync/syncState';
 import {
     syncPositionToJjom,
     syncPositionBatchToJjom,
@@ -100,6 +102,7 @@ import {
     syncSizeBatchToJjom,
     syncSizeResetToJjom,
     syncIREdgeLayoutToJjom,
+    syncEdgeLayoutToJjom,
     syncInheritanceEdge,
     syncReferenceEdge,
     syncDeleteVertex,
@@ -128,7 +131,8 @@ import { computeContainedAutoLayout } from './utils/elkContainers';
 import { DERIVED_LAYOUT_KEY, DERIVED_ROLE_PREFIX } from './viewpoint/derive/notations';
 import { rafThrottle, cancelThrottle } from '../../utils/DragThrottle';
 import { getCompositionChildOptions, getCompatibleReferences, getCompatibleContainmentRefs, isDropCompatible, type CompatibleReference } from './utils/compositionCompat';
-import { LPointerTargetable, store, DState, SetRootFieldAction, DVertex, GraphSize, GraphPoint, SetFieldAction, TRANSACTION, U, DUser, UndoAction, RedoAction, statehistory } from '../../joiner';
+import { mergeEdgeAnchorChange } from './utils/syncPatchIdentity';
+import { LPointerTargetable, store, DState, SetRootFieldAction, DVertex, GraphSize, GraphPoint, SetFieldAction, DeleteElementAction, TRANSACTION, U, DUser, UndoAction, RedoAction, statehistory } from '../../joiner';
 import { beginUndoGroup, endUndoGroup } from '../../redux/reducer/reducer';
 import { jjomVertexToRFNode } from './utils/jjomTransformers';
 import { getDraggedMetaclassId } from './utils/dragState';
@@ -2238,6 +2242,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 // RF edge. Without this, the sync detects the new DVoidEdge in
                 // subElementIds and appends a second RF edge to the canvas.
                 markDropCreated(edgeId, modelidRef.current);
+
             } else {
                 edgeId = isInheritance ? `inh_${Date.now()}` : `ref_${Date.now()}`;
             }
@@ -2359,6 +2364,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             }
 
             markDropCreated(edgeId, modelidRef.current);
+
 
             const newEdge: Edge = {
                 id: edgeId,
@@ -3083,6 +3089,34 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         [setEdges, getEdges, takeSnapshot, applyDistribution, isJjomMode]
     );
 
+    // #225 "Hide inheritance": the arrow is deleted and the inheritance becomes a ghost-parent chip,
+    // permanently (the marker `DVertex.hiddenExtends` is pruned only when the `extends` itself goes).
+    // One pure-action TRANSACTION (SetFieldAction + DeleteElementAction, no creator: §3.3-safe), so a
+    // single undo step restores marker and arrow together. `extends` is NOT touched (unlike
+    // syncDeleteEdge, which removes it).
+    const hideInheritance = useCallback(
+        (edgeId: string) => {
+            if (!isJjomMode) return;
+            const edge = getEdges().find(e => e.id === edgeId);
+            if (!edge || edge.type !== 'inheritance') return;
+            const idlookup: any = (store.getState() as any).idlookup;
+            const edgeRaw = idlookup?.[edgeId];
+            const srcVertexRaw = idlookup?.[edge.source];
+            const parentClassId = idlookup?.[edge.target]?.model;
+            if (!edgeRaw || !srcVertexRaw || typeof parentClassId !== 'string') return;
+            const hidden: string[] = srcVertexRaw.hiddenExtends ?? [];
+            TRANSACTION('Hide inheritance', () => {
+                if (!hidden.includes(parentClassId)) {
+                    SetFieldAction.new(edge.source as any, 'hiddenExtends' as any, [...hidden, parentClassId] as any, '', false);
+                }
+                DeleteElementAction.new(edgeRaw);
+            });
+            clearCanvasEdgePair(edge.source, edge.target);
+            setEdges((eds) => applyDistribution(eds.filter((e) => e.id !== edgeId)));
+        },
+        [setEdges, getEdges, applyDistribution, isJjomMode]
+    );
+
     // Duplicate a node
     const duplicateNode = useCallback(
         (nodeId: string) => {
@@ -3693,7 +3727,14 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         if (contextMenu?.nodeId && contextMenu.childId && contextMenu.childKind === 'ref') {
             const refId = contextMenu.childId;
             const nodeId = contextMenu.nodeId;
+            // #225: a chip made by "Hide relation" (same-metamodel target) can be turned back into an arrow.
+            const hiddenRel: any = LPointerTargetable.fromPointer(refId);
             return [
+                ...(hiddenRel?.hideRelation ? [{
+                    label: 'Show relation',
+                    icon: 'bi-eye',
+                    onClick: () => { hiddenRel.hideRelation = false; },
+                }] : []),
                 {
                     label: 'Delete reference',
                     icon: 'bi-trash',
@@ -4182,6 +4223,12 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         const ref = (edgeData as ReferenceEdgeData).reference;
                         createViewInWorkbench(ref.id, ref.name ?? 'unnamed', 'DReference', edgeViewVp!.dViewpoint.id);
                     },
+                }] : []),
+                ...(isInheritance && isJjomMode ? [{
+                    label: 'Hide inheritance',
+                    icon: 'bi-eye-slash',
+                    tooltip: 'Show it as a cross-inheritance chip. Permanent: to get the arrow back, delete and re-create the inheritance.',
+                    onClick: () => hideInheritance(contextMenu.edgeId!),
                 }] : []),
                 {
                     label: isInheritance ? 'Delete inheritance' : 'Delete reference',
@@ -4726,12 +4773,40 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 return;
             }
             takeSnapshot();
+            const incomingData = (data as any)?.data;
+            let edgeChange = data;
+            if (incomingData && typeof incomingData === 'object') {
+                const current = getEdges().find((e) => e.id === edgeId);
+                const mergedData = mergeEdgeAnchorChange(
+                    (current?.data as Record<string, unknown> | undefined),
+                    incomingData as Record<string, unknown>,
+                );
+                edgeChange = { ...data, data: mergedData };
+            }
+            if (isJjomMode) {
+                const current = getEdges().find((e) => e.id === edgeId);
+                const next = current ? { ...current, ...edgeChange } : null;
+                const nextData = (next?.data as any) ?? {};
+                const sourceSide = nextData.sourceAnchor?.mode === 'pinned'
+                    ? nextData.sourceAnchor.side
+                    : undefined;
+                const targetSide = nextData.targetAnchor?.mode === 'pinned'
+                    ? nextData.targetAnchor.side
+                    : undefined;
+                const waypoints = Array.isArray(nextData.waypoints) && nextData.waypoints.length > 0
+                    ? nextData.waypoints
+                    : undefined;
+                syncEdgeLayoutToJjom(edgeId, sourceSide || targetSide || waypoints
+                    ? { sourceSide, targetSide, waypoints }
+                    : undefined);
+                scheduleLayoutSave();
+            }
             setEdges((eds) => {
-                const updated = eds.map((e) => (e.id === edgeId ? { ...e, ...data } : e));
+                const updated = eds.map((e) => (e.id === edgeId ? { ...e, ...edgeChange } : e));
                 return applyDistribution(updated);
             });
         },
-        [setEdges, takeSnapshot, applyDistribution, persistIREdgeLayout]
+        [setEdges, takeSnapshot, applyDistribution, persistIREdgeLayout, isJjomMode, getEdges, scheduleLayoutSave]
     );
 
     // Convert edge to inheritance
