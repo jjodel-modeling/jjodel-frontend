@@ -1573,3 +1573,16 @@ Found by lane P-2026-11-15-2305 (book verification of Chapter 15). Report: jjode
 **Priority**: low
 **Found in**: P-2026-12-01-1226
 **Detail**: docs/discovery/discovery_2026-12-01_vsplit_dead_css.md
+
+## 2026-12-01 — merge: vsplit-dead into alfonso-frontend-jjtl (P-2026-12-01-1525)
+**Prompt**: `claude_2026-12-01_1525_prompt_merge_vsplit-dead.md`, a direct merge from `lane-run merge --direct` (no session): `vsplit-dead` at `afea70a0c` into `alfonso-frontend-jjtl`, `--no-ff`, zero conflicts, branch commits of P-2026-12-01-1226 (discovery `f9e0c497f`, deletion `7aa496c05`, closure `afea70a0c`).
+**Files touched**: merge `7f1c43b41`: the five deletions of `7aa496c05` (`EditorV2.scss`, `EditorSwitch.scss`, `mtm.scss`, `properties-with-tree-view.scss`, `style_ap.scss` removed), the discovery, the branch entry; this commit: this entry and the Status flip.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no. Gates on `7f1c43b41`: typecheck 0 errors, typecheck:scripts exit 0, vitest 17296 in 670 files with the 3 red at import as expected, build exit 0, check:agents, check:scripts and check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-01-1207 at 15:19 on the lane shots: every after shot matches a pre-deletion shot of one of the two baseline runs pixel for pixel; the six shots that differ also differ between two runs of the same pre-deletion code (Jjodie avatar, JjTL pane corners, one M2 edge, a notification popup); precedent P-2026-11-30-2205.
+**Notes**: Partial for check:docs only: D red at 47 entries and B on the four `Causa: c` entries of `5a739aaef`, both from the origin-sync merge, parked for Alfonso; resolved with `lane-run resolve`.
+**Prompt document name**: 2026-12-01 15:25
