@@ -1645,3 +1645,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Walks 200 (seeds 1000..1199, <=500): 53601 steps, halts unclassified 103 / domain 94, 3 maxed, 0 divergences, 12.3 s. Reduced BFS: 142974 states, 1572664 edges, depth 136, exhausted, 255 s, 0 divergences, reduction held. dcn-to-esm-probe ALL GREEN, validateConformance conformant. `ccc5ef5ad`: the bridge wanted a Variable for every DCN slot; 9 no body writes are now constants checked against the start at every step (mutant killed). vitest 277/277, typecheck 0.
 **Prompt document name**: 2026-12-01 09:26
+
+## 2026-12-01 — merge: dcn-oracle-f1 into alfonso-frontend-jjtl (P-2026-12-01-1034)
+**Prompt**: `claude_2026-12-01_1034_prompt_merge_dcn-oracle-f1.md`, a merge session from `lane-run merge`: `dcn-oracle-f1` at `20b750d4d` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `e44aef05d`, 6 commits on the branch side, 1 on the trunk side besides this prompt (`82e642edd`).
+**Files touched**: merge `682726dea`: 5 files from the branch side (`docs/log-inbox/dcn.md`, `frontend/scripts/probe/dcn-oracle-probe.ts`, `frontend/scripts/probe/dcn-to-esm-probe.ts`, `frontend/src/model/dcn/__tests__/dcnOracle.test.ts`, `frontend/src/model/dcn/dcnOracle.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `682726dea`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17278 tests in 668 files (17275 passed, 3 skipped), as expected from trunk 17262/667 plus the branch's 13/1, 0 failed tests, the same 3 red at import; hooks 990 in 22; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 5 files checked, 3001 answers 200, no UI change, GO given
+**Notes**: One conflict, `docs/log-inbox/dcn.md`, resolved by union: trunk's 0955 entry, then the branch's two 0926 entries, verbatim (+26/+13 lines, 0 deletions). `irSelectionRing` red at file level on the full run (Chromium afterAll hook timeout under load), 5/5 alone. The 0926 prompt reads `da eseguire` at the branch tip: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
+**Prompt document name**: 2026-12-01 10:34
