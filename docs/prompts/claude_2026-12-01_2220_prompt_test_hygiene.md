@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-2220
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane full · a2a10dc13
 Lane: full (tests and test configuration; one product line in `PerformanceMetrics.ts`; no critical zone)
 Depends: P-2026-12-01-1227 (report merged, eeda15bdc)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 22:12: «ok alle raccomandazioni» on question 5, the six recommendations of §6 of the flakes report)
