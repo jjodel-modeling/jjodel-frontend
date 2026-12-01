@@ -1103,3 +1103,16 @@ active log is not touched by this lane.
 **Priority**: low
 **Found in**: P-2026-12-01-1225
 **Detail**: `~/.jjodel-lanes/P-2026-12-01-1225/crops/chip-popover.png`
+
+## 2026-12-01 — merge: as-rename into alfonso-frontend-jjtl (P-2026-12-01-1438)
+**Prompt**: `claude_2026-12-01_1438_prompt_merge_as-rename.md`, a direct merge from `lane-run merge --direct` (no session): `as-rename` at `74055388e` into `alfonso-frontend-jjtl`, `--no-ff`, merge base `1d0f689f0`, 4 commits on the branch side (P-2026-12-01-1225: discovery `6b13e5954`, code `6357573d3`, closure `74055388e`), 0 on the trunk side.
+**Files touched**: merge `76696bfc4`: 11 files from the branch side (`canvasViewChoices.ts` and its test, `Toolbar.tsx`, `EditorV2.scss`, the probes `as-notation-probe.ts`, `as-clean-probe.ts`, `partition-first-frame.ts`, `bpmn-lanes-fixture.ts`, the discovery, the inbox entry, R-MT-50); this commit: this entry and the Status flip.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no. Gates on `76696bfc4`: typecheck 0 errors, typecheck:scripts exit 0, build exit 0; vitest 17296 in 670 files, 17287 passed, 1 failed (`scripts/hooks/__tests__/laneRun.test.ts`, «a missing handoff becomes an incomplete recovery note») plus the 3 red at import and the two Chromium files known from the origin-sync merge, run at load 175-460 (the vitest-before run on the trunk had 16 failures at the same load). `laneRun.test.ts` and `generateFiles.test.ts` rerun alone at load 9: 2 files, 165/165 passed; merge resolved with `lane-run resolve` at 15:08.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-01-1207, RC-23 on the lane crops (`chip-popover.png`, `syntax-chip.png`, `disabled-titles.txt`): the uml option reads «Abstract syntax» with «Class diagram like», the two disabled titles carry no long dash. Visible label change authorised by Alfonso (2026-12-01 12:19, «ok alle raccomandazioni in /lane auto», recommendation 3).
+**Notes**: Partial for check:docs: D red at 47 entries since the origin-sync merge, rotation parked for Alfonso. The heading «Abstract syntax» sits right above the option of the same name in the syntax popover: kept as the prompt asked, raised to Alfonso as a nit.
+**Prompt document name**: 2026-12-01 14:38
