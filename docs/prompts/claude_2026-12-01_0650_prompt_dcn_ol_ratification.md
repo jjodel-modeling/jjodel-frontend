@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-01-0650
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: fast (docs only: `docs/decisions.md`, the object layer note, one memo; one read-only grammar check)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane fast · 59a0b6c9e · docs-only, += not in the Action grammar
 Request: Alfonso, chat C-2026-11-30-2155, 2026-12-01 06:48: «ok alle raccomandazioni» on the ten questions of `docs/discovery/discovery_2026-11-30_dcn_object_layer.md` §9
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
