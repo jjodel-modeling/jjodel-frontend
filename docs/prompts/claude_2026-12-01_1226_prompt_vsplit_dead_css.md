@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-1226
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane full · 7aa496c05
 Lane: full (deletion only, nothing visible may change; no critical zone)
 Depends: P-2026-11-19-2200 series (`ui-vsplit` merged, c7e40d3b9)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 12:19: «ok alle raccomandazioni in /lane auto», recommendation 2: yes to deleting the dead splitter CSS; this answers Q5 of the splitter discovery)
