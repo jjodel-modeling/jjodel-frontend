@@ -1671,3 +1671,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Context: 53 (site,name) pairs, 15 sites, 11 names, 0 differences at Reset and after 20 steps, same walk and sigma; control (empty pool) 39. ESM texts read only `model`, listed. Default probe unchanged: walks 53601 steps, BFS 142974, 0 div. Resume: 40000+40000 vs direct 80000: states 104294, frontier 24294, edges 879296, both digests equal, 0 div. Full run: `NODE_OPTIONS=--max-old-space-size=8192 ORACLE_PARTS=full npx --no-install tsx scripts/probe/dcn-oracle-probe.ts`.
 **Prompt document name**: 2026-12-01 10:41
+
+## 2026-12-01 — merge: dcn-oracle-f3 into alfonso-frontend-jjtl (P-2026-12-01-1149)
+**Prompt**: `claude_2026-12-01_1149_prompt_merge_dcn-oracle-f3.md`, a merge session from `lane-run merge`: `dcn-oracle-f3` at `09626dd00` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `c9e939e04`, 3 commits on the branch side, none on the trunk side besides this prompt (`8b306dd56`).
+**Files touched**: merge `78c329e28`: 4 files from the branch side (`docs/log-inbox/dcn.md`, `frontend/scripts/probe/dcn-oracle-context.ts`, `frontend/scripts/probe/dcn-oracle-context-browser.ts`, `frontend/scripts/probe/dcn-oracle-probe.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `78c329e28`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17278 tests in 668 files (17275 passed, 3 skipped), as expected from trunk 17278/668 plus the branch's 0 new, 0 failed tests, the same 3 red at import; hooks 990 in 22; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 4 files checked (context probes, probe full mode, inbox), scripts only, no UI change, 3001 up, GO given
+**Notes**: Zero conflicts, no union resolution; merge tree `12c371d6c` equals the committed tree. The baseline runs (trunk and branch in parallel) each had one Chromium afterAll hook timeout (`irCollapsedRender`, `irSelectionRing`), 18/18 alone; the merge run had none. The 1041 prompt reads `da eseguire` at the branch tip: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
+**Prompt document name**: 2026-12-01 11:49
