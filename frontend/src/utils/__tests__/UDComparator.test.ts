@@ -6,6 +6,7 @@
  *   window.runUDComparatorTests()
  */
 
+import { test, expect } from 'vitest';
 import { compareUsageDeclarations, quickUDCheck, CompareResult } from '../UDComparator';
 
 // Mock L-Proxy objects
@@ -271,5 +272,10 @@ if (typeof window !== 'undefined') {
     (window as any).runUDComparatorTests = runTests;
     (window as any).runUDComparatorBenchmark = runBenchmark;
 }
+
+// Vitest entry: the console runner above logs each case; this test pins that none fails.
+test('the console runner reports no failed case', () => {
+    expect(runTests().failed).toBe(0);
+});
 
 export default runTests;

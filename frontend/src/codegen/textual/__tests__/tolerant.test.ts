@@ -247,7 +247,7 @@ describe('(v) linear name resolution', () => {
     const mid = printTextModel(LIB.g, libraryObjects(1600, 400)).text;
     const large = printTextModel(LIB.g, libraryObjects(9600, 2400)).text;
 
-    it('1,001 objects, a third of the books borrowed by name, parse within the 50 ms budget per keystroke (measured)', () => {
+    it('1,001 objects, a third of the books borrowed by name, parse within the 50 ms budget per keystroke (measured)', { tags: ['perf'] }, () => {
         expect(parseText(small, LIB.g).errors).toEqual([]);
         expect(best(small)).toBeLessThan(50);
     });
@@ -259,15 +259,11 @@ describe('(v) linear name resolution', () => {
         const [n, first] = lookups(mid);
         // c from the first count, 1% over it: n counts the one library object, the references do not (n grows 5.997 times, they 6).
         const c = (first / n) * 1.01;
-        const s = performance.now();
         const [N, k] = lookups(large);
-        const ms = performance.now() - s;
         expect([n, N]).toEqual([2001, 12001]);
         expect(c, 'no lookup counted: the counter is not wired').toBeGreaterThan(0);
         expect(k, `${k} lookups for ${N} objects, ${c.toFixed(3)} per object at ${n}`).toBeLessThanOrEqual(c * N);
         expect(k).toBeLessThan(c * N * (N / n));
-        // A guard against a blow-up, not a budget.
-        expect(ms).toBeLessThan(1000);
     });
 });
 

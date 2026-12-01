@@ -217,6 +217,6 @@ class PerformanceMetricsClass {
 export const PerformanceMetrics = new PerformanceMetricsClass();
 
 // Expose globally for debugging
-(window as any).PerformanceMetrics = PerformanceMetrics;
+if (typeof window !== 'undefined') (window as any).PerformanceMetrics = PerformanceMetrics;
 
 export default PerformanceMetrics;
