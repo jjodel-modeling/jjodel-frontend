@@ -5023,7 +5023,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     const own = irContainmentRef.current.model.vertexByObj.get(gvDrop.objectId);
                     const src = own !== undefined ? (store.getState() as any).idlookup?.[own] : undefined;
                     if (own === ends[0].id && src) {
-                        const rec = readVertexLayout(src, getActiveLayoutKey());
+                        const rec = readVertexLayout(src, tabLayoutKey());
                         ends[0].position = { x: rec.x + gvDrop.dx, y: rec.y + gvDrop.dy };
                     }
                 }
@@ -5151,7 +5151,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     if (gvDrop?.kind === 'container') {
                         const model = irContainmentRef.current.model;
                         const idl = (store.getState() as any).idlookup ?? {};
-                        const key = getActiveLayoutKey();
+                        const key = tabLayoutKey();
                         const moved = new Map<string, { x: number; y: number }>();
                         for (const d of descendantsOf(model, gvDrop.objectId)) {
                             const v = model.vertexByObj.get(d);
@@ -5166,11 +5166,13 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         // The position and the membership in ONE composite action: one undo restores both (LIR §1).
                         const ops = gvDrop.ops;
                         TRANSACTION('graphVertex membership', () => {
-                            if (positionWrites.length > 0) syncPositionBatchToJjom(positionWrites, undefined, modelidRef.current);
+                            if (positionWrites.length > 0) syncPositionBatchToJjom(positionWrites, tabLayoutKey(), modelidRef.current);
                             applyMembershipOps(ops);
                         });
                     } else if (positionWrites.length > 0) {
-                        syncPositionBatchToJjom(positionWrites, undefined, modelidRef.current);
+                        // The canvas's own key, as the batch write above: with no key the root's was written, the
+                        // viewpoint of whichever MODEL tab set it, so a metamodel drag landed on that viewpoint's record.
+                        syncPositionBatchToJjom(positionWrites, tabLayoutKey(), modelidRef.current);
                     }
                     // Faithful mode: flush any pending RAF-throttled writes
                     for (const c of dragEndChanges) {

@@ -119,11 +119,16 @@ export function adoptsRootViewpoint(focused: boolean | null, tabId: string): boo
 
 /**
  * What a metamodel tab's canvas reads as its viewpoint (R-MT-31). The tab owns its viewpoint as a model tab does; while
- * the picker offers abstract syntax only (until G10) it holds none, and the root passes through exactly as it did before
- * the metamodel had a tab viewpoint, so the layout key and every reader stay as they were. Its own wins once it has one.
+ * the picker offers abstract syntax only (until G10) it holds none, and the canvas is on abstract syntax (null). Its own
+ * wins once it has one.
+ *
+ * The root is never read: it is the viewpoint a MODEL tab picked. Passed through, an exclusive one became the
+ * metamodel canvas's layout key (`getLayoutKeyFor`), so switching viewpoint in a model tab moved every metamodel node
+ * to that viewpoint's record (the seed, for a metamodel) and wrote its gestures there. `rootVpId` stays in the
+ * signature for the call site; it is ignored.
  */
 export function metamodelTabViewpoint(tabVpId: string | null, rootVpId: string | null | undefined): string | null {
-    return tabVpId || rootVpId || null;
+    return tabVpId || null;
 }
 
 interface EditorSwitchProps {
@@ -153,7 +158,7 @@ export function EditorSwitch({ modelid, tabId, initialViewpointId, children, isM
     // read through EditorContext. It starts from the root, or from the preference the mount
     // restores, and stays in step with the root while the tab is focused (the effects below).
     // A metamodel tab owns one too (R-MT-31), null until G10 gives its picker an entry: no restore, no focus write, and
-    // while it holds none the root passes through as before (metamodelTabViewpoint).
+    // while it holds none it is on abstract syntax, never on the root (metamodelTabViewpoint).
     const [restoreAtMount] = useState<string | null>(() =>
         isMetamodel || initialViewpointId !== undefined ? null : savedViewpointToRestore(modelid, viewpointId, ownTabId));
     const [tabViewpointId, setTabViewpointId] = useState<string | null>(() =>

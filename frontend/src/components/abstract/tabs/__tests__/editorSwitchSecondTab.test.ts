@@ -71,8 +71,8 @@ describe('EditorSwitch on a second tab', () => {
     });
 
     describe('metamodelTabViewpoint (R-MT-31)', () => {
-        it('a metamodel tab with no viewpoint of its own lets the root through, as before', () => {
-            expect(metamodelTabViewpoint(null, 'vp1')).toBe('vp1');
+        it('a metamodel tab with no viewpoint of its own is on abstract syntax, whatever a model tab put in the root', () => {
+            expect(metamodelTabViewpoint(null, 'vp1')).toBeNull();
             expect(metamodelTabViewpoint(null, null)).toBeNull();
             expect(metamodelTabViewpoint(null, '')).toBeNull();
         });
