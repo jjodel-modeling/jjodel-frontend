@@ -1559,3 +1559,24 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat: docs-only merge, all gates green, 3 known import reds
 **Notes**: Rollback tag `pre-dcn-ol-ratify` on `c865dbe59` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0655/result.json`.
 **Prompt document name**: 2026-12-01 06:55
+
+## 2026-12-01 — discovery: trace oracle for dcn_to_esm (P-2026-12-01-0710)
+**Prompt**: `claude_2026-12-01_0710_prompt_discovery_dcn_trace_oracle.md`, slice (f): read-only discovery of an oracle running the DCN nucleus and the generated ESM side by side; findings 1-12, design, slice plan. Continued once after a context ceiling (verified handoff).
+**Files touched**: `docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md` (`af43d17c1`); this entry. Throwaway probes deleted, never committed.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Lockstep prototype on the ranged drone, enum bound in the harness: 200 walks, 51,467 steps, 0 divergences; BFS of the sensor-free product exhausted (142,974 states, 84 s), statuses write-only (static check). Mutations killed 50/50. Crossing blocked: 19 planner defects. Replay already fixed (60/60). validateConformance runs on a lookup shim. Planner 8.8 s live. Details and 7 questions in the report.
+**Prompt document name**: 2026-12-01 07:10
+
+**Ticket** (P-2026-12-01-0710): `traceModel.ts:11` claims «Fully serializable to JSON (no circular refs)», but binding `targetValue`s hold live target objects and `JSON.stringify` of the drone's TraceModel throws «Converting circular structure» (measured). Low priority: the oracle does not use the TraceModel.
+
+## 2026-12-01 — ticket: DCN sensor operations halt in the app, SensorStatus.Fault unresolved
+**Ticket**: On the drone export in the app (`startRun(..., buildEvalContext, ...)`, as `SimulationPanel.tsx:652`), all 8 sensor operations halt with `action-defect` «'self.status := SensorStatus.Fault': 'Fault' does not exist» (and `'OK'` for `reset`). `SensorStatus` is bound as an M1 instance handle whose properties are its slots, not its literals. The generated ESM fires (`"Fault"`, R-DCN-60), so DCN and ESM are not bisimilar on the drone as it stands. Fix: string literals in the model, or `E.L` resolution in the DCN binding (core).
+**Priority**: high
+**Found in**: P-2026-12-01-0710
+**Detail**: docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md
