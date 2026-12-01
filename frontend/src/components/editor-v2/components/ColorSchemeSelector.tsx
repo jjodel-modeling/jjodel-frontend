@@ -214,7 +214,7 @@ function ColorSchemeSelector({ colorScheme, onColorSchemeChange, customPalettes,
                 className="toolbar-dropdown-btn scheme-selector__trigger"
                 onClick={() => setOpen(prev => !prev)}
                 disabled={disabled}
-                title={disabled ? 'The active viewpoint defines the colors — switch to Abstract syntax to change them' : 'Color scheme'}
+                title={disabled ? 'The active viewpoint defines the colors. Switch to Abstract syntax to change them.' : 'Color scheme'}
             >
                 <span>Theme: {current.name}</span>
                 <i className="bi bi-chevron-down toolbar-dropdown-btn__chevron" />
