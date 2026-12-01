@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-01-1040
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-01 09:14: «decidi tu in /lane auto»; slice f2 of the plan in docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md §12)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane dcn-oracle-f2 · continued by P-2026-12-01-1450 and P-2026-12-01-2215
 Lane: full (implementation)
 Depends: P-2026-12-01-0926
 Front: dcn
