@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-01-0655
 Chat: C-2026-11-30-2155
 Request: https://claude.ai/code/session_01DQt9R6wQgtUyXDwtCJnB4e (merge of dcn-ol-ratify launched by chat C-2026-11-30-2155)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane merge · 61b2caa46 · verifica visiva passata 2026-12-01 (chat: docs-only merge, all gates green, 3 known import reds)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-01-0655 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

@@ -1546,3 +1546,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Step 1: `+=` is rejected, `parseAction` consumes only `ASSIGN` (`jjel/parser/parser.ts:176`); a scratch tsx parse of `self.[count] += 1` failed «Unexpected '='», control `self.[count] := 1` parsed. Not committed. The «no user-facing metamodel» sentence is in note §9.1, not §9.2: §9.1 untouched, the R-OL-9 pointer opens §9.2. `verified: none` kept on R-OL-9: the check refutes a precondition, it does not verify the decision.
 **Prompt document name**: 2026-12-01 06:50
+
+## 2026-12-01 — merge: dcn-ol-ratify into alfonso-frontend-jjtl (P-2026-12-01-0655)
+**Prompt**: `claude_2026-12-01_0655_prompt_merge_dcn-ol-ratify.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-ol-ratify` at `7caaaf052` into `alfonso-frontend-jjtl`, merge base `e4abc9881`, 5 commits on the branch side.
+**Files touched**: merge `61b2caa46`: 5 files from the branch side (`docs/decisions.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-01_0650_prompt_dcn_ol_ratification.md`, `docs/ratifiche/claude_2026-12-01_memo_dcn_to_object_layer.md`, `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `61b2caa46` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17252 tests in 666 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: docs-only merge, all gates green, 3 known import reds
+**Notes**: Rollback tag `pre-dcn-ol-ratify` on `c865dbe59` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0655/result.json`.
+**Prompt document name**: 2026-12-01 06:55
