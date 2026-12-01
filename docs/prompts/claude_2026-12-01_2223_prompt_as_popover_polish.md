@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-2223
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane as-polish · 8dc9dc9fd
 Lane: full (labels, one layout rule, user strings; no critical zone)
 Depends: P-2026-12-01-1225 (merged, 76696bfc4)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 22:12: «ok alle raccomandazioni» on questions 3 and 4 of the close-out)
