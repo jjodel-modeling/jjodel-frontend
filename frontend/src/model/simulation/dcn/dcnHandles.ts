@@ -31,6 +31,11 @@
  *   non-boolean and a cycle of classification reads (W2 violated) throw, so the
  *   tri-state of the expression that asked reports `exception`.
  * - A name two instances share binds neither: the snapshot's binding of it stays.
+ * - An enumeration (an object with literals through `features.literals`, its
+ *   name unique in the model) is bound by name to a frozen record literal name
+ *   to literal name, so `E.L` is the string the slots store and the generated
+ *   ESM writes (R-DCN-66, R-DCN-60); an unknown literal stays an absent name.
+ *   An instance keeps a name it shares with an enumeration.
  *
  * Generalization is followed as in dcnCompile.ts `generalizationClosure`, which
  * that module does not export. Pure: JjEL, no React, no store.
@@ -43,7 +48,7 @@ import { parseExpressionStrict } from '../../../jjel/parser';
 import type { JjelExpression } from '../../../jjel/types/ast';
 import { qualifyBareNames } from '../../../jjel/transform/qualify';
 import type { BareNameScope } from '../../../jjel/transform/qualify';
-import { dcnBareNameMessage, dcnBareNameScopes } from '../../dcn/dcnBareNames';
+import { dcnBareNameMessage, dcnBareNameScopes, dcnElementNames } from '../../dcn/dcnBareNames';
 import { describeType, firstAbsence } from '../../jjelTriState';
 import type { OntoBinding } from '../../ontological/bindingCodec';
 import type { SimDcnBinding, SimSnapshot } from '../guardContext';
@@ -84,6 +89,8 @@ export interface DcnInstance {
 export interface DcnModel {
     readonly compiled: DcnCompiled;
     readonly instances: ReadonlyMap<string, DcnInstance>;
+    /** Enumeration name to its frozen record literal name to literal name (R-DCN-66); absent reads as none. */
+    readonly enumerations?: ReadonlyMap<string, Readonly<Record<string, string>>>;
 }
 
 /** The handles and the accessor over one σ (SimDcnBinding, guardContext.ts). */
@@ -193,7 +200,28 @@ export function readDcnModel(input: DcnCompileInput, compiled: DcnCompiled, opti
         }
         instances.set(id, { id, name: view.nameOf(id) ?? id, classifier, viewpoints, links });
     }
-    return { compiled, instances };
+    return { compiled, instances, enumerations: readEnumerations(input) };
+}
+
+/** The enumerations of the model whose name no other object shares (as dcnToEsm.ts `enumerationsOf`, R-DCN-66). */
+function readEnumerations(input: DcnCompileInput): Map<string, Readonly<Record<string, string>>> {
+    const out = new Map<string, Readonly<Record<string, string>>>();
+    const literals = input.features?.literals;
+    if (literals === undefined) return out;
+    const { view } = input;
+    const unique = dcnElementNames(view);
+    for (const id of view.objects()) {
+        const ls = view.referenceTargets(id, literals);
+        const name = view.nameOf(id);
+        if (ls.length === 0 || name === undefined || !unique.has(name)) continue;
+        const record: Record<string, string> = {};
+        for (const l of ls) {
+            const n = view.nameOf(l);
+            if (n !== undefined) record[n] = n;
+        }
+        out.set(name, Object.freeze(record));
+    }
+    return out;
 }
 
 /** Path B, as for guards and outputs: no context at construction. */
@@ -234,6 +262,9 @@ export function bindDcn(model: DcnModel, state: Pick<SimState, 'attrs'>, snapsho
             continue;
         }
         named[info.name] = handles.get(info.id)!;
+    }
+    for (const [name, literals] of model.enumerations ?? []) {
+        if (!(name in named) && !shared.has(name)) named[name] = literals;
     }
     Object.freeze(named);
 
