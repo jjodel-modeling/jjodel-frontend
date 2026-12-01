@@ -38,9 +38,9 @@ const TABLE: Record<SystemProfileId, {
     name: string; shape: ProfileShape; active: RoleId[]; added: RoleId[]; constraints: string[];
 }> = {
     petri: { name: 'Petri net (P/T)', shape: 'petri', active: ['arcWeight', 'inhibitorArc', 'bound', 'terminal', 'guard'], added: [], constraints: [] },
-    flowchart: { name: 'Flowchart / Activity', shape: 'controlFlow', active: ['guard', 'terminal', 'activityFinal', 'fork', 'join', 'action', 'entry', 'stateAttributes'], added: [], constraints: [] },
+    flowchart: { name: 'Flowchart / Activity', shape: 'controlFlow', active: ['guard', 'terminal', 'activityFinal', 'fork', 'join', 'action', 'entry', 'stateAttributes', 'variable', 'variableDomain', 'variableInitial'], added: [], constraints: [] },
     stateMachine: { name: 'State machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'guard', 'terminal'], added: [], constraints: ['singleToken'] },
-    extendedStateMachine: { name: 'Extended state machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'guard', 'terminal', 'action', 'entry', 'exit', 'stateAttributes'], added: [], constraints: ['singleToken'] },
+    extendedStateMachine: { name: 'Extended state machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'guard', 'terminal', 'halting', 'action', 'entry', 'exit', 'stateAttributes', 'variable', 'variableDomain', 'variableInitial'], added: [], constraints: ['singleToken'] },
     dfa: { name: 'DFA', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'accepting'], added: ['trigger', 'accepting'], constraints: ['singleToken', 'noEpsilon', 'deterministic'] },
     nfa: { name: 'NFA', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'accepting'], added: ['trigger', 'accepting'], constraints: ['singleToken'] },
     moore: { name: 'Moore machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'stateOutput'], added: ['trigger', 'stateOutput'], constraints: ['singleToken', 'noEpsilon', 'deterministic'] },
@@ -382,7 +382,10 @@ describe('the eight existing profiles are unchanged by the dcn group', () => {
     it('the base catalog is the first 28 ids (control: the slice the hashes read)', () => {
         expect(BASE_ROLES).toHaveLength(28);
         expect(BASE_ROLES[27]).toBe('transitionOutput');
-        expect(ROLE_IDS[28]).toBe('staticClass');
+        expect(ROLE_IDS[28]).toBe('halting');
+        // R-SIM-148: the variable roles, late too, between halting and the dcn group.
+        expect(ROLE_IDS.slice(29, 32)).toEqual(['variable', 'variableDomain', 'variableInitial']);
+        expect(ROLE_IDS[32]).toBe('staticClass');
     });
 
     it('resolve field for field as on the base (mutant: any mode, reason, param or requirement of one of them)', () => {
@@ -406,7 +409,12 @@ describe('the eight existing profiles are unchanged by the dcn group', () => {
             // The string the base wrote: the 28 modes of its catalog, in order.
             const stored = JSON.stringify({ ...copy, modes: Object.fromEntries(BASE_ROLES.map(r => [r, copy.modes[r]])) });
             const decoded = decodeProfile(stored);
-            expect(decoded, base.id).toEqual(copy);
+            // R-SIM-149: the halting role came after the base too, and a profile without it holds it as the late off.
+            const late = { mode: 'off', reason: 'Off in a profile saved before the halting role' };
+            // R-SIM-148: so did the variable roles.
+            const lateVar = { mode: 'off', reason: 'Off in a profile saved before the variable roles' };
+            const vars = { variable: lateVar, variableDomain: lateVar, variableInitial: lateVar };
+            expect(decoded, base.id).toEqual({ ...copy, modes: { ...copy.modes, halting: late, ...vars } });
             expect(encodeProfile(decoded as SimProfile), base.id).toBe(stored);
         }
     });

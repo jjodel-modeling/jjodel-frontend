@@ -11,7 +11,13 @@
  * them in when they are missing and the encoder leaves them out, so a profile
  * stored before the group re-encodes to the same string. The coherence roles
  * (P-2026-11-09-0124) came after dcn user profiles were stored: one without them
- * holds them as `COHERENCE_OFF`, filled and left out the same way.
+ * holds them as `COHERENCE_OFF`, filled and left out the same way. The halting
+ * role (R-SIM-149, P-2026-11-29-0056) came after both: a profile of any shape
+ * without it holds it as `HALTING_OFF`. The variable roles (R-SIM-148,
+ * P-2026-11-29-0858) came after them all, `VARIABLE_OFF` in any shape. The four are one declared table of late
+ * roles (`LATE_ROLES`): a role a stored profile may lack, and the `off` it then
+ * holds; a missing late role decodes to that `off`, and the encoder leaves out a
+ * mode equal to it, so old JSON round-trips byte-identical.
  *
  * Pure: nothing here reads or writes the store.
  */
@@ -26,12 +32,6 @@ import type { ProfileConstraint, ProfileShape, RoleMode, SimProfile } from './si
 const SHAPES: readonly string[] = ['controlFlow', 'petri', 'dcn'] satisfies ProfileShape[];
 const CONSTRAINTS: readonly string[] = ['noEpsilon', 'deterministic', 'singleToken'] satisfies ProfileConstraint[];
 
-/** A role of the dcn group under a shape that hides it, as every such profile holds it. */
-function isDcnOff(shape: unknown, role: RoleId, mode: unknown): boolean {
-    if (shape === 'dcn' || roleDescriptor(role).group !== 'dcn' || !isRecord(mode)) return false;
-    return mode.mode === DCN_OFF.mode && mode.reason === DCN_OFF.reason && Object.keys(mode).length === 2;
-}
-
 const COHERENCE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>([
     'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
     'persistenceCondition', 'persistenceBound', 'responseTrigger', 'responseResponse', 'responseBound',
@@ -39,18 +39,47 @@ const COHERENCE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>([
 
 const COHERENCE_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before coherence constraints' };
 
-/** A coherence role of a dcn profile stored before those roles, as the decoder fills it. */
-function isCoherenceOff(shape: unknown, role: RoleId, mode: unknown): boolean {
-    if (shape !== 'dcn' || !COHERENCE_ROLES.has(role) || !isRecord(mode)) return false;
-    return mode.mode === COHERENCE_OFF.mode && mode.reason === COHERENCE_OFF.reason && Object.keys(mode).length === 2;
+const HALTING_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the halting role' };
+
+const VARIABLE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>(['variable', 'variableDomain', 'variableInitial']);
+
+const VARIABLE_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the variable roles' };
+
+/** A role that came after user profiles were stored: the profiles it applies to, and the `off` they hold it as. */
+interface LateRole {
+    readonly applies: (shape: unknown, role: RoleId) => boolean;
+    readonly off: Extract<RoleMode, { mode: 'off' }>;
 }
 
-/** The `simProfile` value: the id for a system profile, the JSON otherwise, without the `DCN_OFF` and `COHERENCE_OFF` roles. */
+/**
+ * The late roles, in the order they came: the dcn group under a shape that hides it, the coherence roles of a dcn
+ * profile, the halting role of any profile, the variable roles of any profile. At most one applies to a role.
+ */
+const LATE_ROLES: readonly LateRole[] = [
+    { applies: (shape, role) => shape !== 'dcn' && roleDescriptor(role).group === 'dcn', off: DCN_OFF },
+    { applies: (shape, role) => shape === 'dcn' && COHERENCE_ROLES.has(role), off: COHERENCE_OFF },
+    { applies: (_shape, role) => role === 'halting', off: HALTING_OFF },
+    { applies: (_shape, role) => VARIABLE_ROLES.has(role), off: VARIABLE_OFF },
+];
+
+/** The `off` a profile of `shape` holds `role` as when it was stored before the role, `null` when the role is not late for it. */
+function lateOff(shape: unknown, role: RoleId): Extract<RoleMode, { mode: 'off' }> | null {
+    return LATE_ROLES.find(l => l.applies(shape, role))?.off ?? null;
+}
+
+/** A late role holding exactly its fill-in, as the decoder writes it: left out by the encoder. */
+function isLateOff(shape: unknown, role: RoleId, mode: unknown): boolean {
+    const off = lateOff(shape, role);
+    if (!off || !isRecord(mode)) return false;
+    return mode.mode === off.mode && mode.reason === off.reason && Object.keys(mode).length === 2;
+}
+
+/** The `simProfile` value: the id for a system profile, the JSON otherwise, without the late roles holding their fill-in (`LATE_ROLES`). */
 export function encodeProfile(profile: SimProfile): string {
     if (profile.system && isSystemProfileId(profile.id)) return profile.id;
     const modes: Partial<Record<RoleId, RoleMode>> = {};
     for (const [r, m] of Object.entries(profile.modes) as Array<[RoleId, RoleMode]>) {
-        if (!isDcnOff(profile.shape, r, m) && !isCoherenceOff(profile.shape, r, m)) modes[r] = m;
+        if (!isLateOff(profile.shape, r, m)) modes[r] = m;
     }
     return JSON.stringify({ ...profile, modes });
 }
@@ -113,10 +142,8 @@ export function decodeProfile(value: unknown): SimProfile | null {
     if (!isRecord(modes)) return null;
     const decoded = {} as Record<RoleId, RoleMode>;
     for (const r of ROLE_IDS) {
-        // A control-flow or Petri profile stored before the dcn group, or written without its DCN_OFF roles.
-        const mode = modes[r] === undefined && shape !== 'dcn' && roleDescriptor(r).group === 'dcn' ? DCN_OFF
-            : modes[r] === undefined && shape === 'dcn' && COHERENCE_ROLES.has(r) ? COHERENCE_OFF
-            : readMode(modes[r]);
+        // A profile stored before a late role, or written without its fill-in (`LATE_ROLES`).
+        const mode = modes[r] === undefined ? lateOff(shape, r) ?? null : readMode(modes[r]);
         if (!mode) return null;
         decoded[r] = mode;
     }

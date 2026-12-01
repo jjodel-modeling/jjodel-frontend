@@ -863,6 +863,36 @@ function byHand(l: Lab, stdout: string) {
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
+/**
+ * Plays the check:addonly rollback of a rendered merge prompt in `cwd`, as a session
+ * would: in COME order, each "record `cmd` as `<name>`" run and its output kept, and
+ * the one `git merge --no-ff --no-commit` run and committed; then the `git reset
+ * --hard` of the check:addonly step, a recorded name resolved to what it recorded.
+ */
+function playRollback(l: Lab, cwd: string, text: string) {
+    const come = text.slice(text.indexOf('\n## COME\n'), text.indexOf('\n## RIFERIMENTI'));
+    const recorded: Record<string, string> = {};
+    let merges = 0;
+    let firstParent = '';
+    for (const m of come.matchAll(/record `([^`]+)` as `(<[^>]+>)`|`git merge --no-ff --no-commit ([^`]+)`/g)) {
+        if (m[1]) {
+            const r = spawnSync('/bin/sh', ['-c', m[1]], { cwd, env: { ...l.env, ...GIT_ENV }, encoding: 'utf8' });
+            if (r.status !== 0) throw new Error(`${m[1]}: ${r.stderr}`);
+            recorded[m[2]] = r.stdout.trim();
+        } else {
+            merges++;
+            gitIn(l, cwd, ['merge', '-q', '--no-ff', '--no-commit', m[3]]);
+            gitIn(l, cwd, ['commit', '-q', '-m', 'the merge']);
+            firstParent = gitIn(l, cwd, ['rev-parse', 'HEAD^1']);
+        }
+    }
+    const reset = /On a `check:addonly` violation[^\n]*?`git reset --hard ([^`]+)`/.exec(come);
+    if (!reset) throw new Error('no check:addonly reset in the prompt');
+    const target = recorded[reset[1]] ?? reset[1];
+    gitIn(l, cwd, ['reset', '-q', '--hard', target]);
+    return { merges, firstParent, target };
+}
+
 describe('lane-run merge', () => {
     test('kills "a measurement dropped or wrong", "the prompt not rendered", "a placeholder left": merge measures both sides and writes the rendered prompt, uncommitted', () => {
         const { l, repo, base, branchTip, trunkTip } = repoLab();
@@ -1236,6 +1266,76 @@ describe('lane-run merge', () => {
         expect(r.status).toBe(2);
         expect(r.stderr).toContain(NEW_ID);
         expect(existsSync(parked(l, MERGE_FILE))).toBe(false);
+    });
+
+    describe('the check:addonly rollback keeps the prompt commit', () => {
+        const resets = (text: string) => text.split('\n').filter((x) => x.includes('git reset --hard'));
+
+        test('kills "the rollback names the tip before the prompt commit": into the trunk, the reset lands on the HEAD recorded before the merge, which keeps the prompt and drops the merge', () => {
+            const { l, repo, trunkTip } = repoLab();
+            const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch'], { cwd: repo, env: MERGE_ENV });
+            expect(r.status, r.stderr).toBe(0);
+            expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
+            const promptCommit = gitIn(l, repo, ['rev-parse', 'HEAD']);
+            expect(gitIn(l, repo, ['rev-parse', 'HEAD^'])).toBe(trunkTip);
+            const p = playRollback(l, repo, readFileSync(join(repo, MERGE_FILE), 'utf8'));
+            expect(p.merges).toBe(1);
+            expect(gitIn(l, repo, ['ls-tree', '--name-only', 'HEAD', MERGE_FILE])).toBe(MERGE_FILE);
+            expect(gitIn(l, repo, ['rev-parse', 'HEAD'])).toBe(promptCommit);
+            expect(p.target).toBe(p.firstParent);
+            expect(existsSync(join(repo, 'src', 'b.ts'))).toBe(false);
+            expect(gitIn(l, repo, ['status', '--porcelain'])).toBe('');
+        });
+
+        test('kills "the rollback names the prompt commit, not the HEAD before the merge": into the trunk, a docs-only commit another chat added after the prompt survives the reset too', () => {
+            const { l, repo } = repoLab();
+            const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch'], { cwd: repo, env: MERGE_ENV });
+            expect(r.status, r.stderr).toBe(0);
+            expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
+            const docsOnly = commitFiles(l, repo, 'docs: another chat', { 'docs/log-inbox/other.md': INBOX });
+            const p = playRollback(l, repo, readFileSync(join(repo, MERGE_FILE), 'utf8'));
+            expect(p.merges).toBe(1);
+            expect(gitIn(l, repo, ['ls-tree', '--name-only', 'HEAD', MERGE_FILE])).toBe(MERGE_FILE);
+            expect(gitIn(l, repo, ['ls-tree', '--name-only', 'HEAD', 'docs/log-inbox/other.md'])).toBe('docs/log-inbox/other.md');
+            expect(gitIn(l, repo, ['rev-parse', 'HEAD'])).toBe(docsOnly);
+            expect(p.firstParent).toBe(docsOnly);
+            expect(existsSync(join(repo, 'src', 'b.ts'))).toBe(false);
+        });
+
+        test('kills "the mirror rollback names the tip before the prompt commit": trunk into the branch, the reset lands on the recorded branch HEAD, which keeps the prompt and drops the merge', () => {
+            const { l, repo, branchTip } = repoLab();
+            const wt = join(dirname(repo), 'wt-feat');
+            gitIn(l, repo, ['worktree', 'add', '-q', wt, 'feat']);
+            const r = laneRun(l, ['merge', '--trunk-into', 'feat', '--from', 'trunk', '--launch'], { cwd: wt, env: MERGE_ENV });
+            expect(r.status, r.stderr).toBe(0);
+            expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
+            const promptCommit = gitIn(l, wt, ['rev-parse', 'HEAD']);
+            expect(gitIn(l, wt, ['rev-parse', 'HEAD^'])).toBe(branchTip);
+            const p = playRollback(l, wt, readFileSync(join(wt, TAKE_FILE), 'utf8'));
+            expect(p.merges).toBe(1);
+            expect(gitIn(l, wt, ['ls-tree', '--name-only', 'HEAD', TAKE_FILE])).toBe(TAKE_FILE);
+            expect(gitIn(l, wt, ['rev-parse', 'HEAD'])).toBe(promptCommit);
+            expect(p.target).toBe(p.firstParent);
+            expect(readFileSync(join(wt, 'src', 'c.ts'), 'utf8')).toBe('c\n');
+            expect(gitIn(l, wt, ['status', '--porcelain'])).toBe('');
+        });
+
+        test('kills "the reset allowed beyond check:addonly": in both directions the one reset step is the check:addonly violation, and the ban keeps it the single exception', () => {
+            const into = repoLab();
+            expect(laneRun(into.l, ['merge', 'feat', '--into', 'trunk'], { cwd: into.repo, env: MERGE_ENV }).status).toBe(0);
+            const mirror = repoLab();
+            const wt = join(dirname(mirror.repo), 'wt-feat');
+            gitIn(mirror.l, mirror.repo, ['worktree', 'add', '-q', wt, 'feat']);
+            expect(laneRun(mirror.l, ['merge', '--trunk-into', 'feat', '--from', 'trunk'], { cwd: wt, env: MERGE_ENV }).status).toBe(0);
+            for (const [l, file] of [[into.l, MERGE_FILE], [mirror.l, TAKE_FILE]] as const) {
+                const text = readFileSync(parked(l, file), 'utf8');
+                const lines = resets(text);
+                expect(lines).toHaveLength(2);
+                expect(lines[0]).toMatch(/On a `check:addonly` violation, unlike every other gate above: `git reset --hard <pre-merge HEAD>`/);
+                expect([...text.matchAll(/`git reset --hard [^`]+`/g)].map((m) => m[0])).toEqual(['`git reset --hard <pre-merge HEAD>`']);
+                expect(lines[1]).toMatch(/^Never: .*`git reset --hard` \(except the single `check:addonly` case of step \d\)/);
+            }
+        });
     });
 });
 

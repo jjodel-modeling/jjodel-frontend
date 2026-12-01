@@ -4,6 +4,8 @@
 @import './themes';
 @import './notations';
 @import './color-schemes';
+@import '../../styles/tokens/as-ramps';
+@import './node-styles';
 
 // ============================================
 // EDITOR LAYOUT
@@ -812,6 +814,12 @@
 // DS focus ring instead of a second background that would erase the cyan.
 .toolbar-viewpoint-menu__option[aria-selected='true'].toolbar-viewpoint-menu__option--highlighted {
     box-shadow: inset 3px 0 0 var(--color-selection-bar), var(--color-form-focus-ring);
+}
+
+// An entry the listbox lists but does not take (Show members on a viewpoint, P-2026-11-29-1741).
+.toolbar-viewpoint-menu__option[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
 }
 
 // ── Viewpoint editor badge + back button ──
@@ -3027,8 +3035,10 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // Same declarations as .reference-edge above, on purpose: an inheritance line and
 // an association line are the same stroke, and pointing at the same tokens is what
 // keeps them identical in every theme instead of by coincidence.
+// P-2026-11-30-1338: a node style may set --edge-inheritance-color to draw the
+// generalization lighter than a reference; unset, the line keeps --edge-color.
 .inheritance-edge {
-    stroke: var(--edge-color);
+    stroke: var(--edge-inheritance-color, var(--edge-color));
     stroke-width: 1;
     fill: none;
 
@@ -3042,7 +3052,7 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // inheritance. Filled with the line colour, so it reads as a thickening of the
 // stroke and tells a connection apart from a crossing, which stays bare.
 .inheritance-junction {
-    fill: var(--edge-color);
+    fill: var(--edge-inheritance-color, var(--edge-color));
     stroke: none;
     pointer-events: none;
 
@@ -3092,7 +3102,7 @@ html[data-mode="advanced"] .editor-v2-toolbar {
 // Inheritance edge marker (hollow triangle) — same stroke as the line it closes
 .inheritance-marker {
     fill: var(--edge-marker-fill);
-    stroke: var(--edge-marker-stroke);
+    stroke: var(--edge-inheritance-marker-stroke, var(--edge-marker-stroke));
     // 1, the same weight as the line. Inside a marker this is a marker-space unit,
     // so raising it thickens the outline of a shape only 12x10 units wide.
     stroke-width: 1;
@@ -3100,6 +3110,12 @@ html[data-mode="advanced"] .editor-v2-toolbar {
     &.selected {
         stroke: var(--edge-selected);
     }
+}
+
+// The IR hollow-triangle termination (UnifiedEdge, ir-triangle-hollow-<id>) reuses
+// the class on any IR edge: it keeps the edge ink, not the generalization one.
+marker[id^='ir-triangle-hollow-'] > .inheritance-marker {
+    stroke: var(--edge-marker-stroke);
 }
 
 .reference-badge {
@@ -4756,12 +4772,6 @@ body.header-variant-c {
     --hl-text: #ffffff;
     --hl-dim-opacity: 0.45;
     --hl-dim-grayscale: 0.2;
-}
-.editor-v2.scheme-high-contrast {
-    --hl-1: #FF4D4D; --hl-2: #FF9A1F; --hl-3: #2FD05A; --hl-4: #2F9BFF; --hl-5: #9A6BFF;
-}
-.editor-v2.scheme-print {
-    --hl-1: #C0504D; --hl-2: #C2853F; --hl-3: #5F9E6B; --hl-4: #5580A8; --hl-5: #836FA8;
 }
 
 // Dimming di tutto ciò che non è taggato.

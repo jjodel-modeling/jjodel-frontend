@@ -47,7 +47,7 @@ function readBound(raw: unknown): number | null | undefined {
 
 const ROLE_KEYS: ReadonlyArray<[Exclude<keyof NetStc, 'shape' | 'bound' | 'guards' | 'actions' | 'entries' | 'exits'>, string]> = [
     ['node', 'simNode'], ['transition', 'simTransition'], ['initial', 'simInitial'],
-    ['initialMarking', 'simInitialMarking'], ['terminal', 'simTerminal'], ['activityFinal', 'simActivityFinal'],
+    ['initialMarking', 'simInitialMarking'], ['terminal', 'simTerminal'], ['activityFinal', 'simActivityFinal'], ['halting', 'simHalting'],
     ['ownedTransitions', 'simOwnedTransitions'], ['source', 'simSource'], ['nextState', 'simNextState'],
     ['fork', 'simFork'], ['join', 'simJoin'], ['guard', 'simGuard'],
     ['action', 'simAction'], ['entry', 'simEntry'], ['exit', 'simExit'],
@@ -566,7 +566,8 @@ export function compileNet(
                     const twoSpaces = first.space !== decl.space;
                     declarationDefectList.push({
                         index, name: decl.name, code: twoSpaces ? 'two-spaces' : 'twice',
-                        message: twoSpaces ? `${first.space} and ${decl.space}` : 'declared twice', element: e,
+                        // R-SIM-148: a variable's defect names its instance, not the model that carries it.
+                        message: twoSpaces ? `${first.space} and ${decl.space}` : 'declared twice', element: decl.variable ?? e,
                     });
                 }
                 continue;
@@ -600,6 +601,13 @@ export function compileNet(
 
     const final = stc.terminal ? new Set(places.filter(p => kind(p, stc.terminal))) : null;
     const activityFinal = stc.activityFinal ? new Set(places.filter(p => kind(p, stc.activityFinal))) : null;
+    // R-SIM-149: apart from F, the step refuses to mark one; marked in σ0 it is a declaration defect and stays marked.
+    const halting = stc.halting ? new Set(places.filter(p => kind(p, stc.halting))) : null;
+    for (const p of halting ?? []) {
+        if ((marking.get(p) ?? 0) !== 0) {
+            declarationDefectList.push({ index: null, name: null, code: 'halting-initial', message: 'a halting state marked at Reset', element: p });
+        }
+    }
     // R-SIM-50: apart from F, since an accepting place never ends the run.
     const accepting = stc.accepting ? new Set(places.filter(p => kind(p, stc.accepting))) : null;
     // R-SIM-51: a place's own slot; a transition's own elements, its `transition` action sites (an edge,
@@ -615,6 +623,7 @@ export function compileNet(
         bound: stc.bound,
         final,
         activityFinal,
+        halting,
         accepting,
         stateOutputs,
         transitionOutputs,

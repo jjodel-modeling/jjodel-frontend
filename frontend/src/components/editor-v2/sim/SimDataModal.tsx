@@ -15,6 +15,12 @@
  * equations for «Read by»; «Written by» and «Read by» read this model's texts,
  * on row selection only.
  *
+ * Below the table, read-only, the model's variables (R-SIM-148): the instances
+ * of the metaclass bound to the `variable` role (`modelGlobals`, `variableScope`),
+ * each with its name, domain text and initial. They are edited on the objects,
+ * not here; they shadow a metamodel global as a row does, so they are in the
+ * context too. The list is absent when the model has none.
+ *
  * A draft over the model's key: Add attribute, the undeclared names of the
  * Reset line (added as rows when the dialog opens from them), the rows as
  * edited. Apply writes the key in one `state` assignment (`modelDataPatch`),
@@ -30,9 +36,10 @@ import { ReactElement, SyntheticEvent, useCallback, useEffect, useMemo, useRef, 
 import { createPortal } from 'react-dom';
 import { LPointerTargetable, store } from '../../../joiner';
 import { STATE_ATTRIBUTES_KEY, stateAttributeRows } from '../../../model/simulation/stateAttributesCodec';
+import { modelGlobals, printDomainText } from '../../../model/simulation/variableDomain';
 import { modelDataPatch, modelDataRows, newGlobalRow, runBag } from './simBridge';
 import { Declarations } from './SimRolesModal';
-import { modelDeclarationScope, usageTexts } from './simStateUsage';
+import { modelDeclarationScope, usageTexts, variableScope } from './simStateUsage';
 import type { UsageText } from './simStateUsage';
 import type { StateAttributeRecord } from '../../../model/simulation/stateAttributesCodec';
 import './SimRolesModal.scss';
@@ -71,7 +78,12 @@ export function SimDataModal(props: SimDataModalProps): ReactElement {
         const raw = lookup[lookup[modelId]?.instanceof]?._state?.[STATE_ATTRIBUTES_KEY];
         return stateAttributeRows(typeof raw === 'string' ? raw : undefined).rows;
     }, [modelId]);
-    const context = useMemo(() => modelDeclarationScope(rows, metamodelRows), [rows, metamodelRows]);
+    // R-SIM-148: the model's variable instances, read once on open as the metamodel's are; display only.
+    const variables = useMemo(() => {
+        const lookup: any = (store.getState() as any).idlookup ?? {};
+        return variableScope(modelGlobals(lookup, modelId, lookup[lookup[modelId]?.instanceof]?._state).decls);
+    }, [modelId]);
+    const context = useMemo(() => modelDeclarationScope(rows, metamodelRows, variables), [rows, metamodelRows, variables]);
     // This model's texts for the features the metamodel's run bag binds, on row selection only.
     const readTexts = useCallback((): readonly UsageText[] => {
         const lookup: any = (store.getState() as any).idlookup ?? {};
@@ -146,6 +158,23 @@ export function SimDataModal(props: SimDataModalProps): ReactElement {
                             rows={rows} classes={[]} onChange={setDraft} focusRow={focusRow} onFocused={() => setFocusRow(null)} globalsOnly
                             context={context} readTexts={readTexts}
                         />
+                        {variables.length > 0 && (
+                            <div className="sim-roles-modal__variables" aria-label="Variables">
+                                <div className="sim-roles-modal__data-head">
+                                    <div className="sim-roles-modal__section">
+                                        <i className="bi bi-box" />
+                                        Variables<span className="sim-roles-modal__count">{variables.length}</span>
+                                    </div>
+                                    <span className="sim-roles-modal__data-note">read as model.[name], edited on the object</span>
+                                </div>
+                                {variables.map(v => (
+                                    <div key={v.name} className="sim-roles-modal__variable" title={`${v.name}: ${v.domain ? printDomainText(v.domain) : ''}, initial ${v.initial}`}>
+                                        <code>{v.name}</code>
+                                        <span className="sim-roles-modal__data-note"> : {v.domain ? printDomainText(v.domain) : ''} · initial {v.initial}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
                 <div className="sim-roles-modal__footer">

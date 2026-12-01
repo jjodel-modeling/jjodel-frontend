@@ -491,3 +491,140 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato (crops viewed, levels 0, 1, 2: every row of ProductType, Book, DVD, mobyDick visible, Book's `isbn : String` readable; `ghost-rows.png`: Book grown to `taxRate = 7`, `! price =`, `isbn : String`, ghost `weight =`)
 **Notes**: Closes the ticket «MLM fixture clabjects clip their header at the level viewpoints» (P-2026-11-16-0500). Both Clabject views now author `defaultSize: { width: 220 }`: the content-driven sizer (`useContentDrivenSize`, `defaultBoxFor`) derives the height, so a node grows with its rows, the ghost row included, where a fixed height would have to guess the row count. Causa second letter (d): found at the crops of 0500.
 **Prompt document name**: 2026-11-16 05:35
+
+## 2026-11-28 — docs: discovery of the instantiation STC against the STC paper definitions (P-2026-11-28-1010)
+**Prompt**: P-2026-11-28-1010 (chat C-2026-11-27-1925), read-only: is the instantiation STC of the instance-of front (R-OI, `model/ontological/`) an instance of Section 3 of the STC paper as is, after widening the definitions, or after aligning the code; questions 1 to 10
+**Files touched**: `docs/discovery/discovery_2026-11-28_instantiation_stc_against_paper.md` (new)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — no code touched; on efbf73ff8 `src/model/ontological` 5 files 122/122 and the five service test files 135/135 green
+**Out-of-scope changes**: yes — this entry is in the front's inbox, not in `docs/claude-code-log.md` as the prompt asked: the active log is at its cap (check:docs D, 41 of 40 with the entry) and this inbox's preamble says the lane does not touch the active log
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Not an instance as is. Recommended (b) widen catalog and binding (records, paths, keyed table) and Def. semantics (editing services with a write-back), plus a bounded (c): graded verdicts and checkability in bindingCheck.ts. Read bindingCompat.ts beyond the prompt's list (the simulation's rule schemes live there). generalizationClosure is copied in four DCN files, not two. Continued after a context ceiling. Detail: the report.
+**Prompt document name**: 2026-11-28 10:10
+
+## 2026-11-28 — feat: the instantiation STC as an instance of the STC mechanism (P-2026-11-28-1200)
+**Prompt**: P-2026-11-28-1200 (chat C-2026-11-27-1925), the nine decisions ratified on the discovery P-2026-11-28-1010: catalog as data with two contexts and four shapes, graded verdicts and checkability, the UML defaults as optional roles, value kinds and default feature type as service parameters beside the binding, a test of metamodel independence on two metamodels
+**Files touched**: `1d1caab6f` step 1: model/ontological/ontoCatalog.ts (new), __tests__/ontoCatalog.test.ts (new), bindingCodec.ts, bindingCheck.ts, bindingDetect.ts, components/editor-v2/onto/OntoBindingModal.tsx. `f6c2cdd54`: model/simulation/bindingCompat.ts. `bd21803d4` step 2: bindingCheck.ts, ontoCatalog.ts, OntoBindingModal.tsx, bindingCheck.test.ts, bindingDetect.test.ts. `e83691b6d` step 3: the four ontological sources and their four tests, OntoBindingModal.tsx, hooks/instantiate.ts, problems/instantiationToProblems.ts, hooks/__tests__/classElement.test.ts, hooks/__tests__/instantiate.test.ts, problems/__tests__/instantiationToProblems.test.ts. `9073398c8` step 4: hooks/__tests__/metamodelIndependence.test.ts (new). Closure: docs/decisions.md (R-OI-32..42), this inbox, the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — existing tests unchanged and green: ontological 122 -> 159, the five service files 135 -> 157 (new file included), simulation 954 unchanged after the refactor; typecheck exit 0 at every step, build ok at step 3
+**Out-of-scope changes**: yes — `bindingCompat.ts` (refactor exporting its rule schemes, no verdict changed, ratified in C-2026-11-27-1925); this entry in the front's inbox, the active log being at cap; 17 code files across five commits, above the five-file threshold (RC-11), all listed above
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no probe run; `onto-binding-editor.ts` knowingly out of date, ticket below)
+**Notes**: Decisions R-OI-32..42. Unattended: R-OI-39..42, the bag key `ontoParameters`, the step-4 test design. UML object record earns warn on featureContainer: yes, asserted. Step 4 had no fail-first case (12/12 on its first run); a bench of three name-read mutations was killed. `bindingReader.ts` needed no change. Continued after context ceilings.
+**Prompt document name**: 2026-11-28 12:00
+
+## 2026-11-28 — ticket: three DCN readers still take valueKinds from the binding record
+**Ticket**: `dcnCompile.ts:226`, `dcnHandles.ts:133` and `sim/simSnapshotWrite.ts:216` read `valueKinds` from the `object` record, not through `valueKindsOf` and the service parameters (`ontoParameters`). Confirm mirrors them on a record that had them (R-OI-41) so they keep working. Move the three readers to `valueKindsOf`, then drop the mirror.
+**Priority**: medium
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — ticket: a parameters-only edit does not refresh the instantiation problems
+**Ticket**: `InstantiationProblemSync.tsx:46` builds its signature from `ontoBindings` alone; an edit that changes only `ontoParameters` (value kinds, default feature type, feature defaults) refreshes the S3a problems at the next model edit, not at Confirm. Fold the parameters into the signature.
+**Priority**: low
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — ticket: probe onto-binding-editor is out of date after the catalog lane
+**Ticket**: `scripts/probe/onto-binding-editor.ts` (B-2 row lists, LINK_UNSEARCHED, confirm `equal`) will not match the dialog after P-2026-11-28-1200: Confirm now writes the `ontoParameters` key, and the `object` record lists the `lower`, `upper` and `visibility` rows. Update the probe's expectations and rerun it.
+**Priority**: low
+**Found in**: P-2026-11-28-1200
+
+## 2026-11-28 — test: the write-back of the instantiation STC read back on two metamodels (P-2026-11-28-1652)
+**Prompt**: P-2026-11-28-1652 (chat C-2026-11-27-1925), for the fourth review of the STC paper: apply the plans of synthesisPlan and linkPlan on the two fixtures of metamodelIndependence.test.ts and read the result back through the services; a feature outside the reduct; a permutation of the ids; an edit both sides refuse. Tests only
+**Files touched**: `1d296760e`: hooks/__tests__/metamodelIndependence.test.ts (7 tests, helpers, imports), docs/discovery/discovery_2026-11-28_instantiation_write_back_tests.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — the 12 existing tests unchanged and green; the five files importing the services 150 -> 157, ontological 159 unchanged; typecheck exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (tests only)
+**Notes**: No pure plan-to-writes function: createInstance writes through addObject on the live store (createAdapter.ts:491), so the plan is applied by a test helper, named so in its comment. 7/7 green on the first run, no service found wrong; two positive controls killed 2 tests each. The 157 the prompt gives for the head measures 150 for the five service importers (report §6 Q1). lower/upper/visibility are optional catalog roles, unbound in this fixture's binding.
+**Prompt document name**: 2026-11-28 16:52
+
+## 2026-11-28 — docs: discovery of the literal roles of the instantiation STC against the paper (P-2026-11-28-2340)
+**Prompt**: P-2026-11-28-2340 (chat C-2026-11-27-1925), read-only: the literal class and its payload as derived roles (A), the checker's owner, reference-type and subclass rules against Definition 6 (B), the facts of the merge of onto-stc-graded (C), the 157/150 count
+**Files touched**: `34bcbc38c`: docs/discovery/discovery_2026-11-28_onto_literal_roles.md (new). This entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — no code touched; at 6430defc3 `src/model/ontological` 6 files 159/159, the five service importers 157/157
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A: per-kind owner holds; a bad field is reported only in the dialog; one field per literal class and one kind per `when` unchecked; the literal class gets the sort check only. B: owner agrees; reference type incompatible on the mixin (paper warns); subclass not applied. C: 9 ahead, 76 behind, merge-tree clean. The 157 of P-1200 counted dcnToProblems (7). Probe and two temp worktrees in /private/tmp, removed. Detail: the report.
+**Prompt document name**: 2026-11-28 23:40
+
+## 2026-11-29 — merge: onto-stc-graded into alfonso-frontend-jjtl (P-2026-11-28-2350)
+**Prompt**: `claude_2026-11-28_2350_prompt_merge_onto-stc-graded.md`, lane full, merge rendered by `lane-run merge`: `onto-stc-graded` at `f2e7eb4b2` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `7c8e62fe9`, 11 commits on the branch side, 91 on the trunk side (the 90 of the prompt and this prompt's `d326db3ac`).
+**Files touched**: merge `31ae8e3fd`, 21 files from the branch side: `docs/decisions.md` (R-OI-32..42), two discovery reports, `docs/log-inbox/instance-of.md`, the 1200 prompt's Status, `frontend/src/model/ontological/` (`ontoCatalog`, `bindingCheck`, `bindingCodec`, `bindingDetect`), `model/simulation/bindingCompat.ts`, `editor-v2/hooks/instantiate.ts`, `editor-v2/onto/OntoBindingModal.tsx`, `editor-v2/problems/instantiationToProblems.ts`, eight test files. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `31ae8e3fd`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 646 passed files (649), 16881 passed, 3 skipped (16884), equal to the trunk tip 647 files and 16818 tests plus the branch's 2 files and 66 tests, the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L write path touched; ontological model, binding dialog and problems only)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23), read from the DOM: onto-s2-instantiate 57/57 on the merged trunk (3093); onto-binding-editor 10/10 at `34b7bd7ae` on onto-literal-roles (3094, P-2026-11-29-0038), 7/10 as first written, B-2..B-4 updated to R-OI-32..42 (log `eb1a63a49`). Alfonso in the morning digest.
+**Notes**: Zero conflicts, tree `0be30c364`; `decisions.md` merged automatically, no union. First full vitest run had 5 red files: `irCollapsedRender` and `irSelectionRing` timed out in `afterAll` closing Chromium, every test passed; 18/18 alone, the rerun matched the expected counts. Branch delta measured per file: 232 tests at `f2e7eb4b2` against 166 on trunk. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-28 23:50
+
+## 2026-11-29 — chore: probe of the binding editor follows the catalog lane, closes the ticket of P-2026-11-28-1200 (P-2026-11-29-0038)
+**Prompt**: P-2026-11-29-0038 (chat C-2026-11-27-1925), light lane: bring the expectations of B-2, B-3, B-4 of onto-binding-editor.ts to R-OI-32..42, rerun it and onto-s2-instantiate.ts; no application source changes
+**Files touched**: `34b7bd7ae`: frontend/scripts/probe/onto-binding-editor.ts (B-2 LINK_UNSEARCHED eight rows, R-OI-35/R-OI-32; B-3 owner-rule match naming the owner, R-OI-34; B-4 table with lower/upper/visibility on object and no record value kinds, R-OI-35/36/41, plus the ontoParameters check, R-OI-36/42). This entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 12:00
+**Causa**: (f)
+**Regressions**: no — onto-binding-editor 7/3 before, 10 PASS EXIT=0 after; onto-s2-instantiate 57 PASS EXIT=0; typecheck:scripts exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (probe script only)
+**Notes**: All three FAILs explained by ratified rows; no check removed. The default roles are looked up through the ancestors as Detect does: the first rerun failed B-4 on Property.lower/upper (own-feature lookup), so the new check can fail. onto-s2 wrote 17 assets into docs/discovery/assets/onto-s2 (its default OUT); reverted to HEAD. Closes the ticket «probe onto-binding-editor is out of date after the catalog lane».
+**Prompt document name**: 2026-11-29 00:38
+
+## 2026-11-29 — feat: literalValue as a derived role of the instantiation STC, kinds judged from the parameters (P-2026-11-28-2352)
+**Prompt**: P-2026-11-28-2352 (chat C-2026-11-27-1925), Phase 2 of the literal roles, Design 1 ratified: `literalValue` a derived feature role; `checkBindings(bindings, sketch, params?)`; three incompatible checks (one field per literal class, one kind per `when`, the literal class concrete and a kind of the holder's type); Step 2, the write by name, guarded. Cut by the chat's Option A: no Problems gate
+**Files touched**: `b3db0b1f1`: frontend/src/model/ontological/ontoCatalog.ts, frontend/src/model/ontological/bindingCheck.ts, frontend/src/components/editor-v2/onto/OntoBindingModal.tsx, the tests bindingCheck.test.ts, ontoCatalog.test.ts, metamodelIndependence.test.ts, frontend/scripts/probe/onto-binding-editor.ts (B-10..B-12). `6d4b38b89`: docs/decisions.md (R-OI-43..45). This entry
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no — red first (9 new failing, 76 passing), then 85/85 on the three files; src/model/ontological 166 (159 + 7, stated before the run); the five service importers 159 (157 + 2); typecheck exit 0; build exit 0; check:scripts exit 0; probes onto-binding-editor 13 PASS, onto-s2-instantiate 57 PASS
+**Out-of-scope changes**: yes — nine files across the lane; the probe was not in the prompt's list (added on the chat's answer), and `BindingDefect.path?` is an optional property on an exported interface
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe onto-binding-editor B-10..B-12 in the dialog; Alfonso's visual check pending)
+**Notes**: Callers of checkBindings: one, OntoBindingModal.tsx:129, passing decodeOntoParameters(after.parameters), or null. BindingDefect.path? added (optional): a duplicate `when` shares its create id, so the message prefix put the finding on the wrong row. Step 2 not changed: the writer addresses a new object's feature by name (createAdapter.ts:513, `$name`) and nothing keeps field on create's lineage (R-VAL-4); a test pins it. Option A (chat): no Problems gate, see the ticket.
+**Prompt document name**: 2026-11-28 23:52
+
+## 2026-11-29 — ticket: binding defects in the Problems panel
+**Ticket**: The binding checker's findings show only in the dialog: `detectInstantiationProblems` does not call `checkBindings`. Bringing them to Problems needs (1) a metamodel sketch inside `detectInstantiationProblems`; (2) a new finding kind in the exported `InstantiationFindingKind` union; (3) an anchor for an M2 binding defect, the anchors being M1 ids today; (4) the refresh after a parameters-only edit, the open ticket on the `InstantiationProblemSync` signature
+**Priority**: medium
+**Found in**: P-2026-11-28-2352
+
+## 2026-11-29 — fix: binding findings name elements and the derivation behind them
+**Prompt**: P-2026-11-29-1146 (chat C-2026-11-27-1925): the binding dialog showed ids (`Pointer…_USER_…`) cut by the row, and four red rows with no cause when Type reference was `Enumeration.ownedLiterals`. Names instead of ids; the derivation in every failure against a derived class role; a warn on the source row; the full message wrapped in the dialog
+**Files touched**: `b07fa8824`: frontend/src/model/ontological/bindingCheck.ts, frontend/src/components/editor-v2/onto/OntoBindingModal.tsx, OntoBindingModal.scss, the tests bindingCheck.test.ts and metamodelIndependence.test.ts, frontend/scripts/probe/onto-binding-editor.ts (B-3, B-10 reworded, B-13 new). `0d8855682`: docs/decisions.md (R-OI-46). This entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-11-28 23:52
+**Causa**: (a)
+**Regressions**: no — red first (6 new failing, 70 passing), then 76/76 on the two files; src/model/ontological 171 (166 + 5, stated before the run); the five service importers 160 (159 + 1); typecheck exit 0; build exit 0; check:scripts exit 0; probes on 3095 onto-binding-editor 14 PASS, onto-s2-instantiate 57 PASS
+**Out-of-scope changes**: yes — eight files across the lane; metamodelIndependence.test.ts got the message sweep though no message there changed (the two fixtures live there and are not importable from another test file)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (probe B-13 in the dialog; Alfonso's visual check on 3094 pending)
+**Notes**: The prompt's example names the instances as Enumeration for Class.ownedAttributes; the class role there is the classifier, EnumerationLiteral (the type of the reference), and the messages name that one. The source warn also lands on Type reference when Feature container is the wrong side (test 'owner rule: a feature of an unrelated class' now expects it): R-OI-46 says why. bindingCompat.ts unchanged. Commit 1 subject is 73 chars, as the prompt dictated it.
+**Prompt document name**: 2026-11-29 11:46
+
+## 2026-11-29 — merge: onto-literal-roles into alfonso-frontend-jjtl (P-2026-11-29-1236)
+**Prompt**: `claude_2026-11-29_1236_prompt_merge_onto-literal-roles.md`, lane full, merge rendered by `lane-run merge`: `onto-literal-roles` at `5a045baed` into `alfonso-frontend-jjtl`, one `--no-ff` merge commit of the explicit sha, merge base `91fe7c90d`, 12 commits on the branch side, 97 on the trunk side (the 96 of the prompt and this prompt's `a574f858b`).
+**Files touched**: merge `0a22e6eea`, 13 files from the branch side: `docs/decisions.md` (R-OI-43..46), `docs/log-inbox/instance-of.md`, three prompt files (2352 Status, 0038 and 1146 added), `frontend/src/model/ontological/` (`bindingCheck`, `ontoCatalog`), `editor-v2/onto/OntoBindingModal.tsx` and `.scss`, `scripts/probe/onto-binding-editor.ts`, three test files. This commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0a22e6eea`: typecheck and typecheck:scripts exit 0, no `error TS`; vitest 3 failed | 651 passed files (654), 16986 passed, 3 skipped (16989), equal to the trunk tip 16971 plus the branch's 15 new tests (three test files 76 -> 91, no new file), the same 3 red at import; hooks 22 files, 990 tests; build exit 0; check:docs 5/5; check:agents, check:scripts PASS; check:addonly PASS, 1 commit clean.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required (no sync or D-L write path touched; ontological model, binding dialog and probe only)
+**Smoke visivo**: passato — GO della chat 2026-11-29, unattended (RC-23): onto-binding-editor 14/14 PASS, EXIT=0, on the merged tree on 3095, read from the DOM; Alfonso checked the branch on 3094 («procedi in /lane auto», 12:36). Alfonso in the morning digest.
+**Notes**: One conflict, `docs/log-inbox/instance-of.md`, resolved by union: the trunk's onto-stc-graded merge entry first, then the branch's three entries and ticket, verbatim, checked by diff (1-573 = trunk, last 43 = branch). `decisions.md` merged automatically. check:docs runs 5 checks, not the 4 of the prompt. Lane board not restarted (no file changed); 3001 up, PID 88292.
+**Prompt document name**: 2026-11-29 12:36

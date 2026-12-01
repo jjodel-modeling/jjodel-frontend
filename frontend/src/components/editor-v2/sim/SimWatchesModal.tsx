@@ -32,7 +32,8 @@ import { decodeWatches, WATCH_KINDS, watchesPatch } from '../../../model/simulat
 import type { WatchKind, WatchRecord } from '../../../model/simulation/watchCodec';
 import { compileWatch } from '../../../model/simulation/watchEvaluator';
 import type { OutputScope } from '../../../model/simulation/boardOutputs';
-import { modelRunBag, runBag } from './simBridge';
+import { modelGlobals } from '../../../model/simulation/variableDomain';
+import { runBag } from './simBridge';
 import './SimRolesModal.scss';
 
 export interface SimWatchesModalProps {
@@ -65,7 +66,7 @@ function draftScope(lookup: Record<string, any>, modelId: string): OutputScope {
     const raw = lookup[lookup[modelId]?.instanceof]?._state;
     const text = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : String(v));
     const metamodel = decodeStateAttributes(text(raw ? runBag(raw, lookup)[STATE_ATTRIBUTES_KEY] : undefined));
-    const own = decodeStateAttributes(text(modelRunBag(lookup, modelId, raw)[STATE_ATTRIBUTES_KEY]));
+    const own = modelGlobals(lookup, modelId, raw);
     const attributes = mergeDeclarations(metamodel, own).decls;
     return { net: { modelId, attributes, declared: new Map(), places: new Set() } };
 }

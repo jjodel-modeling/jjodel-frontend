@@ -76,11 +76,12 @@
       "slug": "tack",
       "title": "Tack: the lane board extracted into a project-agnostic harness monitor (v0 discovery first)",
       "exit": "the Tack v0 slices are planned and the extraction moves to its own repository, recorded by a decision row",
-      "state": "open",
+      "state": "closed",
       "openedOn": "2026-10-19",
       "milestone": 9,
       "ownerChat": "C-2026-10-19-1748",
-      "ownerSince": "2026-10-19"
+      "ownerSince": "2026-10-19",
+      "closedOn": "2026-11-28"
     },
     {
       "slug": "shell-ui",
@@ -178,6 +179,16 @@
       "ownerChat": "C-2026-11-07-0425",
       "ownerSince": "2026-11-07",
       "milestone": 19
+    },
+    {
+      "slug": "object-layer",
+      "title": "Object layer over nuXmv: OL-Core IR, one .smv back end, front ends from the simulator, R-OI metamodels and the hardware notation (R-OL)",
+      "exit": "the back end and front end C of docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md §9.5 are merged into alfonso-frontend-jjtl with nuXmv parity on the Petri demo and the microwave, or a decision row defers the rest",
+      "state": "open",
+      "openedOn": "2026-11-27",
+      "ownerChat": "C-2026-11-27-1430",
+      "ownerSince": "2026-11-27",
+      "milestone": 20
     }
   ]
 }

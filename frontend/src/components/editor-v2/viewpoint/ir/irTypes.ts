@@ -130,6 +130,10 @@ export interface TextStyle {
     letterSpacing?: number;
     /** Case transform (R-VP-20), scalar like `letterSpacing`. Absent = the surface's CSS. */
     textTransform?: TextTransformToken;
+    /** Wrap at a maximum width in px (R-GV-20, P-2026-11-28-0105): the row breaks between words, and
+     *  inside a token longer than the width, and grows in height instead. Honoured on a row surface only
+     *  (`rowFormat.style`, a row view's `style`); `validateIR` refuses it elsewhere. Absent = no wrap. */
+    wrap?: { maxWidth: number };
 }
 
 export interface LabelSpec {
@@ -158,7 +162,11 @@ export interface BadgeSpec {
 export type FieldSegment =
     | { kind: 'name' }
     | { kind: 'type' }
-    | { kind: 'value'; editable?: boolean | { widget: 'text' | 'textarea' | 'select' | 'checkbox' | 'color' } }
+    /** `omitSelf` (P-2026-11-29-0850): paint the slot text with every `self.` prefix removed outside string
+     *  literals (omitSelf.ts); the stored value keeps it. The inline edit opens on the painted text when that keeps
+     *  the meaning, on the stored text otherwise (P-2026-11-30-1350). Absent = the stored text. Additive, no
+     *  migration. */
+    | { kind: 'value'; editable?: boolean | { widget: 'text' | 'textarea' | 'select' | 'checkbox' | 'color' }; omitSelf?: boolean }
     /** `style` (R-VP-20): the literal's own typographic style, inline on its span, over the row's (a
      *  grey `attr` prefix). Absent = the row's style. Additive, no migration. */
     | { kind: 'literal'; text: string; style?: TextStyle };
@@ -186,8 +194,13 @@ export interface FieldCompartmentSpec {
      * `children` source: there it is the compartment's level of the cascade, which
      * the child's row view can still override. Additive optional field: no
      * irVersion bump, no migration.
+     *
+     * `gap` (R-GV-23, P-2026-11-28-1250): the space between the segments of each row, in px,
+     * a finite number >= 0; the row's spans then keep their own spaces, so a literal writes
+     * the spacing. Like `style` it reaches the dispatched rows of a `children` source, whose
+     * row view's own `gap` wins. Absent = the 4 px of the row CSS. Additive, no migration.
      */
-    rowFormat: { segments: FieldSegment[]; style?: TextStyle };
+    rowFormat: { segments: FieldSegment[]; style?: TextStyle; gap?: number };
     /**
      * Section heading when this compartment is rendered as a form group (2026-08-26).
      * Absent = the `id` with its first letter capitalized. Ignored by the symbol
@@ -602,6 +615,8 @@ export type HeaderSide = 'w' | 'n';
 export type ContainerFrame = 'hull' | 'self';
 /** The line between two partitions (S2b, spec addendum §11): `dashed` for UML orthogonal regions. */
 export type PartitionSeparator = 'solid' | 'dashed';
+/** Where a `partitions` container's own content sits (R-GV-19): `above` its partitions, which start under it. */
+export type ContainmentContent = 'above';
 
 export interface ContainmentLayout {
     mode: ContainmentLayoutMode;
@@ -616,6 +631,9 @@ export interface ContainmentLayout {
     frame?: ContainerFrame;
     /** `partitions` only. Absent = 'solid' (today's). */
     separator?: PartitionSeparator;
+    /** `partitions` on a vertical stack only (R-GV-19). Absent = the partitions lay over the container's content, as
+     *  today. `above`: they start under the content the node measures (its name and rows), the frame grows by it. */
+    content?: ContainmentContent;
 }
 
 /** What a drop across a container boundary does to the model (R-GV-8, spec addendum §6). */
@@ -725,7 +743,13 @@ export type EdgeTermination =
     | 'erZeroOrOne'
     | 'erExactlyOne'
     | 'erZeroOrMany'
-    | 'erOneOrMany';
+    | 'erOneOrMany'
+    /**
+     * R-DCN-44 (P-2026-11-28-0810): a hollow triangle with a bar across its base, the line ending on the bar; the end of
+     * a viewpoint's edge at its static class, distinct from the generalization triangle. Drawn from the glyph table of
+     * `edges/edgeEndGlyphs.ts`. Persisted, never renamed (R-B9); additive, no migration.
+     */
+    | 'hollowTriangleBar';
 
 /**
  * The labels at one end of an edge (slice E, P-2026-09-30-1810): the multiplicity (UML `0..*`, ER Chen `N`,
@@ -878,6 +902,9 @@ export interface RowViewIR {
      * host cascade hands down. Additive.
      */
     style?: TextStyle;
+    /** The space between the template's segments, in px (R-GV-23, P-2026-11-28-1250): wins over the
+     *  host compartment's `rowFormat.gap`. Absent = the host's, else the 4 px of the row CSS. Additive. */
+    gap?: number;
 }
 
 export type NodeViewIR = VertexViewIR | GraphVertexViewIR;
@@ -983,6 +1010,8 @@ export interface CompiledRowView {
     visible: CompiledConditional<boolean>;
     /** Compiled row style (ir-1.3 TS2); undefined when the row view declares none. */
     style?: CompiledTextStyle;
+    /** R-GV-23: the row view's `gap` in px when valid; absent otherwise. */
+    segmentGap?: number;
 }
 
 /** Result of compiling a VertexViewIR / GraphVertexViewIR (see irCompile.ts). */
@@ -1068,6 +1097,9 @@ export interface CompiledTextStyle {
     /** R-VP-20: undefined / '' mean "no override", like the other axes' fallbacks. */
     letterSpacing?: CompiledConditional<number | undefined>;
     textTransform?: CompiledConditional<TextTransformToken | ''>;
+    /** R-GV-20: kept verbatim when the width is finite and above 0, absent otherwise. Read by the row
+     *  renderers through `wrapMaxWidth`, not by `resolveTextStyle`: it needs a class, not only a style. */
+    wrap?: { maxWidth: number };
 }
 
 export interface CompiledLabel {
@@ -1111,6 +1143,8 @@ export interface CompiledFieldCompartment {
     separator: boolean;
     /** Compiled rowFormat.style (ir-1.3 TS2); undefined when the compartment declares none. */
     rowStyle?: CompiledTextStyle;
+    /** R-GV-23: `rowFormat.gap` in px when valid; absent otherwise (the 4 px of the row CSS). */
+    segmentGap?: number;
     /** `attributes` source only (R-VP-20): the feature names that draw no row; absent when none declared. */
     exclude?: string[];
     /** R-VP-20: the compiled style of each literal segment, by segment index; absent when no literal declares one. */
@@ -1146,4 +1180,6 @@ export interface CompiledContainmentLayout {
     frame?: ContainerFrame;
     /** Set only to 'dashed' on a `partitions` layout that declares it (S2b). */
     separator?: PartitionSeparator;
+    /** Set only to 'above' on a vertical `partitions` layout that declares it (R-GV-19). */
+    content?: ContainmentContent;
 }

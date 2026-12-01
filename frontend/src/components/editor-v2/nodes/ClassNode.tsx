@@ -460,11 +460,11 @@ function ClassNode({ id, data, selected, width, height }: NodeProps<ClassNodeTyp
         );
     }
 
-    const notation = editorContext?.notation ?? 'uml';
     const isAbstract = data.isAbstract ?? false;
     const isSingleton = data.isSingleton ?? false;
     const hasContent = attributes.length > 0 || operations.length > 0;
-    const showBody = notation !== 'compact';
+    // The tab's members pref hides the whole body as `compact` does (P-2026-11-29-1740).
+    const showBody = (editorContext?.showMembers ?? true);
 
     // Format bounds for display
     const formatBounds = (lower: number, upper: number): string | null => {
@@ -753,15 +753,7 @@ function ClassNode({ id, data, selected, width, height }: NodeProps<ClassNodeTyp
             </div>
 
             {/* Body with attributes and operations */}
-            {showBody && hasContent && notation === 'er' && (
-                <div className="mm-node__body mm-node__body--er">
-                    <span className="mm-node__er-attrs">
-                        {attributes.map(a => a.name).join(', ')}
-                    </span>
-                </div>
-            )}
-
-            {showBody && hasContent && notation !== 'er' && (
+            {showBody && hasContent && (
                 <div className="mm-node__body">
                     {/* Attributes */}
                     {attributes.length > 0 && (

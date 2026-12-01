@@ -1,0 +1,23 @@
+-- Object layer pilot 1: two-place Petri net, interleaving step (note §5).
+MODULE main
+IVAR
+  sel : {t1_fire, t2_fire, idle};
+VAR
+  p1_tokens : 0..3;
+  p2_tokens : 0..3;
+DEFINE
+  en_t1_fire  := p1_tokens > 0 & p2_tokens < 3;
+  en_t2_fire  := p2_tokens > 0 & p1_tokens < 3;
+  any_enabled := en_t1_fire | en_t2_fire;
+INIT
+  p1_tokens = 1 & p2_tokens = 0;
+TRANS
+  case
+    sel = t1_fire : en_t1_fire & next(p1_tokens) = p1_tokens - 1 & next(p2_tokens) = p2_tokens + 1;
+    sel = t2_fire : en_t2_fire & next(p2_tokens) = p2_tokens - 1 & next(p1_tokens) = p1_tokens + 1;
+    sel = idle    : !any_enabled & next(p1_tokens) = p1_tokens & next(p2_tokens) = p2_tokens;
+  esac;
+INVARSPEC p1_tokens + p2_tokens = 1;
+LTLSPEC G F p2_tokens = 1;
+-- expected to fail: the net never idles
+LTLSPEC F G p1_tokens = 1;

@@ -309,6 +309,8 @@ returnType = IDENTIFIER ;
 
 **Scoping:** inside a helper's body its parameters shadow a helper, or any builtin, of the same name. Read as a value (`pick`, or passed on as `f(cx, pick)`), the name is the argument. Called (`pick(...)`), it is the argument only when the argument is a function; otherwise the call goes to the helper. The shadowing covers the body and the lambdas in it, not the helpers it calls: each helper sees its own parameters only. Outside helper bodies JjEL resolution is unchanged, builtins first (P-2026-11-06-2226; before it, the parameter read as the helper, silently).
 
+The scope of a body is lexical (P-2026-11-18-1815): it is evaluated in a child of the root context, never of the caller's. It sees its parameters, the helpers and builtins (`resolve`, `range`, the called rules, the environment builtins, which read the environment of the running application as before), and the root bindings of §7.3: `data`, and `source` as the whole source model. It sees nothing of the context it is called from: not the caller's `self`, `source`, `it`, alias, instance features or bare `parent`, not a `let` binding, not a `forall` variable, not the parameters of the called rule it is called from. Such a name reads as any undefined name does on both parse paths: null, with no warning; a member read on it (`parent.mother`) warns `Cannot access property 'mother' of null`. What the body needs from the caller travels as an argument: `helper isMother(m : Member) -> Boolean { m.parent.mother == m }`. Before P-2026-11-18-1815 the body ran in a child of the caller's context, so the caller's names leaked into it and `parent.mother == m` worked only when `m` was the rule's own instance.
+
 ```jjtl
 helper pick(x: Any, which: String) -> String { if which == "a" then "A" else "B" }
 helper echo(cx: Any, pick: String) -> String { pick }               -- the argument
@@ -459,7 +461,9 @@ on a contained class that was silently empty now produces output, and `source` /
 (bound to the whole array) count more elements than before.
 
 Each contained object carries `_containerId`, the id of the object that owns it through
-a containment feature; `parent` resolves through it (§7.3).
+a containment feature; `parent` resolves through it, as the bare name of the current instance
+and as the property `x.parent` of any source object (§7.3). A root carries no `_containerId`,
+so its `parent` is null.
 
 **Several source models of one metamodel (R-JTG-26).** The source may also be a list of
 models, each an array of objects: an array whose items are **all** arrays. The signature of
@@ -757,7 +761,11 @@ The app's write-back of several targets per source element is B2 (list below).
   same arguments under an equal environment returns the same target. Arguments compare by
   value key, a source element by its id, any other object by identity; an `Env` argument is
   left out of the arguments and counts as the environment of the application. Placing that one
-  target twice is the double-claim error of R-JTG-4.
+  target twice is the double-claim error of R-JTG-4. The target of a `unique` rule exists, and is
+  registered under its key, before its bindings run (P-2026-11-30-2225): a call or a reach that
+  comes back to it during its own application returns it, so cycles through `unique` rules
+  (a state whose transition leads back to it) terminate, and a binding may see a partially
+  filled target. A cycle through rules not `unique` still stops at the depth limit.
 - **`let` (R-JTG-15).** A `let` holds the value of its expression, computed once, at the
   binding (P-2026-11-03-2111, #515): the calls and the `envLookup` closures it holds are
   carried out there, so two uses of the name are the same object, and a `unique` or a fresh
@@ -813,8 +821,63 @@ Each binding is classified at runtime:
 | `Literal` expression | Yes | None recorded: the value does not depend on the source, so a backward run has nothing to recover |
 | `BinaryExpression` `+` with one literal operand | Yes, whatever the other operand | `substring` inverse when the literal is a string (`b := a + "suffix"` records `b.substring(0, b.length - 6)`); none recorded when it is a number (`a + 1`, `1 + a`) |
 | Other expressions | No | — |
+| Any binding into an `Expression` or `Action` feature (§5.5) | No | — |
 
 The column on the right is what the trace records in `inverseExpression`. No backward run exists today (§6.3): for no row is a value written back to the source. A literal counts as invertible because it asks nothing of a backward run; calling it not invertible would make every rule with a constant unidirectional.
+
+### 5.5 Expression and Action values
+
+An attribute whose type is `Expression` or `Action` holds a term, not a text (R-DCN-45,
+P-2026-11-28-2325). A binding into such a feature of the target class, own or inherited, is
+translated along the trace instead of copied; any other attribute, `EString` included, is copied
+as before. With no target metamodel nothing is typed, and nothing is translated.
+
+**At bind time** the value is parsed: an `Expression` strictly (`parseExpressionStrict`), an
+`Action` in the DCN action mode (`parseAction(text, { dcn: true })`), one term per element of a
+list. A value that is not a text, a text that does not parse, and a list bound to a feature whose
+`upperBound` is 1 are errors. The source text stays in the slot until the post-pass.
+
+**After pass 2**, once every target is named, a post-pass translates each term over the trace of
+this run and writes the printed image (`printJjel`, `printAction`) into the slot and into the
+binding's `targetValue`. The translation of one term:
+
+1. **Element names.** A free identifier that names a source element is replaced by the name of
+   its image: the one target of a matched rule (`traceEntries`, called and lazy rules excluded).
+   No image, more than one image (of one rule or of several), an image with no `name`, and an
+   image whose name another target shares are errors. A source name shared by two source
+   elements is an error too. A name that denotes no source element (`model`, `event`, a
+   metaclass, an enumeration, a lambda variable, a name bound by `forall` or `exists`) is kept.
+   Reference bindings keep their fail-open behaviour (§5.2); only terms are strict.
+2. **`self`, default context.** When the bound value is a slot of the matched element as it is
+   (`guard := guard`, `guard := m.guard`, `guard := self.guard`, `guard -> guard`), `self` keeps
+   its meaning, the owner of the slot, and `self.f` is kept when the target class has a feature
+   `f`; otherwise `'self.f' has no image`. Any other value (a computed text, another element's
+   slot, a nested creation) has no context: `self` in it is an error unless `translate` binds it.
+3. **`translate(term, map)`, explicit context** (§7.2). `term` is a text or a list of texts;
+   `map` an object whose keys are places, `'self.f'` or `'x.[a]'`, or names, `'self'` among
+   them, and whose values are JjEL texts (target terms, inserted as they are), target elements
+   (written by name), or source elements (written by the name of their image). Places are
+   substituted first (`substitute`, and `substituteAction` for the written place of an action,
+   which turns `self.battery := ...` into `model.[d1_battery] := ...`), then names, in one
+   simultaneous step: a name inside an inserted term is never translated again. Every slot
+   `self.f` the map does not hold is an error, `self.a.b` included (a navigation through an
+   unmapped slot; folding a navigation over the object diagram is the caller's business,
+   R-DCN-49), and so is a `self` left with no `'self'` entry.
+4. **Re-parse.** The printed image must parse back: an expression strictly, an action in plain
+   mode, or in the DCN mode when a slot target survives.
+
+Every defect goes to `errors` with `rule 'R', binding 'f' (line L:C) of 'x'` and the name, so the
+run fails and returns no target model (R-FA-14). A translated binding is not invertible (§5.4).
+The pieces are those of `jjel/transform/` (`substitute`, `substituteAction`, `renameFree`,
+`readsOf`, the printer); the executor writes no second printer or substitution.
+
+```jjtl
+Machine m -> Unit {
+    name   := name + '_u'
+    guard  := guard                                   -- 'p1.[level] > 0'  becomes  'p1_p.[level] > 0'
+    effect := translate(effect, { 'self.battery': 'model.[' + name + '_battery]' })
+}
+```
 
 ---
 
@@ -878,19 +941,66 @@ All JjEL builtins are available in JjTL expressions:
 
 **Collections:** `filter`, `map`, `flatMap`, `first`, `last`, `any`, `all`, `count`/`size`, `isEmpty`, `flatten`, `distinct`, `join`
 
-**Trace (registered by executor):** `resolve`, `resolveAll`
+**Trace (registered by executor):** `resolve`, `resolveAll`, `translate(term, map)`. `translate`
+returns a marker that only a binding into an `Expression` or `Action` feature accepts (§5.5);
+bound into any other feature it is an error.
 
 **Helpers:** All `helper` definitions in the transformation are registered as builtins.
 
+#### Host builtins
+
+A host that runs the executor can add builtins of its own (P-2026-11-30-1321):
+`new JjtlExecutor(ast, { hostBuiltins })`, where `hostBuiltins` maps a name to a synchronous
+JjEL function (`createFunction(params, impl)`). The option is optional; without it, or with an
+empty map, a run is unchanged.
+
+- **Registration.** Each run registers them on its root evaluation context after the executor's
+  own builtins (`range`, `resolve`, `resolveAll`, `translate`, the environment functions), the
+  helpers and the called rules. They are visible wherever those are: in bindings, guards, `let`,
+  and helper bodies.
+- **Names.** A host builtin whose name is already held by an executor builtin, a helper or a
+  called rule is an error of the run, `Host builtin '<name>' has the name of a builtin, a helper
+  or a called rule.`, raised before pass 1: the run fails and returns no target model. It never
+  shadows. A helper parameter that holds a function still shadows a host builtin inside the
+  helper body, as it shadows any builtin (§3.4).
+- **Results.** The value returned is a JjEL value and binds as any expression's value: into an
+  attribute, or, as a term text, into an `Expression` or `Action` feature directly or through
+  `translate(term, map)` (§5.5).
+- **Errors.** A host builtin that throws fails as any builtin does (R-FA-11, R-FA-13): the
+  mapping stops with `Builtin '<name>' failed in expression at line L, column C (rule '...',
+  source element '...'): <message>`, and the run returns no target model.
+
 ### 7.3 Context Binding
 
-For each source instance, the executor creates a child `EvaluationContext` with:
-- `source` → the source instance object
-- `self` → the target instance (when available)
-- `data` → the source model root
+The root context binds `data` and `source` to the whole source model (`classes` and
+`instances` too, when the source has them), and holds the helpers and builtins. For each
+source instance, the executor creates a child of it with:
+- `source`, `self` and `it` → the source instance (`self` is the source instance, not the
+  target; the target is reached through the trace, §5)
+- the alias of the rule, when it has one → the source instance
 - All non-`__` properties of the source instance as individual bindings (e.g., `name`, `isAbstract`, etc.)
+- `parent` → the container of the source instance (below)
+- `data` → the source model root, from the root context
 
-This means `name` and `source.name` are equivalent in expressions.
+This means `name` and `source.name` are equivalent in expressions. A helper body is not a
+child of this context but of the root (§3.4).
+
+**`parent`.** The container of a source object, bound as the bare name `parent` for the
+current instance, and readable as the property `x.parent` of any source object `x`: `self`,
+an alias, a helper parameter, a `forall` element, the handle of a `{ __ref }` value
+(P-2026-11-18-1815). Both forms resolve the same way:
+1. a user feature named `parent` wins;
+2. else `_containerId`, looked up in the source model (§4.2);
+3. else, only for an object that is not an element of the serialized source array (a string
+   `id`, and a `className` or `__type`), `father` / `eContainer` / `owner`, as L-layer proxies
+   and test objects carry it. An element of the array has no fallback: a root's `parent` is
+   null, and its own feature `father` (Families) is not read as its container.
+
+`x.parent` is a non-enumerable getter on the view or handle the expression reads, as the
+features of a `{ __ref }` handle are, so `Object.keys`, JSON and the trace see the same keys as
+before; it is lazy, so a cycle (`m.parent.daughters.first().parent`) is followed one read at a
+time, and `==` decides by id (P-2026-11-17-2219). Not covered: an element read straight from
+`data` (`data.filter(...).first().parent` is null), because `data` is the raw array.
 
 ### 7.4 All instances of a type: search `data`
 
@@ -1068,6 +1178,10 @@ the value names one of its literals, it writes that literal's **pointer** with
 an enum. A string naming no literal is written as-is, with a warning. This keeps the
 executor free of Jjodel pointers and confines the D-layer knowledge to the write-back.
 
+**Expression and Action values are written as translated texts.** A slot typed `Expression` or
+`Action` receives the printed image of §5.5, a string, through `writeAttribute` as any other
+string; an `Action [0..*]` receives one string per action, in order. No write-back change.
+
 **Every value that does not reach the model is now named.** A key that is neither an
 attribute of the target class, nor a resolved reference, nor a nested creation is reported
 with the instance, the feature and the reason. It used to fall between the attribute
@@ -1103,6 +1217,10 @@ that could not be placed is reported as above.
 | Wrapper body neither `-> Class` nor `forall` | Warning naming the feature, nothing created |
 | `forall` element is an unresolvable `{ __ref }` | One warning per collection, element iterated unresolved |
 | Value that reaches no attribute, reference or feature | Warning naming instance, key and reason |
+| A value bound into an `Expression` or `Action` feature that is not a text, or a text that does not parse, or a list into a single-valued one (§5.5) | **Error** at bind time: `rule 'Machine -> Unit', binding 'guard' (line L:C) of 'm1': 'a +' does not parse as an Expression: <reason>`. No target model |
+| A name in a term whose element has no image, or more than one, or an image with no name or a shared one (§5.5) | **Error** after pass 2: `...of 'm2': 'q9' has no image: no rule maps it`, `...: 'p1' has 2 images: 'p1_p' (Piece, rule '...'), 'p1_x' (Unit, rule '...')`. No target model |
+| `self` in a term with no context, a slot of `self` the target class lacks, a slot the `translate` map does not hold (a navigation through it included) (§5.5) | **Error** after pass 2: `'self' has no image: ...`, `'self.level' has no image: the target class 'Unit' has no feature 'level'`, `'self.distance' is read and has no entry in the translate map`. No target model |
+| `translate(...)` bound into a feature not typed `Expression` or `Action` | **Error** of the binding: `Failed to map ... : translate(...) is bound to 'label', which is not typed Expression or Action` |
 | Binding to a feature the target class does not declare, own or inherited (`name := ...` on a class with no `name`) | One warning per binding, before the run, with the metamodel known (#445): `Rule 'B -> Box', binding 'name' at line L, column C: 'name' is not a feature of target class 'Kid'; the value is not written to the model.` Let bodies included. Nothing is created; the executor keeps the value on its object and the write-back writes declared features only |
 
 No exceptions are thrown to the caller. All errors are caught and logged.

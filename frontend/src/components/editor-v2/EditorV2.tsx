@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState, useMemo, useEffect, useLayoutEffect } from 'react';
+import React, { useCallback, useRef, useState, useMemo, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 import { createPortal } from 'react-dom';
 import { isAdvancedMode } from '../../hooks/useInterfaceMode';
@@ -69,13 +69,16 @@ import { HighlightProvider, type HighlightState } from './contexts/HighlightCont
 import { getNextFreeHandleIndex, computePortDistribution } from './utils/portDistribution';
 import { getSideFromHandle } from './utils/edgeUtils';
 import { isMetamodelConnectionValid } from './utils/connectionValidity';
-import type { ClassNodeData, EnumNodeData, PackageNodeData, ObjectNodeData, ReferenceEdgeData, InheritanceEdgeData, CompositionEdgeData, InstanceReferenceEdgeData, AnchorConfig, AnchorSide, ReferenceKind, NotationMode, ColorScheme, CustomColorScheme, ActiveColorScheme } from './types';
+
+import type { ClassNodeData, EnumNodeData, PackageNodeData, ObjectNodeData, ReferenceEdgeData, InheritanceEdgeData, CompositionEdgeData, InstanceReferenceEdgeData, AnchorConfig, ReferenceKind, NotationMode, ColorScheme, ActiveColorScheme, NodeStyle, ActiveColorSet } from './types';
+import { readNodeStyle, readActiveColorSet, abstractSyntaxLookClasses, DEFAULT_COLOR_SET } from './types';
+
 import { EdgeTypePopup, type EdgeTypeChoice } from './components/EdgeTypePopup';
 import { M1ReferencePopup } from './components/M1ReferencePopup';
 import { useJjomSync } from './hooks/useJjomSync';
 import { useM1ReferenceEdges } from './hooks/useM1ReferenceEdges';
 import { useLayoutAutosave } from './hooks/useLayoutAutosave';
-import { useCustomPaletteStyleSheet } from './hooks/useCustomPaletteStyleSheet';
+import { createCustomPalette, customPaletteExists, deleteCustomPalette, isCustomPaletteId, renameCustomPalette, useCustomPalettes } from './hooks/customPaletteStore';
 import { useJjomSelection } from './hooks/useJjomSelection';
 import { useEditorMode, type MetaclassInfo, type MetaclassReference } from './hooks/useEditorMode';
 import { useClassRemoval } from './hooks/useClassRemoval';
@@ -140,6 +143,8 @@ import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polym
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { createViewInWorkbench, hasCreatableViewpoint, resolveParentViewpoint } from '../../utils/lastViewpoint';
 import DockManager from '../abstract/DockManager';
+import { chooseShowMembers, chooseViewPref, noteTabViewPref } from '../abstract/tabs/groupPersistence';
+import { openingColorView, openingNotationView } from './canvasViewChoices';
 import SimulationPanel from './sim/SimulationPanel';
 import { simPillVisible } from './sim/simRoleStatus';
 import { getSimRun, useSimVersion } from './sim/simRunState';
@@ -414,6 +419,11 @@ export interface EditorV2Props {
     viewpointId?: string | null;
     /** Sets the tab's viewpoint, for the toolbar picker (through EditorContext). */
     onViewpointChange?: (viewpointId: string | null) => void;
+    /** Split Right of this canvas's tab (R-MT-30): a new group right of it, a copy on the same viewpoint. Omitted: no split icon. */
+    onSplitRight?: () => void;
+    /** The dock tab this canvas renders in, for the View menu's Syntax and Colors (P-2026-11-20-2310). Omitted: the
+     *  standalone route, and the View menu does not reach this canvas. */
+    tabId?: string;
 }
 
 /**
@@ -512,7 +522,7 @@ function CodegenSlot({ modelid, isMetamodel }: { modelid: string; isMetamodel: b
  * Inner editor component that uses React Flow hooks.
  * Must be wrapped in ReactFlowProvider.
  */
-function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoint, onEditorModeChange, viewpointId, onViewpointChange }: EditorV2Props) {
+function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoint, onEditorModeChange, viewpointId, onViewpointChange, onSplitRight, tabId }: EditorV2Props) {
     // Phase 3: React Flow state — initialised from demo data when standalone,
     // or populated by useJjomSync when modelid is provided.
     const [nodes, setNodes, onNodesChange] = useNodesState(modelid ? [] : initialNodes);
@@ -599,6 +609,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // This editor's place in a split of canvases (multi-tab L6c, P-2026-11-08-1855): one palette, the active pane's.
     const [paneEl, setPaneEl] = useState<HTMLDivElement | null>(null);
     const canvasSplit = useCanvasSplit(paneEl);
+    // R-MT-30 (Q6): while a group without a canvas is active, the palette of the last active canvas shows collapsed.
+    const paletteCollapsedBySplit = useSyncExternalStore(DockManager.subscribeCanvasSplit, DockManager.getPaletteCollapsed);
     const inCanvasSplit = paneEl !== null && canvasSplit.panes.includes(paneEl);
     const activatePane = useCallback(() => { if (paneEl) DockManager.activateCanvasPane(paneEl); }, [paneEl]);
     const paneActivationRef = useRef<PaneActivation>('none');
@@ -1052,7 +1064,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     // the node label (see discovery §11/§12).
                     const vertexId = syncCreateObject(graphId, metaclassId, nextX, startY);
                     if (vertexId) {
-                        markDropCreated(vertexId);
+                        markDropCreated(vertexId, modelidRef.current);
                         const createdName = (LPointerTargetable.fromPointer(vertexId) as any)?.model?.name ?? className;
                         const newNode: Node = {
                             id: vertexId,
@@ -1173,69 +1185,99 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // Mirror of the IR interaction plan for stable-dep callbacks (same pattern as modeInfoRef).
     const irPlanRef = useRef<IRInteractionPlan | null>(null);
 
-    // Notation mode state with localStorage persistence
-    const VALID_NOTATIONS: NotationMode[] = ['uml', 'simplified', 'compact', 'wireframe', 'er'];
-    const [notation, setNotation] = useState<NotationMode>(() => {
-        const saved = localStorage.getItem('editor-v2-notation');
-        return VALID_NOTATIONS.includes(saved as NotationMode) ? (saved as NotationMode) : 'uml';
-    });
+    // Notation and colors are per tab (P-2026-11-21-0100): a canvas opens on its tab's value (the editor groups record),
+    // else on the last value chosen anywhere (the global key), else on the default. The tab's value is noted at mount
+    // and on every change, as EditorSwitch notes the viewpoint; only a choice writes the global key, so a reload that
+    // mounts several tabs leaves it on the last choice.
+    // One notation since P-2026-11-29-1742: a retired id, on the tab or in the global key, opens as uml, and compact
+    // with members hidden (openingNotationView). Both states are seeded from one read; the effects below rewrite the
+    // tab record to the mapped values at mount, as for an unknown id.
+    const [openingView] = useState(() => openingNotationView(tabId));
+    const [notation, setNotation] = useState<NotationMode>(openingView.notation);
 
-    useEffect(() => {
-        localStorage.setItem('editor-v2-notation', notation);
-    }, [notation]);
+    useEffect(() => { noteTabViewPref(tabId, 'notation', notation); }, [tabId, notation]);
 
-    // User-created (seed-driven) palettes — declared above colorScheme so the
-    // colorScheme initializer below can validate a persisted custom id.
-    const [customPalettes, setCustomPalettes] = useState<CustomColorScheme[]>(() => {
-        try {
-            const raw = localStorage.getItem('jjodel.customPalettes');
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed : [];
-        } catch { return []; }
-    });
+    // A choice (the chip, View › Syntax): the tab's value and the global key.
+    const chooseNotation = useCallback((next: NotationMode) => {
+        setNotation(next);
+        chooseViewPref(tabId, 'notation', next);
+    }, [tabId]);
 
-    useEffect(() => {
-        try { localStorage.setItem('jjodel.customPalettes', JSON.stringify(customPalettes)); } catch { /* quota / private mode */ }
-    }, [customPalettes]);
+    // Members shown or hidden, the third per-tab view pref (P-2026-11-29-1740): seeded and noted as the notation,
+    // default shown. No menu entry sets it yet; the canvas view publishes it.
+    const [showMembers, setShowMembers] = useState<boolean>(openingView.showMembers);
 
-    // Inject the runtime <style> for the custom palettes (built-ins are static SCSS).
-    useCustomPaletteStyleSheet(customPalettes);
+    useEffect(() => { noteTabViewPref(tabId, 'showMembers', showMembers); }, [tabId, showMembers]);
 
-    // Color scheme state with localStorage persistence
+    const chooseMembersShown = useCallback((next: boolean) => {
+        setShowMembers(next);
+        chooseShowMembers(tabId, next);
+    }, [tabId]);
+
+    // User-created (seed-driven) palettes: one store for every canvas since P-2026-11-30-1750, which also owns the
+    // one runtime <style> of their color sets. Declared above colorScheme so the opening read below sees the list.
+    const customPalettes = useCustomPalettes();
+
+    // Color scheme: per tab, as the notation above.
+    // Monochrome, High Contrast and Print open as `default` with a pair since P-2026-11-30-1438 (openingColorView):
+    // the scheme and the pair below are seeded from one read, and the effects rewrite the tab record to the mapped values.
+    // A stored custom palette scheme opens as `default` with the palette as the set while it exists (P-2026-11-30-1750).
     const VALID_SCHEMES: ColorScheme[] = ['default', 'monochrome', 'sapphire', 'amethyst', 'jade', 'terracotta', 'crimson', 'high-contrast', 'print'];
-    const [colorScheme, setColorScheme] = useState<ActiveColorScheme>(() => {
-        const saved = localStorage.getItem('editor-v2-color-scheme');
-        if (!saved) return 'default';
-        const isBuiltIn = VALID_SCHEMES.includes(saved as ColorScheme);
-        const isCustom = customPalettes.some(p => p.id === saved);
-        return isBuiltIn || isCustom ? saved : 'default';
-    });
+    const [openingColors] = useState(() => openingColorView(tabId,
+        v => VALID_SCHEMES.includes(v as ColorScheme), undefined, customPaletteExists));
+    const [colorScheme, setColorScheme] = useState<ActiveColorScheme>(openingColors.colorScheme);
+
+    useEffect(() => { noteTabViewPref(tabId, 'colorScheme', colorScheme); }, [tabId, colorScheme]);
+
+    // Node style and color set of the abstract syntax (P-2026-11-30-1205): on the root only while the scheme is
+    // `default`. Per tab since P-2026-11-30-1343, as the notation: the tab's value, else the global keys
+    // `editor-v2-node-style` and `editor-v2-color-set`, else Accent bar plus Blue; an unknown value is the default.
+    // View › Style and View › Colors set them (P-2026-11-30-1438), seeded with the scheme by `openingColorView`. The
+    // editor context does not carry them: no node reads the pair, the look is the root classes below.
+    const [nodeStyle, setNodeStyle] = useState<NodeStyle>(openingColors.nodeStyle);
+    const [colorSet, setColorSet] = useState<ActiveColorSet>(openingColors.colorSet);
+
+    useEffect(() => { noteTabViewPref(tabId, 'nodeStyle', nodeStyle); }, [tabId, nodeStyle]);
+    useEffect(() => { noteTabViewPref(tabId, 'colorSet', colorSet); }, [tabId, colorSet]);
+
+    // A choice: the tab's value and the global key, as a notation or colors choice.
+    const chooseNodeStyle = useCallback((next: NodeStyle) => {
+        const style = readNodeStyle(next);
+        setNodeStyle(style);
+        chooseViewPref(tabId, 'nodeStyle', style);
+    }, [tabId]);
+    const chooseColorSet = useCallback((next: ActiveColorSet) => {
+        const set = readActiveColorSet(next, customPaletteExists);
+        setColorSet(set);
+        chooseViewPref(tabId, 'colorSet', set);
+    }, [tabId]);
+
+    // A choice (View › Colors, its Palette submenu, the palette manager, a new palette): the tab's value and the global key.
+    const chooseColorScheme = useCallback((next: ActiveColorScheme) => {
+        setColorScheme(next);
+        chooseViewPref(tabId, 'colorScheme', next);
+    }, [tabId]);
+
+    // Create a seed-driven palette in the shared store and pick it, as a color set, in this tab only.
+    const handleCreateCustomPalette = useCallback((name: string, seed: string) => {
+        const id = createCustomPalette(name, seed);
+        chooseColorScheme('default');
+        chooseColorSet(id);
+    }, [chooseColorScheme, chooseColorSet]);
+
+    // Rename a custom palette (name only, id and seed unchanged): every canvas reads the new label at once.
+    const handleRenameCustomPalette = useCallback((id: string, name: string) => {
+        renameCustomPalette(id, name);
+    }, []);
+
+    // Delete a custom palette: every canvas whose set it was falls back to Blue at once (the effect below).
+    const handleDeleteCustomPalette = useCallback((id: string) => {
+        deleteCustomPalette(id);
+    }, []);
 
     useEffect(() => {
-        localStorage.setItem('editor-v2-color-scheme', colorScheme);
-    }, [colorScheme]);
-
-    // Create a seed-driven palette and immediately activate it.
-    const handleCreateCustomPalette = useCallback((name: string, seed: string) => {
-        const uuid = (typeof crypto !== 'undefined' && crypto.randomUUID)
-            ? crypto.randomUUID()
-            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-        const id = `custom-${uuid}`;
-        setCustomPalettes(prev => [...prev, { id, name, seed }]);
-        setColorScheme(id);
-    }, []);
-
-    // Rename a custom palette (name only — id/seed unchanged, so colors and the
-    // active scheme are unaffected). Persistence runs through the existing effect.
-    const handleRenameCustomPalette = useCallback((id: string, name: string) => {
-        setCustomPalettes(prev => prev.map(p => (p.id === id ? { ...p, name } : p)));
-    }, []);
-
-    // Delete a custom palette; if it was the active scheme, fall back to default.
-    const handleDeleteCustomPalette = useCallback((id: string) => {
-        setCustomPalettes(prev => prev.filter(p => p.id !== id));
-        setColorScheme(prev => (prev === id ? 'default' : prev));
-    }, []);
+        if (isCustomPaletteId(colorSet) && !customPalettes.some(p => p.id === colorSet)) setColorSet(DEFAULT_COLOR_SET);
+    }, [customPalettes, colorSet]);
 
     // Block native text selection on the canvas. CSS `user-select: none` is
     // not enough — the browser ignores it once a drag is already in flight,
@@ -1413,7 +1455,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 targetIds.has(n.id) ? { ...n, width: w, height: h, measured: undefined } : n
             ));
             // D-layer persistence (single TRANSACTION).
-            syncSizeBatchToJjom([...targetIds].map(id => ({ vertexId: id, w, h })));
+            syncSizeBatchToJjom([...targetIds].map(id => ({ vertexId: id, w, h })), undefined, modelidRef.current);
             scheduleLayoutSave();
         };
         window.addEventListener(JjodelEvents.PROPAGATE_VIEW_SIZE, handlePropagateSize);
@@ -2178,7 +2220,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
             if (isJjomMode) {
                 if (isInheritance) {
-                    const dEdgeId = syncInheritanceEdge(edgeSource, edgeTarget);
+                    const dEdgeId = syncInheritanceEdge(edgeSource, edgeTarget, modelidRef.current);
                     if (!dEdgeId) {
                         console.warn('[EditorV2] Failed to create JjOM edge');
                         setPendingConnection(null);
@@ -2186,7 +2228,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     }
                     edgeId = dEdgeId;
                 } else {
-                    const result = syncReferenceEdge(edgeSource, edgeTarget, refLabel, choice as any);
+                    const result = syncReferenceEdge(edgeSource, edgeTarget, refLabel, choice as any, modelidRef.current);
                     if (!result) {
                         console.warn('[EditorV2] Failed to create JjOM edge');
                         setPendingConnection(null);
@@ -2199,11 +2241,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 // adds the DVoidEdge to its cache without creating a duplicate
                 // RF edge. Without this, the sync detects the new DVoidEdge in
                 // subElementIds and appends a second RF edge to the canvas.
-                markDropCreated(edgeId);
-                syncEdgeLayoutToJjom(edgeId, {
-                    sourceSide: sourceSide as AnchorSide,
-                    targetSide: targetSide as AnchorSide,
-                });
+                markDropCreated(edgeId, modelidRef.current);
+
             } else {
                 edgeId = isInheritance ? `inh_${Date.now()}` : `ref_${Date.now()}`;
             }
@@ -2315,8 +2354,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
             // Create in JjOM
             const edgeId = metaRef.containment
-                ? syncCreateCompositionLink(edgeSource, edgeTarget, metaRef.name)
-                : syncCreateReferenceLink(edgeSource, edgeTarget, metaRef.name);
+                ? syncCreateCompositionLink(edgeSource, edgeTarget, metaRef.name, modelidRef.current)
+                : syncCreateReferenceLink(edgeSource, edgeTarget, metaRef.name, modelidRef.current);
 
             if (!edgeId) {
                 console.warn('[EditorV2] Failed to create M1 reference edge');
@@ -2324,11 +2363,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 return;
             }
 
-            markDropCreated(edgeId);
-            syncEdgeLayoutToJjom(edgeId, {
-                sourceSide: sourceSide as AnchorSide,
-                targetSide: targetSide as AnchorSide,
-            });
+            markDropCreated(edgeId, modelidRef.current);
+
 
             const newEdge: Edge = {
                 id: edgeId,
@@ -2415,7 +2451,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 closeGroup(() => true);
                 return;
             }
-            markDropCreated(vertexId);
+            markDropCreated(vertexId, modelidRef.current);
 
             // The creation TRANSACTION commits in a microtask (CLAUDE.md §9.2):
             // the endpoint slot proxies are not writable synchronously here
@@ -2663,7 +2699,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                                 takeSnapshot();
                                 const created = syncCreateObject(graphId, metaclassId, position.x, position.y);
                                 if (!created) return;
-                                markDropCreated(created);
+                                markDropCreated(created, modelidRef.current);
                                 const name = (LPointerTargetable.fromPointer(created as any) as any)?.model?.name ?? className;
                                 setNodes((nds) => [...nds, {
                                     id: created, type: 'objectNode', position,
@@ -2764,7 +2800,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
                 // Create RF node instantly at drop position
                 if (vertexId) {
-                    markDropCreated(vertexId);
+                    markDropCreated(vertexId, modelidRef.current);
                     const newNode: Node = {
                         id: vertexId,
                         type: nodeType,
@@ -3120,7 +3156,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             // Clear the persisted manual-resize flag and save, so the reset
             // survives a reload (the transformers gate width/height on it).
             if (isJjomMode) {
-                syncSizeResetToJjom(nodeId);
+                syncSizeResetToJjom(nodeId, undefined, modelidRef.current);
                 scheduleLayoutSave();
             }
             requestAnimationFrame(() => requestAnimationFrame(() => updateNodeInternals(nodeId)));
@@ -3612,7 +3648,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         // Read it back for the node label (see discovery §11/§12).
         const vertexId = syncCreateObject(graphId, childClass.id, childX, childY);
         if (vertexId) {
-            markDropCreated(vertexId);
+            markDropCreated(vertexId, modelidRef.current);
             const createdName = (LPointerTargetable.fromPointer(vertexId) as any)?.model?.name ?? childClass.name;
             const childNode: Node = {
                 id: vertexId,
@@ -3627,10 +3663,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 } as ObjectNodeData,
             };
             setNodes(nds => [...nds, childNode]);
-            const edgeId = syncCreateCompositionLink(parentNode.id, vertexId, refName);
+            const edgeId = syncCreateCompositionLink(parentNode.id, vertexId, refName, modelidRef.current);
             // Immediately create RF edge with proper anchoring (closest sides)
             if (edgeId) {
-                markDropCreated(edgeId);
+                markDropCreated(edgeId, modelidRef.current);
                 // Child is to the right → parent-right, child-left
                 const srcSide = 'right';
                 const tgtSide = 'left';
@@ -4511,14 +4547,14 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 const s = result.sizes.get(n.id);
                 return { id: n.id, x: n.position.x, y: n.position.y, ...(s ? { w: s.w, h: s.h } : {}) };
             });
-            if (moved.length > 0) syncPositionBatchToJjom(moved, layoutKey);
+            if (moved.length > 0) syncPositionBatchToJjom(moved, layoutKey, modelidRef.current);
             // A partition or a container sized by hand that its content outgrew (S6): its new size, still by hand. The
             // presentation pass reads boxes off the records, which land a dispatch later: once they show the new sizes
             // (bounded retry), those nodes are handed back with a new `data` (the stabilizer above lets a node through on
             // its data's identity, not on a copy of the node) so the pass runs on them.
             if (result.sizes.size > 0) {
                 const unmoved = [...result.sizes].filter(([v]) => !result.positions.has(v));
-                if (unmoved.length > 0) syncSizeBatchToJjom(unmoved.map(([vertexId, s]) => ({ vertexId, w: s.w, h: s.h })), layoutKey);
+                if (unmoved.length > 0) syncSizeBatchToJjom(unmoved.map(([vertexId, s]) => ({ vertexId, w: s.w, h: s.h })), layoutKey, modelidRef.current);
                 const redraw = (attempt: number) => {
                     const idl = (store.getState() as any).idlookup ?? {};
                     const landed = [...result.sizes].every(([v, s]) => {
@@ -4577,7 +4613,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         for (const n of layoutedNodes) {
             updates.push({ id: n.id, x: n.position.x, y: n.position.y });
         }
-        if (updates.length > 0) syncPositionBatchToJjom(updates, tabLayoutKey());
+        if (updates.length > 0) syncPositionBatchToJjom(updates, tabLayoutKey(), modelidRef.current);
 
         // Recalc non-pinned edge sides on the FINAL ELK geometry, then re-index.
         // applyDistribution alone only re-indexes handles and inherits the side that
@@ -5130,17 +5166,17 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         // The position and the membership in ONE composite action: one undo restores both (LIR §1).
                         const ops = gvDrop.ops;
                         TRANSACTION('graphVertex membership', () => {
-                            if (positionWrites.length > 0) syncPositionBatchToJjom(positionWrites);
+                            if (positionWrites.length > 0) syncPositionBatchToJjom(positionWrites, undefined, modelidRef.current);
                             applyMembershipOps(ops);
                         });
                     } else if (positionWrites.length > 0) {
-                        syncPositionBatchToJjom(positionWrites);
+                        syncPositionBatchToJjom(positionWrites, undefined, modelidRef.current);
                     }
                     // Faithful mode: flush any pending RAF-throttled writes
                     for (const c of dragEndChanges) {
                         if (getSyncMode(c.id) === 'faithful') {
                             cancelThrottle(`jjom_drag_${c.id}`);
-                            syncPositionToJjom(c.id, c.position.x, c.position.y);
+                            syncPositionToJjom(c.id, c.position.x, c.position.y, undefined, modelidRef.current);
                         }
                     }
                     // Positions are now committed to the D-layer — debounce a
@@ -5157,7 +5193,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     rafThrottle(
                         `jjom_drag_${c.id}`,
                         (pos: { x: number; y: number }) => {
-                            syncPositionToJjom(c.id, pos.x, pos.y);
+                            syncPositionToJjom(c.id, pos.x, pos.y, undefined, modelidRef.current);
                         },
                         32, // ~30fps matching classic editor
                     )({ x: c.position.x, y: c.position.y });
@@ -5174,14 +5210,14 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         const w = c.dimensions?.width ?? node?.measured?.width;
                         const h = c.dimensions?.height ?? node?.measured?.height;
                         if (w !== undefined && h !== undefined) {
-                            syncSizeToJjom(c.id, w, h);
+                            syncSizeToJjom(c.id, w, h, undefined, modelidRef.current);
                             sizeSynced = true;
                         }
                     }
                     for (const c of changes.filter((ch: any) => ch.type === 'dimensions' && ch.resizing === false)) {
                         const pair = pairedPartitionSizes(c.id);
                         if (pair.length > 0) {
-                            syncSizeBatchToJjom(pair);
+                            syncSizeBatchToJjom(pair, undefined, modelidRef.current);
                             sizeSynced = true;
                         }
                     }
@@ -5316,7 +5352,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         });
     }, []);
 
-    const editorContextValue = useMemo(() => ({ takeSnapshot, notation, onEdgeDataChange: handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelId: modelid, viewpointId, onViewpointChange }), [takeSnapshot, notation, handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelid, viewpointId, onViewpointChange]);
+    const editorContextValue = useMemo(() => ({ takeSnapshot, notation, onEdgeDataChange: handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelId: modelid, viewpointId, onViewpointChange, showMembers }), [takeSnapshot, notation, handleEdgeChange, recalculateAnchors, selectChildElement, selectEdge, showEdgeLabels, showSingletons, singletonConformTypeIds, singletonClassIdsByType, modelid, viewpointId, onViewpointChange, showMembers]);
 
     // Model info for PropertiesPanel (when nothing is selected)
     const modelInfoData = useMemo(() => {
@@ -5561,7 +5597,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             allClasses={modeInfo.allClasses}
             selectedDObjectId={lastSelectedModelElement ?? null}
             onItemActivate={onPaletteActivate}
-            collapsed={!!scriptPreview?.owner}
+            collapsed={!!scriptPreview?.owner || paletteCollapsedBySplit}
             ontoSections={ontoSections}
             onOntoActivate={onOntoActivate}
             onDeclareBinding={advancedMode ? onDeclareBinding : undefined}
@@ -5606,7 +5642,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
     return (
         <EditorContext.Provider value={editorContextValue}>
-            <div ref={setPaneEl} className={`editor-v2 theme-light notation-${notation}${colorScheme !== 'default' ? ` scheme-${colorScheme}` : ''}${showEdgeLabels ? ' show-edge-labels' : ''}${showBackground ? '' : ' hide-background'}${highlightModeActive ? ' highlight-mode' : ''}${inCanvasSplit ? ' editor-v2--split-pane' : ''}${inCanvasSplit && canvasSplit.active === paneEl ? ' editor-v2--active-pane' : ''}`} tabIndex={0} onKeyDown={onKeyDown} {...paneGuardProps}>
+            <div ref={setPaneEl} className={`editor-v2 theme-light notation-${notation}${colorScheme !== 'default' ? ` scheme-${colorScheme}` : ''}${abstractSyntaxLookClasses(colorScheme, nodeStyle, colorSet)}${showEdgeLabels ? ' show-edge-labels' : ''}${showBackground ? '' : ' hide-background'}${highlightModeActive ? ' highlight-mode' : ''}${inCanvasSplit ? ' editor-v2--split-pane' : ''}${inCanvasSplit && canvasSplit.active === paneEl ? ' editor-v2--active-pane' : ''}`} tabIndex={0} onKeyDown={onKeyDown} {...paneGuardProps}>
                 <UniquenessProblemSync modelid={modelid} />
                 <ConformanceProblemSync modelid={modelid} graphId={graphId} />
                 <InstantiationProblemSync modelid={modelid} graphId={graphId} />
@@ -5618,6 +5654,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 {bindingMetamodel && <OntoBindingModal modelId={bindingMetamodel} onClose={() => setBindingMetamodel(null)} />}
                 <div className="editor-v2__main" onPointerDownCapture={activatePane} onFocusCapture={activatePane}>
                     <Toolbar
+                        tabId={tabId}
                         commandsDisabled={autoLayoutBusy || (paneEl !== null && paneIsInactive(canvasSplit, paneEl))}
                         snapEnabled={snapEnabled}
                         onToggleSnap={handleToggleSnap}
@@ -5630,9 +5667,15 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         canUndo={isJjomMode ? dUndoLen > 0 : canUndo}
                         canRedo={isJjomMode ? dRedoLen > 0 : canRedo}
                         notation={notation}
-                        onNotationChange={setNotation}
+                        onNotationChange={chooseNotation}
                         colorScheme={colorScheme}
-                        onColorSchemeChange={setColorScheme}
+                        onColorSchemeChange={chooseColorScheme}
+                        showMembers={showMembers}
+                        onShowMembersChange={chooseMembersShown}
+                        nodeStyle={nodeStyle}
+                        onNodeStyleChange={chooseNodeStyle}
+                        colorSet={colorSet}
+                        onColorSetChange={chooseColorSet}
                         customPalettes={customPalettes}
                         onCreateCustomPalette={handleCreateCustomPalette}
                         onRenamePalette={handleRenameCustomPalette}
@@ -5640,6 +5683,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                         zoomLevel={activeController ? activeZoomLevel : undefined}
                         onZoomIn={activeController ? handleActiveZoomIn : undefined}
                         onZoomOut={activeController ? handleActiveZoomOut : undefined}
+                        onSplitRight={onSplitRight}
                         onResetZoom={activeController ? handleActiveResetZoom : undefined}
                         selectedCount={selectedNodes.length}
                         onAlignLeft={() => withSnapshot(alignLeft)}
@@ -5765,7 +5809,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
  * Editor V2 - Metamodel Editor based on React Flow.
  * Supports Package, Class, Enumeration nodes and Reference edges.
  */
-function EditorV2({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoint, onEditorModeChange, viewpointId, onViewpointChange }: EditorV2Props) {
+function EditorV2({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoint, onEditorModeChange, viewpointId, onViewpointChange, onSplitRight, tabId }: EditorV2Props) {
     return (
         <ReactFlowProvider>
             <EditorV2Inner
@@ -5777,6 +5821,8 @@ function EditorV2({ modelid, onSwitchEditor, classicSlot, editorMode, hasViewpoi
                 onEditorModeChange={onEditorModeChange}
                 viewpointId={viewpointId}
                 onViewpointChange={onViewpointChange}
+                onSplitRight={onSplitRight}
+                tabId={tabId}
             />
         </ReactFlowProvider>
     );

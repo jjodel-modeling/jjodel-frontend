@@ -238,3 +238,63 @@ describe('layoutPartitions — cover: the frame follows its children on four sid
         expect(l.container).toEqual({ x: 60, y: 100, w: 440, h: 200 });
     });
 });
+
+/**
+ * P-2026-11-27-2340 (R-GV-19, R-DCN-39): `contentAbove` starts the partitions under the container's own content (its
+ * name and rows), measured on the main axis: a static class with its rows, then its viewpoints. Without it the content
+ * only floors the box, as before.
+ */
+describe('layoutPartitions — content above the partitions', () => {
+    const drone = (extra: any = {}) => layoutPartitions({
+        container: { x: 44, y: 60, contentW: 240, contentH: 110 },
+        partitions: [{ content: 100, contentCross: 300 }, { content: 60, contentCross: 200 }],
+        contentAbove: true,
+        ...extra,
+    });
+    it('starts the first partition under the content; the box is the content plus the stack', () => {
+        const l = drone();
+        expect(l.partitions).toEqual([{ x: 44, y: 170, w: 300, h: 100 }, { x: 44, y: 270, w: 300, h: 60 }]);
+        expect(l.container).toEqual({ x: 44, y: 60, w: 300, h: 270 });
+    });
+    it('is as wide as the wider of the content and the partitions, which span it', () => {
+        const l = drone({ container: { x: 44, y: 60, contentW: 400, contentH: 110 } });
+        expect(l.container).toEqual({ x: 44, y: 60, w: 400, h: 270 });
+        expect(l.partitions.map(r => r.w)).toEqual([400, 400]);
+    });
+    it('without the key the content only floors the box: the partitions start at the top, as before', () => {
+        const l = drone({ contentAbove: undefined });
+        expect(l.partitions).toEqual([{ x: 44, y: 60, w: 300, h: 100 }, { x: 44, y: 160, w: 300, h: 60 }]);
+        expect(l.container).toEqual({ x: 44, y: 60, w: 300, h: 160 });
+    });
+    it('a band and the padding come first: band, content, padding, then the stack', () => {
+        const l = layoutPartitions({
+            container: { x: 0, y: 0, contentW: 100, contentH: 50 }, header: { side: 'n', size: 24 }, padding: 8,
+            partitions: [{ content: 40, contentCross: 80 }], contentAbove: true,
+        });
+        expect(l.header).toEqual({ x: 0, y: 0, w: 100, h: 24 });
+        expect(l.partitions).toEqual([{ x: 8, y: 82, w: 84, h: 40 }]);
+        expect(l.container).toEqual({ x: 0, y: 0, w: 100, h: 130 });
+    });
+    it('a child inside the region moves nothing; one above it moves the origin up, the content with it', () => {
+        const at = (y0: number) => layoutPartitions({
+            container: { x: 100, y: 100, contentW: 200, contentH: 80 }, contentAbove: true,
+            partitions: [{ content: 92, cover: { x0: 120, y0, x1: 300, y1: 260 } }],
+        });
+        const rest = at(196);
+        expect(rest.container).toEqual({ x: 100, y: 100, w: 200, h: 172 });
+        expect(rest.partitions).toEqual([{ x: 100, y: 180, w: 200, h: 92 }]);
+        // The child's top at 150 is above where the region starts (180): the partition reaches it and the content, 80
+        // high, sits above it; the frame moved, the child did not.
+        const up = at(150);
+        expect(up.partitions).toEqual([{ x: 100, y: 150, w: 200, h: 122 }]);
+        expect(up.container).toEqual({ x: 100, y: 70, w: 200, h: 202 });
+    });
+    it('on a horizontal stack the same code puts the content before the partitions on x (validateIR refuses it)', () => {
+        const l = layoutPartitions({
+            container: { x: 10, y: 20, contentW: 120, contentH: 40 }, axis: 'horizontal',
+            partitions: [{ content: 70, contentCross: 150 }], contentAbove: true,
+        });
+        expect(l.partitions).toEqual([{ x: 130, y: 20, w: 70, h: 150 }]);
+        expect(l.container).toEqual({ x: 10, y: 20, w: 190, h: 150 });
+    });
+});

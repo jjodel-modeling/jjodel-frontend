@@ -7,7 +7,9 @@
  *   initial marking holds, one for each fired step whose postset holds it,
  *   whatever the weight, a self-loop included;
  * - the firings of every transition, the fired steps that chose it.
- * A halted step, a discard and a quiescence count nothing.
+ * A discard, a quiescence and a halted step count nothing, save the step a
+ * halting state stopped (R-SIM-149): its selector fires once and the halting
+ * state is visited once, the state it reached though σ was kept.
  *
  * Gathered by observing the live run (`simObserveRun`), which the canvas layer
  * does after each render: the trace entries not seen yet are counted, found by
@@ -97,8 +99,16 @@ export function simObserveRun(modelId: string, run: SimRun): void {
         while (from < shared && entry.trace[from] === trace[from]) from++;
     }
     const byId = new Map(run.net.transitions.map(t => [t.id, t]));
-    for (const t of trace.slice(from)) {
-        if (t.kind !== 'fired' || t.selector === null) continue;
+    const halting = run.halt?.kind === 'halting' ? run.halt.place : null;
+    for (const [i, t] of trace.slice(from).entries()) {
+        if (t.selector === null) continue;
+        if (t.kind === 'halted' && halting !== null && from + i === trace.length - 1) {
+            add(firings, t.selector);
+            add(visits, halting);
+            changed = true;
+            continue;
+        }
+        if (t.kind !== 'fired') continue;
         add(firings, t.selector);
         for (const arc of byId.get(t.selector)?.postset ?? []) add(visits, arc.place);
         changed = true;

@@ -377,7 +377,7 @@ async function fit(page: Page): Promise<void> {
 }
 
 async function pickViewpoint(page: Page, name: string): Promise<void> {
-    await page.locator('.toolbar-viewpoint-trigger:not([disabled]):visible').first().click();
+    await page.locator('.dock-tabpane-active button.syntax-chip:enabled:visible').first().click();
     await wait(page, 400);
     await page.locator('.toolbar-viewpoint-menu__option', { hasText: name }).first().click();
     await wait(page, 4000);

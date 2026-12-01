@@ -14,7 +14,9 @@
  *   exceeds k (R-SIM-23: the run stops, it does not saturate); then the actions
  *   of every site, all read on σ and written together, a double assignment or a
  *   value outside its domain halting the run; then the derived attributes of
- *   σ′, when the caller passes their oracle (lane C2, R-SIM-73);
+ *   σ′, when the caller passes their oracle (lane C2, R-SIM-73); last, a
+ *   post-marking that marks a halting place halts `halting` with σ as before
+ *   the step, the whole firing refused (R-SIM-149);
  * - status (R-SIM-29): five values on the candidate set.
  *
  * Interleaving (R-SIM-7): one firing per step, chosen by the caller.
@@ -270,6 +272,11 @@ function applyAll(
  * parallel write (R-SIM-73): a semantic failure halts `derived`, a value
  * outside its domain `domain`, both with σ unchanged; a presentation failure
  * leaves that value out and the step goes on. Without it σ′ has no derived part.
+ *
+ * After every other halt, a post-marking that marks a place of `net.halting`
+ * halts `halting` on that place, σ and the marking as before the step
+ * (R-SIM-149): a halting place is never entered. A discard or a quiescence
+ * fires nothing and never halts so, a halting place marked in σ0 included.
  */
 export function step(
     net: CompiledNet, cfg: NetConfiguration, selector: string | null, guards: GuardOracle, actions: ActionOracle,
@@ -334,6 +341,10 @@ export function step(
             }
         }
         state = { ...assigned, derived: out.derived };
+    }
+    // R-SIM-149: last, so a step that also breaks another rule halts on that one.
+    if (net.halting) {
+        for (const [place, n] of marking) if (n !== 0 && net.halting.has(place)) return halted({ kind: 'halting', place });
     }
     return {
         kind: 'fired',

@@ -201,7 +201,6 @@ function UnifiedEdge(props: EdgeProps) {
     const notation = useEditorContextSafe()?.notation ?? 'uml';
     const selectEdge = useEditorContextSafe()?.selectEdge;
     const showEdgeLabels = useEditorContextSafe()?.showEdgeLabels ?? false;
-    const isERNotation = notation === 'er';
     const isSelfLoop = source === target;
 
     // E-route: the non-orthogonal styles replace the drawn path only. Self-loops keep
@@ -760,16 +759,6 @@ function UnifiedEdge(props: EdgeProps) {
         };
     }, [irTargetGlyph, junctionIn?.primary, junctionOut?.primary, junctionInGeom, junctionOutGeom]);
 
-    // ─── ISA label midpoint (inheritance ER notation) ───
-    const midPoint = useMemo(() => {
-        const pts = parsePathPoints(spreadPath);
-        if (pts.length < 2) return { x: (sourceX + targetX) / 2, y: (sourceY + targetY) / 2 };
-        const mid = Math.floor(pts.length / 2);
-        const p1 = pts[mid - 1];
-        const p2 = pts[mid];
-        return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-    }, [spreadPath, sourceX, sourceY, targetX, targetY]);
-
     // ─── Label commit (reference edges) ───
     // Same pattern as ClassNode's commitFieldEdit for attributes:
     // 1. Update RF state immediately (optimistic)
@@ -810,7 +799,7 @@ function UnifiedEdge(props: EdgeProps) {
 
     // ─── Notation-dependent visibility ───
     const showDiamonds = notation === 'uml' && !isInheritance && !isM1Edge;
-    const showCardinality = (notation === 'uml' || notation === 'wireframe') && !isInheritance && !isM1Edge;
+    const showCardinality = notation === 'uml' && !isInheritance && !isM1Edge;
     const cardinality = ref ? formatCardinality(ref.lowerBound, ref.upperBound) : '';
 
     // ─── Marker IDs (unique per edge) ───
@@ -862,31 +851,29 @@ function UnifiedEdge(props: EdgeProps) {
 
         return (
             <>
-                {!isERNotation && (
-                    <defs>
-                        <marker
-                            id={treeMarkerId}
-                            viewBox="0 0 12 10"
-                            refX="7"
-                            refY="5"
-                            markerWidth="12"
-                            markerHeight="10"
-                            // Without this, markerUnits is 'strokeWidth' and the SVG
-                            // viewport scales by the stroke-width of the path that
-                            // references the marker: the 1.5px line would render the
-                            // triangle at 18x15 instead of 12x10. The size of the
-                            // inheritance triangle is fixed, and does not follow the
-                            // line weight or the selection.
-                            markerUnits="userSpaceOnUse"
-                            orient="auto"
-                        >
-                            <path
-                                d="M 0 0 L 12 5 L 0 10 Z"
-                                className={`inheritance-marker ${selectedClass}`}
-                            />
-                        </marker>
-                    </defs>
-                )}
+                <defs>
+                    <marker
+                        id={treeMarkerId}
+                        viewBox="0 0 12 10"
+                        refX="7"
+                        refY="5"
+                        markerWidth="12"
+                        markerHeight="10"
+                        // Without this, markerUnits is 'strokeWidth' and the SVG
+                        // viewport scales by the stroke-width of the path that
+                        // references the marker: the 1.5px line would render the
+                        // triangle at 18x15 instead of 12x10. The size of the
+                        // inheritance triangle is fixed, and does not follow the
+                        // line weight or the selection.
+                        markerUnits="userSpaceOnUse"
+                        orient="auto"
+                    >
+                        <path
+                            d="M 0 0 L 12 5 L 0 10 Z"
+                            className={`inheritance-marker ${selectedClass}`}
+                        />
+                    </marker>
+                </defs>
 
                 {/* Invisible hit-test paths */}
                 <path
@@ -911,7 +898,7 @@ function UnifiedEdge(props: EdgeProps) {
                     d={trunkPathFinal}
                     fill="none"
                     className={`inheritance-edge ${selectedClass} ${hlClass}`}
-                    markerEnd={isERNotation ? undefined : `url(#${treeMarkerId})`}
+                    markerEnd={`url(#${treeMarkerId})`}
                 />
 
                 {/* Bar + branches (with bridge arcs) */}
@@ -947,22 +934,6 @@ function UnifiedEdge(props: EdgeProps) {
                         targetNodeId={target}
                         selected={!!selected}
                     />
-                )}
-
-                {/* ISA label for ER notation on trunk */}
-                {isERNotation && (
-                    <EdgeLabelRenderer>
-                        <div
-                            className={`edge-label ${selectedClass} ${hlClass}`}
-                            style={{
-                                position: 'absolute', 
-                                transform: `translate(-50%, -50%) translate(${targetX}px, ${targetY + 16}px)`,
-                                pointerEvents: 'none',
-                            }}
-                        >
-                            <span className="edge-label__text edge-label__isa">ISA</span>
-                        </div>
-                    </EdgeLabelRenderer>
                 )}
             </>
         );
@@ -1020,7 +991,7 @@ function UnifiedEdge(props: EdgeProps) {
 
     const markerEnd = isIREdge ? (irTargetGlyph ? `url(#${markerIREndTargetId})` : irMarkerUrl(irTargetTermination))
         : isInheritance
-        ? (isERNotation ? undefined : `url(#${markerTriangleId})`)
+        ? `url(#${markerTriangleId})`
         : `url(#${markerArrowId})`;
 
     // E0: IR line style applied inline on the visible path (overrides the CSS class
@@ -1054,7 +1025,7 @@ function UnifiedEdge(props: EdgeProps) {
     //   - M1 labels are hidden until edge hover/selection (or the global toggle),
     //     so they mount only then;
     //   - M2 reference labels mount when they carry text (or during rename);
-    //   - the cardinality badge and the ER-notation ISA label mount when shown.
+    //   - the cardinality badge mounts when shown.
     const refLabelVisible = !isInheritance && (
         editing ||
         (isIREdge && irLabelAlwaysVisible) ||   // D6: an IR-authored edge label is always visible
@@ -1063,10 +1034,9 @@ function UnifiedEdge(props: EdgeProps) {
             : (!!labelText && labelText !== 'newRef'))
     );
     const cardinalityVisible = showCardinality && !!cardinality;
-    const isaLabelVisible = isInheritance && isERNotation;
     // R-VP-23: an authored end label mounts it too; false on every edge without one.
     const endLabelsVisible = endLabelTransforms !== null;
-    const showLabelPortal = refLabelVisible || cardinalityVisible || isaLabelVisible || endLabelsVisible;
+    const showLabelPortal = refLabelVisible || cardinalityVisible || endLabelsVisible;
 
     return (
         <>
@@ -1116,7 +1086,7 @@ function UnifiedEdge(props: EdgeProps) {
                 )}
 
                 {/* Inheritance marker */}
-                {isInheritance && !isERNotation && (
+                {isInheritance && (
                     <marker
                         id={markerTriangleId}
                         viewBox="0 0 12 10"
@@ -1427,20 +1397,6 @@ function UnifiedEdge(props: EdgeProps) {
                             : text}
                     </div>
                 ) : null))}
-
-                {/* ISA label for ER notation (inheritance only) */}
-                {isInheritance && isERNotation && (
-                    <div
-                        className={`edge-label ${selected ? 'selected' : ''} ${hlClass}`}
-                        style={{
-                            position: 'absolute',
-                            transform: `translate(-50%, -50%) translate(${midPoint.x}px, ${midPoint.y}px)`,
-                            pointerEvents: 'none',
-                        }}
-                    >
-                        <span className="edge-label__text edge-label__isa">ISA</span>
-                    </div>
-                )}
             </EdgeLabelRenderer>
             )}
         </>

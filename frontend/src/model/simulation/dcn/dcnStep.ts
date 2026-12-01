@@ -19,6 +19,10 @@
  *   throw is an `exception`), then the precondition, compiled in the DCN subset
  *   mode. An action is compiled in the DCN action mode, so a slot write carries
  *   `slot: true`.
+ * - Bare names (R-DCN-54): the precondition and the body of a transition are
+ *   qualified in the scope `readDcnStep` records for it (`dcnBareNames.ts`): a
+ *   bare feature name reads `self.<name>`, a bare action target writes it, and a
+ *   bare name that resolves to nothing is a defect, never a silent element.
  * - The arguments of an invocation (R-SIM-88, R-DCN-15) are names in its body and
  *   precondition, read as `self.[name]` reads them: the value of the press, and a
  *   slot of that name keeps σ. Below the three roots, above the instances. A
@@ -57,6 +61,9 @@ import { JjelEvaluator, isJjelObject } from '../../../jjel/evaluator';
 import type { EvaluationContext, JjelValue, JjelWarning } from '../../../jjel/evaluator';
 import { isBitVector } from '../../../jjel/evaluator/context';
 import type { JjelExpression } from '../../../jjel/types/ast';
+import { qualifyBareNames } from '../../../jjel/transform/qualify';
+import type { BareNameScope } from '../../../jjel/transform/qualify';
+import { dcnBareNameMessage, dcnBareNameScopes } from '../../dcn/dcnBareNames';
 import { describeType, firstAbsence } from '../../jjelTriState';
 import type { SimNucleus } from '../../../components/editor-v2/sim/simNucleus';
 import { compileActions } from '../actionEvaluator';
@@ -92,6 +99,11 @@ export interface DcnStepModel {
     readonly flags: ReadonlyMap<string, DcnViewpointFlags>;
     /** A redefinition's transition id to the transition id of the static operation it redefines. */
     readonly redefines: ReadonlyMap<string, string>;
+    /**
+     * Transition id to the scope its precondition and body qualify bare names in, and the name of the static
+     * class that scope is of (R-DCN-54, `dcnBareNames.ts`). A transition with none is not qualified.
+     */
+    readonly bareNames?: ReadonlyMap<string, { readonly scope: BareNameScope; readonly owner: string }>;
 }
 
 /** The classification of one σ: instance to viewpoint name to its active classes, and the first halt it implies. */
@@ -142,7 +154,16 @@ export function readDcnStep(input: DcnCompileInput, model: DcnModel): DcnStepMod
             if (redefined) redefines.set(e.id, redefined.id);
         }
     }
-    return { model, flags, redefines };
+    const scopes = dcnBareNameScopes(view, input.binding, stc);
+    const bareNames = new Map<string, { scope: BareNameScope; owner: string }>();
+    for (const e of model.compiled.entries.values()) {
+        const owner = scopes.ownerOf(e.dynamicClass ?? e.element);
+        if (owner === undefined) continue;
+        const redefined = model.compiled.entries.get(redefines.get(e.id) ?? '');
+        const bound = [...e.inputs, ...(redefined?.inputs ?? [])].map(i => i.attr);
+        bareNames.set(e.id, { scope: scopes.scope(owner, bound), owner: view.nameOf(owner) ?? owner });
+    }
+    return { model, flags, redefines, bareNames };
 }
 
 /** Path B, as for guards and actions: no context at construction. */
@@ -275,7 +296,29 @@ export function dcnNucleus(m: DcnStepModel, snapshot: SimSnapshot, policy: DcnPo
         return undefined;
     };
 
-    const compiledGuards = new Map<string, CompiledGuard>();
+    /** The precondition of `site` with its bare names qualified (R-DCN-54); one that resolves to nothing is a defect. */
+    const qualifiedGuard = (site: string, g: CompiledGuard): CompiledGuard | GuardOutcome => {
+        const bare = m.bareNames?.get(site);
+        if (bare === undefined || g.expr === null || g.defect !== null) return g;
+        const q = qualifyBareNames(g.expr, bare.scope);
+        if (q.unresolved.length > 0) return { kind: 'defect', reason: 'absent-identifier', detail: `the precondition reads ${dcnBareNameMessage(q.unresolved[0], bare.owner)}` };
+        return { ...g, expr: q.ast };
+    };
+
+    /** The actions of `site` with their bare names qualified (R-DCN-54); one that resolves to nothing never runs. */
+    const qualifiedActions = (site: string, list: CompiledAction[]): CompiledAction[] => {
+        const bare = m.bareNames?.get(site);
+        if (bare === undefined) return list;
+        return list.map(c => {
+            if (c.action === null || c.defect !== null) return c;
+            const q = qualifyBareNames(c.action, bare.scope);
+            return q.unresolved.length > 0
+                ? { ...c, defect: `the action reads ${dcnBareNameMessage(q.unresolved[0], bare.owner)}` }
+                : { ...c, action: q.ast };
+        });
+    };
+
+    const compiledGuards = new Map<string, CompiledGuard | GuardOutcome>();
     const guards: GuardOracle = (site, event, access) => {
         const entry = compiled.entries.get(site);
         if (entry === undefined) return { kind: 'defect', reason: 'no-handle', detail: `${site} is no transition of the DCN net` };
@@ -291,9 +334,10 @@ export function dcnNucleus(m: DcnStepModel, snapshot: SimSnapshot, policy: DcnPo
         }
         let g = compiledGuards.get(site);
         if (!g) {
-            g = compileGuard(entry.guard.precondition, { dcn: true });
+            g = qualifiedGuard(site, compileGuard(entry.guard.precondition, { dcn: true }));
             compiledGuards.set(site, g);
         }
+        if ('kind' in g) return g;
         if (g.expr === null && g.defect === null) return TRUE;
         return evaluateGuard(g, buildGuardContext(snapshot, { transitionId: site }, { event }, toJjelStateAccess(access, net.places), undefined, siteBinding(site, access)));
     };
@@ -302,7 +346,7 @@ export function dcnNucleus(m: DcnStepModel, snapshot: SimSnapshot, policy: DcnPo
     const actions: ActionOracle = (site, event, access) => {
         let list = compiledActions.get(site.element);
         if (!list) {
-            list = compileActions(compiled.entries.get(site.element)?.body ?? [], { dcn: true });
+            list = qualifiedActions(site.element, compileActions(compiled.entries.get(site.element)?.body ?? [], { dcn: true, bareTarget: true }));
             compiledActions.set(site.element, list);
         }
         if (list.length === 0) return { kind: 'ok', assignments: [] };

@@ -108,6 +108,7 @@ import type { StcDefect, StcScope } from '../../../model/simulation/stcChecks';
 import { isKindOf } from '../../../model/simulation/isKindOf';
 import { objectLabel, objectReferences, objectSlotValues } from '../../../model/simulation/objectSlots';
 import { ROLE_CATALOG, roleValues } from '../../../model/simulation/roleCatalog';
+import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { drawTransition, seededRng } from '../../../model/simulation/simRandom';
 import type { SimRng } from '../../../model/simulation/simRandom';
 import { decodeWatches, RUN_WATCHES_KEY } from '../../../model/simulation/watchCodec';
@@ -623,6 +624,10 @@ function declarationDefectsOf(
     // The model's key (R-SIM-94) says so: its records are numbered in its own key, not after the metamodel's.
     const own = bag === 'model' ? 'model ' : '';
     return defects.map((d): CompileDefect => {
+        // R-SIM-149: a halting state marked at Reset is named by the state, not by a declaration.
+        if (d.code === 'halting-initial' && d.element !== undefined) {
+            return { element: elementName(lookup, d.element), role: 'declaration', reason: 'declaration', detail: d.message, source: '' };
+        }
         const element = d.code === 'key' ? `${own}state attributes` : d.name ?? `${own}record ${(d.index ?? 0) + 1}`;
         const source = EQUATION_CODES.has(d.code) && d.index !== null ? attributes[d.index]?.equation ?? '' : '';
         if (d.code === 'derived') {
@@ -754,8 +759,8 @@ export function startRun(
     const stored = bag?.[STATE_ATTRIBUTES_KEY];
     const declarations = decodeStateAttributes(stored === undefined || stored === null ? undefined : String(stored));
     // The model's globals (R-SIM-94), over the metamodel's by name; dropped with the metamodel's when the profile turns them off.
-    const own = modelRunBag(lookup, modelId, raw)[STATE_ATTRIBUTES_KEY];
-    const modelDeclarations = decodeStateAttributes(own === undefined || own === null ? undefined : String(own));
+    // R-SIM-148: then the instances of the `variable` metaclass, after the bag's globals (modelGlobals).
+    const modelDeclarations = modelGlobals(lookup, modelId, raw);
     const merged = mergeDeclarations(declarations, modelDeclarations);
     const plain = compileNet(stc, view, modelId, ids, merged.decls);
     const globals = build(evalContextFor(lookup, modelId, projectId), { extentModelId: modelId });
@@ -898,8 +903,11 @@ function startDcnRun(
     };
 }
 
-/** The candidates of a press on `run`: the DCN nucleus folds a redefinition into its invocation (R-DCN-22, report F3). */
-function runCandidates(run: SimRun, cfg: NetConfiguration, guards: GuardOracle): CandidateSet {
+/**
+ * The candidates of a press on `run`: the DCN nucleus folds a redefinition into its invocation (R-DCN-22, report F3).
+ * Exported for the scenario replay, which must offer what a press offers (P-2026-11-29-0920).
+ */
+export function runCandidates(run: SimRun, cfg: NetConfiguration, guards: GuardOracle): CandidateSet {
     const d = dcnRunOf(run.net);
     return d ? d.nucleus.candidates(cfg, guards) : candidates(run.net, cfg, guards);
 }
@@ -1047,6 +1055,7 @@ export function haltMessage(reason: HaltReason, lookup: Lookup, features?: Actio
             return `Halted: derived '${reason.attr}' of ${elementName(lookup, reason.element)} failed: ${reason.detail.replace(/^JjelEvaluationError: /, '')}.`;
         case 'unclassified': return `Halted: ${elementName(lookup, reason.element)} falls in no class of ${reason.viewpoint}.`;
         case 'ambiguous': return `Halted: ${elementName(lookup, reason.element)} is in ${reason.classes.join(' and ')} of the non-overlapping ${reason.viewpoint}.`;
+        case 'halting': return `Halted: ${elementName(lookup, reason.place)} is a halting state.`;
     }
 }
 

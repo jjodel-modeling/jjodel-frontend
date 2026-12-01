@@ -107,10 +107,12 @@ function useCornerBox(
 const SEL_RING_STROKE_WIDTH = 10;
 const SEL_BAND_STROKE_WIDTH = 6;
 import { useContentDrivenSize } from './useContentSize';
+import { useChildSizeReading, useContainerContentReading } from './irContainerContent';
 import { getMarkerDef, MARKER_STROKE_WIDTH, MARKER_VIEWBOX } from './markerRegistry';
 import IRRow from './IRRow';
 import { instanceFlight, instanceRows, materializeSlot, subscribeInstanceFlights, type InstanceRows } from '../../hooks/instantiate';
-import { resolveTextStyle } from './irCompile';
+import { resolveTextStyle, wrapMaxWidth } from './irCompile';
+import { rowEditCommitText, valuePieceText } from './omitSelf';
 
 /**
  * A badge sits in its corner on every form (P-2026-09-29-2122). On the five SVG-painted forms
@@ -301,7 +303,8 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
     const collapsedBadge = resolveCollapsedBadge(compiled, readCtx, objectId, collapsed);
 
     // In-place editing state
-    const [editingRow, setEditingRow] = useState<{ key: string; name: string } | null>(null);
+    // `seed` (P-2026-11-30-1350): the text the input opened on, when it is not the stored one's to tell.
+    const [editingRow, setEditingRow] = useState<{ key: string; name: string; seed?: string } | null>(null);
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
     // Singleton select (R-SGL-4). Disjoint from editingRow by construction: a reference row is
@@ -315,6 +318,12 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
     // fill their box and on a vertex resized by hand. See useContentSize.ts.
     const contentRef = useRef<HTMLDivElement>(null);
     useContentDrivenSize(vertexId, form, contentRef, 'defaultSize' in compiled.ir ? compiled.ir.defaultSize : undefined);
+    // R-GV-19: a partitions container whose content sits above its partitions publishes that content's size, so the
+    // layout pass starts the partitions under it. Inert on every other view.
+    useContainerContentReading(vertexId, compiled.kind === 'graphVertex' && compiled.containment?.layout?.content === 'above', contentRef);
+    // P-2026-11-28-0205: a child of a layout container reads its node box before paint, so its container is laid out on
+    // it in the first frame. Inert on a vertex no canvas lays out as a child.
+    useChildSizeReading(vertexId, contentRef);
     // Q9a: the view's choice for a slot with no value; only 'hide' changes the IR compartment (the dash otherwise).
     const hideEmptyRows = 'structure' in compiled.ir && compiled.ir.structure?.emptyBehavior === 'hide';
 
@@ -432,8 +441,10 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
         if (editingRow) {
             const before = rows.attributes.find(r => r.key === editingRow.key)
                 ?? rows.references.find(r => r.key === editingRow.key);
-            syncUpdateFeatureValue(vertexId, editingRow.name, editValue);
-            if (!before || before.value !== editValue) U.isProjectModified = true;
+            // P-2026-11-30-1350: what was typed; an input left as it opened writes the stored text (omitSelf.ts).
+            const value = rowEditCommitText(before?.value, editingRow.seed, editValue);
+            syncUpdateFeatureValue(vertexId, editingRow.name, value);
+            if (!before || before.value !== value) U.isProjectModified = true;
             setEditingRow(null);
         }
     }, [editingRow, editValue, vertexId, rows]);
@@ -841,7 +852,7 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                             style={{ ...overText(resolveTextStyle(fc.rowStyle, readCtx, objectId)), ...(fc.separator ? separatorColorStyle : undefined) }}
                         >
                             {shownChildIds.map(childId => (
-                                <IRRow key={childId} childObjectId={childId} orphan={bindingRows?.orphans[childId]} />
+                                <IRRow key={childId} childObjectId={childId} orphan={bindingRows?.orphans[childId]} wrapMaxWidth={wrapMaxWidth(fc.rowStyle)} segmentGap={fc.segmentGap} />
                             ))}
                             {/* S3b ghost rows (D2): a fixed format, `<name> = ` and the value cell; no row view can run
                                 on an object that does not exist. */}
@@ -885,6 +896,11 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                 // either, as the native rows do (ObjectNode.tsx); `shownRows` applies both.
                 const source = shownRows(fc);
                 if (source.length === 0) return null;
+                // R-GV-20: the wrap width goes on each row, not on the compartment, whose separator must
+                // keep spanning the node when another compartment is wider.
+                const wrapW = wrapMaxWidth(fc.rowStyle);
+                // R-GV-23: the gap between the segments, on each row as a class and an inline gap.
+                const gapPx = fc.segmentGap;
                 return (
                     <div
                         key={fc.id}
@@ -894,7 +910,10 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                         {source.map(row => (
                             <div
                                 key={row.key}
-                                className="ir-row"
+                                className={`${wrapW !== undefined ? 'ir-row ir-row--wrap' : 'ir-row'}${gapPx !== undefined ? ' ir-row--gap' : ''}`}
+                                style={wrapW !== undefined || gapPx !== undefined
+                                    ? { ...(wrapW !== undefined ? { maxWidth: `${wrapW}px` } : {}), ...(gapPx !== undefined ? { gap: `${gapPx}px` } : {}) }
+                                    : undefined}
                                 /* Alt+click is the accelerator, exactly as on the native
                                    branch (ObjectNode.tsx). A modifier leaves every gesture
                                    already bound on this row where it was: plain click still
@@ -914,6 +933,10 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                         case 'type': return <span key={si}>{row.typeName}</span>;
                                         case 'value': {
                                             const editable = row.editableValue && (seg as any).editable !== false;
+                                            // P-2026-11-29-0850: `omitSelf` shortens the painted text; the inline
+                                            // edit opens on it when that keeps the meaning, on the stored text
+                                            // otherwise (P-2026-11-30-1350, omitSelf.ts).
+                                            const text = valuePieceText(seg, row.value);
                                             // A reference row becomes a select ONLY while the
                                             // singletons are hidden: with them on screen the
                                             // gesture stays the arrow (R-SGL-4). `=== false` and
@@ -929,7 +952,7 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                                         className="ir-row__value--editable ir-row__value--select"
                                                         onDoubleClick={(e) => openRowSelect(row, e.currentTarget.getBoundingClientRect())}
                                                     >
-                                                        {row.value}
+                                                        {text.shown}
                                                         {selectingRow?.key === row.key && (
                                                             <InlineObjectSelect
                                                                 value={selectingRow.value}
@@ -966,17 +989,19 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                                             // input replaces everything, and the reference
                                             // select is handled before that — the two gestures
                                             // that own the row keep owning it.
-                                            const painted = renderRowValue?.(row.name) ?? null;
+                                            // P-2026-11-29-0850: a piece that declares `omitSelf` paints its own
+                                            // short text; the ladder would paint the stored one.
+                                            const painted = (seg as any).omitSelf === true ? null : (renderRowValue?.(row.name) ?? null);
                                             return (
                                                 <span
                                                     key={si}
                                                     className={editable ? 'ir-row__value--editable' : undefined}
                                                     onDoubleClick={editable ? () => {
-                                                        setEditingRow({ key: row.key, name: row.name });
-                                                        setEditValue(row.value);
+                                                        setEditingRow({ key: row.key, name: row.name, seed: text.edit });
+                                                        setEditValue(text.edit);
                                                     } : undefined}
                                                 >
-                                                    {painted ?? row.value}
+                                                    {painted ?? text.shown}
                                                 </span>
                                             );
                                         }

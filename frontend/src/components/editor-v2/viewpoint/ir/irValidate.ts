@@ -13,7 +13,7 @@
 import {
     compileView, compileEdgeView, compileRowView, LABEL_ANCHORS, TEXT_TRANSFORMS,
     CHANNEL_EDGES, HEADER_SIDES, LABEL_ORIENTATIONS, LAYOUT_MODES, MEMBERSHIP_MODES, PARTITION_AXES,
-    CONTAINER_FRAMES, PARTITION_SEPARATORS,
+    CONTAINER_FRAMES, PARTITION_SEPARATORS, CONTAINMENT_CONTENTS,
 } from './irCompile';
 import { CONTAINER_ENDPOINT } from './irTypes';
 import { parsePathExpr } from './pathExpr';
@@ -66,6 +66,8 @@ export const VALID_TERMINATIONS: Record<EdgeTermination, true> = {
     none: true, openArrow: true, closedArrow: true, hollowTriangle: true, filledDiamond: true, hollowDiamond: true, hollowCircle: true,
     // Slice E (P-2026-09-30-1810): the seven ends of edges/edgeEndGlyphs.ts.
     filledCircle: true, bar: true, cross: true, erZeroOrOne: true, erExactlyOne: true, erZeroOrMany: true, erOneOrMany: true,
+    // R-DCN-44 (P-2026-11-28-0810): the hollow triangle with a bar, from the same glyph table.
+    hollowTriangleBar: true,
 };
 
 const isTermination = (t: unknown): boolean => typeof t === 'string' && Object.prototype.hasOwnProperty.call(VALID_TERMINATIONS, t);
@@ -176,8 +178,25 @@ const readOf = (v: unknown) => (typeof v === 'number' ? String(v) : JSON.stringi
  * TextStyle already had keep being checked by the compile alone, as before, so a view that
  * validated before C2 validates now. A surface that is not an object is left to its own rule.
  */
-function textStyleAxesError(style: unknown, where: string): string | null {
+/** R-GV-23: a row `gap` (rowFormat.gap, a row view's gap) is absent or a finite number of px >= 0. */
+function segmentGapError(gap: unknown, where: string): string | null {
+    if (gap === undefined || (typeof gap === 'number' && Number.isFinite(gap) && gap >= 0)) return null;
+    return `[ir] ${where} must be a number of px >= 0, or absent for the 4 px of the row, read ${readOf(gap)}`;
+}
+
+function textStyleAxesError(style: unknown, where: string, rowSurface = false): string | null {
     if (!isPlainObject(style)) return null;
+    // R-GV-20: `wrap` on the two row surfaces only, an object with a finite width above 0 (px).
+    const wrap = style.wrap;
+    if (wrap !== undefined) {
+        if (!rowSurface) {
+            return `[ir] ${where}.wrap is honoured on a row style only (rowFormat.style, a row view's style), read ${readOf(wrap)}`;
+        }
+        const mw = isPlainObject(wrap) ? wrap.maxWidth : undefined;
+        if (!(typeof mw === 'number' && Number.isFinite(mw) && mw > 0)) {
+            return `[ir] ${where}.wrap must be { maxWidth: <a number of px above 0> }, or absent for no wrap, read ${readOf(wrap)}`;
+        }
+    }
     const ls = style.letterSpacing;
     if (ls !== undefined && !(typeof ls === 'number' && Number.isFinite(ls))) {
         return `[ir] ${where}.letterSpacing must be a finite number (em), or absent for the surface's spacing, read ${readOf(ls)}`;
@@ -245,11 +264,17 @@ function c2KeysError(ir: AnyViewIR): string | null {
                         return `[ir] ${at}.source.exclude must be an array of feature names, or absent for every slot, read ${readOf(exclude)}`;
                     }
                 }
-                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`);
+                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`, true);
                 if (rowStyle) return rowStyle;
+                const rowGap = segmentGapError(fc?.rowFormat?.gap, `${at}.rowFormat.gap`);
+                if (rowGap) return rowGap;
                 const segments: unknown = fc?.rowFormat?.segments;
                 if (Array.isArray(segments)) {
                     for (let k = 0; k < segments.length; k++) {
+                        // P-2026-11-29-0850: `omitSelf` on a value piece is a boolean or absent.
+                        if (segments[k]?.kind === 'value' && segments[k].omitSelf !== undefined && typeof segments[k].omitSelf !== 'boolean') {
+                            return `[ir] ${at}.rowFormat.segments[${k}].omitSelf must be a boolean, or absent for the stored text, read ${readOf(segments[k].omitSelf)}`;
+                        }
                         if (segments[k]?.kind !== 'literal') continue;
                         const bad = textStyleKeyError(segments[k].style, `${at}.rowFormat.segments[${k}].style`);
                         if (bad) return bad;
@@ -259,7 +284,8 @@ function c2KeysError(ir: AnyViewIR): string | null {
         }
     }
     if (ir.kind === 'row') {
-        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style');
+        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style', true)
+            ?? segmentGapError((ir as RowViewIR).gap, 'gap');
     }
     if (ir.kind === 'edge') {
         const labels: unknown = (ir as EdgeViewIR).edge?.labels;
@@ -374,6 +400,12 @@ function containmentKeysError(ir: AnyViewIR): string | null {
         if (layout.separator !== undefined) {
             if (layout.mode !== 'partitions') return `[ir] containment.layout.separator applies to partitions only, read on ${readOf(layout.mode)}`;
             if (!has(PARTITION_SEPARATORS, layout.separator)) return `[ir] containment.layout.separator must be one of ${Object.keys(PARTITION_SEPARATORS).join(' | ')}, or absent for solid, read ${readOf(layout.separator)}`;
+        }
+        // R-GV-19: `content: 'above'` starts the partitions under the container's own content, on a vertical stack.
+        if (layout.content !== undefined) {
+            if (layout.mode !== 'partitions') return `[ir] containment.layout.content applies to partitions only, read on ${readOf(layout.mode)}`;
+            if (!has(CONTAINMENT_CONTENTS, layout.content)) return `[ir] containment.layout.content must be one of ${Object.keys(CONTAINMENT_CONTENTS).join(' | ')}, or absent for the partitions over the content, read ${readOf(layout.content)}`;
+            if (layout.axis === 'horizontal') return `[ir] containment.layout.content 'above' needs a vertical stack (the content sits over the partitions), read axis ${readOf(layout.axis)}`;
         }
     }
 

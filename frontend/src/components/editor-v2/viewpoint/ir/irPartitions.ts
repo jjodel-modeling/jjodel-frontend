@@ -40,6 +40,9 @@ export interface PartitionLayoutInput {
     padding?: number;
     partitions: PartitionSpec[];
     minExtent?: number;
+    /** R-GV-19: the partitions start under the container's own content (`contentH` on a vertical stack, `contentW` on a
+     *  horizontal one), after the band and before the padding. Absent: the content only floors the box, as before. */
+    contentAbove?: boolean;
 }
 
 export interface PartitionLayout {
@@ -113,10 +116,13 @@ export function layoutPartitions(input: PartitionLayoutInput): PartitionLayout {
     const atMain = vertical ? y : x;
     const atCross = vertical ? x : y;
 
+    // R-GV-19: the container's own content, before the stack on the main axis when declared above it.
+    const lead = input.contentAbove === true ? contentMain : 0;
+
     // Main axis: the borders t[0..n]. Down from where the stack starts, each partition its extent and past its
     // children's far side; then up, before their near side, the earlier ones keeping their floor.
     const n = extents.length;
-    const t: number[] = [atMain + bandMain + pad];
+    const t: number[] = [atMain + bandMain + lead + pad];
     for (let i = 0; i < n; i++) t.push(Math.max(t[i] + extents[i], covers[i]?.m1 ?? -Infinity));
     for (let i = n - 1; i >= 0; i--) {
         t[i] = Math.min(t[i], covers[i]?.m0 ?? Infinity, t[i + 1] - floorOf(i));
@@ -124,8 +130,9 @@ export function layoutPartitions(input: PartitionLayoutInput): PartitionLayout {
     }
     const endMain = Math.max(t[n] + pad, atMain + storedMain, atMain + contentMain);
     if (n > 0) t[n] = endMain - pad;   // the slack goes to the last
-    // Where it is stored, unless a child took the origin up or left (exact: no rounding when nothing moved).
-    const originMain = t[0] < atMain + bandMain + pad ? t[0] - pad - bandMain : atMain;
+    // Where it is stored, unless a child took the origin up or left (exact: no rounding when nothing moved); the content
+    // above the stack moves with it.
+    const originMain = t[0] < atMain + bandMain + lead + pad ? t[0] - pad - lead - bandMain : atMain;
 
     // Cross axis: the region from where it is stored, widened to every cover.
     const storedStart = atCross + bandCross + pad;

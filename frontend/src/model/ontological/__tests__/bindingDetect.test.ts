@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MetamodelSketch } from '../../simulation/profileBinder';
 import type { OntoBinding, OntoBindings } from '../bindingCodec';
-import { decodeOntoBindings, encodeOntoBindings } from '../bindingCodec';
+import { decodeOntoBindings, decodeOntoParameters, encodeOntoBindings } from '../bindingCodec';
 import { checkBindings } from '../bindingCheck';
 import {
-    bagAfterConfirm, bagAfterRemove, detectOntoBindings, detectedRecord, editorBase, rolePaths, roleValue, withRoleValue,
+    bagAfterConfirm, bagAfterRemove, detectOntoBindings, detectedRecord, editorBase, editorRecords, rolePaths, roleValue, withRoleValue, writeAfterConfirm,
 } from '../bindingDetect';
 
 // The names of the fixture (uml-s3b/uml-class-object.jjodel), ids distinct from names. Feature names repeat as they
@@ -12,12 +12,13 @@ import {
 
 const cls = (name: string, ...supers: string[]) => ({ id: `C:${name}`, name, abstract: false, supers: supers.map(s => `C:${s}`) });
 const ref = (owner: string, name: string, type: string) => ({ id: `R:${owner}.${name}`, name, owner: `C:${owner}`, type: `C:${type}`, composition: false, aggregation: false });
-const attr = (owner: string, name: string) => ({ id: `A:${owner}.${name}`, name, owner: `C:${owner}`, type: 'Pointer_ESTRING' });
+const attr = (owner: string, name: string, type = 'Pointer_ESTRING') => ({ id: `A:${owner}.${name}`, name, owner: `C:${owner}`, type });
 
 const UML: MetamodelSketch = {
     classes: [
         cls('Element'), cls('NamedElement', 'Element'), cls('Classifier', 'NamedElement'), cls('Class', 'Classifier'), cls('Association', 'Classifier'),
-        cls('Generalization', 'Element'), cls('TypedElement', 'NamedElement'), cls('Property', 'TypedElement'), cls('Operation', 'TypedElement'),
+        cls('Generalization', 'Element'), cls('TypedElement', 'NamedElement'), cls('MultiplicityElement', 'Element'),
+        cls('Property', 'TypedElement', 'MultiplicityElement'), cls('Operation', 'TypedElement'), cls('PrimitiveType', 'Classifier'),
         cls('InstanceSpecification', 'NamedElement'), cls('Slot', 'Element'), cls('ValueSpecification', 'TypedElement'),
         cls('LiteralBoolean', 'ValueSpecification'), cls('LiteralString', 'ValueSpecification'), cls('LiteralInteger', 'ValueSpecification'),
         cls('InstanceValue', 'ValueSpecification'),
@@ -30,8 +31,10 @@ const UML: MetamodelSketch = {
         ref('InstanceValue', 'instance', 'InstanceSpecification'), ref('Association', 'memberEnds', 'Property'),
     ],
     attributes: [
-        attr('Classifier', 'isAbstract'), attr('Property', 'defaultValue'),
+        attr('Classifier', 'isAbstract', 'Pointer_EBOOLEAN'), attr('Property', 'defaultValue'),
         attr('LiteralBoolean', 'value'), attr('LiteralString', 'value'), attr('LiteralInteger', 'value'),
+        attr('MultiplicityElement', 'lower', 'Pointer_EINT'), attr('MultiplicityElement', 'upper', 'Pointer_EINT'),
+        attr('NamedElement', 'visibility', 'VisibilityKind'),
     ],
 };
 
@@ -51,6 +54,7 @@ const OBJECT: OntoBinding = {
     name: 'object', ...SHARED, featureContainer: 'R:Class.ownedAttributes',
     generalization: { via: 'R:Classifier.generalizations', general: 'R:Generalization.general' },
     abstractFlag: 'A:Classifier.isAbstract', featureType: 'R:TypedElement.type', defaultValue: 'A:Property.defaultValue', valueKinds: VALUE_KINDS,
+    lower: 'A:MultiplicityElement.lower', upper: 'A:MultiplicityElement.upper', visibility: 'A:NamedElement.visibility',
 };
 const LINK: OntoBinding = { name: 'link', ...SHARED, featureContainer: 'R:Association.memberEnds', valueKinds: VALUE_KINDS };
 
@@ -63,10 +67,10 @@ const decoded = (s: string): OntoBindings => {
 };
 
 describe('bindingDetect: Detect', () => {
-    it('finds the 15 pairs of the probe table on the fixture names, every row found', () => {
+    it('finds the 15 pairs of the probe table and the three feature-default roles on the fixture names, every row found', () => {
         const { bindings, rows } = detectOntoBindings(UML);
         const pairs = new Set(rows.filter(r => r.featureName !== undefined).map(r => `${r.className}.${r.featureName}`));
-        expect(pairs.size).toBe(15);
+        expect(pairs.size).toBe(18);
         expect(rows.filter(r => r.status === 'missing')).toEqual([]);
         expect(bindings).toEqual([OBJECT, LINK]);
     });
@@ -104,7 +108,7 @@ describe('bindingDetect: Detect', () => {
         const { bindings } = detectOntoBindings(UML);
         const link = bindings.find(b => b.name === 'link') as OntoBinding;
         expect(link.valueKinds).toEqual(OBJECT.valueKinds);
-        expect(checkBindings(bindings, UML)).toEqual({ ok: true, defects: [] });
+        expect(checkBindings(bindings, UML)).toMatchObject({ ok: true, defects: [] });
     });
 
     it('leaves a missing part unset and marks its row missing; half a generalization is not proposed', () => {
@@ -160,5 +164,52 @@ describe('bindingDetect: role paths', () => {
         expect(roleValue(b, 'valueKinds.1.field')).toBe('A:LiteralInteger.value');
         expect('abstractFlag' in b).toBe(false);
         expect(OBJECT.valueKinds?.[1].field).toBe('A:LiteralString.value');
+    });
+});
+
+describe('bindingDetect: the service parameters (decision 6)', () => {
+    const PARAMS = { v: 1 as const, valueKinds: VALUE_KINDS, defaultFeatureType: { metaclass: 'C:PrimitiveType', name: 'String' }, featureDefaults: { lower: 1, upper: 1, visibility: 'public' } };
+    const params = (s: string) => {
+        const d = decodeOntoParameters(s);
+        if (!d.ok) throw new Error(d.errors.join('; '));
+        return d.value;
+    };
+    const { valueKinds: _k, ...OBJECT_NO_KINDS } = OBJECT;
+    const { valueKinds: _l, ...LINK_NO_KINDS } = LINK;
+
+    it('Detect proposes them for UML: the value kinds, the String PrimitiveType, 1..1 and public; nothing on a sketch that is not UML', () => {
+        expect(detectOntoBindings(UML).parameters).toEqual(PARAMS);
+        expect(detectOntoBindings({ classes: [cls('Net')], references: [], attributes: [] }).parameters).toBeUndefined();
+    });
+
+    it('Confirm of new records writes the value kinds into the parameters only, with the proposal\'s defaults', () => {
+        const proposal = detectOntoBindings(UML);
+        const after = writeAfterConfirm(bagOf([]), null, proposal.bindings, proposal);
+        expect(decoded(after.bindings).bindings).toEqual([OBJECT_NO_KINDS, LINK_NO_KINDS]);
+        expect(params(after.parameters)).toEqual(PARAMS);
+    });
+
+    it('a stored record that carried value kinds keeps them, for the readers that still read them there', () => {
+        const stored = decoded(encodeOntoBindings(bagOf([OBJECT, LINK_NO_KINDS])));
+        const after = writeAfterConfirm(stored, null, [OBJECT, LINK], detectOntoBindings(UML));
+        expect(decoded(after.bindings).bindings).toEqual([OBJECT, LINK_NO_KINDS]);
+        expect(params(after.parameters)?.valueKinds).toEqual(VALUE_KINDS);
+    });
+
+    it('the stored defaults win over the proposal\'s, and an unknown key of the parameters is kept', () => {
+        const stored = { v: 1 as const, featureDefaults: { lower: 0 }, hint: 'x' };
+        const after = params(writeAfterConfirm(bagOf([]), stored, [OBJECT_NO_KINDS], detectOntoBindings(UML)).parameters);
+        expect(after).toEqual({ v: 1, defaultFeatureType: PARAMS.defaultFeatureType, featureDefaults: { lower: 0 }, hint: 'x' });
+    });
+
+    it('the editor shows the parameters\' value kinds on object; on a bag without parameters, the default roles Detect finds', () => {
+        const legacy = { name: 'object', typeReference: OBJECT.typeReference, valueKinds: VALUE_KINDS.slice(0, 1) } as OntoBinding;
+        const [shown] = editorRecords(bagOf([legacy]), null, detectOntoBindings(UML));
+        expect([shown.lower, shown.upper, shown.visibility]).toEqual([OBJECT.lower, OBJECT.upper, OBJECT.visibility]);
+        expect(shown.valueKinds).toEqual(VALUE_KINDS.slice(0, 1));
+        const [migrated] = editorRecords(bagOf([OBJECT_NO_KINDS as OntoBinding, LINK_NO_KINDS as OntoBinding]), { v: 1, valueKinds: VALUE_KINDS }, null);
+        expect(migrated.valueKinds).toEqual(VALUE_KINDS);
+        const [unbound] = editorRecords(bagOf([{ name: 'object', typeReference: OBJECT.typeReference }]), { v: 1 }, detectOntoBindings(UML));
+        expect(unbound.lower).toBeUndefined();
     });
 });

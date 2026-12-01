@@ -301,18 +301,21 @@
         }
     }
 
+    // The whole message, wrapped under the select (P-2026-11-29-1146): one line when it fits, never cut.
     &__help {
         display: block;
-        height: 16px;
-        overflow: hidden;
+        min-height: 16px;
         font-size: 11px;
         line-height: 16px;
         color: var(--color-text-tertiary);
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
 
         &--error {
             color: var(--color-error-text);
+        }
+
+        &--warn {
+            color: var(--color-warning-text);
         }
     }
 

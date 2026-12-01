@@ -12,7 +12,7 @@
  * directly when JjOM changes externally.
  */
 
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import { useSelector } from 'react-redux';
 import type { Node, Edge } from '@xyflow/react';
 import {
@@ -34,18 +34,14 @@ import { jjomVertexToRFNode, jjomEdgeToRFEdge } from '../utils/jjomTransformers'
 import {
     isCanvasUpdated,
     purgeExpired,
-    clearAllCanvasUpdated,
-    clearSyncModes,
     consumeDropCreated,
-    clearDropCreated,
-    clearEdgeRefIds,
     hasCanvasEdgePair,
     markCanvasEdgePair,
     clearCanvasEdgePair,
-    clearCanvasEdgePairs,
     isSingletonSuppressed,
     acquirePopulateOwner,
     releasePopulateOwner,
+    releaseModelRegistries,
     isPopulateOwner,
 } from '../sync/syncState';
 import { elementSnapshotsOf, snapshotUnchanged, layoutKeyOnlyChange, rekeyedNode } from '../sync/vertexSnapshot';
@@ -324,21 +320,36 @@ export function useJjomSync(
         return openGateRef.current;
     };
 
+    const applyPendingPatches = useCallback(() => {
+        const nodeFns = pendingNodePatchRef.current.splice(0);
+        const edgeFns = pendingEdgePatchRef.current.splice(0);
+        if (nodeFns.length > 0) {
+            setNodes(prev => nodeFns.reduce((acc, fn) => fn(acc), prev));
+        }
+        if (edgeFns.length > 0) {
+            setEdges(prev => edgeFns.reduce((acc, fn) => fn(acc), prev));
+        }
+        openSettleCheckRef.current();
+    }, [setNodes, setEdges]);
+
     const scheduleFlush = useCallback(() => {
         if (rafIdRef.current) return; // already scheduled
         rafIdRef.current = requestAnimationFrame(() => {
             rafIdRef.current = 0;
-            const nodeFns = pendingNodePatchRef.current.splice(0);
-            const edgeFns = pendingEdgePatchRef.current.splice(0);
-            if (nodeFns.length > 0) {
-                setNodes(prev => nodeFns.reduce((acc, fn) => fn(acc), prev));
-            }
-            if (edgeFns.length > 0) {
-                setEdges(prev => edgeFns.reduce((acc, fn) => fn(acc), prev));
-            }
-            openSettleCheckRef.current();
+            applyPendingPatches();
         });
-    }, [setNodes, setEdges]);
+    }, [applyPendingPatches]);
+
+    // The same flush, now: the queued patches, earlier ones included, in order; the pending frame
+    // is cancelled. Called only by the layout-key pass (P-2026-11-28-2310), from a layout effect,
+    // so a viewpoint switch reaches React Flow before the first paint.
+    const flushNow = useCallback(() => {
+        if (rafIdRef.current) {
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = 0;
+        }
+        applyPendingPatches();
+    }, [applyPendingPatches]);
 
     // Cleanup raf on unmount
     useEffect(() => () => { if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current); }, []);
@@ -991,7 +1002,7 @@ export function useJjomSync(
                             // Register pair so subsequent auto-populate runs
                             // won't recreate this edge even if DVoidEdge.new2
                             // didn't add it to the graph's subElements yet.
-                            markCanvasEdgePair(srcVertex, tgtVertex);
+                            markCanvasEdgePair(srcVertex, tgtVertex, modelid);
                         }
                     }
                 }
@@ -1079,7 +1090,7 @@ export function useJjomSync(
                                 (d: DEdge) => { d.isReference = true; }
                             )?.id);
                             existingEdgeKeys.add(ek);
-                            markCanvasEdgePair(srcVertex, tgtVertex);
+                            markCanvasEdgePair(srcVertex, tgtVertex, modelid);
                         }
                     } else if (decision.action === 'reconcile') {
                         // Branch 1 / ≥2 — atomic retarget + duplicate cleanup.
@@ -1187,7 +1198,7 @@ export function useJjomSync(
                                     (d: DEdge) => { d.isReference = true; }
                                 )?.id);
                                 existingEdgeKeys.add(ek);
-                                markCanvasEdgePair(srcVertex, tgtVertex);
+                                markCanvasEdgePair(srcVertex, tgtVertex, modelid);
                             }
                         }
                     }
@@ -1313,7 +1324,7 @@ export function useJjomSync(
                 if (rfNode) nodeCache.set(rfNode.id, rfNode);
             }
             for (const e of edges) {
-                const rfEdge = jjomEdgeToRFEdge(e, layoutKey);
+                const rfEdge = jjomEdgeToRFEdge(e, layoutKey, heldModelRef.current);
                 // Skip orphan edges (source/target vertex not in graph)
                 if (rfEdge && nodeCache.has(rfEdge.source) && nodeCache.has(rfEdge.target)) {
                     edgeCache.set(rfEdge.id, rfEdge);
@@ -1353,7 +1364,9 @@ export function useJjomSync(
     }, [isJjomMode, modelid, graphInfo, elementSnapshots, setNodes, setEdges, subElementIds]);
 
     // ── Incremental sync: JjOM → Canvas ────────────────────────────────
-    useEffect(() => {
+    // `immediate` flushes the patches at once instead of in the next frame: only the layout-key
+    // pass below passes it.
+    const runIncrementalSync = (immediate: boolean): void => {
         if (!isJjomMode || !initializedRef.current || !elementSnapshots) return;
 
         purgeExpired();
@@ -1409,7 +1422,7 @@ export function useJjomSync(
                             continue;
                         }
 
-                        const rfEdge = jjomEdgeToRFEdge(lProxy, layoutKey);
+                        const rfEdge = jjomEdgeToRFEdge(lProxy, layoutKey, heldModelRef.current);
                         // Guard: skip orphan edges (source/target vertex deleted)
                         if (rfEdge && currentIds.has(rfEdge.source) && currentIds.has(rfEdge.target)) {
                             // Deduplicate: skip if an RF edge with the same
@@ -1525,7 +1538,7 @@ export function useJjomSync(
                         }
                     }
                 } else if (isEdgeClassName(className)) {
-                    const rfEdge = jjomEdgeToRFEdge(lProxy, layoutKey);
+                    const rfEdge = jjomEdgeToRFEdge(lProxy, layoutKey, heldModelRef.current);
                     if (rfEdge) {
                         // Preserve distribution indexes for edges without persisted
                         // endpoint pins. A persisted pin must provide the logical
@@ -1639,7 +1652,7 @@ export function useJjomSync(
 
                 return result;
             });
-            scheduleFlush();
+            if (!immediate) scheduleFlush();
         }
 
         if (hasEdgeChanges) {
@@ -1677,9 +1690,20 @@ export function useJjomSync(
 
                 return deduplicateInheritanceEdges(result);
             });
-            scheduleFlush();
+            if (!immediate) scheduleFlush();
         }
+        if (immediate) flushNow();
+    };
+    useEffect(() => {
+        runIncrementalSync(false);
     }, [isJjomMode, elementSnapshots, subElementIds, scheduleFlush, antiBounceTick]);
+    // A change of the layout key in force (a viewpoint switch) runs the same pass in a layout
+    // effect and flushes it at once (P-2026-11-28-2310): the rAF flush landed after the first
+    // paint, so the new viewpoint was painted one frame at the old key's positions. The pass
+    // updates prevLayoutKeyRef, so the passive run of the same commit finds nothing to do.
+    useLayoutEffect(() => {
+        if (initializedRef.current && prevLayoutKeyRef.current !== layoutKey) runIncrementalSync(true);
+    }, [layoutKey]);
 
     // ── Cleanup on unmount ─────────────────────────────────────────────
     useEffect(() => {
@@ -1690,16 +1714,12 @@ export function useJjomSync(
             openGateRef.current.timer = undefined;
             openGateRef.current.active = false;
             // The registries are module-level and shared by every instance: they clear
-            // only when the last instance of the held model unmounts (L4, R-MT-17).
+            // only when the last instance of the held model unmounts (L4, R-MT-17), and
+            // then only the entries of that model and of the shared bucket (L4c, R-MT-29).
+            // An instance that holds no model releases nothing and clears nothing (L4d).
             const heldModel = heldModelRef.current;
             heldModelRef.current = undefined;
-            if (heldModel === undefined || releasePopulateOwner(heldModel, populateTokenRef.current)) {
-                clearAllCanvasUpdated();
-                clearSyncModes();
-                clearDropCreated();
-                clearEdgeRefIds();
-                clearCanvasEdgePairs();
-            }
+            releaseModelRegistries(heldModel, populateTokenRef.current);
             rfNodeCache.current.clear();
             rfEdgeCache.current.clear();
             prevElementsRef.current.clear();
