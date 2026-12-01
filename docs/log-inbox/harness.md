@@ -79,3 +79,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-01 22:20
 
 **Ticket** (low, found in P-2026-12-01-2220): `tolerant.test.ts:401` carries a second single-shot `expect(ms).toBeLessThan(1000)` (1,001 against 6,001 objects), not in the §3.1 inventory and not touched here; and `irOmitSelfEdit.test.ts:126` keeps its `afterAll` at the 10 s default, outside this prompt's scope (its `beforeAll` already had a timeout).
+
+## 2026-12-02 — merge: test-hygiene into alfonso-frontend-jjtl (P-2026-12-02-0010)
+**Prompt**: `claude_2026-12-02_0010_prompt_merge_test-hygiene.md`, a direct merge by `lane-run merge --direct`, no session: `test-hygiene` at `a87ea8c75` into `alfonso-frontend-jjtl`, merge base `3ab6c0ac3`, 4 commits on the branch side.
+**Files touched**: merge `d67309174`: 12 files from the branch side (`docs/decisions.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-01_2220_prompt_test_hygiene.md`, `frontend/package.json`, `frontend/src/codegen/textual/__tests__/languageService.test.ts`, `frontend/src/codegen/textual/__tests__/outline.test.ts`, `frontend/src/codegen/textual/__tests__/tolerant.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irCollapsedRender.test.ts`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d67309174` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17323 tests in 670 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change, tests and test configuration only; all gates green, vitest 17323 in 670 files, 0 red at import for the first time.
+**Notes**: Rollback tag `pre-test-hygiene` on `3f815904b` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0010/result.json`.
+**Prompt document name**: 2026-12-02 00:10
