@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-1225
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane as-rename · 6357573d3
 Lane: full (lane 3 of the abstract syntax look series; label and probe call sites only; no critical zone)
 Depends: P-2026-11-30-2205 (merged, bb067f403)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 12:19: «ok alle raccomandazioni in /lane auto», recommendation 3: launch the rename lane)
