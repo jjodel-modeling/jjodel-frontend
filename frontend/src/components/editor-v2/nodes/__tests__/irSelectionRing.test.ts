@@ -126,8 +126,8 @@ describe('the selection ring of a node on the canvas (laid out in Chromium)', ()
     beforeAll(async () => {
         browser = await chromium.launch();
         css = styleSheets();
-    });
-    afterAll(async () => { await browser?.close(); });
+    }, 60000);
+    afterAll(async () => { await browser?.close(); }, 60000);
 
     /**
      * The node laid out inside a light editor: its box, the painted element's box, and the

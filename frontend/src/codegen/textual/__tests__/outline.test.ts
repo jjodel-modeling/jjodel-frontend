@@ -234,7 +234,7 @@ describe('outline rows and window (the Text tab\'s outline)', () => {
 });
 
 describe('measured', () => {
-    it('1,000 objects: the outline within 10 ms (measured)', () => {
+    it('1,000 objects: the outline within 10 ms (measured)', { tags: ['perf'] }, () => {
         const text = printTextModel(LIB.g, libraryObjects(833, 166)).text;
         const p = parseText(text, LIB.g);
         expect(flat(textOutline(text, p, LIB.g).nodes).filter(s => s.kind === 'object')).toHaveLength(1000);

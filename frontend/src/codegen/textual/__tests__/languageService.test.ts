@@ -314,7 +314,7 @@ describe('measured', () => {
         return least;
     };
 
-    it('1,000 objects: a parse and the analysis within the 50 ms budget per keystroke (measured)', () => {
+    it('1,000 objects: a parse and the analysis within the 50 ms budget per keystroke (measured)', { tags: ['perf'] }, () => {
         const text = printTextModel(LIB.g, libraryObjects(833, 166)).text;
         const p = parseText(text, LIB.g);
         expect(p.objects).toHaveLength(1000);
