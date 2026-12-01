@@ -9,7 +9,7 @@ import { MappingSuggestion, SuggestionConfidence, AnalysisProgressCallback } fro
 import { PromptService } from '../../services/PromptService';
 import type { ProviderId } from '../../services/ai';
 import { registry } from '../../services/ai';
-import { isProviderId, preferredModelId, preferredProviderId } from '../../components/common/ProviderModelSelector';
+import { isProviderId, preferredModelId, preferredProviderId } from '../../components/common/providerPreference';
 
 export class AIMatcher {
     // Store elements for ID lookup after AI response
