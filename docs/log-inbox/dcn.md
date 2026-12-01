@@ -1580,3 +1580,16 @@ active log is not touched by this lane.
 **Priority**: high
 **Found in**: P-2026-12-01-0710
 **Detail**: docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md
+
+## 2026-12-01 — merge: dcn-oracle-disc into alfonso-frontend-jjtl (P-2026-12-01-0915)
+**Prompt**: `claude_2026-12-01_0915_prompt_merge_dcn-oracle-disc.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-oracle-disc` at `537835927` into `alfonso-frontend-jjtl`, merge base `c865dbe59`, 2 commits on the branch side.
+**Files touched**: merge `6ff3fc945`: 2 files from the branch side (`docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md`, `docs/log-inbox/dcn.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6ff3fc945` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17252 tests in 666 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge: 2 files (discovery report, dcn inbox entry), no code; report present on the trunk
+**Notes**: Rollback tag `pre-dcn-oracle-disc` on `219233d9c` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0915/result.json`.
+**Prompt document name**: 2026-12-01 09:15

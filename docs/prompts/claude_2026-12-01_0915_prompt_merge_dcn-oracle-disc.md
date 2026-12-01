@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-01-0915
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (merge of dcn-oracle-disc launched by chat C-2026-12-01-0710)
 Lane: full (merge; 1 conflict: `docs/log-inbox/dcn.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane merge · 6ff3fc945 · verifica visiva passata 2026-12-01 (docs-only merge: 2 files (discovery report, dcn inbox entry), no code; report present on the trunk)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-01-0915 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
