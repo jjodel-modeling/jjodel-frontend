@@ -1593,3 +1593,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: docs-only merge: 2 files (discovery report, dcn inbox entry), no code; report present on the trunk
 **Notes**: Rollback tag `pre-dcn-oracle-disc` on `219233d9c` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0915/result.json`.
 **Prompt document name**: 2026-12-01 09:15
+
+## 2026-12-01 — fix: the DCN binding resolves enumeration literals (P-2026-12-01-0925)
+**Prompt**: `claude_2026-12-01_0925_prompt_dcn_enum_literals.md`, slice f0 of the trace oracle (R-DCN-66, finding 6b): `E.L` with `E` a UML Enumeration of the model evaluates to the literal's name in the DCN binding; two-phase, Phase 2 in cascade, resumed after a context ceiling.
+**Files touched**: `docs/discovery/discovery_2026-12-01_dcn_enum_literals.md` (`7d1771ede`); `frontend/src/model/simulation/dcn/dcnHandles.ts`, `frontend/src/model/dcn/__tests__/dcnEnumLiterals.test.ts` (`69fe724bc`); this entry.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no. Red before: 10 of 13. After: dcn, simulation, jjel 65 files / 1884 tests green; editor-v2/sim 30 / 947 green; typecheck 0; build exit 0; dcn-to-esm-probe ALL GREEN.
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Drone: the 8 sensor operations halted, now fire, status 'Fault' then 'OK', same states as the string form. Out of scope: `dcnHandles.ts` lives in `src/model/simulation/dcn/`, not the `src/model/dcn/` the prompt names (report F0). Partial: an unknown literal is a defect naming the enumeration only in a body; a precondition or an invariant names the literal alone (report F7). Mutation bench M1-M6 in `69fe724bc`.
+**Prompt document name**: 2026-12-01 09:25
