@@ -40,6 +40,7 @@ import { waitForDependencies } from './elementWaiter';
 import { checkBoundScope } from './scopeGuard';
 import { getMetamodelById } from './resolvers';
 import { getProject } from './utils';
+import { createExecutionContext, needsNewExecutor } from './executorContext';
 import { checkCommandPermission, containedTypes, instanceType, metaclassesNamed, rememberCreated } from './permissionGuard';
 import type { GuardCommand, GuardType } from './permissionGuard';
 import { resolveTargetModel, resolveInstanceHandle, resolveInstanceTarget } from './commands/instance';
@@ -59,15 +60,7 @@ export class JjScriptExecutor {
     private createdTypes = new Map<string, GuardType>();
 
     constructor(projectId: string, modelId?: string, targetMetamodelId?: string, level?: 'M1' | 'M2', scopeBound?: boolean) {
-        this.context = {
-            projectId,
-            modelId,
-            targetMetamodelId,
-            level,
-            scopeBound,
-            history: [],
-            variables: new Map()
-        };
+        this.context = createExecutionContext(projectId, modelId, targetMetamodelId, level, scopeBound);
     }
 
     /**
@@ -441,13 +434,7 @@ export function getExecutor(
     level?: 'M1' | 'M2',
     scopeBound?: boolean
 ): JjScriptExecutor {
-    const ctx = executorInstance?.getContext();
-    const needsNew = !executorInstance
-        || (projectId && ctx?.projectId !== projectId)
-        || (targetMetamodelId !== undefined && ctx?.targetMetamodelId !== targetMetamodelId)
-        || (level !== undefined && ctx?.level !== level)
-        || (modelId !== undefined && ctx?.modelId !== modelId)
-        || (scopeBound !== undefined && !!ctx?.scopeBound !== scopeBound);
+    const needsNew = needsNewExecutor(executorInstance?.getContext(), projectId, modelId, targetMetamodelId, level, scopeBound);
 
     if (needsNew) {
         executorInstance = new JjScriptExecutor(projectId || '', modelId, targetMetamodelId, level, scopeBound);

@@ -5,48 +5,61 @@
  * No behavioral change for callers that don't bind — those tests live elsewhere.
  * This file asserts only the plumbing: value in → value on context.
  *
- * Minimal window stub: the executor's transitive imports (monaco-editor via the
- * Jjodel joiner layer) reference `window` at module load; running in node with no
- * DOM crashes the import. Aliasing globalThis as window is enough for those
- * read-only references — no jsdom dependency added (see "no new dependencies"
- * constraint). MUST run BEFORE the executor import below.
+ * It tests `executor/executorContext.ts`, the pure module the `JjScriptExecutor`
+ * constructor and `getExecutor` call (P-2026-12-01-2222): the executor itself does not
+ * load in the node bench (`window is not defined` through the `joiner` barrel). Not
+ * covered here: that the constructor and `getExecutor` call it, and the singleton
+ * identity `getExecutor` returns.
  */
 
-if (typeof (globalThis as any).window === 'undefined') {
-    (globalThis as any).window = globalThis;
-}
-
 import { describe, it, expect } from 'vitest';
-import { JjScriptExecutor, getExecutor } from '../executor/executor';
+import { createExecutionContext, needsNewExecutor } from '../executor/executorContext';
 
 describe('ExecutionContext.targetMetamodelId plumbing', () => {
-    it('propagates targetMetamodelId through the JjScriptExecutor constructor', () => {
-        const executor = new JjScriptExecutor('proj-1', 'model-a', 'metamodel-host-1');
-        const ctx = executor.getContext();
+    it('propagates targetMetamodelId into the context the JjScriptExecutor constructor builds', () => {
+        const ctx = createExecutionContext('proj-1', 'model-a', 'metamodel-host-1');
         expect(ctx.projectId).toBe('proj-1');
         expect(ctx.modelId).toBe('model-a');
         expect(ctx.targetMetamodelId).toBe('metamodel-host-1');
     });
 
     it('omitted targetMetamodelId leaves the field undefined', () => {
-        const executor = new JjScriptExecutor('proj-1', 'model-a');
-        expect(executor.getContext().targetMetamodelId).toBeUndefined();
+        expect(createExecutionContext('proj-1', 'model-a').targetMetamodelId).toBeUndefined();
     });
 
     it('getExecutor rebuilds the singleton when targetMetamodelId changes', () => {
         // First call binds host A.
-        const exec1 = getExecutor('proj-1', 'model-a', 'metamodel-host-A');
-        expect(exec1.getContext().targetMetamodelId).toBe('metamodel-host-A');
+        const ctxA = createExecutionContext('proj-1', 'model-a', 'metamodel-host-A');
+        expect(needsNewExecutor(undefined, 'proj-1', 'model-a', 'metamodel-host-A')).toBe(true);
 
         // Same project, different host → new instance (cache invalidated).
-        const exec2 = getExecutor('proj-1', 'model-a', 'metamodel-host-B');
-        expect(exec2.getContext().targetMetamodelId).toBe('metamodel-host-B');
-        expect(exec2).not.toBe(exec1);
+        expect(needsNewExecutor(ctxA, 'proj-1', 'model-a', 'metamodel-host-B')).toBe(true);
+        expect(createExecutionContext('proj-1', 'model-a', 'metamodel-host-B').targetMetamodelId).toBe('metamodel-host-B');
     });
 
     it('getExecutor reuses the instance when nothing changes', () => {
-        const exec1 = getExecutor('proj-2', 'model-x', 'metamodel-host-stable');
-        const exec2 = getExecutor('proj-2', 'model-x', 'metamodel-host-stable');
-        expect(exec2).toBe(exec1);
+        const ctx = createExecutionContext('proj-2', 'model-x', 'metamodel-host-stable');
+        expect(needsNewExecutor(ctx, 'proj-2', 'model-x', 'metamodel-host-stable')).toBe(false);
+    });
+
+    it('getExecutor rebuilds the singleton when projectId changes', () => {
+        const ctx = createExecutionContext('proj-1', 'model-a', 'mm-1');
+        expect(needsNewExecutor(ctx, 'proj-2', 'model-a', 'mm-1')).toBe(true);
+    });
+
+    it('getExecutor rebuilds the singleton when level changes', () => {
+        const ctx = createExecutionContext('proj-1', 'model-a', 'mm-1', 'M2');
+        expect(needsNewExecutor(ctx, 'proj-1', 'model-a', 'mm-1', 'M1')).toBe(true);
+    });
+
+    it('getExecutor rebuilds the singleton when modelId changes', () => {
+        const ctx = createExecutionContext('proj-1', 'model-a', 'mm-1');
+        expect(needsNewExecutor(ctx, 'proj-1', 'model-b', 'mm-1')).toBe(true);
+    });
+
+    it('getExecutor rebuilds the singleton when scopeBound changes, an absent flag reading as false', () => {
+        const unbound = createExecutionContext('proj-1', 'model-a', 'mm-1', 'M1');
+        expect(needsNewExecutor(unbound, 'proj-1', 'model-a', 'mm-1', 'M1', true)).toBe(true);
+        expect(needsNewExecutor(unbound, 'proj-1', 'model-a', 'mm-1', 'M1', false)).toBe(false);
     });
 });
