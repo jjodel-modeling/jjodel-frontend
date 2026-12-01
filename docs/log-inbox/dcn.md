@@ -1593,3 +1593,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: docs-only merge: 2 files (discovery report, dcn inbox entry), no code; report present on the trunk
 **Notes**: Rollback tag `pre-dcn-oracle-disc` on `219233d9c` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-0915/result.json`.
 **Prompt document name**: 2026-12-01 09:15
+
+## 2026-12-01 — feat: trace oracle for dcn_to_esm, slice f1 step 1 (P-2026-12-01-0926)
+**Prompt**: `claude_2026-12-01_0926_prompt_dcn_oracle_f1.md`: the R-DCN-67 oracle as a pure module with its vitest (step 1), then the drone probe (step 2, needs f0 on the trunk) and the rework of `dcn-to-esm-probe.ts` (step 3). Continued after a context ceiling.
+**Files touched**: `5a5a9a870` — `frontend/src/model/dcn/dcnOracle.ts` (new), `frontend/src/model/dcn/__tests__/dcnOracle.test.ts` (new); this commit — `docs/log-inbox/dcn.md`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Step 1 done: vitest src/model/dcn + src/model/simulation/dcn 263/263, typecheck exit 0. Oracle test: bisimilar Counter pair 0 divergences (replay, 40 walks, BFS 6 states / 2 halting edges, flag reduction 3 states held, n reduction refused); three broken ESMs caught at steps 1, 2, 3 (slot, enabled, kind). Steps 2-3 not started: f0 (P-2026-12-01-0925) not on alfonso-frontend-jjtl at 09:45. Causa (g): an upstream lane, not this one.
+**Prompt document name**: 2026-12-01 09:26
