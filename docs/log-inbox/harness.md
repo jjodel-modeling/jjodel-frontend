@@ -64,3 +64,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change (a pure module for the jjscript executor context); all gates green, vitest 17321 with 1 red at import, as the branch intends.
 **Notes**: Rollback tag `pre-ctx-binding-pure` on `1d717155a` (RC-31). Union: `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-2320/result.json`.
 **Prompt document name**: 2026-12-01 23:20
+
+## 2026-12-01 — test: UDComparator loads in node, Chromium hook timeouts, perf tag, single-shot budget dropped (P-2026-12-01-2220)
+**Prompt**: `claude_2026-12-01_2220_prompt_test_hygiene.md`, the six recommendations of §6 of `docs/discovery/discovery_2026-12-01_test_flakes.md`, accepted by Alfonso 2026-12-01 22:12. Item 5: the ticket of 2026-11-21 on `contextCeiling.test.ts` (`docs/log-inbox/multi-tab.md`) is closed, fixed by `69628b86f`, evidence in §2 of the report (0 failures in 13 runs, none in 67 merge gates); no code change.
+**Files touched**: `a2a10dc13`: `frontend/src/utils/PerformanceMetrics.ts`, `frontend/src/utils/__tests__/UDComparator.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irSelectionRing.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irCollapsedRender.test.ts`, `frontend/src/codegen/textual/__tests__/languageService.test.ts`, `frontend/src/codegen/textual/__tests__/tolerant.test.ts`, `frontend/src/codegen/textual/__tests__/outline.test.ts`, `frontend/vitest.config.ts`, `frontend/package.json`; this commit: this entry; next commit: the Status of the prompt file and RC-54 in `docs/decisions.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Touched files alone: 6 files passed, 170 passed, 3 skipped (the perf tag), load 50.52. Full `npm test` once: 670 of 670 files passed, 17317 passed, 6 skipped (3 perf), 17323 total, load 43.19 at start, 37.33 at end; trunk `019286029` recorded 17321 with UDComparator red at import, the trunk was not remeasured here. `test:perf`: 3 passed, load 41.66. typecheck 0 errors, typecheck:scripts, build, check:scripts, check:addonly exit 0.
+**Out-of-scope changes**: no. Nine code files, each one named by an item of the prompt or required by its mechanism (`vitest.config.ts` and `package.json` for item 3).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile, tests and test configuration; the product line only guards a debug global, unchanged where `window` exists.
+**Notes**: Run the wall-clock budgets with `npm run test:perf` from `frontend/` (vitest `--tagsFilter=perf`); the default `vitest run` filters the `perf` tag out in `vitest.config.ts` and reports the three tests as skipped. `tagsFilter` in the config file is honoured at run time but typed as a CLI option in vitest 4.1, hence a `@ts-expect-error`; the file is outside both typecheck projects. All runs were above load 20.
+**Prompt document name**: 2026-12-01 22:20
+
+**Ticket** (low, found in P-2026-12-01-2220): `tolerant.test.ts:401` carries a second single-shot `expect(ms).toBeLessThan(1000)` (1,001 against 6,001 objects), not in the §3.1 inventory and not touched here; and `irOmitSelfEdit.test.ts:126` keeps its `afterAll` at the 10 s default, outside this prompt's scope (its `beforeAll` already had a timeout).
