@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-01-2222
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane full · 8c9d12f2e
 Lane: full (two-phase: Phase 1 discovery with hard stop, then the extraction; no critical zone)
 Depends: P-2026-12-01-1227 (report merged, eeda15bdc)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-01 22:12: «ok alle raccomandazioni», §6 Q1 of the flakes report: three lanes, this is the third)
