@@ -1658,3 +1658,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 5 files checked, 3001 answers 200, no UI change, GO given
 **Notes**: One conflict, `docs/log-inbox/dcn.md`, resolved by union: trunk's 0955 entry, then the branch's two 0926 entries, verbatim (+26/+13 lines, 0 deletions). `irSelectionRing` red at file level on the full run (Chromium afterAll hook timeout under load), 5/5 alone. The 0926 prompt reads `da eseguire` at the branch tip: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
 **Prompt document name**: 2026-12-01 10:34
+
+## 2026-12-01 — test: dcn oracle f3, context equivalence and resumable full product (P-2026-12-01-1041)
+**Prompt**: `claude_2026-12-01_1041_prompt_dcn_oracle_f3_full.md`: compare the stand-in `recordOf` with the app's `buildEvalContext` on the ranged drone (Reset and 20 seeded steps), and add an opt-in resumable full-product BFS to the oracle probe, proven with two slices against a direct run.
+**Files touched**: `4111e6dfb`: `frontend/scripts/probe/dcn-oracle-context.ts` (new), `frontend/scripts/probe/dcn-oracle-context-browser.ts` (new); `a36eb1536`: `frontend/scripts/probe/dcn-oracle-probe.ts` (`ORACLE_PARTS=full` only); this commit: `docs/log-inbox/dcn.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Context: 53 (site,name) pairs, 15 sites, 11 names, 0 differences at Reset and after 20 steps, same walk and sigma; control (empty pool) 39. ESM texts read only `model`, listed. Default probe unchanged: walks 53601 steps, BFS 142974, 0 div. Resume: 40000+40000 vs direct 80000: states 104294, frontier 24294, edges 879296, both digests equal, 0 div. Full run: `NODE_OPTIONS=--max-old-space-size=8192 ORACLE_PARTS=full npx --no-install tsx scripts/probe/dcn-oracle-probe.ts`.
+**Prompt document name**: 2026-12-01 10:41
