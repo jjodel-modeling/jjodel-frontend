@@ -25,7 +25,9 @@
  *
  * Run (from frontend/): npx --no-install tsx scripts/probe/dcn-oracle-mutants.ts
  * Env:  MUTANTS   one operator (`effect`, `guard`, `target`, `halting`, `event`, `classes`), `sites` (list the
- *                 mutants, run none), or `summary` (fold the per-operator JSONs into the summary JSON)
+ *                 mutants, run none), `bfs` (the reduced BFS on the one mutant named by ID), or `summary` (fold the
+ *                 per-operator JSONs and the BFS JSON into the summary JSON and the kill matrix)
+ *       ID        with `bfs`: the mutant id; BFS_SECONDS its time cap (default 400)
  *       SLICE     `a:b`, the mutants a..b-1 of the operator only (a run split across invocations; the JSON is per slice)
  * Out:  .agent-logs/dcn-oracle-mutants-<operator>[-a-b].json, .agent-logs/dcn-oracle-mutants-summary.json
  */
@@ -507,6 +509,48 @@ function runMutant(bench: Bench, s: Site | null): MutantResult {
     };
 }
 
+// ── the reduced BFS on one survivor (P-2026-12-01-1450) ──────────────────────────────────────────
+//
+// The walks miss a survivor whose witness lies deeper than they reach. `MUTANTS=bfs ID=<mutant id>` runs the oracle's
+// reduced BFS (the four sensor `status` slots dropped, as dcn-oracle-probe.ts does) on that one mutant, under a time
+// cap, and folds the verdict into dcn-oracle-mutants-bfs.json keyed by id. One mutant per invocation.
+
+interface BfsResult {
+    readonly id: string;
+    readonly verdict: 'killed' | 'survived' | 'cut' | 'refusal';
+    readonly first?: { step: number; kind: string; cause: string };
+    readonly states?: number;
+    readonly edges?: number;
+    readonly depth?: number;
+    readonly cut?: string | null;
+    readonly reductionHeld?: boolean;
+    readonly cause?: string;
+    readonly seconds: number;
+}
+
+const BFS_OUT = new URL('dcn-oracle-mutants-bfs.json', LOGS);
+
+function bfsMutant(bench: Bench, s: Site, maxSeconds: number): BfsResult {
+    const { dcn, base, plan } = bench;
+    const t0 = Date.now();
+    const lookup: Lookup = { ...base.lookup };
+    s.apply(lookup);
+    const e: EsmScene = { ...base, lookup };
+    const r = startRun(e.lookup, e.m1Id, e.mmId, e.projectId, recordOf(e.lookup, e.m1Id), 4242);
+    if (r.kind !== 'started') return { id: s.id, verdict: 'refusal', cause: `the ESM run does not start: ${(r as any).reason ?? r.kind}`, seconds: (Date.now() - t0) / 1000 };
+    const oracle = createOracle(dcn, { run: r.run as any, view: generatedViewOf(e.lookup, collectModelObjectIds(e.lookup, e.m1Id)) },
+        { model: `ranged drone, mutant ${s.id}`, context: ORACLE_CONTEXT, planDefects: plan.defects });
+    const reduction = plan.variables.filter(v => v.feature === 'status').map(v => ({ object: String(v.object), feature: 'status' }));
+    check('the reduction drops the four sensor status slots', reduction.length === 4, JSON.stringify(reduction));
+    const b = oracle.bfs({ reduction, maxSeconds });
+    const head = { id: s.id, states: b.states, edges: b.edges, depth: b.depth, cut: b.cut, reductionHeld: b.reduction?.held, seconds: (Date.now() - t0) / 1000 };
+    if (b.divergences > 0) {
+        const f = b.firstDivergences[0];
+        return { ...head, verdict: 'killed', first: { step: f.step, kind: f.kind, cause: f.cause } };
+    }
+    return { ...head, verdict: b.exhausted ? 'survived' : 'cut' };
+}
+
 // ── summary ──────────────────────────────────────────────────────────────────────────────────────
 
 const median = (xs: number[]): number | null => {
@@ -517,6 +561,7 @@ const median = (xs: number[]): number | null => {
 };
 
 function summary(): void {
+    const bfsById = new Map<string, BfsResult>((existsSync(BFS_OUT) ? JSON.parse(readFileSync(BFS_OUT, 'utf8')).mutants as BfsResult[] : []).map(x => [x.id, x]));
     const files = readdirSync(LOGS).filter(f => /^dcn-oracle-mutants-(effect|guard|target|halting|event|classes)(-\d+-\d+)?\.json$/.test(f)).sort();
     const rows = OPERATORS.map(op => {
         const runs = files.filter(f => f.startsWith(`dcn-oracle-mutants-${op}`)).map(f => JSON.parse(readFileSync(new URL(f, LOGS), 'utf8')));
@@ -542,13 +587,30 @@ function summary(): void {
             killedByRefusal: results.filter(r => r.verdict === 'refusal').length,
             refusalsAtStart: results.filter(r => r.refusal === 'start').length,
             survived: survivors.length - equivalent.length,
+            killedByBfs: survivors.filter(r => bfsById.get(r.id)?.verdict === 'killed').length,
             equivalentWithArgument: equivalent.length,
             medianKillStep: median(results.filter(r => r.verdict === 'divergence').map(r => r.minStep!)),
             medianFirstSeedStep: median(results.filter(r => r.verdict === 'divergence').map(r => r.first!.step)),
-            survivors: survivors.map(r => ({ id: r.id, site: r.site, change: r.change, equivalent: r.equivalent ?? EQUIVALENT[r.id] ?? null, witness: r.witness ?? null })),
+            survivors: survivors.map(r => ({ id: r.id, site: r.site, change: r.change, equivalent: r.equivalent ?? EQUIVALENT[r.id] ?? null, witness: r.witness ?? null, bfs: bfsById.get(r.id) ?? null })),
         };
     });
     for (const r of rows) note(r.operator, { ...r, survivors: r.survivors.length });
+    // The kill matrix, one line per operator: sites (killed, equivalent, survived) for a covered operator; for the
+    // sampled event operator, the blind spot that P-2026-12-01-1451 closed and the rerun it leaves pending.
+    for (const r of rows) {
+        const killed = r.killedByDivergence + r.killedByRefusal;
+        note(`matrix ${r.operator}`, r.operator === 'event' && r.partial
+            ? `blind spot of the oracle before P-2026-12-01-1451, ${r.sampled} of ${r.ofSites} sampled, ${r.survived + r.equivalentWithArgument} survived, rerun pending`
+            : `${r.sites} (${killed} killed, ${r.equivalentWithArgument} equivalent, ${r.survived} survived)`);
+    }
+    // The walk survivors of the covered operators, each with its reduced-BFS verdict from dcn-oracle-mutants-bfs.json.
+    for (const r of rows.filter(x => !x.partial)) {
+        for (const s of r.survivors.filter(x => !x.equivalent)) {
+            note(`bfs ${s.id}`, s.bfs
+                ? `${s.bfs.verdict}${s.bfs.first ? ` at step ${s.bfs.first.step} (${s.bfs.first.kind})` : ''}${s.bfs.cause ? `: ${s.bfs.cause}` : ''}, ${s.bfs.seconds}s`
+                : 'not run');
+        }
+    }
     const missing = OPERATORS.filter(op => !files.some(f => f.startsWith(`dcn-oracle-mutants-${op}`)));
     check('every operator has a run', missing.length === 0, missing.join());
     const out = new URL('dcn-oracle-mutants-summary.json', LOGS);
@@ -562,8 +624,8 @@ async function main(): Promise<void> {
     const mode = (process.env.MUTANTS ?? '').trim();
     mkdirSync(LOGS, { recursive: true });
     if (mode === 'summary') { summary(); return; }
-    if (mode !== 'sites' && !(OPERATORS as readonly string[]).includes(mode)) {
-        check(`MUTANTS is one of ${OPERATORS.join(', ')}, sites, summary`, false, mode);
+    if (mode !== 'sites' && mode !== 'bfs' && !(OPERATORS as readonly string[]).includes(mode)) {
+        check(`MUTANTS is one of ${OPERATORS.join(', ')}, sites, bfs, summary`, false, mode);
         return;
     }
     const { scene, input } = await loadRangedDrone();
@@ -594,6 +656,22 @@ async function main(): Promise<void> {
         }
         for (const m of sh.machines) note(`m ${m.name}`, m.states.map(s => `${e.lookup[s].name}:${classOf(e.lookup, s)}:'${valuesOf(e.lookup, s, 'classes').join()}'${classOf(e.lookup, s) === 'Halting' ? `:${valuesOf(e.lookup, s, 'reason').join()}` : ''}`));
         for (const op of OPERATORS) note(`sites ${op}`, sitesOf(e, op).length);
+        return;
+    }
+
+    if (mode === 'bfs') {
+        const id = (process.env.ID ?? '').trim();
+        const op = id.split(':')[0] as Operator;
+        const site = (OPERATORS as readonly string[]).includes(op) ? sitesOf(e, op).find(x => x.id === id) : undefined;
+        if (!site) { check('ID names a mutant', false, id); return; }
+        const maxSeconds = Number(process.env.BFS_SECONDS ?? 400);
+        const bench: Bench = { dcn: dcnSideOf(scene, input), base: e, plan, shape: shapeOf(e) };
+        const r = bfsMutant(bench, site, maxSeconds);
+        console.log(`${r.verdict === 'killed' ? 'KILL' : 'SURV'}  ${r.id}  bfs ${r.verdict}${r.first ? ` step ${r.first.step} ${r.first.kind}: ${r.first.cause}` : ''}${r.cause ? `: ${r.cause}` : ''}  states ${r.states} depth ${r.depth} cut ${r.cut} ${r.seconds}s`);
+        const prev: BfsResult[] = existsSync(BFS_OUT) ? JSON.parse(readFileSync(BFS_OUT, 'utf8')).mutants : [];
+        const mutants = [...prev.filter(x => x.id !== r.id), r];
+        writeFileSync(BFS_OUT, JSON.stringify({ planSignature: signature, reduction: 'sensor status x4', maxSeconds, mutants }, null, 1));
+        note('report', BFS_OUT.pathname);
         return;
     }
 
