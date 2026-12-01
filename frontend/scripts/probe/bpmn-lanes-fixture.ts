@@ -339,9 +339,10 @@ export async function pickViewpoint(page: Page, name: string) {
 
 /**
  * Back to the abstract syntax from a viewpoint. Since R-MT-39 «Abstract syntax» is the section heading of the
- * listbox, not an option: choosing a notation drops the viewpoint (canvasViewChoices.ts, `pickSyntax('')`).
+ * listbox; since P-2026-12-01-1225 it is also the label of its one notation, `uml`, matched on the option's label span,
+ * never the heading: choosing a notation drops the viewpoint (canvasViewChoices.ts, `pickSyntax('')`).
  */
-export async function pickAbstractSyntax(page: Page, notation = 'Structured') {
+export async function pickAbstractSyntax(page: Page, notation = 'Abstract syntax') {
     await page.locator('.dock-tabpane-active button.syntax-chip:enabled').first().click();
     await page.waitForTimeout(400);
     await page.locator('.toolbar-viewpoint-menu__option')

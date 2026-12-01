@@ -19,11 +19,11 @@ import { openingShowMembers, openingViewPref, tabViewPrefsOf } from '../abstract
 
 /**
  * The notations of the abstract syntax. Moved here from Toolbar.tsx, where the notation dropdown used it. One since
- * P-2026-11-29-1742: the four others are retired (`RETIRED_NOTATIONS`); the label stays «Structured» until the lane
- * of the style and color set selectors.
+ * P-2026-11-29-1742: the four others are retired (`RETIRED_NOTATIONS`). Labelled «Abstract syntax» since
+ * P-2026-12-01-1225.
  */
 export const NOTATION_OPTIONS: Array<{ id: NotationMode; name: string; desc: string; icon: string }> = [
-    { id: 'uml',        name: 'Structured',        desc: 'Class diagram like',  icon: 'bi-diagram-3' },
+    { id: 'uml',        name: 'Abstract syntax',   desc: 'Class diagram like',  icon: 'bi-diagram-3' },
 ];
 
 /**
@@ -134,7 +134,7 @@ export const ABSTRACT_SYNTAX_SECTION = 'Abstract syntax';
 export const VIEWPOINTS_SECTION = 'Viewpoints';
 export const CUSTOM_PALETTES_SECTION = 'Your palettes';
 /** The tooltip ColorSchemeSelector's trigger carried while a viewpoint was active, unchanged. */
-export const COLORS_DISABLED_TITLE = 'The active viewpoint defines the colors — switch to Abstract syntax to change them';
+export const COLORS_DISABLED_TITLE = 'The active viewpoint defines the colors. Switch to Abstract syntax to change them.';
 const NOTATION_VALUE_PREFIX = 'notation:';
 
 /** A syntax the canvas can show beside its notations: a viewpoint, or an entry that opens a sibling tab. */
@@ -242,7 +242,7 @@ export function syntaxChoices({ state, actions }: CanvasView): ViewChoice[] {
 }
 
 /** Why «Show members» is disabled on a viewpoint, built like COLORS_DISABLED_TITLE (P-2026-11-29-1741). */
-export const SHOW_MEMBERS_DISABLED_TITLE = 'The active viewpoint defines what a node shows — switch to Abstract syntax to change it';
+export const SHOW_MEMBERS_DISABLED_TITLE = 'The active viewpoint defines what a node shows. Switch to Abstract syntax to change it.';
 
 /**
  * «Show members»: whether the class and enum nodes of the abstract syntax show their body (P-2026-11-29-1741).

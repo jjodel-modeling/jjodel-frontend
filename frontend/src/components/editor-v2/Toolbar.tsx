@@ -136,7 +136,7 @@ interface ToolbarProps {
    `bi-eye` for the concrete syntaxes because that is already the viewpoint glyph in
    this bar: it sits on the picker itself and on every entry of the views menu beside
    it. `bi-diagram-3` for the abstract syntax is the class-diagram glyph the notation
-   selector uses for «Structured», the notation abstract syntax draws through. */
+   selector uses for `uml`, the notation abstract syntax draws through. */
 interface SyntaxEntry {
     /** The value handed to `handleViewpointChange`: '' , a viewpoint id, or the sentinel. */
     value: string;
