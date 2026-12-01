@@ -1606,3 +1606,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Drone: the 8 sensor operations halted, now fire, status 'Fault' then 'OK', same states as the string form. Out of scope: `dcnHandles.ts` lives in `src/model/simulation/dcn/`, not the `src/model/dcn/` the prompt names (report F0). Partial: an unknown literal is a defect naming the enumeration only in a body; a precondition or an invariant names the literal alone (report F7). Mutation bench M1-M6 in `69fe724bc`.
 **Prompt document name**: 2026-12-01 09:25
+
+## 2026-12-01 — merge: dcn-enum-literal into alfonso-frontend-jjtl (P-2026-12-01-0955)
+**Prompt**: `claude_2026-12-01_0955_prompt_merge_dcn-enum-literal.md`, a merge session from `lane-run merge`: `dcn-enum-literal` at `3f2325cae` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `f9853bdfb`, 3 commits on the branch side, 0 on the trunk side besides this prompt.
+**Files touched**: merge `e44aef05d`: 4 files from the branch side (`docs/discovery/discovery_2026-12-01_dcn_enum_literals.md`, `docs/log-inbox/dcn.md`, `frontend/src/model/dcn/__tests__/dcnEnumLiterals.test.ts`, `frontend/src/model/simulation/dcn/dcnHandles.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e44aef05d`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17265 tests in 667 files (17262 passed, 3 skipped), as expected from trunk 17252/666 plus the branch's 13/1, 0 failed tests, the same 3 red at import; hooks 990 in 22; build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended, on 3001: merge diff of 4 files checked, GO given
+**Notes**: Zero conflicts, no union; merge-tree `dc738febc` equals the merge tree. Two files red at suite level on the full run (`irSelectionRing`, `irOmitSelfEdit`: Chromium hook timeout under load) pass alone with `irCollapsedRender`, 26/26. The 0925 prompt reads `da eseguire` at the branch tip, as 0710 did at `6ff3fc945`: its flip is the chat's. Lane board not restarted: no file under `frontend/scripts/lane-board/`.
+**Prompt document name**: 2026-12-01 09:55
