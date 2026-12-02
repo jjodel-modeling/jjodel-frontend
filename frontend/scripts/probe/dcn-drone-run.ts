@@ -137,7 +137,7 @@ async function shootCard(page: Page, id: string, name: string) {
     // The open panel floats over the canvas, on the card at this zoom: out of the crop only.
     await page.addStyleTag({ content: '.sim-panel--open { visibility: hidden !important; }' }).then(async (tag) => {
         await page.screenshot({ path: `${CROPS}/${name}.png`, clip: { x, y, width: Math.min(1440 - x, box.right + 16 - x), height: Math.min(900 - y, box.bottom + 16 - y) } });
-        await tag.evaluate((e) => e.remove());
+        await tag.evaluate((e) => (e as Element).remove());
     });
 }
 
