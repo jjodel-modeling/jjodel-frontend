@@ -86,9 +86,20 @@ export interface OracleOptions {
     readonly model: string;
     /** The context builder the DCN run was started with: `buildEvalContext`, or one declared equivalent. */
     readonly context: string;
-    /** The planner's defects: non-empty, the oracle never certifies. */
+    /** The planner's defects: non-empty, the oracle never certifies, and walks, BFS and replay are skipped unless forced. */
     readonly planDefects?: readonly unknown[];
 }
+
+/**
+ * A mode's call options (P-2026-12-02-1000, D4). `force`: walk, explore or replay even when the plan has defects, for
+ * diagnosis; the report still never certifies, since the bridge carries the plan's defects.
+ */
+export interface OracleModeOptions {
+    readonly force?: boolean;
+}
+
+/** Why a mode did not run: the plan has defects and the call was not forced. Its counts are then all zero. */
+export type OracleSkip = 'plan defects';
 
 // ── the bridge ───────────────────────────────────────────────────────────────
 
@@ -354,6 +365,8 @@ export interface WalksReport {
     readonly firstDivergences: readonly OracleDivergence[];
     readonly seconds: number;
     readonly perWalk: readonly WalkResult[];
+    /** Set when the walks did not run (P-2026-12-02-1000): no seed was walked, `walks` and `perWalk` are empty. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface ReductionSlot {
@@ -398,19 +411,23 @@ export interface BfsReport {
     readonly reduction: ReductionCheck | null;
     readonly divergences: number;
     readonly firstDivergences: readonly OracleDivergence[];
+    /** Set when the BFS did not run (P-2026-12-02-1000): 0 states, not exhausted, `cut` null. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface ReplayReport {
     readonly steps: number;
     readonly end: WalkResult['end'];
     readonly divergences: readonly OracleDivergence[];
+    /** Set when the replay did not run (P-2026-12-02-1000): 0 steps, `end` is then meaningless. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface OracleReport {
     readonly model: string;
     readonly context: string;
     readonly certified: boolean;
-    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[]; readonly constants?: readonly string[] };
+    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[]; readonly constants?: readonly string[]; readonly planDefects?: readonly unknown[] };
     readonly walks: WalksReport | null;
     readonly bfs: BfsReport | null;
     readonly replay: ReplayReport | null;
@@ -435,9 +452,9 @@ export interface Oracle {
     /** One step of both nuclei, given the DCN choice; its ESM image is the enabled transition of that entry. */
     lockstep(pair: ProductState, choice: DcnChoice): LockstepResult;
     /** A fixed DCN scenario from Reset: the entries in order, each the candidate of that entry. */
-    replay(entries: readonly string[]): ReplayReport;
-    walks(seeds: readonly number[], maxSteps: number): WalksReport;
-    bfs(caps?: BfsCaps): BfsReport;
+    replay(entries: readonly string[], mode?: OracleModeOptions): ReplayReport;
+    walks(seeds: readonly number[], maxSteps: number, mode?: OracleModeOptions): WalksReport;
+    bfs(caps?: BfsCaps, mode?: OracleModeOptions): BfsReport;
     /** The reduction's mechanical check alone. */
     checkReduction(slots: readonly ReductionSlot[]): ReductionCheck;
     report(parts: { walks?: WalksReport; bfs?: BfsReport; replay?: ReplayReport }): OracleReport;
@@ -452,6 +469,9 @@ type WalkEnd = { steps: number; end: WalkResult['end']; halt: string | null; hal
 /** The oracle over two started runs: see the module comment. */
 export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: OracleOptions): Oracle {
     const bridge = buildBridge(dcn, esm, options.planDefects);
+    const planDefects = options.planDefects ?? [];
+    /** D4 (P-2026-12-02-1000): a plan with defects is not walked unless the call is forced. */
+    const skip = (mode?: OracleModeOptions): boolean => planDefects.length > 0 && mode?.force !== true;
     const esmNet = esm.run.net;
     const globals = esmNet.modelId;
     const instName = (id: string): string => dcn.model.model.instances.get(id)?.name ?? id;
@@ -645,7 +665,8 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return end(maxSteps, 'max');
     }
 
-    function replay(entries: readonly string[]): ReplayReport {
+    function replay(entries: readonly string[], mode?: OracleModeOptions): ReplayReport {
+        if (skip(mode)) return { steps: 0, end: 'max', divergences: [], skipped: 'plan defects' };
         const w = walk((steps, n) => {
             if (n >= entries.length) return 'end';
             return steps.find(s => s.entry === entries[n]) ?? { input: entries[n], entry: entries[n] };
@@ -653,7 +674,13 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return { steps: w.steps, end: w.end, divergences: w.divergence ? [w.divergence] : [] };
     }
 
-    function walks(seeds: readonly number[], maxSteps: number): WalksReport {
+    function walks(seeds: readonly number[], maxSteps: number, mode?: OracleModeOptions): WalksReport {
+        if (skip(mode)) {
+            return {
+                seeds: [...seeds], maxSteps, walks: 0, steps: 0, halts: {}, haltsByReason: {}, deadlocks: 0, maxed: 0,
+                entriesTaken: 0, divergences: 0, firstDivergences: [], seconds: 0, perWalk: [], skipped: 'plan defects',
+            };
+        }
         const t0 = Date.now();
         const perWalk: WalkResult[] = [];
         const halts: Record<string, number> = {};
@@ -733,7 +760,13 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return { slots: [...slots], held: reads.length === 0 && unreadable.length === 0 && controlHits > 0, texts: texts.length, controlHits, reads, unreadable };
     }
 
-    function bfs(caps: BfsCaps = {}): BfsReport {
+    function bfs(caps: BfsCaps = {}, mode?: OracleModeOptions): BfsReport {
+        if (skip(mode)) {
+            return {
+                states: 0, edges: 0, haltingEdges: 0, halts: {}, deadlocks: 0, depth: 0, frontier: 0, exhausted: false, cut: null,
+                seconds: 0, reduction: null, divergences: 0, firstDivergences: [], skipped: 'plan defects',
+            };
+        }
         const t0 = Date.now();
         const slots = caps.reduction ?? [];
         const reduction = slots.length > 0 ? checkReduction(slots) : null;
@@ -820,13 +853,15 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         const b = parts.bfs ?? null;
         const r = parts.replay ?? null;
         const ran = w !== null || b !== null || r !== null;
-        const certified = ran && bridge.defects.length === 0
+        // A skipped mode (P-2026-12-02-1000) proved nothing: never certified, whatever else ran.
+        const skipped = w?.skipped !== undefined || b?.skipped !== undefined || r?.skipped !== undefined;
+        const certified = ran && !skipped && bridge.defects.length === 0
             && (w === null || w.divergences === 0)
             && (b === null || (b.divergences === 0 && (b.reduction === null || b.reduction.held)))
             && (r === null || r.divergences.length === 0);
         return {
             model: options.model, context: options.context, certified,
-            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects, constants: (bridge.constants ?? []).map(c => c.name) },
+            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects, constants: (bridge.constants ?? []).map(c => c.name), ...(planDefects.length > 0 ? { planDefects: [...planDefects] } : {}) },
             walks: w, bfs: b, replay: r,
         };
     }
