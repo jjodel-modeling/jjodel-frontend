@@ -515,3 +515,77 @@ describe('dcnOracle: the bridge never certifies with a defect', () => {
         expect(oracle.report({ replay: oracle.replay([]) }).certified).toBe(false);
     });
 });
+
+// ── a defective plan: the modes are skipped unless forced (P-2026-12-02-1000, D4) ──
+
+describe('dcnOracle: a plan with defects skips walks, BFS and replay', () => {
+    const DEFECTS = [{ kind: 'redefinition', entry: 'e1', text: 'one' }, { kind: 'two-machines', entry: 'e2', text: 'two' }];
+    const SCENARIO = ['mon_grow', 'op_mark', 'op_reset', 'mon_grow', 'mon_grow', 'op_mark', 'op_bump'];
+
+    it('three skipped results, the defects listed verbatim, never certified (mutant: no skip, or certified ignores skipped)', () => {
+        const { oracle, id } = oracleOf(undefined, { planDefects: DEFECTS });
+        const w = oracle.walks([1, 2, 3], 20);
+        const b = oracle.bfs();
+        const r = oracle.replay(SCENARIO.map(id));
+        expect(w.skipped).toBe('plan defects');
+        expect(w.walks).toBe(0);
+        expect(w.steps).toBe(0);
+        expect(w.perWalk).toEqual([]);
+        expect(b.skipped).toBe('plan defects');
+        expect(b.states).toBe(0);
+        expect(b.edges).toBe(0);
+        expect(b.exhausted).toBe(false);
+        expect(r.skipped).toBe('plan defects');
+        expect(r.steps).toBe(0);
+        const report = oracle.report({ walks: w, bfs: b, replay: r });
+        expect(report.certified).toBe(false);
+        expect(report.bridge.planDefects).toEqual(DEFECTS);
+        expect(report.bridge.defects).toContain('the plan reports 2 defect(s)');
+        expect(JSON.parse(JSON.stringify(report))).toEqual(report);
+    });
+
+    it('with force the modes run as on a plan with no defects, and still never certify (mutant: force ignored)', () => {
+        const clean = oracleOf();
+        const { oracle, id } = oracleOf(undefined, { planDefects: DEFECTS });
+        const seeds = Array.from({ length: 10 }, (_, i) => 1000 + i);
+        const w = oracle.walks(seeds, 30, { force: true });
+        const b = oracle.bfs({}, { force: true });
+        const r = oracle.replay(SCENARIO.map(id), { force: true });
+        expect(w.skipped).toBeUndefined();
+        expect(b.skipped).toBeUndefined();
+        expect(r.skipped).toBeUndefined();
+        expect(w.perWalk).toEqual(clean.oracle.walks(seeds, 30).perWalk);
+        expect(b.states).toBe(6);
+        expect(b.exhausted).toBe(true);
+        expect(r.end).toBe('halt');
+        expect(r.steps).toBe(7);
+        expect(oracle.report({ walks: w, bfs: b, replay: r }).certified).toBe(false);
+    });
+
+    it('a skipped mode alone is never certified, even with a clean bridge (mutant: certified ignores skipped)', () => {
+        const { oracle } = oracleOf();
+        const skipped = { ...oracle.walks([1], 5), skipped: 'plan defects' as const };
+        expect(oracle.report({ walks: skipped }).certified).toBe(false);
+        const b = { ...oracle.bfs(), skipped: 'plan defects' as const };
+        expect(oracle.report({ bfs: b }).certified).toBe(false);
+        const r = { ...oracle.replay([]), skipped: 'plan defects' as const };
+        expect(oracle.report({ replay: r }).certified).toBe(false);
+    });
+
+    it('a plan with no defects: nothing skipped, no planDefects field, force changes nothing (mutant: skip on an empty plan)', () => {
+        const { oracle, id } = oracleOf(undefined, { planDefects: [] });
+        const seeds = [1, 2, 3, 4, 5];
+        const w = oracle.walks(seeds, 20);
+        const b = oracle.bfs();
+        const r = oracle.replay(SCENARIO.map(id));
+        expect(w.skipped).toBeUndefined();
+        expect(b.skipped).toBeUndefined();
+        expect(r.skipped).toBeUndefined();
+        expect('skipped' in w || 'skipped' in b || 'skipped' in r).toBe(false);
+        expect(oracle.walks(seeds, 20, { force: true }).perWalk).toEqual(w.perWalk);
+        expect(oracle.bfs({}, { force: true }).states).toBe(b.states);
+        const report = oracle.report({ walks: w, bfs: b, replay: r });
+        expect(report.certified).toBe(true);
+        expect('planDefects' in report.bridge).toBe(false);
+    });
+});

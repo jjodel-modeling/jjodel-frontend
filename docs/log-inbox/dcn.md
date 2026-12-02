@@ -140,3 +140,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: non-visual merge (dcnToEsm planner and tests only): 3001 answers 200, all 8 gates green
 **Notes**: Rollback tag `pre-dcn-planner-s1` on `7864b4a02` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-1037/result.json`.
 **Prompt document name**: 2026-12-02 10:37
+
+## 2026-12-02 — feat: dcn oracle refuses a defective plan, slice S0 (P-2026-12-02-1000)
+**Prompt**: under D4, carry the plan defects verbatim in `report.bridge.planDefects`, make walks, BFS and replay return a `skipped: plan defects` result unless forced, never certify with a skipped mode; probe `FORCE=1`
+**Files touched**: frontend/src/model/dcn/__tests__/dcnOracle.test.ts (5fdc17971), frontend/src/model/dcn/dcnOracle.ts (e3aefeba9), frontend/scripts/probe/dcn-oracle-probe.ts (a781661eb), docs/prompts/claude_2026-12-02_1000_prompt_dcn_oracle_refusal_s0.md (Status), docs/log-inbox/dcn.md (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: `force` is a per-call option (`OracleModeOptions`), so `oracleOf` in dcn-to-esm-probe.ts stays untouched; `planDefects` only when non-empty. Bench: 4 mutants killed. Drone, trunk vs branch, digests without `seconds`: bridge 5a5c7955967c1f83, walks d51de60da9205865, BFS b059e759dbbd19e6 (142974 states, exhausted), certified. Crossing: 3 skipped, 19 defects (16 redefinition, 3 two-machines), certified false.
+**Prompt document name**: 2026-12-02 10:00
