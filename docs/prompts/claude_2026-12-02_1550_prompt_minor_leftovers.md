@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-02-1550
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane full · d54950012
 Lane: full (user strings and tests; no critical zone)
 Depends: P-2026-12-02-0915 (merged, ef3ab8b11), P-2026-12-02-0916 (merged, 5ef0f08ad)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-02 15:46: «chiudiamo i ticket ?»)
