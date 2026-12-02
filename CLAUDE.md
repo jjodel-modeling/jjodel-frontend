@@ -610,6 +610,7 @@ npm run build        # vite build (production bundle)
 npm run typecheck    # tsc --noEmit (real type gate; vite/esbuild does not type-check)
 npm run test         # vitest run
 npm run test:watch   # vitest (watch mode)
+npm run test:perf    # vitest --mode perf: only the *.perf.test.ts wall-clock budgets
 npm run smoke        # smoke tests (frontend/scripts/smoke/)
 npm run dev          # docker-compose dev stack, not the dev server (use npm start)
 ```
@@ -618,8 +619,8 @@ No `lint` script: ESLint is not installed, so do not run it. No coverage script.
 
 Verification gates before commit:
 - `npm run build` must pass (exit 0, only the pre-existing chunk-size warning).
-- `npm run typecheck` must exit 0, with no `error TS` line. The baseline is **zero** from 2026-10-12: P-2026-10-12-2000 and P-2026-10-12-2001 cleared the 14 errors it had carried (RC-48, `docs/decisions.md`). An error on your tree is yours, or a regression of the tip that you prove by running the typecheck on the tip; it is never recorded as pre-existing, and no list of known errors is kept here again. Fix it or stop.
-- `npm run test` where the touched area has tests. The suite has known failures: three files fail at import with `ReferenceError: window is not defined` and collect no test: `src/jjscript/__tests__/context-binding.test.ts`; `src/jjtl/__tests__/ai-prompt-sanitization.test.ts`; `src/utils/__tests__/UDComparator.test.ts` (measured 2026-11-03: 3 failed, 504 passed). Do not treat any other red as pre-existing without checking.
+- `npm run typecheck` must exit 0, with no `error TS` line. The baseline is **zero** from 2026-10-12: P-2026-10-12-2000 and P-2026-10-12-2001 cleared the 14 errors it had carried (RC-48, `docs/decisions.md`); measured 0 again on 2026-12-02 (P-2026-12-02-0916). An error on your tree is yours, or a regression of the tip that you prove by running the typecheck on the tip; it is never recorded as pre-existing, and no list of known errors is kept here again. Fix it or stop.
+- `npm run test` where the touched area has tests. No vitest file fails at import since `d67309174` (measured 2026-12-02, P-2026-12-02-0916: 670 files passed, 17320 tests passed, 3 skipped). Do not treat any red as pre-existing without checking. Wall-clock budgets live in `*.perf.test.ts` files, outside the default run and the gates: `npm run test:perf` runs only them (RC-54).
 - `npm run check:agents` must pass when you touch any `CLAUDE.md`. It regenerates every `AGENTS.md` into a temp directory and compares it byte for byte with the committed one. When red, run `npm run gen:agents` and include the regenerated files in the same commit — never hand-edit them.
 - `npm run check:docs` must pass when you touch `CLAUDE.md`, `docs/PROTOCOL.md`, `docs/claude-code-log.md` or a lane inbox `docs/log-inbox/*.md`. It verifies that the §21.2 entry-format block is byte-identical to `docs/PROTOCOL.md` P9, and that recent entries, in the active log and in the inboxes alike, carry the fields of their type (`Corregge` and `Causa` for a task; `Ticket`, `Priority` and `Found in` for a ticket). If a recent entry uses prose instead of the strict format, note it in `**Notes**` rather than failing the gate.
 - `npm run check:scripts` must pass when you add or edit any file under `frontend/scripts/`. It rejects a compound assignment, or `x = x <op> ...`, whose right side awaits: `failures += await run()` reads the counter before the await and overwrites the increments made during it, and printed ALL GREEN over failures on 2026-09-24. Fix: `const r = await run(); failures += r;`. It reads the disk, gitignored `_tmp_*` probes included, so its verdict depends on the untracked files of the worktree it runs in, and it runs only when someone runs it.
