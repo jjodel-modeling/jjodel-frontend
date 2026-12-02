@@ -127,3 +127,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Crossing: 19 defects (16 redefinition) -> 5 two-machines; 15 states, 12 -> 18 transitions (report's 57 = 27 leaders, ours 18 + 9 of the defective two-machine steps). Drone plan byte-identical (sha256 14d30c9d); 200 walks, 0 divergences, digest d51de60da9205865 as trunk. Foreign slot keyed obj_f only on name clash (drone byte-identity). New defect code double-assignment. 6 fragment tests, red on trunk. Gates: typecheck, probe-dcn, 111 dcn tests, build green.
 **Prompt document name**: 2026-12-02 10:01
+
+## 2026-12-02 — merge: dcn-planner-s1 into alfonso-frontend-jjtl (P-2026-12-02-1037)
+**Prompt**: `claude_2026-12-02_1037_prompt_merge_dcn-planner-s1.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-planner-s1` at `1533751f6` into `alfonso-frontend-jjtl`, merge base `7864b4a02`, 5 commits on the branch side.
+**Files touched**: merge `eb8e0baeb`: 4 files from the branch side (`docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_1001_prompt_dcn_planner_redefinitions_s1.md`, `frontend/src/model/dcn/__tests__/dcnToEsm.test.ts`, `frontend/src/model/dcn/dcnToEsm.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `eb8e0baeb` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17336 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: non-visual merge (dcnToEsm planner and tests only): 3001 answers 200, all 8 gates green
+**Notes**: Rollback tag `pre-dcn-planner-s1` on `7864b4a02` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-1037/result.json`.
+**Prompt document name**: 2026-12-02 10:37
