@@ -96,6 +96,72 @@ operation.
 
 (Transition counts per option: §2, measured on the prototype planner.)
 
+### 2. Two-machine steps (read + measured)
+
+**What moves together on the crossing.** A step moves its home machine and every machine whose invariants read a
+slot it writes (`dcnToEsm.ts:456-469`). Once redefinitions are folded (§1), the prototype planner (`_tmp_cross4`)
+finds these multi-machine steps: `x1.toggleNight` (x1, ns_Mode, ew_Mode: `night` is read by both Mode invariants
+through `self.intersection.night`); `ns.drive`, `ew.drive` (Aspect, Demand: `queue`); and, hidden today behind the
+`redefinition` defect, `ns.arrive`, `ew.arrive` (Aspect, Demand: the redefinitions write `queue`).
+
+**What the ESM nucleus can do today (read).** `netStep.step` fires the one transition named by the selector
+(`netStep.ts:281-299`); `candidates` lists net transitions one by one (`:194-222`). There is no synchronisation of
+any kind. The DCN nucleus gets its one-step fusion from its own wrapper (`dcnStep.ts:396-418`, a synthetic
+`NetTransition` built from the members' action sites), outside `netStep.ts`. In GeneratedESM a `Transition` is owned
+by one `State` and has one `nextState` (`generated-esm-fixture.ts:9-19`); `Machine` binds no simulation role. So a
+step that moves two machines cannot be written in the target metamodel as it stands.
+
+**The options.** Counts: PENDING, the prototype `_tmp_cross4` was written but not run (load average above 40, then the context ceiling); see the handoff.
+
+(a) **Label synchronisation in the nucleus.** The home machine carries the transition with the effect; each partner
+machine carries follower transitions (guard `en(E) ∧ wp(body_E, inv_to)`, no effect) with the same sync label. The
+label cannot be the event: on the drone and the crossing every monitor fires on the one event `tick`, and
+synchronising on `tick` would force all monitors of all machines to fire together, against Interleave (R-DCN-4) and
+the drone's certified result. The label has to be the DCN entry (`Transition.dcnEntry` is already there). Changes:
+- nucleus: a wrapper over the ESM net, like `dcnStep.ts` `fusedStep`, that groups enabled transitions by `dcnEntry`,
+  requires one enabled transition in each machine of the group, and fires them as one synthetic transition (preset
+  and postset the union, actions the union read on σ). Either a new `SimNucleus` for the «Extended state machine»
+  profile, or a role `simSync` on `Transition` read by `netCompile.ts` (core, rule 5). `netStep.ts` itself can stay
+  untouched with the wrapper.
+- planner: follower transitions per partner, the sync label; the leader keeps the effect.
+- oracle: `enabled` reads `netCandidates(esmNet, ...)` directly (`dcnOracle.ts:469`), so the leader and its followers
+  are several ESM candidates with one `dcnEntry`: today an `image` divergence «the entry has two ESM images»
+  (`:495-496`). It must read the wrapper's candidates (as it already does for the DCN side, `:468`), and step through
+  the wrapper (`esm.run.nucleus`, `:474`, already supported).
+- R-DCN-50: **amended** (it defers exactly this).
+- Drone: no drone entry moves two machines (R-DCN-47, and the plan has no `two-machines` defect), so every sync group
+  is a singleton and the wrapper reduces to `netStep`: the certified result stays valid as long as the wrapper is the
+  identity on singleton groups (one rerun of the oracle probe proves it).
+
+(b) **A product machine per component.** Machines that some step moves together are merged (union-find over the
+moved sets) into one machine whose states are the jointly satisfiable tuples of their classifications. Crossing:
+three components `{x1, ns_Mode, ew_Mode}`, `{ns_Aspect, ns_Demand}`, `{ew_Aspect, ew_Demand}`. Changes:
+- nucleus: none (each step moves one machine again).
+- planner: the component product (states, invariants as conjunctions, every step of the component over tuples).
+- `.jjtl` / metamodel: `Machine.viewpoint` and `State.classes` are single strings; a product machine needs
+  `viewpoint` as a list (or `Aspect+Demand`) and `classes` per viewpoint. Additive (optional attributes) or an
+  encoding convention.
+- oracle: the bridge requires exactly one machine per DCN (object, viewpoint) (`dcnOracle.ts:219-230`) and `observe`
+  compares one machine's marked state per pair (`:544-559`); both need a projection from a product state to each
+  pair. Step pairing unchanged (one ESM transition per entry).
+- R-DCN-50: not amended (no synchronisation); the planner rule «one machine per (object, viewpoint)» is **amended** for the merged components
+  (the ratified row that states it is still to be identified: R-DCN-51 covers only objects with no viewpoint).
+- Drone: all components singletons, plan unchanged byte for byte (the merge runs only when a step moves two
+  machines): certified result valid.
+
+(c) **One machine per object, states tuples of its classifications.** Solves `drive` and `arrive` (intra-object),
+not `toggleNight` (x1 writes, ns and ew read): the crossing keeps 1 `two-machines` defect, so (c) alone does not make
+the plan defect-free. It also changes the drone (dji's viewpoints merged), so the certified result must be rerun.
+Amends the one-machine-per-(object, viewpoint) rule, not R-DCN-50.
+
+(d) **Found alternatives.**
+- (d1) One global product machine: every classification of every object in one machine. Simplest planner, but the
+  state count is the product of the components (below) and the drone changes too.
+- (d2) Classification states as derived observations: since every machine state is a function of σ (R-DCN-47), the
+  ESM could drop machine states as places and mark them as derived attributes recomputed after each step; then
+  every step is one transition on the variables. This abandons the state-machine form of the target (machines with
+  states and transitions), which is the point of `dcn_to_esm`; not recommended.
+
 ### 3. Strings and colours (measured)
 
 - Planner: `color` has an enum domain `{R, G, Y}` from the declared `Color` (measured `DOM` lines); the bodies'
