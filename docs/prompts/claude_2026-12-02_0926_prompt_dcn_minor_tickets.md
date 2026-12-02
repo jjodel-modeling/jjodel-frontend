@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-0926
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-02 09:12: «affronta i ticket minori, tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane dcn-minor-tickets · f2a0a5c8d · T1-T5 done, gates green (typecheck, typecheck:scripts, typecheck:probe-dcn 0 errors, 3134 tests, build, check:docs)
 Lane: full (two-phase: a short discovery, then the fixes in the same lane, no hard stop between them unless a fix leaves the DOVE list)
 Front: dcn
 
