@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-02-0915
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane dash-sim-vp · 60667aee5
 Lane: full (user strings only; no critical zone)
 Depends: P-2026-12-01-2223 (merged, 00bfdc490)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-02 09:13: «affronta i ticket minori in /lane auto»)
