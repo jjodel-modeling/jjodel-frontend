@@ -1064,7 +1064,7 @@ export const EdgeAuthoringPanel: React.FC<EdgeAuthoringPanelProps> = ({ view, ac
                     onAdd={() => setTemplate([...template, newCenterSource()])}
                     addLabel="Add segment"
                     emptyHint="No template: the center label applies."
-                    itemLabel={(seg, i) => `Segment #${i + 1} — ${seg.from}`}
+                    itemLabel={(seg, i) => `Segment #${i + 1}: ${seg.from}`}
                     renderItem={(seg, i) => (
                         <TextSourceEditor
                             source={seg}

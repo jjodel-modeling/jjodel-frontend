@@ -469,7 +469,7 @@ export function validateIR(viewId: string, ir: AnyViewIR): { ok: true; warnings?
     if (unknownOp !== null) {
         return {
             ok: false,
-            error: `[ir] unknown predicate operator "${unknownOp}" in view ${viewId} — must be one of ${Object.keys(VALID_PREDICATE_OPS).join(' | ')}`,
+            error: `[ir] unknown predicate operator "${unknownOp}" in view ${viewId}: must be one of ${Object.keys(VALID_PREDICATE_OPS).join(' | ')}`,
         };
     }
 
@@ -609,7 +609,7 @@ export function validateIR(viewId: string, ir: AnyViewIR): { ok: true; warnings?
         if (routing !== undefined && !(VALID_ROUTING_VALUES as readonly unknown[]).includes(routing)) {
             return {
                 ok: false,
-                error: `[ir] edge.routing must be one of ${VALID_ROUTING_VALUES.join(' | ')}, or absent for the Manhattan default — read ${JSON.stringify(routing)}`,
+                error: `[ir] edge.routing must be one of ${VALID_ROUTING_VALUES.join(' | ')}, or absent for the Manhattan default. Read ${JSON.stringify(routing)}`,
             };
         }
 
@@ -683,7 +683,7 @@ export function validateIR(viewId: string, ir: AnyViewIR): { ok: true; warnings?
             if (typeof expr !== 'string' || !isUsableEndpointExpr(expr)) {
                 return {
                     ok: false,
-                    error: `[ir] edge.${end} must be a single-valued PathExpr or the reserved '${CONTAINER_ENDPOINT}' endpoint — an endpoint cannot read the whole array (.values): choose values[N] (for example values[0]) or a single-valued reference. Read ${JSON.stringify(expr)}`,
+                    error: `[ir] edge.${end} must be a single-valued PathExpr or the reserved '${CONTAINER_ENDPOINT}' endpoint. An endpoint cannot read the whole array (.values): choose values[N] (for example values[0]) or a single-valued reference. Read ${JSON.stringify(expr)}`,
                 };
             }
         }
