@@ -202,6 +202,49 @@ function enumsToStrings<T>(x: T, enums: ReadonlyMap<string, readonly string[]>):
     return go(x);
 }
 
+const isBool = (e: JjelExpression): e is JjelExpression & { type: 'Literal'; value: boolean } =>
+    e.type === 'Literal' && typeof e.value === 'boolean';
+const bool = (value: boolean): JjelExpression => ({ type: 'Literal', value, dataType: 'EBoolean' });
+
+/** `e` with the boolean literals of its `and`/`or`/`not` skeleton folded away; `e` itself when there is none. */
+function simplifyBool(e: JjelExpression): JjelExpression {
+    if (e.type === 'Unary' && e.operator === 'not') {
+        const o = simplifyBool(e.operand);
+        if (isBool(o)) return bool(!o.value);
+        return o === e.operand ? e : { ...e, operand: o };
+    }
+    if (e.type === 'Binary' && (e.operator === 'and' || e.operator === 'or')) {
+        const l = simplifyBool(e.left), r = simplifyBool(e.right);
+        const absorbing = e.operator === 'or';
+        for (const [x, y] of [[l, r], [r, l]] as const) {
+            if (isBool(x)) return x.value === absorbing ? bool(absorbing) : y;
+        }
+        return l === e.left && r === e.right ? e : { ...e, left: l, right: r };
+    }
+    return e;
+}
+
+/**
+ * `self.in(V::D)` with V the home machine's viewpoint, decided by the from-state's classes (D5); `e` itself when
+ * there is none, else the result with its boolean literals folded.
+ */
+function decideClassification(e: JjelExpression, viewpoint: string | null, classes: readonly string[]): JjelExpression {
+    let changed = false;
+    const go = (v: any): any => {
+        if (Array.isArray(v)) return v.map(go);
+        if (v === null || typeof v !== 'object') return v;
+        if (v.type === 'ClassificationTest' && v.object?.type === 'Identifier' && v.object.name === 'self' && v.viewpoint === viewpoint) {
+            changed = true;
+            return bool(classes.includes(v.dynamicClass));
+        }
+        const out: Record<string, unknown> = {};
+        for (const [k, w] of Object.entries(v)) out[k] = go(w);
+        return out;
+    };
+    const out = go(e);
+    return changed ? simplifyBool(out) : e;
+}
+
 /** The enumerations of the model: name to literal names. */
 function enumerationsOf(input: DcnCompileInput): Map<string, string[]> {
     const out = new Map<string, string[]>();
@@ -363,6 +406,35 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
         return { folded, places: defects.length > before ? [] : checkReads(folded, self, m, what) };
     };
 
+    /**
+     * D5: `self.in(V::D)` in `e` (an expression of `instance`), V not `homeViewpoint`, as the invariant of D, before
+     * the fold (a classification is a function of σ, R-DCN-47); a test of `homeViewpoint` is kept, the from-state
+     * decides it (`decideClassification`). `null` after an `invariant` defect.
+     */
+    const rewriteClassification = (e: JjelExpression, instance: string, homeViewpoint: string | null, m: MachineDraft, what: string): JjelExpression | null => {
+        let bad = false;
+        const go = (v: any, seen: ReadonlySet<string>): any => {
+            if (Array.isArray(v)) return v.map(x => go(x, seen));
+            if (v === null || typeof v !== 'object') return v;
+            if (v.type === 'ClassificationTest' && v.object?.type === 'Identifier' && v.object.name === 'self' && v.viewpoint !== homeViewpoint) {
+                const k = `${v.viewpoint}::${v.dynamicClass}`;
+                const dc = model.instances.get(instance)?.viewpoints.get(v.viewpoint)?.get(v.dynamicClass);
+                if (dc === undefined || dc.invariant === null || seen.has(k)) {
+                    defects.push({ code: 'invariant', machine: m.name, object: nameOf(instance),
+                        detail: `${what} tests self.in(${k}): ${dc === undefined ? 'no such class of the object' : dc.invariant === null ? dc.problem : 'the invariant tests itself'}` });
+                    bad = true;
+                    return v;
+                }
+                return go(enumsToStrings(dc.invariant, enums), new Set([...seen, k]));
+            }
+            const out: Record<string, unknown> = {};
+            for (const [k, w] of Object.entries(v)) out[k] = go(w, seen);
+            return out;
+        };
+        const out = go(e, new Set());
+        return bad ? null : out;
+    };
+
     // ── the machines and their invariants ─────────────────────────────────────
 
     const machines: MachineDraft[] = [];
@@ -477,7 +549,9 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
                 defects.push({ code: 'body', entry: entry.id, object, detail: `${label}: the precondition does not parse: ${r.errors[0]?.message ?? 'no result'}` });
                 continue;
             }
-            pre = foldChecked(enumsToStrings(r.expression, enums), entry.instance, h, `the precondition of ${label}`).folded;
+            const rewritten = rewriteClassification(enumsToStrings(r.expression, enums), entry.instance, h.viewpoint, h, `the precondition of ${label}`);
+            if (rewritten === null) continue;
+            pre = foldChecked(rewritten, entry.instance, h, `the precondition of ${label}`).folded;
         }
         const folded = body.map(a => ({ ...a, value: foldChecked(a.value, entry.instance, h, `the body of ${label}`).folded }));
         for (const p of writes) if (p.kind === 'slot') own(h, p.feature, entry.instance);
@@ -561,11 +635,12 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
             const invFrom = invOf(from);
             for (const a of actions) {
                 if (a.className !== null && !from.classes.includes(a.className)) continue;
+                const pre = a.pre !== null ? decideClassification(a.pre, m.viewpoint, from.classes) : null;
                 for (const to of states) {
                     let guard: JjelExpression;
                     try {
                         const wp = weakestPrecondition(a.body, invOf(to));
-                        guard = a.pre !== null ? and(a.pre, wp) : wp;
+                        guard = pre !== null ? and(pre, wp) : wp;
                     } catch (e) {
                         defects.push({ code: 'body', machine: m.name, entry: a.entry.id, detail: `${m.object}.${a.element}: ${message(e)}` });
                         continue;
