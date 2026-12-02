@@ -60,7 +60,7 @@ export const LabelListEditor: React.FC<LabelListEditorProps> = ({
             onMove={move}
             onAdd={() => onChange([...labels, newLabel()])}
             addLabel="Add label"
-            emptyHint="No labels — the node renders without text."
+            emptyHint="No labels. The node renders without text."
             itemLabel={(_l, i) => `Label #${i + 1}`}
             renderItem={(label, index) => (
                 <LabelEntryEditor
