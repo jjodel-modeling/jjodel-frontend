@@ -197,7 +197,7 @@ function Cell({ cell }: { cell: TableCell }) {
 
         case 'swatch':
             return (
-                <span className="instance-manager__swatch-cell" title={`${cell.text} — ${d.reason}`}>
+                <span className="instance-manager__swatch-cell" title={`${cell.text} (${d.reason})`}>
                     <span className="instance-manager__swatch" style={{ background: d.swatch }} aria-hidden="true" />
                     {cell.text}
                     {extra}
@@ -445,7 +445,7 @@ function DraftDialog({ draft, model, ownerLabel, onChange, onCancel, onCommit }:
                 <div className="instance-manager__draft-body">
                     {model.fields.length === 0 ? (
                         <p className="instance-manager__note">
-                            {model.cls} declares no editable feature — «Create» makes an empty instance.
+                            {model.cls} declares no editable feature. «Create» makes an empty instance.
                         </p>
                     ) : rows.map((row, ri) => (
                         <div className="ir-form__row" key={`draft-row-${ri}`} data-free={row.free}>
@@ -738,7 +738,7 @@ function MultiDeleteDialog({ pre, reassignTo, onReassignTo, onCancel, onConfirm 
                                 onClick={() => onConfirm({})}
                             >
                                 {pre.referencedBy.length > 0
-                                    ? `Delete anyway — ${pre.referencedBy.length} reference${pre.referencedBy.length === 1 ? '' : 's'} become invalid`
+                                    ? `Delete anyway: ${pre.referencedBy.length} reference${pre.referencedBy.length === 1 ? '' : 's'} become invalid`
                                     : `Delete ${pre.count}`}
                             </button>
                             <button type="button" className="instance-manager__draft-cancel" onClick={onCancel}>Cancel</button>
@@ -2439,7 +2439,7 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
                     <li
                         className={'instance-manager__row instance-manager__view'
                             + (showOutline ? ' instance-manager__row--selected' : '')}
-                        title="Model outline — the containment tree of this model"
+                        title="Model outline: the containment tree of this model"
                         role="button"
                         aria-pressed={showOutline}
                         onClick={() => setShowOutline(v => !v)}
@@ -2454,7 +2454,7 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
                     <li
                         className={'instance-manager__row instance-manager__view'
                             + (showNeighborhood ? ' instance-manager__row--selected' : '')}
-                        title="Neighborhood — the graph under the selected row"
+                        title="Neighborhood: the graph under the selected row"
                         role="button"
                         aria-pressed={showNeighborhood}
                         onClick={() => setShowNeighborhood(v => !v)}
@@ -2766,8 +2766,8 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
                                                     + (t.checked ? '' : ' instance-manager__columns-item--off')}
                                                 title={t.locked
                                                     ? 'The name column is always shown'
-                                                    : t.duplicate ? 'Same value as the name column on every instance — check to show it anyway'
-                                                        : t.empty ? 'Empty on every instance — check to show it anyway'
+                                                    : t.duplicate ? 'Same value as the name column on every instance. Check to show it anyway'
+                                                        : t.empty ? 'Empty on every instance. Check to show it anyway'
                                                             : undefined}
                                             >
                                                 <input
@@ -2890,7 +2890,7 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
                                             scope="col"
                                             className={col.readOnly ? 'instance-manager__th--readonly' : undefined}
                                             title={`${col.key} : ${col.typeName} [${col.multiplicity}]`
-                                                + (col.derived ? ' — derived' : col.readOnly ? ' — read-only' : '')}
+                                                + (col.derived ? ' (derived)' : col.readOnly ? ' (read-only)' : '')}
                                         >
                                             {col.key}
                                             {col.required && <span className="instance-manager__req" aria-hidden="true">*</span>}
@@ -2903,7 +2903,7 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
                                     {/* The delete preflight of 12d, one slice early: a
                                         count here is what the confirmation dialogue of
                                         2c will expand into a list. */}
-                                    <th scope="col" className="instance-manager__th-refs" title="Incoming references — how many other instances point at this one">
+                                    <th scope="col" className="instance-manager__th-refs" title="Incoming references: how many other instances point at this one">
                                         referenced by
                                     </th>
                                     <th scope="col" className="instance-manager__th-del">
