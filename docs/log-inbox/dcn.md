@@ -153,3 +153,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: `force` is a per-call option (`OracleModeOptions`), so `oracleOf` in dcn-to-esm-probe.ts stays untouched; `planDefects` only when non-empty. Bench: 4 mutants killed. Drone, trunk vs branch, digests without `seconds`: bridge 5a5c7955967c1f83, walks d51de60da9205865, BFS b059e759dbbd19e6 (142974 states, exhausted), certified. Crossing: 3 skipped, 19 defects (16 redefinition, 3 two-machines), certified false.
 **Prompt document name**: 2026-12-02 10:00
+
+## 2026-12-02 — merge: dcn-oracle-s0 into alfonso-frontend-jjtl (P-2026-12-02-1055)
+**Prompt**: `claude_2026-12-02_1055_prompt_merge_dcn-oracle-s0.md`, a merge by `lane-run merge` in session 9320b318-cf2f-425e-b46e-72abbf28e2c5: `dcn-oracle-s0` at `fe2528c5b` into `alfonso-frontend-jjtl`, merge base `7864b4a02`, 5 commits on the branch side.
+**Files touched**: merge `2d9548ce1`: 5 files from the branch side (`docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_1000_prompt_dcn_oracle_refusal_s0.md`, `frontend/scripts/probe/dcn-oracle-probe.ts`, `frontend/src/model/dcn/__tests__/dcnOracle.test.ts`, `frontend/src/model/dcn/dcnOracle.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `2d9548ce1`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17340 tests (17337 passed, 3 skipped) in 671 files, the tip's 17336 plus 4, 0 red at import; hooks 990 (1 load-only timeout, passes alone); build exit 0; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: non-visual merge (dcnOracle refusal), gates green
+**Notes**: Tip moved to `5ef0f08ad` (test-leftovers code merge) during the first attempt: aborted before any commit, re-measured on the new tip on the chat's instruction (RC-21). Union: `docs/log-inbox/dcn.md`, trunk entries first, then the S0 entry. Hook red: `laneRun.test.ts` chat-link case timed out at 15 s under load 110, 157/157 alone at load 30.
+**Prompt document name**: 2026-12-02 10:55
