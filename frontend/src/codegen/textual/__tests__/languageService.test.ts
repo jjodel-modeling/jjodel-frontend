@@ -314,15 +314,13 @@ describe('measured', () => {
         return least;
     };
 
-    it('1,000 objects: a parse and the analysis within the 50 ms budget per keystroke (measured)', { tags: ['perf'] }, () => {
+    // The 50 ms budget per keystroke of the same parse and analysis: languageService.perf.test.ts, run by npm run test:perf.
+    it('1,000 objects: a parse and the analysis, every object a symbol', () => {
         const text = printTextModel(LIB.g, libraryObjects(833, 166)).text;
         const p = parseText(text, LIB.g);
         expect(p.objects).toHaveLength(1000);
         const a = analyzeText(text, p, LIB.g, LIB.mm);
         expect(flat(a.symbols)).toHaveLength(1000);
-        const parse = best(() => parseText(text, LIB.g));
-        const analysis = best(() => analyzeText(text, p, LIB.g, LIB.mm).encodedTokens());
-        expect(parse + analysis, `parse ${parse.toFixed(1)} ms, analysis ${analysis.toFixed(1)} ms`).toBeLessThan(50);
     });
 
     it('6,000 objects: figures, and every object a symbol (measured)', () => {
