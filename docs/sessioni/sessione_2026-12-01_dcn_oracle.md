@@ -8,8 +8,7 @@ tu») and came back at 22:12 («riprendi»).
 ## State at end of session
 
 On the trunk: discovery, f0 (enum literals), f1 (oracle), f1b (event mapping), f3 (context equivalence and resumable full
-mode), f2 (mutation bench with BFS on the survivors), the event operator rerun (merged 3f815904b). The full product run is paused at 743,192 states and 7,678,407 edges with 0 divergences; it resumes from its
-checkpoint in `~/jjodel-w-dcnf3/frontend/.agent-logs/dcn-oracle-full/`.
+mode), f2 (mutation bench with BFS on the survivors), the event operator rerun (merged 3f815904b). The full product run ended on 2026-12-02 at 01:06: exhausted, 0 divergences, certified (see Results).
 
 ## Decisions
 
@@ -29,7 +28,9 @@ checkpoint in `~/jjodel-w-dcnf3/frontend/.agent-logs/dcn-oracle-full/`.
   exhausted, 0 divergences.
 - Context equivalence (f3): 53 pairs, 0 differences, negative control 39; two resumed slices equal a direct run
   (104,294 states, same digests).
-- Full product (paused): 743,192 states, 7,678,407 edges, 0 divergences.
+- Full product (unreduced, ended 2026-12-02 01:06): stop «exhausted», 2,287,584 states, 25,162,624 edges (647,984
+  halting: 76,224 unclassified, 571,760 domain), 0 deadlocks, depth 140, 0 divergences, 7,971 s over 52 resumable slices;
+  the oracle certifies the full product. Report archived in `~/.jjodel-lanes/agent-logs-archive/dcnf3/`.
 
 Mutation bench (killed / equivalent / walk survivors):
 
@@ -90,6 +91,5 @@ come from runs before the event fix; the fix can only add kills, and they are al
 
 ## Next steps
 
-1. Resume the full product until «stop: exhausted» and record `dcn-oracle-report-full.json`; then retire `~/jjodel-w-dcnf3`.
-2. Crossing discovery (R-DCN-68).
-3. Tickets above.
+1. Crossing discovery (R-DCN-68).
+2. Tickets above.
