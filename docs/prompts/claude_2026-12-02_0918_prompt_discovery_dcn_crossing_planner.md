@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-0918
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-02 09:13: «affronta la discovery [...] tutto in /lane auto»)
-Status: da eseguire
+Status: ritirato 2026-12-02 · duplicate of P-2026-12-02-0925 (chat C-2026-12-01-2232), never launched
 Lane: discovery (read-only, probes allowed)
 Depends: P-2026-12-01-2318 (oracle complete on the drone, merged 3f815904b)
 Front: dcn

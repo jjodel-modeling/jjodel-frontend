@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-0919
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-02 09:13: «affronta i due ticket tutto in /lane auto»)
-Status: da eseguire
+Status: ritirato 2026-12-02 · duplicate of P-2026-12-02-0926 (chat C-2026-12-01-2232), never launched
 Lane: fast
 Depends: P-2026-12-01-0925 (R-DCN-66, enum literals bound by `bindDcn`)
 Front: dcn
