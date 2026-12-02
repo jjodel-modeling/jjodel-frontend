@@ -44,7 +44,7 @@
  *       DCN_CROPS   directory of the crops (default ~/.jjodel-lanes/P-2026-11-28-0810/crops)
  */
 import { chromium, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 
@@ -52,6 +52,9 @@ const URL = (process.env.PROBE_URL || 'http://localhost:3171/').replace(/\/$/, '
 if (/:(3000|3001|3005|3015)$/.test(URL)) throw new Error('never 3000, 3001, 3005 or 3015');
 const FILE = process.env.DCN_EXPORT || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone.jjodel`;
 const OBJECTS = process.env.DCN_OBJECTS_EXPORT || `${dirname(FILE)}/dcn-drone-objects.jjodel`;
+for (const [file, env] of [[FILE, 'DCN_EXPORT'], [OBJECTS, 'DCN_OBJECTS_EXPORT']]) {
+    if (!existsSync(file)) { console.error(`missing DCN export: ${file} (set ${env} to its path)`); process.exit(2); }
+}
 const SEED = Number(process.env.DCN_SEED || 4242);
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28-0810/crops`).replace(/\/$/, '');
 mkdirSync(CROPS, { recursive: true });

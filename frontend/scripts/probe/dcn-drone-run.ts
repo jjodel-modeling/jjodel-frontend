@@ -22,13 +22,14 @@
  *       DCN_SEED  the seed of Reset (default 4242)
  */
 import { chromium, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { seed, setTheme, SETTLE_MS } from '../smoke/states.ts';
 import { DCN_PANEL_HEADING } from '../../src/model/simulation/dcn/dcnPanelText.ts';
 
 const URL = (process.env.PROBE_URL || 'http://localhost:3087/').replace(/\/$/, '');
 const FILE = process.env.DCN_FILE || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel`;
+if (!existsSync(FILE)) { console.error(`missing DCN export: ${FILE} (set DCN_FILE to its path)`); process.exit(2); }
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-08-0329/crops`).replace(/\/$/, '');
 const SEED = Number(process.env.DCN_SEED || 4242);
 const MAX_TICKS = 20;
