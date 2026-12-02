@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-1000
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-02 09:12: «procedi con la discovery ... tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane dcn-oracle-s0 · e3aefeba9 · S0 done, drone digests equal to the trunk, crossing 3 skipped and 19 defects, gates green (typecheck, typecheck:probe-dcn, oracle tests 22, build, check:docs)
 Lane: full (product code, small)
 Depends: discovery P-2026-12-02-0925 (`docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md`, §4 and slice S0); decision D4 adopted as recommended, unattended (RC-21)
 Front: dcn
