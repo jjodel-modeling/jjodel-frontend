@@ -234,16 +234,10 @@ describe('outline rows and window (the Text tab\'s outline)', () => {
 });
 
 describe('measured', () => {
-    it('1,000 objects: the outline within 10 ms (measured)', { tags: ['perf'] }, () => {
+    // The 10 ms and 4 ms budgets of the same outline and rows: outline.perf.test.ts, run by npm run test:perf.
+    it('1,000 objects: the outline holds every object', () => {
         const text = printTextModel(LIB.g, libraryObjects(833, 166)).text;
         const p = parseText(text, LIB.g);
         expect(flat(textOutline(text, p, LIB.g).nodes).filter(s => s.kind === 'object')).toHaveLength(1000);
-        let least = Infinity;
-        for (let i = 0; i < 7; i++) { const s = performance.now(); textOutline(text, p, LIB.g); least = Math.min(least, performance.now() - s); }
-        expect(least, `outline ${least.toFixed(1)} ms`).toBeLessThan(10);
-        const nodes = textOutline(text, p, LIB.g).nodes;
-        let rows = Infinity;
-        for (let i = 0; i < 7; i++) { const s = performance.now(); outlineRows(nodes, new Set(), 'book7'); rows = Math.min(rows, performance.now() - s); }
-        expect(rows, `rows with a filter ${rows.toFixed(1)} ms`).toBeLessThan(4);
     });
 });

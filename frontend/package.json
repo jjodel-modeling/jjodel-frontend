@@ -100,7 +100,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:perf": "vitest run --tagsFilter=perf",
+    "test:perf": "vitest run --mode perf",
     "typecheck:scripts": "tsc --noEmit -p scripts/tsconfig.json",
     "typecheck:probe-dcn": "tsc --noEmit -p scripts/tsconfig.probe-dcn.json",
     "check:docs": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/check-docs.ts",

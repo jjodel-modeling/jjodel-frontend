@@ -237,19 +237,13 @@ describe('(iv) two-tier diagnostics; a text with a syntax error is never applied
 
 describe('(v) linear name resolution', () => {
     const LIB = CASES[0];
-    /** The least of seven runs: the noise of a shared machine only adds time. */
-    const best = (text: string): number => {
-        let least = Infinity;
-        for (let i = 0; i < 7; i++) { const s = performance.now(); parseText(text, LIB.g); least = Math.min(least, performance.now() - s); }
-        return least;
-    };
     const small = printTextModel(LIB.g, libraryObjects(800, 200)).text;
     const mid = printTextModel(LIB.g, libraryObjects(1600, 400)).text;
     const large = printTextModel(LIB.g, libraryObjects(9600, 2400)).text;
 
-    it('1,001 objects, a third of the books borrowed by name, parse within the 50 ms budget per keystroke (measured)', { tags: ['perf'] }, () => {
+    // The 50 ms budget per keystroke of the same parse: tolerant.perf.test.ts, run by npm run test:perf.
+    it('1,001 objects, a third of the books borrowed by name, parse without errors', () => {
         expect(parseText(small, LIB.g).errors).toEqual([]);
-        expect(best(small)).toBeLessThan(50);
     });
 
     it('six times the objects, at most six times the lookups: the resolution is not quadratic (counted, #205)', () => {
@@ -390,15 +384,11 @@ describe('(viii) linear name resolution in the printer (P-2026-11-03-2220)', () 
         const [n, N] = [small.length, large.length];
         // c from the first count, 1% over it: n counts the one library object, the references do not.
         const c = (lookups(small) / n) * 1.01;
-        const s = performance.now();
         const k = lookups(large);
-        const ms = performance.now() - s;
         expect([n, N]).toEqual([1001, 6001]);
         expect(c, 'no lookup counted: the counter is not wired').toBeGreaterThan(0);
         expect(k, `${k} lookups for ${N} objects, ${c.toFixed(3)} per object at ${n}`).toBeLessThanOrEqual(c * N);
         expect(k).toBeLessThan(c * N * (N / n));
-        // A guard against a blow-up, not a budget.
-        expect(ms).toBeLessThan(1000);
     });
 });
 
