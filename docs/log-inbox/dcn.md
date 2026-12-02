@@ -114,3 +114,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, prompt, log): 3001 answers 200, all 8 gates green
 **Notes**: Rollback tag `pre-dcn-crossing-planner-disc` on `2cb1a1920` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0952/result.json`.
 **Prompt document name**: 2026-12-02 09:52
+
+## 2026-12-02 — feat: dcn_to_esm planner covers redefinitions by subset fold, slice S1 (P-2026-12-02-1001)
+**Prompt**: slice S1 of the crossing discovery: rewrite self.in(V::C) in preconditions (D5), key foreign slots by instance, fold an invocation with its redefinitions over subsets (D1, R-DCN-22)
+**Files touched**: frontend/src/model/dcn/dcnToEsm.ts (41f4f470a, 4c6018d3c, 58eefa6c7), frontend/src/model/dcn/__tests__/dcnToEsm.test.ts (58eefa6c7), docs/prompts/claude_2026-12-02_1001_prompt_dcn_planner_redefinitions_s1.md (Status), docs/log-inbox/dcn.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Crossing: 19 defects (16 redefinition) -> 5 two-machines; 15 states, 12 -> 18 transitions (report's 57 = 27 leaders, ours 18 + 9 of the defective two-machine steps). Drone plan byte-identical (sha256 14d30c9d); 200 walks, 0 divergences, digest d51de60da9205865 as trunk. Foreign slot keyed obj_f only on name clash (drone byte-identity). New defect code double-assignment. 6 fragment tests, red on trunk. Gates: typecheck, probe-dcn, 111 dcn tests, build green.
+**Prompt document name**: 2026-12-02 10:01

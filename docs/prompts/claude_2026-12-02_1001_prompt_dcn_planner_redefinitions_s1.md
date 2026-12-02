@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-1001
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-02 09:12: «procedi con la discovery ... tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane dcn-planner-s1 · 58eefa6c7 · S1 changes 1-3 done; crossing: only two-machines defects (5); drone plan byte-identical, walks digest unchanged; gates green
 Lane: full (product code)
 Depends: discovery P-2026-12-02-0925 (`docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md`, §1 and slice S1); decisions D1 (subset fold) and D5 (`self.in(V::C)` substituted by the folded invariant) adopted as recommended, unattended (RC-21). Independent of S0 (P-2026-12-02-1000), which runs in parallel on `dcnOracle.ts`: do not touch that file.
 Front: dcn
