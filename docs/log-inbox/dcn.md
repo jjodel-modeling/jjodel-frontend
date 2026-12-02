@@ -58,3 +58,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat GO: scripts and docs only, no runtime change
 **Notes**: Zero conflicts, no union, 8 probes once each, R-MT-52 absent. Gates green: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5 (prompt said 4/4), agents/scripts/addonly PASS, hooks 990/990. Vitest 17322 (17319 passed + 3 skipped) as expected (branch adds no test); UDComparator red at import as on the tip. One trunk-tip baseline irCollapsedRender afterAll timeout came from three suites run at once; 13/13 alone. Lane board untouched, 3001 up, not restarted.
 **Prompt document name**: 2026-12-01 23:48
+
+## 2026-12-02 — discovery: dcn_to_esm on the crossing, redefinitions and two-machine steps (P-2026-12-02-0925)
+**Prompt**: discovery, read-only: what planner, adapter, .jjtl, nucleus and oracle need so the crossing plans with no defects and the oracle runs on it; five questions, slices, decisions
+**Files touched**: docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md (c04bb3281, 17190c91b, 052b6765c, 073334aa7, 4e6038c8d), docs/prompts/claude_2026-12-02_0925_prompt_dcn_crossing_planner_discovery.md (Status), docs/log-inbox/dcn.md (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Subset fold (static pre AND redef pre falsified: switch pre false). Hidden blockers: self.in not rewritten, ns/ew color collision. Counts: sync 7 machines 57 tr; product per component 3 machines 16 states 65 tr. Oracle refuses but reports only the defect count. DCN BFS exhausted: 24,800 states, 43 s. Recommended D2 (b), amends R-DCN-47. Two sessions (context ceiling). Probes deleted; the heading keeps the format's em dash.
+**Prompt document name**: 2026-12-02 09:25
+
+**Ticket** (low): `.gitignore:68` covers `scripts/smoke/_tmp_*` only; `frontend/scripts/probe/_tmp_*` probes show as untracked though prompts call them gitignored (D7 in the report).
