@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-02-1013
 Chat: C-2026-12-01-1207
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (merge of test-leftovers launched by chat C-2026-12-01-1207)
 Lane: full (merge of the trunk into the branch; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane test-leftovers · cff8c1617 · verifica visiva passata 2026-12-02 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-testleft`, branch `test-leftovers`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-testleft`, branch `test-leftovers`, `git log -1` is the commit that adds this file (its parent `cc84b101f`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-02-1013 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

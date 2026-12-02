@@ -107,3 +107,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-02 09:16
 
 **Ticket** (low, found in P-2026-12-02-0916): two wall-clock assertions remain in the default run, untagged in RC-54 and outside this prompt's scope: `tolerant.test.ts` (viii) «print within the 50 ms budget» (best of 7, `< 50`) and `languageService.test.ts` «6,000 objects: figures» (best of 7, `analysis < 1000`). Under RC-55 both belong in the `*.perf.test.ts` siblings, their counts staying behind.
+
+## 2026-12-02 — merge: test-leftovers takes alfonso-frontend-jjtl (P-2026-12-02-1013)
+**Prompt**: `claude_2026-12-02_1013_prompt_test-leftovers_take_trunk.md`, rendered by `lane-run merge --trunk-into`: the trunk `alfonso-frontend-jjtl` at `7864b4a02` into `test-leftovers` with one `--no-ff` merge commit before the branch's own merge (RC-14), merge base `a02100adb`, 32 commits on the trunk side, 4 on the branch side.
+**Files touched**: merge `cff8c1617`: 40 files from the trunk side (`docs/log-inbox/dcn.md`, `docs/log-inbox/multi-tab.md`, two discovery reports, eight prompts, `frontend/package.json`, the DCN probes and `frontend/scripts/tsconfig.probe-dcn.json`, the sim/ and viewpoint/ dash files, `jjtl/executor/executor.ts`, the guard files and their tests, and the rest); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `cff8c1617`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 671 of 671 files passed, 17327 passed, 3 skipped, 17330 total, 0 red at import, against the expectation set first from the trunk tip `7864b4a02` (671 files, 17324 passed, 6 skipped, measured read-only in `/Users/alfonso/jjodel-release`) plus the branch's +3 passed, -3 skipped (RC-55); hooks 22 files, 990 passed, equal to the trunk; build exit 0, chunk-size warning only; check:docs 5/5; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change on the branch (tests, test config, CLAUDE.md §17, AGENTS.md); no visual probe needed; all gates green, 671 files, 17327 passed, 3 skipped, 0 red at import.
+**Notes**: merge-tree re-measured: zero conflicts. Union: none, `docs/decisions.md` and the inboxes auto-merged; 8 probes once each, control RC-56 absent. `frontend/package.json`, changed on both sides, read whole: branch `test:perf` and trunk `typecheck:probe-dcn` side by side, each key once. check:docs counts 5 checks, not the 4 the prompt expected (Check E). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:13.
+**Prompt document name**: 2026-12-02 10:13
