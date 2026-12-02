@@ -120,3 +120,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change on the branch (tests, test config, CLAUDE.md §17, AGENTS.md); no visual probe needed; all gates green, 671 files, 17327 passed, 3 skipped, 0 red at import.
 **Notes**: merge-tree re-measured: zero conflicts. Union: none, `docs/decisions.md` and the inboxes auto-merged; 8 probes once each, control RC-56 absent. `frontend/package.json`, changed on both sides, read whole: branch `test:perf` and trunk `typecheck:probe-dcn` side by side, each key once. check:docs counts 5 checks, not the 4 the prompt expected (Check E). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:13.
 **Prompt document name**: 2026-12-02 10:13
+
+## 2026-12-02 — merge: test-leftovers into alfonso-frontend-jjtl (P-2026-12-02-1052)
+**Prompt**: `claude_2026-12-02_1052_prompt_merge_test-leftovers.md`, rendered by `lane-run merge`: `test-leftovers` at `c47274242` into `alfonso-frontend-jjtl` with one `--no-ff` merge commit of the explicit sha (RC-14), merge base `7864b4a02`, 7 commits on each side.
+**Files touched**: merge `5ef0f08ad`: the 15 branch files (`AGENTS.md`, `CLAUDE.md`, `docs/decisions.md`, `docs/log-inbox/harness.md`, two prompts, `frontend/package.json`, `frontend/vitest.config.ts`, three `*.perf.test.ts` and their three `*.test.ts`, `irOmitSelfEdit.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `5ef0f08ad`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 671 of 671 files passed, 17337 passed, 3 skipped, 17340 total, 0 failed, 0 red at import, against the expectation set first of 17336 (trunk tip 17336, branch net 0); a JSON rerun counted 17336, matching `vitest list` per file (merge minus branch: +6 in `dcnToEsm.test.ts`); hooks 989/990 at load 77, the `laneTracking` timeout and a `laneRun` port in use pass alone 236/236; build exit 0, chunk-size warning only; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: tests, test config, CLAUDE.md §17 and AGENTS.md only, no visible change, no smoke on 3001 needed.
+**Notes**: merge-tree re-measured: zero conflicts, no file on both sides, no union. 5 probes as expected (RC-55 once, RC-56 absent, three headings once). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:52. The tip moved by two docs-only commits of another chat (`284c42eda`, `a61c9444f`), accepted as trunk; first parent `a61c9444f`. The +4 of the first vitest run is not traced. Lane board untouched.
+**Prompt document name**: 2026-12-02 10:52
