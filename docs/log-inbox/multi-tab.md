@@ -44,3 +44,16 @@ active log is not touched by this lane.
 **Notes**: Final grep on the 11 files: only the six kept strings and the lone '—' glyph at simBoard.ts:532 remain in literals (control: 4 hits in irValidate.ts at f431369dc). irMarked, irValidate and formAuthoring tests match the prefix before the dash: unchanged. No string persisted; none matched by other product code. My first perl edit wrote «()» at SymbolCatalogPicker.tsx:168; seen in the diff, fixed, gates rerun green. Closes the ticket of P-2026-12-01-2223.
 **Prompt document name**: 2026-12-02 09:15
 **Ticket** (`abstract/tabs/InstanceManagerTab.tsx`, outside this lane's scope): long dashes remain in its user strings at :200, :741, :2442, :2457, :2769, :2770, :2893, :2906, besides the lone empty-value glyphs at :171, :387, :401, :2974.
+
+## 2026-12-02 — merge: dash-sim-vp into alfonso-frontend-jjtl (P-2026-12-02-0931)
+**Prompt**: `claude_2026-12-02_0931_prompt_merge_dash-sim-vp.md`, a direct merge by `lane-run merge --direct`, no session: `dash-sim-vp` at `6b57dba61` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 3 commits on the branch side.
+**Files touched**: merge `6376f0126`: 14 files from the branch side (`docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-12-02_0915_prompt_dash_sweep_sim_viewpoint.md`, `frontend/src/components/abstract/tabs/InstanceManagerTab.tsx`, `frontend/src/components/editor-v2/sim/DeriveViewpointDialog.tsx`, `frontend/src/components/editor-v2/sim/__tests__/DeriveViewpointDialog.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/EdgeAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldCompartmentListEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FormAuthoringBody.tsx`, and 6 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6376f0126` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17323 tests in 670 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: user strings only, verified by the lane grep (only the six kept no-value dashes and one empty-value glyph remain) and 5438 editor-v2 tests; all merge gates green.
+**Notes**: Rollback tag `pre-dash-sim-vp` on `6849f0af4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0931/result.json`.
+**Prompt document name**: 2026-12-02 09:31
