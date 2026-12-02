@@ -191,7 +191,7 @@ const V = (lit: Vis): EnumValue => ({ enum: 'VisibilityKind', lit });
 const AGG = (lit: string): EnumValue => ({ enum: 'AggregationKind', lit });
 
 interface ModelPlan {
-    objects: Array<[string, string, string, number, number, null]>;
+    objects: Array<[string, string, string, number, number, [number, number] | null]>;
     containment: Array<[string, string, string]>;
     references: Array<[string, string, string]>;
     singleRefs: Set<string>;

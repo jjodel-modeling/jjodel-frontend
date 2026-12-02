@@ -41,7 +41,7 @@ import { mulberry32 } from '../../src/model/dcn/dcnOracle.ts';
 import { planDcnToEsm } from '../../src/model/dcn/dcnToEsm.ts';
 import type { EsmPlan } from '../../src/model/dcn/dcnToEsm.ts';
 import { generatedOf, materialize, oracleOf, recordOf, runDcnToEsm } from './dcn-to-esm-probe.ts';
-import { applyDroneRanges, DRONE_FILE, loadRangedDrone } from './dcn-drone-ranged-fixture.ts';
+import { applyDroneRanges, DRONE_FILE, loadRangedDrone, requireDroneFile } from './dcn-drone-ranged-fixture.ts';
 
 export const LOGS = new URL('../../../.agent-logs/', import.meta.url);
 export const NODE_OUT = new URL('dcn-oracle-context-node.json', LOGS);
@@ -293,6 +293,7 @@ const decompressFromUTF16: (s: string) => Promise<string> = (lz as any).decompre
 
 /** The plain export with the ranges written: the ranged drone as a file the app imports. */
 async function writeRangedExport(): Promise<Record<string, string>> {
+    requireDroneFile();
     const project = JSON.parse(readFileSync(DRONE_FILE, 'utf8'));
     const state = JSON.parse(await decompressFromUTF16(project.state));
     const lookup = state.idlookup ?? state;

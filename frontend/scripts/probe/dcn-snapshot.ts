@@ -19,12 +19,13 @@
  *       DCN_PETRI the Petri export the button must be absent on (default fixtures/scene_2_DemoPetri.jjodel)
  */
 import { chromium, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { seed, setTheme, SETTLE_MS } from '../smoke/states.ts';
 
 const URL = (process.env.PROBE_URL || 'http://localhost:3157/').replace(/\/$/, '');
 const FILE = process.env.DCN_FILE || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel`;
+if (!existsSync(FILE)) { console.error(`missing DCN export: ${FILE} (set DCN_FILE to its path)`); process.exit(2); }
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-09-0017/crops`).replace(/\/$/, '');
 const PETRI = process.env.DCN_PETRI || new globalThis.URL('./fixtures/scene_2_DemoPetri.jjodel', import.meta.url).pathname;
 const SEED = Number(process.env.DCN_SEED || 4242);
