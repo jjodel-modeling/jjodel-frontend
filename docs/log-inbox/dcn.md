@@ -101,3 +101,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-12-02 09:25
 
 **Ticket** (low): `.gitignore:68` covers `scripts/smoke/_tmp_*` only; `frontend/scripts/probe/_tmp_*` probes show as untracked though prompts call them gitignored (D7 in the report).
+
+## 2026-12-02 — merge: dcn-crossing-planner-disc into alfonso-frontend-jjtl (P-2026-12-02-0952)
+**Prompt**: `claude_2026-12-02_0952_prompt_merge_dcn-crossing-planner-disc.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-crossing-planner-disc` at `1179d9e3f` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 8 commits on the branch side.
+**Files touched**: merge `0b7ccdba6`: 3 files from the branch side (`docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_0925_prompt_dcn_crossing_planner_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0b7ccdba6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17330 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, prompt, log): 3001 answers 200, all 8 gates green
+**Notes**: Rollback tag `pre-dcn-crossing-planner-disc` on `2cb1a1920` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0952/result.json`.
+**Prompt document name**: 2026-12-02 09:52
