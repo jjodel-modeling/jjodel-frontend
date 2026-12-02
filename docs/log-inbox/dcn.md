@@ -73,3 +73,16 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-12-02 09:26
 
 **Ticket** (P-2026-12-02-0926): the other probes count 23 errors under bundler resolution (petri-drag-loop 5, elk-handles-loop 5, console-errors-demo 3, jjodie-dock 2, derived-notations-edges 2, one each in six more), discovery F5.5; a later lane can extend typecheck:probe-dcn or add a sibling config.
+
+## 2026-12-02 — merge: dcn-minor-tickets into alfonso-frontend-jjtl (P-2026-12-02-0941)
+**Prompt**: `claude_2026-12-02_0941_prompt_merge_dcn-minor-tickets.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-minor-tickets` at `b98b70a75` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 10 commits on the branch side.
+**Files touched**: merge `d2bfcca27`: 19 files from the branch side (`docs/discovery/discovery_2026-12-02_dcn_minor_tickets.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_0926_prompt_dcn_minor_tickets.md`, `frontend/package.json`, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts`, `frontend/scripts/probe/dcn-crossing-probe.ts`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/dcn-drone-run.ts`, and 11 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d2bfcca27` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17330 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: non-visual merge (guard message, JjTL executor warning, probe scripts, tsconfig): 3001 answers 200, all 8 gates green, no UI file touched
+**Notes**: Rollback tag `pre-dcn-minor-tickets` on `6376f0126` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0941/result.json`.
+**Prompt document name**: 2026-12-02 09:41
