@@ -58,3 +58,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat GO: scripts and docs only, no runtime change
 **Notes**: Zero conflicts, no union, 8 probes once each, R-MT-52 absent. Gates green: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5 (prompt said 4/4), agents/scripts/addonly PASS, hooks 990/990. Vitest 17322 (17319 passed + 3 skipped) as expected (branch adds no test); UDComparator red at import as on the tip. One trunk-tip baseline irCollapsedRender afterAll timeout came from three suites run at once; 13/13 alone. Lane board untouched, 3001 up, not restarted.
 **Prompt document name**: 2026-12-01 23:48
+
+## 2026-12-02 — fix: dcn minor tickets, guard message, comment, inherited containments, probes (P-2026-12-02-0926)
+**Prompt**: five minor tickets of the dcn front, one commit each, after a discovery: T1 guard message for an absent enumeration literal, T2 stale guardContext comment, T3 executor warning on containments only a superclass declares, T4 DCN probes fail early on a missing export, T5 typecheck:probe-dcn at zero
+**Files touched**: 92ade95dd docs/discovery/discovery_2026-12-02_dcn_minor_tickets.md; 42c423939 frontend/src/model/simulation/guardContext.ts; 379f30f5a frontend/src/jjtl/executor/executor.ts, frontend/src/jjtl/__tests__/inherited-containment-warning.test.ts; b059109fc frontend/scripts/probe/dcn-{class-viewpoint-probe,crossing-probe,drone-ranged-fixture,drone-run,oracle-context,snapshot}.ts; 67c2d1428 frontend/scripts/probe/dcn-{drone-run,to-esm-probe}.ts; 10e2a029b frontend/src/model/simulation/guardEvaluator.ts, its test, frontend/src/model/dcn/__tests__/dcnEnumLiterals.test.ts; f2a0a5c8d frontend/scripts/tsconfig.probe-dcn.json, frontend/package.json, frontend/scripts/probe/uml-class-object-fixture.ts; docs/log-inbox/dcn.md, the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Above five files (18). Two outside DOVE, approved after a hard stop: dcnEnumLiterals.test.ts:363 (it pinned the old guard text) and uml-class-object-fixture.ts:194 (imported by two DCN fixtures). T5: 683 errors with probe/** under nodenext, 570 in src/ (extensionless imports); the new config uses bundler. Gates: typecheck 0, typecheck:scripts 0, typecheck:probe-dcn 0, check:scripts 0, vitest 130 files 3134 green, build 0. Benches in the commit bodies.
+**Prompt document name**: 2026-12-02 09:26
+
+**Ticket** (P-2026-12-02-0926): the other probes count 23 errors under bundler resolution (petri-drag-loop 5, elk-handles-loop 5, console-errors-demo 3, jjodie-dock 2, derived-notations-edges 2, one each in six more), discovery F5.5; a later lane can extend typecheck:probe-dcn or add a sibling config.
