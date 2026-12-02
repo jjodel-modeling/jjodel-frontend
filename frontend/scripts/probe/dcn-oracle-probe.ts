@@ -26,6 +26,8 @@
  *                            under 8 minutes with the setup
  *       ORACLE_FULL_EVERY    full: a checkpoint every this many expanded states (default 100000), and at the slice's end
  *       ORACLE_FULL_STOP_AT  full: stop once this many states are expanded in all (the resume check; default none)
+ *       FORCE                `1` runs walks, BFS and the full product even when the plan has defects (the oracle's
+ *                            `force`, P-2026-12-02-1000, for diagnosis); unset, they are skipped and the defects listed
  */
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
@@ -265,6 +267,7 @@ function runFull(oracle: Oracle, signature: string): void {
 async function main(): Promise<void> {
     const parts = new Set((process.env.ORACLE_PARTS ?? 'walks,bfs').split(',').map(x => x.trim()).filter(Boolean));
     const bfsSeconds = Number(process.env.ORACLE_BFS_SECONDS ?? 540);
+    const mode = { force: process.env.FORCE === '1' };
     mkdirSync(LOGS, { recursive: true });
 
     const { scene, input } = await loadRangedDrone();
@@ -289,12 +292,14 @@ async function main(): Promise<void> {
     const enumerations = [...(dcn.model.model.enumerations ?? new Map()).keys()];
     note('bridge', { machines: oracle.bridge.machines.length, states: oracle.bridge.states.size, variables: oracle.bridge.variables.length, transitions: oracle.bridge.entryOf.size, constants: (oracle.bridge.constants ?? []).map(c => c.name), defects: oracle.bridge.defects });
     note('DCN model enumerations (bindDcn)', enumerations);
+    if (plan.defects.length > 0) note(`plan defects (${mode.force ? 'forced' : 'modes skipped'})`, plan.defects);
     check('the bridge has no defect', oracle.bridge.defects.length === 0, JSON.stringify(oracle.bridge.defects.slice(0, 8)));
     check('SensorStatus is an enumeration of the DCN model (no harness binding)', enumerations.includes('SensorStatus'), enumerations.join());
 
     // ── the full product, opt-in and alone (P-2026-12-01-1041) ──
     if (parts.has('full')) {
         if (parts.size !== 1) { check('the full product runs alone', false, [...parts].join()); return; }
+        if (plan.defects.length > 0 && !mode.force) { check('full: skipped, the plan has defects (FORCE=1 to run it)', false); return; }
         runFull(oracle, signature);
         return;
     }
@@ -303,7 +308,8 @@ async function main(): Promise<void> {
     let walks: WalksReport | undefined;
     if (parts.has('walks')) {
         t0 = Date.now();
-        walks = oracle.walks(Array.from({ length: 200 }, (_, i) => 1000 + i), 500);
+        walks = oracle.walks(Array.from({ length: 200 }, (_, i) => 1000 + i), 500, mode);
+        if (walks.skipped) note('walks skipped', walks.skipped);
         note('walks', { walks: walks.walks, steps: walks.steps, halts: walks.halts, haltsByReason: walks.haltsByReason, deadlocks: walks.deadlocks, maxed: walks.maxed, entriesTaken: walks.entriesTaken, divergences: walks.divergences, seconds: walks.seconds });
         check('200 seeded walks (1000..1199, <= 500 steps): 0 divergences', walks.divergences === 0, JSON.stringify(walks.firstDivergences.slice(0, 3)));
     }
@@ -314,7 +320,8 @@ async function main(): Promise<void> {
         const reduction = plan.variables.filter(v => v.feature === 'status').map(v => ({ object: String(v.object), feature: 'status' }));
         note('reduction', reduction);
         check('the reduction drops the four sensor status slots', reduction.length === 4, JSON.stringify(reduction));
-        bfs = oracle.bfs({ reduction, maxSeconds: bfsSeconds });
+        bfs = oracle.bfs({ reduction, maxSeconds: bfsSeconds }, mode);
+        if (bfs.skipped) note('bfs skipped', bfs.skipped);
         note('bfs', { states: bfs.states, edges: bfs.edges, haltingEdges: bfs.haltingEdges, halts: bfs.halts, deadlocks: bfs.deadlocks, depth: bfs.depth, frontier: bfs.frontier, exhausted: bfs.exhausted, cut: bfs.cut, seconds: bfs.seconds, divergences: bfs.divergences });
         note('reduction check', { held: bfs.reduction?.held, texts: bfs.reduction?.texts, controlHits: bfs.reduction?.controlHits, reads: bfs.reduction?.reads, unreadable: bfs.reduction?.unreadable });
         check('BFS: 0 divergences', bfs.divergences === 0, JSON.stringify(bfs.firstDivergences.slice(0, 3)));
