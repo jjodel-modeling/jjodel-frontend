@@ -86,3 +86,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: non-visual merge (guard message, JjTL executor warning, probe scripts, tsconfig): 3001 answers 200, all 8 gates green, no UI file touched
 **Notes**: Rollback tag `pre-dcn-minor-tickets` on `6376f0126` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0941/result.json`.
 **Prompt document name**: 2026-12-02 09:41
+
+## 2026-12-02 — discovery: dcn_to_esm on the crossing, redefinitions and two-machine steps (P-2026-12-02-0925)
+**Prompt**: discovery, read-only: what planner, adapter, .jjtl, nucleus and oracle need so the crossing plans with no defects and the oracle runs on it; five questions, slices, decisions
+**Files touched**: docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md (c04bb3281, 17190c91b, 052b6765c, 073334aa7, 4e6038c8d), docs/prompts/claude_2026-12-02_0925_prompt_dcn_crossing_planner_discovery.md (Status), docs/log-inbox/dcn.md (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Subset fold (static pre AND redef pre falsified: switch pre false). Hidden blockers: self.in not rewritten, ns/ew color collision. Counts: sync 7 machines 57 tr; product per component 3 machines 16 states 65 tr. Oracle refuses but reports only the defect count. DCN BFS exhausted: 24,800 states, 43 s. Recommended D2 (b), amends R-DCN-47. Two sessions (context ceiling). Probes deleted; the heading keeps the format's em dash.
+**Prompt document name**: 2026-12-02 09:25
+
+**Ticket** (low): `.gitignore:68` covers `scripts/smoke/_tmp_*` only; `frontend/scripts/probe/_tmp_*` probes show as untracked though prompts call them gitignored (D7 in the report).
