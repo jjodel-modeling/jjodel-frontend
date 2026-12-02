@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-02-0925
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-02 09:12: «procedi con la discovery e affronta i ticket minori, tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane dcn-crossing-planner-disc · 4e6038c8d · discovery only, report docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md
 Lane: discovery (read-only on product code; measurements with throwaway probes)
 Depends: R-DCN-68 (the crossing waits for this discovery, R-DCN-50 stays), slice f merged (oracle `src/model/dcn/dcnOracle.ts`, full product certified on the drone, `a02100adb`)
 Front: dcn
