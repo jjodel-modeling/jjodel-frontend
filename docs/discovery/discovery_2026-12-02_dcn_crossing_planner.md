@@ -144,15 +144,16 @@ three components `{x1, ns_Mode, ew_Mode}`, `{ns_Aspect, ns_Demand}`, `{ew_Aspect
 - oracle: the bridge requires exactly one machine per DCN (object, viewpoint) (`dcnOracle.ts:219-230`) and `observe`
   compares one machine's marked state per pair (`:544-559`); both need a projection from a product state to each
   pair. Step pairing unchanged (one ESM transition per entry).
-- R-DCN-50: not amended (no synchronisation); the planner rule «one machine per (object, viewpoint)» is **amended** for the merged components
-  (the ratified row that states it is still to be identified: R-DCN-51 covers only objects with no viewpoint).
+- R-DCN-50: not amended (no synchronisation); R-DCN-47 («the machine generated for a pair (object, viewpoint) has one
+  state per satisfiable classification», `docs/decisions.md:8257`) is **amended** for the merged components: a machine
+  then belongs to a set of pairs. R-DCN-51 covers only objects with no viewpoint and is untouched.
 - Drone: all components singletons, plan unchanged byte for byte (the merge runs only when a step moves two
   machines): certified result valid.
 
 (c) **One machine per object, states tuples of its classifications.** Solves `drive` and `arrive` (intra-object),
 not `toggleNight` (x1 writes, ns and ew read): the crossing keeps 1 `two-machines` defect, so (c) alone does not make
 the plan defect-free. It also changes the drone (dji's viewpoints merged), so the certified result must be rerun.
-Amends the one-machine-per-(object, viewpoint) rule, not R-DCN-50.
+Amends R-DCN-47 (one machine per (object, viewpoint)), not R-DCN-50.
 
 (d) **Found alternatives.**
 - (d1) One global product machine: every classification of every object in one machine. Simplest planner, but the
@@ -174,3 +175,26 @@ Amends the one-machine-per-(object, viewpoint) rule, not R-DCN-50.
 - DCN side: the slots store the strings (`color=R`), `switch` writes `"G"` (measured `fused` assignments).
 - Oracle (f3 context equivalence and `observe`): `valueKey` compares strings by `JSON.stringify`, numbers and booleans
   by `String`; a string `"R"` and an enum literal value stored as `"R"` compare equal. ESM side measured in §4.
+
+### 4. Oracle refusal (read + measured, `_tmp_cross3`)
+
+**It refuses to certify, but it does not report the defects, and it still runs.**
+- Read: `buildBridge` turns a non-empty `planDefects` into one bridge defect, «the plan reports N defect(s)»
+  (`dcnOracle.ts:143`); `report.certified` requires `bridge.defects.length === 0` (`:823`). So no claim of
+  bisimilarity is made while the plan has defects. The probe passes the plan's defects in (`dcn-to-esm-probe.ts:287`).
+- Measured on the crossing, current pipeline: `.jjtl` 0 parse errors, success, 0 errors; bridge 7 machines, 15 states,
+  9 variables, 12 transitions with an entry; bridge defects: «the plan reports 19 defect(s)» plus 5 «the DCN input X
+  maps to no ESM event» (the four static `switch`/`arrive` inputs and `toggleNight`, whose transitions the planner
+  dropped). 20 walks of 50 steps: 0 steps, 20 divergences, all `enabled` at step 0 («no ESM image for» the same 5
+  entries: 9 DCN enabled, 4 ESM). `report.certified = false`.
+- Gaps: (i) the report carries the count, not the 19 defects (kind, entry, text): a reader has to rerun the planner
+  to see them; (ii) walks, BFS and replay run anyway and report divergences that are consequences of the defects,
+  not findings about the transformation; on the crossing the 20 `enabled` divergences hide nothing but restate the
+  plan. Fix (oracle slice): carry `planDefects` verbatim in `report.bridge` (additive field) and make `walks`, `bfs`,
+  `replay` return a `skipped: plan defects` result without walking when the plan has defects (or keep running behind
+  an explicit option, for diagnosis).
+- Strings on the ESM side (completes §3): the ESM initial attributes are `ns_color="R"` (string), `ns_timer=0`
+  (number), `x1_night=false` (boolean), the same JS types as the DCN slots; `observe(initial)` returns `null` (no
+  divergence), so the f3 comparison handles the string colour at least on the initial pair. A string written by a
+  step (`color := 'G'`) cannot be checked on the ESM side until the plan has `switch` transitions (slice 1).
+
