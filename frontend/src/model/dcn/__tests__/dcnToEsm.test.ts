@@ -19,6 +19,7 @@ import { printAction, printJjel, slotPlace, statePlace, substitute, substituteAc
 import { encodeRoleValues } from '../../simulation/roleCatalog';
 import { dcnStcFromRoles } from '../../simulation/dcn/dcnRoles';
 import type { DcnStc } from '../../simulation/dcn/dcnRoles';
+import { compileDcn } from '../../simulation/dcn/dcnCompile';
 import type { DcnCompileInput, DcnReadView } from '../../simulation/dcn/dcnCompile';
 import { freezeSnapshot } from '../../simulation/guardContext';
 import type { SimSnapshot } from '../../simulation/guardContext';
@@ -445,5 +446,195 @@ describe('dcnToEsm: defects, not throws', () => {
         const compile: DcnCompileInput = { modelId: 'drone', stc: STC, binding: BINDING, view: viewOf(m), features: FEATURES };
         planDcnToEsm({ compile, snapshot: snapshotOf(m), options: { upper: UPPER } });
         expect(JSON.stringify(m)).toBe(before);
+    });
+});
+
+// ── redefinitions, classification tests, foreign slots (slice S1, P-2026-12-02-1001) ──
+
+/**
+ * A hand-made fragment of the crossing (docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md §1): two lights
+ * `a` and `b`, opposite of each other, both Red at σ0. `Light` has the static `switch` (pre `false` by default, empty
+ * body), `arrive` and `breakDown`; Aspect {Red, Green} redefines `switch` (and `arrive` when asked); Mode {Normal,
+ * Flashing} reads `fault`.
+ */
+interface OpText { pre?: string; body: string[] }
+interface Fragment {
+    staticSwitchPre?: string;
+    redSwitchPre?: string;
+    greenSwitchPre?: string;
+    staticArrive?: OpText;
+    redArrive?: OpText;
+}
+
+function fragmentModel(f: Fragment): Model {
+    const m: Model = {};
+    const add = (id: string, o: Obj) => { m[id] = o; };
+    const push = (id: string, ref: string, ...targets: string[]) => {
+        const refs = (m[id].refs ??= {});
+        (refs[ref] ??= []).push(...targets);
+    };
+    for (const p of ['Integer', 'Boolean']) add(p, { meta: 'PrimitiveType', name: p });
+    add('Color', { meta: 'Enumeration', name: 'Color' });
+    for (const l of ['R', 'G', 'Y']) {
+        add(`lit_${l}`, { meta: 'EnumerationLiteral', name: l, refs: { 'InstanceSpecification.classifier': ['Color'] } });
+        push('Color', 'Enumeration.ownedLiterals', `lit_${l}`);
+    }
+    const prop = (owner: string, ref: string, id: string, name: string, type: string, range?: Range, extra: Record<string, unknown> = {}) => {
+        const attrs: Record<string, unknown> = { ...extra };
+        if (range) { attrs['Property.rangeMin'] = range[0]; attrs['Property.rangeMax'] = range[1]; }
+        add(id, { meta: 'Property', name, refs: { 'TypedElement.type': [type] }, attrs });
+        push(owner, ref, id);
+    };
+    const op = (owner: string, ref: string, id: string, name: string, t: OpText, redefines?: string) => {
+        const attrs: Record<string, unknown> = { 'Operation.body': t.body };
+        if (t.pre !== undefined) attrs['Operation.pre'] = t.pre;
+        add(id, { meta: 'Operation', name, attrs, ...(redefines ? { refs: { 'Operation.redefines': [redefines] } } : {}) });
+        push(owner, ref, id);
+    };
+    const dyn = (vp: string, id: string, inv: string) => {
+        add(id, { meta: 'DynamicClass', name: id, attrs: { 'DynamicClass.invariant': inv } });
+        push(vp, 'Viewpoint.classes', id);
+    };
+
+    add('Light', { meta: 'StaticClass', name: 'Light', attrs: { 'Classifier.isAbstract': false } });
+    prop('Light', 'Class.ownedAttributes', 'p_color', 'color', 'Color');
+    prop('Light', 'Class.ownedAttributes', 'p_timer', 'timer', 'Integer', [0, 3]);
+    prop('Light', 'Class.ownedAttributes', 'p_queue', 'queue', 'Integer', [0, 3]);
+    prop('Light', 'Class.ownedAttributes', 'p_fault', 'fault', 'Boolean');
+    prop('Light', 'Class.ownedAttributes', 'p_opposite', 'opposite', 'Light', undefined, { [UPPER]: 1 });
+    op('Light', 'Class.ownedOperations', 'op_switch', 'switch', { pre: f.staticSwitchPre ?? 'false', body: [] });
+    op('Light', 'Class.ownedOperations', 'op_arrive', 'arrive', f.staticArrive ?? { body: [] });
+    op('Light', 'Class.ownedOperations', 'op_breakDown', 'breakDown', { body: ['self.fault := true'] });
+
+    add('Aspect', { meta: 'Viewpoint', name: 'Aspect', attrs: { 'Viewpoint.isOverlapping': false, 'Viewpoint.isComplete': true } });
+    push('Light', 'StaticClass.viewpoints', 'Aspect');
+    dyn('Aspect', 'Red', "self.color == 'R'");
+    op('Red', 'DynamicClass.operations', 'op_Red_switch', 'switch',
+        { pre: f.redSwitchPre ?? 'self.timer == 0', body: ["self.color := 'G'", 'self.timer := 3'] }, 'op_switch');
+    if (f.redArrive) op('Red', 'DynamicClass.operations', 'op_Red_arrive', 'arrive', f.redArrive, 'op_arrive');
+    dyn('Aspect', 'Green', "self.color == 'G'");
+    op('Green', 'DynamicClass.operations', 'op_Green_switch', 'switch',
+        { pre: f.greenSwitchPre ?? 'self.timer == 0', body: ["self.color := 'R'"] }, 'op_switch');
+    add('Mode', { meta: 'Viewpoint', name: 'Mode', attrs: { 'Viewpoint.isOverlapping': false, 'Viewpoint.isComplete': true } });
+    push('Light', 'StaticClass.viewpoints', 'Mode');
+    dyn('Mode', 'Normal', 'not self.fault');
+    dyn('Mode', 'Flashing', 'self.fault');
+
+    const slot = (inst: string, id: string, feature: string, v: Obj) => {
+        add(`${id}_v0`, v);
+        add(id, { meta: 'Slot', refs: { 'Slot.definingFeature': [feature], 'Slot.values': [`${id}_v0`] } });
+        push(inst, 'InstanceSpecification.slots', id);
+    };
+    const int = (n: number): Obj => ({ meta: 'LiteralInteger', attrs: { 'LiteralInteger.value': n } });
+    const bool = (b: boolean): Obj => ({ meta: 'LiteralBoolean', attrs: { 'LiteralBoolean.value': b } });
+    const ref = (target: string): Obj => ({ meta: 'InstanceValue', refs: { 'InstanceValue.instance': [target] } });
+    for (const [o, other] of [['a', 'b'], ['b', 'a']]) {
+        add(o, { meta: 'InstanceSpecification', name: o, refs: { 'InstanceSpecification.classifier': ['Light'] } });
+        slot(o, `s_${o}_color`, 'p_color', ref('lit_R'));
+        slot(o, `s_${o}_timer`, 'p_timer', int(0));
+        slot(o, `s_${o}_queue`, 'p_queue', int(0));
+        slot(o, `s_${o}_fault`, 'p_fault', bool(false));
+        slot(o, `s_${o}_opposite`, 'p_opposite', ref(other));
+    }
+    return m;
+}
+
+function fragmentInput(f: Fragment): DcnCompileInput {
+    return { modelId: 'fragment', stc: STC, binding: BINDING, view: viewOf(fragmentModel(f)), features: FEATURES };
+}
+
+function planFragment(f: Fragment): EsmPlan {
+    const m = fragmentModel(f);
+    const compile: DcnCompileInput = { modelId: 'fragment', stc: STC, binding: BINDING, view: viewOf(m), features: FEATURES };
+    return planDcnToEsm({ compile, snapshot: snapshotOf(m), options: { upper: UPPER } });
+}
+
+/** The entry id of the static operation `op` of instance `o`. */
+function staticEntry(f: Fragment, o: string, op: string): string {
+    const e = [...compileDcn(fragmentInput(f)).entries.values()].find(x => x.instance === o && x.element === op);
+    expect(e, `${o}.${op}`).toBeDefined();
+    return e!.id;
+}
+
+const switches = (m: EsmPlanMachine) => m.transitions.filter(t => t.element === 'switch');
+
+describe('dcnToEsm: self.in in a precondition (D5)', () => {
+    it('another viewpoint: substituted by the folded invariant of the class, read by the guard (mutant: no rewrite is a space defect)', () => {
+        const p = planFragment({ redSwitchPre: 'self.timer == 0 and not self.in(Mode::Flashing)' });
+        expect(p.defects).toEqual([]);
+        const m = machine(p, 'a_Aspect');
+        const fromRed = switches(m).filter(t => t.from === 'Red');
+        expect(fromRed.map(arrow)).toEqual(['Red --switch--> Green']);
+        expect(fromRed[0].guard).not.toMatch(/\.in\(/);
+        expect(fromRed[0].guard).toMatch(/self\.fault/);
+        expect(m.translate['self.fault']).toBe('model.[a_fault]');
+        expect(parseExpressionStrict(fromRed[0].guard).errors).toEqual([]);
+    });
+
+    it('its own viewpoint: decided by the from-state (mutant: a test decided true everywhere enables Green.switch)', () => {
+        const never = machine(planFragment({ greenSwitchPre: 'self.timer == 0 and self.in(Aspect::Red)' }), 'a_Aspect');
+        expect(switches(never).filter(t => t.from === 'Green')).toEqual([]);
+        const always = machine(planFragment({ greenSwitchPre: 'self.timer == 0 or self.in(Aspect::Green)' }), 'a_Aspect');
+        const fromGreen = switches(always).filter(t => t.from === 'Green');
+        expect(fromGreen.map(arrow)).toEqual(['Green --switch--> Red']);
+        expect(fromGreen[0].guard).not.toMatch(/\.in\(/);
+        expect(fromGreen[0].guard).not.toMatch(/timer/);
+    });
+});
+
+describe('dcnToEsm: a foreign slot is keyed by its instance', () => {
+    it('self.opposite.color is self.b_color in a_Aspect, translated to model.[b_color] (mutant: feature keying is a fold-collision)', () => {
+        const p = planFragment({ redSwitchPre: "self.timer == 0 and self.opposite.color == 'R'" });
+        expect(p.defects).toEqual([]);
+        const a = machine(p, 'a_Aspect');
+        expect(a.translate).toMatchObject({ 'self.color': 'model.[a_color]', 'self.b_color': 'model.[b_color]' });
+        expect(machine(p, 'b_Aspect').translate).toMatchObject({ 'self.color': 'model.[b_color]', 'self.a_color': 'model.[a_color]' });
+        expect(a.classes.map(c => c.invariant)).toEqual(['self.color == "R"', 'self.color == "G"']);
+        const t = switches(a).find(x => x.from === 'Red')!;
+        expect(t.guard).toMatch(/self\.b_color == "R"/);
+        expect(translateGuard(a, t.guard)).toMatch(/model\.\[b_color\] == "R"/);
+        expect(p.variables.map(v => v.name)).toContain('b_color');
+    });
+});
+
+describe('dcnToEsm: an invocation folded with its redefinitions (D1, R-DCN-22)', () => {
+    it('static pre false: each redefinition fires alone, stamped with the static entry and event (mutant: static pre AND redefinition pres gives no switch)', () => {
+        const f: Fragment = {};
+        const p = planFragment(f);
+        expect(p.defects).toEqual([]);
+        const m = machine(p, 'a_Aspect');
+        expect(switches(m).map(arrow).sort()).toEqual(['Green --switch--> Red', 'Red --switch--> Green']);
+        const id = staticEntry(f, 'a', 'op_switch');
+        for (const t of switches(m)) expect(t).toMatchObject({ entry: id, event: 'a_switch', kind: 'invocation' });
+        expect(switches(m).find(t => t.from === 'Red')!.effect).toEqual(['self.color := "G"', 'self.timer := 3']);
+        expect(p.events.map(e => e.name)).toEqual(expect.arrayContaining(['a_switch', 'b_switch']));
+    });
+
+    it('two contributions writing one slot under exclusive preconditions: no defect, one transition per enabled subset', () => {
+        const f: Fragment = {
+            staticArrive: { pre: 'self.queue < 2', body: ['self.queue := self.queue + 1'] },
+            redArrive: { pre: 'self.queue >= 2', body: ['self.queue := self.queue + 1'] },
+        };
+        const p = planFragment(f);
+        expect(p.defects).toEqual([]);
+        const arrives = machine(p, 'a_Aspect').transitions.filter(t => t.element === 'arrive');
+        expect(arrives.filter(t => t.from === 'Red').map(arrow)).toEqual(['Red --arrive--> Red', 'Red --arrive--> Red']);
+        expect(arrives.filter(t => t.from === 'Green').map(arrow)).toEqual(['Green --arrive--> Green']);
+        expect(new Set(arrives.map(t => t.entry))).toEqual(new Set([staticEntry(f, 'a', 'op_arrive')]));
+        for (const t of arrives) expect(t.effect).toEqual(['self.queue := self.queue + 1']);
+    });
+
+    it('two contributions writing one slot, both enabled at once: a double-assignment defect for that subset only', () => {
+        const f: Fragment = {
+            staticArrive: { pre: 'self.queue < 2', body: ['self.queue := self.queue + 1'] },
+            redArrive: { pre: 'self.queue < 3', body: ['self.queue := self.queue + 1'] },
+        };
+        const p = planFragment(f);
+        const d = p.defects.filter(x => x.code === 'double-assignment');
+        expect(d.map(x => [x.machine, x.entry])).toEqual([['a_Aspect', staticEntry(f, 'a', 'op_arrive')], ['b_Aspect', staticEntry(f, 'b', 'op_arrive')]]);
+        expect(d[0].detail).toMatch(/queue/);
+        expect(p.defects.filter(x => x.code !== 'double-assignment')).toEqual([]);
+        // Of the two subsets with one writer, the satisfiable one ({Red}: 2 <= queue < 3) is still planned.
+        expect(machine(p, 'a_Aspect').transitions.filter(t => t.element === 'arrive' && t.from === 'Red')).toHaveLength(1);
     });
 });

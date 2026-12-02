@@ -28,6 +28,16 @@
  * overlapping nor complete). The domain overflow is not in the guard: both
  * nuclei halt on the core domain check first (report §4).
  *
+ * An invocation is folded with its redefinitions (D1, R-DCN-22; report
+ * docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md §1): in C, A(C)
+ * is the static operation and the redefinitions whose class is in C; every
+ * non-empty E of A(C) gives the guard `pre(E) and not pre(A(C) \ E) and
+ * wp(body_E, inv_C')`, body_E the parallel union of E's bodies, stamped with the
+ * static entry and event. An E writing a slot twice is tested for
+ * satisfiability before `wp` and is a `double-assignment` defect only when it
+ * can be enabled. `self.in(V::D)` in a precondition is decided by C when V is
+ * the home machine's viewpoint, else replaced by the invariant of D (D5).
+ *
  * Guards and effects are in the SOURCE vocabulary (R-DCN-56): `self.battery`,
  * `self.speed := 1`. The `.jjtl` translates each with `translate(term, map)`,
  * `map` being the machine's `translate` record (`'self.battery'` to
@@ -49,10 +59,10 @@
  * `no-range` (R-DCN-48: a slot read by an invariant, or read by a guard or
  * written, with no finite domain), `two-machines` (R-DCN-50: an action whose
  * writes another machine's invariants read), `navigation`, `fold-collision`,
- * `link-write`, `invariant`, `body`, `arguments`, `redefinition` (the split of
- * report §4 is not built: no drone operation is redefined), `space` (the
- * satisfiability oracle refused, `too-large` included), `initial`, `domain`,
- * `variable-name`. Pure: no input is mutated.
+ * `link-write`, `invariant`, `body`, `arguments`, `redefinition` (no longer
+ * raised since S1: a redefinition is folded), `space` (the satisfiability oracle
+ * refused, `too-large` included), `initial`, `domain`, `variable-name`,
+ * `double-assignment`. Pure: no input is mutated.
  */
 
 import { JjelEvaluator } from '../../jjel/evaluator';
@@ -142,7 +152,7 @@ export interface EsmPlanEvent {
 
 export type EsmPlanDefectCode =
     | 'no-range' | 'two-machines' | 'navigation' | 'fold-collision' | 'link-write' | 'invariant' | 'body'
-    | 'arguments' | 'redefinition' | 'space' | 'initial' | 'domain' | 'variable-name';
+    | 'arguments' | 'redefinition' | 'space' | 'initial' | 'domain' | 'variable-name' | 'double-assignment';
 
 export interface EsmPlanDefect {
     readonly code: EsmPlanDefectCode;
@@ -294,13 +304,28 @@ interface SlotRef {
     readonly feature: string;
 }
 
-/** An action assigned to its home machine, with its folded parts. */
-interface ActionDraft {
+/** One contribution to an invocation: the operation itself, or one of its redefinitions (R-DCN-22). */
+interface ContributionDraft {
     readonly entry: DcnEntry;
-    readonly element: string;
+    /** `static`, or the redefining class's name; for a defect's text. */
+    readonly label: string;
+    /** The home viewpoint's class the from-state must hold; `null` when the contribution is present in every state. */
     readonly className: string | null;
     readonly pre: JjelExpression | null;
     readonly body: JjelAction[];
+    /** The features the body writes. */
+    readonly writes: readonly string[];
+}
+
+/**
+ * An action assigned to its home machine, with its folded parts: an operation and its redefinitions, folded as
+ * one invocation (D1); a monitor, or an operation with no redefinition, has one contribution.
+ */
+interface ActionDraft {
+    /** The entry of the operation or monitor; a redefinition's transitions carry it too (the oracle's pairing). */
+    readonly entry: DcnEntry;
+    readonly element: string;
+    readonly contributions: readonly ContributionDraft[];
     readonly event: string;
 }
 
@@ -501,59 +526,77 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
 
     const actionsOf = new Map<MachineDraft, ActionDraft[]>();
     for (const m of machines) actionsOf.set(m, []);
-    const redefined = new Set(step.redefines.values());
+    /** A static operation's entry id to the entries of its redefinitions, in entry order. */
+    const redefinitionsOf = new Map<string, DcnEntry[]>();
+    for (const [r, s] of step.redefines) {
+        const e = compiled.entries.get(r);
+        if (e === undefined) continue;
+        const list = redefinitionsOf.get(s);
+        if (list === undefined) redefinitionsOf.set(s, [e]);
+        else list.push(e);
+    }
+    const vpNameOf = (e: DcnEntry): string | null => (e.viewpoint !== null ? view.nameOf(e.viewpoint) ?? null : null);
+    const classNameOf = (e: DcnEntry): string | null => (e.dynamicClass !== null ? view.nameOf(e.dynamicClass) ?? null : null);
     for (const entry of compiled.entries.values()) {
+        // A redefinition is folded into the invocation of the operation it redefines (R-DCN-22).
+        if (step.redefines.has(entry.id)) continue;
         const object = nameOf(entry.instance);
         const element = view.nameOf(entry.element) ?? entry.element;
         const ownMachines = machinesOf.get(entry.instance) ?? [];
-        const vpName = entry.viewpoint !== null ? view.nameOf(entry.viewpoint) ?? null : null;
-        const className = entry.dynamicClass !== null ? view.nameOf(entry.dynamicClass) ?? null : null;
         const label = `${object}.${element}`;
-        if (step.redefines.has(entry.id) || redefined.has(entry.id)) {
-            defects.push({ code: 'redefinition', entry: entry.id, object, detail: `${label}: a redefinition is not planned yet (report §4)` });
-            continue;
-        }
-        if (entry.inputs.length > 0) {
-            defects.push({ code: 'arguments', entry: entry.id, object, detail: `${label} takes arguments, which the planner does not expand` });
+        const members = [entry, ...(redefinitionsOf.get(entry.id) ?? [])];
+        const labelOf = (e: DcnEntry) => (e === entry ? label : `${label} of ${classNameOf(e) ?? e.dynamicClass}`);
+        const withInputs = members.find(e => e.inputs.length > 0);
+        if (withInputs !== undefined) {
+            defects.push({ code: 'arguments', entry: withInputs.id, object, detail: `${labelOf(withInputs)} takes arguments, which the planner does not expand` });
             continue;
         }
 
-        // The body, parsed, enumeration values as strings; the writes.
-        const body: JjelAction[] = [];
-        let bad = false;
-        for (const text of entry.body) {
-            const r = parseAction(text, { dcn: true });
-            if (!r.action || r.errors.length > 0) {
-                defects.push({ code: 'body', entry: entry.id, object, detail: `${label}: '${text}' does not parse: ${r.errors[0]?.message ?? 'no result'}` });
-                bad = true;
-                continue;
-            }
-            body.push(enumsToStrings(r.action, enums));
-        }
-        if (bad) continue;
-        let writes: JjelPlace[];
-        try {
-            writes = writesOf(body);
-        } catch (e) {
-            defects.push({ code: 'body', entry: entry.id, object, detail: `${label}: ${message(e)}` });
-            continue;
-        }
+        // The bodies, parsed, enumeration values as strings; the writes.
+        const parsed: Array<{ readonly e: DcnEntry; readonly body: JjelAction[]; readonly writes: JjelPlace[] }> = [];
         const written = new Set<string>();
-        for (const p of writes) {
-            if (p.kind !== 'slot') {
-                defects.push({ code: 'body', entry: entry.id, object, detail: `${label} writes self.[${p.attribute}], a state place` });
+        let bad = false;
+        for (const e of members) {
+            const body: JjelAction[] = [];
+            for (const text of e.body) {
+                const r = parseAction(text, { dcn: true });
+                if (!r.action || r.errors.length > 0) {
+                    defects.push({ code: 'body', entry: e.id, object, detail: `${labelOf(e)}: '${text}' does not parse: ${r.errors[0]?.message ?? 'no result'}` });
+                    bad = true;
+                    continue;
+                }
+                body.push(enumsToStrings(r.action, enums));
+            }
+            if (bad) break;
+            let writes: JjelPlace[];
+            try {
+                writes = writesOf(body);
+            } catch (x) {
+                defects.push({ code: 'body', entry: e.id, object, detail: `${labelOf(e)}: ${message(x)}` });
                 bad = true;
-            } else if (model.instances.get(entry.instance)?.links.has(p.feature)) {
-                defects.push({ code: 'link-write', entry: entry.id, object, feature: p.feature, detail: `${label} writes the link ${p.feature} (R-DCN-49)` });
-                bad = true;
-            } else written.add(key(entry.instance, p.feature));
+                break;
+            }
+            for (const p of writes) {
+                if (p.kind !== 'slot') {
+                    defects.push({ code: 'body', entry: e.id, object, detail: `${labelOf(e)} writes self.[${p.attribute}], a state place` });
+                    bad = true;
+                } else if (model.instances.get(entry.instance)?.links.has(p.feature)) {
+                    defects.push({ code: 'link-write', entry: e.id, object, feature: p.feature, detail: `${labelOf(e)} writes the link ${p.feature} (R-DCN-49)` });
+                    bad = true;
+                } else written.add(key(entry.instance, p.feature));
+            }
+            if (bad) break;
+            parsed.push({ e, body, writes });
         }
         if (bad) continue;
 
-        // R-DCN-50: the machines whose invariants read what the action writes.
+        // R-DCN-50: the machines whose invariants read what the invocation writes, any contribution.
+        // The home: the viewpoint of a dynamic class's operation, or the one viewpoint of the redefinitions.
         const readers = machines.filter(m => [...m.invReads].some(k => written.has(k)));
+        const redefinitionVps = new Set(members.slice(1).map(vpNameOf));
+        const homeVp = entry.viewpoint !== null ? vpNameOf(entry) : redefinitionVps.size === 1 ? [...redefinitionVps][0] : null;
         let home: MachineDraft | undefined;
-        if (entry.viewpoint !== null) home = ownMachines.find(m => m.viewpoint === vpName);
+        if (homeVp !== null) home = ownMachines.find(m => m.viewpoint === homeVp);
         else {
             const mine = readers.filter(m => m.objectId === entry.instance);
             home = mine.length === 1 ? mine[0] : mine.length === 0 ? ownMachines[0] : undefined;
@@ -566,22 +609,45 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
         }
         const h: MachineDraft = home;
 
-        // The precondition and the body values, folded in the home machine.
-        let pre: JjelExpression | null = null;
-        if (entry.guard.precondition !== null) {
-            const r = parseExpressionStrict(entry.guard.precondition);
-            if (!r.expression || r.errors.length > 0) {
-                defects.push({ code: 'body', entry: entry.id, object, detail: `${label}: the precondition does not parse: ${r.errors[0]?.message ?? 'no result'}` });
-                continue;
+        // Each contribution: its class test (kept when the home machine's state decides it, else `self.in`, D5),
+        // its precondition and its body values, folded in the home machine.
+        const contributions: ContributionDraft[] = [];
+        for (const { e, body, writes } of parsed) {
+            const vp = vpNameOf(e);
+            const cls = classNameOf(e);
+            let test: JjelExpression | null = null;
+            let className: string | null = null;
+            if (cls !== null && vp !== null) {
+                if (vp === h.viewpoint) className = cls;
+                else test = { type: 'ClassificationTest', object: SELF, viewpoint: vp, dynamicClass: cls } as JjelExpression;
             }
-            const rewritten = rewriteClassification(enumsToStrings(r.expression, enums), entry.instance, h.viewpoint, h, `the precondition of ${label}`);
-            if (rewritten === null) continue;
-            pre = foldChecked(rewritten, entry.instance, h, `the precondition of ${label}`).folded;
+            let source: JjelExpression | null = test;
+            if (e.guard.precondition !== null) {
+                const r = parseExpressionStrict(e.guard.precondition);
+                if (!r.expression || r.errors.length > 0) {
+                    defects.push({ code: 'body', entry: e.id, object, detail: `${labelOf(e)}: the precondition does not parse: ${r.errors[0]?.message ?? 'no result'}` });
+                    bad = true;
+                    break;
+                }
+                const own = enumsToStrings(r.expression, enums);
+                source = test !== null ? and(test, own) : own;
+            }
+            let pre: JjelExpression | null = null;
+            if (source !== null) {
+                const rewritten = rewriteClassification(source, entry.instance, h.viewpoint, h, `the precondition of ${labelOf(e)}`);
+                if (rewritten === null) { bad = true; break; }
+                pre = foldChecked(rewritten, entry.instance, h, `the precondition of ${labelOf(e)}`).folded;
+            }
+            const folded = body.map(a => ({ ...a, value: foldChecked(a.value, entry.instance, h, `the body of ${labelOf(e)}`).folded }));
+            contributions.push({
+                entry: e, label: e === entry ? 'static' : cls ?? e.id, className, pre, body: folded,
+                writes: writes.flatMap(p => (p.kind === 'slot' ? [p.feature] : [])),
+            });
         }
-        const folded = body.map(a => ({ ...a, value: foldChecked(a.value, entry.instance, h, `the body of ${label}`).folded }));
-        for (const p of writes) if (p.kind === 'slot') own(h, p.feature, { instance: entry.instance, feature: p.feature });
+        if (bad) continue;
+        for (const { e, writes } of parsed) for (const p of writes) if (p.kind === 'slot') own(h, p.feature, { instance: e.instance, feature: p.feature });
         const event = entry.kind === 'tick' ? ESM_TICK_EVENT : `${object}_${element}`;
-        actionsOf.get(h)!.push({ entry, element, className, pre, body: folded, event });
+        actionsOf.get(h)!.push({ entry, element, contributions, event });
     }
 
     // ── domains, states, transitions ──────────────────────────────────────────
@@ -595,7 +661,7 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
     for (const m of machines) {
         const actions = actionsOf.get(m)!;
         const writtenHere = new Set<string>();
-        for (const a of actions) for (const p of writesOf(a.body)) if (p.kind === 'slot') writtenHere.add(p.feature);
+        for (const a of actions) for (const c of a.contributions) for (const f of c.writes) writtenHere.add(f);
 
         // R-DCN-48, and a finite domain for every variable.
         const domains = new Map<JjelPlace, PlaceDomain>();
@@ -659,28 +725,62 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
             if (from.halting !== null) continue;
             const invFrom = invOf(from);
             for (const a of actions) {
-                if (a.className !== null && !from.classes.includes(a.className)) continue;
-                const pre = a.pre !== null ? decideClassification(a.pre, m.viewpoint, from.classes) : null;
-                for (const to of states) {
-                    let guard: JjelExpression;
-                    try {
-                        const wp = weakestPrecondition(a.body, invOf(to));
-                        guard = pre !== null ? and(pre, wp) : wp;
-                    } catch (e) {
-                        defects.push({ code: 'body', machine: m.name, entry: a.entry.id, detail: `${m.object}.${a.element}: ${message(e)}` });
+                // A(C): the contributions present in the from-state; every non-empty subset E of them is a candidate
+                // with guard `pre(E) and not pre(A(C) \ E)` and the parallel union of E's bodies (D1, report §1).
+                const active = a.contributions.filter(c => c.className === null || from.classes.includes(c.className));
+                if (active.length === 0) continue;
+                const pres = active.map(c => (c.pre !== null ? decideClassification(c.pre, m.viewpoint, from.classes) : null));
+                for (let mask = 1; mask < 1 << active.length; mask++) {
+                    const inE = (i: number) => (mask & (1 << i)) !== 0;
+                    // A contribution with no precondition is enabled whenever present: no E leaves it out.
+                    if (pres.some((p, i) => p === null && !inE(i))) continue;
+                    const parts: JjelExpression[] = [];
+                    pres.forEach((p, i) => { if (p !== null && inE(i)) parts.push(p); });
+                    pres.forEach((p, i) => { if (p !== null && !inE(i)) parts.push(not(p)); });
+                    let en: JjelExpression | null = parts.length === 0 ? null : conj(parts);
+                    if (active.length > 1 && en !== null) {
+                        en = simplifyBool(en);
+                        if (isBool(en)) {
+                            if (!en.value) continue;
+                            en = null;
+                        }
+                    }
+                    const members = active.filter((_, i) => inE(i));
+                    const body = members.flatMap(c => c.body);
+                    const seen = new Set<string>();
+                    const twice = [...new Set(members.flatMap(c => c.writes).filter(f => seen.has(f) || !seen.add(f)))];
+                    if (twice.length > 0) {
+                        // `wp` throws on a slot assigned twice: test E first, a defect only when it can be enabled.
+                        const sat = classificationSpace({ classes: [{ name: 'G', invariant: en !== null ? and(invFrom, en) : invFrom }], domains, overlapping: false, complete: false });
+                        if (sat.kind === 'defect') {
+                            defects.push({ code: 'space', machine: m.name, entry: a.entry.id, detail: `${from.name} --${a.element}-->: ${sat.reason}: ${sat.detail}` });
+                        } else if (sat.classifications.some(c => c.classes.length === 1)) {
+                            defects.push({ code: 'double-assignment', machine: m.name, entry: a.entry.id,
+                                detail: `${m.object}.${a.element} in ${from.name}: ${members.map(c => c.label).join(' and ')} run together and write ${twice.map(f => `self.${f}`).join(', ')} twice (R-DCN-22)` });
+                        }
                         continue;
                     }
-                    const sat = classificationSpace({ classes: [{ name: 'G', invariant: and(invFrom, guard) }], domains, overlapping: false, complete: false });
-                    if (sat.kind === 'defect') {
-                        defects.push({ code: 'space', machine: m.name, entry: a.entry.id, detail: `${from.name} --${a.element}--> ${to.name}: ${sat.reason}: ${sat.detail}` });
-                        continue;
+                    for (const to of states) {
+                        let guard: JjelExpression;
+                        try {
+                            const wp = weakestPrecondition(body, invOf(to));
+                            guard = en !== null ? and(en, wp) : wp;
+                        } catch (e) {
+                            defects.push({ code: 'body', machine: m.name, entry: a.entry.id, detail: `${m.object}.${a.element}: ${message(e)}` });
+                            continue;
+                        }
+                        const sat = classificationSpace({ classes: [{ name: 'G', invariant: and(invFrom, guard) }], domains, overlapping: false, complete: false });
+                        if (sat.kind === 'defect') {
+                            defects.push({ code: 'space', machine: m.name, entry: a.entry.id, detail: `${from.name} --${a.element}--> ${to.name}: ${sat.reason}: ${sat.detail}` });
+                            continue;
+                        }
+                        if (!sat.classifications.some(c => c.classes.length === 1)) { pruned++; continue; }
+                        transitions.push({
+                            from: from.name, to: to.name, event: a.event, entry: a.entry.id, kind: a.entry.kind, element: a.element,
+                            guard: printJjel(guard), effect: body.map(printAction),
+                        });
+                        if (!events.has(a.event)) events.set(a.event, { name: a.event, kind: a.entry.kind === 'tick' ? 'tick' : 'operation' });
                     }
-                    if (!sat.classifications.some(c => c.classes.length === 1)) { pruned++; continue; }
-                    transitions.push({
-                        from: from.name, to: to.name, event: a.event, entry: a.entry.id, kind: a.entry.kind, element: a.element,
-                        guard: printJjel(guard), effect: a.body.map(printAction),
-                    });
-                    if (!events.has(a.event)) events.set(a.event, { name: a.event, kind: a.entry.kind === 'tick' ? 'tick' : 'operation' });
                 }
             }
         }
