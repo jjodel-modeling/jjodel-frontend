@@ -38,9 +38,11 @@
  * In an invariant, a precondition or a body value, `X.f` with `X` other than
  * `self` is evaluated at σ0 through `bindDcn`, walking only the boolean and
  * arithmetic skeleton (a lambda body is never entered). When `X` is the handle
- * of an instance, `X.f` becomes the place `self.f` of that instance. A list
- * (not single-valued) or `null` is a `navigation` defect; two instances giving
- * the same feature to one machine is `fold-collision`.
+ * of an instance, `X.f` becomes the place `self.f` of that instance; when the
+ * machine's object has a slot `f`, or another instance already gave `f` to the
+ * machine, the place is keyed by the instance, `self.<X>_f`, translated to
+ * `model.[<X>_f]` (S1, P-2026-12-02-1001). A list (not single-valued) or `null`
+ * is a `navigation` defect; one name standing for two slots is `fold-collision`.
  *
  * ── Defects ──────────────────────────────────────────────────────────────────
  *
@@ -275,11 +277,21 @@ interface MachineDraft {
     readonly classes: readonly ClassDraft[];
     readonly overlapping: boolean;
     readonly complete: boolean;
-    /** Feature to the instance whose slot `self.<feature>` stands for, in this machine's terms. */
-    readonly owners: Map<string, string>;
+    /**
+     * The name `n` of `self.<n>`, in this machine's terms, to the slot it stands for: a slot of the machine's
+     * object under its feature name, a foreign one under its feature name too unless that name is taken (by a slot
+     * of the object, or of another instance), then `<instance>_<feature>`.
+     */
+    readonly owners: Map<string, SlotRef>;
     /** `<instance>\0<feature>` read by the invariants, after the fold. */
     readonly invReads: Set<string>;
     broken: boolean;
+}
+
+/** A slot of σ: an instance id and a feature. */
+interface SlotRef {
+    readonly instance: string;
+    readonly feature: string;
 }
 
 /** An action assigned to its home machine, with its folded parts. */
@@ -340,16 +352,28 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
         return null;
     };
 
-    /** Record that `self.<feature>` stands for the slot of `instance` in `m`; a collision is a defect. */
-    const own = (m: MachineDraft, feature: string, instance: string): void => {
-        const was = m.owners.get(feature);
-        if (was !== undefined && was !== instance) {
-            defects.push({ code: 'fold-collision', machine: m.name, feature,
-                detail: `self.${feature} would stand for the slot of ${nameOf(was)} and of ${nameOf(instance)}` });
+    /** Record that `self.<name>` stands for `slot` in `m`; a collision is a defect. */
+    const own = (m: MachineDraft, name: string, slot: SlotRef): void => {
+        const was = m.owners.get(name);
+        if (was !== undefined && (was.instance !== slot.instance || was.feature !== slot.feature)) {
+            defects.push({ code: 'fold-collision', machine: m.name, feature: name,
+                detail: `self.${name} would stand for ${nameOf(was.instance)}.${was.feature} and for ${nameOf(slot.instance)}.${slot.feature}` });
             m.broken = true;
             return;
         }
-        m.owners.set(feature, instance);
+        m.owners.set(name, slot);
+    };
+
+    /**
+     * The name the slot `feature` of `target` takes in `m`, folded from an expression of `self`: the feature itself,
+     * unless `self` has a slot of that name or another slot already took it; then `<target>_<feature>`, the name of
+     * its variable, so `translate` stays a plain record (`self.ew_color` to `model.[ew_color]`).
+     */
+    const foldedName = (m: MachineDraft, self: string, target: string, feature: string): string => {
+        if (target === self) return feature;
+        const was = m.owners.get(feature);
+        const taken = isSlot(self, feature) || (was !== undefined && (was.instance !== target || was.feature !== feature));
+        return taken ? `${nameOf(target)}_${feature}` : feature;
     };
 
     const fold = (e: JjelExpression, self: string, m: MachineDraft): JjelExpression => {
@@ -368,8 +392,9 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
                 if (target === undefined) { m.broken = true; return e; }
                 if (target === null) return { ...e, object: fold(e.object, self, m) };
                 if (!isSlot(target, e.property)) return e;
-                own(m, e.property, target);
-                return { type: 'MemberAccess', object: SELF, property: e.property };
+                const name = foldedName(m, self, target, e.property);
+                own(m, name, { instance: target, feature: e.property });
+                return { type: 'MemberAccess', object: SELF, property: name };
             }
             default: return e;
         }
@@ -387,10 +412,10 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
                 m.broken = true;
                 continue;
             }
-            const owner = m.owners.get(p.feature) ?? self;
-            if (!isSlot(owner, p.feature)) {
-                defects.push({ code: 'navigation', machine: m.name, object: nameOf(owner), feature: p.feature,
-                    detail: `${what} reads self.${p.feature} of ${nameOf(owner)}, which is no slot of σ (a link not folded, or an absent feature)` });
+            const owner = m.owners.get(p.feature) ?? { instance: self, feature: p.feature };
+            if (!isSlot(owner.instance, owner.feature)) {
+                defects.push({ code: 'navigation', machine: m.name, object: nameOf(owner.instance), feature: p.feature,
+                    detail: `${what} reads self.${p.feature} of ${nameOf(owner.instance)}, which is no slot of σ (a link not folded, or an absent feature)` });
                 m.broken = true;
                 continue;
             }
@@ -463,7 +488,7 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
                 c.folded = r.folded;
                 for (const p of r.places) {
                     const owner = p.kind === 'slot' ? m.owners.get(p.feature) : undefined;
-                    if (p.kind === 'slot' && owner !== undefined) m.invReads.add(key(owner, p.feature));
+                    if (owner !== undefined) m.invReads.add(key(owner.instance, owner.feature));
                 }
             }
             list.push(m);
@@ -554,7 +579,7 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
             pre = foldChecked(rewritten, entry.instance, h, `the precondition of ${label}`).folded;
         }
         const folded = body.map(a => ({ ...a, value: foldChecked(a.value, entry.instance, h, `the body of ${label}`).folded }));
-        for (const p of writes) if (p.kind === 'slot') own(h, p.feature, entry.instance);
+        for (const p of writes) if (p.kind === 'slot') own(h, p.feature, { instance: entry.instance, feature: p.feature });
         const event = entry.kind === 'tick' ? ESM_TICK_EVENT : `${object}_${element}`;
         actionsOf.get(h)!.push({ entry, element, className, pre, body: folded, event });
     }
@@ -575,24 +600,24 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
         // R-DCN-48, and a finite domain for every variable.
         const domains = new Map<JjelPlace, PlaceDomain>();
         let ranged = true;
-        for (const [feature, instance] of m.owners) {
+        for (const [name, { instance, feature }] of m.owners) {
             const d = domainOf(instance, feature);
             const pd = d !== null ? placeDomain(d) : null;
             if (pd === null) {
                 const role = m.invReads.has(key(instance, feature)) ? 'read by an invariant'
-                    : writtenHere.has(feature) ? 'written' : 'read by a guard or a body';
+                    : writtenHere.has(name) ? 'written' : 'read by a guard or a body';
                 defects.push({ code: d === null ? 'no-range' : 'domain', machine: m.name, object: nameOf(instance), feature,
                     detail: `${nameOf(instance)}.${feature}, ${role}, has no finite domain${d === null ? ' (R-DCN-48)' : ''}` });
                 if (role !== 'written') ranged = false;
                 continue;
             }
-            domains.set(slotPlace(feature), pd);
+            domains.set(slotPlace(name), pd);
             used.set(key(instance, feature), { object: instance, feature });
         }
 
         const translate: Record<string, string> = {};
-        for (const [feature, instance] of [...m.owners].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-            translate[`self.${feature}`] = `model.[${nameOf(instance)}_${feature}]`;
+        for (const [name, { instance, feature }] of [...m.owners].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+            translate[`self.${name}`] = `model.[${nameOf(instance)}_${feature}]`;
         }
 
         const states: EsmPlanState[] = [];
