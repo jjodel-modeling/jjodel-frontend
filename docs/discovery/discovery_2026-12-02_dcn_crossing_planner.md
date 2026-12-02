@@ -12,7 +12,15 @@ need so that the crossing (`dcn-crossing-objects.jjodel`) produces a plan with n
 
 ## Hypotheses under test
 
-(filled as the findings land)
+| id | hypothesis | verdict |
+|---|---|---|
+| H1 | A folded invocation is one ESM guard «static pre ∧ redefinition pres». | **Falsified** (measured): the static `switch` has pre `false` and the DCN fires `Red.switch` at σ0 (§1). |
+| H2 | Folding by subsets of the enabled contributions, stamped with the static entry id, reproduces the DCN step and keeps the oracle's pairing. | **Supported** (measured on the DCN and on a prototype planner, §1); not verified end to end, since nothing was implemented. |
+| H3 | The redefinition defect is the only planner blocker for the crossing's redefinitions. | **Falsified** (measured): two more, `self.in(Mode::Flashing)` (a `space` defect) and the `self.opposite.color` fold collision (§1). |
+| H4 | Two-machine steps need label synchronisation in the nucleus (R-DCN-50). | **Falsified as a necessity**: a product per component removes them with no nucleus change (§2, measured counts). |
+| H5 | Strings (`color := 'G'`) work in the planner, `wp` and the oracle's comparison. | **Supported** for the planner, `wp` and the initial pair (§3, §4); a string written by an ESM step is not measurable before slice 1. |
+| H6 | The oracle refuses to claim bisimilarity when the plan has defects and reports them. | **Half**: it refuses (`certified = false`), but reports only their count and still walks (§4). |
+| H7 | The crossing's state space is small enough for an exhaustive BFS with no reduction. | **Confirmed** (measured): 24,800 DCN states, exhausted in 43 s (§5). |
 
 ## Files read (full paths)
 
@@ -26,12 +34,16 @@ need so that the crossing (`dcn-crossing-objects.jjodel`) produces a plan with n
 - `/Users/alfonso/jjodel-w-dcncross/frontend/scripts/probe/dcn-drone-ranged-fixture.ts` (44-116)
 - `/Users/alfonso/jjodel-w-dcncross/frontend/scripts/probe/dcn-crossing-fixture.ts` (1-110, 195-240)
 - `/Users/alfonso/jjodel-w-dcncross/docs/discovery/discovery_2026-12-01_dcn_trace_oracle.md` §6-§12
+- `/Users/alfonso/jjodel-w-dcncross/frontend/src/model/simulation/netStep.ts` (194-222, 281-299)
+- `/Users/alfonso/jjodel-w-dcncross/frontend/scripts/probe/generated-esm-fixture.ts` (9-19)
+- `/Users/alfonso/jjodel-w-dcncross/docs/decisions.md` (R-DCN-45..52, 8250-8276)
+- `/Users/alfonso/jjodel-w-dcncross/docs/sessioni/sessione_2026-12-01_dcn_oracle.md` (31-33)
 
 ## Findings
 
 Probes: `frontend/scripts/probe/_tmp_cross1.ts` (plan, entries, slots, domains), `_tmp_cross2.ts` (the DCN step
 live, `self.in` through the planner's tools), `_tmp_cross3.ts` (current pipeline, oracle), `_tmp_cross4.ts` (the
-prototype planner of §1-§2). Logs in `.agent-logs/p0925-cross*.log`. All deleted at the end. Note: the prompt says
+prototype planner of §1-§2), `_tmp_cross5.ts` (BFS of the DCN run), `_tmp_cross6.ts` (the AST of `self.in`). Logs in `.agent-logs/p0925-cross*.log`. All deleted at the end. Note: the prompt says
 `scripts/probe/_tmp_*.ts` is gitignored; it is not (`.gitignore:68` covers `scripts/smoke/_tmp_*` only, a test file
 showed `??`). The probes were never staged.
 
@@ -125,7 +137,7 @@ step that moves two machines cannot be written in the target metamodel as it sta
 
 **Moved sets, measured on the prototype after the subset fold:** `x1.toggleNight` moves x1+ns_Mode+ew_Mode;
 `ns.arrive`, `ns.drive` (and the `ew` mirrors) move Aspect+Demand; `switch`, `clear`, `breakDown`, `repair` move one
-machine. 13 steps, 6 of them multi-machine.
+machine. 13 steps, 5 of them multi-machine.
 
 **Counts per option (measured, `_tmp_cross4`; transitions are ESM transitions after pruning by satisfiability):**
 
@@ -227,4 +239,66 @@ Amends R-DCN-47 (one machine per (object, viewpoint)), not R-DCN-50.
   (number), `x1_night=false` (boolean), the same JS types as the DCN slots; `observe(initial)` returns `null` (no
   divergence), so the f3 comparison handles the string colour at least on the initial pair. A string written by a
   step (`color := 'G'`) cannot be checked on the ESM side until the plan has `switch` transitions (slice 1).
+
+### 5. Cost (measured, `_tmp_cross5`)
+
+- BFS of the DCN run alone (the product's left side), every input and the monitors, states keyed on every non-link
+  slot: **exhausted** at depth 33, **24,800 states, 208,240 edges**, 0 halting edges, 0 deadlocks, 13 distinct
+  candidates taken (the 13 folded steps of §2), 43 s, rss 116 MB, heap 47 MB, about 4.8k edges/s. The variable domains
+  allow 871,200 valuations (3·11·2·10 per light, squared, times 2 for `night`): 2.8 % are reachable.
+- Symmetry: swapping `ns` and `ew` (assuming the instance order x1, ns, ew in the key) leaves 12,420 classes, so 40
+  states are symmetric. A quotient would need its own soundness argument; at this size it is not worth it.
+- Reduction: the drone's §8 reduction removed write-only slots (sensor statuses). On the crossing no slot is
+  write-only (`fault`, `queue`, `night`, `color`, `timer` are all read by an invariant or a precondition), so the
+  reduced product is the full product.
+- Full product estimate (inferred): the ESM state is a function of σ (variables one to one, machine states by
+  R-DCN-47), so a bisimilar product has as many states as the DCN side, about 24,800, and about 208k paired edges. At
+  the drone's measured full-product rate (25.2 M edges in 7,971 s, about 3.2k edges/s) that is about 65 s in one
+  slice, no resumable slicing needed, memory well under 1 GB.
+- Load: every probe ran alone in the foreground. Load average 6 to 38 during the session's last probes (other
+  sessions); the BFS used one core for 43 s. Probe 4 (the prototype planner, every product) took 18 s and 13,091
+  satisfiability calls.
+
+## Slice plan
+
+Order: S0 and S1 are independent; S2 needs S1; S3 needs S2.
+
+| slice | content | files | gates | risk |
+|---|---|---|---|---|
+| S0 oracle refusal | Carry `planDefects` verbatim in `report.bridge` (additive field); `walks`, `bfs`, `replay` return a `skipped: plan defects` result unless an explicit `force` option is set. | `frontend/src/model/dcn/dcnOracle.ts`, its test, `frontend/scripts/probe/dcn-oracle-probe.ts` | typecheck, build, oracle tests; drone oracle rerun: same certified report | low |
+| S1 planner, redefinitions | (i) `ClassificationTest` on `self` substituted by the folded invariant of the class before reads and spaces; (ii) foreign slots keyed by instance (`self.<obj>_<f>`, translated to `model.[<obj>_<f>]`); (iii) subset fold of an invocation with its redefinitions, satisfiability tested before `wp`, a `double-assignment` defect only for a satisfiable subset; `dcnEntry` the static entry id, event the static operation. | `frontend/src/model/dcn/dcnToEsm.ts`, its tests; `dcnToEsmBuiltins.ts` and `dcn_to_esm.jjtl` expected untouched (verify) | typecheck, build, tests; crossing plan: 0 `redefinition`, 0 `space`, 0 `fold-collision` defects, only the 5 `two-machines` left; drone plan byte-identical; drone oracle walks unchanged | medium |
+| S2 two-machine steps (option per D2; under (b)) | Union-find of moved sets; a product machine per component of size > 1, states the jointly satisfiable tuples, invariants as conjunctions; additive attributes for a machine owning several (object, viewpoint) pairs; the oracle bridge and `observe` project a product state onto each pair. | `dcnToEsm.ts`, `dcn_to_esm.jjtl`, `frontend/scripts/probe/generated-esm-fixture.ts` (metamodel), `dcnOracle.ts`, tests | as S1, plus crossing plan with 0 defects (3 machines, 16 states, about 65 transitions); drone plan and oracle unchanged | medium-high (target metamodel and oracle bridge) |
+| S3 crossing certification | Oracle walks (100 seeds) and exhaustive full-product BFS on the crossing; the paper's second case. | probe script (parameter or a sibling of `dcn-oracle-probe.ts`); fixture `dcn-crossing-fixture.ts` expected untouched | 0 divergences, `certified = true`, run time and memory recorded | low (about 25k states) |
+
+## Decisions for Alfonso
+
+1. **D1 redefinition fold.** Fold an invocation by subsets of its enabled contributions, as R-DCN-22 executes it,
+   not by conjoining the preconditions. [Recommended: subset fold.]
+2. **D2 two-machine steps.** (a) entry-keyed sync in the nucleus (amends R-DCN-50, and makes `dcnEntry`, a trace
+   attribute, part of the ESM's semantics); (b) product per component (amends R-DCN-47 for merged components, no
+   nucleus change, the generated ESM stays a plain ESM); (c) product per object (leaves `toggleNight`, changes the
+   drone); (d1) global product (144 states, changes the drone). [Recommended: (b); R-DCN-50 stays deferred.]
+3. **D3 encoding of a product machine in GeneratedESM.** Additive optional attributes (a list of (object, viewpoint)
+   per machine, classes per viewpoint per state) or a naming convention inside the existing strings. [Recommended:
+   additive optional attributes.]
+4. **D4 oracle on a defective plan.** Skip walks, BFS and replay and list the defects, with a `force` option for
+   diagnosis. [Recommended: skip by default.]
+5. **D5 `self.in(V::C)` in preconditions.** Substitute the folded invariant of C (sound by R-DCN-47), including for
+   another viewpoint of the same object. [Recommended: yes.]
+6. **D6 crossing certification method.** Exhaustive full-product BFS, no reduction and no symmetry quotient.
+   [Recommended: exhaustive, about 25k states.]
+7. **D7 probe hygiene (minor ticket).** `.gitignore` does not cover `frontend/scripts/probe/_tmp_*`, though prompts
+   say it does. [Recommended: add the pattern in a hygiene lane.]
+
+## Risks
+
+- The counts come from a prototype (one-hop navigation, classification-space satisfiability), not from the planner;
+  the product planner may prune differently. S1 and S2 gates re-measure them.
+- «The drone plan stays byte-identical» under S1 and S2 is inferred (no drone step has redefinitions or moves two
+  machines); the S1 and S2 gates must prove it with a diff of the plan and an oracle rerun.
+- Option (b) grows as the product of the merged machines; on the crossing it is 4 + 6 + 6 states, on a larger model
+  with a shared slot read by many machines it can explode. (a) does not, at the cost of R-DCN-50 and the coupling of
+  D2.
+- String comparison on the ESM side is verified on the initial pair only (§4).
+- The symmetry figure assumes the instance order in the BFS key (§5); it is not used by any recommendation.
 
