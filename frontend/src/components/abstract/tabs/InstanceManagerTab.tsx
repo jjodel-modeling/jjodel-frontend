@@ -181,7 +181,7 @@ function Cell({ cell }: { cell: TableCell }) {
         // only the engine, painted the same slot as a dash.
         case 'missingRequired':
             return (
-                <span className="instance-manager__missing" title="Required by cardinality — no value">
+                <span className="instance-manager__missing" title="Required by cardinality: no value">
                     <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
                     missing
                 </span>

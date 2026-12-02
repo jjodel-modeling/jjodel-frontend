@@ -30,3 +30,30 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-12-01-1207, RC-23 on `~/.jjodel-lanes/P-2026-12-01-2223/crops/after/chip-popover.png`: no heading over the single option «Abstract syntax», «Show members» in full with its description wrapped. Change authorised by Alfonso (2026-12-01 22:12, questions 3 and 4).
 **Notes**: Ticket: the long dashes of `sim/` and `viewpoint/` (11 files) wait for a second lane; the six dashes standing for no value stay. The lane overwrote the shots of P-2026-11-30-1438 by running `as-pick` without `AS_PICK_OUT`.
 **Prompt document name**: 2026-12-01 23:34
+
+## 2026-12-02 — fix: no long dash in the user strings of editor-v2 sim/ and viewpoint/
+**Prompt**: P-2026-12-02-0915, lane dash-sim-vp: replace the long dashes in the user strings of the 11 files of `sim/` and `viewpoint/` left as a ticket by P-2026-12-01-2223, and the copy at `InstanceManagerTab.tsx:184`; the six «— (note)» empty-value strings stay; comments and code out of scope
+**Files touched**: 60667aee5, twelve files, under `frontend/src/components/`: `editor-v2/sim/DeriveViewpointDialog.tsx:91` «Derive viewpoint — ${metamodelName}» → «Derive viewpoint: ${metamodelName}»; `editor-v2/viewpoint/authoring/LabelListEditor.tsx:63` «No labels — the node renders without text.» → «No labels. The node renders without text.»; `RowAuthoringPanel.tsx:423` «No segments — a row must render at least one segment.» → «No segments. A row must render at least one segment.»; `RowAuthoringPanel.tsx:424` and `EdgeAuthoringPanel.tsx:1067` «Segment #${i + 1} — ${seg.from}» → «Segment #${i + 1}: ${seg.from}»; `FieldCompartmentListEditor.tsx:312` «Segment #${si + 1} — ${seg.kind}» → «Segment #${si + 1}: ${seg.kind}»; `SymbolCatalogPicker.tsx:168` «${p.label} — ${p.notation}» → «${p.label} (${p.notation})»; `StructureGroups.tsx:387` «Not shown — » → «Not shown: »; `FormAuthoringBody.tsx:594` «) — overridden by this view · » → «), overridden by this view · »; `VertexAuthoringPanel.tsx:763` «Rounds every vertex of the shape — rectangles, …» → «Rounds every vertex of the shape: rectangles, …»; `editor-v2/viewpoint/ir/irValidate.ts:472` «… in view ${viewId} — must be one of …» → «… in view ${viewId}: must be one of …», `:612` «… the Manhattan default — read ${…}» → «… the Manhattan default. Read ${…}», `:686` «… endpoint — an endpoint cannot read …» → «… endpoint. An endpoint cannot read …»; `abstract/tabs/InstanceManagerTab.tsx:184` «Required by cardinality — no value» → «Required by cardinality: no value»; test `editor-v2/sim/__tests__/DeriveViewpointDialog.test.ts:54`. Closure: this entry, the Status line of the prompt file
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; typecheck:scripts exit 0; build exit 0; vitest `src/components/editor-v2` + `src/components/abstract/tabs` 5438/5438 in 245 files at load 98; check:scripts, check:addonly, check:docs exit 0
+**Out-of-scope changes**: no. Twelve files, all named by the prompt (11 source files plus the test it asks to update); above five, listed here (RC-11)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Final grep on the 11 files: only the six kept strings and the lone '—' glyph at simBoard.ts:532 remain in literals (control: 4 hits in irValidate.ts at f431369dc). irMarked, irValidate and formAuthoring tests match the prefix before the dash: unchanged. No string persisted; none matched by other product code. My first perl edit wrote «()» at SymbolCatalogPicker.tsx:168; seen in the diff, fixed, gates rerun green. Closes the ticket of P-2026-12-01-2223.
+**Prompt document name**: 2026-12-02 09:15
+**Ticket** (`abstract/tabs/InstanceManagerTab.tsx`, outside this lane's scope): long dashes remain in its user strings at :200, :741, :2442, :2457, :2769, :2770, :2893, :2906, besides the lone empty-value glyphs at :171, :387, :401, :2974.
+
+## 2026-12-02 — merge: dash-sim-vp into alfonso-frontend-jjtl (P-2026-12-02-0931)
+**Prompt**: `claude_2026-12-02_0931_prompt_merge_dash-sim-vp.md`, a direct merge by `lane-run merge --direct`, no session: `dash-sim-vp` at `6b57dba61` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 3 commits on the branch side.
+**Files touched**: merge `6376f0126`: 14 files from the branch side (`docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-12-02_0915_prompt_dash_sweep_sim_viewpoint.md`, `frontend/src/components/abstract/tabs/InstanceManagerTab.tsx`, `frontend/src/components/editor-v2/sim/DeriveViewpointDialog.tsx`, `frontend/src/components/editor-v2/sim/__tests__/DeriveViewpointDialog.test.ts`, `frontend/src/components/editor-v2/viewpoint/authoring/EdgeAuthoringPanel.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FieldCompartmentListEditor.tsx`, `frontend/src/components/editor-v2/viewpoint/authoring/FormAuthoringBody.tsx`, and 6 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6376f0126` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17323 tests in 670 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: user strings only, verified by the lane grep (only the six kept no-value dashes and one empty-value glyph remain) and 5438 editor-v2 tests; all merge gates green.
+**Notes**: Rollback tag `pre-dash-sim-vp` on `6849f0af4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0931/result.json`.
+**Prompt document name**: 2026-12-02 09:31

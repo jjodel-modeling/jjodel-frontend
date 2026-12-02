@@ -309,7 +309,7 @@ export const FieldCompartmentListEditor: React.FC<FieldCompartmentListEditorProp
                                     onAdd={() => setSegments([...segments, newSegment()])}
                                     addLabel="Add segment"
                                     emptyHint="No segments."
-                                    itemLabel={(seg, si) => `Segment #${si + 1} — ${seg.kind}`}
+                                    itemLabel={(seg, si) => `Segment #${si + 1}: ${seg.kind}`}
                                     renderItem={(seg, si) => (
                                         <FieldSegmentEditor segment={seg} onChange={(s) => replaceSegment(si, s)} />
                                     )}

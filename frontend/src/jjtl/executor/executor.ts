@@ -754,6 +754,10 @@ export class JjtlExecutor {
     private containerOf: Map<any, ContainmentClaim> = new Map();
     // Second claims, formatted after pass 2 so the names of both containers are bound.
     private containmentConflicts: { target: any; first: ContainmentClaim; second: ContainmentClaim }[] = [];
+    // Rule targets bound under a feature the owner's descriptor does not list as a
+    // containment while a superclass declares it as one: warned at binding time, and
+    // again by settleContainment when they stay at the root.
+    private inheritedContainmentBindings: Map<any, { owner: any; feature: string; declaredBy: string }> = new Map();
     // Terms bound into Expression/Action features, translated by settleTerms after pass 2,
     // and the translate(...) calls by marker id (`{ __jjtlTerm: id }`), R-DCN-45.
     private pendingTerms: PendingTerm[] = [];
@@ -1523,6 +1527,7 @@ export class JjtlExecutor {
         this.sourceIndexById = null;
         this.containerOf = new Map();
         this.containmentConflicts = [];
+        this.inheritedContainmentBindings = new Map();
         this.nestedParentOf = new WeakMap();
         this.targetModelRef = null;
         this.demands = new Map();
@@ -4367,7 +4372,54 @@ export class JjtlExecutor {
         if (owner && this.isContainmentFeature(owner, targetAttribute)) {
             return this.placeInContainer(resolved, owner, targetAttribute);
         }
+        if (owner) this.noteInheritedContainment(resolved, owner, targetAttribute);
         return this.wrapIfTargetReference(resolved);
+    }
+
+    /**
+     * The superclass of `className` that declares `featureName` as a containment when the
+     * class's own descriptor does not, walking the superclass names of the index
+     * transitively. A descriptor that lists `references` and not `allReferences` hides an
+     * inherited containment this way. Undefined when the class itself knows the feature as
+     * a containment, or when no superclass declares it as one.
+     */
+    private inheritedContainmentOf(className: string, featureName: string): string | undefined {
+        const own = this.resolveTargetFeature(className, featureName);
+        if (own?.isReference && own.composition) return undefined;
+        const seen = new Set<string>([className]);
+        const work = [...(this.targetClasses.get(className)?.superNames ?? [])];
+        while (work.length > 0) {
+            const name = work.shift()!;
+            if (seen.has(name)) continue;
+            seen.add(name);
+            const info = this.targetClasses.get(name);
+            if (!info) continue;
+            const f = info.features.get(featureName);
+            if (f?.isReference && f.composition) return name;
+            work.push(...info.superNames);
+        }
+        return undefined;
+    }
+
+    /**
+     * Warn when rule targets are bound under a feature that the owner's descriptor does not
+     * know as a containment but a superclass declares as one: they travel as references and
+     * stay at the root. Remembers them for settleContainment. Placement is not changed.
+     */
+    private noteInheritedContainment(resolved: any, owner: any, feature: string): void {
+        const className = owner?.__type || owner?.className;
+        if (typeof className !== 'string') return;
+        const declaredBy = this.inheritedContainmentOf(className, feature);
+        if (!declaredBy) return;
+        const targets = (Array.isArray(resolved) ? resolved : [resolved]).filter(el => el != null && isRuleTarget(el));
+        if (targets.length === 0) return;
+        const msg = `Feature '${feature}' of '${className}' is a containment declared by its superclass '${declaredBy}', ` +
+            `but the target descriptor of '${className}' does not list it as one (inherited features belong in ` +
+            `allReferences): its targets are bound as references and not placed in the container.`;
+        if (!this.warnings.includes(msg)) this.warnings.push(msg);
+        for (const el of targets) {
+            if (!this.inheritedContainmentBindings.has(el)) this.inheritedContainmentBindings.set(el, { owner, feature, declaredBy });
+        }
     }
 
     /** `featureName` of the class of `owner` is a containment reference (`composition`). */
@@ -4505,6 +4557,16 @@ export class JjtlExecutor {
                 cur = containerOfAny(cur);
             }
             for (const p of path) settled.add(p);
+        }
+
+        // A target bound under a containment only a superclass declares, and claimed by no
+        // container, falls back to the model root: say so, without moving it.
+        for (const [target, b] of this.inheritedContainmentBindings) {
+            if (this.containerOf.has(target) || !targetModel.roots.includes(target)) continue;
+            const msg = `${this.describeTargetObject(target)} falls back to the model root for lack of a container: it is ` +
+                `bound under ${this.describeTargetObject(b.owner)}.${b.feature}, a containment of '${b.declaredBy}' that ` +
+                `the target descriptor does not list.`;
+            if (!this.warnings.includes(msg)) this.warnings.push(msg);
         }
 
         if (this.containerOf.size === 0) return;

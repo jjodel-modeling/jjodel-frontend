@@ -58,3 +58,59 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat GO: scripts and docs only, no runtime change
 **Notes**: Zero conflicts, no union, 8 probes once each, R-MT-52 absent. Gates green: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5 (prompt said 4/4), agents/scripts/addonly PASS, hooks 990/990. Vitest 17322 (17319 passed + 3 skipped) as expected (branch adds no test); UDComparator red at import as on the tip. One trunk-tip baseline irCollapsedRender afterAll timeout came from three suites run at once; 13/13 alone. Lane board untouched, 3001 up, not restarted.
 **Prompt document name**: 2026-12-01 23:48
+
+## 2026-12-02 — fix: dcn minor tickets, guard message, comment, inherited containments, probes (P-2026-12-02-0926)
+**Prompt**: five minor tickets of the dcn front, one commit each, after a discovery: T1 guard message for an absent enumeration literal, T2 stale guardContext comment, T3 executor warning on containments only a superclass declares, T4 DCN probes fail early on a missing export, T5 typecheck:probe-dcn at zero
+**Files touched**: 92ade95dd docs/discovery/discovery_2026-12-02_dcn_minor_tickets.md; 42c423939 frontend/src/model/simulation/guardContext.ts; 379f30f5a frontend/src/jjtl/executor/executor.ts, frontend/src/jjtl/__tests__/inherited-containment-warning.test.ts; b059109fc frontend/scripts/probe/dcn-{class-viewpoint-probe,crossing-probe,drone-ranged-fixture,drone-run,oracle-context,snapshot}.ts; 67c2d1428 frontend/scripts/probe/dcn-{drone-run,to-esm-probe}.ts; 10e2a029b frontend/src/model/simulation/guardEvaluator.ts, its test, frontend/src/model/dcn/__tests__/dcnEnumLiterals.test.ts; f2a0a5c8d frontend/scripts/tsconfig.probe-dcn.json, frontend/package.json, frontend/scripts/probe/uml-class-object-fixture.ts; docs/log-inbox/dcn.md, the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Above five files (18). Two outside DOVE, approved after a hard stop: dcnEnumLiterals.test.ts:363 (it pinned the old guard text) and uml-class-object-fixture.ts:194 (imported by two DCN fixtures). T5: 683 errors with probe/** under nodenext, 570 in src/ (extensionless imports); the new config uses bundler. Gates: typecheck 0, typecheck:scripts 0, typecheck:probe-dcn 0, check:scripts 0, vitest 130 files 3134 green, build 0. Benches in the commit bodies.
+**Prompt document name**: 2026-12-02 09:26
+
+**Ticket** (P-2026-12-02-0926): the other probes count 23 errors under bundler resolution (petri-drag-loop 5, elk-handles-loop 5, console-errors-demo 3, jjodie-dock 2, derived-notations-edges 2, one each in six more), discovery F5.5; a later lane can extend typecheck:probe-dcn or add a sibling config.
+
+## 2026-12-02 — merge: dcn-minor-tickets into alfonso-frontend-jjtl (P-2026-12-02-0941)
+**Prompt**: `claude_2026-12-02_0941_prompt_merge_dcn-minor-tickets.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-minor-tickets` at `b98b70a75` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 10 commits on the branch side.
+**Files touched**: merge `d2bfcca27`: 19 files from the branch side (`docs/discovery/discovery_2026-12-02_dcn_minor_tickets.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_0926_prompt_dcn_minor_tickets.md`, `frontend/package.json`, `frontend/scripts/probe/dcn-class-viewpoint-probe.ts`, `frontend/scripts/probe/dcn-crossing-probe.ts`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/dcn-drone-run.ts`, and 11 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d2bfcca27` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17330 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: non-visual merge (guard message, JjTL executor warning, probe scripts, tsconfig): 3001 answers 200, all 8 gates green, no UI file touched
+**Notes**: Rollback tag `pre-dcn-minor-tickets` on `6376f0126` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0941/result.json`.
+**Prompt document name**: 2026-12-02 09:41
+
+## 2026-12-02 — discovery: dcn_to_esm on the crossing, redefinitions and two-machine steps (P-2026-12-02-0925)
+**Prompt**: discovery, read-only: what planner, adapter, .jjtl, nucleus and oracle need so the crossing plans with no defects and the oracle runs on it; five questions, slices, decisions
+**Files touched**: docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md (c04bb3281, 17190c91b, 052b6765c, 073334aa7, 4e6038c8d), docs/prompts/claude_2026-12-02_0925_prompt_dcn_crossing_planner_discovery.md (Status), docs/log-inbox/dcn.md (this entry)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Subset fold (static pre AND redef pre falsified: switch pre false). Hidden blockers: self.in not rewritten, ns/ew color collision. Counts: sync 7 machines 57 tr; product per component 3 machines 16 states 65 tr. Oracle refuses but reports only the defect count. DCN BFS exhausted: 24,800 states, 43 s. Recommended D2 (b), amends R-DCN-47. Two sessions (context ceiling). Probes deleted; the heading keeps the format's em dash.
+**Prompt document name**: 2026-12-02 09:25
+
+**Ticket** (low): `.gitignore:68` covers `scripts/smoke/_tmp_*` only; `frontend/scripts/probe/_tmp_*` probes show as untracked though prompts call them gitignored (D7 in the report).
+
+## 2026-12-02 — merge: dcn-crossing-planner-disc into alfonso-frontend-jjtl (P-2026-12-02-0952)
+**Prompt**: `claude_2026-12-02_0952_prompt_merge_dcn-crossing-planner-disc.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-crossing-planner-disc` at `1179d9e3f` into `alfonso-frontend-jjtl`, merge base `a02100adb`, 8 commits on the branch side.
+**Files touched**: merge `0b7ccdba6`: 3 files from the branch side (`docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-02_0925_prompt_dcn_crossing_planner_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0b7ccdba6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17330 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs-only merge (discovery report, prompt, log): 3001 answers 200, all 8 gates green
+**Notes**: Rollback tag `pre-dcn-crossing-planner-disc` on `2cb1a1920` (RC-31). Union: `docs/log-inbox/dcn.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0952/result.json`.
+**Prompt document name**: 2026-12-02 09:52

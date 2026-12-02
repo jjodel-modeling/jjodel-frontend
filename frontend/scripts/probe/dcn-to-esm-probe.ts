@@ -32,6 +32,7 @@ import { serializeFeatureValues } from '../../src/components/project/jjtlSourceV
 import { JjtlLexer } from '../../src/jjtl/lexer/lexer.ts';
 import { JjtlParser } from '../../src/jjtl/parser/parser.ts';
 import { JjtlExecutor } from '../../src/jjtl/executor/executor.ts';
+import type { TraceLink } from '../../src/jjtl/executor/traceModel.ts';
 import { parseAction, parseExpressionStrict } from '../../src/jjel/parser/index.ts';
 import type { SimState } from '../../src/model/simulation/netTypes.ts';
 import { modelGlobals } from '../../src/model/simulation/variableDomain.ts';
@@ -394,7 +395,7 @@ async function main(): Promise<void> {
     // ── trace ──
     const generated: T[] = [g.root, ...g.machines.flatMap(({ m, states }) => [m, ...states.flatMap(({ s, transitions }) => [s, ...transitions])]), ...g.events, ...g.variables];
     const instCount = [...res.targetModel.instances.values()].reduce((k, v) => k + v.length, 0);
-    const links = res.traceModel?.links ?? [];
+    const links: TraceLink[] = res.traceModel?.links ?? [];
     note('trace', { links: links.length, generated: generated.length, instances: instCount, byRule: Object.fromEntries([...new Set(links.map(l => l.rule))].map(r => [r, links.filter(l => l.rule === r).length])) });
     const srcNames = new Set(source.map(x => `${x.className}:${x.name}`));
     const badLinks = links.filter(l => l.targetElements.length !== 1 || l.sourceElement.modelName !== 'DCN' || !srcNames.has(`${l.sourceElement.className}:${l.sourceElement.elementName}`));

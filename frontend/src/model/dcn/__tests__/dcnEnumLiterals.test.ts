@@ -360,7 +360,7 @@ describe('E.L in the DCN binding: the lamp (R-DCN-66)', () => {
         const pre = press(n, n.initial, fail);
         expect(pre.kind).toBe('discard');
         expect(pre.label.evaluated.find(e => e.transition === fail)?.outcome)
-            .toEqual({ kind: 'defect', reason: 'absent-identifier', detail: "'Flickering' does not exist" });
+            .toEqual({ kind: 'defect', reason: 'absent-identifier', detail: "'Status.Flickering' does not exist: no literal 'Flickering' in the enumeration 'Status'" });
 
         expect(() => isIn(f, n.initial, 'lamp1', 'Health', 'Broken'))
             .toThrow("lamp1 in Health::Broken: the invariant reads 'Flickering', which does not exist");
