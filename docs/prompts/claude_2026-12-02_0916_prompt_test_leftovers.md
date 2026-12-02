@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-02-0916
 Chat: C-2026-12-01-1207
-Status: da eseguire
+Status: eseguito 2026-12-02 · lane full · 5512d1e0f
 Lane: full (tests, test configuration, one governance text update; no critical zone)
 Depends: P-2026-12-01-2220 (merged, d67309174)
 Request: https://claude.ai/code/session_01DQt9R6xWR6yvXJNkNJDUyd (Alfonso, 2026-12-02 09:13: «affronta i ticket minori in /lane auto»)
