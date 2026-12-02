@@ -90,11 +90,23 @@ operation.
    machine's own viewpoint it is decided by the state C; otherwise substitute the folded invariant of C
    (`self.fault or self.intersection.night`), which is sound because a classification is a function of σ (R-DCN-47).
 2. `self.opposite.color == 'R'` in `Red.switch`: the fold maps it onto `self.color` of `ew` inside `ns_Aspect`, whose
-   own invariant already owns `self.color` for `ns`: a `fold-collision` (measured on the prototype, §2). The fold
+   own invariant already owns `self.color` for `ns`: a `fold-collision`. Measured on the prototype with the planner's
+   feature-keyed check: exactly two collisions, «ns_Aspect pre of ns.switch@Red: self.color for ns and ew» and its
+   `ew` mirror. The fold
    must key a foreign slot by (instance, feature), e.g. a pseudo-feature `self.ew_color` translated to
    `model.[ew_color]`; the same name the variable already has, so the translate map stays a plain record.
 
-(Transition counts per option: §2, measured on the prototype planner.)
+**Counts (measured, `_tmp_cross4`, a prototype planner: subset fold, `ClassificationTest` substituted by the folded
+invariant, foreign slots keyed by instance).** The four invocations with redefinitions (`switch`, `arrive` per light)
+have 4 contributions each, so 15 subsets per (step, from-state). Of all subsets tried, 352 in the per-machine count
+(6112 over all the products) contain a double assignment (`queue` by two redefinitions, `color` by Red and Green
+`switch`), and every one of them is unsatisfiable with the from-state invariant: 0 reachable double assignments. So
+the planner must test satisfiability before it calls `wp` (which throws «assigned twice»), and report a
+double-assignment defect only for a satisfiable subset. Under the subset fold the per-machine ESM has 15 states and
+57 transitions (45 if the follower transitions of §2 option (a) that differ only by subset are merged by a
+disjunction of guards), against 24 transitions on today's defective plan. The prompt's alternative «one guard = static
+pre ∧ redefinition pres» gives `switch` no transition at all (static pre `false`), so it was not counted further.
+Prototype run time 0.26 s for the per-machine count, 729 satisfiability calls.
 
 ### 2. Two-machine steps (read + measured)
 
@@ -111,7 +123,25 @@ any kind. The DCN nucleus gets its one-step fusion from its own wrapper (`dcnSte
 by one `State` and has one `nextState` (`generated-esm-fixture.ts:9-19`); `Machine` binds no simulation role. So a
 step that moves two machines cannot be written in the target metamodel as it stands.
 
-**The options.** Counts: PENDING, the prototype `_tmp_cross4` was written but not run (load average above 40, then the context ceiling); see the handoff.
+**Moved sets, measured on the prototype after the subset fold:** `x1.toggleNight` moves x1+ns_Mode+ew_Mode;
+`ns.arrive`, `ns.drive` (and the `ew` mirrors) move Aspect+Demand; `switch`, `clear`, `breakDown`, `repair` move one
+machine. 13 steps, 6 of them multi-machine.
+
+**Counts per option (measured, `_tmp_cross4`; transitions are ESM transitions after pruning by satisfiability):**
+
+| option | machines | states | transitions | multi-machine steps left | time |
+|---|---|---|---|---|---|
+| today (defective plan) | 7 | 15 | 24 | 3 (+ 16 redefinition defects) | 0.05 s |
+| (a) entry-keyed sync, leader + followers | 7 | 15 | 57 (45 with follower guards merged): leaders 27, followers 30 | 0 (synchronised) | 0.26 s |
+| (b) product per component | 3 | 16 (4 + 6 + 6) | 65 (25 + 20 + 20) | 0 | 3.4 s |
+| (c) product per object | 3 | 25 (1 + 12 + 12) | 137 (1 + 68 + 68) | 1 (`toggleNight`: x1 to ns, ew) | 14 s |
+| (d1) one global product | 1 | 144 (all tuples satisfiable) | not counted | 0 | n/a |
+
+No product state is halting (no unclassified or overlapping tuple). Per machine under (a): x1 1 state, 1 leader;
+ns_Aspect 3 states, 8 leader; ns_Mode 2 states, 5 leader, 3 follower (`toggleNight`); ns_Demand 2 states, 0 leader, 12
+follower (6 (step, from, to) pairs: `arrive` and `drive`); `ew` the same. The prototype's satisfiability check is a
+classification-space enumeration over finite domains (the planner's own tool), so the products' cost grows with the
+tuple count: (c) is 5x the time of (b) for the same model.
 
 (a) **Label synchronisation in the nucleus.** The home machine carries the transition with the effect; each partner
 machine carries follower transitions (guard `en(E) ∧ wp(body_E, inv_to)`, no effect) with the same sync label. The
