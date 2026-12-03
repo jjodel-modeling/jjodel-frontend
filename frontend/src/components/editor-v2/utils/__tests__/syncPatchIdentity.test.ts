@@ -195,12 +195,28 @@ describe('mergeSyncedEdge', () => {
         expect(out).toBe(current);
     });
 
-    it('M7 — an incoming association does not overwrite a current composition or aggregation', () => {
-        const current = refEdge({}, { reference: { id: 'ref_r', name: 'r', kind: 'composition', targetClassId: 'vB', lowerBound: 0, upperBound: -1, containment: true, opposite: undefined } });
+    const withKind = (kind: string) => refEdge({}, {
+        reference: { id: 'ref_r', name: 'r', kind, targetClassId: 'vB', lowerBound: 0, upperBound: -1, containment: kind === 'composition', opposite: undefined },
+    });
+
+    it('M7 — an incoming association replaces a current composition (flag turned off)', () => {
+        const current = withKind('composition');
         const out = mergeSyncedEdge(current, refEdge());
-        expect((out.data as any).reference.kind).toBe('composition');
-        expect((out.data as any).reference.containment).toBe(true);
-        expect(out).toBe(current);
+        expect((out.data as any).reference.kind).toBe('association');
+        expect((out.data as any).reference.containment).toBe(false);
+        expect(out).not.toBe(current);
+    });
+
+    it('M7b — an incoming association replaces a current aggregation (flag turned off)', () => {
+        const current = withKind('aggregation');
+        const out = mergeSyncedEdge(current, refEdge());
+        expect((out.data as any).reference.kind).toBe('association');
+        expect(out).not.toBe(current);
+    });
+
+    it('M7c — an unchanged composition keeps the current edge itself', () => {
+        const current = withKind('composition');
+        expect(mergeSyncedEdge(current, withKind('composition'))).toBe(current);
     });
 
     it('M8 — persisted pinned sides replace stale session handles', () => {
