@@ -8696,6 +8696,23 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   separate properties.** ψ patterns in nuXmv: guarded by `!halted`; only fired steps count toward k; a response still
   pending at the end of a finite run is not reported. The step count rule waits for the measurement of whether a
   discard is a committed step in `dcnCoherence.ts`: the slice that exports ψ makes it first. Report Q5, Q9, §1.2.
+- **R-OL-13** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A discard, a quiescence and a Sync step with nothing enabled never halt on `haltUnless`.** The predicates of A2 are
+  checked on the post-state of a fired step only: under Interleave the operation branches, never `idle`; under Sync
+  the halt is gated by the disjunction of the enabledness. As R-SIM-149 and R-OL-12. Code `cc9fcf1b9`; report
+  `docs/discovery/discovery_2026-12-04_object_layer_halts.md` Q1.
+- **R-OL-14** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **No static check of `haltUnless` on the initial state.** An initial state that violates a predicate is neither a
+  defect nor a note; the first fired step halts, as Reset never halts in R-SIM-149. Report Q2.
+- **R-OL-15** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The S5 condition is folded.** Per halting place p and transition t, with δ = post(p) - pre(p): `true` when δ > 0,
+  otherwise `p.[tokens] > -δ`; `haltWhen` is their disjunction. Equal to `tokens + δ > 0` on every pre-state that
+  enables t, since the preset makes `tokens + δ` non-negative. Parity with `netStep.ts` measured on the turnstile.
+  Report Q3.
+- **R-OL-16** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The halts are tested by assertions on the `.smv` text, not by a new golden.** A file in `fixtures/` would enter
+  `oracle:smv` and need verdict rows in `smvOracle.test.ts`; the nuXmv verdicts live in the commit body of
+  `cc9fcf1b9`. Report Q4.
 
 ## Superate
 

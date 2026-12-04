@@ -20,8 +20,13 @@
  *   `halted` and keeps every variable (§10.2, §10.3); the over-bound value is
  *   only tested, never assigned; `INVARSPEC !halted` is emitted in addition;
  * - an operation marked `halt` sets `halted` on every firing and keeps every
- *   variable; an object's comment for an instance is printed before its
- *   enabledness;
+ *   variable, and one with `haltWhen` (A1, R-OL-11) on every firing whose
+ *   pre-state satisfies it, through the same per-instance halting condition;
+ *   an object's comment for an instance is printed before its enabledness;
+ * - a `haltUnless` predicate (A2, R-OL-11) is checked on the post-state of a
+ *   fired step: each state variable is replaced by its next value, the guarded
+ *   value of the branch under Interleave, the `case` without its stop branch
+ *   under Sync (gated by some enabledness, so a stutter never halts);
  * - the user properties with the same naming (§4.6).
  *
  * Every identifier and constant it emits is checked against every other:
@@ -144,6 +149,25 @@ function boolText(e: JjelExpression, where: string): string {
 const conj = (xs: readonly string[]): string => (xs.length === 0 ? 'TRUE' : xs.join(' & '));
 const disj = (xs: readonly string[]): string => (xs.length === 0 ? 'FALSE' : xs.join(' | '));
 const paren = (x: string): string => (/^[A-Za-z0-9_]+$/.test(x) || (x.startsWith('(') && x.endsWith(')')) ? x : `(${x})`);
+/** `x` parenthesized unless it is one token or one balanced parenthesis: safe for any text, unlike `paren`. */
+function wrap(x: string): string {
+    if (/^[A-Za-z0-9_]+$/.test(x)) return x;
+    let depth = 0;
+    for (let i = 0; i < x.length; i++) {
+        if (x[i] === '(') depth++;
+        else if (x[i] === ')' && --depth === 0) return i === x.length - 1 ? x : `(${x})`;
+    }
+    return `(${x})`;
+}
+
+/**
+ * A2: `text` with every identifier in `post` replaced by its value, in one
+ * simultaneous pass. Sound because the namespace keeps every variable name
+ * distinct from every other identifier and constant.
+ */
+function substitute(text: string, post: ReadonlyMap<string, string>): string {
+    return text.replace(/(?<![A-Za-z0-9_$#.])[A-Za-z_][A-Za-z0-9_$#]*/g, t => post.get(t) ?? t);
+}
 
 /** The value a write gives its target: the right-hand side of `:=`, or the target plus the sum of the `+=` terms. */
 function writtenValue(w: OlWrite, where: string): string {
@@ -225,6 +249,7 @@ function instanceExtras(program: OlProgram, flat: OlFlatProgram, defects: OlDefe
     const classes = new Map(program.classes.map(c => [c.name, c]));
     const objects = new Map(program.objects.map(o => [o.name, o]));
     const haltsIn = (cls: string, operation: string): boolean => classes.get(cls)?.operations?.find(x => x.name === operation)?.halt === true;
+    const haltsWhenIn = (cls: string, operation: string): boolean => classes.get(cls)?.operations?.find(x => x.name === operation)?.haltWhen !== undefined;
     const ancestors = (cls: string, out: Set<string> = new Set()): Set<string> => {
         if (out.has(cls)) return out;
         out.add(cls);
@@ -235,7 +260,7 @@ function instanceExtras(program: OlProgram, flat: OlFlatProgram, defects: OlDefe
     for (const op of flat.operations) {
         const object = objects.get(op.object);
         for (const c of ancestors(object?.class ?? op.declaredBy)) {
-            if (c !== op.declaredBy && ancestors(c).has(op.declaredBy) && haltsIn(c, op.operation)) {
+            if (c !== op.declaredBy && ancestors(c).has(op.declaredBy) && (haltsIn(c, op.operation) || haltsWhenIn(c, op.operation))) {
                 defects.push({ code: 'halt-extension', message: `${op.object}.${op.operation}: the halt of ${c} is on an extending contribution; write replaces` });
             }
         }
@@ -278,6 +303,10 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
         for (const x of op.params) ns.identifier(smvParamName(op.object, op.operation, x.name), { kind: 'param', object: op.object, operation: op.operation, param: x.name });
     }
 
+    // A2: the post-state predicates, as text over the state variables.
+    const unless: string[] = [];
+    for (const [i, e] of (p.haltUnless ?? []).entries()) attempt(() => unless.push(boolText(e, `haltUnless ${i + 1}`)));
+
     // Values of every write, and the halting condition of every step.
     const values = new Map<OlFlatOperation, Map<string, string>>();
     const halts = new Map<OlFlatOperation, string[]>();
@@ -293,6 +322,16 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
                 if (out) hs.push(w.guard ? `(${boolText(w.guard, where)} & ${out})` : out);
             }
         });
+        // A1: a pre-state condition, after the domain halts.
+        if (op.haltWhen) attempt(() => hs.push(boolText(op.haltWhen!, `haltWhen of ${where}`)));
+        // A2 under Interleave: the branch's post value of every variable it writes.
+        if (interleave && unless.length > 0) {
+            attempt(() => {
+                const post = new Map<string, string>();
+                for (const w of op.writes) post.set(smvStateName(w.object, w.attribute), wrap(guarded(w, vs.get(writeKey(w))!, where)));
+                for (const u of unless) hs.push(`!${wrap(substitute(u, post))}`);
+            });
+        }
         // The explicit halt: every firing halts, so the condition is constant.
         if (extras.get(instanceName(op))?.halt) hs.splice(0, hs.length, 'TRUE');
         values.set(op, vs);
@@ -300,6 +339,31 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
         if (interleave && hs.length > 0) ns.identifier(haltName(op), { kind: 'halt', object: op.object, operation: op.operation });
     }
     const syncHalts = interleave ? [] : p.operations.flatMap(op => (halts.get(op) ?? []).map(h => `(${enabledName(op)} & ${h})`));
+    // The branches of `next(v)` under Sync, stop branch apart; A2 reads them as the post value.
+    const syncBranches = (v: OlFlatProgram['stateVars'][number]): string[] => {
+        const name = smvStateName(v.object, v.attribute);
+        const branches: string[] = [];
+        for (const op of p.operations) {
+            const w = op.writes.find(x => x.object === v.object && x.attribute === v.attribute);
+            if (!w) continue;
+            const value = values.get(op)!.get(writeKey(w))!;
+            const cond = w.guard ? `${enabledName(op)} & ${boolText(w.guard, `${op.object}.${op.operation}`)}` : enabledName(op);
+            branches.push(`${cond} : ${value};`);
+        }
+        branches.push(`TRUE : ${name};`);
+        return branches;
+    };
+    if (!interleave && unless.length > 0 && defects.length === 0) {
+        attempt(() => {
+            const post = new Map<string, string>();
+            for (const v of p.stateVars) {
+                const bs = syncBranches(v);
+                if (bs.length > 1) post.set(smvStateName(v.object, v.attribute), `(case ${bs.join(' ')} esac)`);
+            }
+            const fired = wrap(disj(p.operations.map(enabledName)));
+            for (const u of unless) syncHalts.push(`(${fired} & !${wrap(substitute(u, post))})`);
+        });
+    }
     if (!interleave && syncHalts.length > 0) ns.identifier('halting', { kind: 'halt', object: null, operation: null });
 
     // Enabledness.
@@ -391,15 +455,7 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
         lines.push('ASSIGN');
         for (const v of p.stateVars) {
             const name = smvStateName(v.object, v.attribute);
-            const branches = [`${stop} : ${name};`];
-            for (const op of p.operations) {
-                const w = op.writes.find(x => x.object === v.object && x.attribute === v.attribute);
-                if (!w) continue;
-                const value = values.get(op)!.get(writeKey(w))!;
-                const cond = w.guard ? `${enabledName(op)} & ${boolText(w.guard, `${op.object}.${op.operation}`)}` : enabledName(op);
-                branches.push(`${cond} : ${value};`);
-            }
-            branches.push(`TRUE : ${name};`);
+            const branches = [`${stop} : ${name};`, ...syncBranches(v)];
             lines.push(`  next(${name}) :=`, '    case', ...branches.map(b => `      ${b}`), '    esac;');
         }
         lines.push(`  next(${HALTED}) := ${stop};`);

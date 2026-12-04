@@ -18,7 +18,10 @@
  *   its actions in order;
  * - a firing the simulator halts every time (an action defect, an undeclared,
  *   derived or input target, a locality breach, a double target) is the
- *   explicit `halt` of OL-Core (R-OL-5); a defective transition or guard is
+ *   explicit `halt` of OL-Core (R-OL-5); a firing whose post-marking marks a
+ *   halting place (R-SIM-149, S5) halts through `haltWhen` (A1, R-OL-11), the
+ *   disjunction over the halting places of tokens + δ > 0, δ the net effect of
+ *   the transition; a defective transition or guard is
  *   `fire` with a false enabledness (R-OL-6); both carry a comment.
  *
  * Reads `model/simulation/`, `jjel/` and `model/objectLayer/` only, never
@@ -80,7 +83,7 @@ const TRUE: JjelExpression = { type: 'Literal', value: true, dataType: 'EBoolean
 const FALSE: JjelExpression = { type: 'Literal', value: false, dataType: 'EBoolean' };
 const int = (n: number): JjelExpression => ({ type: 'Literal', value: n, dataType: 'EInt' });
 const leaf = (l: OlLeaf): JjelExpression => l as unknown as JjelExpression;
-const bin = (operator: '>=' | '<' | '!=' | '==', left: JjelExpression, right: JjelExpression): JjelExpression => ({ type: 'Binary', operator, left, right });
+const bin = (operator: '>=' | '>' | '<' | '!=' | '==', left: JjelExpression, right: JjelExpression): JjelExpression => ({ type: 'Binary', operator, left, right });
 const not = (x: JjelExpression): JjelExpression =>
     x.type === 'Literal' && typeof x.value === 'boolean' ? (x.value ? FALSE : TRUE) : { type: 'Unary', operator: 'not', operand: x };
 
@@ -332,6 +335,28 @@ class Translation {
         return { actions: out, halt: null };
     }
 
+    /**
+     * S5 (R-SIM-149): the pre-state condition under which the post-marking of
+     * `t` marks a halting place; `null` without the role. Per halting place p,
+     * tokens + δ > 0 with δ = post(p) - pre(p): `true` when δ > 0, otherwise
+     * tokens > -δ (the preset already makes tokens + δ non-negative).
+     */
+    haltingPlaces(t: NetTransition): { readonly expr: JjelExpression; readonly places: string } | null {
+        const halting = this.net.halting;
+        if (!halting || halting.size === 0) return null;
+        const parts: JjelExpression[] = [];
+        const names: string[] = [];
+        for (const p of this.net.places) {
+            if (!halting.has(p)) continue;
+            const weight = (arcs: NetTransition['preset']): number => arcs.filter(a => a.place === p).reduce((n, a) => n + a.weight, 0);
+            const delta = weight(t.postset) - weight(t.preset);
+            parts.push(delta > 0 ? TRUE : bin('>', this.tokensLeaf(p), int(-delta)));
+            names.push(elementBaseName(this.run.snapshot, p));
+        }
+        if (parts.length === 0) return null;
+        return { expr: olOr(parts), places: names.join(', ') };
+    }
+
     // ── the program ─────────────────────────────────────────────────────────
 
     declarations(): void {
@@ -398,7 +423,13 @@ class Translation {
             e.comments[FIRE] = `halts on every firing (R-OL-5): ${acts.halt}`;
             return;
         }
-        e.operations.push({ name: FIRE, pre, body: [...body, ...acts.actions], triggers });
+        const halting = this.haltingPlaces(t);
+        if (halting === null) {
+            e.operations.push({ name: FIRE, pre, body: [...body, ...acts.actions], triggers });
+            return;
+        }
+        e.operations.push({ name: FIRE, pre, body: [...body, ...acts.actions], triggers, haltWhen: halting.expr });
+        e.comments[FIRE] = `halts when the post-marking marks a halting place (R-SIM-149): ${halting.places}`;
     }
 
     program(options: FromCompiledNetOptions): OlProgram {
