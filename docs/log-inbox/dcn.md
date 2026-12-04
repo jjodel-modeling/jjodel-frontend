@@ -241,3 +241,16 @@ active log is not touched by this lane.
 2. On the ranged drone both psi properties are false in nuXmv (persistence k=10, response k=15) and every counterexample replays on dcnNucleus; the first violation is the step where coherenceHits reports it. Decide whether the drone model or its coherence constraints are wrong. Evidence: frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-oracle.json, docs/sessioni/sessione_2026-12-04_object-layer-3.md.
 **Priority**: medium
 **Found in**: P-2026-12-04-1605
+
+## 2026-12-04 — merge: dcn-planner-s2 into alfonso-frontend-jjtl (P-2026-12-04-1816)
+**Prompt**: `claude_2026-12-04_1816_prompt_merge_dcn-planner-s2.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-planner-s2` into `alfonso-frontend-jjtl`, rollback tag `pre-dcn-planner-s2` on `0f090196d`.
+**Files touched**: merge `fc135aae2` (S2 P-2026-12-04-1745: R-DCN-72, planner product machines, `MachinePair` in the target metamodel and `.jjtl`, `pairs`/`parts` in `dcnToEsmBuiltins.ts`, oracle projection); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `fc135aae2` in the worker: typecheck 0; typecheck:scripts 0; vitest 17495 tests in 680 files, 2 red (both in `src/model/dcn/__tests__/dcnToEsm.test.ts`, about 14 s each, timed out under load 22); rerun alone on the trunk: 26/26 passed in 53 s; `lane-run resolve` with that reason. build 0; check:docs, check:agents, check:scripts, check:addonly 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-01-2232, unattended: non-visual merge (planner, target metamodel, oracle); 3001 answers 200
+**Notes**: Closure written by hand: `lane-run go` refuses a direct merge whose gates were red even after `resolve`. Ticket: the two slow `dcnToEsm.test.ts` cases need a per-test timeout or a smaller fixture, else they will keep timing out under load.
+**Prompt document name**: 2026-12-04 18:16

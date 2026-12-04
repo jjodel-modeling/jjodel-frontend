@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1816
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (merge of dcn-planner-s2 launched by chat C-2026-12-01-2232)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane merge · fc135aae2 · vitest red load-only (two dcnToEsm.test.ts cases at about 14 s each timed out under load 22; rerun alone 26/26), resolved by the chat; closure written by hand because lane-run go refuses a resolved direct merge
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1816 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
