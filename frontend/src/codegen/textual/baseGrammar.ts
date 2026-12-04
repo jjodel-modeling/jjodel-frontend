@@ -5,8 +5,8 @@
  * shapes their tokens (concreteGrammar.ts).
  */
 
-import type { TextFeature, TextMetamodel } from './metamodel';
-import { classFeatures, concreteClassesOf, isNameFeature } from './metamodel';
+import type { FeatureBounds, TextFeature, TextMetamodel } from './metamodel';
+import { boundsOf, classFeatures, concreteClassesOf, isNameFeature } from './metamodel';
 
 /** The terminals of a value; `NAME` (an object's name) and `REF` (a cross-reference) are added by the concrete level. */
 export type ValueTerminal = 'INT' | 'FLOAT' | 'BOOL' | 'STRING';
@@ -32,7 +32,8 @@ export type BaseRule =
     /** An abstract class, or a concrete class with concrete heirs, as the alternatives of its concrete classes. */
     | { readonly t: 'choice'; readonly name: string; readonly cls: string; readonly alts: readonly string[] }
     /** A concrete class: its keyword, the optional name (R-TXT-3), then every other feature, optional (R-TXT-5). */
-    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly BaseFeature[] }
+    /** `nameBounds`: the declared bounds of the name feature, set only when it declares them (R-TXT-62). */
+    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly BaseFeature[]; readonly nameBounds?: FeatureBounds }
     | { readonly t: 'enum'; readonly name: string; readonly literals: readonly string[] };
 
 export interface BaseGrammar {
@@ -75,9 +76,12 @@ export function deriveBaseGrammar(mm: TextMetamodel): BaseGrammar {
         }
         if (c.isAbstract) continue;
         const fs = classFeatures(mm, c);
+        const nameFeature = fs.find(isNameFeature);
+        const nameBounds = nameFeature ? boundsOf(nameFeature) : undefined;
         rules.push({
             t: 'object', name: objectRuleName(c.name), cls: c.name, named: fs.some(isNameFeature),
             features: fs.filter(f => !isNameFeature(f)).map(f => ({ feature: f, value: valueOf(f) })),
+            ...(nameBounds ? { nameBounds } : {}),
         });
     }
     for (const e of mm.enumerations) rules.push({ t: 'enum', name: e.name, literals: e.literals });

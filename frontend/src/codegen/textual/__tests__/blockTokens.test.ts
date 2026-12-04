@@ -646,7 +646,7 @@ describe('(8) B3a: the head prefix in the derivation', () => {
     it('P5: the prefix goes before the class keyword with its own origin, prints and reads back (mutant: the prefix not built)', () => {
         const g = named(P5);
         expect(namedIssues(P5)).toEqual([]);
-        expect(concreteGrammarEbnf(g).split('\n')[1]).toMatch(/^Program +::= "begin" "program" \[name=NAME\] "begin" \["declaration" "is"/);
+        expect(concreteGrammarEbnf(g).split('\n')[1]).toMatch(/^Program +::= "begin" "program" \[name=NAME \(\* 1 \*\)\] "begin" \["declaration" "is"/);
         expect(ruleLiterals(g, 'Program').slice(0, 3)).toEqual([['begin', prefixSrc(0)], ['program', { k: 'class', cls: 'Program' }], ['begin', { k: 'style', param: 'blockOpen', index: 0 }]]);
         const text = roundTrip(g, NAMED_OBJECTS);
         expect(text.split('\n')[0]).toBe('begin program P begin');

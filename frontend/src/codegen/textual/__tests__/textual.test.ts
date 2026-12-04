@@ -6,7 +6,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { baseGrammarText, deriveBaseGrammar } from '../baseGrammar';
-import { concreteGrammarEbnf } from '../concreteGrammar';
+import { concreteGrammarEbnf, concreteGrammarEbnfSpans, deriveConcreteGrammar } from '../concreteGrammar';
+import type { TextMetamodel } from '../metamodel';
+import { parseText } from '../parser';
 import { printTextModel } from '../printer';
 import { CLIKE_STYLE } from '../style';
 import type { NotationStyle } from '../style';
@@ -25,11 +27,12 @@ Obj_Link ::= HEAD("Link") BODY(FEAT("weight", INT)? FEAT("from", REF)? FEAT("to"
 Mode ::= "FAST" | "Fast" | "slow"`;
 
 // The addendum §A.2 (`out-ebnf-fixture-clike.txt`), verbatim; compared with every run of spaces made one space, since
-// the probe padded rule names to 13 columns and the module pads them to the longest name.
+// the probe padded rule names to 13 columns and the module pads them to the longest name. Amended by R-TXT-61: every
+// `REF` is followed by its declared type; the fixture declares no bounds, so R-TXT-62 adds nothing here.
 const FIXTURE_EBNF = `Model         ::= {Sys | Part | Link} ;
-Sys           ::= "Sys" [name=NAME] "{" ["doc" doc=STRING] ["width" width=INT] ["depth" depth=INT] ["enabled" enabled=BOOL] ["ready" ready=BOOL] ["label" label=STRING] ["note" note=STRING] ["mode" mode=Mode] ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] ["empty" ("[" [empty+=STRING {"," empty+=STRING}] "]")] ["level" level=INT] ["count" count=INT] ["parts" "{" {parts+=Part} "}"] ["links" "{" {links+=Link} "}"] ["main" main=REF] "}" ;
-Part          ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]")] "}" ;
-Link          ::= "Link" "{" ["weight" weight=INT] ["from" from=REF] ["to" to=REF] "}" ;
+Sys           ::= "Sys" [name=NAME] "{" ["doc" doc=STRING] ["width" width=INT] ["depth" depth=INT] ["enabled" enabled=BOOL] ["ready" ready=BOOL] ["label" label=STRING] ["note" note=STRING] ["mode" mode=Mode] ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] ["empty" ("[" [empty+=STRING {"," empty+=STRING}] "]")] ["level" level=INT] ["count" count=INT] ["parts" "{" {parts+=Part} "}"] ["links" "{" {links+=Link} "}"] ["main" main=REF (* Part *)] "}" ;
+Part          ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ;
+Link          ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;
 Mode          ::= "FAST" | "Fast" | "slow" ;`;
 const spaces = (s: string): string => s.replace(/ +/g, ' ');
 
@@ -148,5 +151,54 @@ describe('spans (R-TXT-22 origins)', () => {
         expect(within('c2', 'c1')).toBe(false);
         expect(byId.get('c1')!.start).toBe(0);
         expect(spans.map(s => s.start)).toEqual([...spans.map(s => s.start)].sort((a, b) => a - b));
+    });
+});
+
+// R-TXT-62: the 1709 fixture with declared bounds. `name` and `doc` mandatory, `main` mandatory, `parts` at least one,
+// `peers` at most three; `width` and `tags` declare the bounds their form implies, and print no bounds.
+const BOUNDS: Readonly<Record<string, { lower: number; upper: number }>> = {
+    'Named.name': { lower: 1, upper: 1 }, 'Named.doc': { lower: 1, upper: 1 }, 'Sys.main': { lower: 1, upper: 1 },
+    'Sys.parts': { lower: 1, upper: -1 }, 'Part.peers': { lower: 0, upper: 3 }, 'Sys.width': { lower: 0, upper: 1 },
+    'Sys.tags': { lower: 0, upper: -1 }, 'Link.from': { lower: 0, upper: 1 },
+};
+const bounded = (mm: TextMetamodel): TextMetamodel => ({
+    ...mm,
+    classes: mm.classes.map(c => ({
+        ...c,
+        attributes: c.attributes?.map(a => ({ ...a, ...BOUNDS[`${c.name}.${a.name}`] })),
+        references: c.references?.map(r => ({ ...r, ...BOUNDS[`${c.name}.${r.name}`] })),
+    })),
+});
+
+describe('EBNF comments: typed references and bounds (R-TXT-61, R-TXT-62)', () => {
+    const plain = grammarOf(FIXTURE);
+    const withBounds = deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE);
+    const lines = spaces(concreteGrammarEbnf(withBounds)).split('\n');
+    const rule = (name: string): string => lines.find(l => l.startsWith(`${name} ::=`)) ?? '';
+
+    it('a bound other than the form\'s prints after the item, with the type on a reference (kills: no bounds, no type, two comments)', () => {
+        expect(rule('Sys')).toContain('[name=NAME (* 1 *)]');
+        expect(rule('Sys')).toContain('["doc" doc=STRING (* 1 *)]');
+        expect(rule('Sys')).toContain('["parts" "{" {parts+=Part (* 1..* *)} "}"]');
+        expect(rule('Sys')).toContain('["main" main=REF (* Part 1 *)]');
+        expect(rule('Part')).toContain('["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part 0..3 *)]');
+    });
+
+    it('bounds equal to the form\'s print no bounds, the type stays (kills: bounds always printed)', () => {
+        expect(rule('Sys')).toContain('["width" width=INT]');
+        expect(rule('Sys')).toContain('["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")]');
+        expect(rule('Sys')).toContain('["links" "{" {links+=Link} "}"]');
+        expect(rule('Link')).toContain('["from" from=REF (* Part *)]');
+    });
+
+    it('the model text, the parse and the literals are the same with and without bounds', () => {
+        const objects = objectsOf(FIXTURE);
+        const text = printTextModel(plain, objects).text;
+        expect(printTextModel(withBounds, objects).text).toBe(text);
+        const read = (g: typeof plain) => { const r = parseText(text, g); return { objects: r.objects, errors: r.errors }; };
+        expect(read(withBounds)).toEqual(read(plain));
+        const spans = concreteGrammarEbnfSpans(withBounds);
+        expect(spans.literals.map(l => [l.text, l.src])).toEqual(concreteGrammarEbnfSpans(plain).literals.map(l => [l.text, l.src]));
+        for (const l of spans.literals) expect(spans.text.slice(l.start, l.end)).toBe(l.text);
     });
 });
