@@ -18,6 +18,7 @@ import type { OlFormula, OlProgram } from '../olTypes';
 import { SmvNamer } from '../smvNames';
 import { loadDroneRun } from './fixtures/dcn/droneDcn';
 import type { DroneRun } from './fixtures/dcn/droneDcn';
+import type { DcnStepModel } from '../../simulation/dcn/dcnStep';
 
 const goldenUrl = (name: string): URL => new URL(`./fixtures/dcn/${name}.smv`, import.meta.url);
 
@@ -109,6 +110,67 @@ describe('fromDcnRun: mapping rules on the reduced drone', () => {
         expect(smvReduced.smv).toContain('next(dji_battery) = (halt_dji_charge ? dji_battery : (dji_battery + 1))');
         expect(smvReduced.smv).toContain('next(dji_speed) = (halt_dji_takeOff ? dji_speed : 1)');
     });
+
+    it('enum literals: a write of SensorStatus.Fault is the literal Fault', () => {
+        expect(smvReduced.smv).toContain('next(temp_status) = (halt_temp_injectFailure ? temp_status : Fault)');
+    });
+
+    it('coherence: phi reads the unwritten vmax as 15 (R-DCN-6 narrowed)', () => {
+        expect(section(smvReduced.smv, 'INVARSPEC')).toEqual(['!halted;', '(dji_speed <= 15);']);
+    });
+});
+
+describe('fromDcnRun: patched entries of the reduced drone', () => {
+    type Patch = { readonly precondition?: string; readonly body?: readonly string[] };
+    const patched = (element: string, p: Patch): DcnStepModel => {
+        const c = reduced.step.model.compiled;
+        const entries = new Map([...c.entries].map(([k, e]) => [k, reduced.nameOf(e.element) !== element ? e : {
+            ...e, body: p.body ?? e.body, guard: { ...e.guard, precondition: p.precondition ?? e.guard.precondition },
+        }]));
+        return { ...reduced.step, model: { ...reduced.step.model, compiled: { ...c, entries } } } as DcnStepModel;
+    };
+    const program = (element: string, p: Patch) => {
+        const r = fromDcnRun(patched(element, p), reduced.snapshot);
+        if (!r.ok) throw new Error(JSON.stringify(r.defects));
+        const dji = r.program.objects.find(o => o.name === 'dji');
+        const op = (r.program.classes ?? []).find(c => c.name === dji?.class)?.operations?.find(o => o.name === element);
+        return { op, comment: dji?.comments?.[element] ?? '', smv: ok(dcnRunToSmv(patched(element, p), reduced.snapshot)).smv };
+    };
+
+    it('precondition: folded and conjoined after the invariant', () => {
+        expect(program('rampUp', { precondition: 'self.speed < 3' }).smv)
+            .toContain('en_dji_rampUp := ev = call_dji_rampUp & (((dji_battery > 0) & (dji_speed > 0)) & (dji_speed < 3));');
+    });
+
+    it('precondition: an unwritten attribute folds to its constant (vmax is 15)', () => {
+        expect(program('rampUp', { precondition: 'self.vmax > self.speed' }).smv)
+            .toContain('en_dji_rampUp := ev = call_dji_rampUp & (((dji_battery > 0) & (dji_speed > 0)) & (15 > dji_speed));');
+    });
+
+    it('a guard defect: pre FALSE and the reason as a comment (R-OL-6)', () => {
+        const p = program('rampUp', { precondition: 'self.nosuch > 0' });
+        expect(p.op?.pre).toEqual({ type: 'Literal', value: false, dataType: 'EBoolean' });
+        expect(p.comment).toMatch(/^never enabled, guard defect/);
+    });
+
+    it('a slot written twice: the operation halts on every firing (A1)', () => {
+        const p = program('takeOff', { body: ['self.speed := 1', 'self.speed := 2'] });
+        expect(p.op?.halt).toBe(true);
+        expect(p.op?.body).toEqual([]);
+        expect(p.comment).toMatch(/double-assignment/);
+    });
+
+    it('an undeclared slot: the operation halts on every firing', () => {
+        const p = program('takeOff', { body: ['self.nosuch := 1'] });
+        expect(p.op?.halt).toBe(true);
+        expect(p.comment).toMatch(/^halts on every firing/);
+    });
+
+    it('a single write: no halt', () => {
+        const p = program('takeOff', { body: ['self.speed := 2'] });
+        expect(p.op?.halt).toBeUndefined();
+        expect(p.op?.body).toHaveLength(1);
+    });
 });
 
 describe('fromDcnRun: refusals', () => {
@@ -155,13 +217,13 @@ describe('the halted formula atom (R-OL-18)', () => {
         name: 'h', stepMode: 'interleave', events: [{ name: 'e' }],
         classes: [{ name: 'C', features: [{ kind: 'attribute', name: 'b', type: { kind: 'boolean' }, isFrozen: false }], operations: [] }],
         objects: [{ name: 'o', class: 'C', values: [{ feature: 'b', expr: { type: 'Literal', value: false, dataType: 'EBoolean' } }] }],
-        properties: [{ kind: 'invar', formula: { kind: 'not', arg: { kind: 'halted' } } }],
+        properties: [{ kind: 'invar', formula: { kind: 'halted' } }],
     } as unknown as OlProgram;
 
     it('olToSmv prints it as halted', () => {
         const out = olToSmv(program);
         if (!out.ok) throw new Error(JSON.stringify(out.defects));
-        expect(section(out.smv, 'INVARSPEC').join(' ')).toMatch(/!\s*\(?\s*halted/);
+        expect(section(out.smv, 'INVARSPEC')).toEqual(['!halted;', 'halted;']);
     });
 
     it('olPrint prints it as halted', () => {

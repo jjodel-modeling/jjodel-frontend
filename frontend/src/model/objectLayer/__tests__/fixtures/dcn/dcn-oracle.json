@@ -1,0 +1,5031 @@
+{
+ "nuxmv": "2.2.0",
+ "drones": {
+  "reduced": {
+   "sha256": "830646fde195efee0737a390627627d2843c1fb98a471b20fbda0a847240f565",
+   "seconds": 0.923,
+   "reachable": "49728",
+   "states": {
+    "count": 49728,
+    "sha256": "66b8527d4d23bf38f1d8fc0df51438a6cb46f928568a5cf6ebc738bc441e261b"
+   },
+   "properties": [
+    {
+     "kind": "INVARSPEC",
+     "source": "!halted",
+     "holds": false,
+     "counterexample": {
+      "loop": null,
+      "states": [
+       {
+        "dji_battery": "15",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "16",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "17",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "18",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "INVARSPEC",
+     "source": "(dji_speed <= 15)",
+     "holds": true
+    },
+    {
+     "kind": "LTLSPEC",
+     "source": "G (!((((((((((((dji_battery < 20) & X (dji_battery < 20)) & X (X (dji_battery < 20))) & X (X (X (dji_battery < 20)))) & X (X (X (X (dji_battery < 20))))) & X (X (X (X (X (dji_battery < 20)))))) & X (X (X (X (X (X (dji_battery < 20))))))) & X (X (X (X (X (X (X (dji_battery < 20)))))))) & X (X (X (X (X (X (X (X (dji_battery < 20))))))))) & X (X (X (X (X (X (X (X (X (dji_battery < 20)))))))))) & X (X (X (X (X (X (X (X (X (X (dji_battery < 20))))))))))) & X (X (X (X (X (X (X (X (X (!halted)))))))))))",
+     "holds": false,
+     "counterexample": {
+      "loop": 23,
+      "states": [
+       {
+        "dji_battery": "15",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "16",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "17",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "18",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "temp_injectFailure",
+        "ev": "call_temp_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "rain_injectFailure",
+        "ev": "call_rain_injectFailure"
+       },
+       {
+        "sel": "humidity_injectFailure",
+        "ev": "call_humidity_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "LTLSPEC",
+     "source": "G (!((((((((((((((((((dji_battery < 20) & !(dji_speed = 0)) & X (!(dji_speed = 0))) & X (X (!(dji_speed = 0)))) & X (X (X (!(dji_speed = 0))))) & X (X (X (X (!(dji_speed = 0)))))) & X (X (X (X (X (!(dji_speed = 0))))))) & X (X (X (X (X (X (!(dji_speed = 0)))))))) & X (X (X (X (X (X (X (!(dji_speed = 0))))))))) & X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))) & X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))) & X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))) & X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (!halted))))))))))))))))",
+     "holds": false,
+     "counterexample": {
+      "loop": 34,
+      "states": [
+       {
+        "dji_battery": "15",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "16",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "17",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "18",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "0",
+        "dji_power": "-1",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "0",
+        "dji_power": "-1",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "0",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "-1",
+        "dji_distance": "1",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "temp_injectFailure",
+        "ev": "call_temp_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "rain_injectFailure",
+        "ev": "call_rain_injectFailure"
+       },
+       {
+        "sel": "humidity_injectFailure",
+        "ev": "call_humidity_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "full": {
+   "sha256": "39a47e107e71165c36c3dc75ed5467c3f2459f0bfb8e7a2fccab3071298aa7b1",
+   "seconds": 9.153,
+   "reachable": "2.8907e+06",
+   "properties": [
+    {
+     "kind": "INVARSPEC",
+     "source": "!halted",
+     "holds": false,
+     "counterexample": {
+      "loop": null,
+      "states": [
+       {
+        "dji_battery": "80",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "81",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "82",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "83",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "84",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "85",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "86",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "87",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "88",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "89",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "90",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "91",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "92",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "93",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "94",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "95",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "96",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "97",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "98",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "INVARSPEC",
+     "source": "(dji_speed <= 15)",
+     "holds": true
+    },
+    {
+     "kind": "LTLSPEC",
+     "source": "G (!((((((((((((dji_battery < 20) & X (dji_battery < 20)) & X (X (dji_battery < 20))) & X (X (X (dji_battery < 20)))) & X (X (X (X (dji_battery < 20))))) & X (X (X (X (X (dji_battery < 20)))))) & X (X (X (X (X (X (dji_battery < 20))))))) & X (X (X (X (X (X (X (dji_battery < 20)))))))) & X (X (X (X (X (X (X (X (dji_battery < 20))))))))) & X (X (X (X (X (X (X (X (X (dji_battery < 20)))))))))) & X (X (X (X (X (X (X (X (X (X (dji_battery < 20))))))))))) & X (X (X (X (X (X (X (X (X (!halted)))))))))))",
+     "holds": false,
+     "counterexample": {
+      "loop": 113,
+      "states": [
+       {
+        "dji_battery": "80",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "81",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "82",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "83",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "84",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "85",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "86",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "87",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "88",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "89",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "90",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "91",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "92",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "93",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "94",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "95",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "96",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "97",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "98",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "98",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "2",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "97",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "3",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "96",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "4",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "95",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "5",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "94",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "6",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "93",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "7",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "92",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "8",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "91",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "9",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "90",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "10",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "89",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "11",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "88",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "12",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "87",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "13",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "86",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "14",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "85",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "15",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "84",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "16",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "83",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "17",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "82",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "18",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "81",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "19",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "80",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "20",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "79",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "21",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "78",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "22",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "77",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "23",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "76",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "24",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "75",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "25",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "74",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "26",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "73",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "27",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "72",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "28",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "71",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "29",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "70",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "30",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "69",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "31",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "68",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "32",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "67",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "33",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "66",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "34",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "65",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "35",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "64",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "36",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "63",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "37",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "62",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "38",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "61",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "39",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "60",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "40",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "59",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "41",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "58",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "42",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "57",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "43",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "56",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "44",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "55",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "45",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "54",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "46",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "53",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "47",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "52",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "48",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "51",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "49",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "50",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "50",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "49",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "51",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "48",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "52",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "47",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "53",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "46",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "54",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "45",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "55",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "44",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "56",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "43",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "57",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "42",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "58",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "41",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "59",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "40",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "60",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "39",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "61",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "38",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "62",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "37",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "63",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "36",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "64",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "35",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "65",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "34",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "66",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "33",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "67",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "32",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "68",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "31",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "69",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "30",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "70",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "29",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "71",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "28",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "72",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "27",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "73",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "26",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "74",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "25",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "75",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "24",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "76",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "23",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "77",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "22",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "78",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "21",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "79",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "80",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "OK",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "temp_injectFailure",
+        "ev": "call_temp_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "rain_injectFailure",
+        "ev": "call_rain_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "humidity_injectFailure",
+        "ev": "call_humidity_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "LTLSPEC",
+     "source": "G (!((((((((((((((((((dji_battery < 20) & !(dji_speed = 0)) & X (!(dji_speed = 0))) & X (X (!(dji_speed = 0)))) & X (X (X (!(dji_speed = 0))))) & X (X (X (X (!(dji_speed = 0)))))) & X (X (X (X (X (!(dji_speed = 0))))))) & X (X (X (X (X (X (!(dji_speed = 0)))))))) & X (X (X (X (X (X (X (!(dji_speed = 0))))))))) & X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))) & X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))) & X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))) & X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0)))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (X (!(dji_speed = 0))))))))))))))))) & X (X (X (X (X (X (X (X (X (X (X (X (X (X (!halted))))))))))))))))",
+     "holds": false,
+     "counterexample": {
+      "loop": 119,
+      "states": [
+       {
+        "dji_battery": "80",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "81",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "82",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "83",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "84",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "85",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "86",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "87",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "88",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "89",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "90",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "91",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "92",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "93",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "94",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "95",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "96",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "97",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "98",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "0",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "100",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "0",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "99",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "1",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "98",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "2",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "97",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "3",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "96",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "4",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "95",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "5",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "94",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "6",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "93",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "7",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "92",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "8",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "91",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "9",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "90",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "10",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "89",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "11",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "88",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "12",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "87",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "13",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "86",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "14",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "85",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "15",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "84",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "16",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "83",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "17",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "82",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "18",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "81",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "19",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "80",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "20",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "79",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "21",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "78",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "22",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "77",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "23",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "76",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "24",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "75",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "25",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "74",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "26",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "73",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "27",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "72",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "28",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "71",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "29",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "70",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "30",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "69",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "31",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "68",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "32",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "67",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "33",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "66",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "34",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "65",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "35",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "64",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "36",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "63",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "37",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "62",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "38",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "61",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "39",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "60",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "40",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "59",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "41",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "58",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "42",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "57",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "43",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "56",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "44",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "55",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "45",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "54",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "46",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "53",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "47",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "52",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "48",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "51",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "49",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "50",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "50",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "49",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "51",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "48",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "52",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "47",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "53",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "46",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "54",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "45",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "55",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "44",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "56",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "43",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "57",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "42",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "58",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "41",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "59",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "40",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "60",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "39",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "61",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "38",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "62",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "37",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "63",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "36",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "64",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "35",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "65",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "34",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "66",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "33",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "67",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "32",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "68",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "31",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "69",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "30",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "70",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "29",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "71",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "28",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "72",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "27",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "73",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "26",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "74",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "25",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "75",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "24",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "76",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "23",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "77",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "22",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "78",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "21",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "79",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "20",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "80",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "OK",
+        "wind_status": "OK",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "OK",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "OK",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "OK",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "FALSE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       },
+       {
+        "dji_battery": "19",
+        "dji_speed": "1",
+        "dji_power": "0",
+        "dji_distance": "81",
+        "temp_status": "Fault",
+        "wind_status": "Fault",
+        "rain_status": "Fault",
+        "humidity_status": "Fault",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_charge",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_takeOff",
+        "ev": "call_dji_takeOff"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "dji_drain",
+        "ev": "dcn_tick"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "temp_injectFailure",
+        "ev": "call_temp_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "rain_injectFailure",
+        "ev": "call_rain_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "humidity_injectFailure",
+        "ev": "call_humidity_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "wind_injectFailure",
+        "ev": "call_wind_injectFailure"
+       },
+       {
+        "sel": "dji_rampDown",
+        "ev": "call_dji_rampDown"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       },
+       {
+        "sel": "idle",
+        "ev": "eps"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

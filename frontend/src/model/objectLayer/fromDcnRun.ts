@@ -61,17 +61,27 @@ export interface DcnProperty {
     readonly kind: 'pointwise' | 'persistence' | 'response';
 }
 
+/**
+ * The way back from the program to the run: `<object>.<feature>` to its slot,
+ * `<object>.<operation>` to its transition, an event name to its trigger.
+ */
+export interface DcnRunTrace {
+    readonly slots: ReadonlyMap<string, { readonly instance: string; readonly attr: string }>;
+    readonly transitions: ReadonlyMap<string, string>;
+    readonly events: ReadonlyMap<string, string>;
+}
+
 export type FromDcnRunResult =
     | {
         readonly ok: true; readonly program: OlProgram; readonly table: SmvNameTable; readonly notes: readonly string[];
-        readonly properties: readonly DcnProperty[];
+        readonly properties: readonly DcnProperty[]; readonly trace: DcnRunTrace;
     }
     | { readonly ok: false; readonly defects: readonly OlDefect[] };
 
 export type DcnRunSmvResult =
     | {
         readonly ok: true; readonly smv: string; readonly names: ReadonlyMap<string, OlSmvName>; readonly table: SmvNameTable;
-        readonly notes: readonly string[]; readonly properties: readonly DcnProperty[];
+        readonly notes: readonly string[]; readonly properties: readonly DcnProperty[]; readonly trace: DcnRunTrace;
     }
     | { readonly ok: false; readonly defects: readonly OlDefect[] };
 
@@ -115,6 +125,9 @@ class Translation {
     private readonly invariantCache = new Map<string, JjelExpression>();
     private readonly invariantStack = new Set<string>();
     private readonly opNames = new Map<string, Set<string>>();
+    readonly slots = new Map<string, { readonly instance: string; readonly attr: string }>();
+    readonly transitions = new Map<string, string>();
+    readonly events = new Map<string, string>();
 
     constructor(readonly m: DcnStepModel, readonly snapshot: SimSnapshot) {
         this.namer = new SmvNamer(snapshot);
@@ -481,6 +494,7 @@ class Translation {
                 if (!isSimValue(initial)) { this.untranslatable(where, 'no initial value'); continue; }
                 const name = smvIdentifier(attr);
                 x.features.push({ kind: 'attribute', name, type, isFrozen: false });
+                this.slots.set(`${this.objectName(info.id)}.${name}`, { instance: info.id, attr });
                 x.values.push({ feature: name, expr: olConstant(initial, v => this.namer.literal(v)) });
             }
         }
@@ -498,9 +512,11 @@ class Translation {
             let name = base;
             for (let i = 2; used.has(name); i++) name = `${base}_${i}`;
             used.add(name);
+            this.transitions.set(`${obj}.${name}`, t.id);
             const trigger = t.triggers[0];
             const event = trigger === DCN_TICK_EVENT ? this.namer.elementAs(trigger, 'dcn_tick') : this.namer.elementAs(trigger, `call_${obj}_${name}`);
             if (!events.includes(event)) events.push(event);
+            this.events.set(event, trigger);
             const x = entity(e.instance);
             const g = this.guard(e, trigger);
             if (g === null) continue;
@@ -573,7 +589,7 @@ export function fromDcnRun(m: DcnStepModel, snapshot: SimSnapshot, options: From
     const tr = new Translation(m, snapshot);
     const { program, properties } = tr.program(options);
     if (tr.defects.length > 0) return { ok: false, defects: tr.defects };
-    return { ok: true, program, table: tr.namer.table(), notes: tr.notes, properties };
+    return { ok: true, program, table: tr.namer.table(), notes: tr.notes, properties, trace: { slots: tr.slots, transitions: tr.transitions, events: tr.events } };
 }
 
 /** The `.smv` of a DCN run: `olToSmv` of its program, the notes after the header. */
@@ -584,5 +600,7 @@ export function dcnRunToSmv(m: DcnStepModel, snapshot: SimSnapshot, options: Fro
     if (!out.ok) return out;
     const [header, ...rest] = out.smv.split('\n');
     const notes = r.notes.map(n => `-- ${n.replace(/\s+/g, ' ').trim()}`);
-    return { ok: true, smv: [header, ...notes, ...rest].join('\n'), names: out.names, table: r.table, notes: r.notes, properties: r.properties };
+    return {
+        ok: true, smv: [header, ...notes, ...rest].join('\n'), names: out.names, table: r.table, notes: r.notes, properties: r.properties, trace: r.trace,
+    };
 }
