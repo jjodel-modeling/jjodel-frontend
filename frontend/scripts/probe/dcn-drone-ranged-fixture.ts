@@ -13,10 +13,11 @@
  * `loadRangedDrone()` gives the copy and what the planner needs: the compile input of the app's DCN run
  * (simBridge `startDcnRun`: `dcnInputOf`, the `upper` feature found by name) and a frozen snapshot.
  *
- * Env: DCN_FILE  the export (default ~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel)
+ * Env: DCN_FILE  the export (default fixtures/dcn-drone-objects.jjodel, the copy committed by P-2026-12-04-1605 of
+ *                ~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel)
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import lz from 'async-lz-string';
 import { dcnInputOf } from '../../src/components/editor-v2/problems/dcnToProblems.ts';
 import { collectModelObjectIds } from '../../src/components/editor-v2/sim/simBridge.ts';
@@ -27,7 +28,7 @@ import type { DcnToEsmInput } from '../../src/model/dcn/dcnToEsm.ts';
 type Lookup = Record<string, any>;
 const decompressFromUTF16: (s: string) => Promise<string> = (lz as any).decompressFromUTF16 ?? (lz as any).default?.decompressFromUTF16;
 
-export const DRONE_FILE = process.env.DCN_FILE || `${homedir()}/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel`;
+export const DRONE_FILE = process.env.DCN_FILE || fileURLToPath(new URL('./fixtures/dcn-drone-objects.jjodel', import.meta.url));
 
 /** [owning class, property, min, max]: R-DCN-62, and `power` of R-DCN-58. */
 export const DRONE_RANGES: ReadonlyArray<readonly [string, string, number, number]> = [
@@ -42,8 +43,8 @@ export const DRONE_RANGES: ReadonlyArray<readonly [string, string, number, numbe
 export interface DroneScene { lookup: Lookup; projectId: string; mmId: string; m1Id: string }
 
 /**
- * Exits with one line, not a stack trace, when the drone export is missing: the file is read from outside the repo
- * (`~/jjodel-demo-exports/dcn/`, or `DCN_FILE`) and is never copied into it.
+ * Exits with one line, not a stack trace, when the drone export is missing: by default the committed fixture
+ * (`fixtures/dcn-drone-objects.jjodel`), or the file `DCN_FILE` names.
  */
 export function requireDroneFile(file: string = DRONE_FILE): void {
     if (existsSync(file)) return;

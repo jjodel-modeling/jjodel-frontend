@@ -97,6 +97,7 @@ function objectText(o: OlObject): string {
 export function olPrintFormula(f: OlFormula): string {
     switch (f.kind) {
         case 'atom': return olPrintExpression(f.expr);
+        case 'halted': return 'halted';
         case 'and': case 'or': case 'implies': case 'U': return `(${olPrintFormula(f.left)} ${f.kind} ${olPrintFormula(f.right)})`;
         default: return `${f.kind} ${olPrintFormula(f.arg)}`;
     }
