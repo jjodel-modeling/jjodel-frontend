@@ -20,3 +20,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-04 19:45
 
 **Ticket** (P-2026-12-04-1945): the editor and board context now offer the DCN invocations too, beside «Tick» (the run's alphabet, as after Reset). The live probe saw no empty tick in its 3 s (the drone charges 15 ticks), so the idle path is measured by the unit tests only. Crops: `~/.jjodel-lanes/P-2026-12-04-1945/crops/` (the board crop is cut off on the right).
+
+## 2026-12-05 — merge: dcn-tick-clock into alfonso-frontend-jjtl (P-2026-12-04-2351)
+**Prompt**: `claude_2026-12-04_2351_prompt_merge_dcn-tick-clock.md`, a direct merge by `lane-run merge --direct`: `dcn-tick-clock` (lane P-2026-12-04-1945 of chat C-2026-11-30-2155, closed by chat C-2026-12-01-2232 on Alfonso's 23:51 request) into `alfonso-frontend-jjtl`, rollback tag `pre-dcn-tick-clock` on `9b66e6de1`.
+**Files touched**: merge `9481b346d` (a board Clock or Button can press `dcn-tick` on a DCN run, empty ticks idle, R-DCN-69 and R-SIM-151); this commit: this entry and the Status of the merge prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. vitest: 3 reds that also fail on the tip (two slow `dcnToEsm.test.ts` cases, `dataManagerPicker.test.ts` against `34cfb9217`); check:docs B and D red before the branch; check:addonly flagged `73cd55fb9`, a commit of another session that rewrote two existing entries while the gates ran. The worker reset the trunk to `9b66e6de1` and dropped both; the chat fast-forwarded the trunk back to `73cd55fb9` and resolved.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: owed: Alfonso on 3001 (hard refresh, Reset a DCN run, the Clock offers Tick in Fires event)
+**Notes**: A worker that resets the trunk on a red gate can drop commits other sessions push meanwhile; ticket for the harness. R-SIM-136 precision (DCN only, guard-aware) still to register by the simulator chat.
+**Prompt document name**: 2026-12-04 23:51
