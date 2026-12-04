@@ -263,13 +263,43 @@ function esmSide(spec: EsmSpec, alphabet: readonly string[], variables: Variable
     return { run: { net, config: { state: net.initial, event: null }, guards, actions, alphabet }, view };
 }
 
-interface OracleOf { planDefects?: unknown[]; variables?: VariableSpec[]; dcnEdit?: (m: Model) => void }
+interface OracleOf { planDefects?: unknown[]; variables?: VariableSpec[]; dcnEdit?: (m: Model) => void; product?: boolean }
+
+/**
+ * The same generated model with its machine written as a product machine of one pair (R-DCN-72): no viewpoint, a
+ * `pairs` slot, and every state's own `classes` and `reason` made wrong, the right ones only in its `parts`.
+ */
+function asProduct(side: EsmOracleSide): EsmOracleSide {
+    const v = side.view;
+    const extra: Record<string, { cls: string; slots: Record<string, unknown[]> }> = {
+        P_pair: { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'] } },
+    };
+    const machine = 'M_c1_Level';
+    const states = v.values(machine, 'states').map(String);
+    for (const st of states) {
+        extra[`P_part_${st}`] = { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'], classes: v.values(st, 'classes'), reason: v.values(st, 'reason') } };
+    }
+    const values = (id: string, feature: string): unknown[] => {
+        if (extra[id]) return (extra[id].slots[feature] ?? []).filter(x => x !== null && x !== undefined && x !== '');
+        if (id === machine && feature === 'viewpoint') return [];
+        if (id === machine && feature === 'pairs') return ['P_pair'];
+        if (states.includes(id) && feature === 'parts') return [`P_part_${id}`];
+        if (states.includes(id) && feature === 'classes') return [`c1_Level::${v.values(id, 'classes').join() || 'none'}`];
+        if (states.includes(id) && feature === 'reason') return ['ambiguous'];
+        return v.values(id, feature);
+    };
+    return {
+        ...side,
+        view: { objects: () => [...v.objects(), ...Object.keys(extra)], classOf: id => extra[id]?.cls ?? v.classOf(id), values, nameOf: id => (extra[id] ? id : v.nameOf(id)) },
+    };
+}
 
 function oracleOf(edit?: (spec: EsmSpec) => void, options: OracleOf = {}) {
     const d = dcnSide(options.dcnEdit);
     const spec = esmSpec(d.compiled);
     edit?.(spec);
-    const oracle: Oracle = createOracle(d.side, esmSide(spec, d.side.run.alphabet, options.variables), {
+    const esm = esmSide(spec, d.side.run.alphabet, options.variables);
+    const oracle: Oracle = createOracle(d.side, options.product ? asProduct(esm) : esm, {
         model: 'counter', context: 'test: dcnNucleus over freezeSnapshot (as dcnStep.test.ts)', planDefects: options.planDefects,
     });
     const id = (element: string) => entryOf(d.compiled, element);
@@ -342,6 +372,27 @@ describe('dcnOracle: a bisimilar pair', () => {
         expect(where).toContain('guard t1');
         const b = oracle.bfs({ reduction: [{ object: 'c1', feature: 'n' }] });
         expect(oracle.report({ bfs: b }).certified).toBe(false);
+    });
+});
+
+// ── a product machine (R-DCN-72) ─────────────────────────────────────────────
+
+describe('dcnOracle: a product state is projected onto each pair (R-DCN-72)', () => {
+    it('the bridge keys the pair to the product machine and reads the parts (mutant: pairs ignored is a 0-machine defect)', () => {
+        const { oracle } = oracleOf(undefined, { product: true });
+        expect(oracle.bridge.defects).toEqual([]);
+        expect(oracle.bridge.machines.map(m => [m.viewpoint, m.pairs])).toEqual([[null, [{ object: 'c1', viewpoint: 'Level' }]]]);
+        expect(oracle.bridge.states.get('S_Low')!.parts).toEqual([{ object: 'c1', viewpoint: 'Level', classes: 'Low', reason: null }]);
+    });
+
+    it('walks and BFS compare each pair against its part, a halt against the halting part (mutant: the state classes or reason read)', () => {
+        const { oracle } = oracleOf(undefined, { product: true });
+        const w = oracle.walks(Array.from({ length: 40 }, (_, i) => 1000 + i), 30);
+        expect(w.divergences).toBe(0);
+        expect(Object.keys(w.haltsByReason).every(k => k === 'unclassified c1/Level')).toBe(true);
+        expect(Object.keys(w.haltsByReason).length).toBe(1);
+        const b = oracle.bfs();
+        expect([b.divergences, b.states, b.exhausted]).toEqual([0, 6, true]);
     });
 });
 

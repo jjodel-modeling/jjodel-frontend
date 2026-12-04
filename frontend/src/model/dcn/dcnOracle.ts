@@ -24,6 +24,10 @@
  *   Halting state of the machine of that object and viewpoint with that reason, `domain` to the Variable of that slot),
  *   on a fired step the classification of every (object, viewpoint), as the `_`-joined sorted active classes against
  *   the marked state's `classes`, and every variable.
+ * - A product machine (R-DCN-72) owns several (object, viewpoint): its `Machine.pairs`, one MachinePair each. The
+ *   bridge keys every pair to it, and a product state is projected onto each pair through its `State.parts`: the
+ *   classification of a pair is compared against its part's `classes`, a halt against its halting part's `reason`.
+ *   A machine with no pairs is read as before.
  *
  * Both nuclei are driven directly (`nucleus.step`, and the candidates the way `runCandidates` of simBridge.ts
  * dispatches them: the DCN nucleus's own, the net's otherwise), never through the store nor `pressInput`, so the
@@ -103,12 +107,25 @@ export type OracleSkip = 'plan defects';
 
 // ── the bridge ───────────────────────────────────────────────────────────────
 
+export interface BridgePair {
+    readonly object: string;
+    readonly viewpoint: string | null;
+}
+
+/** A product state seen from one pair of its machine (R-DCN-72). */
+export interface BridgePart extends BridgePair {
+    readonly classes: string;
+    readonly reason: string | null;
+}
+
 export interface BridgeMachine {
     readonly id: string;
     readonly name: string;
     readonly object: string;
     readonly viewpoint: string | null;
     readonly states: readonly string[];
+    /** A product machine's (object, viewpoint) pairs (R-DCN-72); absent for one machine. */
+    readonly pairs?: readonly BridgePair[];
 }
 
 export interface BridgeState {
@@ -117,6 +134,8 @@ export interface BridgeState {
     readonly classes: string;
     readonly kind: string;
     readonly reason: string | null;
+    /** A product state's parts, one per pair of its machine (R-DCN-72); absent for a state of one machine. */
+    readonly parts?: readonly BridgePart[];
 }
 
 export interface BridgeVariable {
@@ -172,17 +191,26 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
     const nameOf = (id: string): string => first(v.values(id, 'name')) ?? v.nameOf(id) ?? id;
     const machines: BridgeMachine[] = [];
     const states = new Map<string, BridgeState>();
+    const pairOf = (id: string): BridgePair => ({ object: first(v.values(id, 'object')) ?? '', viewpoint: first(v.values(id, 'viewpoint')) });
+    const partOf = (id: string): BridgePart => ({ ...pairOf(id), classes: first(v.values(id, 'classes')) ?? '', reason: first(v.values(id, 'reason')) });
     for (const id of objects) {
         if (v.classOf(id) !== 'Machine') continue;
+        const pairIds = v.values(id, 'pairs').map(String);
         const m: BridgeMachine = {
             id, name: nameOf(id), object: first(v.values(id, 'object')) ?? '', viewpoint: first(v.values(id, 'viewpoint')),
             states: v.values(id, 'states').map(String),
+            ...(pairIds.length > 0 ? { pairs: pairIds.map(pairOf) } : {}),
         };
         resolve(m.object || null, `machine ${m.name}`);
+        for (const p of m.pairs ?? []) if (p.object !== m.object) resolve(p.object || null, `machine ${m.name}`);
         machines.push(m);
         for (const s of m.states) {
             const kind = v.classOf(s) ?? '?';
-            states.set(s, { id: s, machine: id, classes: first(v.values(s, 'classes')) ?? '', kind, reason: kind === 'Halting' ? first(v.values(s, 'reason')) : null });
+            const partIds = v.values(s, 'parts').map(String);
+            states.set(s, {
+                id: s, machine: id, classes: first(v.values(s, 'classes')) ?? '', kind, reason: kind === 'Halting' ? first(v.values(s, 'reason')) : null,
+                ...(partIds.length > 0 ? { parts: partIds.map(partOf) } : {}),
+            });
         }
     }
     const variables: BridgeVariable[] = [];
@@ -229,7 +257,9 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
 
     // Every (object, viewpoint) with classes has one machine, and back.
     const pairs = new Map<string, number>();
-    for (const m of machines) if (m.viewpoint !== null) pairs.set(`${m.object}/${m.viewpoint}`, (pairs.get(`${m.object}/${m.viewpoint}`) ?? 0) + 1);
+    for (const m of machines) {
+        for (const p of m.pairs ?? [m]) if (p.viewpoint !== null) pairs.set(`${p.object}/${p.viewpoint}`, (pairs.get(`${p.object}/${p.viewpoint}`) ?? 0) + 1);
+    }
     const dcnPairs = new Set<string>();
     for (const info of dcn.model.model.instances.values()) {
         for (const [vp, dcs] of info.viewpoints) if (dcs.size > 0) dcnPairs.add(`${info.name}/${vp}`);
@@ -475,7 +505,11 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
     const esmNet = esm.run.net;
     const globals = esmNet.modelId;
     const instName = (id: string): string => dcn.model.model.instances.get(id)?.name ?? id;
-    const machineOf = new Map(bridge.machines.map(m => [`${m.object}/${m.viewpoint}`, m] as const));
+    /** Every (object, viewpoint) to its machine: a product machine under each of its pairs (R-DCN-72). */
+    const machineOf = new Map(bridge.machines.flatMap(m => (m.pairs ?? [m]).map(p => [`${p.object}/${p.viewpoint}`, m] as const)));
+    /** The classes of a state for one pair: its part's for a product state, its own otherwise; `null` with no such part. */
+    const classesFor = (s: BridgeState, object: string, viewpoint: string): string | null =>
+        s.parts === undefined ? s.classes : s.parts.find(x => x.object === object && x.viewpoint === viewpoint)?.classes ?? null;
     const variableBySlot = new Map(bridge.variables.map(x => [`${x.object}.${x.feature}`, x] as const));
     const variableByName = new Map(bridge.variables.map(x => [x.name, x] as const));
     const netTransitions = new Map(esmNet.transitions.map(t => [t.id, t] as const));
@@ -569,10 +603,11 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
                 const want = [...active].sort().join('_');
                 if (!machine) return { kind: 'class', cause: `no machine for ${instName(instance)}/${vp}`, dcn: want, esm: null };
                 const marked = machine.states.filter(s => (pair.esm.marking.get(s) ?? 0) !== 0);
-                const got = marked.length === 1 ? bridge.states.get(marked[0])!.classes : null;
+                const got = marked.length === 1 ? classesFor(bridge.states.get(marked[0])!, instName(instance), vp) : null;
                 if (got !== want) {
+                    const shown = got !== null ? `'${got}'` : marked.length === 1 ? `no part for the pair` : `${marked.length} marked states`;
                     return {
-                        kind: 'class', cause: `classification ${machine.object}/${vp}: dcn '${want}', esm ${got === null ? `${marked.length} marked states` : `'${got}'`}`,
+                        kind: 'class', cause: `classification ${instName(instance)}/${vp}: dcn '${want}', esm ${shown}`,
                         dcn: want, esm: got ?? marked,
                     };
                 }
@@ -599,6 +634,8 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         if (r.kind === 'halting') {
             const s = bridge.states.get(r.place);
             const m = s ? bridge.machines.find(x => x.id === s.machine) : undefined;
+            const part = s?.parts?.find(x => x.reason !== null);
+            if (s && m && part) return `${part.reason} ${part.object}/${part.viewpoint}`;
             return s && m ? `${s.reason ?? 'halting'} ${m.object}/${m.viewpoint}` : `halting ${r.place}`;
         }
         if (r.kind === 'domain' && r.element === globals) {
