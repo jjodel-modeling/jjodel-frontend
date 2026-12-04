@@ -102,3 +102,16 @@ empties this file. The active log is not touched by this lane.
 **Prompt document name**: 2026-12-04 09:05
 
 **Ticket** (the new §A.2 fixture, per the prompt): `Model ::= {Sys | Part | Link} ;` / `Sys ::= "Sys" [name=NAME] "{" ... ["main" main=REF (* Part *)] "}" ; (* extends Named *)` / `Part ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ; (* extends Named *)` / `Link ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;` / `(* abstract Named : name doc *)` / `Mode ::= "FAST" | "Fast" | "slow" ;`. The `Sys` body between `"{"` and `["main"` is unchanged.
+
+## 2026-12-04 — merge: ebnf-extends-comments into alfonso-frontend-jjtl (P-2026-12-04-0916)
+**Prompt**: `claude_2026-12-04_0916_prompt_merge_ebnf-extends-comments.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-extends-comments` at `7f0ed350a` into `alfonso-frontend-jjtl`, merge base `3c278b78f`, 5 commits on the branch side.
+**Files touched**: merge `c0d5f0cbe`: 10 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_extends_comments.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0905_prompt_ebnf_extends_comments.md`, `frontend/src/codegen/textual/__tests__/annotations.test.ts`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts`, `frontend/src/codegen/textual/__tests__/portLine.test.ts`, `frontend/src/codegen/textual/__tests__/textual.test.ts`, `frontend/src/codegen/textual/baseGrammar.ts`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c0d5f0cbe` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17383 tests in 672 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17383 tests), codegen/textual only, only the read-only EBNF text changes
+**Notes**: Rollback tag `pre-ebnf-extends-comments` on `3c278b78f` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0916/result.json`.
+**Prompt document name**: 2026-12-04 09:16
