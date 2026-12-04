@@ -1,0 +1,580 @@
+/**
+ * EBNF import, lane c2 (P-2026-12-04-0925; spec docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md §6,
+ * R-TXT-60..68): the inverse of the EBNF view, from the text `concreteGrammarEbnf` prints to a metamodel and its syntax
+ * record. The metamodel is read off the text with no style (rule table, assignments, P1..P3 comments); the record is
+ * recognized per catalog style and checked by running the forward direction on it (A1), the smallest record whose text
+ * equals the input kept (R-TXT-66). docs/discovery/discovery_2026-12-04_ebnf_inverse.md holds the design.
+ *
+ * Pure: no store, no UI. Errors are values (`issues`), located; the import never throws.
+ */
+
+import { resolveAnnotations, withStyleOptions } from './annotations';
+import type { ClassAnnotation, ElementIds, FeatureAnnotation, OperatorAnnotation, SyntaxAnnotations } from './annotations';
+import { deriveBaseGrammar } from './baseGrammar';
+import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
+import { isEbnfRule, parseEbnf } from './ebnfParse';
+import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule } from './ebnfParse';
+import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
+import { classAncestors } from './metamodel';
+import { CLIKE_STYLE, STYLE_CATALOG, styleOf } from './style';
+import type { StyleBase } from './style';
+
+/** A located issue of the import: the parser's refusals, the shapes outside the image of the forward direction (A3), an A1 miss. */
+export interface InverseIssue {
+    readonly code: EbnfIssueCode | 'shape' | 'roundtrip';
+    readonly line: number;
+    readonly column: number;
+    readonly offset: number;
+    readonly message: string;
+}
+
+export interface EbnfInverse {
+    readonly metamodel: TextMetamodel;
+    /** Keyed by element names (`C`, `Owner.f`, `E`); `namedIds` resolves it. */
+    readonly record: SyntaxAnnotations;
+    readonly issues: readonly InverseIssue[];
+}
+
+/** The element ids of a metamodel keyed by name, a feature's lower bound its declared one (0 when it declares none). */
+export function namedIds(mm: TextMetamodel): ElementIds {
+    const classes: Record<string, string> = {};
+    const features: Record<string, { owner: string; name: string; lower: number }> = {};
+    for (const c of mm.classes) {
+        classes[c.name] = c.name;
+        for (const f of [...(c.attributes ?? []), ...(c.references ?? [])]) features[`${c.name}.${f.name}`] = { owner: c.name, name: f.name, lower: f.lower ?? 0 };
+    }
+    return { classes, features, enums: Object.fromEntries(mm.enumerations.map(e => [e.name, e.name])) };
+}
+
+/** The EBNF text of a metamodel and a record keyed by names, by the path `syntaxRecord.ts` `textualNotation` takes. */
+export function forwardEbnf(mm: TextMetamodel, record: SyntaxAnnotations | null): string {
+    const base = deriveBaseGrammar(mm);
+    if (!record) return concreteGrammarEbnf(deriveConcreteGrammar(base, CLIKE_STYLE));
+    const resolved = resolveAnnotations(record, namedIds(mm), mm);
+    return concreteGrammarEbnf(deriveConcreteGrammar(base, withStyleOptions(styleOf(resolved.style.base), resolved), resolved));
+}
+
+/** Runs of white space as one space, none at the ends: the equality of A1. */
+export const spaces = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+// ---- The rule table --------------------------------------------------------------------------------------------------
+
+type Ctx = 'one' | 'opt' | 'many';
+
+const IMPLIED: Readonly<Record<Ctx, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 } };
+
+type RuleKind = 'object' | 'choice' | 'expr' | 'enum' | 'derivedObject' | 'derivedEnum';
+
+interface Occurrence {
+    readonly feat: string;
+    readonly op: '=' | '+=';
+    readonly item: EbnfNode;
+    readonly ctx: Ctx;
+    readonly comment?: Extract<EbnfAttachment, { k: 'feature' }>;
+    /** The printed item of the rule it stands in. */
+    readonly index?: number;
+}
+
+/** A feature as the text shows it on a concrete class: R-TXT-1 order, the name apart. */
+interface SeenFeature {
+    readonly name: string;
+    readonly kind: 'attribute' | 'reference' | 'containment';
+    readonly type: string;
+    readonly many: boolean;
+    readonly lower?: number;
+    readonly upper?: number;
+}
+
+interface Operator {
+    readonly cls: string;
+    readonly fixity: 'nary' | 'binary' | 'prefix';
+    readonly assoc?: 'left' | 'right';
+    readonly precedence: number;
+    readonly symbol: string;
+    readonly operands: readonly string[];
+    call?: string;
+}
+
+const children = (n: EbnfNode): readonly EbnfNode[] => {
+    switch (n.t) {
+        case 'seq': return n.items;
+        case 'alt': return n.alts;
+        case 'opt': case 'star': case 'group': case 'assign': return [n.item];
+        case 'list': return [n.item];
+        default: return [];
+    }
+};
+
+const commentsOf = (n: EbnfNode): readonly EbnfComment[] => n.comments ?? [];
+
+/** Every node, depth first. */
+function nodes(n: EbnfNode, out: EbnfNode[] = []): EbnfNode[] {
+    out.push(n);
+    for (const c of children(n)) nodes(c, out);
+    return out;
+}
+
+const PRIMITIVE: Readonly<Record<string, string>> = { INT: 'EInt', FLOAT: 'EFloat', BOOL: 'EBoolean', STRING: 'EString', NAME: 'EString' };
+
+/** The flat items of a rule body: a top-level sequence's items, a single node otherwise. */
+const topItems = (n: EbnfNode): readonly EbnfNode[] => (n.t === 'seq' ? n.items : [n]);
+
+const isQuoted = (n: EbnfNode): n is EbnfQuoted => n.t === 'quoted';
+
+// ---- The import ------------------------------------------------------------------------------------------------------
+
+export function inverseEbnf(text: string): EbnfInverse {
+    const parsed = parseEbnf(text);
+    const lineStarts = [0];
+    for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
+    const at = (offset: number): { line: number; column: number; offset: number } => {
+        let l = 0;
+        while (l + 1 < lineStarts.length && lineStarts[l + 1] <= offset) l++;
+        return { line: l + 1, column: offset - lineStarts[l] + 1, offset };
+    };
+    const issues: InverseIssue[] = parsed.issues.map(i => ({ ...i }));
+    const shape = (offset: number, message: string): void => { issues.push({ code: 'shape', ...at(offset), message }); };
+
+    const items = parsed.items ?? parsed.rules;
+    const rules = parsed.rules;
+    const byName = new Map<string, EbnfRule>();
+    for (const r of rules) if (!byName.has(r.name)) byName.set(r.name, r);
+    const abstractLines = items.flatMap(i => (!isEbnfRule(i) && i.attachment.k === 'abstract' ? [i.attachment] : []));
+
+    // Rule kinds.
+    const modelRule = byName.get('Model');
+    const ruleNames = (n: EbnfNode | undefined): string[] => (n ? nodes(n).flatMap(x => (x.t === 'rule' ? [x.name] : [])) : []);
+    const modelAlts = ruleNames(modelRule?.body);
+    const kinds = new Map<string, RuleKind>();
+    const allQuoted = (n: EbnfNode): boolean => n.t === 'quoted' || (n.t === 'alt' && n.alts.every(a => a.t === 'quoted'));
+    const extendsOf = (r: EbnfRule): readonly string[] | undefined => {
+        const e = (r.comments ?? []).find(c => c.attachment.k === 'extends')?.attachment;
+        return e?.k === 'extends' ? e.supers : undefined;
+    };
+    for (const r of rules) {
+        if (r.name === 'Model') continue;
+        if (r.multiline) kinds.set(r.name, 'expr');
+        else if (r.name.endsWith('_') && (r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')))) kinds.set(r.name, 'choice');
+        else kinds.set(r.name, 'object');
+    }
+    const choiceMembers = new Set(rules.flatMap(r => (kinds.get(r.name) === 'choice' || kinds.get(r.name) === 'expr' ? topAlts(r.body).flatMap(a => (a.t === 'rule' ? [a.name] : [])) : [])));
+    for (const r of rules) {
+        if (kinds.get(r.name) !== 'object') continue;
+        if (allQuoted(r.body) && !extendsOf(r) && !modelAlts.includes(r.name) && !choiceMembers.has(r.name)) kinds.set(r.name, 'enum');
+    }
+    // groupBy: `["s" ... {f+=T_s} ...]` names a derived rule of T; in it `attr=E_s` a derived enumeration of E.
+    const derivedBase = new Map<string, string>();
+    const subsets = new Map<string, { name: string; literals: string[] }[]>();
+    for (const r of rules) {
+        if (kinds.get(r.name) !== 'object') continue;
+        for (const n of nodes(r.body)) {
+            if (n.t !== 'opt') continue;
+            const its = topItems(n.item);
+            const s = its[0];
+            if (!s || !isQuoted(s)) continue;
+            for (const a of its.slice(1).flatMap(x => nodes(x))) {
+                if (a.t !== 'assign' || a.op !== '+=' || a.item.t !== 'rule') continue;
+                const x = a.item.name;
+                const T = x.endsWith(`_${s.text}`) ? x.slice(0, -(s.text.length + 1)) : undefined;
+                if (T && kinds.get(T) === 'object' && kinds.get(x) === 'object') { kinds.set(x, 'derivedObject'); derivedBase.set(x, T); }
+            }
+        }
+    }
+    for (const [x, T] of derivedBase) {
+        const s = x.slice(T.length + 1);
+        for (const a of nodes(byName.get(x)!.body)) {
+            if (a.t !== 'assign' || a.item.t !== 'rule') continue;
+            const en = a.item.name;
+            const E = en.endsWith(`_${s}`) ? en.slice(0, -(s.length + 1)) : undefined;
+            if (!E || kinds.get(E) !== 'enum' || !byName.has(en)) continue;
+            kinds.set(en, 'derivedEnum');
+            derivedBase.set(en, E);
+            const lits = topAlts(byName.get(en)!.body).flatMap(l => (isQuoted(l) ? [l.text] : []));
+            const list = subsets.get(E) ?? [];
+            if (!list.some(z => z.name === s)) list.push({ name: s, literals: lits });
+            subsets.set(E, list);
+        }
+    }
+
+    // The class a rule item stands for, and whether it is an enumeration.
+    const classOfRule = (name: string): string | undefined => {
+        const k = kinds.get(name);
+        if (k === 'object') return name;
+        if (k === 'derivedObject') return derivedBase.get(name);
+        if (k === 'choice' || k === 'expr') return name.slice(0, -1);
+        return undefined;
+    };
+    const enumOfRule = (name: string): string | undefined => (kinds.get(name) === 'enum' ? name : kinds.get(name) === 'derivedEnum' ? derivedBase.get(name) : undefined);
+
+    // The assignments of a rule, with the bounds their position implies (concreteGrammar.ts `nodeText`).
+    const occurrences = (body: EbnfNode): Occurrence[] => {
+        const out: Occurrence[] = [];
+        const featureComment = (cs: readonly EbnfComment[]): Extract<EbnfAttachment, { k: 'feature' }> | undefined => {
+            const a = cs.find(c => c.attachment.k === 'feature')?.attachment;
+            return a?.k === 'feature' ? a : undefined;
+        };
+        const walk = (n: EbnfNode, ctx: Ctx, outer?: EbnfNode): void => {
+            switch (n.t) {
+                case 'seq': case 'group': children(n).forEach(c => walk(c, ctx)); return;
+                case 'opt': walk(n.item, ctx === 'many' ? 'many' : 'opt'); return;
+                case 'star': walk(n.item, 'many'); return;
+                case 'alt': n.alts.forEach(a => walk(a, ctx === 'one' ? 'opt' : ctx)); return;
+                case 'list': walk(n.item, 'many', n); return;
+                case 'assign': {
+                    const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...(outer ? commentsOf(outer) : [])]);
+                    out.push({ feat: n.feat, op: n.op, item: n.item, ctx, ...(comment ? { comment } : {}) });
+                    return;
+                }
+                default: return;
+            }
+        };
+        // One printed item of a rule names a feature once or more (a list, a group, an operator); two items name two features.
+        const items = body.t === 'seq' ? body.items : [body];
+        items.forEach((it, i) => {
+            const from = out.length;
+            walk(it, 'one');
+            const firsts = new Set<string>();
+            const kept = out.splice(from).filter(o => (firsts.has(o.feat) ? false : (firsts.add(o.feat), true)));
+            out.push(...kept.map(o => ({ ...o, item: o.item, index: i })));
+        });
+        return out;
+    };
+
+    const boundsFields = (b: FeatureBounds, many: boolean): { lower?: number; upper?: number } => ({
+        ...(b.lower !== 0 ? { lower: b.lower } : {}),
+        ...(b.upper !== (many ? -1 : 1) ? { upper: b.upper } : {}),
+    });
+
+    const seen = (o: Occurrence, where: number): SeenFeature | undefined => {
+        const many = o.op === '+=';
+        const b = boundsFields(o.comment?.bounds ?? IMPLIED[o.ctx], many);
+        const it = o.item;
+        if (it.t === 'tok') return { name: o.feat, kind: 'attribute', type: PRIMITIVE[it.terminal], many, ...b };
+        if (it.t === 'xref') {
+            const type = o.comment?.type;
+            if (!type) { shape(where, `${o.feat}: a cross-reference with no target type comment (P1)`); return undefined; }
+            return { name: o.feat, kind: 'reference', type, many, ...b };
+        }
+        if (it.t === 'rule') {
+            const en = enumOfRule(it.name);
+            if (en) return { name: o.feat, kind: 'attribute', type: en, many, ...b };
+            const cls = classOfRule(it.name);
+            if (cls) return { name: o.feat, kind: 'containment', type: cls, many, ...b };
+            shape(where, `${o.feat}: the rule ${it.name} is not defined`);
+            return undefined;
+        }
+        shape(where, `${o.feat}: an assignment of ${it.t} is not a value the dialect prints`);
+        return undefined;
+    };
+
+    // Concrete classes: their feature lists, the name apart.
+    const fullOf = new Map<string, SeenFeature[]>();
+    const named = new Map<string, FeatureBounds | undefined>();
+    const valueName = new Set<string>();
+    const concreteOrder: string[] = [];
+    for (const r of rules) {
+        if (kinds.get(r.name) !== 'object') continue;
+        concreteOrder.push(r.name);
+        const list: SeenFeature[] = [];
+        const lastIndex = new Map<string, number | undefined>();
+        for (const o of occurrences(r.body)) {
+            if (o.feat === 'name' && o.item.t === 'tok' && o.item.terminal === 'NAME') {
+                if (!named.has(r.name)) named.set(r.name, o.comment?.bounds ?? (o.ctx === 'one' ? IMPLIED.one : undefined));
+                continue;
+            }
+            if (list.some(f => f.name === o.feat) && o.index === lastIndex.get(o.feat)) continue;
+            lastIndex.set(o.feat, o.index);
+            const f = seen(o, r.span.start);
+            if (!f) continue;
+            if (o.item.t === 'tok' && o.item.terminal === 'NAME') valueName.add(`${r.name}.${o.feat}`);
+            list.push(f);
+        }
+        fullOf.set(r.name, list);
+    }
+
+    // Operators: the alternatives of an expression rule with an operator comment; their class's rule is gone (lane C1b).
+    const operators: Operator[] = [];
+    const exprPrimaries = new Map<string, string[]>();
+    const exprOps = new Map<string, string[]>();
+    for (const r of rules) {
+        if (kinds.get(r.name) !== 'expr') continue;
+        const type = r.name.slice(0, -1);
+        const prim: string[] = [];
+        const opsBefore = new Set(operators);
+        for (const alt of topAlts(r.body)) {
+            const att = [...commentsOf(alt), ...topItems(alt).flatMap(commentsOf)].map(c => c.attachment).find(a => a.k === 'operator' || a.k === 'call');
+            if (!att) {
+                if (alt.t === 'rule') prim.push(alt.name);
+                continue;
+            }
+            const quotedTexts = nodes(alt).flatMap(x => (isQuoted(x) ? [x.text] : []));
+            const feats = [...new Set(nodes(alt).flatMap(x => (x.t === 'assign' ? [x.feat] : [])))];
+            if (att.k === 'call') {
+                const op = operators.find(o => o.cls === att.cls);
+                if (op) op.call = quotedTexts[0];
+                else shape(alt.span.start, `the call form of ${att.cls} has no operator alternative`);
+                continue;
+            }
+            if (att.k !== 'operator') continue;
+            operators.push({ cls: att.cls, fixity: att.fixity, ...(att.assoc ? { assoc: att.assoc } : {}), precedence: att.precedence, symbol: quotedTexts[0] ?? '', operands: feats });
+            if (!fullOf.has(att.cls)) {
+                fullOf.set(att.cls, feats.map(f => ({ name: f, kind: 'containment', type, many: att.fixity === 'nary' })));
+            }
+        }
+        exprPrimaries.set(r.name, prim);
+        exprOps.set(r.name, operators.filter(o => !opsBefore.has(o)).map(o => o.cls));
+    }
+
+    // ---- Hierarchy ---------------------------------------------------------------------------------------------------
+    const supers = new Map<string, string[]>();
+    const known = new Set<string>();
+    for (const r of rules) {
+        if (kinds.get(r.name) !== 'object') continue;
+        supers.set(r.name, [...(extendsOf(r) ?? [])]);
+        known.add(r.name);
+    }
+    const lineOwn = new Map<string, readonly string[]>();
+    for (const a of abstractLines) {
+        supers.set(a.cls, [...a.supers]);
+        known.add(a.cls);
+        lineOwn.set(a.cls, a.own);
+    }
+    const abstract = new Set<string>(abstractLines.map(a => a.cls));
+    // Choices and expressions with no object rule: abstract classes over their alternatives.
+    const choiceSet = new Map<string, Set<string>>();
+    for (const r of rules) {
+        const k = kinds.get(r.name);
+        if (k !== 'choice' && k !== 'expr') continue;
+        const cls = r.name.slice(0, -1);
+        const members = k === 'choice'
+            ? topAlts(r.body).flatMap(a => (a.t === 'rule' ? [classOfRule(a.name) ?? a.name] : []))
+            : [...(exprOps.get(r.name) ?? []), ...(exprPrimaries.get(r.name) ?? []).map(p => classOfRule(p) ?? p)];
+        choiceSet.set(cls, new Set(members));
+        if (!kinds.has(cls) || kinds.get(cls) !== 'object') abstract.add(cls);
+    }
+    for (const o of operators) if (!supers.has(o.cls)) supers.set(o.cls, []);
+    for (const c of abstract) if (!supers.has(c)) supers.set(c, []);
+    const allClasses = [...supers.keys()];
+    // The concrete set of a class from the known supertypes; a choice's is its alternatives.
+    const concreteSet = (): Map<string, Set<string>> => {
+        const anc = (c: string, seenC = new Set<string>()): Set<string> => {
+            for (const s of supers.get(c) ?? []) if (!seenC.has(s)) { seenC.add(s); anc(s, seenC); }
+            return seenC;
+        };
+        const out = new Map<string, Set<string>>(allClasses.map(c => [c, new Set<string>()]));
+        for (const c of allClasses) {
+            if (abstract.has(c)) continue;
+            out.get(c)!.add(c);
+            for (const a of anc(c)) out.get(a)?.add(c);
+        }
+        for (const [c, s] of choiceSet) out.set(c, new Set([...(out.get(c) ?? []), ...s]));
+        return out;
+    };
+    // R1/R2 of lane a2: a class whose supertypes the text does not name takes the minimal others strictly containing its set.
+    const unknownSupers = allClasses.filter(c => !known.has(c));
+    for (let pass = 0; pass < 2; pass++) {
+        const sets = concreteSet();
+        for (const x of unknownSupers) {
+            const sx = sets.get(x)!;
+            if (!sx.size) continue;
+            const contains = (a: Set<string>, b: Set<string>): boolean => [...b].every(v => a.has(v)) && a.size > b.size;
+            const over = allClasses.filter(y => y !== x && contains(sets.get(y)!, sx));
+            const minimal = over.filter(y => !over.some(z => z !== y && contains(sets.get(y)!, sets.get(z)!)));
+            supers.set(x, minimal.filter(y => !isAncestor(y, x)));
+        }
+    }
+    function isAncestor(y: string, x: string): boolean {
+        const stack = [...(supers.get(y) ?? [])];
+        const visited = new Set<string>();
+        while (stack.length) {
+            const s = stack.pop()!;
+            if (s === x) return true;
+            if (visited.has(s)) continue;
+            visited.add(s);
+            stack.push(...(supers.get(s) ?? []));
+        }
+        return false;
+    }
+
+    // ---- Owners ------------------------------------------------------------------------------------------------------
+    const shell: TextMetamodel = { classes: allClasses.map(c => ({ name: c, isAbstract: abstract.has(c), supers: supers.get(c) ?? [] })), enumerations: [] };
+    const shellOf = new Map(shell.classes.map(c => [c.name, c]));
+    const ancestorsOf = new Map(shell.classes.map(c => [c.name, classAncestors(shell, c).map(a => a.name)]));
+    const sets = concreteSet();
+    const own = new Map<string, SeenFeature[]>();
+    const sameFeature = (a: SeenFeature, b: SeenFeature): boolean => a.name === b.name && a.kind === b.kind && a.type === b.type && a.many === b.many && a.lower === b.lower && a.upper === b.upper;
+    const lineNames = new Set([...lineOwn.values()].flatMap(n => [...n]));
+    /** Where the own features of `k` start in the list of `c` (R-TXT-1); undefined while an ancestor before it is open. */
+    const offsetIn = (k: string, c: string): number | undefined => {
+        let n = 0;
+        for (const a of ancestorsOf.get(c) ?? []) {
+            if (a === k) return n;
+            const o = own.get(a);
+            if (!o) return undefined;
+            n += o.length;
+        }
+        return k === c ? n : undefined;
+    };
+    const order = [...allClasses].sort((x, y) => (ancestorsOf.get(x)?.length ?? 0) - (ancestorsOf.get(y)?.length ?? 0));
+    const memberSlice = (k: string, c: string): SeenFeature[] | undefined => {
+        const off = offsetIn(k, c);
+        const full = fullOf.get(c);
+        return off === undefined || !full ? undefined : full.slice(off);
+    };
+    for (let guard = 0; own.size < order.length && guard < order.length + 1; guard++) {
+        for (const k of order) {
+            if (own.has(k)) continue;
+            const members = [...(sets.get(k) ?? [])].filter(c => fullOf.has(c));
+            if (lineOwn.has(k)) {
+                const names = lineOwn.get(k)!.filter(n => n !== 'name');
+                const typed = names.map((n): SeenFeature => {
+                    for (const c of members) {
+                        const f = fullOf.get(c)!.find(x => x.name === n);
+                        if (f) return f;
+                    }
+                    return { name: n, kind: 'attribute', type: 'EString', many: false };
+                });
+                own.set(k, typed);
+                continue;
+            }
+            if (!abstract.has(k)) {
+                const s = memberSlice(k, k);
+                if (s) own.set(k, s);
+                continue;
+            }
+            const slices = members.map(c => memberSlice(k, c));
+            if (slices.some(s => s === undefined)) continue;
+            const ss = slices as SeenFeature[][];
+            const common: SeenFeature[] = [];
+            let sawRef = false;
+            for (let i = 0; ss.length && i < ss[0].length; i++) {
+                const f = ss[0][i];
+                if (!ss.every(s => s[i] && sameFeature(s[i], f))) break;
+                if (lineNames.has(f.name)) break;
+                if (f.kind === 'attribute' && sawRef) break;
+                if (f.kind !== 'attribute') sawRef = true;
+                common.push(f);
+            }
+            own.set(k, common);
+        }
+    }
+
+    // ---- Classes, in order ---------------------------------------------------------------------------------------------
+    const nameOwner = (c: string): boolean => {
+        if (!named.has(c)) return false;
+        return !(ancestorsOf.get(c) ?? []).some(a => lineOwn.get(a)?.includes('name'));
+    };
+    const nameBoundsOf = (k: string): FeatureBounds | undefined => {
+        if (named.has(k)) return named.get(k);
+        for (const c of sets.get(k) ?? []) if (named.get(c)) return named.get(c);
+        return undefined;
+    };
+    const toClass = (k: string): TextClass => {
+        const fs = own.get(k) ?? [];
+        const nb = lineOwn.get(k)?.includes('name') || (!abstract.has(k) && nameOwner(k)) ? nameBoundsOf(k) : undefined;
+        const nameAttr: TextAttribute[] = lineOwn.get(k)?.includes('name') || (!abstract.has(k) && nameOwner(k))
+            ? [{ name: 'name', type: 'EString', ...(nb ? boundsFields(nb, false) : {}) }] : [];
+        // A line class lists its own names in R-TXT-1 order, the name among them.
+        const attrs: TextAttribute[] = fs.filter(f => f.kind === 'attribute').map(f => ({ name: f.name, type: f.type, ...(f.many ? { many: true } : {}), ...pick(f) }));
+        const lineNamesK = lineOwn.get(k);
+        const orderedAttrs = lineNamesK ? [...nameAttr, ...attrs].sort((a, b) => lineNamesK.indexOf(a.name) - lineNamesK.indexOf(b.name)) : [...nameAttr, ...attrs];
+        const refs: TextReference[] = fs.filter(f => f.kind !== 'attribute').map(f => ({ name: f.name, type: f.type, ...(f.kind === 'containment' ? { containment: true } : {}), ...(f.many ? { many: true } : {}), ...pick(f) }));
+        const sup = supers.get(k) ?? [];
+        return { name: k, ...(abstract.has(k) ? { isAbstract: true } : {}), ...(sup.length ? { supers: sup } : {}), ...(orderedAttrs.length ? { attributes: orderedAttrs } : {}), ...(refs.length ? { references: refs } : {}) };
+    };
+    void shellOf;
+
+    const classOrder = orderClasses(concreteOrder, modelAlts.map(a => classOfRule(a) ?? a), [...choiceSet.entries()].map(([, s]) => [...s]), operators, abstractLines.map(a => a.cls), [...abstract]);
+    const enumerations: TextEnumeration[] = rules.filter(r => kinds.get(r.name) === 'enum').map(r => ({ name: r.name, literals: topAlts(r.body).flatMap(l => (isQuoted(l) ? [l.text] : [])) }));
+    const metamodel: TextMetamodel = { classes: classOrder.map(toClass), enumerations };
+
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text };
+    const { record, roundtrip } = recognizeRecord(metamodel, context);
+    if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
+    return { metamodel, record, issues };
+}
+
+const pick = (f: SeenFeature): { lower?: number; upper?: number } => ({ ...(f.lower !== undefined ? { lower: f.lower } : {}), ...(f.upper !== undefined ? { upper: f.upper } : {}) });
+
+/** The alternatives of a body: an alternation's, or the body alone. */
+function topAlts(n: EbnfNode): readonly EbnfNode[] {
+    return n.t === 'alt' ? n.alts : [n];
+}
+
+/**
+ * The class order: the concrete classes by every sequence the text prints in metamodel order (object rules, Model,
+ * choices), operators of one precedence in theirs; the abstract-line classes in their text order after them, then the
+ * other abstract classes (L14).
+ */
+function orderClasses(objects: readonly string[], model: readonly string[], choices: readonly (readonly string[])[], ops: readonly Operator[], lines: readonly string[], abstracts: readonly string[]): string[] {
+    const abs = new Set(abstracts);
+    const seqs: string[][] = [[...objects], [...model], ...choices.map(c => [...c])];
+    const byPrec = new Map<number, string[]>();
+    for (const o of ops) byPrec.set(o.precedence, [...(byPrec.get(o.precedence) ?? []), o.cls]);
+    seqs.push(...byPrec.values());
+    const nodesAll: string[] = [];
+    for (const s of seqs) for (const c of s) if (!abs.has(c) && !nodesAll.includes(c)) nodesAll.push(c);
+    const before = new Map<string, Set<string>>(nodesAll.map(c => [c, new Set<string>()]));
+    for (const s of seqs) {
+        const cs = s.filter(c => !abs.has(c));
+        for (let i = 1; i < cs.length; i++) if (cs[i - 1] !== cs[i]) before.get(cs[i])!.add(cs[i - 1]);
+    }
+    const out: string[] = [];
+    const left = [...nodesAll];
+    while (left.length) {
+        const i = left.findIndex(c => [...before.get(c)!].every(b => out.includes(b) || !left.includes(b)));
+        const k = i < 0 ? 0 : i;
+        out.push(left[k]);
+        left.splice(k, 1);
+    }
+    return [...out, ...lines.filter(l => abs.has(l)), ...abstracts.filter(a => !lines.includes(a) && !out.includes(a))];
+}
+
+// ---- The record --------------------------------------------------------------------------------------------------------
+
+interface RecordContext {
+    readonly rules: readonly EbnfRule[];
+    readonly kinds: ReadonlyMap<string, RuleKind>;
+    readonly byName: ReadonlyMap<string, EbnfRule>;
+    readonly derivedBase: ReadonlyMap<string, string>;
+    readonly subsets: ReadonlyMap<string, readonly { name: string; literals: readonly string[] }[]>;
+    readonly operators: readonly Operator[];
+    readonly valueName: ReadonlySet<string>;
+    readonly modelAlts: readonly string[];
+    readonly text: string;
+}
+
+/** The record: for now none, checked against the text (slice 2 adds the recognition). */
+function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } } {
+    const record: SyntaxAnnotations = { v: 1 };
+    const out = forwardEbnf(mm, null);
+    const miss = firstDifference(out, ctx.text);
+    return miss === undefined ? { record } : { record, roundtrip: { offset: miss, message: `the forward text differs from the input here (A1)` } };
+}
+
+/** The offset in `b` where `a` and `b` first differ, runs of white space as one space; undefined when they are equal. */
+function firstDifference(a: string, b: string): number | undefined {
+    const squeeze = (s: string): { t: string; at: number[] } => {
+        let t = '';
+        const at: number[] = [];
+        for (let i = 0; i < s.length; i++) {
+            if (/\s/.test(s[i])) {
+                if (t === '' || t.endsWith(' ')) continue;
+                t += ' ';
+            } else t += s[i];
+            at.push(i);
+        }
+        if (t.endsWith(' ')) { t = t.slice(0, -1); at.pop(); }
+        return { t, at };
+    };
+    const x = squeeze(a);
+    const y = squeeze(b);
+    if (x.t === y.t) return undefined;
+    let i = 0;
+    while (i < x.t.length && i < y.t.length && x.t[i] === y.t[i]) i++;
+    return i < y.at.length ? y.at[i] : b.length;
+}
+
+// Exposed for the tests of the record step.
+export const _internal = { firstDifference, STYLE_CATALOG, INDENT_MARK };
+export type { ClassAnnotation, FeatureAnnotation, OperatorAnnotation, StyleBase };
