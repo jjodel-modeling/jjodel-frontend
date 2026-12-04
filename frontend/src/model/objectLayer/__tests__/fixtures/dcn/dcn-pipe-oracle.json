@@ -1,0 +1,415 @@
+{
+ "nuxmv": "2.2.0",
+ "sync": {
+  "sha256": "35e1db5198a37f41e869eeb23f343629e12c96fb6b132a55e7b23af4b072c228",
+  "seconds": 0.178,
+  "reachable": "64",
+  "states": {
+   "count": 64,
+   "sha256": "45b07df26cdfa5e2704f0c3495a83994ab312c95043a621f09115ede9c12f5eb"
+  },
+  "properties": [
+   {
+    "kind": "INVARSPEC",
+    "source": "!halted",
+    "holds": false,
+    "counterexample": {
+     "loop": null,
+     "states": [
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "1",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "2",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "call_pipe_drop"
+      },
+      {
+       "ev": "dcn_tick"
+      }
+     ]
+    }
+   },
+   {
+    "kind": "LTLSPEC",
+    "source": "G !(en_pipe_feed & en_pipe_drop)",
+    "holds": true
+   },
+   {
+    "kind": "LTLSPEC",
+    "source": "G !(en_pipe_clear & en_pipe_shift2)",
+    "holds": true
+   },
+   {
+    "kind": "LTLSPEC",
+    "source": "G !(en_pipe_clear & en_pipe_cap)",
+    "holds": true
+   },
+   {
+    "kind": "LTLSPEC",
+    "source": "G !(en_pipe_shift2 & en_pipe_cap)",
+    "holds": false,
+    "counterexample": {
+     "loop": 8,
+     "states": [
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "1",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "2",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "TRUE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "TRUE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "TRUE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "call_pipe_drop"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "eps"
+      },
+      {
+       "ev": "eps"
+      },
+      {
+       "ev": "eps"
+      }
+     ]
+    }
+   },
+   {
+    "kind": "INVARSPEC",
+    "source": "(pipe_s2 <= pipe_s1)",
+    "holds": false,
+    "counterexample": {
+     "loop": null,
+     "states": [
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "1",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "1",
+       "pipe_s1": "1",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "1",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "0",
+       "pipe_s2": "1",
+       "halted": "FALSE"
+      }
+     ],
+     "inputs": [
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "call_pipe_drop"
+      },
+      {
+       "ev": "dcn_tick"
+      }
+     ]
+    }
+   },
+   {
+    "kind": "LTLSPEC",
+    "source": "G (!((((pipe_s1 = 3) & !(pipe_s2 = 3)) & X (!(pipe_s2 = 3))) & !halted))",
+    "holds": false,
+    "counterexample": {
+     "loop": 6,
+     "states": [
+      {
+       "pipe_s0": "0",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "1",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "2",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "0",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "0",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "3",
+       "halted": "FALSE"
+      },
+      {
+       "pipe_s0": "3",
+       "pipe_s1": "3",
+       "pipe_s2": "3",
+       "halted": "FALSE"
+      }
+     ],
+     "inputs": [
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "call_pipe_feed"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "eps"
+      },
+      {
+       "ev": "dcn_tick"
+      },
+      {
+       "ev": "call_pipe_feed"
+      }
+     ]
+    }
+   }
+  ],
+  "witness": {
+   "kind": "LTLSPEC",
+   "source": "G !(pipe_s0 = 2 & pipe_s1 = 1 & pipe_s2 = 0 & X (pipe_s1 = 2 & pipe_s2 = 1 & !halted))",
+   "holds": false,
+   "counterexample": {
+    "loop": 5,
+    "states": [
+     {
+      "pipe_s0": "0",
+      "pipe_s1": "0",
+      "pipe_s2": "0",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "1",
+      "pipe_s1": "0",
+      "pipe_s2": "0",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "1",
+      "pipe_s1": "1",
+      "pipe_s2": "0",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "2",
+      "pipe_s1": "1",
+      "pipe_s2": "0",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "2",
+      "pipe_s1": "2",
+      "pipe_s2": "1",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "2",
+      "pipe_s1": "2",
+      "pipe_s2": "2",
+      "halted": "FALSE"
+     },
+     {
+      "pipe_s0": "2",
+      "pipe_s1": "2",
+      "pipe_s2": "2",
+      "halted": "FALSE"
+     }
+    ],
+    "inputs": [
+     {
+      "ev": "call_pipe_feed"
+     },
+     {
+      "ev": "dcn_tick"
+     },
+     {
+      "ev": "call_pipe_feed"
+     },
+     {
+      "ev": "dcn_tick"
+     },
+     {
+      "ev": "dcn_tick"
+     },
+     {
+      "ev": "dcn_tick"
+     }
+    ]
+   }
+  }
+ },
+ "interleave": {
+  "sha256": "1c3161b2ff6728282441997fa6e7be86cc3e09e9ef78bc5c4094d58daf70203c",
+  "witness": {
+   "kind": "LTLSPEC",
+   "source": "G !(pipe_s0 = 2 & pipe_s1 = 1 & pipe_s2 = 0 & X (pipe_s1 = 2 & pipe_s2 = 1 & !halted))",
+   "holds": true
+  }
+ }
+}

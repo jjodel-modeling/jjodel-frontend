@@ -107,3 +107,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: Found by slice 3c (P-2026-12-04-1858, report docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md): under Sync, when two operations of one step write the same target, olToSmv.ts fires both and keeps the first writer value instead of treating the double write as a defect (R-OL-2: a target written twice is a defect). On the pipe fixture the nucleus halts double-assignment (60 states, 4 halting) while the Sync .smv reached 64 states and proved !halted. The DCN front end C now guards this with haltWhen; other front ends (A, B, Petri under Sync) still inherit the gap. Fix in the back end: emit a halt (or a well-formedness refusal) for same-target writers of one Sync step, with existing goldens byte-identical.
 **Priority**: medium
 **Found in**: P-2026-12-04-1858
+
+## 2026-12-04 — feat: object layer slice 3c, the Sync step mode in the DCN front end C
+**Prompt**: `claude_2026-12-04_1858_prompt_object_layer_dcn_3c.md`: front end C (`fromDcnRun.ts`) emits the step mode the model declares (`m.policy`, R-DCN-63) and proves nuXmv parity with `dcnNucleus` under Sync; two-phase, the four recommended answers of the 3c report adopted by the chat (19:11), across two sessions (context ceiling).
+**Files touched**: `8a5ad269b` report `docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md`; `0c2b68374` `frontend/src/model/objectLayer/fromDcnRun.ts`, `__tests__/fixtures/dcn/pipeDcn.ts`; `a464f289d` `__tests__/fromDcnRun.sync.test.ts`, `__tests__/fromDcnRun.pipe.oracle.test.ts`, `__tests__/fixtures/dcn/pipe.smv`, `__tests__/fixtures/dcn/dcn-pipe-oracle.json`, `pipeDcn.ts`; this commit: `docs/decisions.md` (R-OL-19), this entry, the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/objectLayer` `src/model/simulation/dcn` 20 files, 374 tests passed; drone, bench and Petri goldens and oracles byte-identical.
+**Out-of-scope changes**: no. Ten files, above five: all in the declared scope (object-layer front end, its tests and fixtures) or docs the protocol and the chat asked for (report, R-OL-19, inbox, Status), listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0 on the pipe under Sync: 64 reachable = nucleus 60 + 4 halting, equal by hash; !halted, φ, ψ, obligation shift2/cap and the Sync witness false, all replayed on the nucleus; witness true under Interleave. First run of the Sync path of the oracle. Mutation bench M1..M7 killed on assertions: commit body of `a464f289d`. Back end keeps the first writer under Sync for a double write: R-OL-19, back-end ticket #1111.
+**Prompt document name**: 2026-12-04 18:58
