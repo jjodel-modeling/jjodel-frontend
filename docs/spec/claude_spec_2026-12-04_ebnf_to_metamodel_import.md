@@ -3,7 +3,8 @@
 **Status**: in force, ratified by Alfonso 2026-12-04 00:52 («decidi tu») as R-TXT-60 (the import and its acceptance
 criterion), R-TXT-61 (P1), R-TXT-62 (P2) and R-TXT-63 (the questions of §7, as recommended); P1 and P2 merged
 (`ba1c9ce23`). Amended 2026-12-04 by R-TXT-64 to R-TXT-67 after the discovery
-`docs/discovery/discovery_2026-12-04_ebnf_import.md` (provisional, unattended). Import not implemented.
+`docs/discovery/discovery_2026-12-04_ebnf_import.md` (provisional, unattended), and by R-TXT-68 (P3, ratified
+2026-12-04 09:00). Dialect parser merged (`70aa49703`). Import not implemented.
 
 **Front**: textual (R-TXT). **Reads**: `frontend/src/codegen/textual/concreteGrammar.ts` (the printer of the EBNF,
 `concreteGrammarEbnfSpans`), `baseGrammar.ts`, `annotations.ts`, `syntaxRecord.ts`, `style.ts`; the fixture of the
@@ -66,7 +67,7 @@ Measured on the trunk (`concreteGrammar.ts`, `baseGrammar.ts`), 2026-12-04.
 |---|---|---|---|
 | L1 | The target type of a cross reference: `main=REF` does not say what `main` points to. The `xref` node holds `type` and `targets`; `nodeText` prints `REF` only. | `concreteGrammar.ts`, `nodeText`, case `xref` | P1 |
 | L2 | Lower bounds and upper bounds other than 1 and `*` in the positions printed optional (`[ ]` or `{ }`, R-TXT-5). A lower bound of one or more is already visible in call, strict, primary, required-name and groupBy positions. | `baseGrammar.ts` | P2 |
-| L3 | Inheritance (measured by the discovery: 11 of 20 fixtures lose part of the hierarchy, always a superclass with no choice rule in the text, never a wrong pull-up). The features of the supertypes are copied into each concrete class's rule (R-TXT-1), and an abstract class appears only as a choice rule, and only when some feature uses it ("choices in order of first use"). An abstract class no feature types disappears; a concrete class with concrete heirs becomes a choice. | `baseGrammar.ts`, `concreteGrammar.ts` | §6.4 heuristic, open question Q1 |
+| L3 | Inheritance (measured by the discovery: 11 of 20 fixtures lose part of the hierarchy, always a superclass with no choice rule in the text, never a wrong pull-up). The features of the supertypes are copied into each concrete class's rule (R-TXT-1), and an abstract class appears only as a choice rule, and only when some feature uses it ("choices in order of first use"). An abstract class no feature types disappears; a concrete class with concrete heirs becomes a choice. | `baseGrammar.ts`, `concreteGrammar.ts` | P3 (R-TXT-68), with §6.4 as the rule for choices |
 | L4 | The declared case of enumeration literals when `literalCase` is `lower` and no fallback applied (R-TXT-21 (10)). Class names survive, since rule names keep the declared case. | `applyCase` | accepted, open question Q2 |
 | L5 | Everything that is not syntax: operations, default values, packages beyond the flat list, viewpoints, STC roles, `ordered`, documentation, the interface flag. | by design | accepted |
 | L6 | The primitive subtype: INT stands for EInt, EShort, ELong, EByte, EBigInteger; FLOAT for three types; STRING for EString, EChar, EDate and the rest. | `baseGrammar.ts` | accepted |
@@ -96,6 +97,11 @@ syntactically mandatory would stop the printer from printing an incomplete model
 
 Consequences: the §A.2 fixture text changes (ratified as R-TXT-61 and R-TXT-62); the literal spans of R-TXT-49 D1 are unaffected because comments hold no literals; the Monaco
 highlighting of the EBNF view already treats `(* *)` as comments.
+
+- **P3, inheritance (R-TXT-68).** An object rule whose class has direct supertypes ends with `(* extends S1, S2 *)`
+  after its `;`. An abstract class with no choice rule in the text gets a comment-only line
+  `(* abstract C extends S : f1 f2 *)` with its supertypes and its own features. With P3 the inverse rebuilds the
+  hierarchy from the comments, and §6.4 only places features that the comments leave undecided.
 
 ## 6. The inverse, step by step
 
