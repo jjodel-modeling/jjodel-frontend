@@ -1,5 +1,5 @@
 /**
- * ebnfImportEntry — the enabling rule of «Import from EBNF» at its entries outside the new model tab (P-2026-12-04-1640):
+ * ebnfImportEntry: the enabling rule of «Import from EBNF» at its entries outside the new model tab (P-2026-12-04-1640):
  * setting.ts `ebnfImportEntryBlocker`, read eagerly by the Megamodel tree's row menu and by Tools. It must refuse what
  * openTextualTab.tsx `importEbnf` refuses (syntaxRecord.ts `elementIdsOf` finds a class or an enumeration) and accept
  * what it accepts, with the messages of TextualTab.tsx `ebnfImportBlocker`. Each case is run against `elementIdsOf` on
