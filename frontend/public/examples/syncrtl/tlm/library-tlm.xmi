@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Template-free effect slots of the rv32i library (R-HWF-11), read by Brief2TLM.jjtl: a Library conforming to Brief.ecore,
+     named after the library it completes plus ".tlm". Each item of rv32i has here the same name and texts keyed tlm.*: JjEL
+     over architectural names in braces, never over a template's registers or wires. tlm.result is the value written to rd,
+     tlm.next_pc the next pc (default.next_pc when absent), tlm.mem load or store with tlm.addr and tlm.data. An operator
+     OL-Core cannot take on words (a variable shift, a bitwise and, or, xor) is named by tlm.result.op over tlm.result.a
+     and tlm.result.b, and Brief2TLM lowers it. The item @operands defines the names: reg.* are register reads by index
+     field, dest.* the destination index field, imm.* immediates of the width given by width.*, raw.* fields read as they
+     are, const.* constants; {instr}, {ldata}, {pc}, {xlen} and {xlen1} are bound by Brief2TLM. Width -1 is xlen. -->
+<Library xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://jjodel.io/hw/brief/kernel" name="rv32i.tlm">
+  <items xsi:type="Item" name="@operands">
+    <props xsi:type="Prop" key="width.imm_i" value="12"/>
+    <props xsi:type="Prop" key="width.imm_s" value="12"/>
+    <props xsi:type="Prop" key="width.imm_b" value="13"/>
+    <props xsi:type="Prop" key="width.imm_u" value="32"/>
+    <props xsi:type="Prop" key="width.imm_j" value="21"/>
+    <props xsi:type="Prop" key="width.shamt" value="5"/>
+    <props xsi:type="Prop" key="width.rs1" value="-1"/>
+    <props xsi:type="Prop" key="width.rs2" value="-1"/>
+    <props xsi:type="Prop" key="width.rd" value="5"/>
+    <props xsi:type="Prop" key="input.instr" value="32"/>
+    <props xsi:type="Prop" key="input.ldata" value="-1"/>
+    <texts xsi:type="Text" key="reg.rs1" value="{instr}.slice(19, 15)"/>
+    <texts xsi:type="Text" key="reg.rs2" value="{instr}.slice(24, 20)"/>
+    <texts xsi:type="Text" key="dest.rd" value="{instr}.slice(11, 7)"/>
+    <texts xsi:type="Text" key="imm.imm_i" value="{instr}.slice(31, 20)"/>
+    <texts xsi:type="Text" key="imm.imm_s" value="{instr}.slice(31, 25).concat({instr}.slice(11, 7))"/>
+    <texts xsi:type="Text" key="imm.imm_b" value="{instr}.slice(31, 31).concat({instr}.slice(7, 7), {instr}.slice(30, 25), {instr}.slice(11, 8), bits(1, 0))"/>
+    <texts xsi:type="Text" key="imm.imm_u" value="{instr}.slice(31, 12).concat(bits(12, 0))"/>
+    <texts xsi:type="Text" key="imm.imm_j" value="{instr}.slice(31, 31).concat({instr}.slice(19, 12), {instr}.slice(20, 20), {instr}.slice(30, 21), bits(1, 0))"/>
+    <texts xsi:type="Text" key="raw.shamt" value="{instr}.slice(24, 20)"/>
+    <texts xsi:type="Text" key="const.zero" value="bits({xlen}, 0)"/>
+    <texts xsi:type="Text" key="const.one" value="bits({xlen}, 1)"/>
+    <texts xsi:type="Text" key="const.four" value="bits({xlen}, 4)"/>
+    <texts xsi:type="Text" key="default.next_pc" value="{pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="ADD">
+    <texts xsi:type="Text" key="tlm.result" value="{rs1} + {rs2}"/>
+  </items>
+  <items xsi:type="Item" name="SUB">
+    <texts xsi:type="Text" key="tlm.result" value="{rs1} - {rs2}"/>
+  </items>
+  <items xsi:type="Item" name="XOR">
+    <texts xsi:type="Text" key="tlm.result.op" value="xor"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="OR">
+    <texts xsi:type="Text" key="tlm.result.op" value="or"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="AND">
+    <texts xsi:type="Text" key="tlm.result.op" value="and"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="ADDI">
+    <texts xsi:type="Text" key="tlm.result" value="{rs1} + {imm_i}"/>
+  </items>
+  <items xsi:type="Item" name="LW">
+    <texts xsi:type="Text" key="tlm.result" value="{ldata}"/>
+    <texts xsi:type="Text" key="tlm.mem" value="load"/>
+    <texts xsi:type="Text" key="tlm.addr" value="{rs1} + {imm_i}"/>
+  </items>
+  <items xsi:type="Item" name="SW">
+    <texts xsi:type="Text" key="tlm.mem" value="store"/>
+    <texts xsi:type="Text" key="tlm.addr" value="{rs1} + {imm_s}"/>
+    <texts xsi:type="Text" key="tlm.data" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="BEQ">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1} == {rs2} then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="BNE">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1} != {rs2} then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="ANDI">
+    <texts xsi:type="Text" key="tlm.result.op" value="and"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{imm_i}"/>
+  </items>
+  <items xsi:type="Item" name="ORI">
+    <texts xsi:type="Text" key="tlm.result.op" value="or"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{imm_i}"/>
+  </items>
+  <items xsi:type="Item" name="XORI">
+    <texts xsi:type="Text" key="tlm.result.op" value="xor"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{imm_i}"/>
+  </items>
+  <items xsi:type="Item" name="SLTI">
+    <texts xsi:type="Text" key="tlm.result" value="if {rs1}.asSigned() &lt; {imm_i}.asSigned() then {one} else {zero}"/>
+  </items>
+  <items xsi:type="Item" name="SLTIU">
+    <texts xsi:type="Text" key="tlm.result" value="if {rs1} &lt; {imm_i} then {one} else {zero}"/>
+  </items>
+  <items xsi:type="Item" name="SLT">
+    <texts xsi:type="Text" key="tlm.result" value="if {rs1}.asSigned() &lt; {rs2}.asSigned() then {one} else {zero}"/>
+  </items>
+  <items xsi:type="Item" name="SLTU">
+    <texts xsi:type="Text" key="tlm.result" value="if {rs1} &lt; {rs2} then {one} else {zero}"/>
+  </items>
+  <items xsi:type="Item" name="SLL">
+    <texts xsi:type="Text" key="tlm.result.op" value="shl"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="SRL">
+    <texts xsi:type="Text" key="tlm.result.op" value="shr"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="SRA">
+    <texts xsi:type="Text" key="tlm.result.op" value="ashr"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{rs2}"/>
+  </items>
+  <items xsi:type="Item" name="SLLI">
+    <texts xsi:type="Text" key="tlm.result.op" value="shl"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{shamt}"/>
+  </items>
+  <items xsi:type="Item" name="SRLI">
+    <texts xsi:type="Text" key="tlm.result.op" value="shr"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{shamt}"/>
+  </items>
+  <items xsi:type="Item" name="SRAI">
+    <texts xsi:type="Text" key="tlm.result.op" value="ashr"/>
+    <texts xsi:type="Text" key="tlm.result.a" value="{rs1}"/>
+    <texts xsi:type="Text" key="tlm.result.b" value="{shamt}"/>
+  </items>
+  <items xsi:type="Item" name="LUI">
+    <texts xsi:type="Text" key="tlm.result" value="{imm_u}"/>
+  </items>
+  <items xsi:type="Item" name="AUIPC">
+    <texts xsi:type="Text" key="tlm.result" value="{pc} + {imm_u}"/>
+  </items>
+  <items xsi:type="Item" name="JAL">
+    <texts xsi:type="Text" key="tlm.result" value="{pc} + {four}"/>
+    <texts xsi:type="Text" key="tlm.next_pc" value="{pc} + {imm_j}"/>
+  </items>
+  <items xsi:type="Item" name="JALR">
+    <texts xsi:type="Text" key="tlm.result" value="{pc} + {four}"/>
+    <texts xsi:type="Text" key="tlm.next_pc" value="({rs1} + {imm_i}).slice({xlen1}, 1).concat(bits(1, 0))"/>
+  </items>
+  <items xsi:type="Item" name="BLT">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1}.asSigned() &lt; {rs2}.asSigned() then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="BGE">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1}.asSigned() &gt;= {rs2}.asSigned() then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="BLTU">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1} &lt; {rs2} then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="BGEU">
+    <texts xsi:type="Text" key="tlm.next_pc" value="if {rs1} &gt;= {rs2} then {pc} + {imm_b} else {pc} + {four}"/>
+  </items>
+  <items xsi:type="Item" name="FENCE">
+  </items>
+</Library>
