@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1545
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: fast (docs only: `docs/decisions.md` and one memo)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane fast · de6391247 · docs-only
 Request: Alfonso, chat C-2026-11-30-2155, 2026-12-04 15:39: «Rispondo sì a Q1, Q2 e Q3 come raccomandate. Registra le righe R-DCN e R-SIM, coordina la parte board e Clock con la chat del simulatore» on `docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md`
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 

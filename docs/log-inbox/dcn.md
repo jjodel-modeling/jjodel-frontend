@@ -166,3 +166,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: non-visual merge (dcnOracle refusal), gates green
 **Notes**: Tip moved to `5ef0f08ad` (test-leftovers code merge) during the first attempt: aborted before any commit, re-measured on the new tip on the chat's instruction (RC-21). Union: `docs/log-inbox/dcn.md`, trunk entries first, then the S0 entry. Hook red: `laneRun.test.ts` chat-link case timed out at 15 s under load 110, 157/157 alone at load 30.
 **Prompt document name**: 2026-12-02 10:55
+
+## 2026-12-04 — docs: R-DCN-69..71 and R-SIM-151, dcn-tick on a Clock and class predicates (P-2026-12-04-1545)
+**Prompt**: `claude_2026-12-04_1545_prompt_dcn_tick_clock_rows.md`: register the rows of Alfonso's 15:39 ratification (Q1, Q2, Q3 as recommended) of the proposal memo on dcn-tick, classification LEDs and dynamic class names as predicates, and write the memo to the simulator front.
+**Files touched**: `docs/decisions.md` (`de6391247`: R-DCN-69, R-DCN-70, R-DCN-71 after R-DCN-68; new subsection with R-SIM-151 after R-SIM-150); `docs/ratifiche/claude_2026-12-04_memo_dcn_to_simulator_tick_clock_led.md` (`beb31ca3d`); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No later R-DCN or R-SIM row existed. The R-SIM section carries no rule reserving rows to the simulator chat. R-DCN-71 reads in the register as amending R-DCN-7; R-DCN-7 untouched. Both commit subjects shortened for the 72-char gate. Gates: check:addonly, decisionsQuery.test.ts 25/25, check:docs. Status flip waits for the chat's GO.
+**Prompt document name**: 2026-12-04 15:45
