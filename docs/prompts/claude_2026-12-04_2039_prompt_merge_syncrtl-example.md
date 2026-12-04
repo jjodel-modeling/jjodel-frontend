@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-2039
 Chat: —
 Request: none (rendered by lane-run, no chat URL known for no --chat)
 Lane: full (merge; 1 conflict: `docs/log-inbox/hw-notation.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane merge · ae223b3d2 · verifica visiva della chat passata (card, canvas arb3, preview 1100x972 147 KB); red gates pre-existing: vitest dataManagerPicker and a dcnToEsm timeout, check:docs B and D on another chat's entry in docs/claude-code-log.md
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-2039 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

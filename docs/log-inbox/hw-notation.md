@@ -73,3 +73,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-04 19:05
 
 **Ticket** (P-2026-12-04-1905): on the canvas an empty Conj prints `and()` (mutex, priority of arb3) and a single-operand Conj prints its operand alone, where the generator's .rtl prints `and(req_cpu)`. The expression binding's choice, canvas only; the four generated files are byte-identical to the expected ones.
+
+## 2026-12-04 — feat: merge syncrtl-example into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-04-2039, direct merge of the SyncRTL gallery example (P-2026-12-04-1905)
+**Files touched**: frontend/public/examples/syncrtl/, frontend/public/library/gallery/syncrtl-sv/, catalog row, build and snapshot scripts, gallery test, oracle test, probe (merge ae223b3d2)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat C-2026-12-04-0035: gallery card, arb3 canvas, preview)
+**Notes**: Merge blocked only by gates red before it: vitest dataManagerPicker plus a dcnToEsm timeout under load, check:docs B and D on another chat's entry. Closed by the chat. Entry 298884 bytes within R-HWF-4; arb3_rr left out for size.
+**Prompt document name**: 2026-12-04 20:39
