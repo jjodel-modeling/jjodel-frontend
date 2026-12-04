@@ -1,0 +1,30 @@
+## Import: problems=[] errors=[] collisions=0 imported=[{"index":0,"metamodelId":"Pointer1700000000000_USER_1","generatorId":"g1","name":"syncrtl"}] writes=1 keys=[["genGenerators"]]
+genGenerators stored: 20698 chars; the file: 24153 chars
+templates whose body holds the text «Pointer» (the clone's text pass would rewrite it): []
+before save: generators [["default","Default",0],["g1","syncrtl",40]] defects=0
+  design.smv: byte-identical (2656 chars, errors 0)
+  design.sv: byte-identical (1701 chars, errors 0)
+  design.sva.sv: byte-identical (3301 chars, errors 0)
+  design.rtl: byte-identical (2055 chars, errors 0)
+
+## Save: store JSON 24471 chars, compressed 4638 UTF-16 chars (13482 bytes as UTF-8 in the .jjodel)
+decompressed equals the saved JSON: true
+after reload: metamodel id Pointer9999999999999_USER_1, generators [["default","Default",0],["g1","syncrtl",40]] defects=0
+encodeGenerators before === after: true
+  design.smv: byte-identical (2656 chars, errors 0)
+  design.sv: byte-identical (1701 chars, errors 0)
+  design.sva.sv: byte-identical (3301 chars, errors 0)
+  design.rtl: byte-identical (2055 chars, errors 0)
+
+## Re-export: byte-identical to the imported file: false; top-level fields that differ: []
+
+## Sizes
+- frontend/public/examples/codegen/turnstile.jjodel: 73911 bytes on disk, store 155008 chars, 104 D-records (DObject 10, DValue 25, DGraphVertex 0, DVoidVertex 0, DEdge 17); store chars per D-record 1490; metamodel _state keys [["DemoESM",["simEnabled","simNode","simInitial","simTerminal","simTransition","simOwnedTransitions","simNextState","simTrigger","simGuard","simAction","simEntry","simProfile","genTemplates"]]]
+- frontend/public/examples/codegen/petri-producer-consumer.jjodel: 98265 bytes on disk, store 260091 chars, 208 D-records (DObject 32, DValue 64, DGraphVertex 0, DVoidVertex 0, DEdge 37); store chars per D-record 1250; metamodel _state keys [["DemoPetri",["simEnabled","simNode","simInitialMarking","simBound","simTransition","simArc","simArcSource","simArcTarget","simArcWeight","simInhibitorArc","simGuard","simProfile","genTemplates"]]]
+- frontend/public/library/gallery/petri-producer-consumer/1.jjodel: 114455 bytes on disk, store 291623 chars, 214 D-records (DObject 32, DValue 64, DGraphVertex 0, DVoidVertex 0, DEdge 37); store chars per D-record 1363; metamodel _state keys [["DemoPetri",["simEnabled","simNode","simInitialMarking","simBound","simTransition","simArc","simArcSource","simArcTarget","simArcWeight","simInhibitorArc","simGuard","simProfile","genTemplates"]]]
+- micron-proto metamodels/SyncRTL.ecore: 19224 bytes
+- micron-proto templates/generator-syncrtl.json: 24153 bytes
+- micron-proto out/arb3-syncrtl.xmi: 7668 bytes
+- micron-proto out/arb3_rr-syncrtl.xmi: 17225 bytes
+- micron-proto out/battery/battery-alu.xmi: 8492 bytes
+- micron-proto out/battery/battery-regfile.xmi: 6481 bytes
