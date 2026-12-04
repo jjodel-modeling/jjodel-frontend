@@ -19,8 +19,14 @@
  *   from the back end (R-OL-5); `unclassified` and `ambiguous` are `haltUnless`
  *   predicates (A2, R-OL-11);
  * - coherence (R-OL-12, R-OL-17): φ as `INVARSPEC`, persistence and response as
- *   bounded `LTLSPEC` over committed steps, each window guarded by `halted`.
- * Out of 3a, refused: Sync, redefinitions, arguments. Pure apart from the
+ *   bounded `LTLSPEC` over committed steps, each window guarded by `halted`;
+ * - redefinitions (slice 3b, P-2026-12-04-1737, R-OL-10): a static invocation
+ *   and its redefinitions are one operation, as one step of the nucleus
+ *   (R-DCN-22); `pre` is the disjunction of their guards, each write is gated
+ *   by the guard of the contribution that makes it, and a firing where two
+ *   active contributions write one slot, or an active one halts every time,
+ *   halts through `haltWhen` (A1, R-OL-11).
+ * Refused: Sync, arguments. Pure apart from the
  * evaluator. Imports `model/simulation/` and `model/objectLayer/` only.
  */
 
@@ -387,6 +393,64 @@ class Translation {
         return { pre: olAnd(parts), defect: null };
     }
 
+    // ── R-OL-10: an invocation and its redefinitions ────────────────────────
+
+    /**
+     * The operation of a static invocation, `parts[0]`, and its redefinitions,
+     * as the fused step of `dcnNucleus` (R-DCN-22): enabled when some
+     * contribution is; each write under the guard of the contribution that
+     * makes it, the value kept otherwise; a firing halts when an active
+     * contribution halts every time or two active ones write one slot
+     * (`double-assignment`, R-SIM-17), so `haltWhen` (A1). `null` when a
+     * contribution is untranslatable.
+     */
+    fused(parts: readonly DcnEntry[], event: string): { readonly op: Pick<OlOperation, 'pre' | 'body' | 'halt' | 'haltWhen'>; readonly comment: string | null } | null {
+        const guards: JjelExpression[] = [];
+        const halts: JjelExpression[] = [];
+        const comments: string[] = [];
+        const writes = new Map<string, { readonly target: JjelExpression; readonly by: { readonly guard: JjelExpression; readonly value: JjelExpression }[] }>();
+        for (const p of parts) {
+            const where = `${this.label(p.instance)}.${this.label(p.element)}`;
+            const who = p.guard.classifiedAs === null ? 'the static operation' : `the redefinition in ${this.label(p.guard.classifiedAs)}`;
+            const g = this.guard(p, event);
+            if (g === null) return null;
+            if (g.defect !== null) {
+                comments.push(`${who} never enabled, guard defect (R-OL-6): ${g.defect}`);
+                continue;
+            }
+            const b = this.body(p, where);
+            if (b === null) return null;
+            guards.push(g.pre);
+            if (b.halt !== null) {
+                halts.push(g.pre);
+                comments.push(`halts when ${who} is enabled: ${b.halt}`);
+                continue;
+            }
+            for (const a of b.actions) {
+                if (a.kind !== 'assign') continue;
+                const key = (a.target as { attribute: string }).attribute;
+                let w = writes.get(key);
+                if (!w) writes.set(key, w = { target: a.target, by: [] });
+                for (const other of w.by) halts.push(olAnd([other.guard, g.pre]));
+                w.by.push({ guard: g.pre, value: a.value });
+            }
+        }
+        const pre = olOr(guards);
+        const haltWhen = olOr(halts);
+        const body: OlAction[] = [];
+        for (const { target, by } of writes.values()) {
+            let value: JjelExpression = target;
+            for (const { guard, value: v } of [...by].reverse()) {
+                value = guard.type === 'Literal' && guard.value === true ? v : { type: 'IfThenElse', condition: guard, thenBranch: v, elseBranch: value };
+            }
+            body.push({ kind: 'assign', op: ':=', target, value });
+        }
+        const comment = comments.length > 0 ? comments.join('; ') : null;
+        if (haltWhen.type === 'Literal' && haltWhen.value === true) return { op: { pre, body: [], halt: true }, comment };
+        if (haltWhen.type === 'Literal' && haltWhen.value === false) return { op: { pre, body }, comment };
+        return { op: { pre, body, haltWhen }, comment };
+    }
+
     // ── A2: unclassified and ambiguous ──────────────────────────────────────
 
     haltUnless(): JjelExpression[] {
@@ -499,9 +563,22 @@ class Translation {
             }
         }
         const events: string[] = [];
+        // R-OL-10: the redefinitions of each static invocation, in net order; they are no operation of their own.
+        const redefinitions = new Map<string, DcnEntry[]>();
+        for (const t of this.compiled.net.transitions) {
+            const s = this.m.redefines.get(t.id);
+            const e = this.compiled.entries.get(t.id);
+            if (s === undefined || e === undefined) continue;
+            const where = `${this.label(e.instance)}.${this.label(e.element)}`;
+            if (!this.compiled.entries.has(s)) { this.untranslatable(where, `redefines ${s}, which is no transition of the run`); continue; }
+            if (e.inputs.length > 0) { this.untranslatable(where, 'an operation with arguments is outside slice 3b'); continue; }
+            let list = redefinitions.get(s);
+            if (!list) redefinitions.set(s, list = []);
+            list.push(e);
+        }
         for (const t of this.compiled.net.transitions) {
             const e = this.compiled.entries.get(t.id);
-            if (e === undefined) continue;
+            if (e === undefined || this.m.redefines.has(t.id)) continue;
             const where = `${this.label(e.instance)}.${this.label(e.element)}`;
             if (e.inputs.length > 0) { this.untranslatable(where, 'an operation with arguments is outside slice 3a'); continue; }
             if (t.triggers.length !== 1) { this.untranslatable(where, `${t.triggers.length} triggers`); continue; }
@@ -518,6 +595,14 @@ class Translation {
             if (!events.includes(event)) events.push(event);
             this.events.set(event, trigger);
             const x = entity(e.instance);
+            const extra = redefinitions.get(t.id);
+            if (extra !== undefined) {
+                const fused = this.fused([e, ...extra], trigger);
+                if (fused === null) continue;
+                x.operations.push({ name, ...fused.op, triggers: [event] });
+                if (fused.comment !== null) x.comments[name] = fused.comment;
+                continue;
+            }
             const g = this.guard(e, trigger);
             if (g === null) continue;
             if (g.defect !== null) {
@@ -583,9 +668,6 @@ export function dcnResponse(t: OlFormula, r: OlFormula, k: number): OlFormula {
 
 /** The `OlProgram` of a DCN run under Interleave, with the name table, the notes and the properties in order. */
 export function fromDcnRun(m: DcnStepModel, snapshot: SimSnapshot, options: FromDcnRunOptions = {}): FromDcnRunResult {
-    const refused: OlDefect[] = [];
-    if (m.redefines.size > 0) refused.push({ code: 'untranslatable', message: 'redefinitions are outside slice 3a' });
-    if (refused.length > 0) return { ok: false, defects: refused };
     const tr = new Translation(m, snapshot);
     const { program, properties } = tr.program(options);
     if (tr.defects.length > 0) return { ok: false, defects: tr.defects };
