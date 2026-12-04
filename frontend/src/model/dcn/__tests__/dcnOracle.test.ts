@@ -271,7 +271,7 @@ interface OracleOf { planDefects?: unknown[]; variables?: VariableSpec[]; dcnEdi
  */
 function asProduct(side: EsmOracleSide): EsmOracleSide {
     const v = side.view;
-    const extra: Record<string, { cls: string; slots: Record<string, unknown[]> }> = {
+    const extra: Record<string, { cls: string; slots: Record<string, readonly unknown[]> }> = {
         P_pair: { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'] } },
     };
     const machine = 'M_c1_Level';
@@ -279,7 +279,7 @@ function asProduct(side: EsmOracleSide): EsmOracleSide {
     for (const st of states) {
         extra[`P_part_${st}`] = { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'], classes: v.values(st, 'classes'), reason: v.values(st, 'reason') } };
     }
-    const values = (id: string, feature: string): unknown[] => {
+    const values = (id: string, feature: string): readonly unknown[] => {
         if (extra[id]) return (extra[id].slots[feature] ?? []).filter(x => x !== null && x !== undefined && x !== '');
         if (id === machine && feature === 'viewpoint') return [];
         if (id === machine && feature === 'pairs') return ['P_pair'];
