@@ -71,3 +71,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: object-layer module, probe fixture and docs only, no UI file; all gates green
 **Notes**: Rollback tag `pre-ol-dcn-3a` on `4a83040b6` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1729/result.json`.
 **Prompt document name**: 2026-12-04 17:29
+
+## 2026-12-04 — feat: object layer slice 3b, redefinitions in DCN front end C (P-2026-12-04-1737)
+**Prompt**: `claude_2026-12-04_1737_prompt_object_layer_dcn_3b.md`: lift the 3a redefinition refusal in `fromDcnRun.ts` under R-OL-10 (one operation per invocation, `pre` the OR of the contribution guards, each write gated by its guard, a double write of two active contributions halting through `haltWhen`) and prove nuXmv parity with `dcnNucleus` under Interleave on the bench model with `land`. Two-phase in session, continued after one context ceiling.
+**Files touched**: `26b9037aa` `docs/discovery/discovery_2026-12-04_object_layer_dcn_3b.md`; `643242847` `frontend/src/model/objectLayer/fromDcnRun.ts`, `__tests__/fromDcnRun.test.ts`, `__tests__/fixtures/dcn/benchDcn.ts`; `595167628` `__tests__/fixtures/dcn/benchDcn.ts`, `bench.smv`, `bench_pre.smv`, `bench_double.smv`, `dcn-bench-oracle.json`, `__tests__/fromDcnRun.bench.test.ts`, `__tests__/fromDcnRun.bench.oracle.test.ts`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/objectLayer` and `src/model/simulation/dcn` 18 files, 354 tests passed, 3a oracle rerun green, drone goldens and `dcn-oracle.json` byte-identical.
+**Out-of-scope changes**: no. Ten files, above five (RC-11), all inside the declared perimeter, listed in Files touched; `smvNames.ts` not needed.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0 reachable sets equal the nucleus BFS: bench 6392, pre 2208, double 6508. Witnesses replayed: both contributions in one step; static guard false with the redefinition alone; double write halting `double-assignment dji.speed` on the nucleus and through `haltWhen`. Mutation bench 9/9 killed on assertions; M3 survived the text tests at first (the printer folds `TRUE ? v : x`), killed by reading `op.body`. Detail in the commit body of `595167628`.
+**Prompt document name**: 2026-12-04 17:37
