@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1605
 Chat: C-2026-12-04-1527
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane ol-dcn-3a · ecbf24e1a, 0f4fe4f8a · jjel import (qualifyBareNames) accepted after the fact
 Lane: full (new files in the object-layer module, reads the DCN nucleus, no critical zone, no existing file outside the module modified)
 Depends: P-2026-12-04-1535 (haltWhen, haltUnless, branch ol-halts at 2588802c7, merged into this branch at its start, and into the trunk separately), ratification P-2026-12-01-0650
 Request: https://claude.ai/code/session_01DQt9R4ye5mgEuo3QAonver
