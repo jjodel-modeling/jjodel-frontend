@@ -284,3 +284,81 @@ Rules and data that do not split cleanly:
 - **Today's check.** `isa_conformance_<op>`: when `ex` and the instruction is `op`, `wen`, `rd`, `wdata` and the memory
   port equal the library's `reference` effect evaluated on the shadow state (`sh_pc`, `sh_val`). With TLM, the
   reference effect is the TLM operation's body; the observer shape stays.
+
+## 7. Q5: plan
+
+Both lanes write under the example's home of R-HWF-5 (`frontend/public/examples/syncrtl/`), in a `tlm/` folder of
+their own, plus one bridge file each on the trunk. Paths are proposals: L1 (the example) has not landed on this tree
+and the lanes must discover them again (P2).
+
+### L4: Brief to TLM (front hw-notation)
+
+- **Scope.** The TLM metamodel (the profile of §3: OL-Core concepts plus transaction, decode, port markers, indexed
+  state, origin), `Brief.ecore` (R-HWF-7 lets it ship with this lane), `Brief2TLM.jjtl`, template-free effect slots for
+  the kernel library (question C), a bridge TLM to `OlProgram` in TypeScript.
+- **Files.** `frontend/public/examples/syncrtl/tlm/TLM.*`, `.../tlm/Brief.ecore`, `.../tlm/Brief2TLM.jjtl`,
+  `.../tlm/library-tlm.*`; `frontend/src/model/objectLayer/fromTlm.ts` (beside `fromCompiledNet.ts`, `fromDcnRun.ts`)
+  and its test `frontend/src/model/objectLayer/__tests__/fromTlm.test.ts`.
+- **Gates.** On the 21 kernel Briefs: Brief to TLM runs; the bridge and `olToSmv` accept every model; nuXmv verdicts of
+  the arbiter Briefs equal the SyncRTL verdicts of micron-proto `out/*.nuxmv.md` (the q2 probe as the oracle); cores:
+  decode for every pick and `!halted`. `typecheck`, `build`, `test` on the touched area, `check:docs`.
+- **Not in scope.** TLM to SyncRTL, refinement, cosimulation, OL-Core gaps G2 to G5 (worked around as in the probes).
+
+### L5: TLM to SyncRTL and refinement (front hw-notation, after L4's metamodel is frozen)
+
+- **Scope.** `TLM2SyncRTL.jjtl` with the realization template as its parameter; requirement patterns moved to it;
+  refinement observers generated from the TLM model (the `reference`, `shadow`, `chk` shape fed by the TLM operation's
+  body); for the arbiter, a product check TLM against SyncRTL in nuXmv.
+- **Files.** `frontend/public/examples/syncrtl/tlm/TLM2SyncRTL.jjtl`, `.../tlm/refinement/*`, the lane's tests under
+  `frontend/src/model/objectLayer/__tests__/tlm2syncrtl*.test.ts`. No file of L4 is written, they are read only.
+- **Gates.** The q5 oracle of `discovery_2026-12-04_syncrtl_in_jjodel.md`: for 21 of 21 kernel Briefs, Brief to TLM then
+  TLM to SyncRTL yields the SyncRTL that `Brief2SyncRTL.jjtl` yields, except the properties replaced by generated
+  observers, which must give the same nuXmv verdicts; `arb3_rr` product refinement holds; `typecheck`, `build`, `test`.
+
+### Later, not planned here
+
+- **L6, cosimulation of TLM** against Unicorn (and Sail once installed) on `rv_pf32`: needs an executor of TLM models,
+  which does not exist (no OL interpreter in TypeScript). An install of `sail_riscv_sim` is outside any lane (no
+  installs).
+- **OL front tickets** for G1 (indexed state), G2 (variable shifts), G4 (local definitions), G5 (past time,
+  assumptions); G3 is ticket P-2026-10-20-2331 already.
+
+## 8. Risks
+
+- The two TLM models were written by hand. Brief to TLM may produce a different structure; the counts of §4 measure the
+  vocabulary, not the transformation.
+- The q4 check is one step over the combinational choice. Latency, the `waited` counters and the level request are not
+  covered; the trace relation needs the product model of L5.
+- `rv_pf4`'s effects are hand-written and checked only by three invariants. At xlen 4 no independent semantics exists
+  (`rv_cosim.py` is 32-bit), so an error in an effect would go unseen until L6.
+- Scale is not measured: 32 operations at xlen 4 give 60 KB of SMV and 9 to 11 s of nuXmv. At xlen 32, with operands
+  repeated in every operation (G4) and the register file unrolled (G1), `rv_pf32` may not be checkable by BDD.
+- R-OL-9's OL-Core metamodel is not on this tree; a profile in the strict sense needs it (question D).
+- `docs/discovery/harness/node_modules/` appeared untracked during the probe runs (vitest cache from `--root`); it is
+  not committed.
+
+## 9. Questions for Alfonso
+
+**A. Is the arbitration policy part of TLM?** Measured (§4.1): round robin satisfies bounded wait and fails priority,
+fixed priority the reverse, on the TLM model with no clock. R-HWF-1 puts policy under "how".
+Recommended: yes, policy goes in TLM, and R-HWF-1's "how" reads latency, encoding and pipeline.
+
+**B. In which unit does the Brief state a bound?** Today cycles (`bound 3`, monitor `wait_q <= 3`); at TLM the same
+requirement is 2 grants for three requesters.
+Recommended: the Brief states the bound in transactions; the cycle bound becomes a property that TLM to SyncRTL derives
+from the template's latency.
+
+**C. How does the library give TLM its effects?** 31 of 32 effects read template names today (§4.2).
+Recommended: a second, template-free slot per library item over architectural names, read by Brief to TLM; the current
+slots stay for the template.
+
+**D. Is the TLM metamodel a profile of R-OL-9's OL-Core metamodel, which is not on the trunk yet?**
+Recommended: a small TLM metamodel of its own with a TypeScript bridge to `OlProgram` (as `fromCompiledNet.ts`), so L4
+does not wait for R-OL-9; it becomes a profile when R-OL-9 lands.
+
+**E. Indexed state: OL-Core or TLM only?**
+Recommended: OL-Core, an indexed state type unrolled by `olToSmv`, as a lane of the OL front; TLM uses it.
+
+**F. A request that drops without a grant: TLM `withdraw` or a SyncRTL assumption?**
+Recommended: a `withdraw` operation at TLM, so no new SyncRTL construct is needed and the bounded wait is stated over
+requests still pending.
