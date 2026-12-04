@@ -21,7 +21,7 @@ Decisions read: R-HWF-1 to R-HWF-8, R-OL-1 to R-OL-12 (`docs/decisions.md`).
   bounded wait only with round robin, measured on the TLM model), so it is "what", and belongs to TLM; R-HWF-1 lists
   policy under "how". What is "how" for the arbiter is the registered grant (one cycle) and the cycle unit of the bound.
 - **Split (Q3).** Library semantics, picks and the requirement intent go to Brief to TLM; the realization template, its
-  exposes and the template's decoders go to TLM to SyncRTL. Not clean: the 31 `mk*` rules and the generic machinery
+  exposes and the template's decoders go to TLM to SyncRTL. Not clean: the 34 `mk*` rules and the generic machinery
   are needed on both sides; the requirement patterns are written over cycle-level signals; the library's slots read
   template names; the `reference` macro with `shadow`/`chk` is already the refinement map, not a translation.
 - **Checks (Q4).** TLM against the Brief: works today through `olToSmv` and nuXmv (both cases). TLM against Sail or
@@ -200,3 +200,87 @@ with architectural ones (a renaming of 12 names, read but not measured as comple
 
 Template registers of `PIPE3_FORWARD`: `pc ex_v ir ex_pc a b wb_v wb_rd wb_data rf`. None of them is architectural
 except `pc` and `rf`; this is the microarchitecture that TLM leaves out.
+
+## 5. Q3: split of `Brief2SyncRTL.jjtl`
+
+Measured on the file: 328 lines, 31 helpers, 34 rules `mk*` (one per SyncRTL class), one entry rule
+`Brief b -> Module`. The rules carry no hardware knowledge. They are a generic expander: `lows` walks a list of
+SyncRTL-shaped nodes taken from the library and from the realization template, resolves `ForEach` over the picked
+items, `Use` over the library's macros and item slots, and copies every node into the output with one `mk*` rule.
+The knowledge is in the data. So the split is first a split of the data (library and requirement intent to Brief to
+TLM; realization template to TLM to SyncRTL) and only then a split of the rules.
+
+| Group (lines) | Elements | Brief to TLM | TLM to SyncRTL | Splits cleanly |
+|---|---|---|---|---|
+| context: `bind val look subst` (24-35) | 4 | yes | yes | no: generic, needed on both sides |
+| integers: `ev idiv evo` (37-54) | 3 | yes (xlen, nregs) | yes (widths) | no: generic |
+| accessors: `lib brief item prop text` (57-64) | 5 | library, Brief | Brief, realization | no: generic |
+| selection: `test picked words order candidates chosen` (67-95) | 6 | yes: picks select the operations | yes: the template iterates over the picked items to build its decoder | no: same machinery, different data |
+| use: `slots macro withArgs` (98-107) | 3 | the library item's slots (effect) | the realization item's slots (decoder) | no: `slots` merges both lists in one helper (lines 98-100); the split cuts it in two |
+| dispatch: `lows lowArg one low` (110-163) | 4 | yes | yes | no: generic |
+| expression rules `mkRef` to `mkSra` (166-259) | 27 | needed with a TLM target (OL-Core expression) | needed with the SyncRTL target | no: duplicated, not split |
+| temporal rules `mkGlobally mkNext mkPrev` (178-180) | 3 | `G`, `X` map to `OlFormula`; `Prev` has no target (G5) | yes | partly |
+| structure: `mkPort mkRegister mkWire mkProperty` (260-287) | 4 | `Port` to an input or a port component; `Register` only for architectural state (`pc`, `rf`); `Wire` has no TLM target (G4); `Property` to `OlSpec` | yes | partly |
+| `top` (290) | 1 | the Brief and its parameters | binds `realization` | yes: the realization binding moves |
+| `exposed` (299) | 1 | no | yes: `exposes` is the abstraction function | yes: goes to TLM to SyncRTL, as the refinement map |
+| `part patterns wanted observers` (302-316) | 4 | which requirement kinds the Brief asks for | the pattern bodies, written over the observables | no |
+| entry `Brief b -> Module` (320-328) | 1 | becomes `Brief b -> TLM` | becomes `TLM t, Realization m -> Module` | yes |
+
+The microarchitecture as a parameter (R-HWF-1) already exists: it is `b.realization`, a reference of the Brief to a
+template. The split moves it from the Brief to the second transformation's argument list.
+
+Rules and data that do not split cleanly:
+
+1. **The 34 `mk*` rules and 22 of the 31 helpers** (context, integers, accessors, selection, dispatch) are needed on
+   both sides. Brief to TLM needs the same expander
+   with a different target metamodel. Either the expander is written twice, or Brief to TLM emits SyncRTL-shaped
+   expressions and a mapping SyncRTL expression to OL-Core expression follows.
+2. **`slots`** returns the library item's slots and the realization item's slots as one list. In the split the first
+   half feeds TLM (effects) and the second the template (decoders).
+3. **Library slots read template names** (Q2: 12 free names such as `a`, `b`, `ir`, `dmem_*`). An effect slot cannot be
+   lowered to TLM without a renaming to architectural names, or a second slot.
+4. **Requirement patterns** are written over the observation contract: `req_q`, `grant_q`, `ex`, `pcx`, `wen`, `rd`,
+   `wdata`, `dmem_*`, all cycle-level. Today they can only live in TLM to SyncRTL. Brief to TLM needs a TLM form of
+   each pattern (arbiters: Q2 shows they are small; cores: vacuous, see Q1).
+5. **The `reference` macro (library, `rv_pf4.xmi:923`), `shadow` (`:1381`) and `chk` (`:1422`)** used by the
+   `ISA_CONFORMANCE` and `NO_HAZARD` patterns are not a translation: they are the refinement map from the pipeline to
+   the ISA, with the ISA's effect taken from the library. After the split the reference effect should come from the
+   TLM operation, and these become generated refinement observers (Q4, L5).
+6. **The arbitration policy** sits in the realization (`template ROUND_ROBIN`, wires `sel_*`), but Q2 shows it decides
+   the requirements. Brief to TLM needs it, so the template name alone no longer belongs only to the second step.
+
+## 6. Q4: checks of R-HWF-2
+
+| Link | Check | Tool today | State | Missing |
+|---|---|---|---|---|
+| TLM against the Brief | requirements as invariants and LTL on the TLM model | `olToSmv` and nuXmv | works: both cases measured (§4) | Brief to TLM to generate the model and the properties; G5 (past time, assumptions); the bound's unit. The Jjodel simulator runs `CompiledNet` and DCN, not `OlProgram`: there is no OL interpreter in TypeScript |
+| TLM against the ISA (cores) | step by step comparison with an independent semantics | `tools/rv_cosim.py` (Unicorn and Sail, 32 registers plus pc plus stores after each retired instruction, which is one TLM step) | cannot run on TLM | an executor of TLM models; a 32-bit TLM model (`rv_pf32`, not `rv_pf4`: the tool is 32-bit only); `sail_riscv_sim` not installed; Homebrew `python3` has a broken `pyexpat` (prior discovery §9) |
+| SyncRTL against TLM | refinement: state to registers, operation to cycles | arbiter: q4 probe; cores: the `isa_conformance_*`, `_undecoded`, `_pc`, `no_hazard` patterns over the library's `reference` | arbiter measured on one step; cores present in shape | observers generated from the TLM model; a product check in nuXmv over traces; an environment convention for a level request |
+| SystemVerilog against SyncRTL | simulation | `out/tb_arb3*.sv`, `out/tb_*_nuxmv.sv` (nuXmv traces replayed), Verilator at `/opt/homebrew/bin/verilator` | exists for arbiters | no testbench for cores |
+
+### 6.1 Refinement relation for arb3_rr (measured, one step)
+
+- **State.** TLM `pending(q)` to SyncRTL `req_q` in the cycle of the choice; TLM `last` to SyncRTL `last` (same
+  encoding, reset 2); TLM `waited(q)` has no register: the SyncRTL monitor `wait_q` counts cycles, not grants.
+- **Operation.** One TLM `grant_q` is one cycle in which `sel_q` holds; the output `grant_q` rises one cycle later
+  (`grant_q_r next sel_q`). One TLM `request` is a rising `req_q`.
+- **Measured** (`probe_2026-12-04_tlm_q4_refinement.out.txt`): for all 24 states (3 request bits by `last` in 0..2) the
+  SyncRTL selects at most one requester, the TLM guards leave no choice, the selected requester is the same 24 of 24
+  times, and the next `last` agrees 24 of 24. Positive control: the fixed-priority TLM guard agrees in only 18 of 24, so
+  the comparison has signal.
+- **Not covered.** This is one step of a simulation relation over the combinational choice, not the trace relation.
+  The SyncRTL `req` is a level that may drop without a grant; TLM `pending` is held until granted. Either TLM gets a
+  `withdraw` operation or the SyncRTL side assumes that a request is held until granted. The full check is a product
+  model in nuXmv (L5).
+
+### 6.2 Refinement relation for rv_pf4 (read)
+
+- **State.** From the template's `exposes`: architectural register `i` is
+  `wb_v & wb_rd == i ? wb_data : rf[i]` (the write-back forward), checked on one symbolic register `chk` (frozen, any
+  value) instead of all of them; the TLM `pc` relates to the pipeline's `ex_pc` (`pcx`) at retirement.
+- **Operation.** `PIPE3_FORWARD`: accepted at cycle t, in EX at t+1 (retirement, `ex = ex_v`), written to `rf` at t+2.
+  One TLM operation is the cycle in which `ex_v` holds with that instruction in `ir`. A taken branch or jump flushes
+  the instruction fetched behind it, so one TLM step is one EX cycle plus bubbles (count read, not measured).
+- **Today's check.** `isa_conformance_<op>`: when `ex` and the instruction is `op`, `wen`, `rd`, `wdata` and the memory
+  port equal the library's `reference` effect evaluated on the shadow state (`sh_pc`, `sh_val`). With TLM, the
+  reference effect is the TLM operation's body; the observer shape stays.
