@@ -6,3 +6,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 
 ---
 
+
+## 2026-12-04 — discovery: SyncRTL in Jjodel, prototype chain measured on the trunk
+**Prompt**: P-2026-12-04-1748, discovery read-only: does the micron-proto SyncRTL chain (Ecore, generator, XMI, Brief2SyncRTL.jjtl) run on the trunk, SV lint, packaging as an example, textual notation, Phase 2 plan
+**Files touched**: docs/discovery/discovery_2026-12-04_syncrtl_in_jjodel.md (680aac822, 666e11bd8, faf358422, 3861707de); docs/discovery/harness/probe_2026-12-04_syncrtl_q1_import_generate.test.ts and .out.txt (680aac822); ..._q3_save_reload.test.ts and .out.txt (666e11bd8); ..._q4_textual.test.ts and .out.txt (faf358422); ..._q5_jjtl.test.ts and .out.txt (3861707de); docs/log-inbox/hw-notation.md
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: All six questions answered: 20 of 20 files byte-identical, Verilator clean bar SYNCASYNCNET, generator survives save and clone, textual round trip lossy, Brief2SyncRTL 21 of 21 Briefs. Partial because broken Homebrew python3 (pyexpat) made one kxmi.py run write micron-proto/tools/kernel/__pycache__/build_ecore.cpython-314.pyc, a write the prompt forbade (report section 9); one q5 run at load 105. 10 files, all in declared scope.
+**Prompt document name**: 2026-12-04 17:48
