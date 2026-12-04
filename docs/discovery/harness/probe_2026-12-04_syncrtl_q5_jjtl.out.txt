@@ -1,0 +1,100 @@
+## Brief.ecore: success=true errors=[]; 70 classes, nsURI http://jjodel.io/hw/brief/kernel
+## Brief2SyncRTL.jjtl: 328 lines, 4233 tokens, parse errors 0
+
+### arb3_fixed: XMI import success=true objects=143 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 143 flat objects (importer); execute 136 ms, success=true, warnings 0, errors 0
+OK vs out/arb3_fixed-syncrtl.json: objects ref 168 out 168, differences 0 (expected 0)
+
+### arb3_fixed_a1: XMI import success=true objects=144 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 144 flat objects (importer); execute 50 ms, success=true, warnings 0, errors 0
+OK vs out/arb3_fixed-syncrtl.json: objects ref 168 out 185, differences 1 (expected 1)
+  .properties: len 6 vs len 7
+
+### arb3_rr: XMI import success=true objects=191 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 191 flat objects (importer); execute 96 ms, success=true, warnings 0, errors 0
+OK vs out/arb3_rr-syncrtl.json: objects ref 240 out 240, differences 0 (expected 0)
+
+### arb3_rr_a1: XMI import success=true objects=192 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 192 flat objects (importer); execute 85 ms, success=true, warnings 0, errors 0
+OK vs out/arb3_rr-syncrtl.json: objects ref 240 out 257, differences 1 (expected 1)
+  .properties: len 6 vs len 7
+
+### arbiter3: XMI import success=true objects=134 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 134 flat objects (importer); execute 11 ms, success=true, warnings 0, errors 0
+OK vs out/arb3-syncrtl.json: objects ref 108 out 108, differences 0 (expected 0)
+
+### core_mc: XMI import success=true objects=2009 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2009 flat objects (importer); execute 91 ms, success=true, warnings 0, errors 0
+OK vs out/core/core_mc-syncrtl.json: objects ref 961 out 961, differences 0 (expected 0)
+
+### core_mc4: XMI import success=true objects=2009 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2009 flat objects (importer); execute 90 ms, success=true, warnings 0, errors 0
+OK vs out/core/core_mc4-syncrtl.json: objects ref 961 out 961, differences 0 (expected 0)
+
+### core_pf4: XMI import success=true objects=2131 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2131 flat objects (importer); execute 105 ms, success=true, warnings 0, errors 0
+OK vs out/core/core_pf4-syncrtl.json: objects ref 1065 out 1065, differences 0 (expected 0)
+
+### core_ps4: XMI import success=true objects=2131 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2131 flat objects (importer); execute 164 ms, success=true, warnings 0, errors 0
+OK vs out/core/core_ps4-syncrtl.json: objects ref 1065 out 1065, differences 0 (expected 0)
+
+### rv_mc32: XMI import success=true objects=2031 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2031 flat objects (importer); execute 492 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_mc32-syncrtl.json: objects ref 2524 out 2524, differences 0 (expected 0)
+
+### rv_mc32_p1: XMI import success=true objects=2033 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2033 flat objects (importer); execute 736 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_mc32-syncrtl.json: objects ref 2524 out 2542, differences 2 (expected 2)
+  .properties: len 36 vs len 37
+  .regs: len 10 vs len 11
+
+### rv_mc4: XMI import success=true objects=2031 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2031 flat objects (importer); execute 471 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_mc4-syncrtl.json: objects ref 2524 out 2524, differences 0 (expected 0)
+
+### rv_mc8: XMI import success=true objects=2031 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2031 flat objects (importer); execute 412 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_mc8-syncrtl.json: objects ref 2524 out 2524, differences 0 (expected 0)
+
+### rv_pf32: XMI import success=true objects=2153 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2153 flat objects (importer); execute 431 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_pf32-syncrtl.json: objects ref 2680 out 2680, differences 0 (expected 0)
+
+### rv_pf32_p1: XMI import success=true objects=2155 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2155 flat objects (importer); execute 530 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_pf32-syncrtl.json: objects ref 2680 out 2697, differences 2 (expected 2)
+  .properties: len 36 vs len 37
+  .regs: len 14 vs len 15
+
+### rv_pf4: XMI import success=true objects=2153 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2153 flat objects (importer); execute 530 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_pf4-syncrtl.json: objects ref 2680 out 2680, differences 0 (expected 0)
+
+### rv_pf4_p1: XMI import success=true objects=2155 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2155 flat objects (importer); execute 484 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_pf4-syncrtl.json: objects ref 2680 out 2697, differences 2 (expected 2)
+  .properties: len 36 vs len 37
+  .regs: len 14 vs len 15
+
+### rv_pf8: XMI import success=true objects=2153 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2153 flat objects (importer); execute 2128 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_pf8-syncrtl.json: objects ref 2680 out 2680, differences 0 (expected 0)
+
+### rv_ps4: XMI import success=true objects=2153 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2153 flat objects (importer); execute 431 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_ps4-syncrtl.json: objects ref 2680 out 2680, differences 0 (expected 0)
+
+### rv_ps4_p1: XMI import success=true objects=2155 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2155 flat objects (importer); execute 386 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_ps4-syncrtl.json: objects ref 2680 out 2697, differences 2 (expected 2)
+  .properties: len 36 vs len 37
+  .regs: len 14 vs len 15
+
+### rv_ps4_p2: XMI import success=true objects=2155 roots=1 errors=[]; importer vs kxmi port: 0 differences
+source 2155 flat objects (importer); execute 377 ms, success=true, warnings 0, errors 0
+OK vs out/rv/rv_ps4-syncrtl.json: objects ref 2680 out 2697, differences 2 (expected 2)
+  .properties: len 36 vs len 37
+  .regs: len 14 vs len 15
+
+## 21 of 21 kernel Briefs match their reference as regress.sh defines it

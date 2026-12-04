@@ -1,7 +1,7 @@
 # Discovery: SyncRTL in Jjodel (the micron-proto RTL language, its SystemVerilog generator and its models)
 
 - Prompt-ID: P-2026-12-04-1748, `docs/prompts/claude_2026-12-04_1748_prompt_syncrtl_in_jjodel_discovery.md`
-- Sessions: `5894cd73-ced4-4d74-a82e-e608bde8ab47` (lane-run, questions 1-2), `1e213f82-f93c-4952-a578-e8eae96565a6` (continuation after the context ceiling, questions 3-6), chat C-2026-12-04-0035, front `hw-notation`
+- Sessions: `5894cd73-ced4-4d74-a82e-e608bde8ab47` (lane-run, questions 1-2), `1e213f82-f93c-4952-a578-e8eae96565a6` (continuation after the context ceiling, questions 3-4), `20b69617-bfce-41a9-a3d1-175618f3e4eb` (second continuation, questions 5-6), chat C-2026-12-04-0035, front `hw-notation`
 - Tree: `/Users/alfonso/jjodel-w-syncrtl`, branch `syncrtl-in-jjodel`, HEAD `0910327b8` at start
 - Executor model: claude-opus-5-5 (session banner)
 - Prototype: `/Users/alfonso/Downloads/micron-proto`, read only, never copied into the repo
@@ -33,8 +33,17 @@
    `word<4>`, `?:`, `[ ]`, `{a, b}` and the call forms are not expressible, and the parse of the print loses
    structure on 2 of 3 models (a case's `else`, and keyword classes ending in an expression), with no issue raised
    by the grammar check.
-5. Pending (section 7).
-6. Pending (section 8).
+5. **`Brief2SyncRTL.jjtl` runs on the trunk and reproduces `out/` on all 21 kernel Briefs.** The `extraBindings`
+   patch is in the trunk, equivalent. With the kernel XMI read by the trunk's own XMI importer (no Python, which is
+   broken here), the transformation parses with 0 errors and yields the SyncRTL module object for object: 0
+   differences on the 14 plain Briefs, exactly the 1 or 2 appended assumptions, monitors and properties on the 7
+   `_a`/`_p` variants, as `regress.sh` defines it. Not run: printing the core and rv modules, and the in-app
+   write-back.
+6. **Plan: six lanes, the example first** (section 8): L1 the «SyncRTL to SystemVerilog» example (sources in the
+   repo, hand-written IR viewpoint, build script, catalog row, a byte-identical oracle test); L2 the Templates page's
+   eager fetch, only if L1 exceeds the size budget; L3 a TLM discovery (R-HWF-1, R-HWF-2) in parallel; L4 the TLM
+   metamodel and the split of the transformation, with the q5 probe as its 21-Brief oracle; L5 the per-link checks;
+   L6 the textual notation, last.
 
 ## 1. Objective and hypotheses
 
@@ -47,7 +56,7 @@ trunk.
 | H2 | The generated SystemVerilog lints clean | partly: clean with the warning the prototype itself waives (section 4) |
 | H3 | The example tier can carry metamodel, generator and models, and the generator survives a save and reload | holds for the generator (measured); the size is a risk (estimated) (section 5) |
 | H4 | The textual annotations can express `docs/syncrtl-text.md` | fails: shape yes, tokens no, round trip lossy on 2 of 3 models (section 6) |
-| H5 | `Brief2SyncRTL.jjtl` runs on the trunk and yields the SyncRTL of `out/` | pending |
+| H5 | `Brief2SyncRTL.jjtl` runs on the trunk and yields the SyncRTL of `out/` | holds, measured on 21 of 21 kernel Briefs (section 7) |
 
 ## 2. Files read
 
@@ -89,9 +98,18 @@ Trunk, question 4 (read): `/Users/alfonso/jjodel-w-syncrtl/frontend/src/codegen/
 1-95), `/Users/alfonso/jjodel-w-syncrtl/docs/decisions.md` (R-TXT-40..44, lines 7585-7620). Prototype:
 `/Users/alfonso/Downloads/micron-proto/docs/syncrtl-text.md` (whole), `.../out/arb3_rr.rtl`.
 
+Questions 5 and 6 (read): `/Users/alfonso/jjodel-w-syncrtl/frontend/src/jjtl/executor/executor.ts` (lines
+2575-2630, 2785-2800), `/Users/alfonso/Downloads/micron-proto/jjodel-patch/jjtl-nested-feature-forall.diff`,
+`/Users/alfonso/Downloads/micron-proto/tools/kernel/regress.sh`, `.../tools/kernel/kxmi.py`,
+`.../tools/kernel/kflatten.py`, `.../tools/kernel/kcompare.py`, `.../tools/kernel/build_ecore.py` (grep of
+`features`), `.../probes/hwproto_kernel.test.ts`, `.../transformation/Brief2SyncRTL.jjtl` (lines 1-40),
+`.../metamodels/Brief.ecore` (header and grep of `eType`), `.../models/kernel/arb3_rr.xmi` (head),
+`/Users/alfonso/jjodel-w-syncrtl/docs/decisions.md` (R-HWF-1, R-HWF-2, lines 8741-8742).
+
 Probes (this phase): `docs/discovery/harness/probe_2026-12-04_syncrtl_q1_import_generate.test.ts`,
 `docs/discovery/harness/probe_2026-12-04_syncrtl_q3_save_reload.test.ts`,
-`docs/discovery/harness/probe_2026-12-04_syncrtl_q4_textual.test.ts`, each with its `.out.txt`.
+`docs/discovery/harness/probe_2026-12-04_syncrtl_q4_textual.test.ts`,
+`docs/discovery/harness/probe_2026-12-04_syncrtl_q5_jjtl.test.ts`, each with its `.out.txt`.
 
 ## 3. Question 1: does it still run on the trunk?
 
@@ -346,16 +364,130 @@ Each is a change of the derivation (`concreteGrammar.ts`), not of a record.
 
 ## 7. Question 5: Brief and JjTL
 
-Pending.
+**Verdict: holds (measured on `f6fe6a773`, load 33 to 56 during the full run).** `Brief2SyncRTL.jjtl` parses and
+runs on the trunk's JjTL, and on all 21 kernel Briefs of `models/kernel/` yields the SyncRTL module of `out/` object
+for object, with exactly the differences `regress.sh` expects.
+
+### 7.1 The `extraBindings` patch (read)
+
+The three hunks of `jjodel-patch/jjtl-nested-feature-forall.diff` are in the trunk, with the patch's comment:
+the `extraBindings` parameter (`frontend/src/jjtl/executor/executor.ts:2581`), `runForAll(..., extraBindings)`
+(2610), `executeObjectCreation(..., extraBindings)` (2625), and `executeCreationMapping(attrMapping, ...,
+extraBindings); continue;` (2793-2799). Equivalent.
+
+### 7.2 Run (measured)
+
+Probe `docs/discovery/harness/probe_2026-12-04_syncrtl_q5_jjtl.test.ts`, output `...q5_jjtl.out.txt`. The prototype's
+front end (`tools/kernel/kxmi.py read`, `kflatten.py`) is Python and does not run here (section 9), so the probe
+replaces it with the trunk's importers:
+
+- `metamodels/Brief.ecore` through `EcoreService.importFromXML`: success, 70 classes, nsURI
+  `http://jjodel.io/hw/brief/kernel`.
+- Each `models/kernel/<t>.xmi` through `XMIService.importM1FromXML` (path A) and, as a control, through a TS port of
+  `kxmi.py read` driven by the same Ecore (path B): every import succeeds with one root and zero errors, and A equals
+  B on all 21 (0 differences after `kcompare.py`'s normalisation). The trunk's XMI importer is enough for the kernel
+  Briefs; Python is not needed.
+- The nested model flattened as `kflatten.py` does, then `JjtlLexer`, `JjtlParser` (0 parse errors, 4233 tokens) and
+  `execute` with `probes/syncrtl-classes.json`, the joiner mocked to `U.asNumber` only, as
+  `probes/hwproto_kernel.test.ts` does.
+- The `Module` root compared with the reference `regress.sh` picks, by a port of `kcompare.py`.
+
+| Briefs | Source objects | SyncRTL objects | Differences (expected) | `execute` (ms) |
+|---|---|---|---|---|
+| arbiter3, arb3_fixed, arb3_rr | 134, 143, 191 | 108, 168, 240 | 0 (0) | 11 to 136 |
+| arb3_fixed_a1, arb3_rr_a1 | 144, 192 | 185, 257 | 1 (1): `.properties` 6 vs 7, the assumption | 50, 85 |
+| core_mc, core_mc4, core_pf4, core_ps4 | 2009 to 2131 | 961 to 1065 | 0 (0) | 90 to 164 |
+| rv_mc4, rv_mc8, rv_mc32, rv_pf4, rv_pf8, rv_pf32, rv_ps4 | 2031 to 2153 | 2524 to 2680 | 0 (0) | 412 to 2128 |
+| rv_mc32_p1, rv_pf4_p1, rv_pf32_p1, rv_ps4_p1, rv_ps4_p2 | 2033 to 2155 | 2542 to 2697 | 2 (2): `.properties` +1, `.regs` +1, the monitor and its property | 377 to 736 |
+
+21 of 21 match. Every run reports `success=true`, 0 warnings, 0 errors. The times are wall-clock under load and
+indicative only; the 2128 ms of `rv_pf8` is an outlier of the same transformation on the same source size.
+
+### 7.3 What did not run
+
+- The second half of `regress.sh` (printing each produced module with the generator and comparing bytes): not run
+  here. It is covered indirectly: the modules equal the references object for object, and question 1 printed the
+  references of arb3, arb3_fixed and arb3_rr byte-identical through the generator (section 3); the core and rv
+  modules were not printed.
+- The app's execution path: the Transformations panel and the write-back of the target model into the D-layer
+  (sync layer, critical zone). The executor ran with the joiner mocked; what a 2680-object write-back costs in the
+  app is not measured.
+- `kcompare.py`'s normalisation drops nulls, `monitor: false`, `className` and `__` keys; equality is under that
+  normalisation, as in the prototype.
 
 ## 8. Plan for Phase 2
 
-Pending.
+Aligned with R-HWF-1 (the chain is Brief to TLM to SyncRTL, TLM a separate untimed metamodel) and R-HWF-2 (each
+link has its own check): first the example, then TLM, the textual notation last. Each lane has a file set disjoint
+from the others; all of them carry `typecheck`, `build` and `check:docs`, plus the gates listed.
+
+| # | Lane | Files (disjoint) | Gates beyond the common ones | Depends on |
+|---|---|---|---|---|
+| L1 | **Example project «SyncRTL to SystemVerilog»**: the prototype's sources committed into the repo (metamodel v2.5, generator, `arb3` and `battery-alu`, optionally `arb3_rr`), one hand-written IR viewpoint, one build script in the style of `build-codegen-examples.ts`, one catalog row of tier `example`, one gallery folder | `frontend/public/examples/syncrtl/**` (sources and the built `.jjodel`), `frontend/scripts/examples/build-syncrtl-example.ts`, `docs/library/catalog.json` and its copy, `frontend/public/library/gallery/syncrtl-sv/**` | a vitest oracle that imports the built `.jjodel` and prints the four files of each model byte-identical to the committed expected (the q1 path, as `codegen/examples/__tests__/importable.test.ts` does for today's examples); measured file size against the budget of question 10.3; Templates page and Clone smoke (P12) | none |
+| L2 | Templates page load: count metamodels, models and viewpoints from catalog fields instead of fetching every file on page load | `frontend/src/pages/Templates.tsx`, `frontend/scripts/library/build-gallery.ts` (writes the counts), catalog schema | Templates page smoke with every entry; network panel shows no `.jjodel` fetched before a Clone | only if L1's file exceeds the budget |
+| L3 | **TLM discovery** (R-HWF-1, R-HWF-2): the first vocabulary (typed architectural state, guarded commands with parallel assignment, the Brief's properties) against OL-Core of R-OL, the TLM of `arb3_rr` and of `rv_pf4` written by hand on paper, the refinement relation to their SyncRTL | `docs/discovery/discovery_<date>_tlm_metamodel.md`, probes under `docs/discovery/harness/` | report; no product code | none (parallel to L1) |
+| L4 | TLM metamodel and the split of `Brief2SyncRTL.jjtl` into `Brief2TLM` and `TLM2SyncRTL`, as source material beside the example (Brief metamodel and kernel Briefs committed with it) | `frontend/public/examples/syncrtl-tlm/**` or a path L3 decides, its probes | regression: `TLM2SyncRTL` after `Brief2TLM` equals today's output on the 21 kernel Briefs (the q5 probe is the oracle, 21 of 21 today, section 7) | L3 ratified |
+| L5 | The checks of R-HWF-2 per link: SyncRTL against TLM by refinement, SystemVerilog against SyncRTL by the testbenches and Verilator | to be set by L3 | to be set by L3 | L4 |
+| L6 | Textual notation of SyncRTL (lower priority): the annotation extensions of section 6.3 (untyped constants, string-literal tokens, bracketed and call forms), the two round-trip losses (a case's `else`, keyword classes ending in an expression), and the grammar check that let both pass silently | `frontend/src/codegen/textual/**` and its tests | the q4 round trip exact on arb3_rr, alu, regfile; the existing textual corpus green | none, but last by R-HWF priority |
+
+Running `Brief2SyncRTL.jjtl` inside the app (Transformations panel, write-back to the canvas) is not a lane of this
+plan: it crosses the sync layer (critical zone, `canvasToJjom.ts`) with 200 to 2000 objects per run, and the probe
+did not measure it (section 7.3).
 
 ## 9. Risks
 
-Pending.
+- **Example size.** Estimated 0.7 to 1 MB on disk with three models against 60 to 115 KB today, paid on every visit
+  of the Templates page because it fetches every entry's file on load (section 5.3). Mitigation: `arb3` plus one
+  battery model, L2 if still above budget.
+- **No concrete syntax in the prototype.** The example needs a hand-written IR viewpoint (R-LIB-9); 108 to 240
+  objects per model is a layout effort the build script must automate, not a manual one.
+- **Codegen visibility.** Generation needs `VITE_CODEGEN=true` and Advanced mode; the «Code» pill shows in Basic mode
+  only because the metamodel will hold `genGenerators` (section 5.1). An example opened in Basic mode depends on that
+  one condition.
+- **Textual round trip is lossy and silent** (section 6): the parse of the print loses structure on 2 of 3 models
+  and the grammar check raises no issue. Any lane that puts a SyncRTL text editor in front of users inherits it.
+- **Version drift in the prototype.** The README says SyncRTL 2.2 and 38 templates; the file is 2.5 with 40 (section
+  3.3). L1 must take the files, not the README, as the source.
+- **JjTL has no multi-model source** (the transformation's own header, SPEC 12.3 gap 7): the kernel library is
+  contained in each Brief. The TLM split (L4) adds a second intermediate model and will meet the same gap.
+- **In-app execution not measured.** The q5 probe runs the executor with the joiner mocked; the write-back of the
+  target model into the D-layer (sync layer, critical zone) did not run (section 7.3).
+- **The prototype's Python tools do not run here**: Homebrew `python3` 3.14.6 cannot import `pyexpat` (`Symbol not
+  found: _XML_SetAllocTrackerActivationThreshold` against `/usr/lib/libexpat.1.dylib`), so `kxmi.py read` and
+  `regress.sh` fail at the first step. Phase 2 must not depend on them; the q5 probe replaces the front end in TS.
+- **Write into micron-proto (incident of this lane).** The failed `kxmi.py` run imported `build_ecore` from
+  `tools/kernel/` and Python wrote `micron-proto/tools/kernel/__pycache__/build_ecore.cpython-314.pyc` (13679 bytes,
+  `Dec 4 18:13:48 2026`, measured with `ls -la -T`; the folder already held the `cpython-313` files of 2026-11-06,
+  untouched). A bytecode cache only, no source changed; it breaks the lane's «no writes into micron-proto». Not
+  deleted, since deleting it is a second write (question 10.5). Python ran afterwards only with
+  `PYTHONDONTWRITEBYTECODE=1`, and not at all for the measurements of section 7.
+- **Load at the runs.** The first q5 run (arb3_rr alone) ran at load 105, above the lane's 40 threshold, because
+  `uptime` was read in the same command as the run instead of before it; the result is functional (object
+  equality), not a timing, and the full run of section 7 supersedes it.
 
 ## 10. Questions for Alfonso
 
-Pending.
+10.1. Which models go into the example?
+Recommended: `arb3` (108 objects) and `battery-alu`, both byte-identical today; `arb3_rr` only if the measured file
+stays within the budget of 10.3.
+
+10.2. Tier `example` or `template`?
+Recommended: `example`, since it carries a generator and is meant to be run, not extended (R-LIB-9).
+
+10.3. Size budget for one gallery entry?
+Recommended: 300 KB on disk; above it, L2 before L1 ships.
+
+10.4. Where do the prototype's sources live in the repo?
+Recommended: `frontend/public/examples/syncrtl/`, beside the codegen examples, with a build script like
+`build-codegen-examples.ts`, so the `.jjodel` is written by the app and never by hand.
+
+10.5. The `.pyc` this lane wrote into micron-proto (section 9): delete it?
+Recommended: yes, you delete `tools/kernel/__pycache__/build_ecore.cpython-314.pyc` yourself; it is inert, but the
+folder should hold only what you put there.
+
+10.6. TLM: open L3 as a discovery before any metamodel?
+Recommended: yes, in parallel with L1, so that R-HWF-1 gets its vocabulary measured on arb3_rr and rv_pf4 before
+any file is committed.
+
+10.7. Does the Brief metamodel ship with the first example?
+Recommended: no; it enters with L4, when Brief2TLM gives it a role a user can see.
