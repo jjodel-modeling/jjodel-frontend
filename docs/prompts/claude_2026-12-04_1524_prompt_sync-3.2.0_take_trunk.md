@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1524
 Chat: C-2026-12-04-0035
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (merge of sync-3.2.0 launched by chat C-2026-12-04-0035)
 Lane: full (merge of the trunk into the branch; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane merge · 2ec276f9a · check:addonly flagged the trunk-side log rotations (trunk-into-branch measured against the branch parent, a false positive); the chat ran typecheck (exit 0) and editor-v2 vitest (4913 passed)
 
 Worktree: `/Users/alfonso/jjodel-w-sync32`, branch `sync-3.2.0`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-sync32`, branch `sync-3.2.0`, `git log -1` is the commit that adds this file (its parent `cb1e0ec08`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1524 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
