@@ -32,3 +32,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: strings and tests only, gates green at load 8
 **Notes**: Zero conflicts, no union. Merge committed 2026-12-02; gates first ran at load 80-160 (trunk-tip vitest: `laneRun.test.ts` status null; `tolerant.test.ts` 120 s timeout; typecheck killed past 20 min), session stopped `blocked`. After a Mac restart, all gates green at load 8 on the same commit, no reset. The branch moves timings to `*.perf.test.ts`, so the default-run count is unchanged.
 **Prompt document name**: 2026-12-02 16:25
+
+## 2026-12-04 — merge: sync-3.2.0 into alfonso-frontend-jjtl (P-2026-12-04-1543)
+**Prompt**: `claude_2026-12-04_1543_prompt_merge_sync-3.2.0.md`, a direct merge by `lane-run merge --direct`, no session: `sync-3.2.0` at `a96d37766` into `alfonso-frontend-jjtl`, merge base `47410ea2c`, 9 commits on the branch side.
+**Files touched**: merge `a2ea7a8a9`: 9 files from the branch side (`docs/log-inbox/metamodel-layout-key.md`, `docs/log-inbox/reference-kind-toggle.md`, `docs/prompts/claude_2026-12-04_1524_prompt_sync-3.2.0_take_trunk.md`, `frontend/src/components/abstract/tabs/EditorSwitch.tsx`, `frontend/src/components/abstract/tabs/MetamodelTab.tsx`, `frontend/src/components/abstract/tabs/__tests__/editorSwitchSecondTab.test.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/utils/__tests__/syncPatchIdentity.test.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a2ea7a8a9` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17407 tests in 674 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: sync with tag 3.2.0; typecheck and editor-v2 vitest green on the branch; 8 of 8 merge gates green (17407 tests)
+**Notes**: Rollback tag `pre-sync-3.2.0` on `c35614870` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1543/result.json`.
+**Prompt document name**: 2026-12-04 15:43

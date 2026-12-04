@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1543
 Chat: C-2026-12-04-0035
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (merge of sync-3.2.0 launched by chat C-2026-12-04-0035)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane merge · a2ea7a8a9 · verifica visiva passata 2026-12-04 (chat: sync with tag 3.2.0; typecheck and editor-v2 vitest green on the branch; 8 of 8 merge gates green (17407 tests))
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1543 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
