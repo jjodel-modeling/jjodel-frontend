@@ -175,3 +175,16 @@ empties this file. The active log is not touched by this lane.
 **Priority**: high
 **Found in**: P-2026-12-04-1145
 **Detail**: `~/.jjodel-lanes/P-2026-12-04-1145/shots/failure.png`
+
+## 2026-12-04 — merge: ebnf-import-command into alfonso-frontend-jjtl (P-2026-12-04-1256)
+**Prompt**: `claude_2026-12-04_1256_prompt_merge_ebnf-import-command.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import-command` at `fa83ee550` into `alfonso-frontend-jjtl`, merge base `3e16f4c9d`, 8 commits on the branch side.
+**Files touched**: merge `3e521abcf`: 12 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import_command.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_1145_prompt_ebnf_import_command.md`, `frontend/scripts/probe/ebnf-import-probe.ts`, `frontend/src/codegen/textual/__tests__/ebnfFixtures.ts`, `frontend/src/codegen/textual/__tests__/ebnfImport.test.ts`, `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts`, `frontend/src/codegen/textual/ebnfImport.ts`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3e521abcf` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17405 tests in 674 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: probe 0 errors on the lane port, A.2 round trip and one-Undo verified, crops accepted RC-23; new command only; 8 of 8 gates green (17405 tests)
+**Notes**: Rollback tag `pre-ebnf-import-command` on `e6f56e5bd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1256/result.json`.
+**Prompt document name**: 2026-12-04 12:56

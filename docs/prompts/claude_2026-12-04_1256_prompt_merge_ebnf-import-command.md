@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1256
 Chat: C-2026-12-04-0035
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (merge of ebnf-import-command launched by chat C-2026-12-04-0035)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane merge · 3e521abcf · verifica visiva passata 2026-12-04 (chat: probe 0 errors on the lane port, A.2 round trip and one-Undo verified, crops accepted RC-23; new command only; 8 of 8 gates green (17405 tests))
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1256 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
