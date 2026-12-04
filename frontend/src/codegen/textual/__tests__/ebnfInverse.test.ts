@@ -11,10 +11,12 @@
 import { readFileSync } from 'node:fs';
 import lz from 'async-lz-string';
 import { describe, expect, it } from 'vitest';
-import type { ElementIds, SyntaxAnnotations } from '../annotations';
+import type { ClassAnnotation, ElementIds, FeatureAnnotation, SyntaxAnnotations } from '../annotations';
 import { forwardEbnf, inverseEbnf, spaces } from '../ebnfInverse';
 import type { TextMetamodel } from '../metamodel';
-import { classFeatures } from '../metamodel';
+import { classAncestors, classFeatures, isNameFeature } from '../metamodel';
+import type { TextClass, TextFeature } from '../metamodel';
+import { parseEbnf } from '../ebnfParse';
 import { withStyleBase } from '../syntaxRecord';
 import type { StyleBase } from '../style';
 import { ARITH_CLIKE, ARITH_IDS, ARITH_MM, BOOL_CLIKE, BOOL_IDS, BOOL_MM, BOOL_PASCAL } from './boolCorpus';
@@ -327,6 +329,366 @@ describe('EBNF inverse: A1 on the fixtures', () => {
         expect(n).toBeGreaterThanOrEqual(80);
     });
 });
+
+// ---- A2 -------------------------------------------------------------------------------------------------------------------
+
+/** The declared losses the normalizer applies, each one switchable (docs/discovery/discovery_2026-12-04_ebnf_inverse.md §4); L1 needs none. */
+const DECLARED = ['L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L12', 'L13', 'L14'] as const;
+/**
+ * Two differences A2 shows that no declared loss covers (discovery §5, watched): U1 the declared lower bound of an
+ * expression operand (an operator alternative prints no P2 comment), U2 the order of the operator classes among the
+ * others (their rules give way to the expression's alternatives, printed by precedence). Applied so that the rest is
+ * checked; every case needing them is listed below, and they are the open question of the lane.
+ */
+const UNDECLARED = ['U1', 'U2'] as const;
+const LOSSES = [...DECLARED, ...UNDECLARED] as const;
+type Loss = (typeof LOSSES)[number];
+
+const FOLD: Record<string, string> = { EInt: 'EInt', EShort: 'EInt', ELong: 'EInt', EByte: 'EInt', EBigInteger: 'EInt', EFloat: 'EFloat', EDouble: 'EFloat', EBigDecimal: 'EFloat', EBoolean: 'EBoolean' };
+
+/** JSON with sorted keys. */
+const canon = (x: unknown): string => JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+
+/** The record's leaves whose removal leaves the forward text as it is, removed (L9). */
+function pruneRecord(mm: TextMetamodel, record: SyntaxAnnotations): SyntaxAnnotations {
+    const text = spaces(forwardEbnf(mm, record));
+    let cur: any = JSON.parse(JSON.stringify(record));
+    const paths = (x: unknown, at: string[] = []): string[][] =>
+        !x || typeof x !== 'object' || Array.isArray(x) ? [at] : Object.entries(x).flatMap(([k, v]) => (at.length === 0 && k === 'v' ? [] : paths(v, [...at, k])));
+    for (const p of paths(cur)) {
+        const next = JSON.parse(JSON.stringify(cur));
+        let o = next;
+        for (const k of p.slice(0, -1)) o = o?.[k];
+        if (!o || !(p[p.length - 1] in o)) continue;
+        delete o[p[p.length - 1]];
+        if (spaces(forwardEbnf(mm, next)) === text) cur = next;
+    }
+    return cur;
+}
+
+const memo = new Map<string, { pruned: SyntaxAnnotations | null; text: string }>();
+/** The pruned record and the forward text of a case, computed once. */
+function forwardOf(mm: TextMetamodel, record: SyntaxAnnotations | null): { pruned: SyntaxAnnotations | null; text: string } {
+    const key = canon([mm, record]);
+    let hit = memo.get(key);
+    if (!hit) {
+        hit = { pruned: record ? pruneRecord(mm, record) : null, text: forwardEbnf(mm, record) };
+        if (memo.size > 500) memo.clear();
+        memo.set(key, hit);
+    }
+    return hit;
+}
+
+/** `normalize(M, R)` of A2 under the given losses. */
+function normalize(mm: TextMetamodel, record: SyntaxAnnotations | null, losses: ReadonlySet<Loss>): string {
+    const on = (l: Loss): boolean => losses.has(l);
+    const { pruned, text } = forwardOf(mm, record);
+    const rec: any = record ? JSON.parse(JSON.stringify(on('L9') ? pruned : record)) : { v: 1 };
+    const parsed = parseEbnf(text);
+    const lineClasses = new Set((parsed.items ?? []).flatMap(i => ('attachment' in i && i.attachment.k === 'abstract' ? [i.attachment.cls] : [])));
+    const byName = new Map(mm.classes.map(c => [c.name, c]));
+    const enums = new Set(mm.enumerations.map(e => e.name));
+    const concrete = mm.classes.filter(c => !c.isAbstract);
+    const concreteUnder = (t: string): string[] => concrete.filter(c => c.name === t || classAncestors(mm, c).some(a => a.name === t)).map(c => c.name).sort();
+    const feature = (f: TextFeature): Record<string, unknown> => {
+        let type = f.type;
+        if (f.kind === 'attribute' && !enums.has(type)) {
+            if (on('L7') && f.jjel) type = 'EString';
+            if (on('L6')) type = FOLD[type] ?? 'EString';
+        }
+        if (f.kind === 'containment' && on('L3')) type = concreteUnder(f.type).join('|');
+        const def = f.many ? -1 : 1;
+        const bounds = on('L2')
+            ? { ...((f.lower ?? 0) !== 0 ? { lower: f.lower } : {}), ...((f.upper ?? def) !== def ? { upper: f.upper } : {}) }
+            : { ...(f.lower !== undefined ? { lower: f.lower } : {}), ...(f.upper !== undefined ? { upper: f.upper } : {}) };
+        return { name: f.name, kind: f.kind, type, many: f.many, ...bounds, ...(!on('L5') && f.ordered !== undefined ? { ordered: f.ordered } : {}), ...(!on('L7') && f.jjel ? { jjel: f.jjel } : {}) };
+    };
+    const classOut = (c: TextClass): Record<string, unknown> => {
+        const all = classFeatures(mm, c);
+        const nameF = all.find(isNameFeature);
+        const visible = on('L12') ? all.filter(f => !isNameFeature(f)) : all;
+        const supers = [...(c.supers ?? [])].sort();
+        if (on('L3')) {
+            if (c.isAbstract) return { name: c.name, abstract: true, ...(lineClasses.has(c.name) ? { supers } : {}) };
+            return { name: c.name, supers, features: visible.map(feature), ...(on('L12') && nameF ? { named: feature(nameF) } : {}) };
+        }
+        const own = visible.filter(f => f.owner === c.name);
+        return { name: c.name, ...(c.isAbstract ? { abstract: true } : {}), supers, features: own.map(feature), ...(on('L5') ? {} : { doc: c.doc }) };
+    };
+    const operatorClasses = new Set(Object.entries<any>(rec.classes ?? {}).flatMap(([c, a]) => (a?.operator ? [c] : [])));
+    const operand = (c: Record<string, unknown>): Record<string, unknown> => (on('U1') && operatorClasses.has(c.name as string)
+        ? { ...c, features: (c.features as Record<string, unknown>[]).map(({ lower: _l, ...f }) => f) } : c);
+    const ordered = on('U2') ? [...concrete.filter(c => !operatorClasses.has(c.name)), ...concrete.filter(c => operatorClasses.has(c.name)).sort((a, b) => a.name.localeCompare(b.name))] : concrete;
+    const classes = on('L14')
+        ? [...ordered.map(classOut).map(operand), ...mm.classes.filter(c => c.isAbstract).map(classOut).sort((a, b) => canon(a).localeCompare(canon(b)))]
+        : mm.classes.map(classOut).map(operand);
+    // L4: the literals as printed when literalCase lower applies (no fallback, R-TXT-21 (10)).
+    const lowerLits = on('L4') && rec.style?.literalCase === 'lower'
+        && mm.enumerations.every(e => new Set(e.literals.map(l => l.toLowerCase())).size === e.literals.length);
+    const enumerations = mm.enumerations.map(e => ({ name: e.name, literals: e.literals.map(l => (lowerLits ? l.toLowerCase() : l)), ...(on('L5') ? {} : { doc: e.doc, literalDocs: e.literalDocs }) }));
+
+    // The record.
+    if (lowerLits) for (const e of Object.values<any>(rec.enums ?? {})) for (const x of e.subsets ?? []) x.literals = x.literals.map((l: string) => l.toLowerCase());
+    if (on('L4') && rec.style) delete rec.style.literalCase;
+    if (on('L10')) {
+        const lower = rec.style?.classCase === 'lower';
+        if (rec.style) delete rec.style.classCase;
+        for (const c of concrete) {
+            const a = rec.classes?.[c.name];
+            const kw = a?.keyword ?? (lower ? c.name.toLowerCase() : c.name);
+            if (kw !== c.name) { rec.classes ??= {}; rec.classes[c.name] = { ...(a ?? {}), keyword: kw }; } else if (a) delete a.keyword;
+        }
+    }
+    if (on('L8')) {
+        delete rec.language;
+        for (const k of ['base', 'blankBeforeContainment', 'assign', 'terminator', 'blockOpen', 'blockClose', 'list']) if (rec.style) delete rec.style[k];
+    }
+    if (rec.style && !Object.keys(rec.style).length) delete rec.style;
+    if (on('L13')) {
+        const model = parsed.rules.find(r => r.name === 'Model');
+        const alts = model ? [...new Set(model.body.t === 'star' && model.body.item.t === 'alt' ? model.body.item.alts.flatMap(a => (a.t === 'rule' ? [a.name] : [])) : model.body.t === 'star' && model.body.item.t === 'rule' ? [model.body.item.name] : [])].sort() : [];
+        rec.roots = alts;
+    }
+    if (on('L3') && rec.features) {
+        const out: Record<string, unknown> = {};
+        for (const [key, a] of Object.entries<any>(rec.features)) {
+            const [owner, f] = key.split('.');
+            const copy = { ...a, ...(a.groupBy ? { groupBy: String(a.groupBy).split('.')[1] } : {}) };
+            for (const c of concrete) if (classFeatures(mm, c).some(x => x.owner === owner && x.name === f)) out[`${c.name}.${f}`] = copy;
+        }
+        rec.features = out;
+    }
+    // An annotation left empty by L9 or L10 states nothing.
+    const dropEmpty = (o: any): void => {
+        for (const [k, v] of Object.entries<any>(o)) {
+            if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+            dropEmpty(v);
+            if (!Object.keys(v).length) delete o[k];
+        }
+    };
+    dropEmpty(rec);
+    return canon({ classes, enumerations, record: rec });
+}
+
+/** The leaves where two JSON values differ, as `path: a | b`. */
+function pathDiff(a: unknown, b: unknown, at = ''): string[] {
+    if (a && b && typeof a === 'object' && typeof b === 'object') {
+        const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+        return keys.flatMap(k => pathDiff((a as any)[k], (b as any)[k], `${at}.${k}`));
+    }
+    return JSON.stringify(a) === JSON.stringify(b) ? [] : [`${at}: ${JSON.stringify(a)} | ${JSON.stringify(b)}`];
+}
+
+/** The losses a case needs: those whose removal alone breaks the equality (undefined: it fails with all of them). */
+function neededLosses(mm: TextMetamodel, record: SyntaxAnnotations | null): { ok: boolean; needed: Loss[]; diff?: string } {
+    const g = forwardEbnf(mm, record);
+    const inv = inverseEbnf(g);
+    const all = new Set<Loss>(LOSSES);
+    const a = normalize(mm, record, all);
+    const b = normalize(inv.metamodel, inv.record, all);
+    if (a !== b) return { ok: false, needed: [], diff: `--- normalize(M, R) vs normalize(inverse)\n${pathDiff(JSON.parse(a), JSON.parse(b)).slice(0, 12).join('\n')}\n--- text\n${g}` };
+    const needed = LOSSES.filter(l => {
+        const less = new Set(LOSSES.filter(x => x !== l));
+        return normalize(mm, record, less) !== normalize(inv.metamodel, inv.record, less);
+    });
+    return { ok: true, needed };
+}
+
+/**
+ * The declared losses each fixture case needs, by leave-one-out (every other loss applied): listed, never skipped. A
+ * case needing a loss not listed here, or listed and no longer needed, fails the test.
+ */
+const FIXTURE_LOSSES: Record<string, readonly Loss[]> = {
+    'annotations ARBITER / ARBITER_ANNOTATIONS': ['L4'],
+    'annotations CORE / CORE_ANNOTATIONS': ['L4'],
+    'blockTokens AMM / none': ['L14'],
+    'blockTokens emm / none': ['L14'],
+    'boolCorpus ARITH / ARITH_CLIKE': ['L5', 'L14', 'U1', 'U2'],
+    'boolCorpus ARITH / none': ['L5', 'L14'],
+    'boolCorpus BOOL / BOOL_CLIKE': ['L5', 'L14', 'U1', 'U2'],
+    'boolCorpus BOOL / BOOL_PASCAL': ['L5', 'L14', 'U1', 'U2'],
+    'boolCorpus BOOL / none': ['L5', 'L14'],
+    'completion ISLAND_MM / none': ['L7'],
+    'corpus DIAMOND / none': ['L14'],
+    'corpus GARAGE / none': ['L6', 'L14'],
+    'corpus NON_DIAMOND / none': ['L14'],
+    'jjelIslands Base/Step / none': ['L7'],
+    'jjelIslands NAMES_MM / none': ['L7'],
+    'portCorpus PORT / PORT_CLIKE': ['L5', 'L14', 'U2'],
+    'portCorpus PORT / PORT_PASCAL': ['L5', 'L14', 'U2'],
+    'portCorpus PORT / none': ['L5', 'L14'],
+    'spec FIXTURE / none': ['L14'],
+    'styleCheck REDECLARED / none': ['L14'],
+    'styleCheck SCRIPT / none': ['L14'],
+    'textualTab EXPECTED_MM / none': ['L14'],
+};
+
+describe('EBNF inverse: A2 on the fixtures', () => {
+    it('normalize(inverse(forward(M, R))) equals normalize(M, R) on every fixture and record', { timeout: 300_000 }, async () => {
+        const misses: string[] = [];
+        const seen: Record<string, Loss[]> = {};
+        for (const f of await fixtures()) {
+            for (const [rn, r] of [['none', null] as const, ...f.records]) {
+                const res = neededLosses(f.mm, r);
+                const key = `${f.name} / ${rn}`;
+                if (!res.ok) misses.push(`${key}\n${res.diff}`);
+                else if (res.needed.length) seen[key] = res.needed;
+            }
+        }
+        expect(misses.join('\n\n')).toBe('');
+        expect(seen).toEqual(FIXTURE_LOSSES);
+    });
+});
+
+// ---- Seeded metamodels -------------------------------------------------------------------------------------------------
+
+/** mulberry32, as codegen/target/js/__tests__/printer.differential.test.ts. */
+function rng(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+const CLASS_POOL = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+const FEATURE_POOL = ['size', 'label', 'count', 'flag', 'ratio', 'target', 'items', 'parts', 'owner', 'next', 'kind', 'level', 'child', 'links', 'tag', 'peer', 'weight', 'note'];
+const LITERAL_POOL = ['RED', 'GREEN', 'BLUE', 'ON', 'OFF', 'LOW', 'HIGH'];
+const ENUM_POOL = ['Color', 'Mode'];
+const BASES: readonly StyleBase[] = ['clike', 'pascal', 'indent'];
+
+/** A metamodel and a record keyed by names (or none) from a seed: inheritance, enumerations, the three feature kinds, bounds. */
+function generated(seed: number): { mm: TextMetamodel; record: SyntaxAnnotations | null } {
+    const r = rng(seed);
+    const int = (n: number): number => Math.floor(r() * n);
+    const chance = (p: number): boolean => r() < p;
+    const pick = <T,>(xs: readonly T[]): T => xs[int(xs.length)];
+    const enums = ENUM_POOL.slice(0, int(3)).map(name => {
+        const lits = [...LITERAL_POOL].sort(() => r() - 0.5).slice(0, 1 + int(3));
+        return { name, literals: lits };
+    });
+    const names = CLASS_POOL.slice(0, 2 + int(5));
+    const features = [...FEATURE_POOL].sort(() => r() - 0.5);
+    const classes: { name: string; isAbstract?: boolean; supers?: string[]; attributes: any[]; references: any[] }[] = [];
+    names.forEach((name, i) => {
+        const supers: string[] = [];
+        if (i > 0 && chance(0.4)) supers.push(names[int(i)]);
+        if (i > 1 && chance(0.1)) { const s2 = names[int(i)]; if (!supers.includes(s2)) supers.push(s2); }
+        const c = { name, ...(i > 0 && chance(0.25) ? { isAbstract: true } : {}), ...(supers.length ? { supers } : {}), attributes: [] as any[], references: [] as any[] };
+        const inheritedName = (n: string): boolean => {
+            const k = classes.find(x => x.name === n);
+            return !!k && (k.attributes.some(a => a.name === 'name') || (k.supers ?? []).some(inheritedName));
+        };
+        if (!supers.some(inheritedName) && chance(0.4)) c.attributes.push({ name: 'name', type: 'EString', ...(chance(0.3) ? { lower: 1 } : {}) });
+        for (let k = int(4); k > 0 && features.length; k--) {
+            const fname = features.pop()!;
+            const roll = r();
+            const many = chance(0.4);
+            const bounds = { ...(chance(0.2) ? { lower: 1 } : {}), ...(many && chance(0.1) ? { upper: 3 } : {}) };
+            if (roll < 0.5) c.attributes.push({ name: fname, type: pick(['EInt', 'EString', 'EBoolean', 'EFloat', ...enums.map(e => e.name)]), ...(many ? { many } : {}), ...bounds });
+            else c.references.push({ name: fname, type: pick(names), ...(roll < 0.75 ? { containment: true } : {}), ...(many ? { many } : {}), ...bounds });
+        }
+        classes.push(c);
+    });
+    const mm: TextMetamodel = {
+        classes: classes.map(c => ({ name: c.name, ...(c.isAbstract ? { isAbstract: true } : {}), ...(c.supers ? { supers: c.supers } : {}), ...(c.attributes.length ? { attributes: c.attributes } : {}), ...(c.references.length ? { references: c.references } : {}) })),
+        enumerations: enums,
+    };
+    if (chance(0.3)) return { mm, record: null };
+    const base = pick(BASES);
+    const style = { ...(base !== 'clike' ? { base } : {}), ...(chance(0.15) ? { classCase: 'lower' as const } : {}) };
+    const recClasses: Record<string, ClassAnnotation> = {};
+    const recFeatures: Record<string, FeatureAnnotation> = {};
+    mm.classes.filter(c => !c.isAbstract).forEach((c, i) => {
+        const a: { keyword?: string; layout?: 'line' | 'call'; name?: { keyword: string } } = {};
+        if (chance(0.2)) a.keyword = pick(['', `make${i}`]);
+        if (chance(0.2)) a.layout = 'line'; else if (chance(0.1)) a.layout = 'call';
+        if (chance(0.15)) a.name = { keyword: 'called' };
+        if (Object.keys(a).length) recClasses[c.name] = a;
+    });
+    mm.classes.forEach((c, i) => {
+        for (const f of classFeatures(mm, c)) {
+            if (f.owner !== c.name || isNameFeature(f)) continue;
+            const a: { keyword?: string; inline?: boolean; itemKeyword?: string; value?: 'name' } = {};
+            if (chance(0.2)) a.keyword = pick(['', `with${i}`, ':']);
+            if (f.kind === 'containment' && !f.many && chance(0.15)) a.inline = true;
+            if (f.kind === 'containment' && f.many && chance(0.15)) a.itemKeyword = `each${i}`;
+            if (f.kind === 'attribute' && f.type === 'EString' && chance(0.15)) a.value = 'name';
+            if (Object.keys(a).length) recFeatures[`${f.owner}.${f.name}`] = a;
+        }
+    });
+    const record: SyntaxAnnotations = {
+        v: 1,
+        ...(Object.keys(style).length ? { style } : {}),
+        ...(chance(0.3) ? { roots: 'uncontained' as const } : {}),
+        ...(Object.keys(recClasses).length ? { classes: recClasses } : {}),
+        ...(Object.keys(recFeatures).length ? { features: recFeatures } : {}),
+    };
+    return { mm, record };
+}
+
+const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
+
+describe('EBNF inverse: seeded metamodels', () => {
+    it('A1 on 200 seeds', { timeout: 300_000 }, () => {
+        const misses: string[] = [];
+        for (const seed of SEEDS) {
+            const { mm, record } = generated(seed);
+            const g = forwardEbnf(mm, record);
+            const inv = inverseEbnf(g);
+            const back = forwardEbnf(inv.metamodel, inv.record);
+            if (spaces(back) !== spaces(g)) misses.push(`seed ${seed}\n--- record ${JSON.stringify(record)}\n--- input\n${g}\n--- back\n${back}\n--- found ${JSON.stringify(inv.record)}`);
+        }
+        expect(misses.slice(0, 3).join('\n\n'), `${misses.length} seeds fail`).toBe('');
+    });
+
+    it('A2 on 200 seeds, the seeds each loss is needed by listed', { timeout: 600_000 }, () => {
+        const misses: string[] = [];
+        const bySeed: Partial<Record<Loss, number[]>> = {};
+        for (const seed of SEEDS) {
+            const { mm, record } = generated(seed);
+            const res = neededLosses(mm, record);
+            if (!res.ok) { misses.push(`seed ${seed}\n--- record ${JSON.stringify(record)}\n${res.diff}`); continue; }
+            for (const l of res.needed) (bySeed[l] ??= []).push(seed);
+        }
+        expect(misses.slice(0, 8).join('\n\n'), `${misses.length} seeds fail: ${misses.map(m => m.split('\n')[0].slice(5)).join(' ')}`).toBe('');
+        const lines = (x: Partial<Record<Loss, number[]>>): string => LOSSES.filter(l => x[l]?.length).map(l => `${l}: ${x[l]!.join(' ')}`).join('\n');
+        expect(lines(bySeed)).toBe(lines(SEED_LOSSES));
+    });
+});
+
+/**
+ * The seeds that need each loss, by leave-one-out (every other loss applied): measured, listed, never skipped. The
+ * generator draws no operator, so U1 and U2 never appear here; they are listed on the fixtures.
+ */
+const SEED_LOSSES: Partial<Record<Loss, number[]>> = {
+    L3: [
+        4, 8, 9, 11, 12, 14, 18, 19, 20, 25, 26, 27, 28, 29, 32, 35, 36, 39, 40, 43, 44, 45, 46, 47, 50, 54, 56, 59,
+        62, 64, 69, 72, 74, 76, 80, 82, 86, 87, 88, 89, 92, 96, 97, 98, 106, 107, 108, 109, 110, 113, 115, 117, 118,
+        119, 120, 123, 126, 127, 130, 131, 132, 133, 135, 137, 142, 144, 149, 157, 161, 164, 182, 186, 187, 188,
+        193, 197, 199, 200
+    ],
+    L9: [
+        3, 5, 8, 9, 13, 14, 15, 23, 28, 30, 31, 32, 33, 34, 35, 36, 38, 39, 44, 45, 49, 50, 51, 52, 54, 55, 56, 57,
+        58, 62, 65, 67, 68, 70, 71, 76, 78, 79, 86, 87, 89, 90, 93, 95, 99, 100, 103, 106, 108, 110, 111, 112, 116,
+        117, 121, 123, 124, 127, 129, 131, 132, 134, 137, 141, 144, 145, 148, 149, 152, 153, 155, 157, 159, 161,
+        162, 165, 168, 172, 174, 175, 179, 180, 181, 184, 185, 186, 189, 190, 200
+    ],
+    L10: [76, 185],
+    L12: [
+        1, 5, 13, 16, 17, 18, 21, 24, 25, 31, 32, 33, 34, 37, 42, 46, 47, 48, 53, 55, 57, 67, 73, 78, 85, 87, 92,
+        95, 99, 102, 103, 105, 107, 117, 123, 124, 125, 130, 135, 136, 150, 153, 154, 157, 160, 163, 164, 167, 171,
+        173, 175, 177, 179, 182, 192
+    ],
+    L14: [
+        4, 5, 8, 9, 11, 13, 14, 17, 18, 25, 27, 28, 32, 34, 35, 38, 39, 43, 45, 46, 50, 53, 54, 59, 62, 74, 79, 80,
+        82, 85, 86, 88, 89, 101, 103, 106, 107, 108, 109, 110, 115, 117, 121, 122, 124, 126, 127, 130, 131, 132,
+        135, 138, 142, 144, 152, 157, 163, 164, 168, 173, 181, 184, 187, 191, 193, 199
+    ],
+};
 
 // ---- Refusals ------------------------------------------------------------------------------------------------------------
 

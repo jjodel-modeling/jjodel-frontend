@@ -107,6 +107,17 @@ const children = (n: EbnfNode): readonly EbnfNode[] => {
 
 const commentsOf = (n: EbnfNode): readonly EbnfComment[] => n.comments ?? [];
 
+/** The item `x+=T` of a list printed with no parentheses, `"o" [x+=T {"s" x+=T}] "c"`; else undefined. */
+const bareListItem = (n: Extract<EbnfNode, { t: 'seq' }>): EbnfNode | undefined => {
+    if (n.items.length !== 3) return undefined;
+    const [open, body, close] = n.items;
+    if (open.t !== 'quoted' || close.t !== 'quoted' || body.t !== 'opt' || body.item.t !== 'seq' || body.item.items.length !== 2) return undefined;
+    const [item, rep] = body.item.items;
+    if (item.t !== 'assign' || item.op !== '+=' || rep.t !== 'star' || rep.item.t !== 'seq' || rep.item.items.length !== 2) return undefined;
+    const [sep, again] = rep.item.items;
+    return sep.t === 'quoted' && again.t === 'assign' && again.feat === item.feat ? item : undefined;
+};
+
 /** Every node, depth first. */
 function nodes(n: EbnfNode, out: EbnfNode[] = []): EbnfNode[] {
     out.push(n);
@@ -154,7 +165,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     for (const r of rules) {
         if (r.name === 'Model') continue;
         if (r.multiline) kinds.set(r.name, 'expr');
-        else if (r.name.endsWith('_') && (r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')))) kinds.set(r.name, 'choice');
+        else if (r.name.endsWith('_') && ((r.body.t === 'seq' && r.body.items.length === 0) || r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')))) kinds.set(r.name, 'choice');
         else kinds.set(r.name, 'object');
     }
     const choiceMembers = new Set(rules.flatMap(r => (kinds.get(r.name) === 'choice' || kinds.get(r.name) === 'expr' ? topAlts(r.body).flatMap(a => (a.t === 'rule' ? [a.name] : [])) : [])));
@@ -217,15 +228,25 @@ export function inverseEbnf(text: string): EbnfInverse {
             const a = cs.find(c => c.attachment.k === 'feature')?.attachment;
             return a?.k === 'feature' ? a : undefined;
         };
-        const walk = (n: EbnfNode, ctx: Ctx, outer?: EbnfNode): void => {
+        // A P1 comment may close a bracketed list after its last literal, or sit on the sequence that holds it:
+        // the comments of a sequence and of its literals reach the assignments inside it.
+        const walk = (n: EbnfNode, ctx: Ctx, inherited: readonly EbnfComment[] = []): void => {
             switch (n.t) {
-                case 'seq': case 'group': children(n).forEach(c => walk(c, ctx)); return;
-                case 'opt': walk(n.item, ctx === 'many' ? 'many' : 'opt'); return;
-                case 'star': walk(n.item, 'many'); return;
+                case 'seq': {
+                    const passed = [...inherited, ...commentsOf(n), ...n.items.flatMap(c => (c.t === 'quoted' ? commentsOf(c) : []))];
+                    // A list printed bare (`"[" [x+=T {"," x+=T}] "]"`) implies the bounds of a list, not of an option.
+                    const listItem = bareListItem(n);
+                    if (listItem) { walk(listItem, 'many', passed); return; }
+                    n.items.forEach(c => walk(c, ctx, passed));
+                    return;
+                }
+                case 'group': children(n).forEach(c => walk(c, ctx, [...inherited, ...commentsOf(n)])); return;
+                case 'opt': walk(n.item, ctx === 'many' ? 'many' : 'opt', inherited); return;
+                case 'star': walk(n.item, 'many', inherited); return;
                 case 'alt': n.alts.forEach(a => walk(a, ctx === 'one' ? 'opt' : ctx)); return;
-                case 'list': walk(n.item, 'many', n); return;
+                case 'list': walk(n.item, 'many', [...inherited, ...commentsOf(n)]); return;
                 case 'assign': {
-                    const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...(outer ? commentsOf(outer) : [])]);
+                    const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...inherited]);
                     out.push({ feat: n.feat, op: n.op, item: n.item, ctx, ...(comment ? { comment } : {}) });
                     return;
                 }
@@ -718,7 +739,9 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
             for (const f of inlineable) setF(`${f.owner}.${f.name}`, 'inline', true)(d);
         };
         out.push(positional('', false), positional('', true), positional(undefined, true));
-        for (const x of xs.filter(x => IDENT.test(x))) out.push(d => { setC(cls, 'name', { ...((d.classes?.[cls]?.name as object) ?? {}), keyword: x })(d); });
+        // The name keyword prints after the features: the literal before `name=`, however far from the departure.
+        const nameKeywords = [...t.matchAll(/"([^"]*)" name=/g)].map(m => m[1]);
+        for (const x of new Set([...xs, ...nameKeywords].filter(x => IDENT.test(x)))) out.push(d => { setC(cls, 'name', { ...((d.classes?.[cls]?.name as object) ?? {}), keyword: x })(d); });
         for (const p of ctx.elseNames.get(focus) ?? []) out.push(d => { setC(cls, 'name', { ...((d.classes?.[cls]?.name as object) ?? {}), default: p })(d); });
         out.push(setC(cls, 'name', undefined));
         for (const r of runs) out.push(setC(cls, 'prefix', r), setC(cls, 'blockOpen', r), setC(cls, 'blockClose', r));
