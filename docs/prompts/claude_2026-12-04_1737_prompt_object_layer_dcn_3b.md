@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1737
 Chat: C-2026-12-04-1527
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane ol-dcn-3b · 643242847, 595167628 · report 26b9037aa
 Lane: full (object-layer module only, no critical zone, nothing outside the module modified)
 Depends: P-2026-12-04-1605 (slice 3a, merged as eff0b5f66, closure 24850c096)
 Request: https://claude.ai/code/session_01DQt9R4ye5mgEuo3QAonver
