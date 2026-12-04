@@ -121,4 +121,57 @@ describe('dcnToEsmBuiltins', () => {
         expect(() => call(b.esmEvent, 'd_fly')).toThrow('no planned event "d_fly"');
         expect(() => call(b.esmTranslateMap, 42)).toThrow('no planned machine 42');
     });
+
+    it('a single machine record and its state records carry no pairs, no parts (mutant: fields always emitted)', () => {
+        expect(Object.keys(call(b.esmMachines, 'P_d')[0]).sort()).toEqual(['initial', 'name', 'object', 'objectId', 'viewpoint']);
+        expect(call(b.esmStates, 'd_Mode').every((x: any) => !('parts' in x))).toBe(true);
+    });
+});
+
+/** A product machine (R-DCN-72): a's Aspect and b's Mode, one halting tuple. */
+const PRODUCT: EsmPlan = {
+    machines: [{
+        name: 'a_Aspect+b_Mode', object: 'a', objectId: 'P_a', viewpoint: null, classes: [], initial: 'Red+Normal', pruned: 2,
+        pairs: [{ object: 'a', objectId: 'P_a', viewpoint: 'Aspect' }, { object: 'b', objectId: 'P_b', viewpoint: 'Mode' }],
+        states: [
+            {
+                name: 'Red+Normal', classes: ['a_Aspect::Red', 'b_Mode::Normal'], halting: null, parts: [
+                    { object: 'a', viewpoint: 'Aspect', state: 'Red', classes: ['Red'], halting: null },
+                    { object: 'b', viewpoint: 'Mode', state: 'Normal', classes: ['Normal'], halting: null },
+                ],
+            },
+            {
+                name: 'none+Normal', classes: ['b_Mode::Normal'], halting: 'unclassified', parts: [
+                    { object: 'a', viewpoint: 'Aspect', state: 'none', classes: [], halting: 'unclassified' },
+                    { object: 'b', viewpoint: 'Mode', state: 'Normal', classes: ['Normal'], halting: null },
+                ],
+            },
+        ],
+        transitions: [],
+        translate: {},
+    }],
+    events: [],
+    variables: [],
+    defects: [],
+} as unknown as EsmPlan;
+
+describe('dcnToEsmBuiltins: a product machine (R-DCN-72)', () => {
+    const b = dcnToEsmBuiltins(PRODUCT);
+
+    it('the machine record lists its pairs with their objectIds', () => {
+        expect(call(b.esmMachines, 'P_a')[0].pairs).toEqual([
+            { object: 'a', objectId: 'P_a', viewpoint: 'Aspect' }, { object: 'b', objectId: 'P_b', viewpoint: 'Mode' },
+        ]);
+        expect(call(b.esmMachines, 'P_b')).toEqual([]);
+    });
+
+    it('a state record lists its parts, classes joined by _, the objectId of the pair (mutant: the machine objectId for every part)', () => {
+        expect(call(b.esmState, 'a_Aspect+b_Mode', 'none+Normal')).toEqual({
+            machine: 'a_Aspect+b_Mode', name: 'none+Normal', classes: 'b_Mode::Normal', halting: 'unclassified', kind: 'Halting',
+            parts: [
+                { object: 'a', objectId: 'P_a', viewpoint: 'Aspect', state: 'none', classes: '', halting: 'unclassified' },
+                { object: 'b', objectId: 'P_b', viewpoint: 'Mode', state: 'Normal', classes: 'Normal', halting: null },
+            ],
+        });
+    });
 });

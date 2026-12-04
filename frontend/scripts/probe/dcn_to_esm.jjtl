@@ -16,6 +16,9 @@ to GeneratedESM
 --   Transition  the operation or monitor of its DCN entry
 --   Event       the operation of its first transition; tick, the model root (R-DCN-59)
 --   Variable    the object whose slot it stands for
+--   MachinePair the object of the pair: one per (object, viewpoint) of a product machine, in
+--               Machine.pairs, and one per pair of each of its states, in State.parts (R-DCN-72);
+--               a single machine and its states have none
 -- Guards and effects come in the source vocabulary (self.battery) and are translated here,
 -- one translate(term, map) per binding, with the machine's map (R-DCN-56): the trace records
 -- the translation.
@@ -36,6 +39,22 @@ rule mkMachine(o, m) -> Machine {
     object := m.object
     viewpoint := m.viewpoint
     states := esmStates(m.name).map(s => stateOf(o, m.name, s.name))
+    pairs := if m.pairs == null then [] else m.pairs.map(p => mkPair(subject(p.objectId), p))
+}
+
+rule mkPair(o, p) -> MachinePair {
+    object := p.object
+    viewpoint := p.viewpoint
+}
+
+-- A part of a product state: the state of one pair, its classes, and the reason when it halts.
+rule partsOf(mn, sn) = if esmState(mn, sn).parts == null then [] else esmState(mn, sn).parts.map(x => mkPart(subject(x.objectId), x))
+
+rule mkPart(o, x) -> MachinePair {
+    object := x.object
+    viewpoint := x.viewpoint
+    classes := x.classes
+    reason := x.halting
 }
 
 -- One target per (object, machine, state): the states of a machine and every nextState
@@ -45,16 +64,19 @@ rule stateOf(o, mn, sn) = if esmState(mn, sn).kind == 'Initial' then mkInitial(o
 unique rule mkInitial(o, mn, sn) -> Initial {
     classes := esmState(mn, sn).classes
     transitions := esmTransitions(mn, sn).map(t => mkTransition(subject(t.subjectId), t))
+    parts := partsOf(mn, sn)
 }
 
 unique rule mkState(o, mn, sn) -> State {
     classes := esmState(mn, sn).classes
     transitions := esmTransitions(mn, sn).map(t => mkTransition(subject(t.subjectId), t))
+    parts := partsOf(mn, sn)
 }
 
 unique rule mkHalting(o, mn, sn) -> Halting {
     classes := esmState(mn, sn).classes
     reason := esmState(mn, sn).halting
+    parts := partsOf(mn, sn)
 }
 
 rule mkTransition(e, t) -> Transition {

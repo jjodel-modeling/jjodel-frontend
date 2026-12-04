@@ -174,11 +174,15 @@ describe('fromDcnRun: patched entries of the reduced drone', () => {
 });
 
 describe('fromDcnRun: refusals', () => {
-    it('a redefinition is refused as untranslatable in 3a', () => {
-        const step = { ...reduced.step, redefines: new Map([['x', 'y']]) } as unknown as typeof reduced.step;
+    it('a redefinition of a transition that is not in the run is untranslatable (3b)', () => {
+        const real = reduced.step.model.compiled.net.transitions[0].id;
+        const step = { ...reduced.step, redefines: new Map([[real, 'nope']]) } as unknown as typeof reduced.step;
         const r = fromDcnRun(step, reduced.snapshot);
         expect(r.ok).toBe(false);
-        if (!r.ok) expect(r.defects[0].code).toBe('untranslatable');
+        if (!r.ok) {
+            expect(r.defects[0].code).toBe('untranslatable');
+            expect(r.defects[0].message).toMatch(/redefines nope, which is no transition of the run/);
+        }
     });
 });
 

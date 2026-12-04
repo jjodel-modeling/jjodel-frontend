@@ -8403,6 +8403,15 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   error and `V::D` is required; names in different static classes do not clash, the receiver decides. The two new
   defect codes are named by the implementation lane; the memo's `ambiguous-name` is a placeholder. C4: `D` is not
   assignable, `self.D := e` is a parse error; classification changes only through the slots the invariant reads.
+- **R-DCN-72** (2026-12-04, delegated by Alfonso 17:40 «D2 decidi tu», on the recommendation of docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md D2, decided by the project chat C-2026-12-01-2232, evidence: measured, verified: none, reversible: trunk).
+  **A step that moves several machines is planned on one product machine per component.** `dcn_to_esm` runs a
+  union-find over the sets of machines each step moves. A component of size one stays as today. A component of size
+  above one becomes one machine whose states are the jointly satisfiable tuples of the classifications of its pairs
+  (object, viewpoint) and whose invariants are the conjunctions of theirs; every step of the component is planned
+  over the tuples, so each step moves one machine again. Amends R-DCN-47 for merged components only: such a machine
+  has one state per satisfiable classification tuple of the component. R-DCN-50 stays deferred; the ESM nucleus is
+  unchanged. Option (b) of the report §2; D3 adopted: the target metamodel gains additive optional attributes for the
+  pairs a machine owns and the classes per pair of a product state.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
@@ -8724,6 +8733,13 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   **`OlFormula` gains a `halted` atom, which the back end prints as its `halted` variable.** No object name reaches
   `halted`, so a front end has no other way to write the ψ guard; no placeholder name. `olTypes`, `olFlatten`,
   `olToSmv`, `olPrint`; existing goldens byte-identical. Code `ecbf24e1a`; report Q2.
+
+## R-HWF: the hardware design chain, Brief to Transaction-Level Modeling to SyncRTL (decisions 2026-12-04)
+
+Evidence: the project chat C-2026-12-04-0035 (Alfonso 2026-12-04 18:14 «quindi Brief -> FF -> SyncRTL ?», 18:18 «Transaction-Level Modeling, usiamo questo nome»); the micron-proto prototype (`/Users/alfonso/Downloads/micron-proto`, open material) and the discovery P-2026-12-04-1748 in progress.
+
+- **R-HWF-1** (2026-12-04, ratified by Alfonso 2026-12-04 18:18, evidence: read, verified: none, reversible: trunk). **A functional layer between the Brief and SyncRTL, named Transaction-Level Modeling (TLM).** The chain is Brief to TLM to SyncRTL. Brief to TLM decides what the design computes (the function, from the intent and the kernel library); TLM to SyncRTL decides how (microarchitecture, policy, cycles, registers), with the microarchitecture as a parameter of that transformation. Today's `Brief2SyncRTL.jjtl` does both in one step. TLM is untimed: the order of operations, no clock. For a processor core the TLM model is the architectural (ISA) model; for arbiters and controllers it is made of transactions. It is a separate metamodel, not part of SyncRTL.
+- **R-HWF-2** (2026-12-04, provisional, unattended, evidence: read, verified: none, reversible: trunk). **Each link of the chain has its own check.** TLM against the Brief's requirements (nuXmv or the Jjodel simulator) and, for cores, against an independent semantics (Sail, Unicorn), since a SyncRTL generated from TLM inherits any error of TLM; SyncRTL against TLM by refinement (architectural state mapped onto registers, one operation onto a sequence of cycles); SystemVerilog against SyncRTL by the existing testbenches and Verilator. A first TLM vocabulary: typed architectural state, operations as guarded commands with parallel assignment, the Brief's properties; close to OL-Core of R-OL, possibly a profile of it.
 
 ## Superate
 
