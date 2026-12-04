@@ -1,0 +1,3 @@
+SyncRTL read from /Users/alfonso/Downloads/micron-proto/out/arb3_rr.rtl: sel_cpu, sel_dma, sel_io, last reset 2 with 4 arms
+cases 24: grant choice agrees 24; next last agrees 24; RTL selects more than one 0; TLM leaves a choice 0
+control: fixed-priority TLM agrees with the round-robin SyncRTL in 18 of 24 cases
