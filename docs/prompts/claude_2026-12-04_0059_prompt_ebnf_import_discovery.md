@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-0059
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane ebnf-import · 8d63d6b51
 Lane: discovery (read-only; one report and one probe file, no product code)
 Depends: b0d8c7ae6 (spec and R-TXT-60..63 on the trunk)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 00:54: «fallo adesso e procedi in /lane auto»)
