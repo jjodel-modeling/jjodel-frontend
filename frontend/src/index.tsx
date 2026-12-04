@@ -106,4 +106,4 @@ import './utils/DragThrottle';
 import './utils/BatchedUpdates';
 import './utils/LazyOCL';
 import './utils/ViewportCulling';
-import './utils/__tests__/UDComparator.test';
+import './utils/UDComparatorDiagnostics';
