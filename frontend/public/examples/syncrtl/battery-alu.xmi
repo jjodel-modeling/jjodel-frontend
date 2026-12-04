@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://jjodel.io/hw/syncrtl" xmlns:rtl="http://jjodel.io/hw/syncrtl" xmi:id="module_1" name="alu" origin="Battery:words">
+  <inputs xmi:id="port_2" name="a" origin="Battery:words">
+    <type xsi:type="rtl:Word" xmi:id="word_3" width="4"/>
+  </inputs>
+  <inputs xmi:id="port_4" name="b" origin="Battery:words">
+    <type xsi:type="rtl:Word" xmi:id="word_5" width="4"/>
+  </inputs>
+  <inputs xmi:id="port_6" name="op" origin="Battery:words">
+    <type xsi:type="rtl:Word" xmi:id="word_7" width="2"/>
+  </inputs>
+  <inputs xmi:id="port_8" name="imm" origin="Battery:words">
+    <type xsi:type="rtl:Word" xmi:id="word_9" width="6"/>
+  </inputs>
+  <outputs xmi:id="port_10" name="res" origin="Battery:ALU result">
+    <type xsi:type="rtl:Word" xmi:id="word_11" width="4"/>
+    <driver xsi:type="rtl:Ref" xmi:id="ref_12" name="alu_out"/>
+  </outputs>
+  <regs xmi:id="register_13" name="acc" origin="Battery:accumulator">
+    <type xsi:type="rtl:Word" xmi:id="word_14" width="4"/>
+    <reset xsi:type="rtl:Const" xmi:id="const_15" value="0">
+      <type xsi:type="rtl:Word" xmi:id="word_16" width="4"/>
+    </reset>
+    <next xsi:type="rtl:Sub" xmi:id="sub_17">
+      <left xsi:type="rtl:Ref" xmi:id="ref_18" name="acc"/>
+      <right xsi:type="rtl:Ref" xmi:id="ref_19" name="immx"/>
+    </next>
+  </regs>
+  <wires xmi:id="wire_20" name="alu_out" origin="Battery:ALU">
+    <type xsi:type="rtl:Word" xmi:id="word_21" width="4"/>
+    <expr xsi:type="rtl:Case" xmi:id="case_22">
+      <arms xmi:id="arm_23">
+        <cond xsi:type="rtl:Eq" xmi:id="eq_24">
+          <left xsi:type="rtl:Ref" xmi:id="ref_25" name="op"/>
+          <right xsi:type="rtl:Const" xmi:id="const_26" value="0">
+            <type xsi:type="rtl:Word" xmi:id="word_27" width="2"/>
+          </right>
+        </cond>
+        <value xsi:type="rtl:Add" xmi:id="add_28">
+          <left xsi:type="rtl:Ref" xmi:id="ref_29" name="a"/>
+          <right xsi:type="rtl:Ref" xmi:id="ref_30" name="b"/>
+        </value>
+      </arms>
+      <arms xmi:id="arm_31">
+        <cond xsi:type="rtl:Eq" xmi:id="eq_32">
+          <left xsi:type="rtl:Ref" xmi:id="ref_33" name="op"/>
+          <right xsi:type="rtl:Const" xmi:id="const_34" value="1">
+            <type xsi:type="rtl:Word" xmi:id="word_35" width="2"/>
+          </right>
+        </cond>
+        <value xsi:type="rtl:Sub" xmi:id="sub_36">
+          <left xsi:type="rtl:Ref" xmi:id="ref_37" name="a"/>
+          <right xsi:type="rtl:Ref" xmi:id="ref_38" name="b"/>
+        </value>
+      </arms>
+      <arms xmi:id="arm_39">
+        <cond xsi:type="rtl:Eq" xmi:id="eq_40">
+          <left xsi:type="rtl:Ref" xmi:id="ref_41" name="op"/>
+          <right xsi:type="rtl:Const" xmi:id="const_42" value="2">
+            <type xsi:type="rtl:Word" xmi:id="word_43" width="2"/>
+          </right>
+        </cond>
+        <value xsi:type="rtl:BitAnd" xmi:id="bitand_44">
+          <left xsi:type="rtl:Ref" xmi:id="ref_45" name="a"/>
+          <right xsi:type="rtl:Ref" xmi:id="ref_46" name="b"/>
+        </value>
+      </arms>
+      <otherwise xsi:type="rtl:BitXor" xmi:id="bitxor_47">
+        <left xsi:type="rtl:Ref" xmi:id="ref_48" name="a"/>
+        <right xsi:type="rtl:BitOr" xmi:id="bitor_49">
+          <left xsi:type="rtl:Ref" xmi:id="ref_50" name="a"/>
+          <right xsi:type="rtl:Ref" xmi:id="ref_51" name="b"/>
+        </right>
+      </otherwise>
+    </expr>
+  </wires>
+  <wires xmi:id="wire_52" name="immx" origin="Battery:sign-extended immediate">
+    <type xsi:type="rtl:Word" xmi:id="word_53" width="4"/>
+    <expr xsi:type="rtl:Extend" xmi:id="extend_54" width="4" sign="true">
+      <op xsi:type="rtl:Slice" xmi:id="slice_55" hi="2" lo="0">
+        <op xsi:type="rtl:Ref" xmi:id="ref_56" name="imm"/>
+      </op>
+    </expr>
+  </wires>
+  <wires xmi:id="wire_57" name="immz" origin="Battery:zero-extended immediate" monitor="true">
+    <type xsi:type="rtl:Word" xmi:id="word_58" width="8"/>
+    <expr xsi:type="rtl:Extend" xmi:id="extend_59" width="8">
+      <op xsi:type="rtl:Ref" xmi:id="ref_60" name="imm"/>
+    </expr>
+  </wires>
+  <wires xmi:id="wire_61" name="cat" origin="Battery:assembled field" monitor="true">
+    <type xsi:type="rtl:Word" xmi:id="word_62" width="5"/>
+    <expr xsi:type="rtl:Concat" xmi:id="concat_63">
+      <ops xsi:type="rtl:Slice" xmi:id="slice_64" hi="1" lo="0">
+        <op xsi:type="rtl:Ref" xmi:id="ref_65" name="imm"/>
+      </ops>
+      <ops xsi:type="rtl:Slice" xmi:id="slice_66" hi="1" lo="0">
+        <op xsi:type="rtl:Ref" xmi:id="ref_67" name="a"/>
+      </ops>
+      <ops xsi:type="rtl:Const" xmi:id="const_68" value="0">
+        <type xsi:type="rtl:Word" xmi:id="word_69" width="1"/>
+      </ops>
+    </expr>
+  </wires>
+  <properties xmi:id="property_70" name="sub_add" origin="Requirement:(a - b) + b = a" kind="INVAR">
+    <expr xsi:type="rtl:Eq" xmi:id="eq_71">
+      <left xsi:type="rtl:Add" xmi:id="add_72">
+        <left xsi:type="rtl:Sub" xmi:id="sub_73">
+          <left xsi:type="rtl:Ref" xmi:id="ref_74" name="a"/>
+          <right xsi:type="rtl:Ref" xmi:id="ref_75" name="b"/>
+        </left>
+        <right xsi:type="rtl:Ref" xmi:id="ref_76" name="b"/>
+      </left>
+      <right xsi:type="rtl:Ref" xmi:id="ref_77" name="a"/>
+    </expr>
+  </properties>
+  <properties xmi:id="property_78" name="xor_self" origin="Requirement:a xor a = 0" kind="INVAR">
+    <expr xsi:type="rtl:Eq" xmi:id="eq_79">
+      <left xsi:type="rtl:BitXor" xmi:id="bitxor_80">
+        <left xsi:type="rtl:Ref" xmi:id="ref_81" name="a"/>
+        <right xsi:type="rtl:Ref" xmi:id="ref_82" name="a"/>
+      </left>
+      <right xsi:type="rtl:Const" xmi:id="const_83" value="0">
+        <type xsi:type="rtl:Word" xmi:id="word_84" width="4"/>
+      </right>
+    </expr>
+  </properties>
+  <properties xmi:id="property_85" name="sext_sign" origin="Requirement:the sign is copied" kind="INVAR">
+    <expr xsi:type="rtl:Eq" xmi:id="eq_86">
+      <left xsi:type="rtl:Slice" xmi:id="slice_87" hi="3" lo="3">
+        <op xsi:type="rtl:Ref" xmi:id="ref_88" name="immx"/>
+      </left>
+      <right xsi:type="rtl:Slice" xmi:id="slice_89" hi="2" lo="2">
+        <op xsi:type="rtl:Ref" xmi:id="ref_90" name="imm"/>
+      </right>
+    </expr>
+  </properties>
+  <properties xmi:id="property_91" name="zext_top" origin="Requirement:zero extension" kind="INVAR">
+    <expr xsi:type="rtl:Eq" xmi:id="eq_92">
+      <left xsi:type="rtl:Slice" xmi:id="slice_93" hi="7" lo="6">
+        <op xsi:type="rtl:Ref" xmi:id="ref_94" name="immz"/>
+      </left>
+      <right xsi:type="rtl:Const" xmi:id="const_95" value="0">
+        <type xsi:type="rtl:Word" xmi:id="word_96" width="2"/>
+      </right>
+    </expr>
+  </properties>
+  <properties xmi:id="property_97" name="concat_parts" origin="Requirement:fields in place" kind="INVAR">
+    <expr xsi:type="rtl:Conj" xmi:id="conj_98">
+      <ops xsi:type="rtl:Eq" xmi:id="eq_99">
+        <left xsi:type="rtl:Slice" xmi:id="slice_100" hi="4" lo="3">
+          <op xsi:type="rtl:Ref" xmi:id="ref_101" name="cat"/>
+        </left>
+        <right xsi:type="rtl:Slice" xmi:id="slice_102" hi="1" lo="0">
+          <op xsi:type="rtl:Ref" xmi:id="ref_103" name="imm"/>
+        </right>
+      </ops>
+      <ops xsi:type="rtl:Eq" xmi:id="eq_104">
+        <left xsi:type="rtl:Slice" xmi:id="slice_105" hi="2" lo="1">
+          <op xsi:type="rtl:Ref" xmi:id="ref_106" name="cat"/>
+        </left>
+        <right xsi:type="rtl:Slice" xmi:id="slice_107" hi="1" lo="0">
+          <op xsi:type="rtl:Ref" xmi:id="ref_108" name="a"/>
+        </right>
+      </ops>
+      <ops xsi:type="rtl:Eq" xmi:id="eq_109">
+        <left xsi:type="rtl:Slice" xmi:id="slice_110" hi="0" lo="0">
+          <op xsi:type="rtl:Ref" xmi:id="ref_111" name="cat"/>
+        </left>
+        <right xsi:type="rtl:Const" xmi:id="const_112" value="0">
+          <type xsi:type="rtl:Word" xmi:id="word_113" width="1"/>
+        </right>
+      </ops>
+    </expr>
+  </properties>
+  <properties xmi:id="property_114" name="and_is_a" origin="Requirement:false on purpose" kind="INVAR">
+    <expr xsi:type="rtl:Eq" xmi:id="eq_115">
+      <left xsi:type="rtl:BitAnd" xmi:id="bitand_116">
+        <left xsi:type="rtl:Ref" xmi:id="ref_117" name="a"/>
+        <right xsi:type="rtl:Ref" xmi:id="ref_118" name="b"/>
+      </left>
+      <right xsi:type="rtl:Ref" xmi:id="ref_119" name="a"/>
+    </expr>
+  </properties>
+</Module>

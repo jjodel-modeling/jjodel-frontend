@@ -44,11 +44,17 @@ const DIAGRAM: Record<string, string> = {
     'families-persons': 'Families',
     turnstile: 'demoESM',
     'petri-producer-consumer': 'producerConsumer',
+    'syncrtl-sv': 'arb3',
 };
 
 /** The card's preview box (handoff §3: 136 px high, about 2.2:1). */
 const BOX = { width: 300, height: 136 };
 const PIXEL_RATIO = 2;
+/** The PNG width of an entry whose diagram is too large for PIXEL_RATIO (the other previews are 1108 to 1334 px
+ *  wide): the pixel ratio becomes this width over the diagram's width at zoom 1. */
+const PNG_WIDTH: Record<string, number> = {
+    'syncrtl-sv': 1100,
+};
 
 /** Variant D over the metamodel editor (EditorV2.scss `.mm-node`, `.mm-class`, `.mm-enum`, the edge tokens
  *  `--edge-color` and `--edge-marker-stroke` of `.reference-edge`, `.inheritance-edge`, `.reference-marker`): capture
@@ -194,7 +200,7 @@ interface Crop { x: number; y: number; width: number; height: number }
 /** The diagram of one editor pane as a PNG data URL, with its size at zoom 1 and what the PNG holds: its pixel size
  *  and the alpha of its four corners (0 when the background is transparent). With a crop, the frame of the crop at
  *  zoom 1 instead of the whole diagram. */
-const SNAP = (id: string, crop?: Crop) => String.raw`(async () => {
+const SNAP = (id: string, crop?: Crop, pngWidth?: number) => String.raw`(async () => {
   const pane = ${PANE(id)};
   if (!pane) return { error: 'no pane' };
   const S = (await import('/src/services/CanvasExportService.ts')).CanvasExportService;
@@ -203,6 +209,8 @@ const SNAP = (id: string, crop?: Crop) => String.raw`(async () => {
   const crop = ${JSON.stringify(crop ?? null)};
   if (crop) t.options = { ...t.options, width: crop.width, height: crop.height,
     style: { width: crop.width + 'px', height: crop.height + 'px', transform: 'translate(' + (-crop.x) + 'px, ' + (-crop.y) + 'px) scale(1)' } };
+  const pngWidth = ${JSON.stringify(pngWidth ?? null)};
+  if (pngWidth) t.options = { ...t.options, pixelRatio: pngWidth / t.options.width };
   let url;
   try { url = await S.generateDataUrl(t.node, t.options); } finally { t.restore(); }
   const ms = Math.round(performance.now() - t0);
@@ -214,7 +222,7 @@ const SNAP = (id: string, crop?: Crop) => String.raw`(async () => {
   g.drawImage(img, 0, 0);
   const a = (x, y) => g.getImageData(x, y, 1, 1).data[3];
   const corners = [a(0, 0), a(c.width - 1, 0), a(0, c.height - 1), a(c.width - 1, c.height - 1)];
-  return { ms, url, width: t.options.width, height: t.options.height, png: [img.naturalWidth, img.naturalHeight], corners,
+  return { ms, url, ratio: t.options.pixelRatio, width: t.options.width, height: t.options.height, png: [img.naturalWidth, img.naturalHeight], corners,
     nodes: pane.querySelectorAll('.react-flow__node').length, edges: pane.querySelectorAll('.react-flow__edge').length };
 })()`;
 
@@ -276,13 +284,15 @@ async function snap(browser: Browser, entry: Entry): Promise<void> {
             check(`${ref}: the crop frames the root class at ${MIN_SCALE * 100} % or more, no name cut`, !!crop && !crop.error && crop.scale >= MIN_SCALE, crop);
             if (!crop || crop.error) return;
         }
-        const got = await page.evaluate(SNAP(diagram.id, crop ?? undefined)).catch((e: unknown) => ({ error: String(e).slice(0, 300) })) as any;
+        const got = await page.evaluate(SNAP(diagram.id, crop ?? undefined, PNG_WIDTH[entry.id])).catch((e: unknown) => ({ error: String(e).slice(0, 300) })) as any;
         if (!got || got.error || !got.url) { check(`${ref}: the diagram is rendered`, false, got?.error ?? 'no data'); return; }
         const bytes = Buffer.from(got.url.slice(got.url.indexOf(',') + 1), 'base64');
         writeFileSync(where.out, bytes);
         const transparent = got.corners.every((a: number) => a === 0);
-        check(`${ref}: the preview is a PNG at pixelRatio ${PIXEL_RATIO}`,
-            bytes.subarray(1, 4).toString() === 'PNG' && got.png[0] === Math.round(got.width * PIXEL_RATIO) && got.png[1] === Math.round(got.height * PIXEL_RATIO),
+        const ratio = PNG_WIDTH[entry.id] ? got.ratio : PIXEL_RATIO;
+        const near = (px: number, want: number) => Math.abs(px - want) <= 1;
+        check(`${ref}: the preview is a PNG at pixelRatio ${Math.round(ratio * 1000) / 1000}`,
+            bytes.subarray(1, 4).toString() === 'PNG' && near(got.png[0], got.width * ratio) && near(got.png[1], got.height * ratio),
             `${where.out} ${statSync(where.out).size} bytes ${got.png[0]}×${got.png[1]}`);
         check(`${ref}: the background is transparent (corner alpha)`, transparent, got.corners);
         const scale = Math.min(BOX.width / got.width, BOX.height / got.height);

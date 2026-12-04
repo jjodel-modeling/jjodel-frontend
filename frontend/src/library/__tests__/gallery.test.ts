@@ -31,11 +31,14 @@ import { recordOf } from '../../codegen/oracle/__tests__/exampleFixture';
 type Lookup = Record<string, any>;
 
 interface Entry { id: string; kind: string; label: string; status: string; tier?: string; version?: number; versions?: GalleryVersion[];
-    level?: string; concepts?: string[]; callout?: string; preview?: string }
+    level?: string; concepts?: string[]; callout?: string; preview?: string; source?: string[] }
 
 const catalog = JSON.parse(readFileSync(new URL('../../../../docs/library/catalog.json', import.meta.url), 'utf8')) as { version: number; entries: Entry[] };
 const GALLERY = catalog.entries.filter(e => e.kind === 'galleryProject');
 const EXAMPLES = GALLERY.filter(e => e.tier === 'example');
+/** The examples built from a codegen example of frontend/public/examples/codegen/; SyncRTL (P-2026-12-04-1905) is built
+ *  from frontend/public/examples/syncrtl/ and checked against its expected files by codegen/examples/__tests__/syncrtl.test.ts. */
+const CODEGEN_EXAMPLES = EXAMPLES.filter(e => e.source?.[0]?.startsWith('frontend/public/examples/codegen/'));
 
 /** What the build's sources hold: metamodel names, and each model with its number of objects. */
 const EXPECTED: Record<string, { metamodels: string[]; models: Record<string, number> }> = {
@@ -46,11 +49,12 @@ const EXPECTED: Record<string, { metamodels: string[]; models: Record<string, nu
     shapes: { metamodels: ['Shapes'], models: { 'sample-Shapes': 4 } },
     turnstile: { metamodels: ['DemoESM'], models: { demoESM: 10 } },
     'petri-producer-consumer': { metamodels: ['DemoPetri'], models: { demoNet: 13, producerConsumer: 19 } },
+    'syncrtl-sv': { metamodels: ['SyncRTL'], models: { arb3: 108, 'battery-alu': 119 } },
 };
 /** The tier of each entry, in catalog order: the order of the cards. */
 const TIERS: Record<string, string> = {
     library: 'template', 'families-persons': 'template', 'state-machine': 'template', graph: 'template', shapes: 'template',
-    turnstile: 'example', 'petri-producer-consumer': 'example',
+    turnstile: 'example', 'petri-producer-consumer': 'example', 'syncrtl-sv': 'example',
 };
 
 /** The card fields of R-LIB-19 (P-2026-10-19-1615): the closed vocabularies the Templates page filters on, and the
@@ -65,6 +69,7 @@ const CARDS: Record<string, { level: string; concepts: string[] }> = {
     shapes: { level: 'beginner', concepts: ['inheritance', 'containment'] },
     turnstile: { level: 'intermediate', concepts: ['code-generation', 'simulation'] },
     'petri-producer-consumer': { level: 'advanced', concepts: ['code-generation', 'references', 'simulation'] },
+    'syncrtl-sv': { level: 'advanced', concepts: ['code-generation', 'containment'] },
 };
 
 /** The hand-written viewpoints of each entry (R-LIB-9; the examples' since R-LIB-10, P-2026-10-19-0300), in order, the
@@ -80,6 +85,7 @@ const VIEWPOINTS: Record<string, Record<string, string[]>> = {
     shapes: { Shapes: ['Canvas:graphVertex', 'Circle:vertex', 'Square:vertex'] },
     turnstile: { 'Turnstile statechart': ['Event:vertex', 'Initial:vertex', 'State:vertex', 'Terminal:vertex', 'Transition:edge', 'Transition:edge'] },
     'petri-producer-consumer': { 'Petri net': ['Arc:edge', 'Arc:edge', 'InhibitorArc:edge', 'Place:vertex', 'Transition:vertex'] },
+    'syncrtl-sv': { 'SyncRTL module': ['Module:graphVertex', 'Port:vertex', 'Property:vertex', 'Register:vertex', 'Wire:vertex'] },
 };
 
 const publicUrl = (file: string) => new URL(`../../../public/${file}`, import.meta.url);
@@ -119,7 +125,7 @@ const objectsOfType = (lookup: Lookup, modelId: string, className: string) =>
 const modelNamed = (lookup: Lookup, name: string) => ofClass(lookup, 'DModel').find(m => !m.isMetamodel && m.name === name);
 
 describe('the gallery of the catalog', () => {
-    it('is catalog version 2 with five templates then two examples, in that order (mutant: a tier swapped or an entry moved)', () => {
+    it('is catalog version 2 with five templates then three examples, in that order (mutant: a tier swapped or an entry moved)', () => {
         expect(catalog.version).toBe(2);
         expect(GALLERY.map(e => [e.id, e.tier])).toEqual(Object.entries(TIERS));
     });
@@ -254,7 +260,7 @@ function generated(lookup: Lookup, modelId: string): { templates: string[]; out:
     return { templates: templates.map(t => `${t.name}(${t.params.join(',')}) ${t.body}`), out };
 }
 
-describe.each(EXAMPLES.map(e => [e.id] as const))('the example %s against its codegen example', (id) => {
+describe.each(CODEGEN_EXAMPLES.map(e => [e.id] as const))('the example %s against its codegen example', (id) => {
     it('generates the same text from the same templates on every model, byte for byte (mutant: the build loses or edits a template, or the data)', async () => {
         const { lookup } = await readProject(id);
         const before = await readCodegenExample(id);
