@@ -589,11 +589,12 @@ describe('R-TXT-29: a feature segment is the printed feature keyword', () => {
         expect(named('spqr').slots.borrowedBy).toBe((r.objects.find(o => o.cls === 'Library')!.slots.members as string[])[1]);
     });
 
-    it('an inline feature falls back to the feature name, its keyword unprinted (no mutant of the bench: an ungrouped inline containment starts with its star, so no keyword reads off it)', () => {
+    it('an inline feature falls back to the feature name, its keyword printed before the items and not a segment (R-HWF-8; no mutant of the bench: an inline containment opens no block, so no segment reads off it)', () => {
         const g = libraryGrammar({ v: 1, features: { R_Lib_members: { keyword: 'patrons', inline: true } } });
         expect(checkStyle(g).filter(f => f.level === 'error')).toEqual([]);
         const { text, r, named } = roundTrip(g, pathObjects());
-        expect(text).not.toContain('patrons');
+        expect(text).toMatch(/^\s*patrons\b/m);
+        expect(text).not.toContain('.patrons[');
         expect(text).toContain('borrowedBy Library[0].members[1]');
         expect(named('spqr').slots.borrowedBy).toBe((r.objects.find(o => o.cls === 'Library')!.slots.members as string[])[1]);
     });

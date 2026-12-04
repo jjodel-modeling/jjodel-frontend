@@ -507,6 +507,8 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
     for (const [key, a] of Object.entries(A?.features ?? {})) if (hasOwn(a) && concreteKeys.has(key)) ownOf(key, a);
     // D2: the words of the blocks built with tokens of their own, reserved in the grammar's style.
     const blockWords = new Set<string>();
+    // R-HWF-8: the word keywords of inline containments in a block class, reserved as the block words are.
+    const inlineWords = new Set<string>();
     // C3b: under indentation a block is INDENT, its items, DEDENT; an empty one is nothing. R-TXT-51: a free-layout block
     // takes its owner's tokens, a side not given the style's, and its empty form is open then close when one is its own.
     const block = (items: readonly GrammarNode[], owner?: Exclude<BlockOrigin, { k: 'fixed' }>): GrammarNode => {
@@ -689,7 +691,10 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         }
         if (v.t === 'block') {
             if (a.value === 'name') refuse(key, 'value "name" applies to a string attribute; not applied');
-            if (a.inline && a.keyword !== undefined && !line) remark(key, 'inline: the keyword is not printed');
+            // R-HWF-8: an inline containment of a block class prints the keyword the record gives, as in a one-line
+            // class; without it a positional child after a repetition of positional items cannot be read back.
+            const inlineKw = a.inline && a.keyword !== undefined && !line ? kw : [];
+            if (inlineKw.length && /^\w/.test(kwText)) inlineWords.add(kwText);
             const blank: GrammarNode[] = style.blankBeforeContainment ? [{ t: 'nl', blank: true }] : [];
             const el: GrammarNode = { t: 'assign', feat: f.name, op: v.many ? '+=' : '=', item: ruleRef(v.rule), ...declared(boundsOf(f)) };
             // C1d: an expression, or a positional primary, prints no terminator inside: the terminator closes its line.
@@ -707,7 +712,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             }
             const content: GrammarNode[] = (a.groupBy ? groups(f, v, a.groupBy) : undefined)
                 ?? (v.many ? [{ t: 'star', feat: f.name, item: { t: 'seq', items: [...closed, { t: 'nl' }] } }] : [...closed, { t: 'nl' }]);
-            if (a.inline) return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, ...content] } };
+            if (a.inline) return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, ...inlineKw, ...content] } };
             return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, ...kw, block(content, { k: 'feature', feature: key }), { t: 'nl' }] } };
         }
         if (a.inline) refuse(key, 'inline applies to a containment; not applied');
@@ -825,7 +830,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
     const abstracts = abstractLines.length ? { abstracts: abstractLines } : {};
     if (!A) return { grammar: { style, rules, objects, classCase, literalCase, notices, ...abstracts }, heads };
     // D2: the per-block words join the reserved names, which the printer, the parser and the check read.
-    const own = [...blockWords].filter(w => !style.reservedNames.includes(w)).sort();
+    const own = [...new Set([...blockWords, ...inlineWords])].filter(w => !style.reservedNames.includes(w)).sort();
     const gStyle: NotationStyle = own.length ? { ...style, reservedNames: [...style.reservedNames, ...own] } : style;
     const seen = new Set<string>();
     const annotationIssues = issues.filter(i => {
@@ -835,6 +840,49 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         return true;
     });
     return { grammar: { style: gStyle, rules, objects, classCase, literalCase, notices, annotationIssues, ...abstracts }, heads };
+}
+
+/**
+ * R-HWF-8: whether a print of the rule `name` can end in an expression with no token after it (`Slice ::= "slice" ...
+ * [op=Expr_]`). The parser reads such an expression from the loosest precedence, so an operator after the object would
+ * continue it: the printer puts the object in parentheses where an operator can follow, and the check reports it.
+ * A keyword, a block or a list closes the print; an optional part may be absent, so the walk goes on before it.
+ */
+export function endsInExpression(g: ConcreteGrammar, name: string): boolean {
+    const memo = new Map<string, boolean>();
+    const nullable = (n: GrammarNode): boolean => {
+        switch (n.t) {
+            case 'opt': case 'star': case 'nl': return true;
+            case 'seq': return n.items.every(nullable);
+            case 'alt': return n.alts.some(nullable);
+            default: return false;
+        }
+    };
+    const ends = (n: GrammarNode): boolean => {
+        switch (n.t) {
+            case 'seq':
+                for (let i = n.items.length - 1; i >= 0; i--) {
+                    if (ends(n.items[i])) return true;
+                    if (!nullable(n.items[i])) return false;
+                }
+                return false;
+            case 'opt': case 'star': case 'assign': return ends(n.item);
+            case 'alt': return n.alts.some(ends);
+            case 'rule': return rule(n.name);
+            case 'expr': return true;
+            default: return false;
+        }
+    };
+    const rule = (r: string): boolean => {
+        const known = memo.get(r);
+        if (known !== undefined) return known;
+        memo.set(r, false);
+        const body = (g.rules.find(x => x.name === r) ?? g.objects[r])?.body;
+        const v = body ? ends(body) : false;
+        memo.set(r, v);
+        return v;
+    };
+    return rule(name);
 }
 
 /** The name a pattern gives an object: each hole is the attribute as printed (a literal in the literal case in effect), unquoted. */
