@@ -17,7 +17,7 @@ active log is not touched by this lane.
 **Out-of-scope changes**: yes
 **Layer Impact Report**: not-required
 **Smoke visivo**: fallito (dcn-drone-run 0/1: a tips card intercepts the Simulation chip click; same 0/1 on a control at 7bccaf220; the Step mode row is not seen in the app)
-**Notes**: Out of scope: SimulationPanel.tsx and its scss (read-only Step mode row; dcnPanelText prints no policy), three catalog-pinning tests; 13 files in the feat. Ported by hand from 565a1523c: the bridge line passing the mode, the M1 Step mode row and its scss rule, four bridge tests. Bench 12/12. Gates green; fixtures drone 40/0, crossing 34/0. Closes ticket C7 by reference (archive, 2026-11-27, «DCN step mode as a property of the model»). Status flip awaits GO.
+**Notes**: Out of scope: SimulationPanel.tsx and its scss (read-only Step mode row; dcnPanelText prints no policy), accepted as in scope by Alfonso on 2026-12-04; three catalog-pinning tests; 13 files. Ported by hand from 565a1523c: the bridge line passing the mode, the M1 Step mode row and its scss rule, four bridge tests. Bench 12/12. Gates green; fixtures drone 40/0, crossing 34/0. Closes ticket C7 by reference (archive, 2026-11-27). Status flipped 2026-12-04; ⚠️ until the row is seen on 3001.
 **Prompt document name**: 2026-12-01 07:00
 
 ## 2026-12-01 — ticket: dcn-drone-run aborts, a tips card covers the Simulation chip
