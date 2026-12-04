@@ -87,3 +87,18 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17374 tests), new parser module and tests only, no UI surface
 **Notes**: Rollback tag `pre-ebnf-parser` on `e03ae06fa` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0147/result.json`.
 **Prompt document name**: 2026-12-04 01:47
+
+## 2026-12-04 — feat(codegen): EBNF comments for inheritance, lane a2 (P-2026-12-04-0905)
+**Prompt**: `claude_2026-12-04_0905_prompt_ebnf_extends_comments.md`, lane a2 of the EBNF import (R-TXT-68, P3): an object rule whose class has direct supertypes ends with `(* extends S1, S2 *)` after its `;`; an abstract class with no choice rule in the text gets a comment-only line `(* abstract C extends S : f1 f2 *)`; the dialect parser reads both as attachments; one test per L3 failure kind.
+**Files touched**: 9343c306a: `docs/discovery/discovery_2026-12-04_ebnf_extends_comments.md`; 62c78ecf7: `frontend/src/codegen/textual/baseGrammar.ts`, `concreteGrammar.ts`, `ebnfParse.ts`, `__tests__/annotations.test.ts`, `__tests__/ebnfParse.test.ts`, `__tests__/portLine.test.ts`, `__tests__/textual.test.ts`; closure: this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-8. typecheck exit 0, typecheck:scripts exit 0, build exit 0; vitest codegen/textual 1432 passed, 3 skipped, 37 files; vitest jjtl 982/982, 53 files; check:scripts, check:addonly exit 0. `parser.ts` and `printer.ts` untouched, model texts unchanged.
+**Out-of-scope changes**: yes. `baseGrammar.ts` not named by the prompt: the supertypes reach the printer only through optional fields of the base rules. Nine files in all with the two docs, seven of code, listed above (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Supertypes and abstract classes travel as optional fields (`supers` on object rules, `abstract` on base choices, `abstracts` on ConcreteGrammar). `EbnfParse.items` holds rules and abstract lines in text order; `ebnfText` takes items. Residuals for c2 (discovery R1, R2): an operator class whose rule is dropped loses its `extends`; an abstract class with a printed choice names no supertypes. Mutation bench in the commit message.
+**Prompt document name**: 2026-12-04 09:05
+
+**Ticket** (the new §A.2 fixture, per the prompt): `Model ::= {Sys | Part | Link} ;` / `Sys ::= "Sys" [name=NAME] "{" ... ["main" main=REF (* Part *)] "}" ; (* extends Named *)` / `Part ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ; (* extends Named *)` / `Link ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;` / `(* abstract Named : name doc *)` / `Mode ::= "FAST" | "Fast" | "slow" ;`. The `Sys` body between `"{"` and `["main"` is unchanged.

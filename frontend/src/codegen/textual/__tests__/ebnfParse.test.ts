@@ -10,8 +10,8 @@ import { resolveAnnotations, withStyleOptions } from '../annotations';
 import { deriveBaseGrammar } from '../baseGrammar';
 import type { ConcreteGrammar } from '../concreteGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar } from '../concreteGrammar';
-import type { EbnfNode, EbnfRule } from '../ebnfParse';
-import { ebnfAttachment, ebnfNodeText, ebnfText, parseEbnf } from '../ebnfParse';
+import type { EbnfComment, EbnfNode, EbnfRule } from '../ebnfParse';
+import { ebnfAttachment, ebnfNodeText, ebnfText, isEbnfRule, parseEbnf } from '../ebnfParse';
 import type { TextMetamodel } from '../metamodel';
 import { classFeatures } from '../metamodel';
 import { CLIKE_STYLE, INDENT_STYLE, PASCAL_STYLE } from '../style';
@@ -89,6 +89,40 @@ function arbiterGrammar(): ConcreteGrammar {
     return deriveConcreteGrammar(deriveBaseGrammar(ARBITER_MM), withStyleOptions(CLIKE_STYLE, resolved), resolved);
 }
 
+// R-TXT-68: one metamodel per failure kind of docs/discovery/discovery_2026-12-04_ebnf_import.md Q4 (L3).
+/** Kind 1: an abstract class with one concrete heir, whose choice collapses to the heir. */
+const SINGLE_HEIR_MM: TextMetamodel = {
+    classes: [
+        { name: 'Box', attributes: [{ name: 'name', type: 'EString' }], references: [{ name: 'item', type: 'Shape', containment: true }] },
+        { name: 'Shape', isAbstract: true, attributes: [{ name: 'color', type: 'EString' }] },
+        { name: 'Circle', supers: ['Shape'], attributes: [{ name: 'r', type: 'EInt' }] },
+    ],
+    enumerations: [],
+};
+/** Kind 2: a concrete superclass no feature types, whose choice is never printed (the `State` of TS and DemoESM). */
+const UNTYPED_SUPER_MM: TextMetamodel = {
+    classes: [
+        { name: 'State', attributes: [{ name: 'name', type: 'EString' }] },
+        { name: 'Initial', supers: ['State'] },
+        { name: 'Terminal', supers: ['State'], attributes: [{ name: 'final', type: 'EBoolean' }] },
+    ],
+    enumerations: [],
+};
+/** Kind 3: abstract classes with no concrete heir; one with two supertypes, a reference declared before an attribute. */
+const NO_HEIRS_MM: TextMetamodel = {
+    classes: [
+        { name: 'Root', isAbstract: true, attributes: [{ name: 'id', type: 'EInt' }] },
+        { name: 'Mixin', isAbstract: true },
+        { name: 'Thing', isAbstract: true, supers: ['Root', 'Mixin'], references: [{ name: 'next', type: 'Thing' }], attributes: [{ name: 'tag', type: 'EString' }] },
+        { name: 'Holder', references: [{ name: 'items', type: 'Item', containment: true, many: true }] },
+        { name: 'Item', isAbstract: true },
+        { name: 'A', supers: ['Item'] },
+        { name: 'B', supers: ['Item'] },
+    ],
+    enumerations: [],
+};
+const hierarchyEbnf = (mm: TextMetamodel): string => concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(mm), CLIKE_STYLE));
+
 const PRINTED: readonly (readonly [string, () => string])[] = [
     ['the §A.2 fixture, C-like', () => concreteGrammarEbnf(grammarOf(FIXTURE))],
     ['the §A.2 fixture, Indentation', () => concreteGrammarEbnf(grammarOf(FIXTURE, INDENT_STYLE))],
@@ -106,6 +140,9 @@ const PRINTED: readonly (readonly [string, () => string])[] = [
     ['PORT, an inline child and a block alternative', () => concreteGrammarEbnf(portGrammar())],
     ['PORT, Pascal', () => concreteGrammarEbnf(portGrammar(PORT_PASCAL))],
     ['ARBITER, a name pattern', () => concreteGrammarEbnf(arbiterGrammar())],
+    ['an abstract class with one heir (R-TXT-68)', () => hierarchyEbnf(SINGLE_HEIR_MM)],
+    ['a concrete superclass no feature types (R-TXT-68)', () => hierarchyEbnf(UNTYPED_SUPER_MM)],
+    ['abstract classes with no heir (R-TXT-68)', () => hierarchyEbnf(NO_HEIRS_MM)],
 ];
 
 const rulesOf = (text: string): Map<string, EbnfRule> => new Map(parseEbnf(text).rules.map(r => [r.name, r]));
@@ -121,20 +158,24 @@ const assignOf = (r: EbnfRule | undefined, feat: string): EbnfNode | undefined =
 describe('the printed fixtures parse and print back (A1 at the text level)', () => {
     it.each(PRINTED)('%s: no issue, the AST prints the input up to runs of spaces (kills: a dropped comment, a lost group, a lost line)', (_, ebnf) => {
         const text = ebnf();
-        const { rules, issues } = parseEbnf(text);
+        const { rules, issues, items } = parseEbnf(text);
         expect(issues).toEqual([]);
         expect(rules.length).toBe(text.split(' ;').length - 1);
-        expect(spaces(ebnfText(rules))).toBe(spaces(text));
+        expect(spaces(ebnfText(items ?? []))).toBe(spaces(text));
     });
 
     it('the print back is byte for byte, padding and the bars of the expression rules included', () => {
-        for (const [, ebnf] of PRINTED) expect(ebnfText(parseEbnf(ebnf()).rules)).toBe(ebnf());
+        for (const [, ebnf] of PRINTED) expect(ebnfText(parseEbnf(ebnf()).items ?? [])).toBe(ebnf());
     });
 
     it('every node\'s span slices its own text (kills: spans off by the quotes or by the comment)', () => {
         for (const [, ebnf] of PRINTED) {
             const text = ebnf();
-            for (const r of parseEbnf(text).rules) {
+            const parsed = parseEbnf(text);
+            for (const c of [...parsed.rules.flatMap(r => r.comments ?? []), ...(parsed.items ?? []).filter(x => !isEbnfRule(x)) as EbnfComment[]]) {
+                expect(text.slice(c.span.start, c.span.end)).toBe(`(*${c.text}*)`);
+            }
+            for (const r of parsed.rules) {
                 expect(text.slice(r.nameSpan.start, r.nameSpan.end)).toBe(r.name);
                 expect(text.slice(r.span.start, r.span.end).endsWith(' ;')).toBe(true);
                 for (const n of nodes(r.body)) {
@@ -223,6 +264,74 @@ describe('the AST mirrors the grammar\'s shapes', () => {
         const r = parseEbnf('A ::= x=INT (* a note *) ;');
         expect(r.issues).toEqual([]);
         expect(r.rules[0].body.comments).toEqual([{ text: ' a note ', span: { start: 12, end: 24 }, attachment: { k: 'text' } }]);
+    });
+});
+
+describe('inheritance comments (R-TXT-68): the comment carries what the rules lose', () => {
+    const lines = (text: string): string[] => text.split('\n').map(spaces);
+    const extendsOf = (text: string): Record<string, unknown> =>
+        Object.fromEntries(parseEbnf(text).rules.flatMap(r => (r.comments ? [[r.name, r.comments.map(c => c.attachment)]] : [])));
+    const abstractsOf = (text: string): unknown[] => (parseEbnf(text).items ?? []).flatMap(x => (isEbnfRule(x) ? [] : [x.attachment]));
+
+    it('the §A.2 fixture: Sys and Part extend Named, and Named, typed by no feature, gets its line', () => {
+        const text = concreteGrammarEbnf(grammarOf(FIXTURE));
+        expect(extendsOf(text)).toEqual({ Sys: [{ k: 'extends', supers: ['Named'] }], Part: [{ k: 'extends', supers: ['Named'] }] });
+        expect(abstractsOf(text)).toEqual([{ k: 'abstract', cls: 'Named', supers: [], own: ['name', 'doc'] }]);
+    });
+
+    it('kind 1, a single heir: the choice collapses to Circle, the comments keep Shape and its feature (kills: no line for a collapsed choice)', () => {
+        const text = hierarchyEbnf(SINGLE_HEIR_MM);
+        expect(text).not.toContain('Shape_');
+        expect(lines(text).filter(l => l.includes('Circle ::=') || l.startsWith('(*'))).toEqual([
+            'Circle ::= "Circle" "{" ["color" color=STRING] ["r" r=INT] "}" ; (* extends Shape *)',
+            '(* abstract Shape : color *)',
+        ]);
+        expect(extendsOf(text)).toEqual({ Circle: [{ k: 'extends', supers: ['Shape'] }] });
+        expect(abstractsOf(text)).toEqual([{ k: 'abstract', cls: 'Shape', supers: [], own: ['color'] }]);
+    });
+
+    it('kind 2, a concrete superclass no feature types: each heir names it, and no abstract line (kills: supers kept only when abstract)', () => {
+        const text = hierarchyEbnf(UNTYPED_SUPER_MM);
+        expect(text).not.toContain('State_');
+        expect(lines(text).filter(l => l.includes('(*'))).toEqual([
+            'Initial ::= "Initial" [name=NAME] "{" "}" ; (* extends State *)',
+            'Terminal ::= "Terminal" [name=NAME] "{" ["final" final=BOOL] "}" ; (* extends State *)',
+        ]);
+        expect(extendsOf(text)).toEqual({ Initial: [{ k: 'extends', supers: ['State'] }], Terminal: [{ k: 'extends', supers: ['State'] }] });
+        expect(abstractsOf(text)).toEqual([]);
+    });
+
+    it('kind 3, abstract classes with no heir: one line each, metamodel order, after the object rules and before the choices (kills: own features out of R-TXT-1 order)', () => {
+        const ls = hierarchyEbnf(NO_HEIRS_MM).split('\n').map(spaces);
+        const at = (prefix: string): number => ls.findIndex(l => l.startsWith(prefix));
+        expect(ls.filter(l => l.startsWith('(*'))).toEqual([
+            '(* abstract Root : id *)',
+            '(* abstract Mixin *)',
+            '(* abstract Thing extends Root, Mixin : tag next *)',
+        ]);
+        expect(at('(* abstract Root')).toBe(at('B ::=') + 1);
+        expect(at('Item_ ::=')).toBe(at('(* abstract Thing') + 1);
+        expect(abstractsOf(hierarchyEbnf(NO_HEIRS_MM))).toEqual([
+            { k: 'abstract', cls: 'Root', supers: [], own: ['id'] },
+            { k: 'abstract', cls: 'Mixin', supers: [], own: [] },
+            { k: 'abstract', cls: 'Thing', supers: ['Root', 'Mixin'], own: ['tag', 'next'] },
+        ]);
+    });
+
+    it('the payloads: the two forms, and the existing feature forms keep their meaning', () => {
+        expect(ebnfAttachment(' extends A, B ')).toEqual({ k: 'extends', supers: ['A', 'B'] });
+        expect(ebnfAttachment(' abstract C extends S : f1 f2 ')).toEqual({ k: 'abstract', cls: 'C', supers: ['S'], own: ['f1', 'f2'] });
+        expect(ebnfAttachment(' abstract C ')).toEqual({ k: 'abstract', cls: 'C', supers: [], own: [] });
+        expect(ebnfAttachment(' extends ')).toEqual({ k: 'feature', type: 'extends' });
+        expect(ebnfAttachment(' extends 1 ')).toEqual({ k: 'feature', type: 'extends', bounds: { lower: 1, upper: 1 } });
+        expect(ebnfAttachment(' extends A,B ')).toEqual({ k: 'text' });
+    });
+
+    it('a comment after `;` belongs to the rule; any other top-level comment is still refused; a refused rule takes its comment with it', () => {
+        const r = parseEbnf('A ::= "a" ; (* a note *)\n(* not abstract *)\nB ::= "b" ;');
+        expect(r.rules[0].comments?.map(c => c.attachment)).toEqual([{ k: 'text' }]);
+        expect(r.issues.map(i => [i.code, i.line, i.message])).toEqual([['syntax', 2, 'a comment outside a rule body']]);
+        expect(parseEbnf('A ::= "a" ] ; (* extends S *)\nB ::= "b" ;').issues).toHaveLength(1);
     });
 });
 

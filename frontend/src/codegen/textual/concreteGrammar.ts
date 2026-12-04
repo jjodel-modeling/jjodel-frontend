@@ -104,11 +104,19 @@ export type GrammarNode =
 
 export type ConcreteRule =
     | { readonly t: 'model'; readonly name: 'Model'; readonly body: GrammarNode }
-    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly TextFeature[]; readonly body: GrammarNode }
+    /** `supers`: on a class's own rule, its direct supertypes in declaration order, set only when it has some (R-TXT-68). */
+    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly TextFeature[]; readonly body: GrammarNode; readonly supers?: readonly string[] }
     | { readonly t: 'choice'; readonly name: string; readonly body: GrammarNode }
     | { readonly t: 'enum'; readonly name: string; readonly literals: readonly string[]; readonly body: GrammarNode };
 
 export type ObjectRule = Extract<ConcreteRule, { t: 'object' }>;
+
+/** An abstract class the EBNF text prints no choice rule for (R-TXT-68): its direct supertypes and its own features' names. */
+export interface AbstractLine {
+    readonly cls: string;
+    readonly supers: readonly string[];
+    readonly own: readonly string[];
+}
 
 /** A remark on the derivation that changes nothing the author asked for silently, e.g. a case fallback (R-TXT-21 (10)). */
 export interface GrammarNotice {
@@ -134,6 +142,11 @@ export interface ConcreteGrammar {
      * the parser reads the word (C1d). Absent when no head name is optional.
      */
     readonly headWords?: readonly string[];
+    /**
+     * R-TXT-68: the abstract classes with no choice rule in `rules`, in metamodel order, printed as comment-only lines
+     * after the object rules. Absent when there is none. Read by the EBNF text only.
+     */
+    readonly abstracts?: readonly AbstractLine[];
 }
 
 export const applyCase = (s: string, c: LetterCase): string => (c === 'lower' ? s.toLowerCase() : s);
@@ -759,7 +772,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             }
             rules.push({ t: 'model', name: 'Model', body: { t: 'star', item: { t: 'seq', items: [{ t: 'alt', alts: alts.map(a => ruleRef(a)) }, { t: 'nl' }] } } });
         } else if (r.t === 'object') {
-            const rule: ObjectRule = { t: 'object', name: r.cls, cls: r.cls, named: r.named, features: r.features.map(f => f.feature), body: objectBody(r) };
+            const rule: ObjectRule = { t: 'object', name: r.cls, cls: r.cls, named: r.named, features: r.features.map(f => f.feature), body: objectBody(r), ...(r.supers ? { supers: r.supers } : {}) };
             objects[r.cls] = rule;
             rules.push(rule);
         }
@@ -796,7 +809,11 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         rules.push({ t: 'enum', name: e.name, literals: e.literals, body: { t: 'alt', alts: e.literals.map(l => ({ t: 'kw', text: applyCase(l, literalCase), src: { k: 'literal', enumName: e.name, literal: l } })) } });
     }
     rules.push(...derivedEnums);
-    if (!A) return { grammar: { style, rules, objects, classCase, literalCase, notices }, heads };
+    // R-TXT-68: an abstract class whose choice the text does not print (no heir, one heir, or no feature typed by it).
+    const printedChoices = new Set(rules.flatMap(r => (r.t === 'choice' ? [r.name] : [])));
+    const abstractLines = choiceRules.flatMap(c => (c.abstract && !printedChoices.has(c.name) ? [{ cls: c.cls, ...c.abstract }] : []));
+    const abstracts = abstractLines.length ? { abstracts: abstractLines } : {};
+    if (!A) return { grammar: { style, rules, objects, classCase, literalCase, notices, ...abstracts }, heads };
     // D2: the per-block words join the reserved names, which the printer, the parser and the check read.
     const own = [...blockWords].filter(w => !style.reservedNames.includes(w)).sort();
     const gStyle: NotationStyle = own.length ? { ...style, reservedNames: [...style.reservedNames, ...own] } : style;
@@ -807,7 +824,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         seen.add(k);
         return true;
     });
-    return { grammar: { style: gStyle, rules, objects, classCase, literalCase, notices, annotationIssues }, heads };
+    return { grammar: { style: gStyle, rules, objects, classCase, literalCase, notices, annotationIssues, ...abstracts }, heads };
 }
 
 /** The name a pattern gives an object: each hole is the attribute as printed (a literal in the literal case in effect), unquoted. */
@@ -944,10 +961,17 @@ export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: s
     const width = Math.max(...g.rules.map(r => r.name.length));
     const lines = g.rules.map((r): Chunk[] => {
         const head = `${r.name.padEnd(width)} ::= `;
-        if (r.body.t !== 'expr') return [head, ...nodeText(r.body, true), ' ;'];
+        // R-TXT-68: a class's own rule names its direct supertypes after its `;`.
+        const tail = r.t === 'object' && r.supers?.length ? ` ; (* extends ${r.supers.join(', ')} *)` : ' ;';
+        if (r.body.t !== 'expr') return [head, ...nodeText(r.body, true), tail];
         // An expression over several lines, one alternative per line, the bars under the `=` of `::=`.
-        return [head, ...joined(exprAlternatives(r.body), `\n${' '.repeat(width + 3)}| `), ' ;'];
+        return [head, ...joined(exprAlternatives(r.body), `\n${' '.repeat(width + 3)}| `), tail];
     });
+    // R-TXT-68: the abstract classes with no choice rule, one comment-only line each, after the object rules.
+    if (g.abstracts?.length) {
+        const at = g.rules.findIndex(r => r.t !== 'model' && r.t !== 'object');
+        lines.splice(at < 0 ? lines.length : at, 0, ...g.abstracts.map(a => [abstractLineText(a)]));
+    }
     let text = '';
     const literals: EbnfLiteral[] = [];
     for (const c of joined(lines, '\n')) {
@@ -957,6 +981,13 @@ export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: s
         literals.push({ start, end: start + c.lit.length, text: c.lit, ...(c.src ? { src: c.src } : {}) });
     }
     return { text, literals };
+}
+
+/** `(* abstract C extends S1, S2 : f1 f2 *)`, the `extends` part only with supertypes, the `:` part only with own features. */
+function abstractLineText(a: AbstractLine): string {
+    const supers = a.supers.length ? ` extends ${a.supers.join(', ')}` : '';
+    const own = a.own.length ? ` : ${a.own.join(' ')}` : '';
+    return `(* abstract ${a.cls}${supers}${own} *)`;
 }
 
 /** The concrete grammar as EBNF, one rule per line, the `::=` aligned; feature assignments name the features. */

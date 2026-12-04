@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-0905
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 62c78ecf7
 Lane: full (codegen/textual printer, dialect parser and their tests; no critical zone)
 Depends: P-2026-12-04-0108 (merged, ba1c9ce23), P-2026-12-04-0147 (merged, 70aa49703)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 09:00: «ok alle raccomandazioni»)

@@ -20,14 +20,17 @@ export interface EbnfSpan {
 
 /**
  * What a comment of the fixed vocabulary says: the declared type and bounds of a feature (R-TXT-61, R-TXT-62), an
- * operator's class, fixity, associativity and precedence, an operator's call form, the pattern of a derived name. Any
- * other comment is `text`, kept and ignored.
+ * operator's class, fixity, associativity and precedence, an operator's call form, the pattern of a derived name; the
+ * direct supertypes of a rule's class, after its `;`, and an abstract class the text has no choice rule for, on a line
+ * of its own, with its supertypes and its own features' names (R-TXT-68). Any other comment is `text`, kept and ignored.
  */
 export type EbnfAttachment =
     | { readonly k: 'feature'; readonly type?: string; readonly bounds?: FeatureBounds }
     | { readonly k: 'operator'; readonly cls: string; readonly fixity: OperatorFixity; readonly assoc?: 'left' | 'right'; readonly precedence: number }
     | { readonly k: 'call'; readonly cls: string }
     | { readonly k: 'elseName'; readonly pattern: string }
+    | { readonly k: 'extends'; readonly supers: readonly string[] }
+    | { readonly k: 'abstract'; readonly cls: string; readonly supers: readonly string[]; readonly own: readonly string[] }
     | { readonly k: 'text' };
 
 /** A comment `(*text*)`: `text` is its payload verbatim, spaces included; `span` covers the delimiters. */
@@ -66,14 +69,23 @@ export type EbnfNode =
     /** `(open [item {separator again}] close)`, `item` and `again` printing alike and with no comment. */
     | NodeBase & { readonly t: 'list'; readonly open: EbnfQuoted; readonly separator: EbnfQuoted; readonly close: EbnfQuoted; readonly item: EbnfNode; readonly again: EbnfNode };
 
-/** `Name ::= body ;`; `multiline`: an expression rule, one alternative per line. */
+/**
+ * `Name ::= body ;`; `multiline`: an expression rule, one alternative per line. `comments`: those on the line of its
+ * `;`, after it, in text order (R-TXT-68: the `extends` of its class); `span` stops at the `;`.
+ */
 export interface EbnfRule {
     readonly name: string;
     readonly nameSpan: EbnfSpan;
     readonly body: EbnfNode;
     readonly multiline: boolean;
     readonly span: EbnfSpan;
+    readonly comments?: readonly EbnfComment[];
 }
+
+/** A top-level item: a rule, or a comment-only line of an abstract class (R-TXT-68). */
+export type EbnfItem = EbnfRule | EbnfComment;
+
+export const isEbnfRule = (x: EbnfItem): x is EbnfRule => 'body' in x;
 
 export type EbnfIssueCode = 'duplicate-rule' | 'literal' | 'comment' | 'terminal-rule' | 'syntax';
 
@@ -89,6 +101,8 @@ export interface EbnfIssue {
 export interface EbnfParse {
     readonly rules: readonly EbnfRule[];
     readonly issues: readonly EbnfIssue[];
+    /** Every top-level item in text order, the rules of `rules` and the abstract-class lines; always set by `parseEbnf`. */
+    readonly items?: readonly EbnfItem[];
 }
 
 const TERMINALS: readonly ConcreteTerminal[] = ['NAME', 'INT', 'FLOAT', 'BOOL', 'STRING'];
@@ -104,6 +118,9 @@ const CALL = new RegExp(`^(${ID}), call form$`, 'u');
 const BINARY = new RegExp(`^(${ID}), binary, (left|right), precedence (-?\\d+)$`, 'u');
 const UNARY_NARY = new RegExp(`^(${ID}), (n-ary|prefix), precedence (-?\\d+)$`, 'u');
 const ELSE_NAME = /^else name = (.+)$/s;
+const IDS = `${ID}(?:, ${ID})*`;
+const EXTENDS = new RegExp(`^extends (${IDS})$`, 'u');
+const ABSTRACT = new RegExp(`^abstract (${ID})(?: extends (${IDS}))?(?: : (${ID}(?: ${ID})*))?$`, 'u');
 
 function boundsOf(s: string): FeatureBounds | undefined {
     const m = BOUNDS.exec(s);
@@ -134,6 +151,11 @@ export function ebnfAttachment(payload: string): EbnfAttachment {
         if (bounds) return { k: 'feature', bounds };
         if (IDENT.test(parts[0])) return { k: 'feature', type: parts[0] };
     }
+    // R-TXT-68, after the feature forms: `(* extends 1 *)` stays a reference typed `extends`.
+    const ext = EXTENDS.exec(inner);
+    if (ext) return { k: 'extends', supers: ext[1].split(', ') };
+    const abs = ABSTRACT.exec(inner);
+    if (abs) return { k: 'abstract', cls: abs[1], supers: abs[2]?.split(', ') ?? [], own: abs[3]?.split(' ') ?? [] };
     return { k: 'text' };
 }
 
@@ -322,18 +344,22 @@ class Parser {
         return t.k === 'punct' && (t.text === '[' || t.text === '{' || t.text === '(');
     }
 
-    /** Skips the rest of a rule after an error, up to its `;` included. */
+    /** Skips the rest of a rule after an error, up to its `;` included and the comments on that line (R-TXT-68). */
     recover(): void {
         while (this.tok.k !== 'eof' && !this.isPunct(';')) this.next();
-        if (this.isPunct(';')) this.next();
+        if (!this.isPunct(';')) return;
+        const line = this.at.lineOf(this.next().start);
+        while (this.tok.k === 'comment' && this.at.lineOf(this.tok.start) === line) this.next();
     }
 
-    grammar(): EbnfRule[] {
-        const rules: EbnfRule[] = [];
+    grammar(): EbnfItem[] {
+        const rules: EbnfItem[] = [];
         while (this.tok.k !== 'eof') {
             if (this.tok.k === 'comment') {
-                this.at.issue('syntax', this.tok.start, 'a comment outside a rule body');
-                this.next();
+                const [c] = this.comments(1);
+                // R-TXT-68: a comment-only line of an abstract class is a top-level item; any other comment is out of place.
+                if (c.attachment.k === 'abstract') rules.push(c);
+                else this.at.issue('syntax', c.span.start, 'a comment outside a rule body');
                 continue;
             }
             try {
@@ -354,7 +380,12 @@ class Parser {
         if (!this.isPunct(';')) this.fail(`\`;\` at the end of rule ${name.text}`);
         const semi = this.next();
         const multiline = body.t === 'alt' && this.text.slice(body.span.start, endOf(body)).includes('\n');
-        return { name: name.text, nameSpan: { start: name.start, end: name.end }, body, multiline, span: { start: name.start, end: semi.end } };
+        // R-TXT-68: the comments on the line of the `;` are the rule's.
+        const line = this.at.lineOf(semi.start);
+        let n = 0;
+        while (this.peek(n).k === 'comment' && this.at.lineOf(this.peek(n).start) === line) n++;
+        const comments = n ? this.comments(n) : [];
+        return { name: name.text, nameSpan: { start: name.start, end: name.end }, body, multiline, span: { start: name.start, end: semi.end }, ...(comments.length ? { comments } : {}) };
     }
 
     private alts(): EbnfNode {
@@ -367,9 +398,10 @@ class Parser {
         return { t: 'alt', alts, span: { start: alts[0].span.start, end: endOf(alts[alts.length - 1]) } };
     }
 
-    private comments(): EbnfComment[] {
+    /** The comments from here, at most `max`. */
+    private comments(max = Infinity): EbnfComment[] {
         const out: EbnfComment[] = [];
-        while (this.tok.k === 'comment') {
+        while (this.tok.k === 'comment' && out.length < max) {
             const t = this.next();
             out.push({ text: t.text, span: { start: t.start, end: t.end }, attachment: ebnfAttachment(t.text) });
         }
@@ -440,7 +472,8 @@ class Parser {
  */
 export function parseEbnf(text: string): EbnfParse {
     const at = new Located(text);
-    const rules = new Parser(tokenize(text, at), text, at).grammar();
+    const items = new Parser(tokenize(text, at), text, at).grammar();
+    const rules = items.filter(isEbnfRule);
     const seen = new Map<string, EbnfRule>();
     for (const r of rules) {
         if (r.name === 'REF' || (TERMINALS as readonly string[]).includes(r.name)) at.issue('terminal-rule', r.nameSpan.start, `a rule named ${r.name}: its references would read as the terminal`);
@@ -449,7 +482,7 @@ export function parseEbnf(text: string): EbnfParse {
         else seen.set(r.name, r);
     }
     const issues = [...at.issues].sort((a, b) => a.offset - b.offset);
-    return { rules, issues };
+    return { rules, issues, items };
 }
 
 // ---- Back to text ------------------------------------------------------------------------------------------------
@@ -479,15 +512,17 @@ function coreText(n: EbnfNode): string {
 
 /**
  * The rules as the forward printer lays them out: names padded to the longest, an expression rule one alternative per
- * line with the bars under the `=` of `::=`.
+ * line with the bars under the `=` of `::=`, a rule's own comments after its `;`, an abstract-class line as it stands.
  */
-export function ebnfText(rules: readonly EbnfRule[]): string {
+export function ebnfText(items: readonly EbnfItem[]): string {
+    const rules = items.filter(isEbnfRule);
     const width = Math.max(0, ...rules.map(r => r.name.length));
-    return rules.map(r => {
+    return items.map(r => {
+        if (!isEbnfRule(r)) return `(*${r.text}*)`;
         const head = `${r.name.padEnd(width)} ::= `;
         const body = r.multiline && r.body.t === 'alt'
             ? r.body.alts.map(ebnfNodeText).join(`\n${' '.repeat(width + 3)}| `) + commentsText(r.body)
             : ebnfNodeText(r.body);
-        return `${head}${body} ;`;
+        return `${head}${body} ;${(r.comments ?? []).map(c => ` (*${c.text}*)`).join('')}`;
     }).join('\n');
 }
