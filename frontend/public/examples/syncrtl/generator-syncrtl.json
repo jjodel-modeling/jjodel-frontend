@@ -1,0 +1,387 @@
+{
+  "format": "jjodel-generator",
+  "formatVersion": "1.0",
+  "metamodel": "SyncRTL",
+  "generator": "syncrtl",
+  "entry": "smv",
+  "targetProfile": "none",
+  "files": [
+    {
+      "path": "design.smv",
+      "entry": "smv"
+    },
+    {
+      "path": "design.sv",
+      "entry": "sv"
+    },
+    {
+      "path": "design.sva.sv",
+      "entry": "sva"
+    },
+    {
+      "path": "design.rtl",
+      "entry": "rtl"
+    }
+  ],
+  "templates": [
+    {
+      "name": "nm",
+      "params": [
+        "x"
+      ],
+      "mode": "text",
+      "body": "${x.name}"
+    },
+    {
+      "name": "org",
+      "params": [
+        "x"
+      ],
+      "mode": "text",
+      "body": "${x.origin}"
+    },
+    {
+      "name": "sp",
+      "params": [
+        "k",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if L == \"smv\" then (if k == \"neg\" then \"!\" else if k == \"conj\" then \" & \" else if k == \"disj\" then \" | \" else if k == \"eq\" then \" = \" else if k == \"tru\" then \"TRUE\" else if k == \"fls\" then \"FALSE\" else \"<no spelling \" + k + \">\")\nelse (if k == \"neg\" then \"~\" else if k == \"conj\" then \" & \" else if k == \"disj\" then \" | \" else if k == \"eq\" then \" == \" else if k == \"tru\" then \"1'b1\" else if k == \"fls\" then \"1'b0\" else \"<no spelling \" + k + \">\")"
+    },
+    {
+      "name": "expr",
+      "params": [
+        "e",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if e == null then \"<missing expression>\"\nelse if e.instanceOf.name == \"Ref\" then nm(e)\nelse if e.instanceOf.name == \"Const\" then (\n  if e.type.instanceOf.name == \"Bool\" then (if L == \"smv\" then (if e.value == 0 then \"FALSE\" else \"TRUE\") else \"1'd\" + e.value)\n  else if L == \"smv\" then \"0ud\" + e.type.width + \"_\" + e.value\n  else e.type.width + \"'d\" + e.value)\nelse if e.instanceOf.name == \"Neg\" then sp(\"neg\", L) + \"(\" + expr(e.op, L) + \")\"\nelse if e.instanceOf.name == \"Conj\" then (if e.ops.isEmpty() then sp(\"tru\", L) else \"(\" + e.ops.map(o => expr(o, L)).join(sp(\"conj\", L)) + \")\")\nelse if e.instanceOf.name == \"Disj\" then (if e.ops.isEmpty() then sp(\"fls\", L) else \"(\" + e.ops.map(o => expr(o, L)).join(sp(\"disj\", L)) + \")\")\nelse if e.instanceOf.name == \"Eq\" then \"(\" + expr(e.left, L) + sp(\"eq\", L) + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Add\" then \"(\" + expr(e.left, L) + \" + \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Le\" then \"(\" + expr(e.left, L) + \" <= \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Implies\" then (\n  if L == \"smv\" then \"(\" + expr(e.left, L) + \" -> \" + expr(e.right, L) + \")\"\n  else \"(\" + sp(\"neg\", L) + \"(\" + expr(e.left, L) + \") | \" + expr(e.right, L) + \")\")\nelse if e.instanceOf.name == \"Ite\" then \"(\" + expr(e.cond, L) + \" ? \" + expr(e.ifTrue, L) + \" : \" + expr(e.ifFalse, L) + \")\"\nelse if e.instanceOf.name == \"Case\" then (\n  if L == \"smv\" then \"case \" + e.arms.map(a => expr(a.cond, L) + \" : \" + expr(a.value, L) + \";\").join(\" \") + \" TRUE : \" + expr(e.otherwise, L) + \"; esac\"\n  else caseChain(e.arms, e.otherwise, L))\nelse if e.instanceOf.name == \"Prev\" then (\n  if L == \"smv\" then \"(Y \" + expr(e.op, L) + \")\" else if L == \"sv\" then \"$past(\" + expr(e.op, L) + \")\" else \"<temporal operator Y has no Verilog form>\")\nelse if e.instanceOf.name == \"Next\" then (if L == \"smv\" then \"(X \" + expr(e.op, L) + \")\" else \"<temporal operator X has no Verilog form>\")\nelse if e.instanceOf.name == \"Globally\" then (if L == \"smv\" then \"(G \" + expr(e.op, L) + \")\" else \"<temporal operator G has no Verilog form>\")\nelse if e.instanceOf.name == \"Sub\" then \"(\" + expr(e.left, L) + \" - \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"BitAnd\" then \"(\" + expr(e.left, L) + \" & \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"BitOr\" then \"(\" + expr(e.left, L) + \" | \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"BitXor\" then \"(\" + expr(e.left, L) + (if L == \"smv\" then \" xor \" else \" ^ \") + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Shl\" then \"(\" + expr(e.left, L) + \" << \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Shr\" then \"(\" + expr(e.left, L) + \" >> \" + expr(e.right, L) + \")\"\nelse if e.instanceOf.name == \"Sra\" then (\n  if L == \"smv\" then \"unsigned(signed(\" + expr(e.left, L) + \") >> \" + expr(e.right, L) + \")\"\n  else \"$unsigned($signed(\" + expr(e.left, L) + \") >>> \" + expr(e.right, L) + \")\")\nelse if e.instanceOf.name == \"Slice\" then nm(e.op) + \"[\" + e.hi + \":\" + e.lo + \"]\"\nelse if e.instanceOf.name == \"Concat\" then (if L == \"smv\" then \"(\" + e.ops.map(o => expr(o, L)).join(\" :: \") + \")\" else \"{\" + e.ops.map(o => expr(o, L)).join(\", \") + \"}\")\nelse if e.instanceOf.name == \"Extend\" then (\n  if L == \"smv\" then (if e.sign == true then \"unsigned(resize(signed(\" + expr(e.op, L) + \"), \" + e.width + \"))\" else \"resize(\" + expr(e.op, L) + \", \" + e.width + \")\")\n  else e.width + \"'(\" + (if e.sign == true then \"$signed(\" + expr(e.op, L) + \")\" else expr(e.op, L)) + \")\")\nelse if e.instanceOf.name == \"Index\" then (\n  if L == \"smv\" then (if e.index.instanceOf.name == \"Const\" then nm(e.array) + \"_\" + e.index.value else idxSmv(e, Module.instances.first().regs.filter(x => x.name == e.array.name).first().type, L))\n  else nm(e.array) + \"[\" + expr(e.index, L) + \"]\")\nelse if e.instanceOf.name == \"Update\" then \"<Update outside the next state of an array register>\"\nelse \"<unknown expression \" + e.instanceOf.name + \">\""
+    },
+    {
+      "name": "caseChain",
+      "params": [
+        "arms",
+        "d",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if arms == null or arms.isEmpty() then expr(d, L)\nelse \"(\" + expr(arms.first().cond, L) + \" ? \" + expr(arms.first().value, L) + \" : \" + caseChain(arms.skip(1), d, L) + \")\""
+    },
+    {
+      "name": "idxC",
+      "params": [
+        "t",
+        "k",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if L == \"smv\" then \"0ud\" + t.size.log2() + \"_\" + k else \"\" + t.size.log2() + \"'d\" + k"
+    },
+    {
+      "name": "cElem",
+      "params": [
+        "t",
+        "v",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if L == \"smv\" then (if t.instanceOf.name == \"Bool\" then (if v == 0 then \"FALSE\" else \"TRUE\") else \"0ud\" + t.width + \"_\" + v)\nelse (if t.instanceOf.name == \"Bool\" then \"1'd\" + v else t.width + \"'d\" + v)"
+    },
+    {
+      "name": "idxSmv",
+      "params": [
+        "e",
+        "t",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "\"case \" + idxArms(e, t, 0, L) + \"TRUE : \" + nm(e.array) + \"_\" + (t.size - 1) + \"; esac\""
+    },
+    {
+      "name": "idxArms",
+      "params": [
+        "e",
+        "t",
+        "k",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if k >= t.size - 1 then \"\" else expr(e.index, L) + \" = \" + idxC(t, k, L) + \" : \" + nm(e.array) + \"_\" + k + \"; \" + idxArms(e, t, k + 1, L)"
+    },
+    {
+      "name": "elemE",
+      "params": [
+        "e",
+        "t",
+        "k",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if e.instanceOf.name == \"Ref\" then nm(e) + (if L == \"smv\" then \"_\" + k else \"[\" + k + \"]\")\nelse if e.instanceOf.name == \"Update\" then \"((\" + expr(e.index, L) + sp(\"eq\", L) + idxC(t, k, L) + \") ? \" + expr(e.value, L) + \" : \" + elemE(e.array, t, k, L) + \")\"\nelse if e.instanceOf.name == \"Ite\" then \"(\" + expr(e.cond, L) + \" ? \" + elemE(e.ifTrue, t, k, L) + \" : \" + elemE(e.ifFalse, t, k, L) + \")\"\nelse if e.instanceOf.name == \"Const\" then cElem(t.elem, e.value, L)\nelse \"<not an array expression>\""
+    },
+    {
+      "name": "arrLines",
+      "params": [
+        "r",
+        "k",
+        "kind",
+        "pad",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if k >= r.type.size then \"\" else (if k > 0 then \"\n\" + pad else \"\") + arrLine(r, k, kind, L) + arrLines(r, k + 1, kind, pad, L)"
+    },
+    {
+      "name": "arrLine",
+      "params": [
+        "r",
+        "k",
+        "kind",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if kind == \"decl\" then nm(r) + \"_\" + k + \" : \" + smvType(r.type.elem) + \";\" + trace(r, \"--\")\nelse if kind == \"init\" then \"init(\" + nm(r) + \"_\" + k + \") := \" + elemE(r.reset, r.type, k, L) + \";\"\nelse if kind == \"next\" then \"next(\" + nm(r) + \"_\" + k + \") := \" + elemE(r.next, r.type, k, L) + \";\"\nelse if kind == \"rst\" then nm(r) + \"[\" + k + \"] <= \" + elemE(r.reset, r.type, k, L) + \";\"\nelse nm(r) + \"[\" + k + \"] <= \" + elemE(r.next, r.type, k, L) + \";\""
+    },
+    {
+      "name": "pf",
+      "params": [
+        "k"
+      ],
+      "mode": "expression",
+      "body": "if k == \"clk\" then \"clk_i\"\nelse if k == \"rst\" then \"rst_ni\"\nelse if k == \"ffReset\" then \"always_ff @(posedge clk_i or negedge rst_ni) begin\"\nelse if k == \"ffNoReset\" then \"always_ff @(posedge clk_i) begin\"\nelse if k == \"inReset\" then \"!rst_ni\"\nelse \"<no profile entry \" + k + \">\""
+    },
+    {
+      "name": "trace",
+      "params": [
+        "x",
+        "c"
+      ],
+      "mode": "expression",
+      "body": "if \"on\" != \"on\" or x.origin == null or x.origin == \"\" then \"\" else \"  \" + c + \" \" + org(x)"
+    },
+    {
+      "name": "smvType",
+      "params": [
+        "t"
+      ],
+      "mode": "expression",
+      "body": "if t.instanceOf.name == \"Bool\" then \"boolean\" else \"unsigned word[\" + t.width + \"]\""
+    },
+    {
+      "name": "vRange",
+      "params": [
+        "t"
+      ],
+      "mode": "expression",
+      "body": "if t.instanceOf.name == \"Bool\" then \"\" else \"[\" + (t.width - 1) + \":0] \""
+    },
+    {
+      "name": "smv",
+      "params": [],
+      "mode": "expression",
+      "body": "smvModule(Module.instances.first(), \"smv\")"
+    },
+    {
+      "name": "smvModule",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "text",
+      "body": "-- ${m.name}: generated by Jjodel from a SyncRTL model (nuXmv printer).\n-- Inputs are free at every step (IVAR); registers are state (VAR) with init and next;\n-- wires and output ports are DEFINEs; properties are INVARSPEC / LTLSPEC.\nMODULE main\nIVAR\n  ${m.inputs.map(p => nm(p) + \" : \" + smvType(p.type) + \";\" + trace(p, \"--\")).join(\"\n\")}\nVAR\n  ${m.regs.map(r => (if r.type.instanceOf.name == \"Array\" then arrLines(r, 0, \"decl\", \"\", L) else nm(r) + \" : \" + smvType(r.type) + \";\" + trace(r, \"--\"))).join(\"\n\")}\nDEFINE\n  ${m.wires.map(w => nm(w) + \" := \" + expr(w.expr, L) + \";\" + trace(w, \"--\")).join(\"\n\")}\n  ${m.outputs.map(p => nm(p) + \" := \" + expr(p.driver, L) + \";\" + trace(p, \"--\")).join(\"\n\")}\nASSIGN\n  ${m.regs.filter(r => r.reset != null).map(r => (if r.type.instanceOf.name == \"Array\" then arrLines(r, 0, \"init\", \"\", L) else \"init(\" + nm(r) + \") := \" + expr(r.reset, L) + \";\")).join(\"\n\")}\n  ${m.regs.map(r => (if r.type.instanceOf.name == \"Array\" then arrLines(r, 0, \"next\", \"\", L) else \"next(\" + nm(r) + \") := \" + expr(r.next, L) + \";\")).join(\"\n\")}\n\n${smvAssumes(m, L)}${m.properties.filter(p => p.kind != \"ASSUME\").map(p => (if p.kind == \"INVAR\" then \"INVARSPEC\" else \"LTLSPEC\") + \" NAME \" + nm(p) + \" := \" + expr(p.expr, L) + \";\" + trace(p, \"--\")).join(\"\n\")}\n"
+    },
+    {
+      "name": "smvAssumes",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if m.properties.filter(p => p.kind == \"ASSUME\").isEmpty() then \"\"\nelse m.properties.filter(p => p.kind == \"ASSUME\").map(p => \"TRANS \" + expr(p.expr, L) + \";  -- assume \" + nm(p) + trace(p, \"--\")).join(\"\n\") + \"\n\n\""
+    },
+    {
+      "name": "sv",
+      "params": [],
+      "mode": "expression",
+      "body": "svModule(Module.instances.first(), \"sv\")"
+    },
+    {
+      "name": "svModule",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "text",
+      "body": "// ${m.name}: generated by Jjodel from a SyncRTL model (SystemVerilog printer).\n// Profile: clock ${pf(\"clk\")}, reset ${pf(\"rst\")} asynchronous active-low; registers without a reset value are\n// updated in an always_ff without reset. Monitors and properties are in ${m.name}_sva.sv, bound to this module.\nmodule ${m.name} (\n  input  logic ${pf(\"clk\")},\n  input  logic ${pf(\"rst\")},\n  ${m.inputs.map(p => \"input  logic \" + vRange(p.type) + nm(p) + \",\" + trace(p, \"//\")).join(\"\n\")}\n  ${svOutputs(m.outputs)}\n);\n  ${m.regs.filter(r => r.monitor != true).map(r => svDecl(r)).join(\"\n\")}\n  ${m.wires.filter(w => w.monitor != true).map(w => svDecl(w)).join(\"\n\")}\n\n  ${m.wires.filter(w => w.monitor != true).map(w => svAssign(w, w.expr, L)).join(\"\n\")}\n  ${m.outputs.map(p => svAssign(p, p.driver, L)).join(\"\n\")}\n\n  ${pf(\"ffReset\")}\n    if (${pf(\"inReset\")}) begin\n      ${m.regs.filter(r => r.monitor != true and r.reset != null).map(r => svUpd(r, \"rst\", L, \"\")).join(\"\n\")}\n    end else begin\n      ${m.regs.filter(r => r.monitor != true and r.reset != null).map(r => svUpd(r, \"upd\", L, \"\")).join(\"\n\")}\n    end\n  end\n${svNoReset(m, L)}endmodule\n"
+    },
+    {
+      "name": "svOutputs",
+      "params": [
+        "ps"
+      ],
+      "mode": "expression",
+      "body": "ps.reverse().skip(1).reverse().map(p => \"output logic \" + vRange(p.type) + nm(p) + \",\" + trace(p, \"//\") + \"\n\").join(\"\")\n  + \"output logic \" + vRange(ps.last().type) + nm(ps.last()) + trace(ps.last(), \"//\")"
+    },
+    {
+      "name": "svDecl",
+      "params": [
+        "s"
+      ],
+      "mode": "expression",
+      "body": "if s.type.instanceOf.name == \"Array\" then \"logic \" + vRange(s.type.elem) + nm(s) + \" [\" + s.type.size + \"];\" + trace(s, \"//\")\nelse \"logic \" + vRange(s.type) + nm(s) + \";\" + trace(s, \"//\")"
+    },
+    {
+      "name": "svAssign",
+      "params": [
+        "s",
+        "e",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "\"assign \" + nm(s) + \" = \" + expr(e, L) + \";\""
+    },
+    {
+      "name": "svUpd",
+      "params": [
+        "r",
+        "kind",
+        "L",
+        "pad"
+      ],
+      "mode": "expression",
+      "body": "if r.type.instanceOf.name == \"Array\" then arrLines(r, 0, kind, pad, L)\nelse nm(r) + \" <= \" + expr(if kind == \"rst\" then r.reset else r.next, L) + \";\""
+    },
+    {
+      "name": "svNoReset",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if m.regs.filter(r => r.monitor != true and r.reset == null).isEmpty() then \"\"\nelse \"\n  \" + pf(\"ffNoReset\") + \"\n\"\n  + m.regs.filter(r => r.monitor != true and r.reset == null).map(r => \"    \" + svUpd(r, \"upd\", L, \"    \") + \"\n\").join(\"\")\n  + \"  end\n\""
+    },
+    {
+      "name": "sva",
+      "params": [],
+      "mode": "expression",
+      "body": "svaModule(Module.instances.first(), \"sv\")"
+    },
+    {
+      "name": "svaModule",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "text",
+      "body": "// ${m.name}_sva: generated by Jjodel from a SyncRTL model (SVA printer). Verification only, bound into\n// ${m.name}: the monitors and the properties. INVAR properties are checked at every clock; LTL properties are\n// printed in the SVA subset (G at the top, Y as $past, X as |=>), one assertion per conjunct; a property outside\n// the subset is printed as a comment and is checked by nuXmv only.\n/* verilator lint_off UNUSEDSIGNAL */\nmodule ${m.name}_sva (\n${[m.inputs, m.outputs, m.regs.filter(r => r.monitor != true), m.wires.filter(w => w.monitor != true)].flatten().map(s => \"  input logic \" + (if s.type.instanceOf.name == \"Array\" then vRange(s.type.elem) + nm(s) + \" [\" + s.type.size + \"]\" else vRange(s.type) + nm(s)) + \",\n\").join(\"\")}  input logic ${pf(\"clk\")},\n  input logic ${pf(\"rst\")}\n);\n${svaMonitors(m, L)}${m.properties.map(p => svaSpec(m, p, L)).join(\"\")}endmodule\n/* verilator lint_on UNUSEDSIGNAL */\n\nbind ${m.name} ${m.name}_sva u_sva (.*);\n"
+    },
+    {
+      "name": "svaMonitors",
+      "params": [
+        "m",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if m.regs.filter(r => r.monitor == true).isEmpty() and m.wires.filter(w => w.monitor == true).isEmpty() then \"\"\nelse m.regs.filter(r => r.monitor == true).map(r => \"  \" + svDecl(r) + \"\n\").join(\"\")\n  + m.wires.filter(w => w.monitor == true).map(w => \"  \" + svDecl(w) + \"\n  \" + svAssign(w, w.expr, L) + \"\n\").join(\"\")\n  + (if m.regs.filter(r => r.monitor == true).isEmpty() then \"\n\" else \"  \" + pf(\"ffReset\") + \"\n    if (\" + pf(\"inReset\") + \") begin\n\"\n  + m.regs.filter(r => r.monitor == true and r.reset != null).map(r => \"      \" + svUpd(r, \"rst\", L, \"      \") + \"\n\").join(\"\")\n  + \"    end else begin\n\"\n  + m.regs.filter(r => r.monitor == true).map(r => \"      \" + svUpd(r, \"upd\", L, \"      \") + \"\n\").join(\"\")\n  + \"    end\n  end\n\n\")"
+    },
+    {
+      "name": "svaSpec",
+      "params": [
+        "m",
+        "p",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if p.kind == \"ASSUME\" then svaAssume(m, p, expr(p.expr, L))\nelse if p.kind == \"INVAR\" then svaAssert(m, p, expr(p.expr, L))\nelse if p.expr.instanceOf.name == \"Globally\" then svaConj(m, p, p.expr.op, L)\nelse \"  // \" + nm(p) + \": not in the SVA subset (no G at the top); checked by nuXmv only\n\""
+    },
+    {
+      "name": "svaConj",
+      "params": [
+        "m",
+        "p",
+        "e",
+        "L"
+      ],
+      "mode": "expression",
+      "body": "if e.instanceOf.name == \"Conj\" then e.ops.map(o => svaConj(m, p, o, L)).join(\"\")\nelse if e.instanceOf.name == \"Implies\" and e.right.instanceOf.name == \"Next\" then svaAssert(m, p, expr(e.left, L) + \" |=> \" + expr(e.right.op, L))\nelse if e.instanceOf.name == \"Implies\" then svaAssert(m, p, expr(e.left, L) + \" |-> \" + expr(e.right, L))\nelse svaAssert(m, p, expr(e, L))"
+    },
+    {
+      "name": "svaAssume",
+      "params": [
+        "m",
+        "p",
+        "body"
+      ],
+      "mode": "text",
+      "body": "  assume property (@(posedge ${pf(\"clk\")}) disable iff (${pf(\"inReset\")}) ${body})${trace(p, \"//\")}\n    else $error(\"${m.name}: assumption ${p.name} violated by the environment\");\n"
+    },
+    {
+      "name": "svaAssert",
+      "params": [
+        "m",
+        "p",
+        "body"
+      ],
+      "mode": "text",
+      "body": "  assert property (@(posedge ${pf(\"clk\")}) disable iff (${pf(\"inReset\")}) ${body})${trace(p, \"//\")}\n    else $error(\"${m.name}: property ${p.name} violated\");\n"
+    },
+    {
+      "name": "par",
+      "params": [
+        "c",
+        "b"
+      ],
+      "mode": "expression",
+      "body": "if c then \"(\" + b + \")\" else b"
+    },
+    {
+      "name": "rtlE",
+      "params": [
+        "e",
+        "p"
+      ],
+      "mode": "expression",
+      "body": "if e == null then \"<missing expression>\"\nelse if e.instanceOf.name == \"Ref\" then nm(e)\nelse if e.instanceOf.name == \"Const\" then rtlC(if e.type.instanceOf.name == \"Array\" then e.type.elem else e.type, e.value)\nelse if e.instanceOf.name == \"Index\" then rtlE(e.array, 8) + \"[\" + rtlE(e.index, 0) + \"]\"\nelse if e.instanceOf.name == \"Sub\" then par(p > 6, rtlE(e.left, 6) + \" - \" + rtlE(e.right, 7))\nelse if e.instanceOf.name == \"BitAnd\" then \"bitand(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"BitOr\" then \"bitor(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"BitXor\" then \"bitxor(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"Shl\" then \"shl(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"Shr\" then \"shr(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"Sra\" then \"sra(\" + rtlE(e.left, 0) + \", \" + rtlE(e.right, 0) + \")\"\nelse if e.instanceOf.name == \"Slice\" then rtlE(e.op, 8) + \"[\" + e.hi + \":\" + e.lo + \"]\"\nelse if e.instanceOf.name == \"Concat\" then \"{\" + e.ops.map(o => (if o.instanceOf.name == \"Const\" then o.type.width + \"'d\" + o.value else rtlE(o, 0))).join(\", \") + \"}\"\nelse if e.instanceOf.name == \"Extend\" then (if e.sign == true then \"sext(\" else \"zext(\") + rtlE(e.op, 0) + \", \" + e.width + \")\"\nelse if e.instanceOf.name == \"Update\" then \"update(\" + rtlE(e.array, 0) + \", \" + rtlE(e.index, 0) + \", \" + rtlE(e.value, 0) + \")\"\nelse if e.instanceOf.name == \"Neg\" then \"!\" + rtlE(e.op, 7)\nelse if e.instanceOf.name == \"Conj\" then (if e.ops.size() < 2 then \"and(\" + e.ops.map(o => rtlE(o, 0)).join(\"\") + \")\" else par(p > 4, e.ops.map(o => rtlE(o, 5)).join(\" & \")))\nelse if e.instanceOf.name == \"Disj\" then (if e.ops.size() < 2 then \"or(\" + e.ops.map(o => rtlE(o, 0)).join(\"\") + \")\" else par(p > 3, e.ops.map(o => rtlE(o, 4)).join(\" | \")))\nelse if e.instanceOf.name == \"Eq\" then par(p > 5, rtlE(e.left, 6) + \" == \" + rtlE(e.right, 6))\nelse if e.instanceOf.name == \"Le\" then par(p > 5, rtlE(e.left, 6) + \" <= \" + rtlE(e.right, 6))\nelse if e.instanceOf.name == \"Add\" then par(p > 6, rtlE(e.left, 6) + \" + \" + rtlE(e.right, 7))\nelse if e.instanceOf.name == \"Implies\" then par(p > 2, rtlE(e.left, 3) + \" -> \" + rtlE(e.right, 2))\nelse if e.instanceOf.name == \"Ite\" then par(p > 1, rtlE(e.cond, 2) + \" ? \" + rtlE(e.ifTrue, 2) + \" : \" + rtlE(e.ifFalse, 1))\nelse if e.instanceOf.name == \"Case\" then \"case { \" + e.arms.map(a => rtlE(a.cond, 0) + \": \" + rtlE(a.value, 0) + \"; \").join(\"\") + \"else: \" + rtlE(e.otherwise, 0) + \" }\"\nelse if e.instanceOf.name == \"Prev\" then \"Y(\" + rtlE(e.op, 0) + \")\"\nelse if e.instanceOf.name == \"Next\" then \"X(\" + rtlE(e.op, 0) + \")\"\nelse if e.instanceOf.name == \"Globally\" then \"G(\" + rtlE(e.op, 0) + \")\"\nelse \"<unknown expression \" + e.instanceOf.name + \">\""
+    },
+    {
+      "name": "rtlC",
+      "params": [
+        "t",
+        "v"
+      ],
+      "mode": "expression",
+      "body": "if t.instanceOf.name == \"Bool\" then (if v == 0 then \"false\" else \"true\") else \"\" + v"
+    },
+    {
+      "name": "rtlType",
+      "params": [
+        "t"
+      ],
+      "mode": "expression",
+      "body": "if t.instanceOf.name == \"Bool\" then \"bool\" else if t.instanceOf.name == \"Array\" then rtlType(t.elem) + \"[\" + t.size + \"]\" else \"word<\" + t.width + \">\""
+    },
+    {
+      "name": "at",
+      "params": [
+        "x"
+      ],
+      "mode": "expression",
+      "body": "if x.origin == null or x.origin == \"\" then \"\" else \" @\\\"\" + org(x) + \"\\\"\""
+    },
+    {
+      "name": "rtl",
+      "params": [],
+      "mode": "expression",
+      "body": "rtlModule(Module.instances.first())"
+    },
+    {
+      "name": "rtlModule",
+      "params": [
+        "m"
+      ],
+      "mode": "text",
+      "body": "// ${m.name}: SyncRTL model, textual view generated by Jjodel.\nmodule ${nm(m)}${at(m)} {\n  ${m.inputs.map(p => \"input \" + nm(p) + \" : \" + rtlType(p.type) + at(p)).join(\"\\n\")}\n  ${m.outputs.map(p => \"output \" + nm(p) + \" : \" + rtlType(p.type) + \" = \" + rtlE(p.driver, 0) + at(p)).join(\"\\n\")}\n\n  ${m.regs.map(r => (if r.monitor == true then \"monitor \" else \"\") + \"reg \" + nm(r) + \" : \" + rtlType(r.type) + (if r.reset == null then \"\" else \" reset \" + rtlE(r.reset, 0)) + \" next \" + rtlE(r.next, 0) + at(r)).join(\"\\n\")}\n\n  ${m.wires.map(w => (if w.monitor == true then \"monitor \" else \"\") + \"wire \" + nm(w) + \" : \" + rtlType(w.type) + \" = \" + rtlE(w.expr, 0) + at(w)).join(\"\\n\")}\n\n  ${m.properties.map(p => (if p.kind == \"INVAR\" then \"invar \" else if p.kind == \"ASSUME\" then \"assume \" else \"ltl \") + nm(p) + \" = \" + rtlE(p.expr, 0) + at(p)).join(\"\\n\")}\n}\n"
+    }
+  ]
+}

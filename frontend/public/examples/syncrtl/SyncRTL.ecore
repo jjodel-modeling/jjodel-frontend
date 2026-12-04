@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="SyncRTL" nsURI="http://jjodel.io/hw/syncrtl" nsPrefix="rtl">
+  <!-- Low-level DSL: a clean synchronous subset, the pivot of the chain.
+       One clock, two-state logic, no latches, no X in the model. Every register has exactly one next-state
+       expression and at most one reset value; every wire exactly one defining expression. All next() fire
+       simultaneously (non-blocking semantics). The reset is abstract: a reset value is "the value after reset";
+       synchronous or asynchronous, active high or low, is a choice of the printing profile, not of the model.
+       Signals are referred to BY NAME: Ref.name must be the name of a port, register or wire of the enclosing
+       module (JjTL does not resolve object references to objects it creates).
+       The same model is printed to nuXmv (verification) and to SystemVerilog (delivery) by printers that share
+       one expression walk. Well-formedness (names, types, temporal operators, cycles) is checked by
+       tools/syncrtl_check.py before printing.
+       Version 2 (2026-10-30): explicit types instead of `width`; Named with `origin`; optional reset value.
+       Version 2.1 (2026-10-31): Add, Le, Case/Arm; `monitor` on registers and wires.
+       Version 2.2 (2026-10-31): arrays (type Array, expressions Index and Update), for register files.
+       Version 2.3 (2026-10-31): word operators for a datapath: Sub, BitAnd, BitOr, BitXor, Slice, Concat, Extend.
+       Version 2.4 (2026-11-01): shifts Shl, Shr, Sra.
+       Version 2.5 (2026-11-06): property kind ASSUME (environment assumptions). -->
+
+  <!-- Everything that has a name in the generated code. `origin` identifies the high-level element the
+       transformation synthesized it from (for example "Requester:cpu"); it is how a counterexample found on
+       this model is shown on the high-level model. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Named" abstract="true">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EClass" name="Module" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//Port" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="outputs" upperBound="-1" eType="#//Port" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="regs" upperBound="-1" eType="#//Register" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="wires" upperBound="-1" eType="#//Wire" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="properties" upperBound="-1" eType="#//Property" containment="true"/>
+  </eClassifiers>
+
+  <!-- Types. A signal's type is an object it contains, so that each signal states its own type and a future
+       enumerated type can be a third subclass without touching the signals. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Type" abstract="true"/>
+  <eClassifiers xsi:type="ecore:EClass" name="Bool" eSuperTypes="#//Type"/>
+  <eClassifiers xsi:type="ecore:EClass" name="Word" eSuperTypes="#//Type">
+    <!-- Unsigned, at least 1 bit. Word(1) and Bool are different types, as in nuXmv. -->
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="width" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+
+  <!-- An array of `size` elements of a scalar type (Bool or Word, not another Array): a register file. Only a
+       register can have an array type, and its next-state expression is an array expression: a Ref to an array
+       register, an Update of one, or an Ite between two. `size` is a power of two and an index is a Word of
+       log2(size) bits, so that every index value names an element (no out-of-range read, hence no X in the RTL).
+       A reset value of an array type is one Const: every element takes its value. nuXmv sees one variable per
+       element (<name>_<k>); SystemVerilog an unpacked array (<name>[k]). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Array" eSuperTypes="#//Type">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="size" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="elem" lowerBound="1" eType="#//Type" containment="true"/>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EClass" name="Port" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" lowerBound="1" eType="#//Type" containment="true"/>
+    <!-- Output ports only: the expression that drives the port. Inputs are free (IVAR in nuXmv). -->
+    <eStructuralFeatures xsi:type="ecore:EReference" name="driver" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Register" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" lowerBound="1" eType="#//Type" containment="true"/>
+    <!-- Optional. A register without reset value starts from an arbitrary value: nuXmv proves the properties
+         for every initial value; the printed RTL leaves the flop without reset (common for datapath flops). -->
+    <eStructuralFeatures xsi:type="ecore:EReference" name="reset" eType="#//Const" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="next" lowerBound="1" eType="#//Expr" containment="true"/>
+    <!-- A monitor is verification-only: nuXmv sees it, the delivered RTL does not (printed under the
+         assertions guard). Non-monitor signals must not depend on monitors (checker rule R9). -->
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="monitor" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean" defaultValueLiteral="false"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Wire" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" lowerBound="1" eType="#//Type" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="expr" lowerBound="1" eType="#//Expr" containment="true"/>
+    <!-- A monitor is verification-only: nuXmv sees it, the delivered RTL does not (printed under the
+         assertions guard). Non-monitor signals must not depend on monitors (checker rule R9). -->
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="monitor" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean" defaultValueLiteral="false"/>
+  </eClassifiers>
+
+  <!-- INVAR: a boolean expression checked in every reachable state (INVARSPEC in nuXmv; it may mention inputs,
+       verified 2026-10-30). LTL: a temporal formula (LTLSPEC in nuXmv; an SVA property in SystemVerilog).
+       ASSUME (2.5): a boolean expression without temporal operators that the environment guarantees at every cycle:
+       only runs in which it holds at every cycle so far are considered. It must depend on at least one input
+       (checker rule R11), since an assumption that reads only state would constrain the design, not its environment.
+       Printed as TRANS in nuXmv and as `assume property` in the SVA checker. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Property" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="#//PropertyKind"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="expr" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EClass" name="Expr" abstract="true"/>
+  <!-- Ref is not Named: its `name` is the name of the signal it refers to, not a name of its own, and its
+       origin is the origin of that signal. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Ref" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- Const has a type but no name: it is a value, not a signal, so it is deliberately not Named. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Const" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" lowerBound="1" eType="#//Type" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong" defaultValueLiteral="0"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Neg" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Conj" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Disj" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Eq" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Implies" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Ite" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="cond" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ifTrue" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ifFalse" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Word arithmetic and comparison (unsigned). Add wraps modulo 2^width, as nuXmv `unsigned word` and SV do;
+       both operands have the same Word type. Le compares two words of the same type and is boolean. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Add" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Le" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Word operators (2.3), all unsigned. Sub wraps modulo 2^width like Add. BitAnd, BitOr, BitXor are bitwise on
+       two words of the same type (Conj, Disj stay boolean). nuXmv: -, &, |, xor; SystemVerilog: -, &, |, ^. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Sub" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitAnd" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitOr" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitXor" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Shifts (2.4): `left` shifted by `right` bit positions. The shifted word has a power-of-two width w and the
+       amount has log2(w) bits, so the amount is always below the width (checker): no out-of-range shift, whose
+       meaning differs between tools. Shl and Shr fill with zeros, Sra with the sign bit of `left`.
+       nuXmv: <<, >>, unsigned(signed(x) >> n); SystemVerilog: <<, >>, $unsigned($signed(x) >>> n). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Shl" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Shr" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Sra" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Bits hi down to lo of a word signal, a word of hi - lo + 1 bits. The operand is a Ref: SystemVerilog selects
+       bits of a name, not of an expression (instruction fields are slices of the instruction port). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Slice" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="hi" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="lo" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+  <!-- The words of `ops` side by side, the first the most significant (an immediate assembled from instruction
+       fields). nuXmv: a :: b; SystemVerilog: {a, b}. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Concat" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" lowerBound="1" upperBound="-1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- `op` widened to `width` bits, with copies of its top bit (sign) or with zeros. nuXmv:
+       unsigned(resize(signed(op), width)) or resize(op, width); SystemVerilog: width'($signed(op)) or width'(op). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Extend" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="width" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="sign" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean" defaultValueLiteral="false"/>
+  </eClassifiers>
+  <!-- N-ary choice: the value of the first arm whose condition holds, otherwise `otherwise`. Arms are built by a
+       JjTL forall, which a chain of Ite cannot be (JjTL has no recursion). nuXmv: case ... esac; SV: nested ?:. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Case" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="arms" upperBound="-1" eType="#//Arm" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="otherwise" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Not an expression: a (condition, value) pair inside a Case. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Arm">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="cond" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="value" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Arrays. Index reads the element of `array` at `index` (a scalar). Update is the array equal to `array`
+       except at `index`, where it holds `value`: it is functional (it does not write anything by itself); a
+       register file's next state is typically Ite(writeEnable, Update(rf, rd, data), rf). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Index" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="array" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="index" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Update" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="array" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="index" lowerBound="1" eType="#//Expr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="value" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <!-- Temporal operators: legal only inside an LTL property. Prev is nuXmv's Y (previous cycle), Next is X, Globally is G. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Prev" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Next" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Globally" eSuperTypes="#//Expr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" lowerBound="1" eType="#//Expr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EEnum" name="PropertyKind">
+    <eLiterals name="INVAR"/>
+    <eLiterals name="LTL" value="1"/>
+    <eLiterals name="ASSUME" value="2"/>
+  </eClassifiers>
+</ecore:EPackage>

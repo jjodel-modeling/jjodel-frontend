@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://jjodel.io/hw/syncrtl" xmlns:rtl="http://jjodel.io/hw/syncrtl" xmi:id="module_1" name="arb3" origin="Arbiter:arb3">
+  <inputs xmi:id="port_2" name="req_cpu" origin="Requester:cpu">
+    <type xsi:type="rtl:Bool" xmi:id="bool_3"/>
+  </inputs>
+  <inputs xmi:id="port_4" name="req_dma" origin="Requester:dma">
+    <type xsi:type="rtl:Bool" xmi:id="bool_5"/>
+  </inputs>
+  <inputs xmi:id="port_6" name="req_io" origin="Requester:io">
+    <type xsi:type="rtl:Bool" xmi:id="bool_7"/>
+  </inputs>
+  <outputs xmi:id="port_8" name="grant_cpu" origin="Requester:cpu">
+    <type xsi:type="rtl:Bool" xmi:id="bool_9"/>
+    <driver xsi:type="rtl:Ref" xmi:id="ref_10" name="grant_cpu_r"/>
+  </outputs>
+  <outputs xmi:id="port_11" name="grant_dma" origin="Requester:dma">
+    <type xsi:type="rtl:Bool" xmi:id="bool_12"/>
+    <driver xsi:type="rtl:Ref" xmi:id="ref_13" name="grant_dma_r"/>
+  </outputs>
+  <outputs xmi:id="port_14" name="grant_io" origin="Requester:io">
+    <type xsi:type="rtl:Bool" xmi:id="bool_15"/>
+    <driver xsi:type="rtl:Ref" xmi:id="ref_16" name="grant_io_r"/>
+  </outputs>
+  <regs xmi:id="register_17" name="grant_cpu_r" origin="Requester:cpu" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_18"/>
+    <reset xsi:type="rtl:Const" xmi:id="const_19" value="0">
+      <type xsi:type="rtl:Bool" xmi:id="bool_20"/>
+    </reset>
+    <next xsi:type="rtl:Ref" xmi:id="ref_21" name="sel_cpu"/>
+  </regs>
+  <regs xmi:id="register_22" name="grant_dma_r" origin="Requester:dma" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_23"/>
+    <reset xsi:type="rtl:Const" xmi:id="const_24" value="0">
+      <type xsi:type="rtl:Bool" xmi:id="bool_25"/>
+    </reset>
+    <next xsi:type="rtl:Ref" xmi:id="ref_26" name="sel_dma"/>
+  </regs>
+  <regs xmi:id="register_27" name="grant_io_r" origin="Requester:io" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_28"/>
+    <reset xsi:type="rtl:Const" xmi:id="const_29" value="0">
+      <type xsi:type="rtl:Bool" xmi:id="bool_30"/>
+    </reset>
+    <next xsi:type="rtl:Ref" xmi:id="ref_31" name="sel_io"/>
+  </regs>
+  <wires xmi:id="wire_32" name="sel_cpu" origin="Requester:cpu" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_33"/>
+    <expr xsi:type="rtl:Conj" xmi:id="conj_34">
+      <ops xsi:type="rtl:Ref" xmi:id="ref_35" name="req_cpu"/>
+    </expr>
+  </wires>
+  <wires xmi:id="wire_36" name="sel_dma" origin="Requester:dma" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_37"/>
+    <expr xsi:type="rtl:Conj" xmi:id="conj_38">
+      <ops xsi:type="rtl:Ref" xmi:id="ref_39" name="req_dma"/>
+      <ops xsi:type="rtl:Neg" xmi:id="neg_40">
+        <op xsi:type="rtl:Ref" xmi:id="ref_41" name="req_cpu"/>
+      </ops>
+    </expr>
+  </wires>
+  <wires xmi:id="wire_42" name="sel_io" origin="Requester:io" monitor="false">
+    <type xsi:type="rtl:Bool" xmi:id="bool_43"/>
+    <expr xsi:type="rtl:Conj" xmi:id="conj_44">
+      <ops xsi:type="rtl:Ref" xmi:id="ref_45" name="req_io"/>
+      <ops xsi:type="rtl:Neg" xmi:id="neg_46">
+        <op xsi:type="rtl:Ref" xmi:id="ref_47" name="req_cpu"/>
+      </ops>
+      <ops xsi:type="rtl:Neg" xmi:id="neg_48">
+        <op xsi:type="rtl:Ref" xmi:id="ref_49" name="req_dma"/>
+      </ops>
+    </expr>
+  </wires>
+  <properties xmi:id="property_50" name="mutex" origin="Requirement:mutex" kind="INVAR">
+    <expr xsi:type="rtl:Conj" xmi:id="conj_51">
+      <ops xsi:type="rtl:Conj" xmi:id="conj_52">
+        <ops xsi:type="rtl:Neg" xmi:id="neg_53">
+          <op xsi:type="rtl:Conj" xmi:id="conj_54">
+            <ops xsi:type="rtl:Ref" xmi:id="ref_55" name="grant_cpu"/>
+            <ops xsi:type="rtl:Ref" xmi:id="ref_56" name="grant_dma"/>
+          </op>
+        </ops>
+        <ops xsi:type="rtl:Neg" xmi:id="neg_57">
+          <op xsi:type="rtl:Conj" xmi:id="conj_58">
+            <ops xsi:type="rtl:Ref" xmi:id="ref_59" name="grant_cpu"/>
+            <ops xsi:type="rtl:Ref" xmi:id="ref_60" name="grant_io"/>
+          </op>
+        </ops>
+      </ops>
+      <ops xsi:type="rtl:Conj" xmi:id="conj_61">
+        <ops xsi:type="rtl:Neg" xmi:id="neg_62">
+          <op xsi:type="rtl:Conj" xmi:id="conj_63">
+            <ops xsi:type="rtl:Ref" xmi:id="ref_64" name="grant_dma"/>
+            <ops xsi:type="rtl:Ref" xmi:id="ref_65" name="grant_io"/>
+          </op>
+        </ops>
+      </ops>
+      <ops xsi:type="rtl:Conj" xmi:id="conj_66"/>
+    </expr>
+  </properties>
+  <properties xmi:id="property_67" name="no_spurious_grant" origin="Requirement:no_spurious_grant" kind="LTL">
+    <expr xsi:type="rtl:Globally" xmi:id="globally_68">
+      <op xsi:type="rtl:Conj" xmi:id="conj_69">
+        <ops xsi:type="rtl:Implies" xmi:id="implies_70">
+          <left xsi:type="rtl:Ref" xmi:id="ref_71" name="grant_cpu"/>
+          <right xsi:type="rtl:Prev" xmi:id="prev_72">
+            <op xsi:type="rtl:Ref" xmi:id="ref_73" name="req_cpu"/>
+          </right>
+        </ops>
+        <ops xsi:type="rtl:Implies" xmi:id="implies_74">
+          <left xsi:type="rtl:Ref" xmi:id="ref_75" name="grant_dma"/>
+          <right xsi:type="rtl:Prev" xmi:id="prev_76">
+            <op xsi:type="rtl:Ref" xmi:id="ref_77" name="req_dma"/>
+          </right>
+        </ops>
+        <ops xsi:type="rtl:Implies" xmi:id="implies_78">
+          <left xsi:type="rtl:Ref" xmi:id="ref_79" name="grant_io"/>
+          <right xsi:type="rtl:Prev" xmi:id="prev_80">
+            <op xsi:type="rtl:Ref" xmi:id="ref_81" name="req_io"/>
+          </right>
+        </ops>
+      </op>
+    </expr>
+  </properties>
+  <properties xmi:id="property_82" name="priority" origin="Requirement:priority" kind="LTL">
+    <expr xsi:type="rtl:Globally" xmi:id="globally_83">
+      <op xsi:type="rtl:Conj" xmi:id="conj_84">
+        <ops xsi:type="rtl:Conj" xmi:id="conj_85">
+          <ops xsi:type="rtl:Implies" xmi:id="implies_86">
+            <left xsi:type="rtl:Conj" xmi:id="conj_87">
+              <ops xsi:type="rtl:Ref" xmi:id="ref_88" name="req_cpu"/>
+              <ops xsi:type="rtl:Ref" xmi:id="ref_89" name="req_dma"/>
+            </left>
+            <right xsi:type="rtl:Next" xmi:id="next_90">
+              <op xsi:type="rtl:Neg" xmi:id="neg_91">
+                <op xsi:type="rtl:Ref" xmi:id="ref_92" name="grant_dma"/>
+              </op>
+            </right>
+          </ops>
+          <ops xsi:type="rtl:Implies" xmi:id="implies_93">
+            <left xsi:type="rtl:Conj" xmi:id="conj_94">
+              <ops xsi:type="rtl:Ref" xmi:id="ref_95" name="req_cpu"/>
+              <ops xsi:type="rtl:Ref" xmi:id="ref_96" name="req_io"/>
+            </left>
+            <right xsi:type="rtl:Next" xmi:id="next_97">
+              <op xsi:type="rtl:Neg" xmi:id="neg_98">
+                <op xsi:type="rtl:Ref" xmi:id="ref_99" name="grant_io"/>
+              </op>
+            </right>
+          </ops>
+        </ops>
+        <ops xsi:type="rtl:Conj" xmi:id="conj_100">
+          <ops xsi:type="rtl:Implies" xmi:id="implies_101">
+            <left xsi:type="rtl:Conj" xmi:id="conj_102">
+              <ops xsi:type="rtl:Ref" xmi:id="ref_103" name="req_dma"/>
+              <ops xsi:type="rtl:Ref" xmi:id="ref_104" name="req_io"/>
+            </left>
+            <right xsi:type="rtl:Next" xmi:id="next_105">
+              <op xsi:type="rtl:Neg" xmi:id="neg_106">
+                <op xsi:type="rtl:Ref" xmi:id="ref_107" name="grant_io"/>
+              </op>
+            </right>
+          </ops>
+        </ops>
+        <ops xsi:type="rtl:Conj" xmi:id="conj_108"/>
+      </op>
+    </expr>
+  </properties>
+</Module>
