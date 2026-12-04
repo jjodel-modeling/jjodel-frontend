@@ -1,0 +1,83 @@
+MEAS  model  {"id":"Pointer1796427753433_USER_195","name":"drone"}
+MEAS  1-single globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[]}
+MEAS  1-single pane0  {"editor":{"l":1,"t":85,"r":1439,"b":867,"w":1438,"h":782},"active":false,"zoom":"70%","scale":0.718,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":false,"previewBar":null}
+PASS  OV-0 single view: one pane, the switch, the chip and the MiniMap shown  {"panes":1,"sw":true,"chip":true,"mm":true}
+MEAS  splitRight  true
+MEAS  2-split globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":540,"t":50,"r":541,"b":868,"w":1,"h":818}]}
+MEAS  2-split pane0  {"editor":{"l":1,"t":85,"r":539,"b":867,"w":538,"h":782},"active":false,"zoom":"30%","scale":0.271,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":291,"t":141,"r":523,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":null}
+MEAS  2-split pane1  {"editor":{"l":542,"t":85,"r":1439,"b":867,"w":898,"h":782},"active":true,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":558,"t":811,"r":679,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":null}
+PASS  OV-0 split: two panes, each with its switch  {"panes":2,"sw":[true,true]}
+MEAS  left pane scale  0.868853
+MEAS  3-zoom90 globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":540,"t":50,"r":541,"b":868,"w":1,"h":818}]}
+MEAS  3-zoom90 pane0  {"editor":{"l":1,"t":85,"r":539,"b":867,"w":538,"h":782},"active":false,"zoom":"90%","scale":0.869,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":291,"t":141,"r":523,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":null}
+MEAS  3-zoom90 pane1  {"editor":{"l":542,"t":85,"r":1439,"b":867,"w":898,"h":782},"active":true,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":558,"t":811,"r":679,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":null}
+MEAS  4-drag globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":340,"t":50,"r":341,"b":868,"w":1,"h":818}]}
+MEAS  4-drag pane0  {"editor":{"l":1,"t":85,"r":339,"b":867,"w":338,"h":782},"active":false,"zoom":"90%","scale":0.869,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":91,"t":141,"r":323,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":null}
+MEAS  4-drag pane1  {"editor":{"l":342,"t":85,"r":1439,"b":867,"w":1097,"h":782},"active":true,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":358,"t":811,"r":479,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":null}
+MEAS  5-control globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":340,"t":50,"r":341,"b":868,"w":1,"h":818}]}
+MEAS  5-control pane0  {"editor":{"l":1,"t":85,"r":339,"b":867,"w":338,"h":782},"active":false,"zoom":"90%","scale":0.869,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":91,"t":141,"r":323,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":null}
+MEAS  5-control pane1  {"editor":{"l":342,"t":85,"r":1439,"b":867,"w":1097,"h":782},"active":true,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":358,"t":811,"r":479,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":null}
+MEAS  splitRight 3  true
+MEAS  6-three globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":202,"t":50,"r":203,"b":868,"w":1,"h":818},{"l":641,"t":50,"r":642,"b":868,"w":1,"h":818}]}
+MEAS  6-three pane0  {"editor":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"active":false,"zoom":"90%","scale":0.869,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":1,"t":141,"r":185,"b":173,"w":184,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":null}
+MEAS  6-three pane1  {"editor":{"l":204,"t":85,"r":640,"b":867,"w":436,"h":782},"active":false,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":392,"t":141,"r":624,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":16,"bottom":24,"box":{"l":220,"t":811,"r":341,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":true,"previewBar":null}
+MEAS  6-three pane2  {"editor":{"l":643,"t":85,"r":1439,"b":867,"w":796,"h":782},"active":true,"zoom":"10%","scale":0.098,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":659,"t":811,"r":780,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":null}
+PASS  OV-1 6-three pane0 switch right offset = 16 (no rail)  {"got":16,"want":16,"w":200}
+PASS  OV-1 6-three pane0 MiniMap right offset = 16 (no rail)  {"got":16,"want":16}
+PASS  OV-1 6-three pane1 switch right offset = 16 (no rail)  {"got":16,"want":16,"w":436}
+PASS  OV-1 6-three pane1 MiniMap right offset = 16 (no rail)  {"got":16,"want":16}
+PASS  OV-1 6-three pane2 switch right offset = single view  {"got":384,"want":384,"w":796}
+PASS  OV-1 6-three pane2 MiniMap right offset = single view  {"got":384,"want":384}
+MEAS  preview request  {"cls":"Package","sent":true}
+MEAS  7-preview globals  {"innerWidth":1440,"bodyInset":"368px","railWidth":"360px","rail":{"l":1080,"t":91,"r":1440,"b":868,"w":360,"h":777},"jodie":{"l":216,"t":803,"r":264,"b":851,"w":48,"h":48},"dividers":[{"l":202,"t":50,"r":203,"b":868,"w":1,"h":818},{"l":641,"t":50,"r":642,"b":868,"w":1,"h":818}]}
+MEAS  7-preview pane0  {"editor":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"active":false,"zoom":"90%","scale":0.869,"palette":{"l":1,"t":85,"r":201,"b":867,"w":200,"h":782},"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":1,"t":141,"r":185,"b":173,"w":184,"h":32}},"label":{"right":69},"simChip":{"left":280,"bottom":24,"box":{"l":281,"t":811,"r":402,"b":843,"w":121,"h":32}},"codePill":{"left":409,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":false,"previewBar":{"left":-161,"right":-1,"bottom":693,"box":{"l":-160,"t":137,"r":202,"b":174,"w":362,"h":37}}}
+MEAS  7-preview pane1  {"editor":{"l":204,"t":85,"r":640,"b":867,"w":436,"h":782},"active":false,"zoom":"10%","scale":0.121,"palette":null,"insetOnLayer":"0px","layerRightCss":"16px","switch":{"right":16,"box":{"l":392,"t":141,"r":624,"b":173,"w":232,"h":32}},"label":{"right":69},"simChip":{"left":16,"bottom":24,"box":{"l":220,"t":811,"r":341,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":16,"bottom":16},"offRail":true,"offPalette":true,"previewBar":{"left":-143,"right":217,"bottom":693,"box":{"l":61,"t":137,"r":423,"b":174,"w":362,"h":37}}}
+MEAS  7-preview pane2  {"editor":{"l":643,"t":85,"r":1439,"b":867,"w":796,"h":782},"active":true,"zoom":"10%","scale":0.098,"palette":null,"insetOnLayer":"368px","layerRightCss":"384px","switch":{"right":384,"box":{"l":823,"t":141,"r":1055,"b":173,"w":232,"h":32}},"label":{"right":437},"simChip":{"left":16,"bottom":24,"box":{"l":659,"t":811,"r":780,"b":843,"w":121,"h":32}},"codePill":{"left":145,"bottom":24},"minimap":{"right":384,"bottom":16},"offRail":false,"offPalette":true,"previewBar":{"left":37,"right":397,"bottom":693,"box":{"l":680,"t":137,"r":1042,"b":174,"w":362,"h":37}}}
+MEAS  7-preview bars  [{"left":-161,"right":-1,"w":362,"paneW":200,"centreOffset":-80},{"left":-143,"right":217,"w":362,"paneW":436,"centreOffset":-180},{"left":37,"right":397,"w":362,"paneW":796,"centreOffset":-180}]
+PASS  OV-1 2-split pane0 switch right offset = 16 (no rail)  {"got":16,"want":16,"insetOnLayer":"0px"}
+PASS  OV-1 2-split pane0 MiniMap right offset = 16 (no rail)  {"got":16,"want":16}
+PASS  OV-1 2-split pane1 switch right offset = single view  {"got":384,"want":384,"insetOnLayer":"368px"}
+PASS  OV-1 2-split pane1 MiniMap right offset = single view  {"got":384,"want":384}
+PASS  OV-1 3-zoom90 pane0 switch right offset = 16 (no rail)  {"got":16,"want":16,"insetOnLayer":"0px"}
+PASS  OV-1 3-zoom90 pane0 MiniMap right offset = 16 (no rail)  {"got":16,"want":16}
+PASS  OV-1 3-zoom90 pane1 switch right offset = single view  {"got":384,"want":384,"insetOnLayer":"368px"}
+PASS  OV-1 3-zoom90 pane1 MiniMap right offset = single view  {"got":384,"want":384}
+PASS  OV-1 4-drag pane0 switch right offset = 16 (no rail)  {"got":16,"want":16,"insetOnLayer":"0px"}
+PASS  OV-1 4-drag pane0 MiniMap right offset = 16 (no rail)  {"got":16,"want":16}
+PASS  OV-1 4-drag pane1 switch right offset = single view  {"got":384,"want":384,"insetOnLayer":"368px"}
+PASS  OV-1 4-drag pane1 MiniMap right offset = single view  {"got":384,"want":384}
+PASS  OV-2 2-split pane0 Simulation chip left offset = single view  {"got":280,"want":280,"w":538}
+PASS  OV-2 2-split pane0 Code pill 8 px right of the chip  {"got":409,"want":409}
+PASS  OV-K 2-split pane0 classes off-rail=true off-palette=false  {"offRail":true,"offPalette":false}
+PASS  OV-2 2-split pane1 Simulation chip left offset = 16 (no palette)  {"got":16,"want":16,"w":898}
+PASS  OV-2 2-split pane1 Code pill 8 px right of the chip  {"got":145,"want":145}
+PASS  OV-K 2-split pane1 classes off-rail=false off-palette=true  {"offRail":false,"offPalette":true}
+PASS  OV-2 3-zoom90 pane0 Simulation chip left offset = single view  {"got":280,"want":280,"w":538}
+PASS  OV-2 3-zoom90 pane0 Code pill 8 px right of the chip  {"got":409,"want":409}
+PASS  OV-K 3-zoom90 pane0 classes off-rail=true off-palette=false  {"offRail":true,"offPalette":false}
+PASS  OV-2 3-zoom90 pane1 Simulation chip left offset = 16 (no palette)  {"got":16,"want":16,"w":898}
+PASS  OV-2 3-zoom90 pane1 Code pill 8 px right of the chip  {"got":145,"want":145}
+PASS  OV-K 3-zoom90 pane1 classes off-rail=false off-palette=true  {"offRail":false,"offPalette":true}
+PASS  OV-2 4-drag pane0 Simulation chip left offset = single view  {"got":280,"want":280,"w":338}
+PASS  OV-2 4-drag pane0 Code pill 8 px right of the chip  {"got":409,"want":409}
+PASS  OV-K 4-drag pane0 classes off-rail=true off-palette=false  {"offRail":true,"offPalette":false}
+PASS  OV-2 4-drag pane1 Simulation chip left offset = 16 (no palette)  {"got":16,"want":16,"w":1097}
+PASS  OV-2 4-drag pane1 Code pill 8 px right of the chip  {"got":145,"want":145}
+PASS  OV-K 4-drag pane1 classes off-rail=false off-palette=true  {"offRail":false,"offPalette":true}
+PASS  OV-2 6-three pane0 Simulation chip left offset = single view  {"got":280,"want":280,"w":200}
+PASS  OV-2 6-three pane0 Code pill 8 px right of the chip  {"got":409,"want":409}
+PASS  OV-K 6-three pane0 classes off-rail=true off-palette=false  {"offRail":true,"offPalette":false}
+PASS  OV-2 6-three pane1 Simulation chip left offset = 16 (no palette)  {"got":16,"want":16,"w":436}
+PASS  OV-2 6-three pane1 Code pill 8 px right of the chip  {"got":145,"want":145}
+PASS  OV-K 6-three pane1 classes off-rail=true off-palette=true  {"offRail":true,"offPalette":true}
+PASS  OV-2 6-three pane2 Simulation chip left offset = 16 (no palette)  {"got":16,"want":16,"w":796}
+PASS  OV-2 6-three pane2 Code pill 8 px right of the chip  {"got":145,"want":145}
+PASS  OV-K 6-three pane2 classes off-rail=false off-palette=true  {"offRail":false,"offPalette":true}
+PASS  OV-K 1-single: neither class  {"offRail":false,"offPalette":false}
+PASS  OV-3 pane0 zoom 30% -> 90% moves no overlay  {"sw":[16,16],"chip":[280,280],"code":[409,409],"editor":[538,538]}
+PASS  OV-3 pane1 zoom 10% -> 10% moves no overlay  {"sw":[384,384],"chip":[16,16],"code":[145,145],"editor":[898,898]}
+PASS  OV-C control: the left pane with the inline override puts the switch and MiniMap 16 px in  {"sw":16,"mm":16,"rightPaneSw":384}
+PASS  OV-E page errors []  []
+RESULT pass=52 fail=0
+EXIT=0
+end=2026-12-04T23:43:52.070Z

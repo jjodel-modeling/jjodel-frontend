@@ -24,10 +24,15 @@
  * Checks (the acceptance criterion of the report, §2):
  *   OV-1  in every pane of the split, the switch's right offset equals its own pane's reservation: the single view's
  *         offset in the last pane, 16 in any other pane (no rail over it); same for the MiniMap;
- *   OV-2  the Simulation chip's left offset in every pane equals the single view's;
+ *   OV-2  the Simulation chip's left offset: the single view's in the first pane (it hosts the palette), 16 in any other
+ *         pane (Phase 2, Q2); the Code pill, when shown, 8 px right of the chip's box;
  *   OV-3  zoom does not move any overlay (step 3 equals step 2, per pane, within 1 px);
  *   OV-C  with the inline override, the left pane's switch and MiniMap sit 16 px from its right edge.
- * The probe reports FAIL for OV-1 today: that is the defect, not a probe error.
+ *   OV-K  the pane classes follow the same rule: `editor-v2--off-rail` on every pane but the last, `editor-v2--off-palette`
+ *         on every pane but the first.
+ * Phase 1 (HEAD 5df3120b1) reported FAIL for OV-1: that was the defect. Phase 2 expects every check to PASS.
+ * PreviewBar (Q3, not changed in this lane): after step 6 a script preview is requested on the model and the bar's
+ * offsets are recorded per pane (MEAS 7-preview), no check.
  */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -64,6 +69,7 @@ interface PaneM {
     editor: Box; canvas: Box | null; palette: Box | null; zoom: string | null; scale: number | null; active: boolean;
     insetOnLayer: string | null; layerRightCss: string | null;
     switchCtl: Off | null; switchLabel: Off | null; simChip: Off | null; codePill: Off | null; minimap: Off | null;
+    offRail: boolean; offPalette: boolean; previewBar: Off | null;
 }
 interface Step { innerWidth: number; bodyInset: string; railWidth: string; rail: Box | null; jodie: Box | null; dividers: Box[]; panes: PaneM[] }
 
@@ -88,7 +94,9 @@ const MEASURE = `
             insetOnLayer: layer ? getComputedStyle(layer).getPropertyValue('--jj-canvas-right-inset').trim() : null,
             layerRightCss: layer ? getComputedStyle(layer).right : null,
             switchCtl: off(q('.sim-canvas-layer__controls')), switchLabel: off(q('.sim-canvas-layer__switch-label')),
-            simChip: off(q('.sim-panel')), codePill: off(q('.codegen-pill')), minimap: off(p.querySelector('.react-flow__minimap')) };
+            simChip: off(q('.sim-panel')), codePill: off(q('.codegen-pill')), minimap: off(p.querySelector('.react-flow__minimap')),
+            offRail: p.classList.contains('editor-v2--off-rail'), offPalette: p.classList.contains('editor-v2--off-palette'),
+            previewBar: off(q('.jj-preview-bar')) };
     });
     const cs = getComputedStyle(document.body);
     return { innerWidth: window.innerWidth, bodyInset: cs.getPropertyValue('--jj-canvas-right-inset').trim(),
@@ -120,7 +128,8 @@ async function record(page: Page, name: string) {
         switch: p.switchCtl && { right: p.switchCtl.right, box: p.switchCtl.box }, label: p.switchLabel && { right: p.switchLabel.right },
         simChip: p.simChip && { left: p.simChip.left, bottom: p.simChip.bottom, box: p.simChip.box },
         codePill: p.codePill && { left: p.codePill.left, bottom: p.codePill.bottom },
-        minimap: p.minimap && { right: p.minimap.right, bottom: p.minimap.bottom } }));
+        minimap: p.minimap && { right: p.minimap.right, bottom: p.minimap.bottom },
+        offRail: p.offRail, offPalette: p.offPalette, previewBar: p.previewBar }));
     await shoot(page, s, name);
     return s;
 }
@@ -223,6 +232,23 @@ try {
         check(`OV-1 6-three pane${i} MiniMap right offset = ${last ? 'single view' : '16 (no rail)'}`, near(p.minimap?.right, wantMm), { got: p.minimap?.right, want: wantMm });
     });
 
+    // Q3: a script preview on the model, its bar measured in every pane, then cleared. No check: PreviewBar is not changed here.
+    const preview = await ev<{ cls: string | null; sent: boolean }>(page, `
+        const reg = await import('/src/events/registry.ts');
+        const p = w.LProject.getProject();
+        const mms = (p.metamodels || []).filter(Boolean);
+        let cls = null;
+        for (const mm of mms) { const c = (mm.classes || []).find((x) => x && !x.abstract && !x.interface); if (c) { cls = c.name; break; } }
+        if (!cls) return { cls, sent: false };
+        window.dispatchEvent(new CustomEvent(reg.JjodelEvents.SCRIPT_PREVIEW_REQUEST, { detail: { script: 'create instance of ' + cls + ' "ProbePreview"', modelId: a } }));
+        return { cls, sent: true };`, model.id, 3000);
+    meas('preview request', preview);
+    const s7 = await record(page, '7-preview');
+    meas('7-preview bars', s7.panes.map((p) => p.previewBar && { left: p.previewBar.left, right: p.previewBar.right, w: p.previewBar.box.w, paneW: p.editor.w,
+        centreOffset: Math.round(p.previewBar.left + p.previewBar.box.w / 2 - p.editor.w / 2) }));
+    await ev(page, `const reg = await import('/src/events/registry.ts');
+        window.dispatchEvent(new CustomEvent(reg.JjodelEvents.SCRIPT_PREVIEW_REQUEST, { detail: { script: '', modelId: a } })); return true;`, model.id, 1500);
+
     // Checks.
     const single = s1.panes[0];
     for (const [name, s] of [['2-split', s2], ['3-zoom90', s3], ['4-drag', s4]] as const) {
@@ -232,9 +258,21 @@ try {
             check(`OV-1 ${name} pane${i} switch right offset = ${last ? 'single view' : '16 (no rail)'}`, near(p.switchCtl?.right, want), { got: p.switchCtl?.right, want, insetOnLayer: p.insetOnLayer });
             const wantMm = last ? single.minimap?.right : 16;
             check(`OV-1 ${name} pane${i} MiniMap right offset = ${last ? 'single view' : '16 (no rail)'}`, near(p.minimap?.right, wantMm), { got: p.minimap?.right, want: wantMm });
-            check(`OV-2 ${name} pane${i} Simulation chip left offset = single view`, near(p.simChip?.left, single.simChip?.left), { got: p.simChip?.left, want: single.simChip?.left, code: p.codePill?.left });
         });
     }
+    for (const [name, s] of [['2-split', s2], ['3-zoom90', s3], ['4-drag', s4], ['6-three', s6]] as const) {
+        s.panes.forEach((p, i) => {
+            const first = i === 0; const last = i === s.panes.length - 1;
+            const want = first ? single.simChip?.left : 16;
+            check(`OV-2 ${name} pane${i} Simulation chip left offset = ${first ? 'single view' : '16 (no palette)'}`, near(p.simChip?.left, want), { got: p.simChip?.left, want, w: p.editor.w });
+            if (p.codePill && p.simChip) {
+                const wantCode = p.simChip.box.r - p.editor.l + 8;
+                check(`OV-2 ${name} pane${i} Code pill 8 px right of the chip`, near(p.codePill.left, wantCode), { got: p.codePill.left, want: wantCode });
+            }
+            check(`OV-K ${name} pane${i} classes off-rail=${!last} off-palette=${!first}`, p.offRail === !last && p.offPalette === !first, { offRail: p.offRail, offPalette: p.offPalette });
+        });
+    }
+    check('OV-K 1-single: neither class', !single.offRail && !single.offPalette, { offRail: single.offRail, offPalette: single.offPalette });
     s3.panes.forEach((p, i) => {
         const q = s2.panes[i];
         check(`OV-3 pane${i} zoom ${q?.zoom} -> ${p.zoom} moves no overlay`, near(p.switchCtl?.right, q?.switchCtl?.right) && near(p.simChip?.left, q?.simChip?.left) && near(p.codePill?.left, q?.codePill?.left),
