@@ -201,3 +201,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato: probe on port 3640, crops `entry_tools_menu.png`, `entry_tree_item.png`, `entry_dialog_tools.png`, `entry_dialog_tree.png`, `entry_tools_disabled.png`, `entry_tree_disabled.png` under `~/.jjodel-lanes/P-2026-12-04-1640/shots/`, to be checked by the chat
 **Notes**: §A.2 from the tree entry: 32 of 32 lines, 2.8 s, status line 4 classes, one undo entry, one Cmd+Z back to 0 classes. First probe run caught the Tools entry staying enabled after the import (Navbar does not re-render on the metamodel): fixed in `0f2d30c50` by `useSelector`. Mutation bench of the blocker 7 of 7 in the commit body. The probe's UDComparator stub was never requested: the lane d boot ticket no longer reproduces on this tree.
 **Prompt document name**: 2026-12-04 16:40
+
+## 2026-12-04 — merge: ebnf-import-entry-points into alfonso-frontend-jjtl (P-2026-12-04-1710)
+**Prompt**: `claude_2026-12-04_1710_prompt_merge_ebnf-import-entry-points.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import-entry-points` at `f501e43d0` into `alfonso-frontend-jjtl`, merge base `e9eb18b76`, 7 commits on the branch side.
+**Files touched**: merge `6c2f65ba9`: 9 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import_entry_points.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_1640_prompt_ebnf_import_entry_points.md`, `frontend/scripts/probe/ebnf-import-entry-probe.ts`, `frontend/src/codegen/setting.ts`, `frontend/src/codegen/textual/__tests__/ebnfImportEntry.test.ts`, `frontend/src/codegen/textual/ui/openTextualTab.tsx`, `frontend/src/components/TreeViewSidebar/TreeViewContent.tsx`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6c2f65ba9` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17428 tests in 676 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: probe 0 errors, A.2 import and one Undo from the tree entry; crops of tree item, Tools item, disabled state accepted RC-23; 8 of 8 gates green (17428 tests)
+**Notes**: Rollback tag `pre-ebnf-import-entry-points` on `e9eb18b76` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1710/result.json`.
+**Prompt document name**: 2026-12-04 17:10
