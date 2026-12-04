@@ -203,5 +203,5 @@ active log is not touched by this lane.
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
-**Notes**: The engine treats an empty tick as a discard; the manual Tick is already off on every empty tick (2038 states); no test pins a DCN Deadlock; dcn_to_esm emits no self-loop for an empty tick and the self-loops of objects without viewpoints follow R-DCN-51, not R-DCN-53; drone oracle digests unchanged. The board Clock and Button press on the unguarded set (simulator front). Five questions for Alfonso in the report. The session reached its context ceiling before the closure: the chat wrote the Status flip and this entry.
+**Notes**: The engine treats an empty tick as a discard; the manual Tick is already off on every empty tick (2038 states); no test pins a DCN Deadlock; dcn_to_esm emits no self-loop for an empty tick and the self-loops of objects without viewpoints follow R-DCN-51, not R-DCN-53; drone oracle digests unchanged. The board Clock and Button press on the unguarded set (simulator front). Five questions for Alfonso in the report. Session at its context ceiling: the chat wrote the flip and this entry.
 **Prompt document name**: 2026-12-04 15:50
