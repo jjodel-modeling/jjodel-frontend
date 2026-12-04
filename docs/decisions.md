@@ -2744,6 +2744,13 @@ Evidence: `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` (P-2026-11-
   **The reference-type and subclass verdicts take the mixin rule of R-SIM-89. Amends the S11a verdicts of `judge` as R-SIM-89 did; answers request 5 of the STC paper memo with its answer 1.** In `bindingCompat.ts`, the reference-type test (`VALUES_OF`) and the subclass test (`SUBCLASS_OF`) give `warn`, not `incompatible`, when the type or class is unrelated to its target but shares a concrete descendant with it, as the owner test does since R-SIM-89; with no common concrete descendant they stay `incompatible`. Both conditions R-SIM-89 set hold by measurement on all ten roles: the instance outside the target class is treated as in today's `warn` cases or more mildly (a silent skip for Initial, Terminal, Accepting, Activity final and a conformant Fork/Join; a listed compile defect `bad-arc`, `not-a-place`, `no-target` or `pseudo-open`; the loss of place status for an owned Node, listed), with no crash and no wrong token; on the four demo metamodels 0 of 94 judged candidates change verdict. The warning texts name what the outsiders become.
 - **Freeze for the STC paper** (request 6 of the same memo). The evaluation commit is tagged `stc-paper-eval-1` by the owner chat once R-SIM-148..150 are on the trunk and the branch `onto-stc-graded` is merged (Alfonso's decision). With R-SIM-148 and R-SIM-149 the STC part of the catalog counts 32 roles, 2 shapes and 8 system profiles; the `dcn` group (20 roles, 1 shape, 1 profile) is outside the paper.
 
+### Decisions 2026-12-04: `dcn-tick` on a Clock and classification LEDs (R-SIM-151)
+
+Evidence: the memo `docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md`, ratified by Alfonso 2026-12-04 15:39 in the owner chat of the `dcn` front, C-2026-11-30-2155, with R-DCN-69..71. The row is registered by the `dcn` front (P-2026-12-04-1545) on that ratification; the owner chat C-2026-10-10-1620 is told by `docs/ratifiche/claude_2026-12-04_memo_dcn_to_simulator_tick_clock_led.md`.
+
+- **R-SIM-151** (2026-12-04, ratified by Alfonso 15:39 «sì a Q1, Q2 e Q3 come raccomandate» on docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md, evidence: read, verified: none, reversible: trunk).
+  **`dcn-tick` is among the events a Clock device can press, and LED bindings gain a classification source.** On a DCN model the Clock's event list offers `dcn-tick`, an ordinary event under R-SIM-122; the empty-tick rule of R-DCN-69 is the rule of R-SIM-136, a tick that enables nothing is not a step. LED bindings gain a third source beside state and expression, an object plus a dynamic class (`o.D` or `o.V::D`, R-DCN-71), chosen in the board editor with a picker, object then dynamic class (R-DCN-70). Registered by the `dcn` front on Alfonso's ratification; the simulator front owns its implementation and may amend the details of the board UI.
+
 ## Serie R-J — JjEL come linguaggio delle espressioni dell'IR (ratifiche 2026-08-18)
 
 Base di evidenza: `docs/discovery/discovery_2026-08-14_jjel_come_linguaggio_espressioni_ir.md`
@@ -8366,6 +8373,36 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
 - **R-DCN-68** (2026-12-01, delegated by Alfonso 09:14 «decidi tu in /lane auto», on the recommendation of the chat C-2026-12-01-0710, evidence: measured, verified: none, reversible: trunk).
   **The crossing waits and R-DCN-50 stays.** Redefinitions and two-machine steps in the planner go to a dedicated
   discovery after slice f3; until then the oracle's evaluation uses the drone only. Report §9.
+- **R-DCN-69** (2026-12-04, ratified by Alfonso 15:39 «sì a Q1, Q2 e Q3 come raccomandate» on docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md, evidence: read, verified: none, reversible: trunk).
+  **`dcn-tick` is an ordinary board event a Clock can press, and an empty tick is not a step.** Memo part A, A1 to
+  A4, Q1. A Clock device of the I/O board can press `dcn-tick` with the semantics of R-SIM-122: an environment source,
+  never model time. There is one global tick, no tick per viewpoint; different rates are modelled inside the monitors
+  with ranged counters. An empty tick, one with no enabled monitor contribution in any active dynamic class, is not a
+  step: the manual Tick is enabled only when a contribution is enabled, and a configuration with no enabled invocation
+  and no enabled monitor is a deadlock. `dcn_to_esm` emits no self-loop for an empty tick and the trace oracle
+  compares steps under the same rule. In the export the tick stays an input of the environment; the Clock is not
+  exported. The memo cites R-DCN-53 for the self-loops of objects without viewpoints; R-DCN-53 is about generated
+  variables and the halting state; the discovery P-2026-12-04-1550 names the row that actually rules those self-loops.
+- **R-DCN-70** (2026-12-04, ratified by Alfonso 15:39 «sì a Q1, Q2 e Q3 come raccomandate» on docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md, evidence: read, verified: none, reversible: trunk).
+  **An LED of the board can be driven by a classification.** Memo part B. A third source for LED bindings, beside
+  state and expression: an object plus a dynamic class, written `o.D` or `o.V::D` (R-DCN-71), offered by the board
+  editor as a picker, object then dynamic class, so the user does not type it. In an `ambiguous` configuration two
+  LEDs bound to two classes of the same viewpoint are on together, by design: the LED shows the property, not a unique
+  classification that does not exist in that state. The implementation of the board side belongs to the simulator
+  front (R-SIM-151).
+- **R-DCN-71** (2026-12-04, ratified by Alfonso 15:39 «sì a Q1, Q2 e Q3 come raccomandate» on docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md, evidence: read, verified: none, reversible: trunk).
+  **The name of a dynamic class is a predicate on the instances of its static class.** Amends R-DCN-7 without
+  rewriting it; memo part C, Q2, Q3. C1: the name of a dynamic class `D` is a boolean, read-only, derived property of
+  the instances of its static class, equal to the invariant of `D`: `o.D` ≡ `o.in(V::D)`. It adds no state, since
+  classification is derived (R-DCN-2), and matches the export, where `D` is already a named `DEFINE`. `self.in(V::D)`
+  stays as the long form (Q3). C2: inside the static class and its dynamic classes the bare name `D` resolves as
+  `self.D`, with the OCL order of R-DCN-54, qualified at parse and saved as written; outside, the receiver is
+  explicit, `d1.Flying`; the board has no `self`, so an LED binding always names the object. C3 (Q2): a dynamic class
+  whose name equals an attribute, operation or association end of its static class is a well-formedness error; two
+  dynamic classes with the same name in two viewpoints of the same static class are allowed, the bare name is then an
+  error and `V::D` is required; names in different static classes do not clash, the receiver decides. The two new
+  defect codes are named by the implementation lane; the memo's `ambiguous-name` is a placeholder. C4: `D` is not
+  assignable, `self.D := e` is a parse error; classification changes only through the slots the invariant reads.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 
