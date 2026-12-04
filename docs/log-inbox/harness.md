@@ -133,3 +133,12 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: tests, test config, CLAUDE.md §17 and AGENTS.md only, no visible change, no smoke on 3001 needed.
 **Notes**: merge-tree re-measured: zero conflicts, no file on both sides, no union. 5 probes as expected (RC-55 once, RC-56 absent, three headings once). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:52. The tip moved by two docs-only commits of another chat (`284c42eda`, `a61c9444f`), accepted as trunk; first parent `a61c9444f`. The +4 of the first vitest run is not traced. Lane board untouched.
 **Prompt document name**: 2026-12-02 10:52
+
+## 2026-12-05 — ticket: lane-run handoff refuses section headings with a suffix
+**Ticket**: lane-run handoff/resume --fresh refuses a handoff whose section heading carries a suffix, e.g. "## Evidence (all measured or read this session)" or "## Decisions taken (by the chat, ratified)": HANDOFF_SECTIONS is matched with ^## <name>\\s*\\n (scripts/lane-run.mjs:1454), so the section reads as missing.
+
+Seen twice on 2026-12-04/05 (P-2026-12-04-1809, P-2026-12-02-0953): both sessions wrote suffixed headings after a context ceiling. Fixed by hand, originals kept as handoff.md.orig in the lane folders.
+
+Fix options: accept an optional parenthesised suffix in the regex, or make the handoff template say the headings must be exact.
+**Priority**: low
+**Found in**: P-2026-12-04-1809
