@@ -42,3 +42,7 @@ The crossing plan still carries 5 `two-machines` defects (`x1.toggleNight`, `arr
 - `docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md` §2 (options table, option b), slice plan, D2, D3, risks
 - `docs/decisions.md`: R-DCN-22, R-DCN-45..53 (R-DCN-47 at about line 8275, R-DCN-50), R-DCN-66..71
 - `docs/sessioni/sessione_2026-12-01_dcn_oracle.md` (drone digests)
+
+## Amendment (2026-12-04 17:56, chat C-2026-12-01-2232, RC-21)
+
+Approved as the lane recommended: `frontend/src/model/dcn/dcnToEsmBuiltins.ts` joins DOVE for the additive `pairs` (per machine) and `parts` (per state) fields, emitted only for product machines; single-machine records stay byte-identical. This does not touch the ESM nucleus and is within R-DCN-72. For the crossing plan use the loader of `dcn-crossing-fixture.ts`, not the drone loader.
