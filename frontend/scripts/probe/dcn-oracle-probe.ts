@@ -28,9 +28,24 @@
  *       ORACLE_FULL_STOP_AT  full: stop once this many states are expanded in all (the resume check; default none)
  *       FORCE                `1` runs walks, BFS and the full product even when the plan has defects (the oracle's
  *                            `force`, P-2026-12-02-1000, for diagnosis); unset, they are skipped and the defects listed
+ *       MODEL                `drone` (default: the ranged drone, every recipe above) or `crossing` (P-2026-12-04-1820):
+ *                            the traffic-light crossing of dcn-crossing-fixture.ts, its object-level export read by the
+ *                            drone fixture's generic `loadDrone` and `plannerInput` (no ranges: the crossing declares its
+ *                            own). On the crossing the default parts are `walks`, 100 of them (seeds 1000..1099, <= 500
+ *                            steps), and `bfs` is refused
+ *                            (no slot to drop, discovery_2026-12-02_dcn_crossing_planner.md §5, D6), and the full
+ *                            product's checkpoint folder defaults to .agent-logs/dcn-oracle-full-crossing/
+ *       CROSSING_FILE        crossing: the export (default ~/jjodel-demo-exports/dcn/dcn-crossing-objects.jjodel)
+ *
+ * Digests (P-2026-12-04-1820), printed by `walks`, both over the run's walks report with the wall-clock `seconds` left out:
+ *   walksDigest    sha256 of JSON.stringify(report.walks) with every `seconds` key dropped, 16 hex (the S0/S1 recipe);
+ *   summaryDigest  sha256 of JSON.stringify of the `MEAS walks` object without `seconds`, 16 hex (the S2 recipe).
+ * The plan is read from its cache when present (`MEAS plan` says `cached`); the cache is keyed on the model, not on
+ * the planner's code, so a rerun after a planner change deletes .agent-logs/dcn-oracle-plan-*.json first.
  */
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runSignature } from '../../src/components/editor-v2/sim/simBridge.ts';
@@ -39,9 +54,27 @@ import type { EsmPlan } from '../../src/model/dcn/dcnToEsm.ts';
 import type { BfsReport, Oracle, OracleDivergence, ProductState, WalksReport } from '../../src/model/dcn/dcnOracle.ts';
 import type { SimState } from '../../src/model/simulation/netTypes.ts';
 import { generatedOf, materialize, oracleOf, runDcnToEsm } from './dcn-to-esm-probe.ts';
-import { loadRangedDrone } from './dcn-drone-ranged-fixture.ts';
+import { loadDrone, loadRangedDrone, plannerInput } from './dcn-drone-ranged-fixture.ts';
+import type { DroneScene } from './dcn-drone-ranged-fixture.ts';
+import type { DcnToEsmInput } from '../../src/model/dcn/dcnToEsm.ts';
 
 const LOGS = new URL('../../../.agent-logs/', import.meta.url);
+/** `drone` (the ranged drone, default) or `crossing` (P-2026-12-04-1820). */
+const MODEL = process.env.MODEL === 'crossing' ? 'crossing' : 'drone';
+const CROSSING_FILE = process.env.CROSSING_FILE || join(homedir(), 'jjodel-demo-exports/dcn/dcn-crossing-objects.jjodel');
+/** The report and checkpoint names: the drone's are unchanged, the crossing's carry `crossing`. */
+const tag = (base: string): string => (MODEL === 'drone' ? base : `${base}-crossing`);
+const digest = (x: unknown): string => createHash('sha256').update(JSON.stringify(x, (k, v) => (k === 'seconds' ? undefined : v))).digest('hex').slice(0, 16);
+
+/** The model under test: the ranged drone, or the crossing as exported (the generic loader, no ranges written). */
+async function loadModel(): Promise<{ scene: DroneScene; input: DcnToEsmInput | null; name: string }> {
+    if (MODEL === 'drone') {
+        const { scene, input } = await loadRangedDrone();
+        return { scene, input, name: 'ranged drone' };
+    }
+    const scene = await loadDrone(CROSSING_FILE);
+    return { scene, input: plannerInput(scene), name: 'traffic-light crossing' };
+}
 
 let failures = 0;
 const check = (label: string, ok: boolean, detail = ''): void => {
@@ -145,7 +178,7 @@ function writeLines(file: string, lines: Iterable<string>): void {
 const readLines = (file: string): string[] => readFileSync(file, 'utf8').split('\n').filter(l => l !== '');
 
 function runFull(oracle: Oracle, signature: string): void {
-    const dir = resolve(process.env.ORACLE_FULL_DIR ?? fileURLToPath(new URL('dcn-oracle-full/', LOGS)));
+    const dir = resolve(process.env.ORACLE_FULL_DIR ?? fileURLToPath(new URL(`${tag('dcn-oracle-full')}/`, LOGS)));
     const sliceSeconds = Math.min(420, Number(process.env.ORACLE_FULL_SECONDS ?? 420));
     const every = Math.max(1, Number(process.env.ORACLE_FULL_EVERY ?? 100000));
     const stopAt = process.env.ORACLE_FULL_STOP_AT ? Number(process.env.ORACLE_FULL_STOP_AT) : Infinity;
@@ -155,6 +188,7 @@ function runFull(oracle: Oracle, signature: string): void {
     const seenFile = join(dir, 'seen.txt');
     const queueFile = join(dir, 'queue.ndjson');
     const t0 = Date.now();
+    const rss0 = process.memoryUsage().rss;
     const initialKey = fullHash(fullKeyOf(oracle.initial));
 
     const seen = new Set<string>();
@@ -247,6 +281,7 @@ function runFull(oracle: Oracle, signature: string): void {
         stop, expanded: c.expanded, states: seen.size, frontier: queue.length - head, edges: c.edges, haltingEdges: c.haltingEdges, halts: c.halts,
         deadlocks: c.deadlocks, depth: c.depth, divergences: c.divergences, slices: c.slices, seconds: Math.round(c.seconds * 10) / 10,
         sliceSeconds: elapsed(), seenDigest, queueDigest: queueDigest.digest('hex').slice(0, 16),
+        memory: { rssStartMB: Math.round(rss0 / 2 ** 20), rssEndMB: Math.round(process.memoryUsage().rss / 2 ** 20), heapUsedMB: Math.round(process.memoryUsage().heapUsed / 2 ** 20) },
     };
     note('full', summary);
     writeFileSync(join(dir, 'summary.json'), JSON.stringify(summary, null, 1));
@@ -258,20 +293,21 @@ function runFull(oracle: Oracle, signature: string): void {
         };
         const report = oracle.report({ bfs });
         check('full: the oracle certifies the full product', report.certified);
-        const out = new URL('dcn-oracle-report-full.json', LOGS);
-        writeFileSync(out, JSON.stringify({ ...report, planSignature: signature, slices: c.slices }, null, 1));
+        const out = new URL(`${MODEL === 'drone' ? 'dcn-oracle-report' : 'dcn-oracle-report-crossing'}-full.json`, LOGS);
+        writeFileSync(out, JSON.stringify({ ...report, planSignature: signature, slices: c.slices, summary }, null, 1));
         note('report', out.pathname);
     } else note('full: not done', `${stop}; run the same command again to resume from ${dir}`);
 }
 
 async function main(): Promise<void> {
-    const parts = new Set((process.env.ORACLE_PARTS ?? 'walks,bfs').split(',').map(x => x.trim()).filter(Boolean));
+    const parts = new Set((process.env.ORACLE_PARTS ?? (MODEL === 'drone' ? 'walks,bfs' : 'walks')).split(',').map(x => x.trim()).filter(Boolean));
     const bfsSeconds = Number(process.env.ORACLE_BFS_SECONDS ?? 540);
     const mode = { force: process.env.FORCE === '1' };
     mkdirSync(LOGS, { recursive: true });
 
-    const { scene, input } = await loadRangedDrone();
-    if (!input) { check('the ranged drone has a DCN binding', false); return; }
+    const { scene, input, name } = await loadModel();
+    note('model', { model: MODEL, name, file: MODEL === 'crossing' ? CROSSING_FILE : 'DCN_FILE or the committed drone export' });
+    if (!input) { check(`the ${name} has a DCN binding`, false); return; }
 
     // ── the plan, cached on the run signature ──
     const signature = createHash('sha256').update(runSignature(scene.lookup, scene.m1Id, scene.mmId)).digest('hex').slice(0, 16);
@@ -288,13 +324,13 @@ async function main(): Promise<void> {
     if (!res?.success || !res.targetModel) return;
     const { e } = await materialize(generatedOf(res.targetModel.roots[0]));
 
-    const { oracle, dcn } = oracleOf(scene, input, plan, e);
+    const { oracle, dcn } = oracleOf(scene, input, plan, e, name);
     const enumerations = [...(dcn.model.model.enumerations ?? new Map()).keys()];
-    note('bridge', { machines: oracle.bridge.machines.length, states: oracle.bridge.states.size, variables: oracle.bridge.variables.length, transitions: oracle.bridge.entryOf.size, constants: (oracle.bridge.constants ?? []).map(c => c.name), defects: oracle.bridge.defects });
+    note('bridge', { machines: oracle.bridge.machines.length, pairs: oracle.bridge.machines.map(m => (m.pairs ?? [m]).length), states: oracle.bridge.states.size, variables: oracle.bridge.variables.length, transitions: oracle.bridge.entryOf.size, constants: (oracle.bridge.constants ?? []).map(c => c.name), defects: oracle.bridge.defects });
     note('DCN model enumerations (bindDcn)', enumerations);
     if (plan.defects.length > 0) note(`plan defects (${mode.force ? 'forced' : 'modes skipped'})`, plan.defects);
     check('the bridge has no defect', oracle.bridge.defects.length === 0, JSON.stringify(oracle.bridge.defects.slice(0, 8)));
-    check('SensorStatus is an enumeration of the DCN model (no harness binding)', enumerations.includes('SensorStatus'), enumerations.join());
+    if (MODEL === 'drone') check('SensorStatus is an enumeration of the DCN model (no harness binding)', enumerations.includes('SensorStatus'), enumerations.join());
 
     // ── the full product, opt-in and alone (P-2026-12-01-1041) ──
     if (parts.has('full')) {
@@ -306,16 +342,20 @@ async function main(): Promise<void> {
 
     // ── walks ──
     let walks: WalksReport | undefined;
+    const nWalks = MODEL === 'drone' ? 200 : 100;
     if (parts.has('walks')) {
         t0 = Date.now();
-        walks = oracle.walks(Array.from({ length: 200 }, (_, i) => 1000 + i), 500, mode);
+        walks = oracle.walks(Array.from({ length: nWalks }, (_, i) => 1000 + i), 500, mode);
         if (walks.skipped) note('walks skipped', walks.skipped);
-        note('walks', { walks: walks.walks, steps: walks.steps, halts: walks.halts, haltsByReason: walks.haltsByReason, deadlocks: walks.deadlocks, maxed: walks.maxed, entriesTaken: walks.entriesTaken, divergences: walks.divergences, seconds: walks.seconds });
-        check('200 seeded walks (1000..1199, <= 500 steps): 0 divergences', walks.divergences === 0, JSON.stringify(walks.firstDivergences.slice(0, 3)));
+        const summary = { walks: walks.walks, steps: walks.steps, halts: walks.halts, haltsByReason: walks.haltsByReason, deadlocks: walks.deadlocks, maxed: walks.maxed, entriesTaken: walks.entriesTaken, divergences: walks.divergences, seconds: walks.seconds };
+        note('walks', summary);
+        note('walks digests', { walksDigest: digest(walks), summaryDigest: digest(summary) });
+        check(`${nWalks} seeded walks (1000..${999 + nWalks}, <= 500 steps): 0 divergences`, walks.divergences === 0, JSON.stringify(walks.firstDivergences.slice(0, 3)));
     }
 
     // ── the reduced BFS ──
     let bfs: BfsReport | undefined;
+    if (parts.has('bfs') && MODEL !== 'drone') { check('bfs: refused on the crossing (no slot to drop; ORACLE_PARTS=full)', false); return; }
     if (parts.has('bfs')) {
         const reduction = plan.variables.filter(v => v.feature === 'status').map(v => ({ object: String(v.object), feature: 'status' }));
         note('reduction', reduction);
@@ -331,8 +371,8 @@ async function main(): Promise<void> {
 
     const report = oracle.report({ walks, bfs });
     check('the oracle certifies', report.certified);
-    const out = new URL(`dcn-oracle-report-${[...parts].sort().join('-')}.json`, LOGS);
-    writeFileSync(out, JSON.stringify({ ...report, planSignature: signature, enumerations, seeds: '1000..1199', maxSteps: 500 }, null, 1));
+    const out = new URL(`${MODEL === 'drone' ? 'dcn-oracle-report' : 'dcn-oracle-report-crossing'}-${[...parts].sort().join('-')}.json`, LOGS);
+    writeFileSync(out, JSON.stringify({ ...report, planSignature: signature, enumerations, seeds: `1000..${999 + nWalks}`, maxSteps: 500 }, null, 1));
     note('report', out.pathname);
 }
 
