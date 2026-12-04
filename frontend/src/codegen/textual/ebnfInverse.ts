@@ -8,14 +8,14 @@
  * Pure: no store, no UI. Errors are values (`issues`), located; the import never throws.
  */
 
-import { resolveAnnotations, withStyleOptions } from './annotations';
+import { resolveAnnotations, STYLE_TOKEN_KEYS, withStyleOptions } from './annotations';
 import type { ClassAnnotation, ElementIds, FeatureAnnotation, OperatorAnnotation, SyntaxAnnotations } from './annotations';
 import { deriveBaseGrammar } from './baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
 import { isEbnfRule, parseEbnf } from './ebnfParse';
 import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule } from './ebnfParse';
 import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
-import { classAncestors } from './metamodel';
+import { classAncestors, classFeatures, isNameFeature } from './metamodel';
 import { CLIKE_STYLE, STYLE_CATALOG, styleOf } from './style';
 import type { StyleBase } from './style';
 
@@ -165,6 +165,8 @@ export function inverseEbnf(text: string): EbnfInverse {
     // groupBy: `["s" ... {f+=T_s} ...]` names a derived rule of T; in it `attr=E_s` a derived enumeration of E.
     const derivedBase = new Map<string, string>();
     const subsets = new Map<string, { name: string; literals: string[] }[]>();
+    const grouped: { cls: string; feat: string; x: string }[] = [];
+    const groupAttr = new Map<string, string>();
     for (const r of rules) {
         if (kinds.get(r.name) !== 'object') continue;
         for (const n of nodes(r.body)) {
@@ -177,6 +179,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 const x = a.item.name;
                 const T = x.endsWith(`_${s.text}`) ? x.slice(0, -(s.text.length + 1)) : undefined;
                 if (T && kinds.get(T) === 'object' && kinds.get(x) === 'object') { kinds.set(x, 'derivedObject'); derivedBase.set(x, T); }
+                if (T && derivedBase.get(x) === T) grouped.push({ cls: r.name, feat: a.feat, x });
             }
         }
     }
@@ -188,6 +191,7 @@ export function inverseEbnf(text: string): EbnfInverse {
             const E = en.endsWith(`_${s}`) ? en.slice(0, -(s.length + 1)) : undefined;
             if (!E || kinds.get(E) !== 'enum' || !byName.has(en)) continue;
             kinds.set(en, 'derivedEnum');
+            groupAttr.set(x, a.feat);
             derivedBase.set(en, E);
             const lits = topAlts(byName.get(en)!.body).flatMap(l => (isQuoted(l) ? [l.text] : []));
             const list = subsets.get(E) ?? [];
@@ -488,7 +492,9 @@ export function inverseEbnf(text: string): EbnfInverse {
     const enumerations: TextEnumeration[] = rules.filter(r => kinds.get(r.name) === 'enum').map(r => ({ name: r.name, literals: topAlts(r.body).flatMap(l => (isQuoted(l) ? [l.text] : [])) }));
     const metamodel: TextMetamodel = { classes: classOrder.map(toClass), enumerations };
 
-    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text };
+    const groups = grouped.flatMap(g => (groupAttr.has(g.x) ? [{ cls: g.cls, feat: g.feat, itemCls: derivedBase.get(g.x)!, attr: groupAttr.get(g.x)! }] : []));
+    const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames };
     const { record, roundtrip } = recognizeRecord(metamodel, context);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
     return { metamodel, record, issues };
@@ -542,14 +548,278 @@ interface RecordContext {
     readonly valueName: ReadonlySet<string>;
     readonly modelAlts: readonly string[];
     readonly text: string;
+    /** `Owner.f` grouped: in the rule of `cls`, `f+=` derived rules of `itemCls`, whose `attr` holds the subsets. */
+    readonly groups: readonly { cls: string; feat: string; itemCls: string; attr: string }[];
+    /** The name patterns of the `else name` comments of each rule. */
+    readonly elseNames: ReadonlyMap<string, readonly string[]>;
 }
 
-/** The record: for now none, checked against the text (slice 2 adds the recognition). */
+/** A record under construction: plain data keyed by names. */
+interface Draft {
+    v: 1;
+    style?: Record<string, unknown>;
+    roots?: 'uncontained' | string[];
+    classes?: Record<string, Record<string, unknown>>;
+    features?: Record<string, Record<string, unknown>>;
+    enums?: Record<string, { subsets: { name: string; literals: string[] }[] }>;
+}
+
+/** A text by rule: each rule's text, runs of white space as one space; the whole text likewise. */
+interface Ruled {
+    readonly whole: string;
+    readonly rules: ReadonlyMap<string, string>;
+}
+
+function ruled(text: string): Ruled {
+    const rules = new Map<string, string>();
+    for (const r of parseEbnf(text).rules) if (!rules.has(r.name)) rules.set(r.name, spaces(text.slice(r.span.start, r.span.end)));
+    return { whole: spaces(text), rules };
+}
+
+const copy = (d: Draft): Draft => JSON.parse(JSON.stringify(d)) as Draft;
+
+/** The leaf fields of a record (R-TXT-66): a token list counts once, `v` not at all. */
+function leaves(x: unknown, top = true): number {
+    if (Array.isArray(x)) return 1;
+    if (x && typeof x === 'object') return Object.entries(x).reduce((n, [k, v]) => n + (top && k === 'v' ? 0 : leaves(v, false)), 0);
+    return x === undefined ? 0 : 1;
+}
+
+/** Drops the empty objects a deletion leaves. */
+function tidy(d: Draft): Draft {
+    const out: Draft = { v: 1 };
+    const nonEmpty = (o: Record<string, unknown> | undefined): boolean => !!o && Object.keys(o).length > 0;
+    if (nonEmpty(d.style)) out.style = d.style;
+    if (d.roots !== undefined) out.roots = d.roots;
+    for (const key of ['classes', 'features'] as const) {
+        const m = Object.fromEntries(Object.entries(d[key] ?? {}).flatMap(([k, v]) => {
+            const kept = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && !(x && typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length)));
+            return Object.keys(kept).length ? [[k, kept]] : [];
+        }));
+        if (Object.keys(m).length) out[key] = m;
+    }
+    if (nonEmpty(d.enums)) out.enums = d.enums;
+    return out;
+}
+
+/** The tokens of a rule's text: literals, comments, words, `::=`, `+=`, single marks. */
+const tokensOf = (t: string): string[] => t.match(/"[^"]*"|\(\*.*?\*\)|::=|\+=|[A-Za-z_]\w*|\S/g) ?? [];
+
+/** The insertions and deletions that take one token list to the other. */
+function tokenDistance(a: readonly string[], b: readonly string[]): number {
+    let prev = new Array<number>(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+        const row = new Array<number>(b.length + 1).fill(0);
+        for (let j = 1; j <= b.length; j++) row[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], row[j - 1]);
+        prev = row;
+    }
+    return a.length + b.length - 2 * prev[b.length];
+}
+
+const QUOTED = /"([^"]*)"/g;
+const ASSIGNED = /(\w+)\+?=/g;
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * The record, by search over the catalog (R-TXT-66): per base, the structural annotations the text states (operators,
+ * subsets, groupBy, value forms), then single-field changes guided by the first rule the forward text gets wrong, each
+ * kept only when the forward text gets closer to the input; a match is pruned to its smallest form. The smallest match
+ * over the bases wins, ties by catalog order; with none, the closest, and an A1 issue where it first differs.
+ */
 function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } } {
-    const record: SyntaxAnnotations = { v: 1 };
-    const out = forwardEbnf(mm, null);
-    const miss = firstDifference(out, ctx.text);
-    return miss === undefined ? { record } : { record, roundtrip: { offset: miss, message: `the forward text differs from the input here (A1)` } };
+    const target = ruled(ctx.text);
+    const order = [...target.rules.keys()];
+    const byCls = new Map(mm.classes.map(c => [c.name, c]));
+    const featuresOf = (cls: string) => {
+        const c = byCls.get(cls);
+        return c ? classFeatures(mm, c).filter(f => !isNameFeature(f)) : [];
+    };
+    const fwd = (d: Draft): Ruled | undefined => {
+        try { return ruled(forwardEbnf(mm, tidy(d) as SyntaxAnnotations)); } catch { return undefined; }
+    };
+    const same = (o: Ruled | undefined): boolean => !!o && o.whole === target.whole;
+    const prefix = (a: string, b: string): number => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
+    const targetTokens = new Map([...target.rules].map(([n, t]) => [n, tokensOf(t)]));
+    const score = (o: Ruled | undefined, focus: string | undefined): number[] => {
+        if (!o) return [-1, -1, -Infinity];
+        const eq = order.filter(n => o.rules.get(n) === target.rules.get(n)).length;
+        return [same(o) ? 1 : 0, eq, focus ? -tokenDistance(tokensOf(o.rules.get(focus) ?? ''), targetTokens.get(focus) ?? []) : 0];
+    };
+    const better = (a: number[], b: number[]): boolean => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+
+    // The annotations the text states outright.
+    const seed = (base: StyleBase): Draft => {
+        const d: Draft = { v: 1, ...(base !== 'clike' ? { style: { base } } : {}) };
+        const classes: Record<string, Record<string, unknown>> = {};
+        for (const o of ctx.operators) {
+            classes[o.cls] = { operator: { symbol: o.symbol, precedence: o.precedence, ...(o.assoc === 'right' ? { assoc: 'right' } : {}), ...(o.call !== undefined && o.call !== o.cls ? { call: o.call } : {}) } };
+        }
+        const features: Record<string, Record<string, unknown>> = {};
+        const ownerKey = (cls: string, f: string): string | undefined => {
+            const x = featuresOf(cls).find(g => g.name === f);
+            return x ? `${x.owner}.${x.name}` : undefined;
+        };
+        for (const key of ctx.valueName) {
+            const [cls, f] = key.split('.');
+            const k = ownerKey(cls, f);
+            if (k) features[k] = { ...(features[k] ?? {}), value: 'name' };
+        }
+        for (const g of ctx.groups) {
+            const k = ownerKey(g.cls, g.feat);
+            const a = ownerKey(g.itemCls, g.attr);
+            if (k && a) features[k] = { ...(features[k] ?? {}), groupBy: a };
+        }
+        if (Object.keys(classes).length) d.classes = classes;
+        if (Object.keys(features).length) d.features = features;
+        if (ctx.subsets.size) d.enums = Object.fromEntries([...ctx.subsets].map(([e, ss]) => [e, { subsets: ss.map(x => ({ name: x.name, literals: [...x.literals] })) }]));
+        return d;
+    };
+
+    type Edit = (d: Draft) => void;
+    const setC = (cls: string, k: string, v: unknown): Edit => d => { d.classes ??= {}; d.classes[cls] = { ...(d.classes[cls] ?? {}), [k]: v }; };
+    const setF = (key: string, k: string, v: unknown): Edit => d => { d.features ??= {}; d.features[key] = { ...(d.features[key] ?? {}), [k]: v }; };
+    const setS = (k: string, v: unknown): Edit => d => { d.style = { ...(d.style ?? {}), [k]: v }; };
+
+    // The changes worth a try where the forward text first departs from the input's rule `focus`.
+    const edits = (focus: string, cur: Ruled, wide: boolean): Edit[] => {
+        const t = target.rules.get(focus) ?? '';
+        const o = cur.rules.get(focus) ?? '';
+        const at = prefix(t, o);
+        const quotedAfter = (s: string, from: number): string[] => [...s.matchAll(QUOTED)].filter(m => m.index! + m[0].length > from).map(m => m[1]);
+        const xs = [...new Set(quotedAfter(t, at - 1))].slice(0, wide ? 6 : 3);
+        const runs = xs.length ? [[xs[0]], ...(xs.length > 1 ? [[xs[0], xs[1]]] : [])] : [];
+        const assignedAfter = (s: string, from: number): string[] => [...s.matchAll(ASSIGNED)].filter(m => m.index! >= from).map(m => m[1]);
+        const near = new Set([...assignedAfter(t, at).slice(0, 2), ...assignedAfter(o, at).slice(0, 1)]);
+        const out: Edit[] = [];
+        // Style-wide.
+        out.push(setS('classCase', 'lower'), setS('classCase', undefined));
+        for (const r of [...runs, []]) out.push(setS('assign', r), setS('terminator', r));
+        for (const r of runs) out.push(setS('blockOpen', r), setS('blockClose', r));
+        for (const x of xs.slice(0, 2)) for (const k of ['open', 'separator', 'close']) out.push(d => { d.style = { ...(d.style ?? {}), list: { ...((d.style?.list as object) ?? {}), [k]: x } }; });
+        for (const k of ['assign', 'terminator', 'blockOpen', 'blockClose', 'list']) out.push(setS(k, undefined));
+        if (focus === 'Model') {
+            out.push(d => { d.roots = 'uncontained'; }, d => { d.roots = [...ctx.modelAlts]; }, d => { delete d.roots; });
+            return out;
+        }
+        const kind = ctx.kinds.get(focus);
+        const cls = kind === 'object' ? focus : kind === 'derivedObject' ? ctx.derivedBase.get(focus) : undefined;
+        if (!cls) return out;
+        // The class.
+        for (const x of ['', ...xs.filter(x => IDENT.test(x))]) out.push(setC(cls, 'keyword', x));
+        out.push(setC(cls, 'keyword', undefined));
+        for (const l of ['line', 'call', undefined]) out.push(setC(cls, 'layout', l));
+        const inlineable = featuresOf(cls).filter(f => f.kind === 'containment' && !f.many);
+        if (inlineable.length) out.push(d => { setC(cls, 'layout', 'line')(d); for (const f of inlineable) setF(`${f.owner}.${f.name}`, 'inline', true)(d); });
+        // Positional one-line classes (`Use ::= atom=REF`): no single change reaches them from a block.
+        const positional = (kw: string | undefined, feats: boolean): Edit => d => {
+            setC(cls, 'layout', 'line')(d);
+            if (kw !== undefined) setC(cls, 'keyword', kw)(d);
+            if (feats) for (const f of featuresOf(cls)) setF(`${f.owner}.${f.name}`, 'keyword', '')(d);
+            for (const f of inlineable) setF(`${f.owner}.${f.name}`, 'inline', true)(d);
+        };
+        out.push(positional('', false), positional('', true), positional(undefined, true));
+        for (const x of xs.filter(x => IDENT.test(x))) out.push(d => { setC(cls, 'name', { ...((d.classes?.[cls]?.name as object) ?? {}), keyword: x })(d); });
+        for (const p of ctx.elseNames.get(focus) ?? []) out.push(d => { setC(cls, 'name', { ...((d.classes?.[cls]?.name as object) ?? {}), default: p })(d); });
+        out.push(setC(cls, 'name', undefined));
+        for (const r of runs) out.push(setC(cls, 'prefix', r), setC(cls, 'blockOpen', r), setC(cls, 'blockClose', r));
+        out.push(setC(cls, 'blockOpen', []));
+        for (const k of ['prefix', 'blockOpen', 'blockClose']) out.push(setC(cls, k, undefined));
+        // Its features near the departure, or all of them.
+        for (const f of featuresOf(cls)) {
+            if (!wide && !near.has(f.name)) continue;
+            const key = `${f.owner}.${f.name}`;
+            for (const x of ['', ...xs]) out.push(setF(key, 'keyword', x));
+            out.push(setF(key, 'inline', true), setF(key, 'value', 'name'));
+            for (const x of xs.filter(x => IDENT.test(x))) out.push(setF(key, 'itemKeyword', x));
+            for (const r of runs) out.push(setF(key, 'blockOpen', r), setF(key, 'blockClose', r));
+            for (const k of ['keyword', 'inline', 'itemKeyword', 'value', 'blockOpen', 'blockClose']) out.push(setF(key, k, undefined));
+        }
+        return out;
+    };
+
+    const search = (base: StyleBase): { draft: Draft; out: Ruled | undefined } => {
+        let draft = seed(base);
+        let out = fwd(draft);
+        for (let step = 0; step < 80 && !same(out); step++) {
+            if (!out) break;
+            const now: Ruled = out;
+            // The first rule the forward text gets wrong; when no change helps it, the next (a rule may wait on another's class).
+            const wrong = order.filter(n => now.rules.get(n) !== target.rules.get(n));
+            let moved = false;
+            for (const focus of wrong) {
+                for (const wide of [false, true]) {
+                    let best: { d: Draft; o: Ruled | undefined; s: number[] } | undefined;
+                    const here = score(now, focus);
+                    for (const e of edits(focus, now, wide)) {
+                        const d = copy(draft);
+                        e(d);
+                        const o = fwd(d);
+                        const s = score(o, focus);
+                        if (better(s, best?.s ?? here)) best = { d, o, s };
+                    }
+                    if (best) { draft = best.d; out = best.o; moved = true; break; }
+                }
+                if (moved) break;
+            }
+            if (!moved) break;
+        }
+        return { draft, out };
+    };
+
+    // The smallest form of a match: every leaf whose removal keeps the text, removed.
+    const prune = (d: Draft): Draft => {
+        let cur = tidy(d);
+        const paths = (x: unknown, at: string[] = []): string[][] => {
+            if (!x || typeof x !== 'object' || Array.isArray(x)) return [at];
+            return Object.entries(x).flatMap(([k, v]) => (at.length === 0 && k === 'v' ? [] : paths(v, [...at, k])));
+        };
+        for (const p of paths(cur)) {
+            const next = copy(cur);
+            let o: any = next;
+            for (const k of p.slice(0, -1)) o = o?.[k];
+            if (!o || !(p[p.length - 1] in o)) continue;
+            delete o[p[p.length - 1]];
+            if (same(fwd(next))) cur = tidy(next);
+        }
+        return cur;
+    };
+
+    let found: { draft: Draft; n: number } | undefined;
+    let closest: { draft: Draft; s: number[] } | undefined;
+    // The bases by how many of their block and assignment tokens the text holds, catalog order on ties; under no `⇥` the
+    // indentation base prints what C-like prints with one leaf more, and with one only it (a C-like `⇥` token aside).
+    const literalCount = new Map<string, number>();
+    for (const m of ctx.text.matchAll(QUOTED)) literalCount.set(m[1], (literalCount.get(m[1]) ?? 0) + 1);
+    const affinity = (b: StyleBase): number => {
+        const st = STYLE_CATALOG[b];
+        return [...st.blockOpen, ...st.blockClose, ...st.assign].reduce((n, t) => n + (literalCount.get(t) ?? 0), 0);
+    };
+    const indented = literalCount.has(INDENT_MARK);
+    const bases = (Object.keys(STYLE_CATALOG) as StyleBase[])
+        .filter(b => (b === 'indent') === indented)
+        .map((b, i) => ({ b, i, a: affinity(b) }))
+        .sort((x, y) => y.a - x.a || x.i - y.i)
+        .map(x => x.b);
+    // A match that overrides no token of its base is the smallest: another base needs its own leaf and the overrides.
+    const plain = (d: Draft): boolean => !Object.keys(d.style ?? {}).some(k => (STYLE_TOKEN_KEYS as readonly string[]).includes(k))
+        && ![...Object.values(d.classes ?? {}), ...Object.values(d.features ?? {})].some(a => a.blockOpen !== undefined || a.blockClose !== undefined || a.prefix !== undefined);
+    for (const base of bases) {
+        if (found && plain(found.draft)) break;
+        const { draft, out } = search(base);
+        if (same(out)) {
+            const p = prune(draft);
+            const n = leaves(p);
+            const catalogIndex = (d: Draft): number => Object.keys(STYLE_CATALOG).indexOf((d.style?.base as StyleBase | undefined) ?? 'clike');
+            if (!found || n < found.n || (n === found.n && catalogIndex(p) < catalogIndex(found.draft))) found = { draft: p, n };
+        } else {
+            const s = score(out, undefined);
+            if (!closest || better(s, closest.s)) closest = { draft: tidy(draft), s };
+        }
+    }
+    if (found) return { record: found.draft as SyntaxAnnotations };
+    const record = (closest?.draft ?? { v: 1 }) as SyntaxAnnotations;
+    const miss = firstDifference(forwardEbnf(mm, record), ctx.text) ?? 0;
+    return { record, roundtrip: { offset: miss, message: 'no record of the catalog styles prints this text; the forward text differs from the input here (A1)' } };
 }
 
 /** The offset in `b` where `a` and `b` first differ, runs of white space as one space; undefined when they are equal. */

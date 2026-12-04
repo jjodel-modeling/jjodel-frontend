@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import type { ElementIds, SyntaxAnnotations } from '../annotations';
 import { forwardEbnf, inverseEbnf, spaces } from '../ebnfInverse';
 import type { TextMetamodel } from '../metamodel';
+import { classFeatures } from '../metamodel';
 import { withStyleBase } from '../syntaxRecord';
 import type { StyleBase } from '../style';
 import { ARITH_CLIKE, ARITH_IDS, ARITH_MM, BOOL_CLIKE, BOOL_IDS, BOOL_MM, BOOL_PASCAL } from './boolCorpus';
@@ -152,6 +153,109 @@ function byNames(record: SyntaxAnnotations, ids: ElementIds): SyntaxAnnotations 
     return out;
 }
 
+/** Copied from annotations.test.ts:29-135 (importing a test file runs its tests): the micron prototype's specs and records. */
+const CORE_MM: TextMetamodel = {
+    classes: [
+        {
+            name: 'Core',
+            attributes: [{ name: 'name', type: 'EString' }, { name: 'xlen', type: 'EInt' }, { name: 'nregs', type: 'EInt' }, { name: 'microarch', type: 'Microarch' }],
+            references: [
+                { name: 'instructions', type: 'Instruction', containment: true, many: true },
+                { name: 'requirements', type: 'Requirement', containment: true, many: true },
+            ],
+        },
+        { name: 'Instruction', attributes: [{ name: 'mnemonic', type: 'Mnemonic' }] },
+        { name: 'Requirement', attributes: [{ name: 'name', type: 'EString' }, { name: 'kind', type: 'RequirementKind' }] },
+    ],
+    enumerations: [
+        { name: 'Microarch', literals: ['MULTICYCLE', 'PIPE3_STALL', 'PIPE3_FORWARD'] },
+        {
+            name: 'Mnemonic', literals: [
+                'ADD', 'SUB', 'AND', 'OR', 'XOR', 'ADDI', 'LW', 'SW', 'BEQ', 'BNE', 'ANDI', 'ORI', 'XORI', 'SLTI', 'SLTIU', 'SLT',
+                'SLTU', 'SLL', 'SRL', 'SRA', 'SLLI', 'SRLI', 'SRAI', 'LUI', 'AUIPC', 'JAL', 'JALR', 'BLT', 'BGE', 'BLTU', 'BGEU', 'FENCE',
+            ],
+        },
+        { name: 'RequirementKind', literals: ['ISA_CONFORMANCE', 'NO_HAZARD', 'IN_ORDER_RETIRE'] },
+    ],
+};
+const ARBITER_MM: TextMetamodel = {
+    classes: [
+        {
+            name: 'Arbiter',
+            attributes: [{ name: 'name', type: 'EString' }, { name: 'policy', type: 'Policy' }],
+            references: [
+                { name: 'requesters', type: 'Requester', containment: true, many: true },
+                { name: 'requirements', type: 'Requirement', containment: true, many: true },
+            ],
+        },
+        { name: 'Requester', attributes: [{ name: 'name', type: 'EString' }, { name: 'priority', type: 'EInt' }] },
+        {
+            name: 'Requirement',
+            attributes: [{ name: 'name', type: 'EString' }, { name: 'kind', type: 'RequirementKind' }, { name: 'requester', type: 'EString' }, { name: 'bound', type: 'EInt' }],
+        },
+    ],
+    enumerations: [
+        { name: 'Policy', literals: ['FIXED', 'ROUND_ROBIN'] },
+        { name: 'RequirementKind', literals: ['MUTEX', 'NO_SPURIOUS_GRANT', 'PRIORITY', 'BOUNDED_WAIT'] },
+    ],
+};
+function idsOf(mm: TextMetamodel, mandatory: readonly string[] = []): ElementIds {
+    const features: Record<string, { owner: string; name: string; lower?: number }> = {};
+    for (const c of mm.classes) {
+        for (const f of classFeatures(mm, c)) if (f.owner === c.name) features[`f:${f.owner}.${f.name}`] = { owner: f.owner, name: f.name, lower: mandatory.includes(`${f.owner}.${f.name}`) ? 1 : 0 };
+    }
+    return {
+        classes: Object.fromEntries(mm.classes.map(c => [`c:${c.name}`, c.name])),
+        features,
+        enums: Object.fromEntries(mm.enumerations.map(e => [`e:${e.name}`, e.name])),
+    };
+}
+const CORE_IDS = idsOf(CORE_MM, ['Instruction.mnemonic']);
+const ARBITER_IDS = idsOf(ARBITER_MM, ['Requester.name']);
+const CORE_ANNOTATIONS: SyntaxAnnotations = {
+    v: 1,
+    style: { classCase: 'lower', literalCase: 'lower', blankBeforeContainment: true },
+    roots: 'uncontained',
+    classes: {
+        'c:Instruction': { keyword: '', layout: 'line' },
+        'c:Requirement': { keyword: 'require', layout: 'line', name: { keyword: 'as', default: '{kind}' } },
+    },
+    features: {
+        'f:Core.nregs': { keyword: 'registers' },
+        'f:Core.instructions': { groupBy: 'f:Instruction.mnemonic' },
+        'f:Core.requirements': { inline: true },
+        'f:Instruction.mnemonic': { keyword: '' },
+        'f:Requirement.kind': { keyword: '' },
+    },
+    enums: {
+        'e:Mnemonic': {
+            subsets: [
+                { name: 'reg_reg', literals: ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SLT', 'SLTU', 'SLL', 'SRL', 'SRA'] },
+                { name: 'reg_imm', literals: ['ADDI', 'ANDI', 'ORI', 'XORI', 'SLTI', 'SLTIU', 'SLLI', 'SRLI', 'SRAI', 'LUI', 'AUIPC'] },
+                { name: 'control', literals: ['JAL', 'JALR', 'BEQ', 'BNE', 'BLT', 'BGE', 'BLTU', 'BGEU'] },
+                { name: 'load_store', literals: ['LW', 'SW'] },
+                { name: 'ordering', literals: ['FENCE'] },
+            ],
+        },
+    },
+};
+const ARBITER_ANNOTATIONS: SyntaxAnnotations = {
+    v: 1,
+    style: { classCase: 'lower', literalCase: 'lower', blankBeforeContainment: true },
+    roots: 'uncontained',
+    classes: {
+        'c:Requester': { layout: 'line' },
+        'c:Requirement': { keyword: 'require', layout: 'line', name: { keyword: 'as', default: '{kind}(_{requester})?' } },
+    },
+    features: {
+        'f:Arbiter.requesters': { inline: true },
+        'f:Arbiter.requirements': { inline: true },
+        'f:Requirement.kind': { keyword: '' },
+        'f:Requirement.requester': { keyword: 'for', value: 'name' },
+        'f:Requirement.bound': { keyword: 'within' },
+    },
+};
+
 interface Fixture {
     readonly name: string;
     readonly mm: TextMetamodel;
@@ -174,6 +278,8 @@ async function fixtures(): Promise<Fixture[]> {
         { name: 'portCorpus PORT', mm: coherent(PORT_MM, PORT_IDS), records: [['PORT_CLIKE', byNames(PORT_CLIKE, PORT_IDS)], ['PORT_PASCAL', byNames(PORT_PASCAL, PORT_IDS)]] },
         { name: 'tolerantCorpus LIBRARY', mm: coherent(LIBRARY_MM, LIBRARY_IDS), records: [['LIBRARY_RECORD', byNames(LIBRARY_RECORD, LIBRARY_IDS)], ['LIBRARY_LINES', byNames(LIBRARY_LINES, LIBRARY_IDS)]] },
         { name: 'tolerantCorpus TS', mm: coherent(TS.mm, TS.ids), records: [['TURNSTILE_RECORD', byNames(TURNSTILE_RECORD, TS.ids)]] },
+        { name: 'annotations CORE', mm: coherent(CORE_MM, CORE_IDS), records: [['CORE_ANNOTATIONS', byNames(CORE_ANNOTATIONS, CORE_IDS)]] },
+        { name: 'annotations ARBITER', mm: coherent(ARBITER_MM, ARBITER_IDS), records: [['ARBITER_ANNOTATIONS', byNames(ARBITER_ANNOTATIONS, ARBITER_IDS)]] },
         plain('textReprint DemoESM', await demoEsm()),
         ...Object.entries(INLINE).map(([n, mm]) => plain(n, mm)),
     ];
@@ -201,5 +307,56 @@ describe('EBNF inverse: A1 on the fixtures', () => {
         }
         expect(misses.join('\n\n')).toBe('');
         expect(n).toBeGreaterThanOrEqual(20);
+    });
+
+    it('round-trips every fixture with its records, each under the three catalog styles', { timeout: 120_000 }, async () => {
+        const misses: string[] = [];
+        let n = 0;
+        for (const f of await fixtures()) {
+            for (const [rn, r] of [['none', null] as const, ...f.records]) {
+                for (const [sn, rec] of underStyles(r)) {
+                    const g = forwardEbnf(f.mm, rec);
+                    const inv = inverseEbnf(g);
+                    n++;
+                    const back = forwardEbnf(inv.metamodel, inv.record);
+                    if (spaces(back) !== spaces(g)) misses.push(`${f.name} / ${rn} / ${sn}\n--- input\n${g}\n--- back\n${back}\n--- record ${JSON.stringify(inv.record)}`);
+                }
+            }
+        }
+        expect(misses.join('\n\n')).toBe('');
+        expect(n).toBeGreaterThanOrEqual(80);
+    });
+});
+
+// ---- Refusals ------------------------------------------------------------------------------------------------------------
+
+describe('EBNF inverse: refusals, located, never thrown', () => {
+    const codes = (text: string) => inverseEbnf(text).issues.map(i => `${i.code}@${i.line}:${i.column}`);
+
+    it('refuses two rules of one name (R-TXT-64)', () => {
+        expect(codes('Model ::= {A} ;\nA ::= "A" ;\nA ::= "B" ;\n')).toContain('duplicate-rule@3:1');
+    });
+    it('refuses a literal holding a quote (R-TXT-65)', () => {
+        expect(codes('Model ::= {A} ;\nA ::= "A" "say "hi"" ;\n').some(c => c.startsWith('literal@2:'))).toBe(true);
+    });
+    it('refuses a comment payload holding the comment close (R-TXT-65)', () => {
+        expect(codes('Model ::= {A} ;\nA ::= "A" [x=INT (* a *) b *)] ;\n').some(c => c.startsWith('comment@2:') || c.startsWith('syntax@2:'))).toBe(true);
+    });
+    it('refuses the assignment ?=, which the printer never writes', () => {
+        expect(codes('Model ::= {A} ;\nA ::= "A" [on?=BOOL] ;\n').some(c => c.startsWith('syntax@2:'))).toBe(true);
+    });
+    it('refuses a rule named as a terminal', () => {
+        expect(codes('Model ::= {A} ;\nA ::= "A" ;\nINT ::= "x" ;\n')).toContain('terminal-rule@3:1');
+    });
+    it('reports a cross-reference with no target type comment (P1) and still builds the metamodel', () => {
+        const inv = inverseEbnf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" ["other" other=REF] "}" ;\n');
+        expect(inv.issues.map(i => `${i.code}@${i.line}`)).toContain('shape@2');
+        expect(inv.metamodel.classes.map(c => c.name)).toEqual(['A']);
+    });
+    it('reports a text outside the image of the forward direction (A3) at the first difference, the metamodel built', () => {
+        const inv = inverseEbnf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" "}" "again" ;\n');
+        const rt = inv.issues.filter(i => i.code === 'roundtrip');
+        expect(rt.map(i => `${i.line}:${i.column}`)).toEqual(['2:31']);
+        expect(inv.metamodel.classes.map(c => c.name)).toEqual(['A']);
     });
 });
