@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-02-0953
 Chat: C-2026-12-04-2354 (continues C-2026-12-02-0953; the 2026-12-02 draft never reached the repo, this is the rewrite)
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane canvas-overlays-split · 200fbf19f · verifica visiva passata 2026-12-05
 Lane: discovery (read-only on product code; one report and probe files)
 Request: https://claude.ai/code/session_01DQt9R4Lg6MpGH2fqMdkMxu (Alfonso, beta 3.2.0, `model_1` open in both panes of the split view)
 Front: multi-tab
