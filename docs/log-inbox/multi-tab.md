@@ -57,3 +57,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: user strings only, verified by the lane grep (only the six kept no-value dashes and one empty-value glyph remain) and 5438 editor-v2 tests; all merge gates green.
 **Notes**: Rollback tag `pre-dash-sim-vp` on `6849f0af4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0931/result.json`.
 **Prompt document name**: 2026-12-02 09:31
+
+## 2026-12-04 — discovery: Split Right on every tab kind, textual tabs included
+**Prompt**: P-2026-12-04-1809, lane split-right-all-tabs (read-only): tab kinds an editor group hosts and whether Split Right is offered; text ownership per textual kind; a shared document layer (one ITextModel per document, ref-counted); non-splittable kinds; plan in slices
+**Files touched**: `docs/discovery/discovery_2026-12-04_split_right_all_tabs.md`, `docs/discovery/harness/probe_2026-12-04_split_all_tab_ids.test.ts`, `docs/discovery/harness/probe_2026-12-04_split_all_monaco_models.test.ts`, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code; probes 6/6 and 3/3, each with a mutation bench that turns it red; check:docs exit 1 on the tip, not on this lane: B, two entries of docs/claude-code-log.md (:5, :15) without Corregge and Causa; D, 42 active entries over 40 (rotation is an exclusive lane). This entry passes B and C
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Split is gated only by makeModelTab and the DModel active-group predicate; id scheme and move veto are kind-agnostic (probe). No textual editor shares a Monaco model; @monaco-editor/react disposes a shared model on the first unmount unless keepCurrentModel (probe). Five slices, no critical-zone file, possible overlap with P-2026-12-02-0953 on DockManager.tsx. Five questions for Alfonso in the report. Continued after a context ceiling (session 183fb60c).
+**Prompt document name**: 2026-12-04 18:09
