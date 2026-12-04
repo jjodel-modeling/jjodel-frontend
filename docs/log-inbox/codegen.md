@@ -61,3 +61,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge (discovery report, probe, log), all gates green
 **Notes**: Rollback tag `pre-ebnf-import` on `274e2bcb9` (RC-31). Union: `docs/log-inbox/codegen.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0119/result.json`.
 **Prompt document name**: 2026-12-04 01:19
+
+## 2026-12-04 — feat(codegen): a parser for the printed EBNF dialect, lane c1 (P-2026-12-04-0125)
+**Prompt**: P-2026-12-04-0125, lane c1 of the EBNF import: a recursive-descent parser from the dialect `concreteGrammarEbnfSpans` prints to an AST with spans, fixed-vocabulary comments as attachments, refusals of R-TXT-64 and R-TXT-65 as located issues; tests on the printed fixtures with a print back.
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_parser.md` (2ba02675e); `frontend/src/codegen/textual/ebnfParse.ts`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts` (8672d4aa8); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0, no error TS; typecheck:scripts exit 0; build exit 0; vitest `codegen/textual/` 37 files, 1423 passed, 3 skipped; check:scripts, check:addonly, check:docs exit 0. Load under 3 at every run.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 16 printed grammars parse with no issue and print back byte for byte. The AST keeps an explicit `group` (a seq in a seq prints without parentheses); only `list` is recognized, the rest is lane c's. Also refused: `?=`, a rule named like a terminal or `REF`. Mutation bench of six mutants in the commit message. R1 stays in part: a literal `a" "b` reads as two literals (discovery, Risks). The em dash of the heading is the format's.
+**Prompt document name**: 2026-12-04 01:25

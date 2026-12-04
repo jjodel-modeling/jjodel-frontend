@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-0125
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 8672d4aa8
 Lane: full (one new module and its tests in codegen/textual; no critical zone)
 Depends: P-2026-12-04-0108 (merged, ba1c9ce23), P-2026-12-04-0119 (discovery merged)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 00:54: «fallo adesso e procedi in /lane auto»)
