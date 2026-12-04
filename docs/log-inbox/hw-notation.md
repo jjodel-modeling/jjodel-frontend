@@ -45,3 +45,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gate vitest red on two dcnToEsm.test.ts timeouts at high load (one already red before the merge); the file passes 26/26 alone. Closed by the chat since lane-run go refuses a blocked merge. P-2026-12-04-1850 superseded by this merge.
 **Prompt document name**: 2026-12-04 19:00
+
+## 2026-12-04 — docs: merge tlm-discovery into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-04-1954, direct merge of the TLM discovery branch (report and probes, P-2026-12-04-1906)
+**Files touched**: docs/discovery/discovery_2026-12-04_tlm.md, docs/discovery/harness/probe_2026-12-04_tlm_* (merge fe4f00c1f)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Merge blocked by gates red before it too: vitest (dataManagerPicker, two dcnToEsm timeouts), check:docs B and D on another chat's entry in docs/claude-code-log.md. Closed by the chat. Questions A to F of the report wait for Alfonso.
+**Prompt document name**: 2026-12-04 19:54
