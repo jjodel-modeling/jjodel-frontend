@@ -1,0 +1,637 @@
+{
+ "nuxmv": "2.2.0",
+ "variants": {
+  "bench": {
+   "sha256": "737ebb6cadd4804d8f8e1f73615a3a49370cb9cdf0cc8d5d83fdcba3ec4c5f0e",
+   "seconds": 0.093,
+   "reachable": "6392",
+   "states": {
+    "count": 6392,
+    "sha256": "d007fd9785c41068141ec0595772db3baa1ed04879df86101cc8cba91ad7c54b"
+   },
+   "invariant": {
+    "source": "!halted",
+    "holds": false,
+    "counterexample": {
+     "loop": null,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      },
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      }
+     ]
+    }
+   },
+   "witness": {
+    "source": "G !(dji_speed > 0 & dji_distance > 0 & sel = dji_land & X (dji_speed = 0 & dji_distance = 0 & !halted))",
+    "holds": false,
+    "counterexample": {
+     "loop": 9,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "1",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_takeOff",
+       "ev": "call_dji_takeOff"
+      },
+      {
+       "sel": "dji_drain",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_land",
+       "ev": "call_dji_land"
+      },
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      },
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      }
+     ]
+    },
+    "printed": " G !(((dji_speed > 0 & dji_distance > 0) & sel = dji_land) &  X ((dji_speed = 0 & dji_distance = 0) & !halted))"
+   }
+  },
+  "pre": {
+   "sha256": "f83bc8d2bf27ca0b2e95b33d562f01a5fa36f4c0962f561837fa73e7e71171da",
+   "seconds": 0.076,
+   "reachable": "2208",
+   "states": {
+    "count": 2208,
+    "sha256": "aba1a7a788fc522932a9cc0ee47e4f89f7a2f6c88dfaaafa901140c6771bf62f"
+   },
+   "invariant": {
+    "source": "!halted",
+    "holds": false,
+    "counterexample": {
+     "loop": null,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      },
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      }
+     ]
+    }
+   },
+   "witness": {
+    "source": "G !(dji_speed >= 2 & dji_distance > 0 & sel = dji_land & X (dji_speed >= 2 & dji_distance = 0 & !halted))",
+    "holds": false,
+    "counterexample": {
+     "loop": 10,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "1",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "2",
+       "dji_battery": "9",
+       "dji_power": "1",
+       "dji_distance": "1",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "2",
+       "dji_battery": "9",
+       "dji_power": "1",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "2",
+       "dji_battery": "8",
+       "dji_power": "1",
+       "dji_distance": "2",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "2",
+       "dji_battery": "8",
+       "dji_power": "1",
+       "dji_distance": "2",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "Calibrating",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "3",
+       "dji_battery": "8",
+       "dji_power": "2",
+       "dji_distance": "2",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "Calibrating",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "3",
+       "dji_battery": "8",
+       "dji_power": "2",
+       "dji_distance": "2",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "Calibrating",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "3",
+       "dji_battery": "8",
+       "dji_power": "2",
+       "dji_distance": "2",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "Calibrating",
+       "halted": "FALSE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_takeOff",
+       "ev": "call_dji_takeOff"
+      },
+      {
+       "sel": "dji_drain",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_rampUp",
+       "ev": "call_dji_rampUp"
+      },
+      {
+       "sel": "dji_land",
+       "ev": "call_dji_land"
+      },
+      {
+       "sel": "dji_drain",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "wind1_selfTest",
+       "ev": "call_wind1_selfTest"
+      },
+      {
+       "sel": "dji_rampUp",
+       "ev": "call_dji_rampUp"
+      },
+      {
+       "sel": "wind1_selfTest",
+       "ev": "call_wind1_selfTest"
+      },
+      {
+       "sel": "wind1_selfTest",
+       "ev": "call_wind1_selfTest"
+      }
+     ]
+    },
+    "printed": " G !(((dji_speed >= 2 & dji_distance > 0) & sel = dji_land) &  X ((dji_speed >= 2 & dji_distance = 0) & !halted))"
+   }
+  },
+  "double": {
+   "sha256": "d10555305e1e584d6b866f31bcea04a6e574e55c026cf21ab95f6fb260a752ab",
+   "seconds": 0.074,
+   "reachable": "6508",
+   "states": {
+    "count": 6508,
+    "sha256": "7f5ee7ec79650f0729b1eecd221d8633599ca32cac004dd683b0b6306b66cf1b"
+   },
+   "invariant": {
+    "source": "!halted",
+    "holds": false,
+    "counterexample": {
+     "loop": null,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "12",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      },
+      {
+       "sel": "wind1_gust",
+       "ev": "call_wind1_gust"
+      }
+     ]
+    }
+   },
+   "witness": {
+    "source": "G !(dji_speed = 1 & dji_battery > 0 & sel = dji_land & X halted)",
+    "holds": false,
+    "counterexample": {
+     "loop": 6,
+     "states": [
+      {
+       "dji_speed": "0",
+       "dji_battery": "8",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "9",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "0",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "FALSE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      },
+      {
+       "dji_speed": "1",
+       "dji_battery": "10",
+       "dji_power": "0",
+       "dji_distance": "0",
+       "temp1_status": "Fault",
+       "wind1_speed": "4",
+       "wind1_status": "OK",
+       "halted": "TRUE"
+      }
+     ],
+     "inputs": [
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_charge",
+       "ev": "dcn_tick"
+      },
+      {
+       "sel": "dji_takeOff",
+       "ev": "call_dji_takeOff"
+      },
+      {
+       "sel": "dji_land",
+       "ev": "call_dji_land"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      },
+      {
+       "sel": "idle",
+       "ev": "eps"
+      }
+     ]
+    },
+    "printed": " G !(((dji_speed = 1 & dji_battery > 0) & sel = dji_land) &  X halted)"
+   }
+  }
+ }
+}

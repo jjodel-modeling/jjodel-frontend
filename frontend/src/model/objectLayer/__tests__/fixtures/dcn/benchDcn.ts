@@ -8,9 +8,9 @@
  * battery on 0..10 starting at 8, the two invariants that read 100 reading 10, and `vmax` 3.
  *
  * `land` is the knob of the slice: `landPre` gives the static operation a precondition (the bench has none, so its
- * guard is always true and a redefinition never fires alone), `flyingLandBody` replaces the body of the
- * redefinition (a write of `speed` makes a double write with the static operation), `flyingLandPre` gives it a
- * precondition.
+ * guard is always true and a redefinition never fires alone) and `landBody` replaces its body; `flyingLandBody`
+ * replaces the body of the redefinition (a write of `speed` makes a double write with the static operation) and
+ * `flyingLandPre` gives it a precondition.
  */
 
 import type { JjelValue } from '../../../../../jjel/evaluator';
@@ -86,11 +86,21 @@ const range = (min: number, max: number) => ({ 'Property.rangeMin': min, 'Proper
 export interface BenchOptions {
     /** The precondition of the static `land` of Drone; the bench has none. */
     readonly landPre?: string;
+    /** The body of the static `land` of Drone; the bench's is `self.speed := 0`. */
+    readonly landBody?: readonly string[];
     /** The body of the redefinition of `land` in Flying; the bench's is `self.distance := 0`. */
     readonly flyingLandBody?: readonly string[];
     /** The precondition of the redefinition of `land` in Flying; the bench's has none. */
     readonly flyingLandPre?: string;
 }
+
+/** The variants of slice 3b (discovery §8): as written; the static `land` with a precondition; and a double write. */
+export type BenchVariant = 'bench' | 'pre' | 'double';
+export const BENCH_VARIANTS: Record<BenchVariant, BenchOptions> = {
+    bench: {},
+    pre: { landPre: 'self.speed < 2' },
+    double: { landPre: 'self.speed < 2', flyingLandBody: ['self.speed := 0', 'self.distance := 0'] },
+};
 
 function benchModel(o: BenchOptions): Model {
     const m: Model = {};
@@ -129,7 +139,7 @@ function benchModel(o: BenchOptions): Model {
     prop('Drone', 'Class.ownedAttributes', 'p_Drone_battery', 'battery', 'Integer', range(0, 10));
     prop('Drone', 'Class.ownedAttributes', 'p_Drone_vmax', 'vmax', 'Integer', { 'Property.defaultValue': '3' });
     prop('Drone', 'Class.ownedAttributes', 'p_Drone_wau', 'wau', 'WeatherAssessmentUnit', { [UPPER]: 1 });
-    op('Drone', 'Class.ownedOperations', 'op_Drone_land', 'land', ['self.speed := 0'], o.landPre);
+    op('Drone', 'Class.ownedOperations', 'op_Drone_land', 'land', o.landBody ?? ['self.speed := 0'], o.landPre);
     add('Mode', { meta: 'Viewpoint', name: 'Mode', attrs: { 'Viewpoint.isOverlapping': true, 'Viewpoint.isComplete': true } });
     push('Drone', 'StaticClass.viewpoints', 'Mode');
     dyn('Mode', 'Charging', 'self.distance == 0 and self.speed == 0 and self.battery < 10');
