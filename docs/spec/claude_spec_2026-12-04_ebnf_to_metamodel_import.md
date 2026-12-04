@@ -1,7 +1,9 @@
 # EBNF to metamodel: importing a textual notation
 
 **Status**: in force, ratified by Alfonso 2026-12-04 00:52 («decidi tu») as R-TXT-60 (the import and its acceptance
-criterion), R-TXT-61 (P1), R-TXT-62 (P2) and R-TXT-63 (the questions of §7, as recommended). Not implemented.
+criterion), R-TXT-61 (P1), R-TXT-62 (P2) and R-TXT-63 (the questions of §7, as recommended); P1 and P2 merged
+(`ba1c9ce23`). Amended 2026-12-04 by R-TXT-64 to R-TXT-67 after the discovery
+`docs/discovery/discovery_2026-12-04_ebnf_import.md` (provisional, unattended). Import not implemented.
 
 **Front**: textual (R-TXT). **Reads**: `frontend/src/codegen/textual/concreteGrammar.ts` (the printer of the EBNF,
 `concreteGrammarEbnfSpans`), `baseGrammar.ts`, `annotations.ts`, `syntaxRecord.ts`, `style.ts`; the fixture of the
@@ -23,10 +25,14 @@ out of scope.
 
 Exactly the dialect `concreteGrammarEbnfSpans` prints, no other:
 
-- one rule per line, `Name ::= body ;`, rule names as identifiers, a trailing `_` marking a choice rule;
+- one rule per line, `Name ::= body ;`, except an expression rule, which spans several lines with one alternative per
+  line and the bars under the `=` of `::=`; rule names as identifiers, a trailing `_` marking a choice rule;
 - Wirth notation: `[ x ]` optional, `{ x }` repetition, `( x )` grouping, `|` alternatives, juxtaposition for sequence;
-- quoted literals between double quotes;
-- Xtext assignments: `f=X` one value, `f+=X` one more value of a many-valued feature, `f?=X` a flag;
+- quoted literals between double quotes, printed without escaping: the import refuses a literal containing `"` and a
+  comment payload containing `*)` (R-TXT-65);
+- two rules with the same name are refused (R-TXT-64);
+- Xtext assignments: `f=X` one value, `f+=X` one more value of a many-valued feature (`f?=` is defined in the grammar
+  model but never printed);
 - the closed set of terminals `NAME`, `INT`, `FLOAT`, `BOOL`, `STRING`, `REF`;
 - comments `(* ... *)`, which carry semantic information in a fixed vocabulary (§5 and the operator and derived-name
   comments the printer already writes: `(* Cls, binary, left, precedence 3 *)`, `(* Cls, call form *)`,
@@ -59,10 +65,19 @@ Measured on the trunk (`concreteGrammar.ts`, `baseGrammar.ts`), 2026-12-04.
 | # | Loss | Where | Closed by |
 |---|---|---|---|
 | L1 | The target type of a cross reference: `main=REF` does not say what `main` points to. The `xref` node holds `type` and `targets`; `nodeText` prints `REF` only. | `concreteGrammar.ts`, `nodeText`, case `xref` | P1 |
-| L2 | Lower bounds and upper bounds other than 1 and `*`. Every feature is printed optional (`[ ]` or `{ }`, R-TXT-5), so 1 and 0..1 print the same, as do 0..* and 1..* and 0..3. `baseGrammar.ts` does not read `lower`. | `baseGrammar.ts` | P2 |
-| L3 | Inheritance. The features of the supertypes are copied into each concrete class's rule (R-TXT-1), and an abstract class appears only as a choice rule, and only when some feature uses it ("choices in order of first use"). An abstract class no feature types disappears; a concrete class with concrete heirs becomes a choice. | `baseGrammar.ts`, `concreteGrammar.ts` | §6.4 heuristic, open question Q1 |
+| L2 | Lower bounds and upper bounds other than 1 and `*` in the positions printed optional (`[ ]` or `{ }`, R-TXT-5). A lower bound of one or more is already visible in call, strict, primary, required-name and groupBy positions. | `baseGrammar.ts` | P2 |
+| L3 | Inheritance (measured by the discovery: 11 of 20 fixtures lose part of the hierarchy, always a superclass with no choice rule in the text, never a wrong pull-up). The features of the supertypes are copied into each concrete class's rule (R-TXT-1), and an abstract class appears only as a choice rule, and only when some feature uses it ("choices in order of first use"). An abstract class no feature types disappears; a concrete class with concrete heirs becomes a choice. | `baseGrammar.ts`, `concreteGrammar.ts` | §6.4 heuristic, open question Q1 |
 | L4 | The declared case of enumeration literals when `literalCase` is `lower` and no fallback applied (R-TXT-21 (10)). Class names survive, since rule names keep the declared case. | `applyCase` | accepted, open question Q2 |
-| L5 | Everything that is not syntax: operations, default values, packages beyond the flat list, viewpoints, STC roles. | by design | accepted |
+| L5 | Everything that is not syntax: operations, default values, packages beyond the flat list, viewpoints, STC roles, `ordered`, documentation, the interface flag. | by design | accepted |
+| L6 | The primitive subtype: INT stands for EInt, EShort, ELong, EByte, EBigInteger; FLOAT for three types; STRING for EString, EChar, EDate and the rest. | `baseGrammar.ts` | accepted |
+| L7 | The JjEL mode of Expression and Action attributes, printed as STRING. | `concreteGrammar.ts` | accepted |
+| L8 | Style parameters never printed: string quote and escape, comments, indentation, `blankBeforeContainment`, `printIds`, reserved names, language name. | style | accepted, R-TXT-66 |
+| L9 | Annotations with no visible effect (no-ops, refused ones, remarks). | annotations | accepted |
+| L10 | Record-level against element-level choices that print the same text. | annotations | accepted, A2 normalizer |
+| L11 | The case fallback: the record says `lower`, the grammar shows the declared case. | R-TXT-21 (10) | accepted |
+| L12 | Owner and position of `name`, always printed in the head. | `baseGrammar.ts` | accepted |
+| L13 | Order of `roots`, and `uncontained` against an equal explicit list. | annotations | accepted, A2 normalizer |
+| L14 | Order of abstract classes in the metamodel (choices print in order of first use). | `concreteGrammar.ts` | accepted |
 
 ## 5. Prerequisites: two changes to the forward EBNF text
 
@@ -100,13 +115,12 @@ structure, the import reports it (A3).
 
 | Grammar | Metamodel | Syntax record |
 |---|---|---|
-| `Model ::= {A \| B \| ...}` | nothing | `roots`, unless it equals the default `uncontained` |
+| `Model ::= {A \| B \| ...}` | nothing | `roots`; a record without `roots` admits every concrete class at the top level |
 | object rule `C ::= ...` | concrete class `C` | class keyword when it differs from `C` in the case in effect; `''` when absent (positional) |
 | `[name=NAME]` in the head | a `name` attribute (string) | `name.keyword` or `name.default` from the comment `(* else name = ... *)` |
 | `f=NAME` for another feature | string attribute `f` | `value: 'name'` |
 | `f=INT \| FLOAT \| BOOL \| STRING` | attribute of the matching primitive type | feature keyword if it differs from `f` |
 | `f=E`, `E` an enumeration rule | attribute typed `E` | |
-| `f?=` | boolean attribute | |
 | `f=C` / `{f+=C}` inside a block | containment, 0..1 / 0..* (bounds from P2) | block tokens when they differ from the style's; `inline`, `itemKeyword` from the shape |
 | `f=REF (* T *)` / list of `REF` | non-containment reference to `T` | |
 | choice rule `X_ ::= A \| B` | abstract class `X` with `A`, `B` as subclasses | |
@@ -114,6 +128,10 @@ structure, the import reports it (A3).
 | expression alternatives with operator comments | operator classes with their operand references | `operator` annotation (symbol, precedence, associativity, fixity, call word) |
 
 Feature order follows the text, which is R-TXT-1 order, so it is preserved without further work.
+
+The discovery (Q2) lists about fifteen shapes the forward direction prints that this table does not cover: line and call
+layouts, required names, `itemKeyword`, groupBy subset rules, a choice over a concrete class, among others. They are
+part of the import's scope; the discovery report is the authoritative list until the inverse's tests enumerate them.
 
 ### 6.4 Pull up inherited features (L3)
 
@@ -132,7 +150,10 @@ user sees what came out.
 
 - **Q1.** Close L3 with a third comment (a rule-level `(* C extends S *)`, plus a comment-only line for an abstract class
   no rule mentions), or accept the loss and rely on §6.4. Recommendation: accept for the first slice, measure on the
-  fixtures how often §6.4 is wrong, decide after.
+  fixtures how often §6.4 is wrong, decide after. Measured on 2026-12-04 (L3 row): §6.4 never pulls up
+  wrongly, and every failure is a superclass with no choice rule in the text, which the comment would close. Opening it
+  now, as lane a2 on the forward printer before the inverse lane, is recommended and waits for Alfonso, since it
+  reopens R-TXT-63.
 - **Q2.** L4: accept, or have the printer write the declared literal in a comment when `lower` changed it.
   Recommendation: accept; a lower-cased literal is a legal declared literal.
 - **Q3.** Where the import lives in the UI: a command on an empty metamodel ("Import from EBNF") or a new-project
