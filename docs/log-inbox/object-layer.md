@@ -58,3 +58,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: no UI file on the branch, no visual probe to rerun
 **Notes**: Union: `docs/log-inbox/object-layer.md`, trunk's 1619 entry then the branch's 1605. First run blocked on five untracked `_tmp_dcn3a_*.ts` probes of P-2026-12-04-1605; the chat moved them to `~/.jjodel-lanes/P-2026-12-04-1605/scratch/`. 19 of 23 both-sides files byte-identical to both parents. check:docs now has 5 checks, prompt said 4.
 **Prompt document name**: 2026-12-04 16:58
+
+## 2026-12-04 — merge: ol-dcn-3a into alfonso-frontend-jjtl (P-2026-12-04-1729)
+**Prompt**: `claude_2026-12-04_1729_prompt_merge_ol-dcn-3a.md`, a direct merge by `lane-run merge --direct`, no session: `ol-dcn-3a` at `b75a3791b` into `alfonso-frontend-jjtl`, merge base `e9eb18b76`, 12 commits on the branch side.
+**Files touched**: merge `eff0b5f66`: 19 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-12-04_object_layer_dcn_3a.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1605_prompt_object_layer_dcn_3a.md`, `docs/prompts/claude_2026-12-04_1658_prompt_ol-dcn-3a_take_trunk.md`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/fixtures/dcn-drone-objects.jjodel`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-oracle.json`, and 11 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `eff0b5f66` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17464 tests in 678 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module, probe fixture and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-dcn-3a` on `4a83040b6` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1729/result.json`.
+**Prompt document name**: 2026-12-04 17:29
