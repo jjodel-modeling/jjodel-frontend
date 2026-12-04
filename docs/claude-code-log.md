@@ -2,6 +2,16 @@
 
 Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right under this line. Never append at the bottom.
 
+## 2026-12-04 — fix: no left selection bar on the selected viewpoint menu item
+**Prompt**: direct request from the project chat (Alfonso, 2026-12-04 19:27, «togli il bordo sinistro»), done from the chat without a lane; the prompt P-2026-12-04-1927 was drafted but not run
+**Files touched**: `frontend/src/components/editor-v2/EditorV2.scss` (the inset 3px bar dropped from `.toolbar-viewpoint-menu__option[aria-selected='true']` and from its highlighted variant, which keeps the focus ring), this entry
+**Outcome**: ✅ completed
+**Regressions**: no. The bar was an inset box-shadow, so removing it moves no text or icon; the class is used only by the toolbar viewpoint/syntax listbox in `Toolbar.tsx`
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: pending, Alfonso on localhost:3001
+**Prompt document name**: 2026-12-04 19:27
+
 ## 2026-12-01 — merge: as-rename into alfonso-frontend-jjtl (P-2026-12-01-1438)
 **Prompt**: `claude_2026-12-01_1438_prompt_merge_as-rename.md`, a direct merge from `lane-run merge --direct` (no session): `as-rename` at `74055388e` into `alfonso-frontend-jjtl`, `--no-ff`, merge base `1d0f689f0`, 4 commits on the branch side (P-2026-12-01-1225: discovery `6b13e5954`, code `6357573d3`, closure `74055388e`), 0 on the trunk side.
 **Files touched**: merge `76696bfc4`: 11 files from the branch side (`canvasViewChoices.ts` and its test, `Toolbar.tsx`, `EditorV2.scss`, the probes `as-notation-probe.ts`, `as-clean-probe.ts`, `partition-first-frame.ts`, `bpmn-lanes-fixture.ts`, the discovery, the inbox entry, R-MT-50); this commit: this entry and the Status flip.
