@@ -48,3 +48,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Context-ceiling continuation of session 804f4dd0. Probe green (4 tests). L3: 9 of 20 fixtures exact, every failure a missing choice rule. Spec 2 "one rule per line" and the f?= row are wrong; 3 rule-name collisions unguarded. Two commits, not one: the flip carries the report sha (P13). Untracked vitest cache docs/discovery/harness/node_modules/ left in place, removal denied. Six questions in the report.
 **Prompt document name**: 2026-12-04 00:59
+
+## 2026-12-04 — merge: ebnf-import into alfonso-frontend-jjtl (P-2026-12-04-0119)
+**Prompt**: `claude_2026-12-04_0119_prompt_merge_ebnf-import.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import` at `ed91f20b1` into `alfonso-frontend-jjtl`, merge base `9130f2d85`, 2 commits on the branch side.
+**Files touched**: merge `bfc204eb6`: 4 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import.md`, `docs/discovery/harness/probe_2026-12-04_ebnf_import.test.ts`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0059_prompt_ebnf_import_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `bfc204eb6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17343 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge (discovery report, probe, log), all gates green
+**Notes**: Rollback tag `pre-ebnf-import` on `274e2bcb9` (RC-31). Union: `docs/log-inbox/codegen.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0119/result.json`.
+**Prompt document name**: 2026-12-04 01:19
