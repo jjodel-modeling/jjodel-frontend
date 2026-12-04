@@ -21,3 +21,10 @@
      docked, reset to 0px when it closes; the Properties rail moves left by it. */
   --jj-jodie-dock-width: 0px;
 }
+
+/* A split pane the Properties rail does not lie over (EditorV2.tsx, `paneUnderRail`): the page-wide inset written on
+   `body` by PropertiesWithTreeView is the last pane's, so this pane resets it for every overlay inside it
+   (P-2026-12-02-0953). */
+.editor-v2--off-rail {
+  --jj-canvas-right-inset: 0px;
+}

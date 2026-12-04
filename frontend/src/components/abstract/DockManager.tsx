@@ -9,7 +9,7 @@ import { activeGroup, dashboardShown, groupOfTab, isDashboardOpen, noteActiveTab
 import { buildGroupsRecord, createGroupsPersister, editorGroupsKey, noteTabViewPref, noteTabViewpoint, pruneGroupsRecord, readGroupsRecord, retainTabViewPrefs, setGroupsChangeListener, tabViewPrefsOf, tabViewpointOf } from "./tabs/groupPersistence";
 import { isConsumerMode } from '../environment/consumerMode';
 import { besideAction, type BesidePanel } from '../scripts/refactoringBeside';
-import { activateCanvasPane, NO_CANVAS_SPLIT, reconcileCanvasSplit, type CanvasSplit } from '../editor-v2/utils/canvasSplit';
+import { activateCanvasPane, NO_CANVAS_SPLIT, railPaneOf, reconcileCanvasSplit, type CanvasSplit } from '../editor-v2/utils/canvasSplit';
 import {DocumentationTab} from "./tabs/DocumentationTab";
 import React from 'react';
 import { JjtlDevelopmentEnv, ModelOption } from '../../jjtl/components';
@@ -55,8 +55,10 @@ class DockManager {
         const beside = !box || !!box.querySelector(':scope > .dock-panel .script-tab--beside');
         const rows = beside ? [] : [...box.querySelectorAll<HTMLElement>(':scope > .dock-panel.dock-style-models')];
         const canvasOf = (row: Element | undefined) => row?.querySelector<HTMLElement>('.dock-tabpane-active .editor-v2') ?? null;
-        const panes = rows.map(canvasOf).filter((pane): pane is HTMLElement => pane !== null);
-        let split = reconcileCanvasSplit(DockManager.canvasSplit, panes);
+        const rowCanvases = rows.map(canvasOf);
+        const panes = rowCanvases.filter((pane): pane is HTMLElement => pane !== null);
+        // The rail lies over the last row, whatever it shows (P-2026-12-02-0953): a textual last group puts no canvas under it.
+        let split = reconcileCanvasSplit(DockManager.canvasSplit, panes, railPaneOf(rowCanvases));
         const layout = DockManager.dock?.getLayout();
         const groupId = layout ? activeGroup(layout)?.id : undefined;
         const activeRow = rows.find(row => row.dataset.dockid === groupId);
