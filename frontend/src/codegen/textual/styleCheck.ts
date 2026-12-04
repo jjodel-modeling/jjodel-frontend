@@ -10,6 +10,7 @@
 
 import { styleTokenFault } from './annotations';
 import type { BlockOrigin, ConcreteGrammar, ExprOperator, GrammarNode, ObjectRule } from './concreteGrammar';
+import { endsInExpression } from './concreteGrammar';
 import type { Matcher } from './parser';
 import { firstSetsOf, word } from './parser';
 import { featureKeyword } from './printer';
@@ -243,6 +244,7 @@ export function checkStyle(g: ConcreteGrammar): StyleFinding[] {
     const reserved = reservedWords(g);
     const comments = [s.comments.line, s.comments.block?.[0]].filter((c): c is string => !!c);
     const puncts = styleTokens.flatMap(([, ts]) => ts.filter(t => !isWord(t)));
+    const openEnded = new Set<string>();
     for (const r of g.rules) {
         if (r.body.t !== 'expr') continue;
         const e = r.body;
@@ -281,6 +283,16 @@ export function checkStyle(g: ConcreteGrammar): StyleFinding[] {
             else if (words.has(o.call)) error('call-words', at, `the call word "${o.call}" is a style word`);
             else if (twice) error('call-words', at, `the call word "${o.call}" is the call word of ${twice.cls} too`);
             byCall.set(o.call, o);
+        }
+
+        // R-HWF-8: a primary that ends in an expression with no closing token reads an infix symbol after it as its own.
+        if (!e.operators.some(o => o.fixity !== 'prefix')) continue;
+        for (const p of e.primaries) {
+            if (p.t !== 'rule' || openEnded.has(p.name) || !endsInExpression(g, p.name)) continue;
+            openEnded.add(p.name);
+            const cls = g.rules.find(x => x.name === p.name);
+            out.push({ level: 'notice', rule: 'operator-follow', where: cls?.t === 'object' ? `class ${cls.cls}` : `rule ${p.name}`,
+                message: `${p.name} ends in an expression with no closing token: the printer puts it in "${e.open}" "${e.close}" where an operator of ${r.name} follows it` });
         }
     }
 

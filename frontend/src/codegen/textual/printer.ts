@@ -14,7 +14,7 @@
  */
 
 import type { ConcreteGrammar, ExprOperator, GrammarNode, ObjectRule } from './concreteGrammar';
-import { applyCase, derivedName } from './concreteGrammar';
+import { applyCase, derivedName, endsInExpression } from './concreteGrammar';
 import { isOuterRef } from './metamodel';
 import type { OuterRef, TextObject } from './metamodel';
 import { expressionWords, tokenizeText } from './parser';
@@ -492,19 +492,28 @@ export function printTextModel(g: ConcreteGrammar, objects: readonly TextObject[
     /** The minimum the last operand of `c` is read from, in a climb from `min`. */
     const lastMin = (op: ExprOperator, min: number): number =>
         op.fixity === 'prefix' ? Math.max(op.precedence + 1, min) : op.fixity === 'binary' && op.assoc === 'right' ? op.precedence : op.precedence + 1;
-    /** Whether `c` needs parentheses in a slot read from `min`; `parent` when it is the parent's left operand. */
-    const parens = (e: Expr, c: TextObject, min: number, parent?: ExprOperator): boolean => {
+    // R-HWF-8: a primary whose print ends in an expression with no closing token would take an operator after it into
+    // that expression on read-back; it prints in parentheses unless it is at the right edge of the slot's text (`tail`).
+    const endsOpen = new Map<string, boolean>();
+    const openEnded = (cls: string): boolean => {
+        let v = endsOpen.get(cls);
+        if (v === undefined) { v = endsInExpression(g, cls); endsOpen.set(cls, v); }
+        return v;
+    };
+    /** Whether `c` needs parentheses in a slot read from `min`; `parent` when it is the parent's left operand; `tail` when nothing follows the slot in its expression. */
+    const parens = (e: Expr, c: TextObject, min: number, parent?: ExprOperator, tail = true): boolean => {
         const op = operatorOf(e, c);
-        if (!op || callForm(op, c)) return false;
+        if (!op) return !tail && openEnded(c.cls);
+        if (callForm(op, c)) return false;
         if (parent) return !(parent.precedence < lastMin(op, min)) || (op.fixity === 'nary' && op.symbol === parent.symbol);
         return op.fixity !== 'prefix' && op.precedence < min;
     };
     /** One operand of `o`'s feature `feat`, in an item node; `min` and `parent` as `parens` reads them. */
-    const slot = (e: Expr, v: unknown, feat: string, min: number, parent?: ExprOperator): void => {
+    const slot = (e: Expr, v: unknown, feat: string, min: number, parent?: ExprOperator, tail = true): void => {
         const c = resolve(v);
         if (!c) return;
         within({ kind: 'item', feature: feat }, () => {
-            if (!parens(e, c, min, parent)) { operand(e, c, min); return; }
+            if (!parens(e, c, min, parent, tail)) { operand(e, c, min, tail); return; }
             within({ kind: 'paren' }, () => {
                 token(e.open, true);
                 glueNext = true;
@@ -514,7 +523,7 @@ export function printTextModel(g: ConcreteGrammar, objects: readonly TextObject[
         });
     };
     /** `c` as an operand read in a climb from `min`: an operator object in its notation, a primary as its rule prints it. */
-    const operand = (e: Expr, c: TextObject, min: number): void => {
+    const operand = (e: Expr, c: TextObject, min: number, tail = true): void => {
         const op = operatorOf(e, c);
         if (!op) { object(c); return; }
         const sym = (): void => token(op.symbol, !isWord(op.symbol), isWord(op.symbol) ? 'keyword' : 'punctuation');
@@ -524,20 +533,22 @@ export function printTextModel(g: ConcreteGrammar, objects: readonly TextObject[
             if (op.fixity === 'prefix') {
                 sym();
                 if (!isWord(op.symbol)) prefixed = op.symbol;
-                slot(e, c.slots[a], a, lastMin(op, min));
+                slot(e, c.slots[a], a, lastMin(op, min), undefined, tail);
             } else if (op.fixity === 'binary') {
-                slot(e, c.slots[a], a, min, op);
+                slot(e, c.slots[a], a, min, op, false);
                 sym();
-                slot(e, c.slots[b], b, lastMin(op, min));
+                slot(e, c.slots[b], b, lastMin(op, min), undefined, tail);
             } else if (callForm(op, c)) {
                 token(op.call!, false, 'class');
                 token(e.open, true, 'punctuation', true);
                 glueNext = true;
-                asArray(c.slots[a]).forEach((v, i) => { if (i) token(e.separator, true, 'punctuation', true); slot(e, v, a, -Infinity); });
+                const args = asArray(c.slots[a]);
+                args.forEach((v, i) => { if (i) token(e.separator, true, 'punctuation', true); slot(e, v, a, -Infinity, undefined, i === args.length - 1); });
                 token(e.close, true, 'punctuation', true);
             } else {
                 // The flat chain. With fewer than two operands and no call word no text reads the object back: its operands print alone.
-                asArray(c.slots[a]).forEach((v, i) => { if (i) sym(); slot(e, v, a, i ? lastMin(op, min) : min, i ? undefined : op); });
+                const items = asArray(c.slots[a]);
+                items.forEach((v, i) => { if (i) sym(); slot(e, v, a, i ? lastMin(op, min) : min, i ? undefined : op, tail && i === items.length - 1); });
             }
         });
         spans.push({ id: c.id, start: starts.get(c.id) ?? out.length, end: out.length });
