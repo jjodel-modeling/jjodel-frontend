@@ -8713,6 +8713,17 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   **The halts are tested by assertions on the `.smv` text, not by a new golden.** A file in `fixtures/` would enter
   `oracle:smv` and need verdict rows in `smvOracle.test.ts`; the nuXmv verdicts live in the commit body of
   `cc9fcf1b9`. Report Q4.
+- **R-OL-17** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **ψ counts every committed step, the halting one included, none after; it narrows R-OL-12's «only fired steps».**
+  A discard is a committed step: `simCommit` appends discards, quiescences and halts with σ kept, and `coherenceAt`
+  folds `coherenceHits` over one configuration per entry. In the `.smv` (k ≥ 1): persistence
+  `G !(c & X c & … & X^k c & X^(k−1) !halted)`, response `G !(t & !r & X !r & … & X^k !r & X^(k−1) !halted)`;
+  k = 0 guards with `!halted`. Code `ecbf24e1a`, parity with `coherenceHits` in `0f4fe4f8a`; report
+  `docs/discovery/discovery_2026-12-04_object_layer_dcn_3a.md` §5, Q1.
+- **R-OL-18** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **`OlFormula` gains a `halted` atom, which the back end prints as its `halted` variable.** No object name reaches
+  `halted`, so a front end has no other way to write the ψ guard; no placeholder name. `olTypes`, `olFlatten`,
+  `olToSmv`, `olPrint`; existing goldens byte-identical. Code `ecbf24e1a`; report Q2.
 
 ## Superate
 
