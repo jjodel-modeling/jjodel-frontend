@@ -25,6 +25,7 @@ import type {
     ChannelEdges,
     Conditional,
     ContainerFrame,
+    ContainmentContent,
     ContainmentMembership,
     FieldSegment,
     FontFamilyToken,
@@ -349,7 +350,22 @@ function compileTextStyle(style: TextStyle | undefined, deps: Set<string>): Comp
     // reaches the fallback; anything else that does resolves to "no override".
     if (style.letterSpacing !== undefined) out.letterSpacing = compileConditional<number | undefined>(style.letterSpacing, undefined, deps);
     if (style.textTransform !== undefined) out.textTransform = compileConditional<TextTransformToken | ''>(style.textTransform, '', deps);
+    // R-GV-20: permissive towards what is persisted, as the two axes above: a width that is not a
+    // finite number above 0 drops the wrap, the row renders as without the key.
+    const mw = (style.wrap as { maxWidth?: unknown } | undefined)?.maxWidth;
+    if (typeof mw === 'number' && Number.isFinite(mw) && mw > 0) out.wrap = { maxWidth: mw };
     return out;
+}
+
+/** The wrap width of a compiled row style (R-GV-20), or undefined when the style declares none. */
+export function wrapMaxWidth(cs: CompiledTextStyle | undefined): number | undefined {
+    return cs?.wrap?.maxWidth;
+}
+
+/** R-GV-23: a row `gap` as persisted, kept when a finite number of px >= 0; anything else drops it
+ *  (permissive like `wrap`), and the row renders as without the key. */
+export function compileSegmentGap(gap: unknown): { segmentGap?: number } {
+    return typeof gap === 'number' && Number.isFinite(gap) && gap >= 0 ? { segmentGap: gap } : {};
 }
 
 /**
@@ -419,6 +435,7 @@ export const PARTITION_AXES: Record<CompiledContainmentLayout['axis'], true> = {
 export const HEADER_SIDES: Record<NonNullable<CompiledContainmentLayout['header']>['side'], true> = { w: true, n: true };
 export const CONTAINER_FRAMES: Record<ContainerFrame, true> = { hull: true, self: true };
 export const PARTITION_SEPARATORS: Record<PartitionSeparator, true> = { solid: true, dashed: true };
+export const CONTAINMENT_CONTENTS: Record<ContainmentContent, true> = { above: true };
 export const MEMBERSHIP_MODES: Record<MembershipMode, true> = { none: true, forbid: true, reference: true, reparent: true };
 export const CHANNEL_EDGES: Record<ChannelEdges, true> = { show: true, hide: true };
 
@@ -446,6 +463,8 @@ export function compileContainmentLayout(raw: unknown): CompiledContainmentLayou
     };
     if (out.mode === 'free' && r.frame === 'self') out.frame = 'self';
     if (out.mode === 'partitions' && r.separator === 'dashed') out.separator = 'dashed';
+    // R-GV-19: the partitions start under the container's own content, on a vertical stack only.
+    if (out.mode === 'partitions' && out.axis === 'vertical' && r.content === 'above') out.content = 'above';
     return out;
 }
 
@@ -553,12 +572,16 @@ export function compileView(viewId: string, ir: NodeViewIR): CompiledView {
                     default: return '';
                 }
             };
+        } else if (l.source.from === 'expression') {
+            const slot = l.source.slot;
+            text = (ctx, id) => ctx.getExpressionText?.(id, slot) ?? '';
         } else {
             const t = l.source.text;
             text = () => t;
         }
         const editsName = labelEditsName(l);
         const compiled: CompiledLabel = { position: l.position, text, visible: compileConditional(l.visible, true, deps), editsName, style: compileTextStyle(l.style, deps) };
+        if (l.source.from === 'expression') compiled.expression = { caption: l.source.caption };
         // Outside label (R-VP-15 (1)): the side is resolved here, once, so the render only
         // reads it. An inside label carries no anchor, even a stray persisted one.
         if (l.position === 'outside') compiled.anchor = resolveLabelAnchor(l.anchor);
@@ -604,6 +627,7 @@ export function compileView(viewId: string, ir: NodeViewIR): CompiledView {
         // axes extend the HOST view's deps, which is the right owner: the
         // compartment is drawn by the host node.
         rowStyle: compileTextStyle(fc.rowFormat.style, deps),
+        ...compileSegmentGap(fc.rowFormat.gap),
         ...segmentStylesOf(fc.rowFormat.segments, deps),
     }));
 
@@ -700,6 +724,10 @@ function compileTextSource(src: TextSource | undefined, deps: Set<string>): Comp
             }
         };
     }
+    if (src.from === 'expression') {
+        const slot = src.slot;
+        return (ctx, id) => ctx.getExpressionText?.(id, slot) ?? '';
+    }
     const t = src.text;
     return () => t;
 }
@@ -718,7 +746,7 @@ function compileLabelText(labels: EdgeViewIR['edge']['labels'], deps: Set<string
     const template = labels?.template;
     if (!Array.isArray(template) || template.length === 0) return compileTextSource(labels?.center, deps);
     const parts = template.map(seg => ({
-        value: seg?.from === 'path' || seg?.from === 'intrinsic',
+        value: seg?.from === 'path' || seg?.from === 'intrinsic' || seg?.from === 'expression',
         text: compileTextSource(seg, deps) ?? (() => ''),
     }));
     return (ctx, id) => {
@@ -929,6 +957,7 @@ export function compileRowView(viewId: string, ir: RowViewIR): CompiledRowView {
         template,
         visible,
         style,
+        ...compileSegmentGap(ir.gap),
     };
     rowCompileCache.set(key, compiled);
     return compiled;

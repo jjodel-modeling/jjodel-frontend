@@ -76,11 +76,12 @@
       "slug": "tack",
       "title": "Tack: the lane board extracted into a project-agnostic harness monitor (v0 discovery first)",
       "exit": "the Tack v0 slices are planned and the extraction moves to its own repository, recorded by a decision row",
-      "state": "open",
+      "state": "closed",
       "openedOn": "2026-10-19",
       "milestone": 9,
       "ownerChat": "C-2026-10-19-1748",
-      "ownerSince": "2026-10-19"
+      "ownerSince": "2026-10-19",
+      "closedOn": "2026-11-28"
     },
     {
       "slug": "shell-ui",
@@ -140,6 +141,16 @@
       "milestone": 15
     },
     {
+      "slug": "plugins",
+      "title": "Plugin mechanism: extension points, sandbox for untrusted plugins, role catalogs, certification",
+      "exit": "a decision row closes the front once the first plugin slice is merged into alfonso-frontend-jjtl, or a decision row defers the mechanism",
+      "state": "open",
+      "openedOn": "2026-10-31",
+      "ownerChat": "C-2026-10-31-1743",
+      "ownerSince": "2026-10-31",
+      "milestone": 16
+    },
+    {
       "slug": "ai-provider",
       "title": "AI provider layer refactor (#196): src/services/ai/ on three SDKs, AIProviderService and Worker proxy removed, types/jodie.ts deleted",
       "exit": "lanes L0..L4 and L6 of #196 are merged into staging and #196 is closed, or a decision row defers them",
@@ -148,6 +159,36 @@
       "ownerChat": "C-2026-11-02-1016",
       "ownerSince": "2026-11-02",
       "milestone": 17
+    },
+    {
+      "slug": "dcn",
+      "title": "Dynamic Classification Notation: static classes with viewpoints of dynamic classes, object diagrams, simulation as a second engine nucleus (R-DCN)",
+      "exit": "slices 1..6 of docs/spec/claude_spec_2026-11-06_dcn_metamodel_simulation.md §10 are merged into alfonso-frontend-jjtl, or a decision row defers the rest",
+      "state": "open",
+      "openedOn": "2026-11-06",
+      "ownerChat": "C-2026-11-06-2159",
+      "ownerSince": "2026-11-06",
+      "milestone": 18
+    },
+    {
+      "slug": "multi-tab",
+      "title": "Several tabs on one or more models, each with its own viewpoint: per-tab active viewpoint, layout per (model, viewpoint), shared selection (R-MT)",
+      "exit": "a decision row closes the front once per-tab viewpoints are merged into alfonso-frontend-jjtl, or a decision row defers them",
+      "state": "open",
+      "openedOn": "2026-11-06",
+      "ownerChat": "C-2026-11-07-0425",
+      "ownerSince": "2026-11-07",
+      "milestone": 19
+    },
+    {
+      "slug": "object-layer",
+      "title": "Object layer over nuXmv: OL-Core IR, one .smv back end, front ends from the simulator, R-OI metamodels and the hardware notation (R-OL)",
+      "exit": "the back end and front end C of docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md §9.5 are merged into alfonso-frontend-jjtl with nuXmv parity on the Petri demo and the microwave, or a decision row defers the rest",
+      "state": "open",
+      "openedOn": "2026-11-27",
+      "ownerChat": "C-2026-11-27-1430",
+      "ownerSince": "2026-11-27",
+      "milestone": 20
     }
   ]
 }

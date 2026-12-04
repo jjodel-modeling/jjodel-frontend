@@ -1,4 +1,4 @@
-import React, {Dispatch, ReactElement, ReactNode, useCallback, useRef} from "react";
+import React, {Dispatch, ReactElement, ReactNode, useCallback, useEffect, useRef} from "react";
 import {connect} from "react-redux";
 import {
     DModel,
@@ -25,7 +25,8 @@ import { FeaturesPalette, getFeatureByDragType } from "../../FeaturesPalette";
 import { installCanvasExportListener, findActiveCanvas } from "../../../services/CanvasExportService";
 import { EditorSwitch } from "./EditorSwitch";
 import { resolveVertexLayoutWrite, type VertexLayoutSource } from "../../editor-v2/viewpoint/layout/vertexLayout";
-import { getActiveLayoutKey } from "../../editor-v2/viewpoint/layout/vertexLayoutAdapter";
+import { ABSTRACT_SYNTAX_LAYOUT_KEY } from "../../editor-v2/viewpoint/layout/vertexLayoutAdapter";
+import DockManager from "../DockManager";
 
 // File > Export Canvas: one listener for the whole app and for the canvas of every tab, metamodel and model,
 // installed when this module loads (TabDataMaker imports it at startup). It replaces a per-tab listener that read a
@@ -117,9 +118,10 @@ function MetamodelTabComponent(props: AllProps) {
                         // resolver as editor-v2. On a metamodel the viewpoint selector is not
                         // rendered by design (EditorSwitch/Toolbar gate on isMetamodel), so the
                         // key here is always ABSTRACT_SYNTAX_LAYOUT_KEY — a metamodel is a model
-                        // that only ever has abstract syntax (ratified 2026-08-24).
+                        // that only ever has abstract syntax (ratified 2026-08-24). Named, not read
+                        // off the root: a model tab's exclusive viewpoint sets the root too.
                         const raw: any = tm.node!.__raw;
-                        const write = resolveVertexLayoutWrite(raw as VertexLayoutSource, { x: dropX, y: dropY }, getActiveLayoutKey());
+                        const write = resolveVertexLayoutWrite(raw as VertexLayoutSource, { x: dropX, y: dropY }, ABSTRACT_SYNTAX_LAYOUT_KEY);
                         TRANSACTION('Set drop position', () => {
                             if (write.target === 'dictionary') {
                                 SetFieldAction.new(raw, 'layoutByViewpoint', { [write.vpId]: write.record }, '+=', false);
@@ -145,6 +147,8 @@ function MetamodelTabComponent(props: AllProps) {
         }
     }, [model, graph]);
 
+    // A missing metamodel is gone (deleted, or its creation undone): its tabs close, as ModelTab's.
+    useEffect(() => { if (!model) DockManager.closeTabsForEntity(props.modelid, 'metamodel'); }, [!model]);
     if (!model) return(<>closed tab</>);
     if (!graph) {
         const graphid = Constructors.DGraph_makeID(model.id);
@@ -172,13 +176,17 @@ function MetamodelTabComponent(props: AllProps) {
         {/* Classic shutdown (Fase 5a): the M2 classicSlot was already dead
             (hasViewpoint is always false for metamodels — children were
             discarded); the dead subtree is now removed explicitly. */}
-        <EditorSwitch modelid={model.id} isMetamodel />
+        <EditorSwitch modelid={model.id} tabId={props.tabId} initialViewpointId={props.initialViewpointId} isMetamodel />
     </div>);
 
 }
 
 interface OwnProps {
-    modelid: Pointer<DModel, 1, 1, LModel>
+    modelid: Pointer<DModel, 1, 1, LModel>,
+    /** The dock id of this tab when it is not the metamodel's first (R-MT-31, `modelTabId.ts`). Omitted: the metamodel id. */
+    tabId?: string,
+    /** The viewpoint this tab starts on, null for abstract syntax (R-MT-31). Omitted: abstract syntax. */
+    initialViewpointId?: string | null,
 }
 
 interface StateProps {

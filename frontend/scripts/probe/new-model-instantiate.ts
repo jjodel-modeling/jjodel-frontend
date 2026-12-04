@@ -235,7 +235,7 @@ async function viewpointStep(page: Page) {
         return out;
     }, [vp.id, [C1, C2]] as [string, string[]]);
     await backToModel();
-    await page.locator('.dock-tabpane-active .toolbar-viewpoint-trigger').first().click();
+    await page.locator('.dock-tabpane-active button.syntax-chip').first().click();
     await wait(page, 600);
     const opts = await page.locator('.toolbar-viewpoint-menu__option').allInnerTexts();
     const opt = page.locator('.toolbar-viewpoint-menu__option').filter({ hasText: vp.name }).first();
@@ -286,7 +286,7 @@ const ACTS: Record<string, (page: Page) => Promise<{ reached: boolean; note: str
         return { reached: true, note: 'clicked' };
     },
     'dm-new': async (page) => {
-        await page.locator('.dock-tabpane-active .toolbar-viewpoint-trigger').first().click();
+        await page.locator('.dock-tabpane-active button.syntax-chip').first().click();
         await wait(page, 600);
         const opts = await page.locator('.toolbar-viewpoint-menu__option').allInnerTexts();
         const dm = page.locator('.toolbar-viewpoint-menu__option').filter({ hasText: 'Data manager' });

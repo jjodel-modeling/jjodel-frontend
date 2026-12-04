@@ -13,7 +13,7 @@
 import {
     compileView, compileEdgeView, compileRowView, LABEL_ANCHORS, TEXT_TRANSFORMS,
     CHANNEL_EDGES, HEADER_SIDES, LABEL_ORIENTATIONS, LAYOUT_MODES, MEMBERSHIP_MODES, PARTITION_AXES,
-    CONTAINER_FRAMES, PARTITION_SEPARATORS,
+    CONTAINER_FRAMES, PARTITION_SEPARATORS, CONTAINMENT_CONTENTS,
 } from './irCompile';
 import { CONTAINER_ENDPOINT } from './irTypes';
 import { parsePathExpr } from './pathExpr';
@@ -52,6 +52,10 @@ export const VALID_ENTRY_VALUES: ReadonlyArray<EntryMark> = ['dot', 'arrow'];
 /** Closed vocabulary of `edge.curve` (R-VP-22), same shape and reasoning as VALID_ROUTING_VALUES; absent = the routing path. */
 export const VALID_CURVE_VALUES: ReadonlyArray<EdgeCurve> = ['arc'];
 
+/** Closed vocabulary of `edge.labels.placement` (P-2026-11-11-2140), same shape and reasoning as VALID_ROUTING_VALUES; absent = auto. */
+export const VALID_LABEL_PLACEMENTS: ReadonlyArray<NonNullable<NonNullable<EdgeViewIR['edge']['labels']>['placement']>> =
+    ['auto', 'above', 'below'];
+
 /**
  * Closed vocabulary of `edge.terminations` (P-2026-09-30-1521, R-VP-24): the persisted ends, `hollowCircle`
  * among them. A Record keyed on the union, as VALID_PREDICATE_OPS below: an end added to the type without
@@ -62,6 +66,8 @@ export const VALID_TERMINATIONS: Record<EdgeTermination, true> = {
     none: true, openArrow: true, closedArrow: true, hollowTriangle: true, filledDiamond: true, hollowDiamond: true, hollowCircle: true,
     // Slice E (P-2026-09-30-1810): the seven ends of edges/edgeEndGlyphs.ts.
     filledCircle: true, bar: true, cross: true, erZeroOrOne: true, erExactlyOne: true, erZeroOrMany: true, erOneOrMany: true,
+    // R-DCN-44 (P-2026-11-28-0810): the hollow triangle with a bar, from the same glyph table.
+    hollowTriangleBar: true,
 };
 
 const isTermination = (t: unknown): boolean => typeof t === 'string' && Object.prototype.hasOwnProperty.call(VALID_TERMINATIONS, t);
@@ -162,7 +168,7 @@ function findUnknownPredicateOp(node: unknown, seen: Set<object>): string | null
 }
 
 /** Closed vocabulary of `TextSource.from`, for the segments of an edge label template (R-VP-20). */
-const TEXT_SOURCE_KINDS: Record<TextSource['from'], true> = { path: true, literal: true, intrinsic: true };
+const TEXT_SOURCE_KINDS: Record<TextSource['from'], true> = { path: true, literal: true, intrinsic: true, expression: true };
 
 const isPlainObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const readOf = (v: unknown) => (typeof v === 'number' ? String(v) : JSON.stringify(v));
@@ -172,8 +178,25 @@ const readOf = (v: unknown) => (typeof v === 'number' ? String(v) : JSON.stringi
  * TextStyle already had keep being checked by the compile alone, as before, so a view that
  * validated before C2 validates now. A surface that is not an object is left to its own rule.
  */
-function textStyleAxesError(style: unknown, where: string): string | null {
+/** R-GV-23: a row `gap` (rowFormat.gap, a row view's gap) is absent or a finite number of px >= 0. */
+function segmentGapError(gap: unknown, where: string): string | null {
+    if (gap === undefined || (typeof gap === 'number' && Number.isFinite(gap) && gap >= 0)) return null;
+    return `[ir] ${where} must be a number of px >= 0, or absent for the 4 px of the row, read ${readOf(gap)}`;
+}
+
+function textStyleAxesError(style: unknown, where: string, rowSurface = false): string | null {
     if (!isPlainObject(style)) return null;
+    // R-GV-20: `wrap` on the two row surfaces only, an object with a finite width above 0 (px).
+    const wrap = style.wrap;
+    if (wrap !== undefined) {
+        if (!rowSurface) {
+            return `[ir] ${where}.wrap is honoured on a row style only (rowFormat.style, a row view's style), read ${readOf(wrap)}`;
+        }
+        const mw = isPlainObject(wrap) ? wrap.maxWidth : undefined;
+        if (!(typeof mw === 'number' && Number.isFinite(mw) && mw > 0)) {
+            return `[ir] ${where}.wrap must be { maxWidth: <a number of px above 0> }, or absent for no wrap, read ${readOf(wrap)}`;
+        }
+    }
     const ls = style.letterSpacing;
     if (ls !== undefined && !(typeof ls === 'number' && Number.isFinite(ls))) {
         return `[ir] ${where}.letterSpacing must be a finite number (em), or absent for the surface's spacing, read ${readOf(ls)}`;
@@ -193,6 +216,25 @@ function textStyleKeyError(style: unknown, where: string): string | null {
 }
 
 /**
+ * The `caption` of an expression text source (irTypes.ts `TextSource`, P-2026-11-11-2140): a string when present.
+ * The render passes it through as read (irCompile compiled.expression), so a non-string reaches the label.
+ */
+function captionError(src: unknown, where: string): string | null {
+    if (!isPlainObject(src) || src.from !== 'expression' || src.caption === undefined || typeof src.caption === 'string') return null;
+    return `[ir] ${where}.caption must be a string, or absent for no caption, read ${readOf(src.caption)}`;
+}
+
+/** captionError over the segments of a template, when it is an array (its own rule names any other shape). */
+function templateCaptionError(template: unknown, where: string): string | null {
+    if (!Array.isArray(template)) return null;
+    for (let i = 0; i < template.length; i++) {
+        const bad = captionError(template[i], `${where}[${i}]`);
+        if (bad) return bad;
+    }
+    return null;
+}
+
+/**
  * The C2 keys (R-VP-20, P-2026-09-30-0150), authoring-time by the R-B9-bis criterion: the render
  * reads a value outside the vocabulary as absent (irCompile resolveTextStyle, compileLabelText), the
  * authoring surface refuses it here. Read as unknown for the reason given at `routing` below.
@@ -205,7 +247,8 @@ function c2KeysError(ir: AnyViewIR): string | null {
         const labels: unknown = node.shape?.labels;
         if (Array.isArray(labels)) {
             for (let i = 0; i < labels.length; i++) {
-                const bad = textStyleAxesError(labels[i]?.style, `shape.labels[${i}].style`);
+                const bad = textStyleAxesError(labels[i]?.style, `shape.labels[${i}].style`)
+                    ?? captionError(labels[i]?.source, `shape.labels[${i}].source`);
                 if (bad) return bad;
             }
         }
@@ -221,11 +264,17 @@ function c2KeysError(ir: AnyViewIR): string | null {
                         return `[ir] ${at}.source.exclude must be an array of feature names, or absent for every slot, read ${readOf(exclude)}`;
                     }
                 }
-                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`);
+                const rowStyle = textStyleAxesError(fc?.rowFormat?.style, `${at}.rowFormat.style`, true);
                 if (rowStyle) return rowStyle;
+                const rowGap = segmentGapError(fc?.rowFormat?.gap, `${at}.rowFormat.gap`);
+                if (rowGap) return rowGap;
                 const segments: unknown = fc?.rowFormat?.segments;
                 if (Array.isArray(segments)) {
                     for (let k = 0; k < segments.length; k++) {
+                        // P-2026-11-29-0850: `omitSelf` on a value piece is a boolean or absent.
+                        if (segments[k]?.kind === 'value' && segments[k].omitSelf !== undefined && typeof segments[k].omitSelf !== 'boolean') {
+                            return `[ir] ${at}.rowFormat.segments[${k}].omitSelf must be a boolean, or absent for the stored text, read ${readOf(segments[k].omitSelf)}`;
+                        }
                         if (segments[k]?.kind !== 'literal') continue;
                         const bad = textStyleKeyError(segments[k].style, `${at}.rowFormat.segments[${k}].style`);
                         if (bad) return bad;
@@ -234,7 +283,10 @@ function c2KeysError(ir: AnyViewIR): string | null {
             }
         }
     }
-    if (ir.kind === 'row') return textStyleAxesError((ir as RowViewIR).style, 'style');
+    if (ir.kind === 'row') {
+        return templateCaptionError((ir as RowViewIR).template, 'template') ?? textStyleAxesError((ir as RowViewIR).style, 'style', true)
+            ?? segmentGapError((ir as RowViewIR).gap, 'gap');
+    }
     if (ir.kind === 'edge') {
         const labels: unknown = (ir as EdgeViewIR).edge?.labels;
         if (isPlainObject(labels)) {
@@ -245,9 +297,15 @@ function c2KeysError(ir: AnyViewIR): string | null {
             }
             const style = textStyleKeyError(labels.style, 'edge.labels.style');
             if (style) return style;
+            const caption = captionError(labels.center, 'edge.labels.center') ?? templateCaptionError(template, 'edge.labels.template');
+            if (caption) return caption;
             // R-VP-23: an end label is a text source, or absent (slice E: or {multiplicity?, role?}); the compile reads anything else as absent.
             for (const end of ['sourceEnd', 'targetEnd'] as const) {
-                const bad = endLabelError(labels[end], `edge.labels.${end}`);
+                const src = labels[end];
+                const bad = endLabelError(src, `edge.labels.${end}`)
+                    ?? (isPlainObject(src) && !('from' in src)
+                        ? captionError(src.multiplicity, `edge.labels.${end}.multiplicity`) ?? captionError(src.role, `edge.labels.${end}.role`)
+                        : captionError(src, `edge.labels.${end}`));
                 if (bad) return bad;
             }
         }
@@ -263,6 +321,7 @@ const isEndTextSource = (src: unknown): boolean => isPlainObject(src) && (
     (src.from === 'literal' && typeof src.text === 'string')
     || (src.from === 'path' && typeof src.expr === 'string')
     || (src.from === 'intrinsic' && typeof src.prop === 'string' && Object.prototype.hasOwnProperty.call(INTRINSIC_PROPS, src.prop))
+    || (src.from === 'expression' && typeof src.slot === 'string')
 );
 
 /** The keys of an `EdgeEndLabels` (slice E). */
@@ -341,6 +400,12 @@ function containmentKeysError(ir: AnyViewIR): string | null {
         if (layout.separator !== undefined) {
             if (layout.mode !== 'partitions') return `[ir] containment.layout.separator applies to partitions only, read on ${readOf(layout.mode)}`;
             if (!has(PARTITION_SEPARATORS, layout.separator)) return `[ir] containment.layout.separator must be one of ${Object.keys(PARTITION_SEPARATORS).join(' | ')}, or absent for solid, read ${readOf(layout.separator)}`;
+        }
+        // R-GV-19: `content: 'above'` starts the partitions under the container's own content, on a vertical stack.
+        if (layout.content !== undefined) {
+            if (layout.mode !== 'partitions') return `[ir] containment.layout.content applies to partitions only, read on ${readOf(layout.mode)}`;
+            if (!has(CONTAINMENT_CONTENTS, layout.content)) return `[ir] containment.layout.content must be one of ${Object.keys(CONTAINMENT_CONTENTS).join(' | ')}, or absent for the partitions over the content, read ${readOf(layout.content)}`;
+            if (layout.axis === 'horizontal') return `[ir] containment.layout.content 'above' needs a vertical stack (the content sits over the partitions), read axis ${readOf(layout.axis)}`;
         }
     }
 
@@ -554,6 +619,25 @@ export function validateIR(viewId: string, ir: AnyViewIR): { ok: true; warnings?
             return {
                 ok: false,
                 error: `[ir] edge.curve must be ${VALID_CURVE_VALUES.join(' | ')}, or absent for the routing path, read ${JSON.stringify(curve)}`,
+            };
+        }
+
+        // Label placement vocabulary (P-2026-11-11-2140): same criterion as routing, read as unknown for the same reason.
+        const placement: unknown = (ir as EdgeViewIR).edge?.labels?.placement;
+        if (placement !== undefined && !(VALID_LABEL_PLACEMENTS as readonly unknown[]).includes(placement)) {
+            return {
+                ok: false,
+                error: `[ir] edge.labels.placement must be one of ${VALID_LABEL_PLACEMENTS.join(' | ')}, or absent for auto, read ${JSON.stringify(placement)}`,
+            };
+        }
+
+        // persistWaypoints (P-2026-11-11-2140): a boolean, as `resizable`; the compile reads it with `?? true`, so a
+        // present non-boolean would gate the layout persistence on its truthiness.
+        const persistWaypoints: unknown = (ir as EdgeViewIR).edge?.persistWaypoints;
+        if (persistWaypoints !== undefined && typeof persistWaypoints !== 'boolean') {
+            return {
+                ok: false,
+                error: `[ir] edge.persistWaypoints must be a boolean, or absent for true, read ${JSON.stringify(persistWaypoints)}`,
             };
         }
 

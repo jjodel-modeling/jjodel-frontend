@@ -37,6 +37,10 @@ import {connect} from 'react-redux';
 import {AuthApi, ProjectsApi} from '../../api/persistance';
 import DockManager from "../../components/abstract/DockManager";
 import { MANAGER_TAB_PREFIX, modelIdOfManagerTab } from '../../components/abstract/tabs/instanceManagerModel';
+import { modelOfTabId } from '../../components/abstract/tabs/modelTabId';
+import { activeTabId, modelGroups, SUMMARY_TAB_ID } from '../../components/abstract/tabs/dockGroups';
+import { colorChoices, showMembersChoice, styleChoices, syntaxChoices, useCanvasViewOf } from '../../components/editor-v2/canvasViewChoices';
+import type { ViewChoice } from '../../components/editor-v2/canvasViewChoices';
 
 import {Item, Menu, UserHeader} from '../components/menu/Menu';
 
@@ -106,7 +110,7 @@ export function createM2(project: LProject, name0?: string) {
  *  `name0` (P-2026-10-19-1618): the name typed in the New model dialog. Kept when unique among
  *  `metamodel.models`, otherwise the same ending-number rule as the auto name applies to it;
  *  `DModel.new` then makes it unique among every model and metamodel (` (n)`, nameLookup.ts). */
-export function createM1(project: LProject, metamodel: LModel, open: boolean = true, name0?: string) {
+export function createM1(project: LProject, metamodel: LModel, open: boolean = true, name0?: string): LModel {
     let name = (name0 && name0.trim()) || 'model_' + 1;
     let modelNames: (string)[] = metamodel.models.map(m => m.name);
     name = U.increaseEndingNumber(name, false, false, newName => modelNames.indexOf(newName) >= 0);
@@ -125,11 +129,46 @@ export function createM1(project: LProject, metamodel: LModel, open: boolean = t
         entityId: dModel.id,
         entityName: name,
     });
+    // The created model (P-2026-11-02-0045): «New model from text» writes its objects into it.
+    return lModel;
 }
 interface NewDocumentButtonProps {
     project: LProject;
     metamodels: LModel[];
 }
+// The glyphs of the badge icons, as bootstrap-icons draws them (`bi-table`, `bi-file-earmark-text`):
+// the badge is a pseudo-element of rc-dock's tab, so it takes the character, not the class.
+const BADGE_GLYPHS: Record<string, string> = { 'bi-table': '\uF5AA', 'bi-file-earmark-text': '\uF38B' };
+
+const setOrDrop = (el: Element, name: string, value: string | null | undefined): void => {
+    if (value === null || value === undefined || value === '') { if (el.hasAttribute(name)) el.removeAttribute(name); }
+    else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+};
+
+/**
+ * Writes on rc-dock's tab of a group strip (multi-tab lane 2b, R-MT-30) what the app bar tab showed: the kind and
+ * the id (`data-jj-kind`, `data-jj-tab-id`, read by the strip CSS and the right-click menu), the tooltip, and on the
+ * title the badge where it draws none (`data-jj-badge`, a letter or an icon glyph) and the viewpoint of a model shown
+ * in more than one tab (`data-jj-viewpoint`, drawn after the name: `<model> · <viewpoint>`, G5). Attributes only: rc-dock
+ * owns the element and redraws a moved tab, and the next sync writes them again.
+ */
+function decorateGroupTab(panelId: string, t: { id: string; title: string; type: string; viewpoint?: string },
+                          badge: { letter: string; icon?: string }, typeLabel: string): void {
+    const btn = document.querySelector(`.dock-panel[data-dockid="${CSS.escape(panelId)}"] [role="tab"][id$="-tab-${CSS.escape(t.id)}"]`);
+    if (!btn) return;
+    setOrDrop(btn, 'data-jj-tab-id', t.id);
+    setOrDrop(btn, 'data-jj-kind', t.type);
+    // The badge only where the title draws none (tab-title.scss draws M, m, D, V and the transformation's icon; a
+    // generator's title its own icon): the instance manager and the text tab.
+    const glyph = t.type === 'manager' || t.type === 'textual' ? (badge.icon ? BADGE_GLYPHS[badge.icon] : badge.letter) : '';
+    setOrDrop(btn, 'title', typeLabel ? `${t.title} — ${typeLabel}` : t.title);
+    const title = btn.querySelector('.tab-title');
+    if (!title) return;
+    setOrDrop(title, 'data-jj-badge', glyph);
+    setOrDrop(title, 'data-jj-badge-icon', glyph && badge.icon ? 'on' : null);
+    setOrDrop(title, 'data-jj-viewpoint', t.viewpoint ? ` · ${t.viewpoint}` : null);
+}
+
 function NewDocumentButton({ project, metamodels }: NewDocumentButtonProps) {
     const [open, setOpen] = useState(false);
     const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -571,6 +610,36 @@ function placeholder(){}
 const allowPlaceholders = true;
 function open (url: string) { window.open(url, '_blank'); }
 
+/** View › Syntax and View › Colors when no tab shows a diagram (P-2026-11-20-2310). */
+const NO_CANVAS_TITLE = 'No diagram is active';
+
+/**
+ * View › Syntax and View › Colors (P-2026-11-20-2310): the entries canvasViewChoices.ts defines for the canvas of the
+ * active tab, the same list the syntax chip of its editor bar opens, as menu entries. A heading is a `section` row,
+ * a hairline a divisor, the check mark the `  \u2713` suffix of the other toggles of this menu. The description's
+ * class is styled in editor-v2/CanvasViewControls.scss, loaded with the canvas these entries need.
+ */
+function viewChoiceEntries(choices: readonly ViewChoice[]): MenuEntry[] {
+    const out: MenuEntry[] = [];
+    for (const c of choices) {
+        const id = 'view_' + c.key.replace(/[^A-Za-z0-9_-]/g, '_');
+        if (c.sep) out.push({name: 'divisor', function: placeholder});
+        if (c.section) out.push({id: id + '_section', name: c.section, section: true});
+        out.push({
+            id,
+            name: c.checked ? `${c.label}  \u2713` : c.label,
+            jsx: <span>{c.checked ? `${c.label}  \u2713` : c.label}{c.desc && <span className="view-menu-choice__desc">{c.desc}</span>}</span>,
+            icon: <i className={`bi ${c.icon}`} />,
+            title: c.title ?? c.desc,
+            disabled: c.disabled,
+            subItems: c.children ? viewChoiceEntries(c.children) : undefined,
+            // A disabled row still takes the click of its <li>; a parent opens its submenu and runs nothing.
+            function: c.disabled || c.children ? undefined : c.run,
+        });
+    }
+    return out;
+}
+
 // Helper function to perform zoom on active graph
 function performGraphZoom(metamodels: LModel[], action: 'in' | 'out' | 'reset') {
     const activeMetamodel = metamodels.find(m => m);
@@ -701,11 +770,15 @@ function NavbarComponent(props: AllProps) {
             const activeId: string = (modelsPanel as any)?.activeId || tabs[0]?.id;
             if (!activeId) return null;
             const state = store.getState() as any;
-            const raw = state[activeId] || state.idlookup?.[activeId];
+            const modelId = modelOfTabId(activeId);
+            const raw = state[modelId] || state.idlookup?.[modelId];
             if (!raw) return null;
-            return { id: activeId, isModel: raw.isMetamodel === false };
+            return { id: modelId, isModel: raw.isMetamodel === false };
         } catch { return null; }
     }, []);
+
+    // View › Syntax and View › Colors act on the canvas of the active tab, found by its tab id (P-2026-11-20-2310).
+    const activeCanvasView = useCanvasViewOf(() => activeTabId(DockManager.dock?.getLayout?.()));
 
     const [showSingletons, setShowSingletons] = useState<boolean>(() => {
         const tab = getActiveModelTab();
@@ -1572,6 +1645,34 @@ function NavbarComponent(props: AllProps) {
                     disabled: isDashboard
                 },
                 {name: 'divisor', function: placeholder},
+                /* View settings of the active diagram, in Basic and Advanced alike (P-2026-11-20-2310): the syntax
+                   chip of its editor bar opens the same list. */
+                {id: 'view_syntax', name: 'Syntax',
+                    icon: <i className="bi bi-diagram-3" />,
+                    disabled: !activeCanvasView,
+                    title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
+                    subItems: activeCanvasView ? viewChoiceEntries(syntaxChoices(activeCanvasView)) : undefined
+                },
+                /* Style (P-2026-11-30-1438): the node style of the abstract syntax, per tab, beside Colors. */
+                {id: 'view_style', name: 'Style',
+                    icon: <i className="bi bi-window" />,
+                    disabled: !activeCanvasView,
+                    title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
+                    subItems: activeCanvasView ? viewChoiceEntries(styleChoices(activeCanvasView)) : undefined
+                },
+                {id: 'view_colors', name: 'Colors',
+                    icon: <i className="bi bi-palette" />,
+                    disabled: !activeCanvasView,
+                    title: activeCanvasView ? undefined : NO_CANVAS_TITLE,
+                    subItems: activeCanvasView ? viewChoiceEntries(colorChoices(activeCanvasView)) : undefined
+                },
+                /* Show members (P-2026-11-29-1741): per tab, the same entry the chip lists below the notations. */
+                activeCanvasView ? viewChoiceEntries([showMembersChoice(activeCanvasView)])[0] : {id: 'view_show_members', name: 'Show members',
+                    icon: <i className="bi bi-card-list" />,
+                    disabled: true,
+                    title: NO_CANVAS_TITLE
+                },
+                {name: 'divisor', function: placeholder},
                 {name: `${isFullscreen ? 'Exit Fullscreen Mode' : 'Fullscreen Mode [F11]'}`, function: toggleFullScreen, icon: <i className="bi bi-arrows-fullscreen" />},
                 {name: 'divisor', function: placeholder},
                 /* Advanced-only: singleton instances are an expert concept */
@@ -1694,6 +1795,7 @@ function NavbarComponent(props: AllProps) {
         {name: 'Keyboard Shortcuts', function: () => setShowShortcutsReference(true), icon: <i className="bi bi-keyboard" />, keystroke: [helpMenuModKey, '?']},
         {name: 'divisor'},
         {name: 'What\'s New in Jjodel', function: ()=> open("https://github.com/jjodel-modeling/jjodel-frontend/releases"), icon: <i className="bi bi-bell" />},
+        {name: 'Tips', function: () => window.dispatchEvent(new CustomEvent(JjodelEvents.TIPS_BROWSER_OPEN)), icon: <i className="bi bi-lightbulb" />},
         {name: 'Homepage', function: ()=> open("https://jjodel.io"), icon: <i className="bi bi-house" />},
         {name: 'divisor'},
         {name: 'Learn Jjodel', function: ()=> open("https://docs.jjodel.io/getting-started/"), icon: <i className="bi bi-infinity" />},
@@ -1721,28 +1823,39 @@ function NavbarComponent(props: AllProps) {
     const userEmail = user?.email || '';
     const userInitials = userName.split(' ').map(n => n[0] || '').join('');
 
-    // ─── Custom Tab Strip synced with DockManager ───
-    const [openTabs, setOpenTabs] = useState<Array<{id: string; title: string; type: string; active: boolean; closable: boolean}>>([]);
+    // ─── Group strips (multi-tab lane 2b, R-MT-30) ───
+    // Each editor group shows rc-dock's own tab bar; the app bar no longer lists tabs. This loop reads the tabs of
+    // every group and writes on rc-dock's tab element what the app bar tab showed: the badge, the
+    // `<model> · <viewpoint>` title and the tooltip (`decorateGroupTab`). Attributes only: the element is rc-dock's.
+    // `html[data-group-strips]` shows the strips: a project open, and not in consumer, where there are no tabs (R5).
+    useEffect(() => {
+        const root = document.documentElement;
+        if (project && !consumer) root.setAttribute('data-group-strips', 'on');
+        else root.removeAttribute('data-group-strips');
+        return () => root.removeAttribute('data-group-strips');
+    }, [project, consumer]);
 
-    // Sync tabs from DockManager on layout changes
+    // Sync the strip decorations from DockManager on layout changes
     useEffect(() => {
         const syncTabs = () => {
             if (!DockManager.dock) return;
             try {
                 const layout = DockManager.dock.getLayout();
-                const modelsPanel = layout?.dockbox?.children?.[0];
-                if (!modelsPanel || !('tabs' in modelsPanel)) return;
+                const groups = modelGroups(layout);
+                if (!groups.length) return;
 
-                const tabs = (modelsPanel as any).tabs || [];
-                const activeId = (modelsPanel as any).activeId || tabs[0]?.id;
+                const tabs: any[] = groups.flatMap(g => g.tabs);
+                const shownIds = new Set(groups.map(g => g.activeId || g.tabs[0]?.id));
+                const panelOf = new Map<string, string>();
+                groups.forEach(g => g.tabs.forEach(t => { if (t.id && g.id) panelOf.set(t.id, g.id); }));
                 const state = store.getState();
 
-                type TabListItem = { id: string; title: string; type: string; active: boolean; closable: boolean };
+                type TabListItem = { id: string; title: string; type: string; active: boolean; closable: boolean; viewpoint?: string };
                 const tabList: TabListItem[] = (tabs.map((tab: any): TabListItem | null => {
                     const id = tab.id || '';
                     let title = '';
                     let type = 'project';
-                    const closable = tab.closable !== false;
+                    let closable = tab.closable !== false;
 
                     // Determine type and title from tab ID
                     if (id.startsWith('DockComponent_rightbar_')) {
@@ -1782,6 +1895,25 @@ function NavbarComponent(props: AllProps) {
                         // it rather than print a placeholder (the model branch's rule).
                         if (!rawModel) return null;
                         title = `${rawModel.name || 'Unnamed'} Instances`;
+                    } else if (id.startsWith('codegen_tpl_')) {
+                        // A generator tab (codegen, P-2026-10-25-1200), docked here when no canvas
+                        // was. This file is eager and imports no generator module: the tab carries
+                        // its title and its close (openTemplateEditor.ts). rc-dock's own close is
+                        // off on it, its close asks before dropping drafts, so the strip offers it.
+                        // A tab with no title (metamodel or generator gone) is a ghost.
+                        type = 'generator';
+                        const named = typeof tab.appBarTitle === 'function' ? tab.appBarTitle() : null;
+                        if (typeof named !== 'string' || !named) return null;
+                        title = named;
+                        closable = true;
+                    } else if (id.startsWith('txt_')) {
+                        // A Text tab (R-TXT-23, P-2026-11-02-0040 and 0045): a model's text, or the text of a new
+                        // model. Its module is lazy, so the tab carries its title (openTextualTab.tsx); a tab with
+                        // no title (model or metamodel gone) is a ghost, as the generator's.
+                        type = 'textual';
+                        const named = typeof tab.appBarTitle === 'function' ? tab.appBarTitle() : null;
+                        if (typeof named !== 'string' || !named) return null;
+                        title = named;
                     } else if (id.startsWith('vp_')) {
                         type = 'viewpoint';
                         // Extract title from React element or look up viewpoint
@@ -1805,7 +1937,7 @@ function NavbarComponent(props: AllProps) {
                         // the backing DModel was deleted (or never existed) and the tab is
                         // a ghost: skip it instead of fabricating a placeholder "Unnamed M".
                         // Same existence-check pattern used in ProjectEditor.tsx:2343.
-                        const raw = (state as any)[id] || (state as any).idlookup?.[id];
+                        const raw = (state as any)[modelOfTabId(id)] || (state as any).idlookup?.[modelOfTabId(id)];
                         if (raw) {
                             title = raw.name || 'Unnamed';
                             type = raw.isMetamodel ? 'metamodel' : 'model';
@@ -1814,23 +1946,32 @@ function NavbarComponent(props: AllProps) {
                         }
                     }
 
-                    return { id, title, type, active: id === activeId, closable };
+                    return { id, title, type, active: shownIds.has(id), closable };
                 }) as (TabListItem | null)[]).filter((t): t is TabListItem => t !== null);
 
-                setOpenTabs(prev => {
-                    if (prev.length === tabList.length && prev.every((t, i) =>
-                        t.id === tabList[i].id &&
-                        t.title === tabList[i].title &&
-                        t.active === tabList[i].active &&
-                        t.type === tabList[i].type &&
-                        t.closable === tabList[i].closable
-                    )) {
-                        // Same content, same length: keep previous reference to skip Navbar re-render.
-                        // syncTabs runs every 1s via setInterval; during pan or any idle period
-                        // tabs don't change, and the Navbar re-render was the dominant JS cost (~85ms each).
-                        return prev;
-                    }
-                    return tabList;
+                // A generator tab beside the canvas (codegen) is in a panel of its own rc-dock group, which shows its own
+                // strip (DockManagerStyles.scss); a model tab beside another is in a group of its own, read above.
+
+                // Two tabs on one model or metamodel (R-MT-31) read `<model> · <viewpoint>` (multi-tab L6c, P-2026-11-08-1855). A tab's viewpoint is its
+                // editor's state, and this strip reads it where the editor shows it; a tab with no editor mounted keeps the plain name.
+                const tabsPerModel = new Map<string, number>();
+                const isCanvasTab = (t: TabListItem) => t.type === 'model' || t.type === 'metamodel';
+                tabList.forEach(t => { if (isCanvasTab(t)) tabsPerModel.set(modelOfTabId(t.id), (tabsPerModel.get(modelOfTabId(t.id)) || 0) + 1); });
+                tabList.forEach(t => {
+                    if (!isCanvasTab(t) || (tabsPerModel.get(modelOfTabId(t.id)) || 0) < 2) return;
+                    const pane = document.querySelector(`[role="tabpanel"][aria-labelledby$="-tab-${CSS.escape(t.id)}"]`);
+                    const viewpoint = pane?.querySelector('.toolbar-viewpoint-trigger__label')?.textContent?.trim();
+                    if (viewpoint) { t.title = `${t.title} · ${viewpoint}`; t.viewpoint = viewpoint; }
+                });
+
+                tabList.forEach(t => {
+                    const panelId = panelOf.get(t.id);
+                    if (panelId) decorateGroupTab(panelId, t, getTabBadge(t.type), getTabTypeLabel(t.type));
+                });
+                // A group whose only tab is the project summary (not on the strip, Q4) shows no empty strip.
+                groups.forEach(g => {
+                    const el = g.id ? document.querySelector(`.dock-panel[data-dockid="${CSS.escape(g.id)}"]`) : null;
+                    if (el) setOrDrop(el, 'data-jj-strip-empty', g.tabs.every(t => t.id === SUMMARY_TAB_ID) ? 'on' : null);
                 });
             } catch (e) {
                 // Ignore errors during sync
@@ -1868,15 +2009,21 @@ function NavbarComponent(props: AllProps) {
         }
     }, []);
 
-    const handleTabClick = useCallback((tabId: string) => {
-        if (!DockManager.dock) return;
-        DockManager.dock.updateTab(tabId, null, true);
-    }, []);
-
-    const handleTabClose = useCallback((tabId: string, e: React.MouseEvent) => {
-        e.stopPropagation();
-        DockManager.closeTab(tabId);
-    }, []);
+    // The right-click menu of a metamodel or model tab (R-JJD-14), now on the group strips: rc-dock's tab carries
+    // the kind and the id `decorateGroupTab` wrote on it.
+    useEffect(() => {
+        if (!project || consumer) return;
+        const onContextMenu = (e: MouseEvent) => {
+            const btn = (e.target as Element | null)?.closest?.('.dock-panel.dock-style-models [role="tab"][data-jj-tab-id]');
+            const kind = btn?.getAttribute('data-jj-kind');
+            const tabId = btn?.getAttribute('data-jj-tab-id');
+            if (!tabId || (kind !== 'metamodel' && kind !== 'model')) return;
+            e.preventDefault();
+            setArtifactMenu({ modelId: modelOfTabId(tabId), x: e.clientX, y: e.clientY });
+        };
+        document.addEventListener('contextmenu', onContextMenu);
+        return () => document.removeEventListener('contextmenu', onContextMenu);
+    }, [project, consumer]);
 
     // Tab type badge letter or icon
     const getTabBadge = (type: string): { letter: string; icon?: string; className: string } => {
@@ -1890,6 +2037,10 @@ function NavbarComponent(props: AllProps) {
             // that opens it from the project rail.
             case 'manager': return { letter: '', icon: 'bi-table', className: 'appbar-tab__badge--model' };
             case 'viewpoint': return { letter: 'V', className: 'appbar-tab__badge--viewpoint' };
+            case 'generator': return { letter: '', icon: 'bi-code-slash', className: 'appbar-tab__badge--generator' };
+            // A Text tab (R-TXT-25 (4)): a model's text, so the model colour, as the manager's, with the glyph its
+            // own header shows.
+            case 'textual': return { letter: '', icon: 'bi-file-earmark-text', className: 'appbar-tab__badge--model' };
             default: return { letter: '', className: '' };
         }
     };
@@ -1902,31 +2053,12 @@ function NavbarComponent(props: AllProps) {
             case 'transformation': return 'JjTL Transformation';
             case 'viewpoint': return 'Viewpoint';
             case 'manager': return 'Instance manager';
+            case 'generator': return 'Generator';
+            case 'textual': return 'Text';
             default: return '';
         }
     };
 
-    // Overflow logic
-    const MAX_VISIBLE_TABS = 6;
-    // #157 Fase 3b: in consumer mode hide developer-artifact tabs (metamodel, viewpoint,
-    // transformation) from the strip — defense-in-depth behind the DockManager open guards (F3).
-    const developerTabTypes = new Set(['metamodel', 'viewpoint', 'transformation']);
-    const visibleTabs = openTabs.filter(t => t.type !== 'project' // Don't show project summary in navbar
-        && !(consumer && developerTabTypes.has(t.type)));
-    const tabsToShow = visibleTabs.length > MAX_VISIBLE_TABS
-        ? [...visibleTabs.slice(0, MAX_VISIBLE_TABS)]
-        : visibleTabs;
-    const overflowTabs = visibleTabs.length > MAX_VISIBLE_TABS
-        ? visibleTabs.slice(MAX_VISIBLE_TABS)
-        : [];
-    // Ensure active tab is always visible
-    const activeTab = visibleTabs.find(t => t.active);
-    if (activeTab && !tabsToShow.find(t => t.id === activeTab.id)) {
-        tabsToShow.pop();
-        tabsToShow.push(activeTab);
-    }
-
-    const [showOverflow, setShowOverflow] = useState(false);
     /** The right-click menu of a metamodel or model tab: «Run refactoring…» (R-JJD-14). */
     const [artifactMenu, setArtifactMenu] = useState<{ modelId: string; x: number; y: number } | null>(null);
     const closeArtifactMenu = useCallback(() => setArtifactMenu(null), []);
@@ -1941,23 +2073,6 @@ function NavbarComponent(props: AllProps) {
             setSavingProject(false);
         }
     };
-    const overflowBtnRef = useRef<HTMLButtonElement>(null);
-    const overflowDropdownRef = useRef<HTMLDivElement>(null);
-    const [overflowMenuPos, setOverflowMenuPos] = useState({ top: 0, left: 0 });
-
-    useEffect(() => {
-        if (!showOverflow) return;
-        const handleMouseDown = (e: MouseEvent) => {
-            if (
-                overflowBtnRef.current && !overflowBtnRef.current.contains(e.target as Node) &&
-                overflowDropdownRef.current && !overflowDropdownRef.current.contains(e.target as Node)
-            ) {
-                setShowOverflow(false);
-            }
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        return () => document.removeEventListener('mousedown', handleMouseDown);
-    }, [showOverflow]);
 
     return(<>
         <nav id={'navbar'} className={'w-100 nav-container d-flex appbar'}>
@@ -1979,22 +2094,13 @@ function NavbarComponent(props: AllProps) {
                 {project && debuggerr ? <DebuggerComponent /> : null}
             </section>
 
-            {/* Project label — click activates the project-summary tab (dashboard). Not in
-                consumer (R5): there the Configurator is the page and there are no tabs. */}
+            {/* Project label — click opens the project dashboard full screen over the editor groups, or closes it
+                (P-2026-11-20-1632; Esc closes it too). Not in consumer (R5): there the Configurator is the page and
+                there are no tabs. */}
             {project && !consumer && (
                 <div
                     className="project-label"
-                    onClick={() => {
-                        const dock = DockManager.dock;
-                        if (dock) {
-                            const layout = dock.getLayout();
-                            const modelsPanel = layout?.dockbox?.children?.[0];
-                            if (modelsPanel && 'tabs' in modelsPanel && (modelsPanel as any).tabs?.length > 0) {
-                                const firstTabId = (modelsPanel as any).tabs[0].id;
-                                dock.updateTab(firstTabId, null, true);
-                            }
-                        }
-                    }}
+                    onClick={() => DockManager.toggleDashboard()}
                     title="Project overview"
                 >
                     <div className="project-icon">
@@ -2004,89 +2110,14 @@ function NavbarComponent(props: AllProps) {
                 </div>
             )}
 
-            {/* Custom Tab Strip — not in consumer (R5), and with it the «+» new-document button. */}
+            {/* The tabs are on the group strips (lane 2b, R-MT-30); this box keeps the «+» new-document button and the
+                tab right-click menu. Not in consumer (R5). */}
             {project && !consumer && (
                 <div className="appbar-tabs">
-                    {tabsToShow.map(tab => {
-                        const badge = getTabBadge(tab.type);
-                        return (
-                            <button
-                                key={tab.id}
-                                className={`appbar-tab appbar-tab--${tab.type} ${tab.active ? 'appbar-tab--active' : ''}`}
-                                onClick={() => handleTabClick(tab.id)}
-                                onContextMenu={tab.type === 'metamodel' || tab.type === 'model' ? (e) => {
-                                    e.preventDefault();
-                                    setArtifactMenu({ modelId: tab.id, x: e.clientX, y: e.clientY });
-                                } : undefined}
-                                data-tab-id={tab.id}
-                                title={(() => {
-                                    const typeLabel = getTabTypeLabel(tab.type);
-                                    return typeLabel ? `${tab.title} — ${typeLabel}` : tab.title;
-                                })()}
-                            >
-                                {(badge.letter || badge.icon) && (
-                                    <span className={`appbar-tab__badge ${badge.className}`}>
-                                        {badge.icon ? <i className={`bi ${badge.icon}`} /> : badge.letter}
-                                    </span>
-                                )}
-                                <span className="appbar-tab__name">{tab.title}</span>
-                                {tab.closable && (
-                                    <span
-                                        className="appbar-tab__close"
-                                        onClick={(e) => handleTabClose(tab.id, e)}
-                                        title="Close"
-                                    >
-                                        &times;
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
                     {artifactMenu && (
                         <RunRefactoringMenu key={artifactMenu.modelId + artifactMenu.x + artifactMenu.y}
                                             modelId={artifactMenu.modelId} x={artifactMenu.x} y={artifactMenu.y}
                                             onClose={closeArtifactMenu} />
-                    )}
-                    {overflowTabs.length > 0 && (
-                        <div className="appbar-tabs__overflow">
-                            <button
-                                ref={overflowBtnRef}
-                                className="appbar-tabs__overflow-btn"
-                                onClick={() => {
-                                    if (!showOverflow && overflowBtnRef.current) {
-                                        const rect = overflowBtnRef.current.getBoundingClientRect();
-                                        setOverflowMenuPos({ top: rect.bottom + 4, left: rect.right - 180 });
-                                    }
-                                    setShowOverflow(!showOverflow);
-                                }}
-                            >
-                                +{overflowTabs.length} &#x25BE;
-                            </button>
-                            {showOverflow && ReactDOM.createPortal(
-                                <div ref={overflowDropdownRef}
-                                    className="appbar-tabs__overflow-dropdown"
-                                    style={{ top: overflowMenuPos.top, left: overflowMenuPos.left }}>
-                                    {overflowTabs.map(tab => {
-                                        const badge = getTabBadge(tab.type);
-                                        return (
-                                            <button
-                                                key={tab.id}
-                                                className="appbar-tabs__overflow-item"
-                                                onClick={() => { handleTabClick(tab.id); setShowOverflow(false); }}
-                                            >
-                                                {(badge.letter || badge.icon) && (
-                                                    <span className={`appbar-tab__badge ${badge.className}`}>
-                                                        {badge.icon ? <i className={`bi ${badge.icon}`} /> : badge.letter}
-                                                    </span>
-                                                )}
-                                                <span>{tab.title}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>,
-                                document.body
-                            )}
-                        </div>
                     )}
                     {/* New document dropdown — trigger lives inside .appbar-tabs after the last tab.
                         The menu uses position:fixed (top/left computed from the trigger's

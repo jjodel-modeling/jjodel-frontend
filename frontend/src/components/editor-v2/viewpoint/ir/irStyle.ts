@@ -269,6 +269,62 @@ const BASE_CSS = `
 .react-flow__node.ir-partition-sep-dashed-h .ir-node-content { border-right: 1px dashed var(--border-default) !important; }
 `;
 
+/** S3b (P-2026-10-21-1955): the ghost and orphan rows. A text node of its own after BASE_CSS, in the same tag:
+ *  it appends, and BASE_CSS stays byte-identical (shapeRegistry.test.ts pins its sections). */
+const BINDING_ROWS_CSS = `
+/* S3b ghost row (R-OI-3): a feature of the closure with no slot, drawn by name; muted and
+   italic, its value cell empty with the --editable hover. --materializing: the text typed
+   into it while its slot and value are written; no gesture is offered then. */
+.ir-node-content .ir-compartment .ir-row--ghost { color: var(--color-node-text-muted); font-style: italic; }
+.ir-node-content .ir-compartment .ir-row--materializing { cursor: progress; }
+/* S3b orphan row: a slot whose feature is gone or out of the closure, an error in S3a.
+   The marker carries the colour on its own: a row view's inline text style wins on the row. */
+.ir-node-content .ir-compartment .ir-row--orphan { color: var(--color-error); }
+.ir-node-content .ir-row__orphan-marker { color: var(--color-error); font-weight: 700; flex-shrink: 0; }
+`;
+
+/** Expression catalog S1b (P-2026-11-09-0035): the label that prints an expression. A text node of its own, after
+ *  the two above: it appends, and BASE_CSS stays byte-identical (shapeRegistry.test.ts pins its sections). */
+const EXPRESSION_LABEL_CSS = `
+.ir-node-content .ir-label.ir-label--expr { white-space: normal; overflow: visible; font-weight: 400; text-align: left; padding-top: 2px; padding-bottom: 2px; }
+.ir-node-content .ir-label__expr-caption { display: block; font-size: 0.85em; opacity: 0.7; }
+.ir-node-content .ir-label__expr-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.ir-node-content .ir-label__expr-text--all { display: block; -webkit-line-clamp: none; overflow: visible; }
+.ir-node-content .ir-label__expr-more { display: block; padding: 0; border: 0; background: none; color: inherit; font-size: 0.85em; opacity: 0.7; text-decoration: underline; cursor: pointer; }
+/* Wide enough for a formula to wrap at its operators rather than at every token. In CSS, not in the view's defaultSize:
+   a defaultSize keeps every node of the view mounted (viewNeedsMount). */
+.ir-node-content .ir-label.ir-label--expr { max-width: 460px; }
+`;
+
+/** R-GV-20 (P-2026-11-28-0105): rows that wrap. A text node of its own after the three above, for the same reason:
+ *  it appends, BASE_CSS stays byte-identical, and the equal-specificity span rule below wins by order. */
+const ROW_WRAP_CSS = `
+/* A row whose style declares wrap carries its max-width inline. It is
+   drawn in inline flow, not flex: in a flex row a short literal shrinks with a long value and breaks
+   itself. The spans break between words, and inside a token longer than the width, and show the text
+   in full; the 4px left margin keeps the gap of the flex row. The cap is on the row, so the max-content
+   measures (useContentSize, irContainerContent) read the capped width and the wrapped height.
+   Every span, not only the row's own: the R-STR-6 ladder paints a value inside the cell
+   (.mm-object__scalar, nowrap and clipped in instanceNode.scss). The editable cell is inline-block,
+   which would drop a long value to a line of its own: inline unless empty, where its min-width is
+   the double-click target. Measured on the DCN class viewpoint, P-2026-11-28-0105. */
+.ir-node-content .ir-compartment .ir-row--wrap { display: block; }
+.ir-node-content .ir-compartment .ir-row--wrap > span:not(:empty) { display: inline; }
+.ir-node-content .ir-compartment .ir-row--wrap span { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.ir-node-content .ir-compartment .ir-row--wrap > span + span { margin-left: 4px; }
+`;
+
+/** R-GV-23 (P-2026-11-28-1250): rows with a gap between their segments. A text node of its own after the four above,
+ *  as ROW_WRAP_CSS is: it appends, BASE_CSS stays byte-identical. */
+const ROW_GAP_CSS = `
+/* A row whose view declares a gap carries it inline (gap: <n>px over the 4px of .ir-row). Its spans keep
+   their own spaces: each span is a flex item, and nowrap drops the spaces at the start and the end of its
+   line, so a literal ' : ' would paint ':' with the gap standing in for the spaces. pre keeps the single
+   line of nowrap. Not on a wrap row, which keeps its white-space: normal and its 4px margin (R-GV-20).
+   Measured on the DCN class viewpoint, P-2026-11-28-1250. */
+.ir-node-content .ir-compartment .ir-row--gap:not(.ir-row--wrap) > span { white-space: pre; }
+`;
+
 function ensureStyleTag(): HTMLStyleElement | null {
     if (typeof document === 'undefined') return null;
     let tag = document.getElementById(STYLE_TAG_ID) as HTMLStyleElement | null;
@@ -276,6 +332,10 @@ function ensureStyleTag(): HTMLStyleElement | null {
         tag = document.createElement('style');
         tag.id = STYLE_TAG_ID;
         tag.appendChild(document.createTextNode(BASE_CSS));
+        tag.appendChild(document.createTextNode(BINDING_ROWS_CSS));
+        tag.appendChild(document.createTextNode(EXPRESSION_LABEL_CSS));
+        tag.appendChild(document.createTextNode(ROW_WRAP_CSS));
+        tag.appendChild(document.createTextNode(ROW_GAP_CSS));
         document.head.appendChild(tag);
     }
     return tag;

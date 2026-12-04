@@ -18,7 +18,7 @@ import { profileBindings, profilePatch, storedProfile } from '../simRoleStatus';
 import type { BoundEstimate } from '../modelMarkings';
 import { systemProfile, validateProfile } from '../../../../model/simulation/simProfiles';
 import { decodeProfile, encodeProfile } from '../../../../model/simulation/profileCodec';
-import { ROLE_IDS } from '../../../../model/simulation/roleCatalog';
+import { ROLE_IDS, roleDescriptor } from '../../../../model/simulation/roleCatalog';
 import type { RoleId } from '../../../../model/simulation/roleCatalog';
 import type { SimProfile } from '../../../../model/simulation/simProfiles';
 import type { MetamodelSketch, ProfileBindings, RoleBinding } from '../../../../model/simulation/profileBinder';
@@ -74,7 +74,7 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
         expect(s.derived).toEqual(['initialMarking', 'bound', 'event']);
         expect(s.off).toEqual([
             'accepting', 'activityFinal', 'fork', 'join', 'arc', 'arcSource', 'arcTarget', 'arcWeight', 'inhibitorArc', 'action', 'entry', 'exit',
-            'stateOutput', 'transitionOutput',
+            'stateOutput', 'transitionOutput', 'halting', 'variable', 'variableDomain', 'variableInitial',
         ]);
         expect(s.neededBy.trigger).toEqual(['event', 'eventIdentifier']);
         expect(s.neededBy.stateAttributes).toBeUndefined();
@@ -93,11 +93,11 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
 
     it('Extended state machine and Flowchart: Action, Entry need State attributes, which is no row (killed by listing stateAttributes as a role row)', () => {
         const esm = roleSections(ESM, {});
-        expect(esm.optional).toEqual(['terminal', 'trigger', 'eventIdentifier', 'guard', 'action', 'entry', 'exit']);
-        expect(esm.neededBy.stateAttributes).toEqual(['action', 'entry', 'exit']);
+        expect(esm.optional).toEqual(['terminal', 'trigger', 'eventIdentifier', 'guard', 'action', 'entry', 'exit', 'halting', 'variable', 'variableDomain', 'variableInitial']);
+        expect(esm.neededBy.stateAttributes).toEqual(['action', 'entry', 'exit', 'variable']);
         const flow = roleSections(FLOW, {});
-        expect(flow.optional).toEqual(['terminal', 'activityFinal', 'fork', 'join', 'guard', 'action', 'entry']);
-        expect(flow.neededBy.stateAttributes).toEqual(['action', 'entry']);
+        expect(flow.optional).toEqual(['terminal', 'activityFinal', 'fork', 'join', 'guard', 'action', 'entry', 'variable', 'variableDomain', 'variableInitial']);
+        expect(flow.neededBy.stateAttributes).toEqual(['action', 'entry', 'variable']);
         for (const s of [esm, flow]) {
             expect([...s.optional, ...s.derived, ...s.off, ...s.required.flat()]).not.toContain('stateAttributes');
         }
@@ -110,9 +110,22 @@ describe('roleSections: Required is requiredRoles (R-SIM-48), dependencies are Â
         }
         // The closed fold of the dialog, Â«n derived Â· m not usedÂ» (discovery Â§3.7): three more not used each.
         const fold = (p: SimProfile) => { const s = roleSections(p, {}); return [s.derived.length, s.off.length]; };
-        expect([SM, ESM, FLOW, PETRI].map(fold)).toEqual([[3, 14], [3, 11], [2, 12], [0, 16]]);
+        expect([SM, ESM, FLOW, PETRI].map(fold)).toEqual([[3, 18], [3, 11], [2, 13], [0, 20]]);
         // control: a set key reads the same
         expect(roleSections(SM, { simAccepting: 'C_Acc' }).off).toEqual(roleSections(SM, {}).off);
+    });
+
+    it('Dynamic classification: only the dcn group, 4 Required and 16 Optional, nothing Not used (ticket of P-2026-11-07-0941; killed by the general, events, data or output group shown, and by M16: the control-flow and Petri groups shown)', () => {
+        const DCN = systemProfile('dynamicClassification') as SimProfile;
+        const s = roleSections(DCN, {});
+        expect(s.required).toEqual([['staticClass'], ['viewpoints'], ['dynamicClasses'], ['invariant']]);
+        expect(s.optional).toEqual(['operation', 'precondition', 'body', 'redefines', 'monitor', 'overlapping', 'complete', 'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern', 'persistenceCondition', 'persistenceBound', 'responseTrigger', 'responseResponse', 'responseBound']);
+        expect([s.parameters, s.derived, s.off]).toEqual([[], [], []]);
+        const rows = [...s.required.flat(), ...s.parameters, ...s.optional, ...s.derived, ...s.off];
+        expect(rows).toHaveLength(20);
+        expect(rows.filter(r => roleDescriptor(r).group !== 'dcn')).toEqual([]);
+        // control: the net shapes still hide the dcn group and nothing else of theirs
+        expect([SM, PETRI].map(p => { const t = roleSections(p, {}); return [...t.required.flat(), ...t.parameters, ...t.optional, ...t.derived, ...t.off].filter(r => roleDescriptor(r).group === 'dcn'); })).toEqual([[], []]);
     });
 
     it('DFA, NFA, Moore, Mealy: the role they read is a Required row (probe A of P-2026-09-29-0239)', () => {

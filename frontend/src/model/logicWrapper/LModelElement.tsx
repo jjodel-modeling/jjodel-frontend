@@ -2228,7 +2228,7 @@ export class LStructuralFeature<Context extends LogicContext<DStructuralFeature>
     volatile!: boolean;
     transient!: boolean;
     unsettable!: boolean;
-    // defaultValueLiteral!: string;
+    defaultValueLiteral!: string;
     defaultValue!: (LObject[] | PrimitiveType[]);
     // getFeatureID(): number;
     // getContainerClass(): EJavaClass
@@ -2323,12 +2323,16 @@ export class LStructuralFeature<Context extends LogicContext<DStructuralFeature>
         }, c.data.derived, val)
         return true;
     }
-    /*
-        protected get_defaultValueLiteral(context: Context): this["defaultValueLiteral"] { return context.data.defaultValueLiteral; }
-        protected set_defaultValueLiteral(val: this["defaultValueLiteral"], context: Context): boolean {
-            SetFieldAction.new(context.data, 'defaultValueLiteral', val, "", false);
-            return true;
-        }*/
+
+    protected get_defaultValueLiteral(context: Context): this["defaultValueLiteral"] { return (context.data as GObject).defaultValueLiteral; }
+    protected set_defaultValueLiteral(val: this["defaultValueLiteral"], c: Context): boolean {
+        const old = (c.data as GObject).defaultValueLiteral;
+        if (old === val) return true;
+        TRANSACTION(this.get_name(c)+'.defaultValueLiteral', ()=>{
+            SetFieldAction.new(c.data as any, 'defaultValueLiteral' as any, val, "", false);
+        }, old, val)
+        return true;
+    }
 
 }
 RuntimeAccessibleClass.set_extend(DTypedElement, DStructuralFeature);
@@ -4001,6 +4005,9 @@ export class DReference extends DModelElement { // DStructuralFeature
     rootable?:boolean;
     composition: boolean = false;
     aggregation: boolean = false; // exist in uml but not in ecore
+    // #225: M2 editor presentation flag — when true the reference is not drawn as an arrow but as a
+    // ghost-target chip inside the source class. Absent/false = the classic arrow.
+    hideRelation?: boolean;
     container: boolean = false;
     opposite?: Pointer<DReference>;
     target: Pointer<DClass, 0, 'N', LClass> = [];
@@ -4104,6 +4111,8 @@ export class LReference<Context extends LogicContext<DReference> = any, C extend
     composition!: boolean; // aggregation || containment
     __info_of__composition: Info = {type: "boolean", txt: "A composed value is either an aggregation or a containment.\n In jjodel when a feature is a composition, the contained objects have their parents mapped to the containing features."}
     aggregation!: boolean;
+    hideRelation!: boolean;
+    __info_of__hideRelation: Info = {type: "boolean", txt: "When true the reference is not drawn as an arrow in the metamodel editor: it is shown inside the source class like a cross-reference."}
     containment!: boolean;
     container!: boolean;
     __info_of__container: Info = {type: 'boolean', txt: "A reference is a container if it has an opposite that is a containment."};
@@ -4275,6 +4284,16 @@ export class LReference<Context extends LogicContext<DReference> = any, C extend
 
     protected set_aggregation(val: this["aggregation"], c: Context): boolean { return this.set_containment(val, c, 'aggregation', 'composition'); }
     protected set_composition(val: this["composition"], c: Context): boolean { return this.set_containment(val, c, 'composition', 'aggregation'); }
+
+    protected get_hideRelation(context: Context): this["hideRelation"] { return !!context.data.hideRelation; }
+    protected set_hideRelation(val: this["hideRelation"], c: Context): boolean {
+        val = !!U.fromBoolString(val);
+        if (!!c.data.hideRelation === val) return true;
+        TRANSACTION(this.get_name(c)+'.hideRelation', ()=>{
+            SetFieldAction.new(c.data, 'hideRelation', val);
+        }, c.data.hideRelation, val)
+        return true;
+    }
 
     protected get_isOpposite(c: Context): boolean { return !!this.get_opposite(c); }
     protected set_isOpposite(v: boolean, c: Context): boolean { return this.cannotSet('isOpposite'); }
@@ -6207,11 +6226,13 @@ export class LObject<Context extends LogicContext<DObject> = any, C extends Cont
         // load-bearing direction of the identity binding (CLAUDE.md §3.12) and is untouched here.
         //
         // Raw read via `__raw.values`: the same idiom `set_name` uses at :6385 to bypass this very
-        // read-fallback. Only the literal empty array counts as empty — a slot deliberately
-        // holding '' is a different case, not measured, and left as it was.
+        // read-fallback. Only the literal empty array counts as never written. A slot written with
+        // '' (raw first value '') is nameless (R-TXT-45, R-TXT-46 D1, variant B): it yields to
+        // `data.name` only, never to the auto-name or the metaclass name.
         const slot = (context.proxyObject as GObject)['$name'];
         const rawValues = (slot as GObject)?.__raw?.values;
         if (Array.isArray(rawValues) && rawValues.length === 0 && context.data.name) return context.data.name;
+        if (Array.isArray(rawValues) && rawValues[0] === '') return context.data.name || '';
         return slot?.value || context.data.name || context.proxyObject.instanceof?.name;
     }
 
@@ -6521,14 +6542,16 @@ export class LObject<Context extends LogicContext<DObject> = any, C extends Cont
                     // Populated slot → overwrite (equality-guarded on the pre-write value).
                     if (cur !== newName) slot.value = newName; // existing setValueAtPosition path — the write Direction B uses
                 } else if (isValueSlot && Array.isArray(rawValues) && rawValues.length === 0
-                           && newName !== undefined && newName !== null && newName !== '') {
-                    // Empty existing slot → populate it post-commit, mirroring Direction B:
+                           && newName !== undefined && newName !== null) {
+                    // Empty existing slot → populate it post-commit, mirroring Direction B.
+                    // '' included (R-TXT-46 D10): a clear writes [''], so the object reads nameless
+                    // instead of falling back to the auto-name; null/undefined stay unset (D9).
                     //   1) append the real name via the proven '+=' path (NOT addValue / a new DValue);
                     //   2) clear isMirage so a placeholder slot's value persists (no-op if already false).
                     SetFieldAction.new(slot.id, 'values', newName, '+=', false);
                     SetFieldAction.new(slot.id, 'isMirage', false, '', false);
                 }
-                // else: no existing slot DValue, only an explicit empty-string value, or empty newName → nothing to do.
+                // else: no existing slot DValue, only an explicit empty-string value, or null/undefined newName → nothing to do.
             });
         }
         return true;
@@ -7792,7 +7815,11 @@ export class LValue<Context extends LogicContext<DValue> = any, C extends Contex
                     // (slot + initialName + data.name all empty) → ret[0] stays unset,
                     // caller default applies.
                     let o = DObject.fromPointer(context.data.father);
-                    const fallback = o && (o.initialName || o.name);
+                    // R-TXT-45, R-TXT-46 D1 (variant B): a slot WRITTEN with '' (raw first value
+                    // '') is nameless; it yields only to data.name (a rename that wrote data.name
+                    // alone), never to the auto-name. [] / hole / null (never written, D9): as before.
+                    const writtenEmpty = context.data.values?.[0] === '';
+                    const fallback = o && (writtenEmpty ? o.name : (o.initialName || o.name));
                     if (fallback) ret[0] = fallback;
                 }
                 break;

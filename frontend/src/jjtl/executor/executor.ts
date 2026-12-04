@@ -34,7 +34,13 @@ import {
     ConfirmExpressionAST,
     JjelExpressionWrapperAST,
 } from '../types';
-import type { JjelExpression } from '../../jjel/types/ast';
+import type { JjelExpression, JjelAction } from '../../jjel/types/ast';
+import { parseExpressionStrict, parseAction } from '../../jjel/parser';
+import {
+    printJjel, printAction, substitute, substituteAction, renameFree, readsOf, SubstitutionMap, slotPlace, statePlace,
+    placeText,
+} from '../../jjel/transform';
+import type { JjelPlace } from '../../jjel/transform';
 
 import { getUIBridge } from './UIBridge';
 
@@ -45,11 +51,13 @@ import {
     createFunction,
     toJjelValue,
     fromJjelValue,
+    isJjelObject,
 } from '../../jjel';
 import type { JjelValue, JjelFunction } from '../../jjel';
 
 import { toJjelAst } from './astBridge';
 import { extractAttributeValues } from '../../jjel/evaluator/modelContext';
+import { registerRangeBuiltin, methodFailureOf } from '../../jjel/evaluator/evaluator';
 
 import {
     TraceModel,
@@ -57,7 +65,22 @@ import {
     TraceElementRef,
     TraceLinkBuilder,
 } from './traceModel';
-import {U} from "../../joiner";
+import type { BindingTrace } from './traceModel';
+
+/**
+ * `U.asNumber` of common/U.tsx, verbatim, and the only thing this file took from the
+ * joiner barrel, which drags monaco into every importer: seven test files failed at
+ * import with `window is not defined` under the node environment (SPEC.md §12.2).
+ */
+const U = {
+    asNumber(val: any, returnInvalid: any = 0, returnNAN: any = NaN): number {
+        if (isNaN(val)) return returnNAN;
+        if (typeof val === 'number') return val;
+        let v = +val;
+        if (isNaN(v)) return returnInvalid;
+        return v;
+    },
+};
 
 // Re-export Jjodel converter utilities for convenience
 export {
@@ -74,6 +97,64 @@ export {
 
 // Re-export types separately to satisfy isolatedModules
 export type { SourceElement, TargetElement } from './jjodelConverter';
+
+// ============================================
+// BINDING BY IDENTITY
+// ============================================
+
+/**
+ * A target created by a rule of this run (pass 1), as opposed to a nested creation.
+ * A rule target placed in a containment is marked `__nested` after pass 2, and `__placed`
+ * with it (P-2026-11-02-2108): it is still a rule target.
+ */
+function isRuleTarget(value: unknown): boolean {
+    return !!value && typeof value === 'object' && !Array.isArray(value)
+        && (value as any).__createdBy === 'JjTL' && (!(value as any).__nested || !!(value as any).__placed);
+}
+
+/**
+ * `fromJjelValue` for a value about to be bound, except that a rule target is kept
+ * as the live instance (P-2026-11-02-1742, slice A0, R-JTG-2). A copy taken at bind
+ * time missed whatever pass 2 bound on that target later, so rule order decided what
+ * the parent held. Identity also lets two targets point at each other: the walk stops
+ * at a rule target, so it never follows such a cycle.
+ *
+ * An object created in a body (`__nested`) is converted in place and kept too
+ * (P-2026-11-02-1956): it may be the container of a placed rule target, and the
+ * ownership map names it by identity. The executor made it, so no one else holds it.
+ */
+function fromJjelValueKeepingTargets(value: JjelValue): unknown {
+    if (isRuleTarget(value)) return value;
+    if (Array.isArray(value)) return value.map(fromJjelValueKeepingTargets);
+    if (isJjelObject(value) && (value as any).__createdBy === 'JjTL' && (value as any).__nested) {
+        for (const [k, v] of Object.entries(value)) {
+            (value as any)[k] = fromJjelValueKeepingTargets(v);
+        }
+        return value;
+    }
+    if (isJjelObject(value)) {
+        const result: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value)) {
+            result[k] = fromJjelValueKeepingTargets(v);
+        }
+        return result;
+    }
+    return fromJjelValue(value);
+}
+
+/** A short form of a bound value for the console: the full one may be cyclic. */
+// TODO: cleanup — unused since the per-binding console.log went (P-2026-11-03-1402).
+function describeBoundValue(value: unknown): string {
+    if (isRuleTarget(value)) return `<${(value as any).className} from ${(value as any).__sourceId}>`;
+    if (value && typeof value === 'object' && (value as any).__ref_result) {
+        return `<ref ${((value as any).targets as unknown[]).map(describeBoundValue).join(', ')}>`;
+    }
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return String(value);
+    }
+}
 
 // ============================================
 // PROXY-SAFE UTILITIES
@@ -181,6 +262,36 @@ function cartesianProduct<T>(arrays: T[][]): T[][] {
     );
 }
 
+/** Several source models of one metamodel (R-JTG-26): an array whose items are all arrays. */
+function isSourceModelList(source: any): source is any[][] {
+    return Array.isArray(source) && source.length > 0 && source.every(Array.isArray);
+}
+
+/**
+ * The ids held by more than one model of the list, as an error message, or null.
+ * The trace keys a source element by id, so a shared id would merge two objects.
+ * A repeated id inside one model is left alone, as in a single model.
+ */
+function sharedSourceIdsError(models: any[][]): string | null {
+    const firstModelOf = new Map<any, number>();
+    const shared = new Map<any, [number, number]>();
+    models.forEach((model, index) => {
+        for (const item of model) {
+            const id = item?.id;
+            if (id === undefined || id === null) continue;
+            const first = firstModelOf.get(id);
+            if (first === undefined) firstModelOf.set(id, index);
+            else if (first !== index && !shared.has(id)) shared.set(id, [first, index]);
+        }
+    });
+    if (shared.size === 0) return null;
+    const limit = 5;
+    const shown = [...shared].slice(0, limit).map(([id, [a, b]]) => `'${id}' (models ${a + 1} and ${b + 1})`);
+    const more = shared.size > limit ? `, and ${shared.size - limit} more` : '';
+    return `The source models share ${shared.size} ${shared.size === 1 ? 'id' : 'ids'}: ${shown.join(', ')}${more}. ` +
+        'Ids must be unique across the source models: nothing was transformed.';
+}
+
 /**
  * Deep-copy a source model safely, handling circular references.
  * Falls back to the original value if serialization fails (e.g., due to proxies).
@@ -232,6 +343,168 @@ interface TargetEntry {
     target: any;
     rule: ClassMappingAST;
     targetClass: string;
+    /** Third part of the trace key (source, rule, environment), R-JTG-6. */
+    environment: TraceEnvironment;
+}
+
+/**
+ * The environment of a rule application, and the third part of a trace key (R-JTG-5,
+ * R-JTG-6). Dynamically scoped: an application inherits its caller's environment unless
+ * a called rule receives one through an `Env` parameter. Each frame binds names to
+ * closures; a lookup walks the frames innermost first. Trace keys compare environments
+ * structurally (envKey), so two frames binding the same closures are one key.
+ */
+interface Environment {
+    readonly parent: Environment | null;
+    readonly bindings: ReadonlyMap<string, Closure>;
+}
+/** A bound value: the expression as written and the environment of its binding site. */
+interface Closure {
+    readonly value: any;
+    readonly env: Environment;
+}
+type TraceEnvironment = Environment;
+const EMPTY_ENVIRONMENT: TraceEnvironment = Object.freeze({ parent: null, bindings: new Map<string, Closure>() });
+
+/**
+ * Deepest nesting of rule applications (called, lazy, delegating, closures) before a
+ * run stops as non-terminating: a recursive call that makes no progress ends in an
+ * error naming the application stack instead of hanging the browser (P-2026-11-02-2224).
+ */
+const MAX_APPLICATION_DEPTH = 256;
+
+/**
+ * A rule application asked for during an expression and carried out by the binding that
+ * receives it (slice B). JjEL builtins are synchronous and a rule body is evaluated with
+ * the async binding machinery, so a call evaluates to a marker `{ __jjtlDemand: id }`,
+ * realized by realizeDemands before the binding resolves its value. The marker is plain
+ * data: a copy made by fromJjelValue still names the same demand.
+ */
+interface CallDemand {
+    kind: 'call';
+    rule: ClassMappingAST;
+    args: any[];
+    callerEnv: TraceEnvironment;
+}
+/** The value bound to `name`, asked for by envLookup: lowered under the closure's environment. */
+interface ClosureDemand {
+    kind: 'closure';
+    name: string;
+    closure: Closure;
+}
+type Demand = CallDemand | ClosureDemand;
+
+/** One rule application on the stack, named in errors (rule, source element, environment). */
+interface ApplicationFrame {
+    rule: string;
+    source: string;
+    env: TraceEnvironment;
+}
+
+/** Stops the run: rethrown by every binding, reported once at the top. */
+class JjtlApplicationAbort extends Error {}
+
+/**
+ * A builtin that threw inside a JjTL expression (R-FA-11), or a JjEL method that
+ * failed there (R-FA-12, kind 'Method'): it stops the mapping with an error on
+ * both parser paths, never a warning with `null`. The message names the builtin
+ * or method and, once `evaluateExpression` has located it, the outermost
+ * expression it was evaluated in and the rule and source element of the run
+ * (R-FA-13 for a builtin).
+ */
+class JjtlBuiltinError extends Error {
+    /** Where the run was when it failed, ` (rule '...', source element '...')`; set by the innermost evaluateExpression. */
+    origin = '';
+
+    constructor(readonly builtin: string, readonly reason: string, readonly kind: 'Builtin' | 'Method' = 'Builtin') {
+        super(`${kind} '${builtin}' failed: ${reason}`);
+    }
+
+    /** Called by each enclosing evaluateExpression: the outermost call names the expression. */
+    locate(expr: ExpressionAST): void {
+        const start = expr.location?.start;
+        const where = start ? `expression at line ${start.line}, column ${start.column}` : 'expression';
+        this.message = `${this.kind} '${this.builtin}' failed in ${where}${this.origin}: ${this.reason}`;
+    }
+}
+
+/**
+ * The evaluation context of a run. Every builtin registered on it (range, resolve,
+ * helpers, called rules, the environment functions) throws a JjtlBuiltinError
+ * when it fails, whichever evaluator calls it. Child contexts share its builtins.
+ */
+class JjtlEvaluationContext extends EvaluationContext {
+    registerBuiltin(name: string, fn: JjelFunction): void {
+        super.registerBuiltin(name, {
+            ...fn,
+            call: (args, ctx) => {
+                try {
+                    return fn.call(args, ctx);
+                } catch (error) {
+                    if (error instanceof JjtlBuiltinError || error instanceof JjtlApplicationAbort) throw error;
+                    throw new JjtlBuiltinError(name, error instanceof Error ? error.message : String(error));
+                }
+            },
+        });
+    }
+}
+
+/**
+ * The JjEL evaluator of a run: a demand used as the operand of an operator stops the run
+ * (P-2026-11-08-0740). A demand is carried out only where a binding places it; as an operand
+ * JjEL sees the marker object, and `+` wrote `"[object Object]_w"` or `null` with
+ * `success true`. Operands are marked when their operator node is evaluated, before them,
+ * so the check is structural; JjEL reaches every subexpression through `evaluate`. The
+ * receiver of a method call is marked the same way (P-2026-11-08-0835). A property read on
+ * a demand does not stop the run: it reads `null`, as R-FA-12 leaves a read on a missing
+ * feature, and is reported (P-2026-11-08-1025).
+ */
+class JjtlJjelEvaluator extends JjelEvaluator {
+    private readonly operands = new WeakMap<JjelExpression, string>();
+    private readonly reads = new WeakMap<JjelExpression, string>();
+
+    constructor(
+        private readonly demandSource: (value: unknown) => string | undefined,
+        private readonly demandRead: (source: string, property: string) => void,
+    ) {
+        super();
+    }
+
+    evaluate(expr: JjelExpression, ctx?: EvaluationContext): JjelValue {
+        if (expr.type === 'Binary') {
+            this.operands.set(expr.left, `an operand of '${expr.operator}'`);
+            this.operands.set(expr.right, `an operand of '${expr.operator}'`);
+        } else if (expr.type === 'Unary') {
+            this.operands.set(expr.operand, `the operand of '${expr.operator}'`);
+        } else if (expr.type === 'MethodCall' || expr.type === 'NullSafeMethodCall') {
+            this.operands.set(expr.object, `the receiver of method '${expr.method}'`);
+        } else if (expr.type === 'MemberAccess' || expr.type === 'NullSafeMemberAccess') {
+            this.reads.set(expr.object, expr.property);
+        }
+        const value = super.evaluate(expr, ctx);
+        if (value !== null && typeof value === 'object') {
+            const use = this.operands.get(expr);
+            const read = this.reads.get(expr);
+            const source = use !== undefined || read !== undefined ? this.demandSource(value) : undefined;
+            if (source !== undefined && read !== undefined) {
+                this.demandRead(source, read);
+            } else if (source !== undefined) {
+                throw new JjtlBuiltinError(source, `its result, a demand, is ${use}; a demand is carried out only ` +
+                    'where a binding places it; bind it with let, or read a bound value with envValue');
+            }
+        }
+        return value;
+    }
+}
+
+/** Key under which a delegating rule's error carries the application stack of its throw. */
+const APPLICATION_STACK = Symbol('jjtlApplicationStack');
+
+/** Who holds a rule target placed by a containment binding (slice A, R-JTG-4). */
+interface ContainmentClaim {
+    container: any;
+    feature: string;
+    rule?: string;
 }
 
 /**
@@ -315,6 +588,11 @@ export interface TargetModel {
     instances: Map<string, any[]>;
     /** Root instances (top-level elements) */
     roots: any[];
+    /**
+     * Rule targets placed by a containment binding, with the object and feature that
+     * hold them (slice A, R-JTG-4). None of them is in `roots`.
+     */
+    containment?: Map<any, { container: any; feature: string }>;
 }
 
 /**
@@ -344,6 +622,56 @@ interface TargetFeatureInfo {
     /** Name of the referenced class; references only. */
     typeName?: string;
     composition?: boolean;
+    /** From `upperBound` (-1 or above 1); undefined when the metamodel does not say. References only. */
+    many?: boolean;
+    /** Name of the attribute's type (`EString`, `Expression`, `Action`, ...); attributes only (P-2026-11-28-2325). */
+    attributeType?: string;
+    /** `many` of an attribute, from its `upperBound`; attributes only. */
+    attributeMany?: boolean;
+}
+
+/** The two attribute types whose values are terms, translated along the trace (R-DCN-45). */
+type TermKind = 'Expression' | 'Action';
+
+/** Where a binding's value comes from: what tells whether `self` in a term means the owner (P-2026-11-28-2325). */
+interface BindingSite {
+    mapping: AttributeMappingAST;
+    /** True when the bound value is a slot of the matched element, so `self` keeps its meaning. */
+    selfIsOwner: boolean;
+}
+
+/** A `translate(term, map)` call: the source text(s) and the map, read after pass 2. */
+interface TranslateRequest {
+    text: any;
+    map: any;
+}
+
+/**
+ * A term bound into an `Expression` or `Action` feature, parsed at bind time and
+ * translated after pass 2, over the complete trace (R-DCN-45, P-2026-11-28-2325).
+ */
+interface PendingTerm {
+    owner: any;
+    feature: string;
+    kind: TermKind;
+    /** Position in a list-valued feature; undefined for a single value. */
+    index?: number;
+    text: string;
+    ast: JjelExpression | JjelAction;
+    /** The map of `translate`, or null for the default context. */
+    explicit: any | null;
+    /** Default context only: `self` stays `self`. */
+    selfIsOwner: boolean;
+    /** `rule 'R', binding 'f' (line L:C) of 'x'`: the prefix of every defect. */
+    where: string;
+    /** The binding recorded in the trace, whose `targetValue` the post-pass rewrites. */
+    traceBinding?: BindingTrace;
+}
+
+/** The feature a binding's value is reached through, and its declared type when known. */
+interface Reach {
+    feature: string;
+    typeName?: string;
 }
 
 /** A class of the target metamodel, indexed by name. */
@@ -371,10 +699,29 @@ type CreationShape =
     | { kind: 'unknownFeature'; featureName: string }
     | { kind: 'unsupportedBody'; featureName: string };
 
+/**
+ * Options a host hands to the executor (SPEC §7.2, "Host builtins").
+ *
+ * `hostBuiltins`: synchronous JjEL functions by name, registered on the run's root
+ * context after the executor's own builtins, helpers and called rules; a name one of
+ * those already holds is an error of the run, not a shadow. A host builtin that throws
+ * fails the mapping as any other builtin does (R-FA-11).
+ */
+export interface JjtlExecutorOptions {
+    hostBuiltins?: Readonly<Record<string, JjelFunction>>;
+}
+
 export class JjtlExecutor {
     private ast: TransformationAST;
     private context!: ExecutionContext;
-    private jjelEvaluator: JjelEvaluator = new JjelEvaluator();
+    private jjelEvaluator: JjelEvaluator = new JjtlJjelEvaluator(value => {
+        const demand = this.demandOf(value);
+        return demand?.kind === 'call' ? demand.rule.ruleName ?? 'a called rule' : demand ? 'envLookup' : undefined;
+    }, (source, property) => {
+        const read = `${property}\0${source}`;
+        if (this.demandReads) this.demandReads.add(read);
+        else this.warnDemandReads(undefined, new Set([read]));
+    });
     private errors: string[] = [];
     private warnings: string[] = [];
     // Target classes referenced by mappings that don't exist in the target
@@ -391,6 +738,46 @@ export class JjtlExecutor {
     // lookup then returns undefined and the executor keeps its unvalidated
     // behaviour, which is what most unit tests exercise.
     private targetClasses: Map<string, TargetClassInfo> = new Map();
+    // Readable stand-ins for `{ __ref: id }` source values, one per id per run,
+    // and plain-data views of the source objects that hold such values. See
+    // liftSourceRefs.
+    private sourceRefHandles: Map<string, any> = new Map();
+    private sourceViews: WeakMap<object, any> = new WeakMap();
+    private sourceIndexById: Map<string, any> | null = null;
+    // Member reads on unresolved references made by the JjEL evaluation in
+    // progress; null outside one. Drained into a warning by evaluateExpression.
+    private unresolvedReads: Set<string> | null = null;
+    // Property reads on a demand of the expression being evaluated, as `property\0source`.
+    private demandReads: Set<string> | null = null;
+    // Containment placement (slice A, R-JTG-4): rule target -> the object whose
+    // containment feature holds it. Decided here, before any write-back.
+    private containerOf: Map<any, ContainmentClaim> = new Map();
+    // Second claims, formatted after pass 2 so the names of both containers are bound.
+    private containmentConflicts: { target: any; first: ContainmentClaim; second: ContainmentClaim }[] = [];
+    // Terms bound into Expression/Action features, translated by settleTerms after pass 2,
+    // and the translate(...) calls by marker id (`{ __jjtlTerm: id }`), R-DCN-45.
+    private pendingTerms: PendingTerm[] = [];
+    private translateRequests: Map<number, TranslateRequest> = new Map();
+    // Objects created in a body -> the object whose feature holds them; walked with
+    // containerOf to find containment cycles.
+    private nestedParentOf: WeakMap<object, any> = new WeakMap();
+    // Slice B (P-2026-11-02-2224): the target model, reached by rules applied in pass 2;
+    // pending demands by id; the stack of rule applications, whose top holds the
+    // environment of the application in progress (dynamic scope).
+    private targetModelRef: TargetModel | null = null;
+    private demands: Map<number, Demand> = new Map();
+    private applicationStack: ApplicationFrame[] = [];
+    // Environments by marker id (`{ __jjtlEnv: id }` survives JjEL copies), their
+    // structural keys, and what each (rule, source, environment) realized to.
+    private environments: Map<number, Environment> = new Map();
+    private envKeys: WeakMap<Environment, string> = new WeakMap();
+    private objectKeys: WeakMap<object, number> = new WeakMap();
+    private objectKeyCount = 0;
+    private realized: Map<string, any> = new Map();
+    // Lazy rules by source class (step 4, R-JTG-7), and every rule's position, the rule
+    // part of the (rule, source, environment) key.
+    private lazyBySourceType: Map<string, ClassMappingAST[]> = new Map();
+    private ruleIds: Map<ClassMappingAST, number> = new Map();
     private stats: ExecutionStats = {
         sourceInstancesProcessed: 0,
         targetInstancesCreated: 0,
@@ -399,18 +786,30 @@ export class JjtlExecutor {
         executionTimeMs: 0,
     };
 
-    constructor(ast: TransformationAST) {
+    constructor(ast: TransformationAST, private readonly options: JjtlExecutorOptions = {}) {
         this.ast = ast;
     }
 
     /**
      * Execute the transformation on a source model
      * NOTE: Creates a deep copy of sourceModel to prevent mutation of the original data
+     *
+     * sourceModel may also be a list of models of one metamodel, each an array of
+     * objects: they are united here, so everything below sees one array (R-JTG-26).
      */
     async execute(sourceModel: any, targetMetamodel?: any): Promise<ExecutionResult> {
         // console.log('[JjTL Executor] Starting execution...');
         // console.log('[JjTL Executor] AST:', this.ast);
         // console.log('[JjTL Executor] AST mappings count:', this.ast?.mappings?.length ?? 0);
+
+        if (isSourceModelList(sourceModel)) {
+            const sharedIds = sharedSourceIdsError(sourceModel);
+            if (sharedIds) {
+                this.errors.push(sharedIds);
+                return { success: false, errors: this.errors, warnings: this.warnings, stats: this.stats };
+            }
+            sourceModel = sourceModel.flat();
+        }
 
         // Flatten L-layer proxies into plain objects (shallow — one level only).
         // JSON.parse(JSON.stringify()) is NOT used because L-layer proxies have
@@ -465,11 +864,18 @@ export class JjtlExecutor {
             // Register helpers
             this.registerHelpers();
 
+            // Called rules become JjEL builtins (slice B)
+            this.registerRules();
+
+            // Builtins the host hands over, after every name the transformation owns
+            this.registerHostBuiltins();
+
             // Create target model container
             const targetModel: TargetModel = {
                 instances: new Map(),
                 roots: [],
             };
+            this.targetModelRef = targetModel;
 
             // Get all source instances from the COPY
             const sourceInstances = this.extractSourceInstances(sourceModelCopy);
@@ -499,21 +905,22 @@ export class JjtlExecutor {
             //   regardless of rule order.
             const totalMappings = this.ast.mappings.length;
 
-            console.log(`[JjTL] ===== PASS 1: create + trace =====`);
             for (let mi = 0; mi < totalMappings; mi++) {
                 const mapping = this.ast.mappings[mi];
-                const mappingLabel = `${mapping.sources.map(s => s.className).join(', ')} -> ${mapping.targetClass}`;
-                console.log(`[JjTL] Pass1 ${mi + 1}/${totalMappings}: ${mappingLabel}`);
                 await this.pass1CreateTargets(mapping, sourceInstances, targetModel);
             }
 
-            console.log(`[JjTL] ===== PASS 2: bind attributes =====`);
             for (let mi = 0; mi < totalMappings; mi++) {
                 const mapping = this.ast.mappings[mi];
-                const mappingLabel = `${mapping.sources.map(s => s.className).join(', ')} -> ${mapping.targetClass}`;
-                console.log(`[JjTL] Pass2 ${mi + 1}/${totalMappings}: ${mappingLabel}`);
                 await this.pass2BindAttributes(mapping);
             }
+
+            // Containment placement: report second claims and cycles, take the
+            // placed targets out of roots, record the placements in the trace.
+            this.settleContainment(targetModel);
+
+            // Expression and Action values: translated along the trace (R-DCN-45).
+            this.settleTerms(targetModel, sourceInstances);
 
             this.stats.executionTimeMs = performance.now() - startTime;
 
@@ -529,9 +936,12 @@ export class JjtlExecutor {
             //     invertiblePercentage: traceStats.invertiblePercentage + '%',
             // });
 
+            // A failed run returns no target model, so no caller can write a
+            // partial one (R-FA-14).
+            const success = this.errors.length === 0;
             return {
-                success: this.errors.length === 0,
-                targetModel,
+                success,
+                targetModel: success ? targetModel : undefined,
                 trace: this.context.trace,
                 traceModel,
                 errors: this.errors,
@@ -599,7 +1009,14 @@ export class JjtlExecutor {
             const attrs: any[] = el.allAttributes || el.attributes || [];
             for (const a of attrs) {
                 const n = nameOf(a);
-                if (n) features.set(n, { name: n, isReference: false });
+                if (n) {
+                    features.set(n, {
+                        name: n,
+                        isReference: false,
+                        attributeType: nameOf(a.type),
+                        attributeMany: typeof a.upperBound === 'number' ? (a.upperBound === -1 || a.upperBound > 1) : undefined,
+                    });
+                }
             }
             const refs: any[] = el.allReferences || el.references || [];
             for (const r of refs) {
@@ -610,6 +1027,7 @@ export class JjtlExecutor {
                     isReference: true,
                     typeName: nameOf(r.type),
                     composition: !!(r.composition || r.containment),
+                    many: typeof r.upperBound === 'number' ? (r.upperBound === -1 || r.upperBound > 1) : undefined,
                 });
             }
             const supers: any[] = el.allSuperClasses || el.superclasses || el.extends || [];
@@ -693,7 +1111,7 @@ export class JjtlExecutor {
         };
 
         // Check class mappings
-        const checkTarget = (targetClass: string, context: string, skipsMapping: boolean = false) => {
+        const checkTarget = (targetClass: string, context: string) => {
             if (abstractNames.has(targetClass)) {
                 const concrete = findConcreteSubclasses(targetClass);
                 const suggestion = concrete.length > 0
@@ -703,23 +1121,31 @@ export class JjtlExecutor {
                     `Cannot use abstract class '${targetClass}' as transformation target in ${context}.${suggestion}`
                 );
             } else if (!knownNames.has(targetClass)) {
-                // "Mapping skipped" is only true for a RULE target: unknownTargetClasses
-                // is consulted by pass1CreateTargets and nowhere else. For a nested
-                // creation nothing was ever skipped, so the message must not say so.
-                const msg = `Target class '${targetClass}' not found in target metamodel (${context}).`
-                    + (skipsMapping ? ' Mapping skipped.' : ' Nothing is created for it.');
-                console.warn(`[JjTL] ${msg}`);
-                this.warnings.push(msg);
+                // A target the metamodel lacks stops the run before pass 1, as an abstract
+                // target does: going on wrote a partial model that looked done. Rule targets
+                // P-2026-11-04-0015 (ratified 2026-11-03); nested creations P-2026-11-04-0255
+                // (ratified 2026-11-04), R-JTG-17; inside a let body P-2026-11-04-0900.
+                this.errors.push(`Target class '${targetClass}' not found in target metamodel (${context}). Nothing is written.`);
                 this.unknownTargetClasses.add(targetClass);
             }
         };
 
-        const checkBody = (body: any[], parentContext: string) => {
+        // `inLet`: a let body gets the binding check (#445) and the class checks, missing and
+        // abstract (R-JTG-17, R-JTG-22, P-2026-11-04-0900); the shape checks never ran there
+        // and are left as they were.
+        let ruleLabel = '';
+        const checkBody = (body: any[], parentContext: string, inLet: boolean = false) => {
             for (const item of body) {
+                if (item.type === 'LetStatement' && item.body) {
+                    checkBody(item.body, parentContext, true);
+                }
+                if (item.type === 'AttributeMapping' && !item.objectCreation) {
+                    this.warnUndeclaredBinding(item as AttributeMappingAST, parentContext, ruleLabel);
+                }
                 if (item.type === 'ForAllMapping' && item.objectCreation) {
                     checkTarget(item.objectCreation.targetClass, `forall in ${parentContext}`);
                     if (item.objectCreation.body) {
-                        checkBody(item.objectCreation.body, item.objectCreation.targetClass);
+                        checkBody(item.objectCreation.body, item.objectCreation.targetClass, inLet);
                     }
                 }
                 if (item.type === 'AttributeMapping' && item.objectCreation) {
@@ -727,7 +1153,11 @@ export class JjtlExecutor {
                     // target metamodel and NEVER validated as a class. Only the class
                     // created inside the wrapper is checked against the class names.
                     const shape = this.classifyCreation(item as AttributeMappingAST, parentContext);
-                    switch (shape.kind) {
+                    if (inLet) {
+                        if (shape.kind === 'featureCreation') {
+                            checkTarget(shape.className, `object creation in ${parentContext}.${shape.featureName}`);
+                        }
+                    } else switch (shape.kind) {
                         case 'featureCreation':
                             checkTarget(shape.className, `object creation in ${parentContext}.${shape.featureName}`);
                             break;
@@ -758,18 +1188,54 @@ export class JjtlExecutor {
                     if (item.objectCreation.body) {
                         checkBody(item.objectCreation.body, shape.kind === 'featureCreation'
                             ? shape.className
-                            : parentContext);
+                            : parentContext, inLet);
                     }
                 }
             }
         };
 
-        for (const mapping of this.ast.mappings) {
-            checkTarget(mapping.targetClass, `${mapping.sources.map(s => s.className).join(', ')} -> ${mapping.targetClass}`, true);
+        for (const mapping of [...this.ast.mappings, ...(this.ast.rules ?? [])]) {
+            // A delegating rule creates no target of its own (slice B).
+            if (mapping.result) continue;
+            checkTarget(mapping.targetClass, this.ruleLabel(mapping));
+            ruleLabel = this.ruleLabel(mapping);
             if (mapping.body) {
                 checkBody(mapping.body, mapping.targetClass);
             }
         }
+    }
+
+    /**
+     * A binding to a feature its target class does not declare, own or inherited (#445):
+     * one warning per binding, in the form of warnUnresolvedReads, never a silent drop.
+     * The executor keeps the value on its object, and the write-back writes only declared
+     * features, so the warning names what the model will not receive. Silent when the
+     * metamodel or the class is unknown: nothing to check against, and an unknown class
+     * is warned already.
+     */
+    private warnUndeclaredBinding(mapping: AttributeMappingAST, className: string, rule: string): void {
+        if (!this.hasTargetClassIndex() || !this.targetClasses.has(className)) return;
+        const feature = mapping.targetAttribute;
+        if (!feature || this.targetClassHasFeature(className, feature)) return;
+        const start = mapping.location?.start;
+        const where = start ? `binding '${feature}' at line ${start.line}, column ${start.column}` : `binding '${feature}'`;
+        const msg = `Rule '${rule || 'transformation'}', ${where}: '${feature}' is not a feature of target class ` +
+            `'${className}'; the value is not written to the model.`;
+        if (!this.warnings.includes(msg)) this.warnings.push(msg);
+    }
+
+    /** A feature of `className` or of any of its (transitive) supertypes. */
+    private targetClassHasFeature(className: string, featureName: string): boolean {
+        const seen = new Set<string>();
+        const stack = [className];
+        while (stack.length) {
+            const n = stack.pop()!;
+            if (seen.has(n)) continue;
+            seen.add(n);
+            if (this.resolveTargetFeature(n, featureName)) return true;
+            stack.push(...(this.targetClasses.get(n)?.superNames || []));
+        }
+        return false;
     }
 
     /**
@@ -831,6 +1297,183 @@ export class JjtlExecutor {
     }
 
     /**
+     * Make `{ __ref: id }` source values readable from a JjEL expression.
+     *
+     * A forall dereferences each element of its collection (runForAll), but an
+     * expression read the same feature as raw wrappers: `requirements.first().kind`
+     * was null, in silence. A wrapper is replaced by a handle whose only enumerable
+     * key is still `__ref`, so Object.keys, fromJjelValue, JSON and resolveValue's
+     * `'__ref' in value` see exactly the wrapper they saw before (the id path of
+     * cross-type resolution, fail-open, is unchanged). The features of the source
+     * object sit on the handle as non-enumerable getters, which JjEL's `in` and
+     * `[]` reach. Arrays are mapped, anything else is returned as is.
+     */
+    private liftSourceRefs(value: any): any {
+        if (Array.isArray(value)) {
+            let changed = false;
+            const lifted = value.map(el => {
+                const out = this.liftSourceRefs(el);
+                if (out !== el) changed = true;
+                return out;
+            });
+            return changed ? lifted : value;
+        }
+        // Own-property check first: it never runs the get trap of an L-layer proxy.
+        if (!value || typeof value !== 'object'
+            || !Object.prototype.hasOwnProperty.call(value, '__ref')) return value;
+        const id = (value as any).__ref;
+        if (typeof id !== 'string') return value;
+        const cached = this.sourceRefHandles.get(id);
+        if (cached) return cached;
+
+        const target = this.derefSourceRef(value);
+        let handle: any;
+        if (target !== value) {
+            handle = { __ref: id };
+            for (const [key, raw] of proxyEntries(target)) {
+                if (key === '__ref') continue;
+                Object.defineProperty(handle, key, {
+                    get: () => this.liftSourceRefs(raw),
+                    enumerable: false,
+                    configurable: true,
+                });
+            }
+        } else {
+            // Not in the source model: every member read made by an expression is
+            // recorded and reads null, and evaluateExpression turns the record into
+            // a warning instead of a silent null.
+            handle = new Proxy({ __ref: id }, {
+                has: (t, key) => Reflect.has(t, key)
+                    || (this.unresolvedReads !== null && typeof key === 'string' && !key.startsWith('__')),
+                get: (t, key, receiver) => {
+                    if (Reflect.has(t, key)) return Reflect.get(t, key, receiver);
+                    // `className` is probed by JjEL itself on every member access.
+                    if (this.unresolvedReads !== null && typeof key === 'string'
+                        && !key.startsWith('__') && key !== 'then' && key !== 'className') {
+                        this.unresolvedReads.add(`'${key}' of '${id}'`);
+                    }
+                    return undefined;
+                },
+            });
+        }
+        if (target !== value) this.defineParentGetter(handle, target);
+        this.sourceRefHandles.set(id, handle);
+        return handle;
+    }
+
+    /**
+     * The value an expression sees for a source value: an element of the source
+     * model becomes a plain-data view whose reference features are lifted (same
+     * keys, so cross-type resolution and the trace see the same object shape);
+     * anything else goes through liftSourceRefs. Objects outside the source array,
+     * L-layer proxies included, are never copied.
+     */
+    private bindSourceValue(value: any): JjelValue {
+        if (value && typeof value === 'object' && !Array.isArray(value) && this.isSourceElement(value)) {
+            return shallowToJjelValue(this.sourceView(value));
+        }
+        return shallowToJjelValue(this.liftSourceRefs(value));
+    }
+
+    /**
+     * The value a forall variable sees for one element of its collection. A record
+     * built by an expression (`{ hi: q, lo: r }`) reaches the forall through
+     * fromJjelValue, which copies it by Object.entries and so drops the getters of
+     * the source handles inside it: `pr.hi` was a bare `{ __ref }` and `pr.hi.name`
+     * read null. The fields of a plain record are lifted again; every other element
+     * goes through bindSourceValue as before.
+     */
+    private bindForAllElement(item: any): JjelValue {
+        if (item && typeof item === 'object' && !Array.isArray(item)
+            && Object.getPrototypeOf(item) === Object.prototype
+            && !Object.prototype.hasOwnProperty.call(item, '__ref')
+            && !this.isSourceElement(item)) {
+            const lifted: Record<string, any> = {};
+            for (const [key, value] of Object.entries(item)) {
+                lifted[key] = this.liftSourceRefs(value);
+            }
+            return shallowToJjelValue(lifted);
+        }
+        return this.bindSourceValue(item);
+    }
+
+    private isSourceElement(obj: any): boolean {
+        const arr = Array.isArray(this.context?.sourceModel) ? this.context.sourceModel : null;
+        if (!arr) return false;
+        if (!this.sourceIndexById) {
+            // First match wins, as in derefSourceRef.
+            this.sourceIndexById = new Map();
+            for (const o of arr) {
+                if (o && typeof o.id === 'string' && !this.sourceIndexById.has(o.id)) {
+                    this.sourceIndexById.set(o.id, o);
+                }
+            }
+        }
+        const id = obj.id;
+        return typeof id === 'string' && this.sourceIndexById.get(id) === obj;
+    }
+
+    /**
+     * The container of a source object, the object `parent` names (SPEC §4.2, §7.3), or
+     * undefined. An element of the serialized source array (a string `id`, and a
+     * `className` or `__type`) is contained through `_containerId` only, so a root has no
+     * container: its own feature `father` (Families) is not read as one. Anything else,
+     * L-layer proxies and test objects without that shape, falls back to `father` /
+     * `eContainer` / `owner`, a `{ __ref: id }` dereferenced. A user feature named
+     * `parent` is checked by the callers, before this.
+     */
+    private sourceContainerOf(obj: any): any {
+        const isElement = this.isSourceElement(obj);
+        const containerId = obj._containerId;
+        if (containerId && typeof containerId === 'string') {
+            // First match, as in derefSourceRef: the index isSourceElement builds.
+            const found = this.sourceIndexById?.get(containerId);
+            if (found !== undefined) return found;
+        }
+        if (isElement && (typeof obj.className === 'string' || typeof obj.__type === 'string')) {
+            return undefined;
+        }
+        const container = obj.father ?? obj.eContainer ?? obj.owner ?? null;
+        return container === null || container === undefined ? undefined : this.derefSourceRef(container);
+    }
+
+    /**
+     * Give a view or a handle of `obj` the property `parent`, its container, when `obj`
+     * has a container and no feature of that name. The getter is non-enumerable, like the
+     * features of a handle, so Object.keys, JSON and fromJjelValue see the same keys as
+     * before; it is lazy, so a cycle (`m.parent.daughters.first().parent`) is followed one
+     * read at a time. Returns whether it was defined.
+     */
+    private defineParentGetter(target: any, obj: any): boolean {
+        if (Object.prototype.hasOwnProperty.call(obj, 'parent')) return false;
+        const container = this.sourceContainerOf(obj);
+        if (container === undefined) return false;
+        Object.defineProperty(target, 'parent', {
+            get: () => this.bindSourceValue(container),
+            enumerable: false,
+            configurable: true,
+        });
+        return true;
+    }
+
+    private sourceView(obj: any): any {
+        const cached = this.sourceViews.get(obj);
+        if (cached) return cached;
+        let changed = false;
+        const view: Record<string, any> = {};
+        for (const [key, value] of proxyEntries(obj)) {
+            const lifted = this.liftSourceRefs(value);
+            if (lifted !== value) changed = true;
+            view[key] = lifted;
+        }
+        // A contained element always gets a view: the input object is never mutated.
+        if (this.defineParentGetter(view, obj)) changed = true;
+        const result = changed ? view : obj;
+        this.sourceViews.set(obj, result);
+        return result;
+    }
+
+    /**
      * Initialize execution context
      */
     private initializeContext(sourceModel: any, targetMetamodel?: any): void {
@@ -868,16 +1511,44 @@ export class JjtlExecutor {
             sourceModel,
             targetMetamodel,
             trace: new Map(),
-            evalContext: new EvaluationContext(bindings),
+            evalContext: new JjtlEvaluationContext(bindings),
             helpers: new Map(),
             traceBuilder,
             rulesBySourceType,
             targetsBySourceName: new Map(),
             pendingByMapping: new Map(),
         };
+        this.sourceRefHandles = new Map();
+        this.sourceViews = new WeakMap();
+        this.sourceIndexById = null;
+        this.containerOf = new Map();
+        this.containmentConflicts = [];
+        this.nestedParentOf = new WeakMap();
+        this.targetModelRef = null;
+        this.demands = new Map();
+        this.applicationStack = [];
+        this.environments = new Map();
+        this.envKeys = new WeakMap();
+        this.objectKeys = new WeakMap();
+        this.objectKeyCount = 0;
+        this.realized = new Map();
+        this.lazyBySourceType = new Map();
+        this.ruleIds = new Map();
+        [...this.ast.mappings, ...(this.ast.rules ?? [])].forEach((r, i) => this.ruleIds.set(r, i));
+        for (const rule of this.ast.rules ?? []) {
+            if (rule.ruleKind !== 'lazy') continue;
+            for (const src of rule.sources) {
+                const list = this.lazyBySourceType.get(src.className) || [];
+                list.push(rule);
+                this.lazyBySourceType.set(src.className, list);
+            }
+        }
 
         // Register resolve() and resolveAll() as JjEL builtins
         this.registerTraceBuiltins();
+
+        // The executor evaluates in its own context, which the JjelEvaluator's global builtins never reach.
+        registerRangeBuiltin(this.context.evalContext);
     }
 
     /**
@@ -917,6 +1588,18 @@ export class JjtlExecutor {
         );
         this.context.evalContext.registerBuiltin('resolve', resolveFn);
 
+        // translate(term, map): a term and the map that translates it, read after pass 2
+        // (R-DCN-45). Only a binding into an Expression or Action feature accepts it.
+        const translateFn = createFunction(
+            ['term', 'map'],
+            (args: JjelValue[]) => {
+                const id = this.translateRequests.size + 1;
+                this.translateRequests.set(id, { text: fromJjelValue(args[0] ?? null), map: args[1] ?? null });
+                return { __jjtlTerm: id } as JjelValue;
+            }
+        );
+        this.context.evalContext.registerBuiltin('translate', translateFn);
+
         // resolveAll(sourceElementName, targetClassName?) -> TraceElementRef[]
         const resolveAllFn = createFunction(
             ['sourceElementName', 'targetClassName'],
@@ -935,15 +1618,23 @@ export class JjtlExecutor {
      */
     private createHelperFunction(helper: HelperAST): JjelFunction {
         const paramNames = helper.parameters.map(p => p.name);
+        // Inside the body the parameters shadow helpers and builtins of the same name
+        // (SPEC §3.4); a helper called from here sees its own parameters only
+        const shadowed: ReadonlySet<string> = new Set(paramNames);
 
-        return createFunction(paramNames, (args: JjelValue[], ctx: EvaluationContext) => {
+        return createFunction(paramNames, (args: JjelValue[]) => {
             // Create child context with parameter bindings
             const bindings: Record<string, JjelValue> = {};
             paramNames.forEach((name, i) => {
                 bindings[name] = args[i] ?? null;
             });
 
-            const childCtx = ctx.child(bindings);
+            // Lexical scope (SPEC §3.4): a child of the root context, never of the caller's,
+            // so the body sees its parameters, the builtins and helpers, and the root
+            // bindings (`data`, `source` as the whole model), and nothing of the instance,
+            // `let` or `forall` it is called from (P-2026-11-18-1815).
+            const childCtx = this.context.evalContext.child(bindings);
+            childCtx.shadowedBuiltins = shadowed;
             return this.evaluateExpression(helper.body, childCtx);
         });
     }
@@ -998,9 +1689,11 @@ export class JjtlExecutor {
             }
         }
 
-        // Handle flat object with typed elements
+        // Handle flat object with typed elements; `classes` and `instances` were read above,
+        // and reading them again matched every instance twice (SPEC.md §12.2).
         if (sourceModel && typeof sourceModel === 'object' && !Array.isArray(sourceModel)) {
             for (const [key, value] of Object.entries(sourceModel)) {
+                if (key === 'classes' || key === 'instances') continue;
                 if (Array.isArray(value)) {
                     // Assume array property contains instances
                     for (const item of value) {
@@ -1036,7 +1729,11 @@ export class JjtlExecutor {
         targetModel: TargetModel
     ): Promise<void> {
         if (this.unknownTargetClasses.has(mapping.targetClass)) {
-            console.log(`[JjTL] Skipping mapping to unknown target class '${mapping.targetClass}'`);
+            return;
+        }
+
+        if (mapping.result) {
+            this.pass1Delegating(mapping, sourceInstances);
             return;
         }
 
@@ -1217,7 +1914,8 @@ export class JjtlExecutor {
         sourceInstance: any,
         targetInstances: any[],
         mapping: ClassMappingAST,
-        targetClass: string
+        targetClass: string,
+        environment: TraceEnvironment = EMPTY_ENVIRONMENT,
     ): void {
         const keys = new Set<string>();
         if (sourceInstance?.name) keys.add(String(sourceInstance.name));
@@ -1226,7 +1924,7 @@ export class JjtlExecutor {
         for (const key of keys) {
             const entries = this.context.targetsBySourceName.get(key) || [];
             for (const target of targetInstances) {
-                entries.push({ source: sourceInstance, target, rule: mapping, targetClass });
+                entries.push({ source: sourceInstance, target, rule: mapping, targetClass, environment });
             }
             this.context.targetsBySourceName.set(key, entries);
         }
@@ -1240,6 +1938,26 @@ export class JjtlExecutor {
     private async pass2BindAttributes(mapping: ClassMappingAST): Promise<void> {
         const pending = this.context.pendingByMapping.get(mapping);
         if (!pending || pending.length === 0) return;
+
+        if (mapping.result) {
+            // A binding that reached the element first has already lowered it (realizeSource).
+            // An error of one element is that element's, as a binding's is (slice B2): the
+            // others are still lowered. The depth-limit abort still ends the run.
+            for (const entry of pending) {
+                try {
+                    await this.realizeSource(entry.sourceInstance, mapping, EMPTY_ENVIRONMENT);
+                } catch (error) {
+                    if (error instanceof JjtlApplicationAbort) throw error;
+                    const errorMessage = error instanceof Error ? error.message : String(error);
+                    const stack = (error as any)?.[APPLICATION_STACK] ?? this.applicationStackSuffix();
+                    this.errors.push(
+                        `Failed to lower ${this.describeSubject(entry.sourceInstance)} by rule ` +
+                        `'${this.ruleLabel(mapping)}': ${errorMessage}${stack}`
+                    );
+                }
+            }
+            return;
+        }
 
         const ruleName = `${mapping.sources.map(s => s.className).join(', ')} -> ${mapping.targetClass}`;
         this.context.currentRuleName = ruleName;
@@ -1288,8 +2006,9 @@ export class JjtlExecutor {
         let count = 1;
         if (multiplicity) {
             if (multiplicity.upper === -1) {
-                // Unbounded: create based on source or default to 1
-                count = 1;
+                // Unbounded: the bound fixes no count. `[*]` (= `[0..*]`) creates one target
+                // per source, `[n..*]` creates n, its lower bound (P-2026-11-04-0900).
+                count = Math.max(1, multiplicity.lower);
             } else {
                 count = multiplicity.upper;
             }
@@ -1386,7 +2105,7 @@ export class JjtlExecutor {
                 await this.executeAttributeMapping(item as AttributeMappingAST, sourceInstance, targetInstance, alias);
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
-                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance);
+                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias);
             } else if (item.type === 'AlertStatement') {
                 const alertItem = item as AlertStatementAST;
                 const ctx = this.createInstanceContext(sourceInstance, alias);
@@ -1400,12 +2119,14 @@ export class JjtlExecutor {
             } else if (item.type === 'LetStatement') {
                 const letItem = item as LetStatementAST;
                 let letCtx = this.createInstanceContext(sourceInstance, alias);
+                const letVars: Record<string, JjelValue> = {};
                 for (const binding of letItem.bindings) {
-                    const value = await this.evaluateExpressionAsync(binding.value, letCtx);
+                    const value = await this.letValue(binding.value, letCtx);
+                    letVars[binding.name] = value;
                     letCtx = letCtx.child({ [binding.name]: value });
                 }
                 // Execute let body with enriched context — delegate to a helper
-                await this.executeLetBody(letItem.body, sourceInstance, targetInstance, letCtx);
+                await this.executeLetBody(letItem.body, sourceInstance, targetInstance, letCtx, alias, letVars);
             }
         }
 
@@ -1434,7 +2155,7 @@ export class JjtlExecutor {
                 await this.executeAttributeMappingWithTrace(mapping, sourceInstance, targetInstance, traceLink, alias);
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
-                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance);
+                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias);
             } else if (item.type === 'AlertStatement') {
                 const alertItem = item as AlertStatementAST;
                 const ctx = this.createInstanceContext(sourceInstance, alias);
@@ -1448,11 +2169,13 @@ export class JjtlExecutor {
             } else if (item.type === 'LetStatement') {
                 const letItem = item as LetStatementAST;
                 let letCtx = this.createInstanceContext(sourceInstance, alias);
+                const letVars: Record<string, JjelValue> = {};
                 for (const binding of letItem.bindings) {
-                    const value = await this.evaluateExpressionAsync(binding.value, letCtx);
+                    const value = await this.letValue(binding.value, letCtx);
+                    letVars[binding.name] = value;
                     letCtx = letCtx.child({ [binding.name]: value });
                 }
-                await this.executeLetBodyWithTrace(letItem.body, sourceInstance, targetInstance, letCtx, traceLink);
+                await this.executeLetBodyWithTrace(letItem.body, sourceInstance, targetInstance, letCtx, traceLink, alias, letVars);
             }
         }
 
@@ -1470,14 +2193,15 @@ export class JjtlExecutor {
         alias?: string
     ): Promise<void> {
         try {
-            console.log(`[JjTL] Evaluating attribute mapping: ${mapping.targetAttribute} := ${mapping.sourceAttribute ?? '<expression>'}`);
             let value: JjelValue;
             let sourceValue: any = null;
             const hasExpression = !!mapping.conversion?.expression;
             const expressionSource = hasExpression ? this.getExpressionSource(mapping.conversion!.expression!) : undefined;
 
             if (mapping.objectCreation) {
-                const created = await this.executeCreationMapping(mapping, sourceInstance, targetInstance);
+                const created = await this.executeCreationMapping(
+                    mapping, sourceInstance, targetInstance, this.aliasBindings(sourceInstance, alias)
+                );
                 traceLink.addBinding(
                     null, mapping.targetAttribute, undefined, null,
                     created === undefined ? null : created, false, undefined, undefined
@@ -1512,15 +2236,17 @@ export class JjtlExecutor {
             // Cross-type resolution: if the binding value is (or contains) a
             // source element whose type has a rule, swap it for the
             // corresponding target element via the trace.
-            const resolved = this.applyCrossTypeResolution(value, mapping.targetAttribute);
+            const termsFrom = this.pendingTerms.length;
+            const resolved = await this.resolveBinding(
+                value, mapping.targetAttribute, targetInstance, { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias) }
+            );
 
             // Set target attribute
-            const finalValue = fromJjelValue(resolved);
+            const finalValue = fromJjelValueKeepingTargets(resolved);
             targetInstance[mapping.targetAttribute] = finalValue;
-            console.log(`[JjTL] Result: ${mapping.targetAttribute} = ${JSON.stringify(finalValue)}`);
 
-            // Determine invertibility
-            const invertible = this.isBindingInvertible(mapping);
+            // Determine invertibility: a translated term is not the identity (R-DCN-45)
+            const invertible = this.isBindingInvertible(mapping) && this.pendingTerms.length === termsFrom;
 
             // Determine if the value was provided by the user via prompt()/input()
             const userProvided = mapping.expression !== undefined
@@ -1538,12 +2264,15 @@ export class JjtlExecutor {
                 invertible ? this.computeInverseExpression(mapping) : undefined,
                 userProvided || undefined
             );
+            this.attachTerms(termsFrom, traceLink);
 
             // console.log(`[JjTL Executor] Set ${mapping.targetAttribute} = ${JSON.stringify(finalValue)} (invertible: ${invertible})`);
         } catch (error) {
+            if (error instanceof JjtlApplicationAbort) throw error;
             const errorMessage = error instanceof Error ? error.message : String(error);
             this.errors.push(
-                `Failed to map ${mapping.sourceAttribute || '(creation)'} -> ${mapping.targetAttribute}: ${errorMessage}`
+                `Failed to map ${mapping.sourceAttribute || '(creation)'} -> ${mapping.targetAttribute}: ${errorMessage}` +
+                this.applicationStackSuffix()
             );
         }
     }
@@ -1617,6 +2346,25 @@ export class JjtlExecutor {
                 // Constant values are technically invertible (always same)
                 return true;
 
+            case 'JjelExpression':
+                // The app's parse path (source text) wraps every expression (#897)
+                return this.isJjelExpressionInvertible((expr as JjelExpressionWrapperAST).expression);
+
+            default:
+                return false;
+        }
+    }
+
+    /** The cases of isExpressionInvertible on the JjEL AST, one for one, so both parse paths agree. */
+    private isJjelExpressionInvertible(expr: JjelExpression): boolean {
+        switch (expr.type) {
+            case 'Identifier':
+            case 'MemberAccess':
+            case 'NullSafeMemberAccess':
+            case 'Literal':
+                return true;
+            case 'Binary':
+                return expr.operator === '+' && (expr.left.type === 'Literal' || expr.right.type === 'Literal');
             default:
                 return false;
         }
@@ -1629,9 +2377,13 @@ export class JjtlExecutor {
         const inverseExpr = mapping.expression ?? mapping.conversion?.expression;
 
         if (inverseExpr) {
+            // The JjEL wrapper of the app's parse path: its Binary has the same left/right/operator (#897)
+            const bin = inverseExpr.type === 'JjelExpression'
+                ? (inverseExpr as JjelExpressionWrapperAST).expression
+                : inverseExpr;
             // Handle name + '_suffix' -> strip suffix
-            if (inverseExpr.type === 'BinaryExpression') {
-                const binExpr = inverseExpr as BinaryExpressionAST;
+            if (bin.type === 'BinaryExpression' || bin.type === 'Binary') {
+                const binExpr = bin as unknown as BinaryExpressionAST;
                 if (binExpr.operator === '+' && binExpr.right.type === 'Literal') {
                     const suffix = (binExpr.right as LiteralAST).value;
                     if (typeof suffix === 'string') {
@@ -1683,7 +2435,7 @@ export class JjtlExecutor {
             if (mapping.objectCreation) {
                 // Object creation is placed into a FEATURE of the enclosing target
                 // instance, which executeCreationMapping resolves and writes itself.
-                await this.executeCreationMapping(mapping, sourceInstance, targetInstance);
+                await this.executeCreationMapping(mapping, sourceInstance, targetInstance, this.aliasBindings(sourceInstance, alias));
                 return;
             } else if (mapping.expression !== undefined) {
                 // New := syntax: evaluate expression, optionally apply value mapping
@@ -1715,17 +2467,21 @@ export class JjtlExecutor {
             }
 
             // Cross-type resolution: swap source elements for target elements via trace.
-            const resolved = this.applyCrossTypeResolution(value, mapping.targetAttribute);
+            const resolved = await this.resolveBinding(
+                value, mapping.targetAttribute, targetInstance, { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias) }
+            );
 
             // Set target attribute
-            const finalValue = fromJjelValue(resolved);
+            const finalValue = fromJjelValueKeepingTargets(resolved);
             targetInstance[mapping.targetAttribute] = finalValue;
             // console.log(`[JjTL Executor] Set ${mapping.targetAttribute} = ${JSON.stringify(finalValue)}`);
         } catch (error) {
+            if (error instanceof JjtlApplicationAbort) throw error;
             const errorMessage = error instanceof Error ? error.message : String(error);
             console.error('[JjTL Executor] Error in executeAttributeMapping:', errorMessage);
             this.errors.push(
-                `Failed to map ${mapping.sourceAttribute || '(creation)'} -> ${mapping.targetAttribute}: ${errorMessage}`
+                `Failed to map ${mapping.sourceAttribute || '(creation)'} -> ${mapping.targetAttribute}: ${errorMessage}` +
+                this.applicationStackSuffix()
             );
         }
     }
@@ -1817,6 +2573,7 @@ export class JjtlExecutor {
         mapping: AttributeMappingAST,
         sourceInstance: any,
         targetInstance: any,
+        extraBindings?: Record<string, JjelValue>,
     ): Promise<any> {
         const ownerClassName = targetInstance?.__type || targetInstance?.className || '';
         const shape = this.classifyCreation(mapping, ownerClassName);
@@ -1845,7 +2602,7 @@ export class JjtlExecutor {
                 const results: any[] = [];
                 for (const item of mapping.objectCreation!.body || []) {
                     if (item.type === 'ForAllMapping') {
-                        results.push(...await this.runForAll(item as ForAllMappingAST, sourceInstance));
+                        results.push(...await this.runForAll(item as ForAllMappingAST, sourceInstance, extraBindings));
                     } else {
                         this.warnings.push(
                             `'-> ${shape.featureName} { ... }' (${ruleContext}) mixes a forall with a ` +
@@ -1853,15 +2610,17 @@ export class JjtlExecutor {
                         );
                     }
                 }
-                targetInstance[shape.featureName] = results;
+                this.noteNestedParent(targetInstance, results);
+                targetInstance[shape.featureName] = this.afterPlacedTargets(targetInstance, shape.featureName, results);
                 return results;
             }
 
             case 'featureCreation': {
-                const created = fromJjelValue(
-                    await this.executeObjectCreation(mapping.objectCreation!, sourceInstance)
+                const created = fromJjelValueKeepingTargets(
+                    await this.executeObjectCreation(mapping.objectCreation!, sourceInstance, extraBindings)
                 );
-                targetInstance[shape.featureName] = created;
+                this.noteNestedParent(targetInstance, [created]);
+                targetInstance[shape.featureName] = this.afterPlacedTargets(targetInstance, shape.featureName, created);
                 return created;
             }
         }
@@ -1882,55 +2641,73 @@ export class JjtlExecutor {
         const baseCtx = extraBindings
             ? this.createInstanceContext(sourceInstance).child(extraBindings)
             : this.createInstanceContext(sourceInstance);
-        const collectionValue = this.evaluateExpression(forall.collection, baseCtx);
-        const collection = fromJjelValue(collectionValue);
-
-        if (!Array.isArray(collection)) {
-            if (collection != null) {
-                this.warnings.push(`ForAll collection is not an array: ${typeof collection}`);
-            }
-            return [];
-        }
+        // `forall q, r in xs` and `forall q in xs, r in ys` carry every variable in
+        // `bindings`; a one-variable forall carries none.
+        const vars = forall.bindings ?? [{ variable: forall.variable, collection: forall.collection }];
 
         const results: any[] = [];
         let unresolvedRefs = 0;
 
-        for (const rawItem of collection) {
-            const item = this.derefSourceRef(rawItem);
-            if (item === rawItem && rawItem && typeof rawItem === 'object'
-                && typeof (rawItem as any).__ref === 'string') {
-                unresolvedRefs++;
-            }
-
-            const itemBindings: Record<string, JjelValue> = {
-                ...(extraBindings || {}),
-                [forall.variable]: shallowToJjelValue(item),
-            };
-            // Also add item properties directly for unqualified access.
-            // Uses proxyEntries to capture L-layer proxy properties.
-            if (item && typeof item === 'object') {
-                for (const [key, value] of proxyEntries(item)) {
-                    if (!key.startsWith('__')) {
-                        itemBindings[key] = shallowToJjelValue(value);
+        // The cartesian product, first variable outermost (R-FA-1). Each collection is
+        // evaluated with the variables before it bound, so `forall q in xs, r in q.children`
+        // reads q (R-FA-2). The created objects form one flat list.
+        const iterate = async (level: number, bound: Record<string, JjelValue>, lastItem: any): Promise<void> => {
+            if (level === vars.length) {
+                const itemBindings: Record<string, JjelValue> = {
+                    ...(extraBindings || {}),
+                    ...bound,
+                };
+                // Also add item properties directly for unqualified access.
+                // Uses proxyEntries to capture L-layer proxy properties.
+                // One variable only: the properties of two elements would collide.
+                if (vars.length === 1 && lastItem && typeof lastItem === 'object') {
+                    for (const [key, value] of proxyEntries(lastItem)) {
+                        if (!key.startsWith('__')) {
+                            itemBindings[key] = this.bindSourceValue(value);
+                        }
                     }
                 }
-            }
-            const childCtx = baseCtx.child({ [forall.variable]: shallowToJjelValue(item) });
+                // The `such that` sees what the body sees, bare names included
+                // (P-2026-11-04-0015, ratified by Alfonso 2026-11-03).
+                const childCtx = baseCtx.child(itemBindings);
 
-            if (forall.filter) {
-                const passes = this.evaluateExpression(forall.filter, childCtx);
-                if (!fromJjelValue(passes)) continue;
+                if (forall.filter) {
+                    const passes = this.evaluateExpression(forall.filter, childCtx);
+                    if (!fromJjelValue(passes)) return;
+                }
+
+                const created = await this.executeObjectCreation(
+                    forall.objectCreation, sourceInstance, itemBindings
+                );
+                results.push(fromJjelValueKeepingTargets(created));
+                return;
             }
 
-            const created = await this.executeObjectCreation(
-                forall.objectCreation, sourceInstance, itemBindings
-            );
-            results.push(fromJjelValue(created));
-        }
+            const ctx = level === 0 ? baseCtx : baseCtx.child(bound);
+            const collectionValue = this.evaluateExpression(vars[level].collection, ctx);
+            const collection = fromJjelValue(collectionValue);
+
+            if (!Array.isArray(collection)) {
+                if (collection != null) {
+                    this.warnings.push(`ForAll collection is not an array: ${typeof collection}`);
+                }
+                return;
+            }
+
+            for (const rawItem of collection) {
+                const item = this.derefSourceRef(rawItem);
+                if (item === rawItem && rawItem && typeof rawItem === 'object'
+                    && typeof (rawItem as any).__ref === 'string') {
+                    unresolvedRefs++;
+                }
+                await iterate(level + 1, { ...bound, [vars[level].variable]: this.bindForAllElement(item) }, item);
+            }
+        };
+        await iterate(0, {}, undefined);
 
         if (unresolvedRefs > 0) {
             this.warnings.push(
-                `forall ${forall.variable}: ${unresolvedRefs} element(s) of the collection are references ` +
+                `forall ${vars.map(v => v.variable).join(', ')}: ${unresolvedRefs} element(s) of the collection are references ` +
                 `to objects outside the source model and were iterated unresolved ` +
                 `(target of '-> ${forall.objectCreation.targetClass}').`
             );
@@ -1983,8 +2760,24 @@ export class JjtlExecutor {
         };
         this.stats.targetInstancesCreated++;
 
+        await this.executeCreationBody(creation.body, sourceInstance, newObject, extraBindings);
+
+        return newObject;
+    }
+
+    /**
+     * Execute the body items of a created object (attribute mappings, forall mappings,
+     * let and interactive statements). A let body runs through here again with its
+     * variables merged into the extra bindings, so they reach nested bodies at any depth.
+     */
+    private async executeCreationBody(
+        body: MappingBodyItemAST[],
+        sourceInstance: any,
+        newObject: Record<string, JjelValue>,
+        extraBindings?: Record<string, JjelValue>
+    ): Promise<void> {
         // Execute nested body items (attribute mappings, forall mappings, and interactive statements)
-        for (const item of creation.body) {
+        for (const item of body) {
             if (item.type === 'AttributeMapping') {
                 const attrMapping = item as AttributeMappingAST;
                 const ctx = extraBindings
@@ -1993,7 +2786,12 @@ export class JjtlExecutor {
                 let value: JjelValue;
 
                 if (attrMapping.objectCreation) {
-                    value = await this.executeObjectCreation(attrMapping.objectCreation, sourceInstance, extraBindings);
+                    // `-> feature { ... }` inside a created object: the same placement as at rule level
+                    // (one object, or one per element of a forall, into that feature), with the enclosing
+                    // forall variables still bound. Before this, the body fell into the wrapper path and
+                    // `-> ops { forall ... }` built an object typed `ops` with pluralized sub-lists.
+                    await this.executeCreationMapping(attrMapping, sourceInstance, newObject, extraBindings);
+                    continue;
                 } else if (attrMapping.expression !== undefined) {
                     value = await this.evaluateExpressionAsync(attrMapping.expression, ctx);
                     if (attrMapping.valueMapping && attrMapping.valueMapping.length > 0) {
@@ -2013,7 +2811,9 @@ export class JjtlExecutor {
                     value = null;
                 }
 
-                newObject[attrMapping.targetAttribute] = this.applyCrossTypeResolution(value, attrMapping.targetAttribute) as JjelValue;
+                newObject[attrMapping.targetAttribute] = await this.resolveBinding(
+                    value, attrMapping.targetAttribute, newObject, { mapping: attrMapping, selfIsOwner: false }
+                ) as JjelValue;
             } else if (item.type === 'ForAllMapping') {
                 await this.executeForAllMappingOnObject(item as ForAllMappingAST, sourceInstance, newObject, extraBindings);
             } else if (item.type === 'AlertStatement') {
@@ -2035,45 +2835,19 @@ export class JjtlExecutor {
                 let letCtx = extraBindings
                     ? this.createInstanceContext(sourceInstance).child(extraBindings)
                     : this.createInstanceContext(sourceInstance);
+                const letVars: Record<string, JjelValue> = {};
                 for (const binding of letItem.bindings) {
-                    const value = await this.evaluateExpressionAsync(binding.value, letCtx);
+                    const value = await this.letValue(binding.value, letCtx);
+                    letVars[binding.name] = value;
                     letCtx = letCtx.child({ [binding.name]: value });
                 }
-                // Execute let body items inline on the same newObject
-                for (const bodyItem of letItem.body) {
-                    if (bodyItem.type === 'AttributeMapping') {
-                        const attrMapping = bodyItem as AttributeMappingAST;
-                        let value: JjelValue;
-                        if (attrMapping.objectCreation) {
-                            value = await this.executeObjectCreation(attrMapping.objectCreation, sourceInstance, extraBindings);
-                        } else if (attrMapping.expression !== undefined) {
-                            value = await this.evaluateExpressionAsync(attrMapping.expression, letCtx);
-                            if (attrMapping.valueMapping && attrMapping.valueMapping.length > 0) {
-                                const match = attrMapping.valueMapping.find(vm =>
-                                    this.valuesEqual(value, this.getLiteralValue(vm.sourceValue))
-                                );
-                                if (match) value = this.getLiteralValue(match.targetValue);
-                            }
-                        } else if (attrMapping.conversion?.expression) {
-                            value = this.applyValueMappings(
-                                await this.evaluateExpressionAsync(attrMapping.conversion.expression, letCtx),
-                                attrMapping.conversion.mappings
-                            );
-                        } else if (attrMapping.sourceAttribute) {
-                            value = this.evaluatePropertyPath(attrMapping.sourceAttribute, letCtx);
-                        } else {
-                            value = null;
-                        }
-                        newObject[attrMapping.targetAttribute] = this.applyCrossTypeResolution(value, attrMapping.targetAttribute) as JjelValue;
-                    } else if (bodyItem.type === 'ForAllMapping') {
-                        await this.executeForAllMappingOnObject(bodyItem as ForAllMappingAST, sourceInstance, newObject, extraBindings);
-                    }
-                    // Nested let, alert, notify inside object creation let body are handled recursively
-                }
+                // The let body runs on the same newObject, with the let variables
+                // bound in every nested body (forall, created objects, -> feature { }).
+                await this.executeCreationBody(
+                    letItem.body, sourceInstance, newObject, { ...(extraBindings || {}), ...letVars }
+                );
             }
         }
-
-        return newObject;
     }
 
     /**
@@ -2084,16 +2858,40 @@ export class JjtlExecutor {
     private async executeForAllMapping(
         forall: ForAllMappingAST,
         sourceInstance: any,
-        targetInstance: any
+        targetInstance: any,
+        alias?: string,
+        letBindings?: Record<string, JjelValue>
     ): Promise<void> {
-        const results = await this.runForAll(forall, sourceInstance);
+        const results = await this.runForAll(forall, sourceInstance, this.aliasBindings(sourceInstance, alias, letBindings));
         if (results.length === 0) return;
 
         const ownerClassName = targetInstance?.__type || targetInstance?.className || '';
         const propName = this.resolveForAllFeature(ownerClassName, forall.objectCreation.targetClass);
 
+        this.noteNestedParent(targetInstance, results);
         const existing = targetInstance[propName];
         targetInstance[propName] = Array.isArray(existing) ? [...existing, ...results] : results;
+    }
+
+    /**
+     * The rule's source alias as an extra binding. Nested bodies (forall, created
+     * objects, `-> feature { ... }`) build their context from the source instance
+     * alone, so without it `a.name` read null below rule level.
+     *
+     * The variables of the enclosing `let` statements travel the same way, for the
+     * same reason. Their names carry `$`, so they cannot shadow the alias.
+     */
+    private aliasBindings(
+        sourceInstance: any,
+        alias?: string,
+        letBindings?: Record<string, JjelValue>
+    ): Record<string, JjelValue> | undefined {
+        const hasLet = !!letBindings && Object.keys(letBindings).length > 0;
+        if (!alias && !hasLet) return undefined;
+        return {
+            ...(alias ? { [alias]: this.bindSourceValue(sourceInstance) } : {}),
+            ...(hasLet ? letBindings : {}),
+        };
     }
 
     /**
@@ -2115,6 +2913,7 @@ export class JjtlExecutor {
         );
         const propName = this.resolveForAllFeature(ownerClassName, forall.objectCreation.targetClass);
 
+        this.noteNestedParent(parentObject, results);
         const existing = parentObject[propName];
         parentObject[propName] = (Array.isArray(existing)
             ? [...(existing as any[]), ...results]
@@ -2129,14 +2928,21 @@ export class JjtlExecutor {
         body: MappingBodyItemAST[],
         sourceInstance: any,
         targetInstance: any,
-        letCtx: EvaluationContext
+        letCtx: EvaluationContext,
+        alias?: string,
+        letBindings: Record<string, JjelValue> = {}
     ): Promise<void> {
         for (const item of body) {
             if (item.type === 'AttributeMapping') {
                 const mapping = item as AttributeMappingAST;
                 let value: JjelValue;
                 if (mapping.objectCreation) {
-                    value = await this.executeObjectCreation(mapping.objectCreation, sourceInstance);
+                    // Placed into the feature like at rule level (executeAttributeMapping).
+                    await this.executeCreationMapping(
+                        mapping, sourceInstance, targetInstance, this.aliasBindings(sourceInstance, alias, letBindings)
+                    );
+                    this.stats.attributeMappingsExecuted++;
+                    continue;
                 } else if (mapping.expression !== undefined) {
                     value = await this.evaluateExpressionAsync(mapping.expression, letCtx);
                     if (mapping.valueMapping && mapping.valueMapping.length > 0) {
@@ -2156,10 +2962,13 @@ export class JjtlExecutor {
                 } else {
                     value = null;
                 }
-                targetInstance[mapping.targetAttribute] = fromJjelValue(this.applyCrossTypeResolution(value, mapping.targetAttribute));
+                targetInstance[mapping.targetAttribute] = fromJjelValueKeepingTargets(await this.resolveBinding(
+                    value, mapping.targetAttribute, targetInstance,
+                    { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias, Object.keys(letBindings)) }
+                ));
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
-                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance);
+                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias, letBindings);
             } else if (item.type === 'AlertStatement') {
                 const msg = this.evaluateExpression((item as AlertStatementAST).message, letCtx);
                 await getUIBridge().showAlert(String(msg ?? ''), (item as AlertStatementAST).alertType ?? 'info');
@@ -2170,11 +2979,13 @@ export class JjtlExecutor {
                 // Nested let
                 const nested = item as LetStatementAST;
                 let nestedCtx = letCtx;
+                const nestedVars: Record<string, JjelValue> = { ...letBindings };
                 for (const binding of nested.bindings) {
-                    const value = await this.evaluateExpressionAsync(binding.value, nestedCtx);
+                    const value = await this.letValue(binding.value, nestedCtx);
+                    nestedVars[binding.name] = value;
                     nestedCtx = nestedCtx.child({ [binding.name]: value });
                 }
-                await this.executeLetBody(nested.body, sourceInstance, targetInstance, nestedCtx);
+                await this.executeLetBody(nested.body, sourceInstance, targetInstance, nestedCtx, alias, nestedVars);
             }
         }
     }
@@ -2187,7 +2998,9 @@ export class JjtlExecutor {
         sourceInstance: any,
         targetInstance: any,
         letCtx: EvaluationContext,
-        traceLink: TraceLinkBuilder
+        traceLink: TraceLinkBuilder,
+        alias?: string,
+        letBindings: Record<string, JjelValue> = {}
     ): Promise<void> {
         for (const item of body) {
             if (item.type === 'AttributeMapping') {
@@ -2198,7 +3011,16 @@ export class JjtlExecutor {
                 const expressionSource = hasExpression ? this.getExpressionSource(mapping.conversion!.expression!) : undefined;
 
                 if (mapping.objectCreation) {
-                    value = await this.executeObjectCreation(mapping.objectCreation, sourceInstance);
+                    // Placed into the feature like at rule level (executeAttributeMappingWithTrace).
+                    const created = await this.executeCreationMapping(
+                        mapping, sourceInstance, targetInstance, this.aliasBindings(sourceInstance, alias, letBindings)
+                    );
+                    traceLink.addBinding(
+                        null, mapping.targetAttribute, undefined, null,
+                        created === undefined ? null : created, false, undefined, undefined
+                    );
+                    this.stats.attributeMappingsExecuted++;
+                    continue;
                 } else if (mapping.expression !== undefined) {
                     value = await this.evaluateExpressionAsync(mapping.expression, letCtx);
                     sourceValue = fromJjelValue(value);
@@ -2224,10 +3046,14 @@ export class JjtlExecutor {
                     value = null;
                 }
 
-                const resolved = this.applyCrossTypeResolution(value, mapping.targetAttribute);
-                const finalValue = fromJjelValue(resolved);
+                const termsFrom = this.pendingTerms.length;
+                const resolved = await this.resolveBinding(
+                    value, mapping.targetAttribute, targetInstance,
+                    { mapping, selfIsOwner: this.isSlotOfMatched(mapping, alias, Object.keys(letBindings)) }
+                );
+                const finalValue = fromJjelValueKeepingTargets(resolved);
                 targetInstance[mapping.targetAttribute] = finalValue;
-                const invertible = this.isBindingInvertible(mapping);
+                const invertible = this.isBindingInvertible(mapping) && this.pendingTerms.length === termsFrom;
                 const userProvided = mapping.expression !== undefined
                     ? this.isUserProvidedExpression(mapping.expression)
                     : false;
@@ -2241,9 +3067,10 @@ export class JjtlExecutor {
                     invertible ? this.computeInverseExpression(mapping) : undefined,
                     userProvided || undefined
                 );
+                this.attachTerms(termsFrom, traceLink);
                 this.stats.attributeMappingsExecuted++;
             } else if (item.type === 'ForAllMapping') {
-                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance);
+                await this.executeForAllMapping(item as ForAllMappingAST, sourceInstance, targetInstance, alias, letBindings);
             } else if (item.type === 'AlertStatement') {
                 const msg = this.evaluateExpression((item as AlertStatementAST).message, letCtx);
                 await getUIBridge().showAlert(String(msg ?? ''), (item as AlertStatementAST).alertType ?? 'info');
@@ -2253,11 +3080,13 @@ export class JjtlExecutor {
             } else if (item.type === 'LetStatement') {
                 const nested = item as LetStatementAST;
                 let nestedCtx = letCtx;
+                const nestedVars: Record<string, JjelValue> = { ...letBindings };
                 for (const binding of nested.bindings) {
-                    const value = await this.evaluateExpressionAsync(binding.value, nestedCtx);
+                    const value = await this.letValue(binding.value, nestedCtx);
+                    nestedVars[binding.name] = value;
                     nestedCtx = nestedCtx.child({ [binding.name]: value });
                 }
-                await this.executeLetBodyWithTrace(nested.body, sourceInstance, targetInstance, nestedCtx, traceLink);
+                await this.executeLetBodyWithTrace(nested.body, sourceInstance, targetInstance, nestedCtx, traceLink, alias, nestedVars);
             }
         }
     }
@@ -2273,16 +3102,16 @@ export class JjtlExecutor {
      */
     private createInstanceContext(sourceInstance: any, alias?: string): EvaluationContext {
         const bindings: Record<string, JjelValue> = {
-            source: shallowToJjelValue(sourceInstance),
-            self: shallowToJjelValue(sourceInstance),
-            it: shallowToJjelValue(sourceInstance),
+            source: this.bindSourceValue(sourceInstance),
+            self: this.bindSourceValue(sourceInstance),
+            it: this.bindSourceValue(sourceInstance),
         };
 
         // Add instance properties directly — use proxyEntries to capture proxy getter keys
         if (sourceInstance && typeof sourceInstance === 'object') {
             for (const [key, value] of proxyEntries(sourceInstance)) {
                 if (!key.startsWith('__')) {
-                    bindings[key] = shallowToJjelValue(
+                    bindings[key] = this.bindSourceValue(
                         key === 'parent' ? this.derefSourceRef(value) : value
                     );
                 }
@@ -2296,7 +3125,7 @@ export class JjtlExecutor {
 
         // Bind alias as an additional name for the source instance
         if (alias) {
-            bindings[alias] = shallowToJjelValue(sourceInstance);
+            bindings[alias] = this.bindSourceValue(sourceInstance);
         }
 
         // `parent` keyword: evaluates to the eContainer (owning DObject) of
@@ -2305,29 +3134,13 @@ export class JjtlExecutor {
         // Resolution order:
         //   1. User-defined feature named "parent" (already in bindings from proxyEntries)
         //   2. _containerId → look up the containing DObject in the source model
-        //   3. Fallback to .father / .eContainer / .owner (for L-layer proxies or tests)
+        //   3. Fallback to .father / .eContainer / .owner (for L-layer proxies or tests),
+        //      never for an element of the serialized source array (sourceContainerOf)
+        // The same lookup backs `x.parent` on views and handles (defineParentGetter).
         if (sourceInstance && typeof sourceInstance === 'object' && bindings.parent === undefined) {
-            let resolved = false;
-            const containerId = (sourceInstance as any)._containerId;
-            if (containerId && typeof containerId === 'string') {
-                const sourceArr = Array.isArray(this.context.sourceModel) ? this.context.sourceModel : [];
-                const parentObj = sourceArr.find((o: any) => o.id === containerId);
-                if (parentObj) {
-                    bindings.parent = shallowToJjelValue(parentObj);
-                    resolved = true;
-                }
-            }
-            if (!resolved) {
-                const container =
-                    (sourceInstance as any).father ??
-                    (sourceInstance as any).eContainer ??
-                    (sourceInstance as any).owner ??
-                    null;
-                if (container !== null && container !== undefined) {
-                    // Same dereference as inside a forall: a container arriving as
-                    // { __ref: id } is resolved to the source object it names.
-                    bindings.parent = shallowToJjelValue(this.derefSourceRef(container));
-                }
+            const container = this.sourceContainerOf(sourceInstance);
+            if (container !== undefined) {
+                bindings.parent = this.bindSourceValue(container);
             }
         }
 
@@ -2399,6 +3212,16 @@ export class JjtlExecutor {
      *   function call AST node.
      */
     private evaluateExpression(expr: ExpressionAST, ctx: EvaluationContext): JjelValue {
+        // An interactive call nested inside another expression opens no dialog:
+        // only a whole expression is awaited (evaluateExpressionAsync). The JjEL
+        // path fails the whole expression in its evaluator; the legacy path does
+        // the same here, with the same warning, instead of a silent null operand.
+        const nested = this.findNestedInteractive(expr);
+        if (nested) {
+            this.warnings.push(`Expression evaluation failed (JjelExpression): Function '${nested}' is not defined`);
+            return null;
+        }
+
         // Special case: resolve(expr) / resolve(expr, TargetType) — the second
         // argument is an identifier that names a target class; it must NOT be
         // evaluated (no binding exists for class names in the value context).
@@ -2412,10 +3235,19 @@ export class JjtlExecutor {
             const fc = expr as FunctionCallAST;
             if (fc.callee.type === 'Identifier') {
                 const fnName = (fc.callee as IdentifierAST).name;
-                const builtin = ctx.getBuiltin(fnName);
+                // A helper parameter that holds a function shadows a helper or
+                // builtin of the same name; one that holds a value does not (SPEC §3.4)
+                const shadow = ctx.shadowedBuiltins?.has(fnName) ? ctx.get(fnName) : undefined;
+                const shadowed = !!shadow && typeof shadow === 'object' && '__jjelFunction' in shadow;
+                const builtin = shadowed ? undefined : ctx.getBuiltin(fnName);
                 if (builtin) {
-                    const args = fc.arguments.map(arg => this.evaluateExpression(arg, ctx));
-                    return builtin.call(args, ctx);
+                    try {
+                        const args = fc.arguments.map(arg => this.evaluateExpression(arg, ctx));
+                        return builtin.call(args, ctx);
+                    } catch (error) {
+                        if (error instanceof JjtlBuiltinError) this.withOrigin(error).locate(expr);
+                        throw error;
+                    }
                 }
                 // Also check if it's a function value in context
                 const fnValue = ctx.get(fnName);
@@ -2429,16 +3261,115 @@ export class JjtlExecutor {
         }
 
         // Convert JjTL AST to JjEL AST and delegate to JjEL evaluator
+        const outerReads = this.unresolvedReads;
+        this.unresolvedReads = new Set();
+        const outerDemandReads = this.demandReads;
+        this.demandReads = new Set();
         try {
             const jjelExpr = toJjelAst(expr);
             return this.jjelEvaluator.evaluate(jjelExpr, ctx);
         } catch (error) {
-            // Log and fall back to null on evaluation errors
+            // A builtin that failed stops the mapping, as on the legacy fast path
+            // above (R-FA-11), and so does a JjEL method that failed (R-FA-12):
+            // rethrown, naming the expression. Any other evaluation error, a call
+            // to a name that resolves to nothing or a read on null among them,
+            // is logged and falls back to null.
+            if (error instanceof JjtlBuiltinError) {
+                this.withOrigin(error).locate(expr);
+                throw error;
+            }
+            const method = methodFailureOf(error);
+            if (method !== undefined) {
+                const failed = new JjtlBuiltinError(method, error instanceof Error ? error.message : String(error), 'Method');
+                this.withOrigin(failed).locate(expr);
+                throw failed;
+            }
             const errorMessage = error instanceof Error ? error.message : String(error);
             console.warn(`[JjTL Executor] JjEL evaluation failed for ${expr.type}: ${errorMessage}`);
             this.warnings.push(`Expression evaluation failed (${expr.type}): ${errorMessage}`);
             return null;
+        } finally {
+            const reads = this.unresolvedReads;
+            this.unresolvedReads = outerReads;
+            if (reads.size > 0) this.warnUnresolvedReads(expr, reads);
+            const demandReads = this.demandReads;
+            this.demandReads = outerDemandReads;
+            if (demandReads.size > 0) this.warnDemandReads(expr, demandReads);
         }
+    }
+
+    /**
+     * Names the rule and source element the run was in when a builtin (R-FA-13)
+     * or a method (R-FA-12) failed: a binding's error prefix does not name the
+     * rule. The innermost call sets it; the enclosing ones keep it.
+     */
+    private withOrigin(error: JjtlBuiltinError): JjtlBuiltinError {
+        const { currentRuleName, currentInstanceName } = this.context;
+        if (!error.origin && currentRuleName) error.origin = ` (rule '${currentRuleName}', source element '${currentInstanceName ?? '?'}')`;
+        return error;
+    }
+
+    /**
+     * One warning per expression that read a member of a reference absent from
+     * the source model (see liftSourceRefs). Neither JjEL AST keeps its source
+     * text, so the expression is named by its position.
+     */
+    private warnUnresolvedReads(expr: ExpressionAST, reads: Set<string>): void {
+        const rule = this.context.currentRuleName ?? 'transformation';
+        const start = expr.location?.start;
+        const where = start ? `expression at line ${start.line}, column ${start.column}` : `${expr.type} expression`;
+        const msg = `Rule '${rule}', ${where}: read ${[...reads].join(', ')}, ` +
+            `a reference to an object that is not in the source model; the value is null.`;
+        if (!this.warnings.includes(msg)) this.warnings.push(msg);
+    }
+
+    /**
+     * One warning per property read on a demand of an expression, for each source
+     * element it runs on (P-2026-11-08-1025). `expr` is undefined for the JjEL
+     * argument of `resolve`, evaluated outside evaluateExpression.
+     */
+    private warnDemandReads(expr: ExpressionAST | undefined, reads: Set<string>): void {
+        const start = expr?.location?.start;
+        const where = start ? `expression at line ${start.line}, column ${start.column}` : 'expression';
+        const { currentRuleName, currentInstanceName } = this.context;
+        const origin = ` (rule '${currentRuleName ?? 'transformation'}', source element '${currentInstanceName ?? '?'}')`;
+        for (const read of reads) {
+            const [property, source] = read.split('\0');
+            const msg = `Read of property '${property}' on a demand in ${where}${origin}: the result of '${source}', ` +
+                'a demand, has no properties; the value is null; a demand is carried out only where a binding ' +
+                'places it; bind it with let, or read a bound value with envValue';
+            if (!this.warnings.includes(msg)) this.warnings.push(msg);
+        }
+    }
+
+    /**
+     * The name of the first interactive call (prompt, confirm, input) found
+     * strictly below `expr` in the legacy JjTL AST, depth-first. A JjEL
+     * wrapper is not entered: its evaluator reports the call itself.
+     */
+    private findNestedInteractive(expr: ExpressionAST): string | undefined {
+        const NAMES: Record<string, string> = {
+            PromptExpression: 'prompt', ConfirmExpression: 'confirm', InputExpression: 'input',
+        };
+        const visit = (node: any, isRoot: boolean): string | undefined => {
+            if (!node || typeof node !== 'object') return undefined;
+            if (Array.isArray(node)) {
+                for (const el of node) {
+                    const found = visit(el, false);
+                    if (found) return found;
+                }
+                return undefined;
+            }
+            if (typeof node.type !== 'string' || node.type === 'JjelExpression') return undefined;
+            if (!isRoot && NAMES[node.type]) return NAMES[node.type];
+            for (const key of Object.keys(node)) {
+                if (key === 'location') continue;
+                const found = visit(node[key], false);
+                if (found) return found;
+            }
+            return undefined;
+        };
+        return visit(expr, true);
     }
 
     /**
@@ -2491,10 +3422,13 @@ export class JjtlExecutor {
             const opts = ie.options
                 ? ie.options.map(o => fromJjelValue(this.evaluateExpression(o, ctx)))
                 : undefined;
+            const defaultVal = ie.defaultValue
+                ? fromJjelValue(this.evaluateExpression(ie.defaultValue, ctx))
+                : undefined;
             const result = await getUIBridge().showInput(
                 String(msg ?? ''),
                 typeHint,
-                undefined,
+                defaultVal,
                 Array.isArray(opts) ? opts.map(String) : undefined
             );
             if (result.cancelled) return null;
@@ -2522,9 +3456,1081 @@ export class JjtlExecutor {
      * @param value            The evaluated RHS value
      * @param targetAttribute  The target attribute being bound (used only for error messages)
      */
-    private applyCrossTypeResolution(value: any, targetAttribute: string): any {
+    /**
+     * Report a resolution fallback as a warning, naming the rule and the source element
+     * whose binding hit it (P-2026-11-02-1742). What the executor binds does not change.
+     * The same message is reported once, so a forall does not repeat it per element.
+     */
+    private reportFallback(message: string): void {
+        const where = this.context.currentRuleName
+            ? ` (rule '${this.context.currentRuleName}', source element '${this.context.currentInstanceName ?? '?'}')`
+            : '';
+        const msg = `Unresolved reference: ${message}${where}.`;
+        if (!this.warnings.includes(msg)) this.warnings.push(msg);
+    }
+
+
+    // ============================================
+    // SLICE B: CALLED, LAZY AND DELEGATING RULES (P-2026-11-02-2224)
+    // ============================================
+
+    /** `Class -> Target`, `rule name(...) -> Target`, `lazy Class -> Target`, `= ...` for delegations. */
+    private ruleLabel(rule: ClassMappingAST): string {
+        const head = rule.ruleKind === 'called'
+            ? `${rule.unique ? 'unique ' : ''}rule ${rule.ruleName}(${(rule.parameters ?? []).map(p => p.name).join(', ')})`
+            : `${rule.ruleKind === 'lazy' ? (rule.unique ? 'unique lazy ' : 'lazy ') : ''}` +
+              rule.sources.map(s => s.className).join(', ');
+        return rule.result ? `${head} = ...` : `${head} -> ${rule.targetClass}`;
+    }
+
+    /**
+     * Register every called rule as a JjEL builtin that returns a demand; a name taken by a
+     * helper, a builtin or another called rule is an error.
+     */
+    private registerRules(): void {
+        this.registerEnvironmentBuiltins();
+        for (const rule of this.ast.rules ?? []) {
+            if (rule.ruleKind !== 'called' || !rule.ruleName) continue;
+            const name = rule.ruleName;
+            if (this.context.evalContext.getBuiltin(name)) {
+                this.errors.push(`Called rule '${name}' has the name of a helper, a builtin or another called rule.`);
+                continue;
+            }
+            const params = (rule.parameters ?? []).map(p => p.name);
+            this.context.evalContext.registerBuiltin(name, createFunction(params, (args: JjelValue[]) =>
+                this.makeDemand({ kind: 'call', rule, args: [...args], callerEnv: this.currentEnvironment() }) as JjelValue
+            ));
+        }
+    }
+
+    /**
+     * Register the host builtins of the options (SPEC §7.2). A name taken by an executor
+     * builtin, a helper or a called rule is an error: the run stops before pass 1.
+     */
+    private registerHostBuiltins(): void {
+        const ctx = this.context.evalContext;
+        for (const [name, fn] of Object.entries(this.options.hostBuiltins ?? {})) {
+            if (ctx.getBuiltin(name)) {
+                this.errors.push(`Host builtin '${name}' has the name of a builtin, a helper or a called rule.`);
+                continue;
+            }
+            ctx.registerBuiltin(name, fn);
+        }
+    }
+
+    /**
+     * The environment as JjEL sees it (R-JTG-5): `extendEnv(names, values)` returns a new
+     * frame over the current environment, each value a closure over the current
+     * environment, the binding site; `envHas(name)`; `envLookup(name)`, the bound value as
+     * a demand lowered under its closure's environment; unbound, it fails as envValue does;
+     * `envValue(name[, env])`, the bound value as bound, never a demand, read from the
+     * current environment or from an `extendEnv` marker; unbound, it fails (R-FA-11).
+     */
+    private registerEnvironmentBuiltins(): void {
+        const ctx = this.context.evalContext;
+        const list = (v: any): any[] => (Array.isArray(v) ? v : v == null ? [] : [v]);
+        ctx.registerBuiltin('extendEnv', createFunction(['names', 'values'], (args: JjelValue[]) => {
+            const names = list(args[0]).map(n => String(n));
+            const values = list(args[1]);
+            const site = this.currentEnvironment();
+            const bindings = new Map<string, Closure>();
+            names.forEach((n, i) => bindings.set(n, { value: values[i] ?? null, env: site }));
+            return this.envMarker({ parent: site, bindings }) as JjelValue;
+        }));
+        ctx.registerBuiltin('envHas', createFunction(['name'], (args: JjelValue[]) =>
+            this.lookupClosure(this.currentEnvironment(), String(args[0])) !== undefined
+        ));
+        ctx.registerBuiltin('envLookup', createFunction(['name'], (args: JjelValue[]) => {
+            const name = String(args[0]);
+            const closure = this.lookupClosure(this.currentEnvironment(), name);
+            if (!closure) throw new Error(`'${name}' is not bound in the environment; envHas tests it`);
+            return this.makeDemand({ kind: 'closure', name, closure }) as JjelValue;
+        }));
+        ctx.registerBuiltin('envValue', createFunction(['name', 'env'], (args: JjelValue[]) => {
+            const name = String(args[0]);
+            const closure = this.lookupClosure(this.environmentOf(args[1]) ?? this.currentEnvironment(), name);
+            if (!closure) throw new Error(`'${name}' is not bound in the environment; envHas tests it`);
+            return closure.value as JjelValue;
+        }));
+    }
+
+    private envMarker(env: Environment): { __jjtlEnv: number } {
+        const id = this.environments.size + 1;
+        this.environments.set(id, env);
+        return { __jjtlEnv: id };
+    }
+
+    private environmentOf(value: any): Environment | undefined {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        const id = (value as any).__jjtlEnv;
+        return typeof id === 'number' ? this.environments.get(id) : undefined;
+    }
+
+    private lookupClosure(env: Environment, name: string): Closure | undefined {
+        for (let e: Environment | null = env; e; e = e.parent) {
+            const c = e.bindings.get(name);
+            if (c) return c;
+        }
+        return undefined;
+    }
+
+    /**
+     * The structural key of an environment: the visible bindings, innermost first wins,
+     * sorted by name, each as its value's identity and its closure's key. Empty is ''.
+     */
+    private envKey(env: Environment): string {
+        if (env === EMPTY_ENVIRONMENT) return '';
+        const cached = this.envKeys.get(env);
+        if (cached !== undefined) return cached;
+        const visible = new Map<string, Closure>();
+        for (let e: Environment | null = env; e; e = e.parent) {
+            for (const [n, c] of e.bindings) if (!visible.has(n)) visible.set(n, c);
+        }
+        const key = [...visible.keys()].sort()
+            .map(n => `${n}=${this.valueKey(visible.get(n)!.value)}@{${this.envKey(visible.get(n)!.env)}}`)
+            .join(';');
+        this.envKeys.set(env, key);
+        return key;
+    }
+
+    /** The identity of a bound value: a source element by id, an object by first sight. */
+    private valueKey(value: any): string {
+        if (value == null || typeof value !== 'object') return JSON.stringify(value) ?? String(value);
+        if (Array.isArray(value)) return `[${value.map(v => this.valueKey(v)).join(',')}]`;
+        const el = this.asSourceElement(value);
+        if (el && (el.id ?? el.name) != null) return `#${el.id ?? el.name}`;
+        let n = this.objectKeys.get(value);
+        if (n === undefined) { n = ++this.objectKeyCount; this.objectKeys.set(value, n); }
+        return `@${n}`;
+    }
+
+    /** `{ x := Var 'a', ... }` for the application stack; empty for the empty environment. */
+    private describeBindings(env: Environment): string {
+        const visible = new Map<string, Closure>();
+        for (let e: Environment | null = env; e; e = e.parent) {
+            for (const [n, c] of e.bindings) if (!visible.has(n)) visible.set(n, c);
+        }
+        if (visible.size === 0) return '';
+        return ` with { ${[...visible].map(([n, c]) => `${n} := ${this.describeSubject(c.value)}`).join(', ')} }`;
+    }
+
+    private makeDemand(demand: Demand): { __jjtlDemand: number } {
+        const id = this.demands.size + 1;
+        this.demands.set(id, demand);
+        return { __jjtlDemand: id };
+    }
+
+    private demandOf(value: any): Demand | undefined {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        const id = (value as any).__jjtlDemand;
+        return typeof id === 'number' ? this.demands.get(id) : undefined;
+    }
+
+    /** The environment of the rule application in progress; empty outside one. */
+    private currentEnvironment(): TraceEnvironment {
+        return this.applicationStack.length > 0
+            ? this.applicationStack[this.applicationStack.length - 1].env
+            : EMPTY_ENVIRONMENT;
+    }
+
+    /**
+     * A binding's value: demands realized first, then resolved and placed as before. A
+     * value bound into an `Expression` or `Action` feature is a term instead: parsed
+     * here and translated by settleTerms (R-DCN-45); `site` says where it comes from.
+     */
+    private async resolveBinding(value: any, targetAttribute: string, owner?: any, site?: BindingSite): Promise<any> {
+        const feature = this.targetFeatureOf(owner, targetAttribute);
+        const kind = feature?.attributeType;
+        if (feature && !feature.isReference && (kind === 'Expression' || kind === 'Action')) {
+            return this.deferTerms(value, targetAttribute, owner, kind, feature.attributeMany, site);
+        }
+        if (this.holdsTranslate(value)) {
+            throw new Error(`translate(...) is bound to '${targetAttribute}', which is not typed Expression or Action`);
+        }
+        const reach: Reach = { feature: targetAttribute, typeName: feature?.typeName };
+        return this.applyCrossTypeResolution(await this.realizeDemands(value, false, reach), targetAttribute, owner);
+    }
+
+    /** The declared type of `featureName` on the class of `owner`, own or inherited, or undefined. */
+    private featureTypeOf(owner: any, featureName: string): string | undefined {
+        return this.targetFeatureOf(owner, featureName)?.typeName;
+    }
+
+    /** The feature `featureName` of the class of `owner`, own or inherited, or undefined. */
+    private targetFeatureOf(owner: any, featureName: string): TargetFeatureInfo | undefined {
+        const start = owner?.className ?? owner?.__type;
+        if (typeof start !== 'string') return undefined;
+        const seen = new Set<string>();
+        const stack = [start];
+        while (stack.length) {
+            const n = stack.pop()!;
+            if (seen.has(n)) continue;
+            seen.add(n);
+            const f = this.resolveTargetFeature(n, featureName);
+            if (f) return f;
+            stack.push(...(this.targetClasses.get(n)?.superNames || []));
+        }
+        return undefined;
+    }
+
+    // ============================================
+    // EXPRESSION AND ACTION VALUES (R-DCN-45, P-2026-11-28-2325)
+    // ============================================
+
+    private translateOf(value: any): TranslateRequest | undefined {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        const id = (value as any).__jjtlTerm;
+        return typeof id === 'number' ? this.translateRequests.get(id) : undefined;
+    }
+
+    private holdsTranslate(value: any): boolean {
+        return Array.isArray(value) ? value.some(v => this.holdsTranslate(v)) : this.translateOf(value) !== undefined;
+    }
+
+    /** True when `mapping` binds a slot of the matched element as it is: `f`, `alias.f`, `self.f`, or `f -> g`. */
+    private isSlotOfMatched(mapping: AttributeMappingAST, alias?: string, letNames: readonly string[] = []): boolean {
+        if (mapping.objectCreation || mapping.valueMapping?.length) return false;
+        if (mapping.expression === undefined) {
+            return !!mapping.sourceAttribute && !mapping.conversion && !mapping.sourceAttribute.includes('.');
+        }
+        const ex: any = mapping.expression;
+        const inner: any = ex.type === 'JjelExpression' ? (ex as JjelExpressionWrapperAST).expression : ex;
+        if (inner?.type === 'Identifier') return inner.name !== alias && inner.name !== 'self' && !letNames.includes(inner.name);
+        if (inner?.type === 'MemberAccess') {
+            const obj = inner.object;
+            return obj?.type === 'Identifier' && (obj.name === 'self' || (alias !== undefined && obj.name === alias));
+        }
+        return false;
+    }
+
+    /** `rule 'R', binding 'f' (line L:C) of 'x'`: where a term was bound, for its defects. */
+    private termWhere(feature: string, site?: BindingSite): string {
+        const loc = site?.mapping.location?.start;
+        const at = loc ? ` (line ${loc.line}:${loc.column})` : '';
+        const rule = this.context.currentRuleName ? `rule '${this.context.currentRuleName}', ` : '';
+        const of = this.context.currentInstanceName ? ` of '${this.context.currentInstanceName}'` : '';
+        return `${rule}binding '${feature}'${at}${of}`;
+    }
+
+    /**
+     * Parse the term(s) of a binding into an `Expression` or `Action` feature and record
+     * them for settleTerms. Returns the source text(s), which stay in the slot until then.
+     * A value that is not a text, or a text that does not parse, is a defect.
+     */
+    private deferTerms(value: any, feature: string, owner: any, kind: TermKind, many: boolean | undefined, site?: BindingSite): any {
+        const where = this.termWhere(feature, site);
+        if (value == null) return value;
+        const raw = fromJjelValue(value as JjelValue) as any;
+        // Items: [text, translate map or null]; a translate whose term is a list spreads.
+        const items: { text: any; explicit: any | null }[] = [];
+        const push = (v: any, viaMarker: boolean) => {
+            const req = viaMarker ? undefined : this.translateOf(v);
+            if (req) {
+                const texts = Array.isArray(req.text) ? req.text : [req.text];
+                for (const t of texts) items.push({ text: t, explicit: req.map ?? {} });
+            } else {
+                items.push({ text: v, explicit: null });
+            }
+        };
+        const list = Array.isArray(raw) || (this.translateOf(raw) && Array.isArray(this.translateOf(raw)!.text));
+        if (Array.isArray(raw)) raw.forEach(v => push(v, false)); else push(raw, false);
+        if (list && many === false) {
+            this.errors.push(`${where}: a list is bound to the single-valued ${kind} feature '${feature}'`);
+            return null;
+        }
+        const out: any[] = [];
+        items.forEach((item, i) => {
+            if (typeof item.text !== 'string') {
+                this.errors.push(`${where}: a ${kind} value must be a text, got ${item.text === null ? 'null' : typeof item.text}`);
+                out.push(null);
+                return;
+            }
+            const parsed = this.parseTerm(item.text, kind);
+            if ('error' in parsed) {
+                this.errors.push(`${where}: '${item.text}' does not parse as ${kind === 'Action' ? 'an Action' : 'an Expression'}: ${parsed.error}`);
+            } else {
+                this.pendingTerms.push({
+                    owner, feature, kind, index: list ? i : undefined, text: item.text, ast: parsed.ast,
+                    explicit: item.explicit, selfIsOwner: item.explicit === null && !!site?.selfIsOwner, where,
+                });
+            }
+            out.push(item.text);
+        });
+        return list ? out : out[0];
+    }
+
+    /** `text` as a term of `kind`: an expression strictly, an action in the DCN mode (both targets). */
+    private parseTerm(text: string, kind: TermKind): { ast: JjelExpression | JjelAction } | { error: string } {
+        const first = (es: { message: string; line: number; column: number }[]) =>
+            es.length ? `${es[0].message} at ${es[0].line}:${es[0].column}` : 'no result';
+        if (kind === 'Expression') {
+            const r = parseExpressionStrict(text);
+            return r.expression && r.errors.length === 0 ? { ast: r.expression } : { error: first(r.errors) };
+        }
+        const r = parseAction(text, { dcn: true });
+        return r.action && r.errors.length === 0 ? { ast: r.action } : { error: first(r.errors) };
+    }
+
+    /** Attach the terms recorded since `from` to the trace binding just added; true when there was any. */
+    private attachTerms(from: number, traceLink: TraceLinkBuilder): boolean {
+        if (this.pendingTerms.length === from) return false;
+        const binding = traceLink.lastBinding();
+        for (let i = from; i < this.pendingTerms.length; i++) this.pendingTerms[i].traceBinding = binding;
+        return true;
+    }
+
+    /**
+     * After pass 2: translate every pending term along the trace and write the printed
+     * image into its owner and its trace binding. Each defect (a name with no image or
+     * more than one, a `self` with no context, an unmapped slot, an image that does not
+     * parse back) goes to `errors`, so the run fails and returns no target model.
+     */
+    private settleTerms(targetModel: TargetModel, sourceInstances: Map<string, any[]>): void {
+        if (this.pendingTerms.length === 0) return;
+        const sourceNames = new Map<string, number>();
+        for (const list of sourceInstances.values()) {
+            for (const el of list) {
+                const n = el?.name;
+                if (typeof n === 'string' && n) sourceNames.set(n, (sourceNames.get(n) ?? 0) + 1);
+            }
+        }
+        const targetNames = new Map<string, number>();
+        for (const list of targetModel.instances.values()) {
+            for (const el of list) {
+                const n = el?.name;
+                if (typeof n === 'string' && n) targetNames.set(n, (targetNames.get(n) ?? 0) + 1);
+            }
+        }
+        for (const term of this.pendingTerms) {
+            const defects: string[] = [];
+            const printed = this.translateTerm(term, sourceNames, targetNames, defects);
+            if (printed === undefined || defects.length > 0) {
+                for (const d of [...new Set(defects)]) this.errors.push(`${term.where}: ${d}`);
+                continue;
+            }
+            this.writeTerm(term, printed);
+        }
+    }
+
+    /** Write `printed` where `term` was bound, and into its trace binding. */
+    private writeTerm(term: PendingTerm, printed: string): void {
+        if (term.index === undefined) {
+            term.owner[term.feature] = printed;
+            if (term.traceBinding) term.traceBinding.targetValue = printed;
+            return;
+        }
+        const slot = term.owner[term.feature];
+        if (Array.isArray(slot)) slot[term.index] = printed;
+        const tv = term.traceBinding?.targetValue;
+        if (Array.isArray(tv) && tv !== slot) tv[term.index] = printed;
+    }
+
+    /** The name the image of source element `name` has in the target, or a defect. */
+    private imageNameOf(name: string, sourceNames: Map<string, number>, targetNames: Map<string, number>): { name: string } | { defect: string } {
+        if ((sourceNames.get(name) ?? 0) > 1) {
+            return { defect: `'${name}' names ${sourceNames.get(name)} source elements: its image is ambiguous` };
+        }
+        const entries = (this.traceEntries(name, EMPTY_ENVIRONMENT) ?? []).filter(e => !e.rule.ruleKind);
+        if (entries.length === 0) return { defect: `'${name}' has no image: no rule maps it` };
+        if (entries.length > 1) {
+            const list = entries.map(e => `'${e.target?.name ?? '?'}' (${e.targetClass}, rule '${this.ruleLabel(e.rule)}')`).join(', ');
+            return { defect: `'${name}' has ${entries.length} images: ${list}` };
+        }
+        const t = entries[0].target;
+        const tn = t?.name;
+        if (typeof tn !== 'string' || !tn) return { defect: `the image of '${name}' (${entries[0].targetClass}) has no name to write it with` };
+        if ((targetNames.get(tn) ?? 0) > 1) {
+            return { defect: `the image of '${name}' is named '${tn}', a name ${targetNames.get(tn)} target elements share` };
+        }
+        return { name: tn };
+    }
+
+    /**
+     * The value of one entry of a `translate` map, as a target term: a JjEL text is
+     * parsed, a target element is written by its name, a source element by the name
+     * of its image.
+     */
+    private translateValueOf(v: any, key: string, sourceNames: Map<string, number>, targetNames: Map<string, number>): { expr: JjelExpression } | { defect: string } {
+        if (typeof v === 'string') {
+            const r = parseExpressionStrict(v);
+            return r.expression && r.errors.length === 0
+                ? { expr: r.expression }
+                : { defect: `the translate entry '${key}' maps to '${v}', which does not parse: ${r.errors[0]?.message ?? 'no result'}` };
+        }
+        const name = v && typeof v === 'object' ? v.name : undefined;
+        if (typeof name !== 'string' || !name) return { defect: `the translate entry '${key}' maps to a value that is neither a text nor a named element` };
+        if (v.__createdBy === 'JjTL') {
+            return (targetNames.get(name) ?? 0) > 1
+                ? { defect: `the translate entry '${key}' maps to '${name}', a name ${targetNames.get(name)} target elements share` }
+                : { expr: { type: 'Identifier', name } };
+        }
+        const image = this.imageNameOf(name, sourceNames, targetNames);
+        return 'defect' in image ? image : { expr: { type: 'Identifier', name: image.name } };
+    }
+
+    /** `term` translated and printed, with its defects added to `defects`; undefined when it cannot be printed. */
+    private translateTerm(term: PendingTerm, sourceNames: Map<string, number>, targetNames: Map<string, number>, defects: string[]): string | undefined {
+        // The explicit map: place keys go to a substitution through holes, so that the
+        // inserted target terms are never renamed as source names; name keys rename.
+        const places = new SubstitutionMap();
+        const holes = new SubstitutionMap();
+        const holeValues = new Map<string, JjelExpression>();
+        const names = new Map<string, JjelExpression>();
+        if (term.explicit !== null) {
+            const map = term.explicit && typeof term.explicit === 'object' && !Array.isArray(term.explicit) ? term.explicit : null;
+            if (!map) {
+                defects.push('the second argument of translate is not a map');
+                return undefined;
+            }
+            for (const [key, raw] of Object.entries(map)) {
+                const k = parseExpressionStrict(key);
+                const ke: any = k.expression && k.errors.length === 0 ? k.expression : null;
+                let place: JjelPlace | null = null;
+                if (ke?.type === 'MemberAccess' && ke.object?.type === 'Identifier' && ke.object.name === 'self') place = slotPlace(ke.property);
+                else if (ke?.type === 'StateAccess' && ke.object?.type === 'Identifier') place = statePlace(ke.object.name, ke.attribute);
+                if (!place && ke?.type !== 'Identifier') {
+                    defects.push(`the translate key '${key}' is neither a name nor a place ('self.f', 'x.[a]')`);
+                    continue;
+                }
+                const v = this.translateValueOf(fromJjelValue(raw as JjelValue), key, sourceNames, targetNames);
+                if ('defect' in v) { defects.push(v.defect); continue; }
+                if (place) {
+                    const hole = `__jjtl_term_${holeValues.size}`;
+                    holeValues.set(hole, v.expr);
+                    places.set(place, v.expr);
+                    holes.set(place, { type: 'Identifier', name: hole });
+                } else {
+                    names.set(ke.name, v.expr);
+                }
+            }
+        }
+        const explicit = term.explicit !== null;
+        const ownerClass = term.owner?.className ?? term.owner?.__type;
+        const checkSlots = (e: JjelExpression) => {
+            for (const p of readsOf(e)) {
+                if (p.kind !== 'slot') continue;
+                if (explicit) {
+                    defects.push(`'${placeText(p)}' is read and has no entry in the translate map`);
+                } else if (term.selfIsOwner && this.hasTargetClassIndex() && typeof ownerClass === 'string'
+                    && !this.targetFeatureOf(term.owner, p.feature)) {
+                    defects.push(`'${placeText(p)}' has no image: the target class '${ownerClass}' has no feature '${p.feature}'`);
+                }
+            }
+        };
+        const renameName = (n: string): string | JjelExpression | undefined => {
+            const hv = holeValues.get(n);
+            if (hv) return hv;
+            const named = names.get(n);
+            if (named) return named;
+            if (n === 'self') {
+                if (explicit) defects.push(`'self' has no image: the translate map binds no 'self'`);
+                else if (!term.selfIsOwner) {
+                    defects.push(`'self' has no image: the bound value is not a slot of the matched element; bind it with translate(..., { 'self': ... })`);
+                }
+                return undefined;
+            }
+            if (n === 'model' || n === 'event') return undefined;
+            if (!sourceNames.has(n)) return undefined;
+            const image = this.imageNameOf(n, sourceNames, targetNames);
+            if ('defect' in image) { defects.push(image.defect); return undefined; }
+            return image.name;
+        };
+        try {
+            let printed: string;
+            if (term.kind === 'Expression') {
+                const e1 = substitute(term.ast as JjelExpression, holes);
+                checkSlots(e1);
+                printed = printJjel(renameFree(e1, renameName));
+            } else {
+                const a = term.ast as JjelAction;
+                const a1 = substituteAction(a, holes, places);
+                checkSlots(a1.value);
+                const t = a.target;
+                const tp: JjelPlace | null = t.object.type !== 'Identifier' ? null
+                    : t.type === 'SlotTarget' ? (t.object.name === 'self' ? slotPlace(t.attribute) : null)
+                        : statePlace(t.object.name, t.attribute);
+                if (!(tp !== null && places.has(tp))) {
+                    // The receiver of the target is in the source vocabulary still.
+                    if (a1.target.type === 'SlotTarget') checkSlots({ type: 'MemberAccess', object: a1.target.object, property: a1.target.attribute });
+                    else checkSlots(a1.target.object);
+                    a1.target = { ...a1.target, object: renameFree(a1.target.object, renameName) } as JjelAction['target'];
+                }
+                printed = printAction({ ...a1, value: renameFree(a1.value, renameName) });
+            }
+            if (defects.length > 0) return undefined;
+            const back = this.parseTarget(printed, term.kind);
+            if (back) {
+                defects.push(`the translated term '${printed}' does not parse back: ${back}`);
+                return undefined;
+            }
+            return printed;
+        } catch (err) {
+            defects.push(err instanceof Error ? err.message : String(err));
+            return undefined;
+        }
+    }
+
+    /** Null when `printed` parses in the target: strictly, or as an action in plain mode, else in DCN mode. */
+    private parseTarget(printed: string, kind: TermKind): string | null {
+        if (kind === 'Expression') {
+            const r = parseExpressionStrict(printed);
+            return r.expression && r.errors.length === 0 ? null : (r.errors[0]?.message ?? 'no result');
+        }
+        const plain = parseAction(printed);
+        if (plain.action && plain.errors.length === 0) return null;
+        const dcn = parseAction(printed, { dcn: true });
+        return dcn.action && dcn.errors.length === 0 ? null : (dcn.errors[0]?.message ?? plain.errors[0]?.message ?? 'no result');
+    }
+
+    /** True when `value` holds something realizeDemands would replace. */
+    private needsRealization(value: any, fresh = false, reach?: Reach): boolean {
+        if (Array.isArray(value)) return value.some(el => this.needsRealization(el, fresh, reach));
+        return this.demandOf(value) !== undefined || this.sourceRuleOf(value, fresh, reach) !== undefined;
+    }
+
+    /**
+     * The source element `value` stands for and the matched rule that lowers it now, in
+     * the current environment: a delegating rule always (its result exists only once
+     * applied), any rule under a non-empty environment (implicit resolution inherits the
+     * environment down to the leaves, R-JTG-6). Otherwise undefined: the pass 1 target
+     * answers, through the resolution that follows, unless `fresh` asks for a new
+     * lowering (a bound value, step 5). For a class of lazy rules, the candidates
+     * instead: realizeLazy selects one. A class with both is settled by `reach`, the
+     * receiving feature (lazyOrMatched).
+     */
+    private sourceRuleOf(
+        value: any, fresh = false, reach?: Reach,
+    ): { element: any; rule?: ClassMappingAST; lazy?: ClassMappingAST[] } | undefined {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        if (value.__createdBy === 'JjTL' || this.demandOf(value) || this.environmentOf(value)) return undefined;
+        const element = this.asSourceElement(value);
+        if (!element) return undefined;
+        const className = this.detectSourceClassName(element);
+        const rules = className ? this.context.rulesBySourceType.get(className) : undefined;
+        // A class lowered by lazy rules: reaching the node is what applies one (R-JTG-7).
+        const lazy = className ? this.lazyBySourceType.get(className) : undefined;
+        if (lazy && lazy.length > 0) {
+            if (!rules || rules.length === 0) return { element, lazy };
+            const side = this.lazyOrMatched(element, lazy, rules, reach);
+            if (side !== 'matched') return { element, lazy: side };
+        }
+        // Ambiguity and absence stay with resolveValue, which reports them.
+        if (!rules || rules.length !== 1) return undefined;
+        const rule = rules[0];
+        if (!rule.result && !fresh && this.currentEnvironment() === EMPTY_ENVIRONMENT) return undefined;
+        return { element, rule };
+    }
+
+    /**
+     * A class with both matched and lazy rules: the lazy rules never match in pass 1, so
+     * they do not compete with the matched ones there (R-JTG-3, P-2026-11-04-0015). A binding
+     * that reaches a node of the class is settled by the type of its feature: the lazy rules
+     * whose target fits it, when no matched rule's does; the matched rule's pass 1 target
+     * when no lazy rule's does. Both fitting, or a reach with no feature type, is an error
+     * naming the rules. A delegating rule's result has no declared class, so it fits any type.
+     */
+    private lazyOrMatched(
+        element: any, lazy: ClassMappingAST[], matched: ClassMappingAST[], reach?: Reach,
+    ): ClassMappingAST[] | 'matched' {
+        const typeName = reach?.typeName;
+        const fits = (r: ClassMappingAST) => !!typeName && (!!r.result || this.classIsOrExtends(r.targetClass, typeName));
+        const lazyFit = lazy.filter(fits);
+        const matchedFit = matched.filter(fits);
+        if (lazyFit.length > 0 && matchedFit.length === 0) return lazyFit;
+        if (typeName && lazyFit.length === 0) return 'matched';
+        const labels = (rules: ClassMappingAST[]) => rules.map(r => `'${this.ruleLabel(r)}'`).join(', ');
+        const where = reach ? `binding '${reach.feature}'` : 'a value';
+        const why = typeName
+            ? `the type '${typeName}' of '${reach!.feature}' fits both`
+            : 'no feature type tells them apart';
+        throw new Error(
+            `${where} reaches ${this.describeSubject(element)}, lowered by matched ${labels(matched)} ` +
+            `and lazy ${labels(lazy)}: ${why}. Write resolve() for the matched target.`
+        );
+    }
+
+    /**
+     * The lazy rule that lowers `element`: the one whose guard holds, a rule without a
+     * guard always holding. None or several is an error naming the candidates.
+     */
+    private selectLazyRule(element: any, candidates: ClassMappingAST[]): ClassMappingAST {
+        const holding = candidates.filter(r =>
+            !r.condition || this.evaluateCondition(r.condition, element, r.sources[0]?.alias)
+        );
+        if (holding.length === 1) return holding[0];
+        const subject = this.describeSubject(element);
+        const labels = (rules: ClassMappingAST[]) => rules.map(r => `'${this.ruleLabel(r)}'`).join(', ');
+        if (holding.length === 0) {
+            throw new Error(`No lazy rule applies to ${subject}: the guard of ${labels(candidates)} is false.`);
+        }
+        throw new Error(`Ambiguous lazy rules for ${subject}: ${labels(holding)} all apply. A guard must select one.`);
+    }
+
+    /**
+     * A node of a lazy class, reached now: the selected rule is applied afresh under the
+     * current environment, or, when `unique`, once per (rule, source, environment).
+     */
+    private async realizeLazy(element: any, candidates: ClassMappingAST[]): Promise<any> {
+        const rule = this.selectLazyRule(element, candidates);
+        const env = this.currentEnvironment();
+        if (rule.unique) return this.realizeSource(element, rule, env);
+        const lowered = await this.applyRule(rule, { source: element, env });
+        if (rule.result) this.stats.classMappingsExecuted++;
+        return lowered;
+    }
+
+    /**
+     * Carry out the demands a value holds, element by element: a call applies its rule, a
+     * closure lowers its value under its own environment, a source element is lowered as
+     * sourceRuleOf says; each is replaced by the result, flattened into an enclosing
+     * collection. Any other value is returned unchanged, for the resolution that follows.
+     * With `fresh`, a source element of a matched class is lowered anew by its rule, not
+     * looked up: a bound value lowers like a lazy node (step 5, R-JTG-6, R-JTG-7).
+     */
+    private async realizeDemands(value: any, fresh = false, reach?: Reach): Promise<any> {
+        if (!this.needsRealization(value, fresh, reach)) return value;
+        if (Array.isArray(value)) {
+            const out: any[] = [];
+            for (const el of value) {
+                const realized = await this.realizeDemands(el, fresh, reach);
+                if (Array.isArray(realized) && !Array.isArray(el)) out.push(...realized);
+                else out.push(realized);
+            }
+            return out;
+        }
+        const demand = this.demandOf(value);
+        if (demand?.kind === 'call') return this.realizeCall(demand);
+        if (demand?.kind === 'closure') return this.realizeClosure(demand);
+        const { element, rule, lazy } = this.sourceRuleOf(value, fresh, reach)!;
+        if (lazy) return this.realizeLazy(element, lazy);
+        if (fresh) {
+            // Untraced: a reference to the element still means its pass 1 target.
+            const lowered = await this.applyRule(rule!, { source: element, env: this.currentEnvironment(), untraced: true });
+            if (rule!.result) this.stats.classMappingsExecuted++;
+            return lowered;
+        }
+        return this.realizeSource(element, rule!, this.currentEnvironment());
+    }
+
+    /**
+     * A call of a called rule: applied afresh (R-JTG-6), or, when the rule is `unique`, once
+     * per (rule, arguments, environment), a later equal call returning the same target
+     * (P-2026-11-03-2111). Arguments compare as bound values do: a source element by id, any
+     * other object by identity; the environment is the one the application runs under.
+     */
+    private async realizeCall(demand: CallDemand): Promise<any> {
+        const { rule, args, callerEnv } = demand;
+        if (!rule.unique) return this.applyRule(rule, { args, env: callerEnv });
+        const envParam = (rule.parameters ?? []).findIndex(p => p.paramType === 'Env');
+        const env = envParam >= 0 ? (this.environmentOf(args[envParam]) ?? callerEnv) : callerEnv;
+        const argKey = args.filter((_, i) => i !== envParam).map(a => this.valueKey(a)).join(',');
+        const key = `call|${this.ruleIds.get(rule)}|(${argKey})|${this.envKey(env)}`;
+        if (this.realized.has(key)) return this.realized.get(key);
+        // Registered at creation, before the bindings: a cycle back to this call gets the target.
+        const lowered = await this.applyRule(rule, { args, env: callerEnv, onCreated: t => this.realized.set(key, t) });
+        this.realized.set(key, lowered);
+        return lowered;
+    }
+
+    /**
+     * The value a `let` binds: its expression evaluated once, at the binding, with the calls
+     * and environment lookups it holds carried out there, so every use of the name means the
+     * same target (#515, P-2026-11-03-2111). A source element stays the element, for the
+     * binding that uses it to resolve.
+     */
+    private async letValue(expression: ExpressionAST, ctx: EvaluationContext): Promise<JjelValue> {
+        return this.realizeCalls(await this.evaluateExpressionAsync(expression, ctx));
+    }
+
+    private holdsDemand(value: any): boolean {
+        return Array.isArray(value) ? value.some(el => this.holdsDemand(el)) : this.demandOf(value) !== undefined;
+    }
+
+    /** realizeDemands for demands only: source elements are left as they are. */
+    private async realizeCalls(value: any): Promise<any> {
+        if (!this.holdsDemand(value)) return value;
+        if (Array.isArray(value)) {
+            const out: any[] = [];
+            for (const el of value) {
+                const realized = await this.realizeCalls(el);
+                if (Array.isArray(realized) && !Array.isArray(el)) out.push(...realized);
+                else out.push(realized);
+            }
+            return out;
+        }
+        const demand = this.demandOf(value)!;
+        return demand.kind === 'call' ? this.realizeCall(demand) : this.realizeClosure(demand);
+    }
+
+    /**
+     * A source element lowered by a matched rule under `env`, once per (rule, source,
+     * environment): the trace key of R-JTG-6. The rule's targets are registered under
+     * that key, so the resolution of a later binding finds them.
+     */
+    private async realizeSource(element: any, rule: ClassMappingAST, env: TraceEnvironment): Promise<any> {
+        const sourceKey = String(element?.id ?? element?.name ?? this.valueKey(element));
+        const key = `${this.ruleIds.get(rule)}|${sourceKey}|${this.envKey(env)}`;
+        if (this.realized.has(key)) return this.realized.get(key);
+        // Registered at creation, before the bindings: a cycle back to this source gets the target.
+        const lowered = await this.applyRule(rule, { source: element, env, onCreated: t => this.realized.set(key, t) });
+        this.realized.set(key, lowered);
+        if (rule.result) {
+            const targets = (Array.isArray(lowered) ? lowered : [lowered]).filter(isRuleTarget);
+            if (targets.length > 0) this.registerTargetsBySourceName(element, targets, rule, targets[0].__type, env);
+            this.stats.classMappingsExecuted++;
+        }
+        return lowered;
+    }
+
+    /**
+     * The value bound to a name, lowered where it was written: under the environment of
+     * its binding site, so the names of the use site are not captured (R-JTG-5). The
+     * closure is a frame of its own on the application stack. Each lookup lowers it
+     * afresh, even when the binding site's environment is empty: never a shared pass 1
+     * target, so one bound value may be placed twice (R-JTG-6).
+     */
+    private async realizeClosure(demand: ClosureDemand): Promise<any> {
+        const { closure } = demand;
+        const frame: ApplicationFrame = {
+            rule: `binding ${demand.name}`, source: this.describeSubject(closure.value), env: closure.env,
+        };
+        this.checkDepth(`binding ${demand.name}`, frame);
+        this.applicationStack.push(frame);
+        try {
+            return await this.realizeDemands(closure.value, true);
+        } finally {
+            this.applicationStack.pop();
+        }
+    }
+
+    private checkDepth(label: string, frame: ApplicationFrame): void {
+        if (this.applicationStack.length >= MAX_APPLICATION_DEPTH) {
+            throw new JjtlApplicationAbort(
+                `Rule application depth limit (${MAX_APPLICATION_DEPTH}) exceeded applying '${label}' ` +
+                `to ${frame.source}: a recursion that makes no progress.` +
+                this.applicationStackSuffix([...this.applicationStack, frame], 8)
+            );
+        }
+    }
+
+    /**
+     * Apply a called, lazy or delegating rule now, during pass 2, under `env`. A rule that
+     * creates a target returns it, after its body is bound; a delegating rule returns what
+     * its expression lowers to; a guard that fails returns null with a warning. `onCreated`
+     * receives the new target before its bindings run, so a `unique` rule can register it and
+     * a cycle back to the same application returns it, still being filled (P-2026-11-30-2225).
+     */
+    private async applyRule(
+        rule: ClassMappingAST,
+        app: { source?: any; args?: any[]; env: TraceEnvironment; untraced?: boolean; onCreated?: (target: any) => void },
+    ): Promise<any> {
+        const label = this.ruleLabel(rule);
+        const source = rule.ruleKind === 'called' ? this.calledRuleSource(rule, app.args ?? []) : app.source;
+        const subject = rule.ruleKind === 'called' ? (app.args ?? [])[0] : app.source;
+        // An `Env` parameter sets the environment of the application; otherwise the caller's.
+        const envParam = rule.ruleKind === 'called'
+            ? (rule.parameters ?? []).findIndex(p => p.paramType === 'Env') : -1;
+        const env = envParam >= 0 ? (this.environmentOf((app.args ?? [])[envParam]) ?? app.env) : app.env;
+        const frame: ApplicationFrame = { rule: label, source: this.describeSubject(subject), env };
+        this.checkDepth(label, frame);
+
+        const savedRule = this.context.currentRuleName;
+        const savedInstance = this.context.currentInstanceName;
+        this.applicationStack.push(frame);
+        this.context.currentRuleName = label;
+        this.context.currentInstanceName = frame.source;
+        try {
+            const alias = rule.ruleKind === 'called' ? undefined : rule.sources[0]?.alias;
+            if (rule.result) {
+                try {
+                    const ctx = this.createInstanceContext(source, alias);
+                    const value = await this.evaluateExpressionAsync(rule.result, ctx);
+                    // What is left a source element resolves through the trace, as a binding would.
+                    return this.resolveValue(await this.realizeDemands(value), `<${label}>`, undefined);
+                } catch (error) {
+                    // The stack where the expression failed, innermost delegation first, for the
+                    // caller that reports it once this frame is popped (pass 2).
+                    if (error && typeof error === 'object' && !(APPLICATION_STACK in error)) {
+                        (error as any)[APPLICATION_STACK] = this.applicationStackSuffix();
+                    }
+                    throw error;
+                }
+            }
+            if (rule.condition && !this.evaluateCondition(rule.condition, source, alias)) {
+                const msg = `Rule '${label}' was applied to ${frame.source} and its guard is false: it returned null.`;
+                if (!this.warnings.includes(msg)) this.warnings.push(msg);
+                return null;
+            }
+            if (this.unknownTargetClasses.has(rule.targetClass)) return null;
+
+            const sourceElement = rule.ruleKind === 'called' ? this.asSourceElement(subject) : app.source;
+            const target = this.createTargetInstance(rule.targetClass, sourceElement);
+            const targetModel = this.targetModelRef!;
+            if (!targetModel.instances.has(rule.targetClass)) targetModel.instances.set(rule.targetClass, []);
+            targetModel.instances.get(rule.targetClass)!.push(target);
+            targetModel.roots.push(target);
+            this.stats.targetInstancesCreated++;
+
+            const sourceRef: TraceElementRef = {
+                modelName: this.ast.sourceMetamodel || 'source',
+                elementName: sourceElement?.name || sourceElement?.id || frame.source,
+                className: this.detectSourceClassName(sourceElement) ?? '?',
+            };
+            const targetRef: TraceElementRef = {
+                modelName: this.ast.targetMetamodel || 'target',
+                elementName: rule.targetClass,
+                className: rule.targetClass,
+            };
+            const traceLink = this.context.traceBuilder.addLink(label, sourceRef, [targetRef], !!rule.condition);
+            if (sourceElement && !app.untraced) {
+                this.registerTargetsBySourceName(sourceElement, [target], rule, rule.targetClass, env);
+            }
+            app.onCreated?.(target);
+
+            await this.executeAttributeMappingsWithTrace(rule.body, source, target, traceLink, alias);
+            this.stats.classMappingsExecuted++;
+            return target;
+        } finally {
+            this.applicationStack.pop();
+            this.context.currentRuleName = savedRule;
+            this.context.currentInstanceName = savedInstance;
+        }
+    }
+
+    /** The object a called rule's body evaluates against: one key per parameter. */
+    private calledRuleSource(rule: ClassMappingAST, args: any[]): Record<string, any> {
+        const source: Record<string, any> = {};
+        (rule.parameters ?? []).forEach((p, i) => { source[p.name] = args[i] ?? null; });
+        return source;
+    }
+
+    /** The source element a value stands for (a view, a `{ __ref }` handle), or undefined. */
+    private asSourceElement(value: any): any {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        if (value.__createdBy === 'JjTL') return undefined;
+        if (typeof value.__ref === 'string') {
+            const found = this.derefSourceRef({ __ref: value.__ref });
+            return found && typeof found.__ref !== 'string' ? found : undefined;
+        }
+        if (typeof value.id === 'string' && this.isSourceElement(value)) return value;
+        if (typeof value.id === 'string' && this.sourceIndexById?.has(value.id)) return this.sourceIndexById.get(value.id);
+        return this.detectSourceClassName(value) ? value : undefined;
+    }
+
+    /** `Class 'name'` for a source element or argument, for errors and the stack. */
+    private describeSubject(value: any): string {
+        const el = this.asSourceElement(value) ?? value;
+        if (el == null) return 'null';
+        if (typeof el !== 'object') return JSON.stringify(el);
+        const className = this.detectSourceClassName(el) ?? 'object';
+        const name = el.name ?? el.id;
+        return name != null ? `${className} '${name}'` : className;
+    }
+
+    /** The application stack, innermost first, for an error message; empty outside one. */
+    private applicationStackSuffix(stack: ApplicationFrame[] = this.applicationStack, limit = 12): string {
+        if (stack.length === 0) return '';
+        const frames = [...stack].reverse();
+        const shown = frames.slice(0, limit).map(f => `\n  at ${f.rule} on ${f.source}${this.describeEnvironment(f.env)}`);
+        const more = frames.length > limit ? `\n  ... ${frames.length - limit} more` : '';
+        return `${shown.join('')}${more}`;
+    }
+
+    private describeEnvironment(env: TraceEnvironment): string {
+        return this.describeBindings(env);
+    }
+
+    /** Pass 1 of a delegating matched rule: its source elements, no target. */
+    private pass1Delegating(mapping: ClassMappingAST, sourceInstances: Map<string, any[]>): void {
+        if (mapping.sources.length > 1) {
+            this.errors.push(`Rule '${this.ruleLabel(mapping)}': a delegating rule takes one source class.`);
+            return;
+        }
+        const pending: PendingBinding[] = (sourceInstances.get(mapping.sources[0].className) || [])
+            .map(sourceInstance => ({
+                sourceInstance,
+                evalSource: sourceInstance,
+                targetInstance: null,
+                traceLink: undefined as unknown as TraceLinkBuilder,
+                sourceAlias: mapping.sources[0].alias,
+            }));
+        this.context.pendingByMapping.set(mapping, pending);
+    }
+
+    /**
+     * @param owner  The object whose feature `targetAttribute` receives the value. When that
+     *               feature is a containment, resolved rule targets are placed inside `owner`
+     *               (slice A) instead of travelling as `__ref_result`.
+     */
+    private applyCrossTypeResolution(value: any, targetAttribute: string, owner?: any): any {
         const resolved = this.resolveValue(value, targetAttribute, undefined, 0);
+        if (owner && this.isContainmentFeature(owner, targetAttribute)) {
+            return this.placeInContainer(resolved, owner, targetAttribute);
+        }
         return this.wrapIfTargetReference(resolved);
+    }
+
+    /** `featureName` of the class of `owner` is a containment reference (`composition`). */
+    private isContainmentFeature(owner: any, featureName: string): boolean {
+        const ownerClassName = owner?.__type || owner?.className;
+        if (typeof ownerClassName !== 'string') return false;
+        const info = this.resolveTargetFeature(ownerClassName, featureName);
+        return !!info?.isReference && !!info.composition;
+    }
+
+    /**
+     * Place the rule targets of a resolved value inside `owner`, by identity, in order
+     * (slice A, SPEC §5.3.2, R-JTG-4). A value holding no rule target is bound as before.
+     *
+     * The binding replaces what an earlier binding of the same feature had placed, so those
+     * claims are released first. Objects created in a body that the feature already holds
+     * stay ahead of the placed targets, which keeps source order when a rule names both.
+     * A target claimed by another container is not placed; the conflict is reported after
+     * pass 2 (settleContainment). Leaving `roots` happens there too.
+     */
+    private placeInContainer(resolved: any, owner: any, feature: string): any {
+        const items: any[] = Array.isArray(resolved) ? resolved : [resolved];
+        if (!items.some(isRuleTarget)) return this.wrapIfTargetReference(resolved);
+
+        const prior = owner[feature];
+        const priorItems: any[] = Array.isArray(prior) ? prior : prior != null ? [prior] : [];
+        for (const el of priorItems) {
+            const claim = this.containerOf.get(el);
+            if (claim && claim.container === owner && claim.feature === feature) this.containerOf.delete(el);
+        }
+        const created = priorItems.filter(el => el && typeof el === 'object' && el.__nested);
+
+        const placed: any[] = [];
+        let dropped = 0;
+        for (const el of items) {
+            if (el == null) { dropped++; continue; }
+            if (!isRuleTarget(el)) { placed.push(el); continue; }
+            if (placed.includes(el)) continue;
+            if (this.claimContainment(el, owner, feature)) placed.push(el);
+        }
+        if (dropped > 0) {
+            this.warnings.push(
+                `Partially resolved reference array: kept ${items.length - dropped} resolved ` +
+                `target(s), dropped ${dropped} unresolved element(s) (target type without a matching rule).`
+            );
+        }
+        if (!Array.isArray(resolved) && created.length === 0) return placed[0] ?? null;
+        return [...created, ...placed];
+    }
+
+    /** Record `owner.feature` as the container of `target`; false on a second claim. */
+    private claimContainment(target: any, owner: any, feature: string): boolean {
+        const second: ContainmentClaim = { container: owner, feature, rule: this.context.currentRuleName };
+        const first = this.containerOf.get(target);
+        if (first && (first.container !== owner || first.feature !== feature)) {
+            this.containmentConflicts.push({ target, first, second });
+            return false;
+        }
+        this.containerOf.set(target, second);
+        return true;
+    }
+
+    /** Remember which object holds the objects created in one of its features. */
+    private noteNestedParent(owner: any, created: any[]): void {
+        for (const obj of created) {
+            if (obj && typeof obj === 'object') this.nestedParentOf.set(obj, owner);
+        }
+    }
+
+    /**
+     * Objects created into `owner.feature` by `-> feature { ... }`, after what the feature
+     * already holds: the rule targets an earlier binding placed there, and the objects an
+     * earlier creation block made (`__nested`), in their order (#898). On a feature known
+     * single-valued the objects of an earlier block are replaced, with a warning. With
+     * nothing kept the value is `created`, as before.
+     */
+    private afterPlacedTargets(owner: any, feature: string, created: any): any {
+        const prior = owner[feature];
+        const priorItems: any[] = Array.isArray(prior) ? prior : prior != null ? [prior] : [];
+        const className = owner?.__type || owner?.className || '';
+        const single = this.resolveTargetFeature(className, feature)?.many === false;
+        const kept = priorItems.filter(el => {
+            const claim = this.containerOf.get(el);
+            if (claim && claim.container === owner && claim.feature === feature) return true;
+            return !single && !!el && typeof el === 'object' && !!el.__nested;
+        });
+        if (single && priorItems.some(el => el && typeof el === 'object' && el.__nested)) {
+            const msg = `Feature '${feature}' of '${className}' holds one object: a second '-> ${feature} { ... }' ` +
+                `replaced the object created by an earlier block.`;
+            if (!this.warnings.includes(msg)) this.warnings.push(msg);
+        }
+        if (kept.length === 0) return created;
+        return [...kept, ...(Array.isArray(created) ? created : [created])];
+    }
+
+    /** `Class 'name'` for a target-side object, by its bound name or its source id. */
+    private describeTargetObject(obj: any): string {
+        const className = obj?.__type || obj?.className || '?';
+        const name = typeof obj?.name === 'string' && obj.name ? obj.name : obj?.__sourceId;
+        return `${className} '${name ?? '?'}'`;
+    }
+
+    /**
+     * After pass 2: report second claims and containment cycles as errors, take every
+     * placed target out of `roots`, and record each placement in the trace (R-JTG-4).
+     */
+    private settleContainment(targetModel: TargetModel): void {
+        for (const { target, first, second } of this.containmentConflicts) {
+            this.errors.push(
+                `Containment conflict: ${this.describeTargetObject(target)} is claimed by ` +
+                `${this.describeTargetObject(first.container)}.${first.feature} (rule '${first.rule ?? '?'}') and by ` +
+                `${this.describeTargetObject(second.container)}.${second.feature} (rule '${second.rule ?? '?'}'). ` +
+                `A target has one container; the second claim was not placed.`
+            );
+        }
+
+        const containerOfAny = (obj: any): any =>
+            this.containerOf.get(obj)?.container ?? this.nestedParentOf.get(obj);
+        const settled = new Set<any>();
+        for (const start of this.containerOf.keys()) {
+            if (settled.has(start)) continue;
+            const path: any[] = [];
+            const index = new Map<any, number>();
+            let cur: any = start;
+            while (cur && !settled.has(cur)) {
+                if (index.has(cur)) {
+                    const cycle = path.slice(index.get(cur));
+                    this.errors.push(
+                        `Containment cycle: ${[...cycle, cur].map(o => this.describeTargetObject(o)).join(' is contained in ')}.`
+                    );
+                    break;
+                }
+                index.set(cur, path.length);
+                path.push(cur);
+                cur = containerOfAny(cur);
+            }
+            for (const p of path) settled.add(p);
+        }
+
+        if (this.containerOf.size === 0) return;
+        const kept = targetModel.roots.filter(r => !this.containerOf.has(r));
+        targetModel.roots.length = 0;
+        targetModel.roots.push(...kept);
+        targetModel.containment = new Map(
+            [...this.containerOf].map(([t, c]) => [t, { container: c.container, feature: c.feature }])
+        );
+        // The write-back's nested format (P-2026-11-02-2108). Marked here, after pass 2, never at
+        // claim time: a binding made while the target is marked would not wrap a pointer to it.
+        // `__placed` keeps it a rule target for the readers that tell the two apart.
+        for (const target of this.containerOf.keys()) {
+            target.__nested = true;
+            target.__placed = true;
+        }
+
+        const targetModelName = this.ast.targetMetamodel || 'target';
+        const ref = (obj: any): TraceElementRef => ({
+            modelName: targetModelName,
+            elementName: (typeof obj?.name === 'string' && obj.name) || obj?.__sourceId || '?',
+            className: obj?.__type || obj?.className || '?',
+        });
+        for (const [target, claim] of this.containerOf) {
+            this.context.traceBuilder.addPlacement(claim.rule ?? '?', ref(target), ref(claim.container), claim.feature);
+        }
     }
 
     /**
@@ -2560,16 +4566,11 @@ export class JjtlExecutor {
                         `target(s), dropped ${nullCount} unresolved element(s) (target type without a matching rule).`
                     );
                 }
-                // Deduplicate by __sourceId — duplicate entries can arise when
-                // the raw DValue.values array has the same Pointer twice.
-                const seen = new Set<string>();
-                const unique = jjtlTargets.filter(el => {
-                    const key = el.__sourceId || el.id || el.name;
-                    if (!key) return true;
-                    if (seen.has(key)) return false;
-                    seen.add(key);
-                    return true;
-                });
+                // Deduplicate by identity — duplicate entries can arise when the raw
+                // DValue.values array has the same Pointer twice, which resolves to the
+                // same target object. Not by __sourceId: called, lazy and fresh rules give
+                // one source element several targets, each its own pointer (slice B2).
+                const unique = [...new Set(jjtlTargets)];
                 return { __ref_result: true, targets: unique };
             }
             return value;
@@ -2630,12 +4631,27 @@ export class JjtlExecutor {
             return this.resolveRefById(value.__ref, targetAttribute, expectedTarget);
         }
 
+        // ── An object of the target model is never a source element ───────
+        // The trace is per (source model, target model): with one class name on
+        // both sides (`Add -> Add`), a target that `resolve()` returned would
+        // otherwise be looked up again as a source `Add` (P-2026-11-02-1956).
+        if (value.__createdBy === 'JjTL') return value;
+
         // ── Object with className (test / flattened proxy path) ───────────
         const className = this.detectSourceClassName(value);
         if (!className) return value;
 
         const rules = this.context.rulesBySourceType.get(className);
-        if (!rules || rules.length === 0) return value;
+        if (!rules || rules.length === 0) {
+            // Fallback kept, now reported: the source object itself is bound.
+            if (value.__createdBy !== 'JjTL') {
+                this.reportFallback(
+                    `${className} '${value.name ?? value.id ?? '?'}' bound to '${targetAttribute}' has no rule ` +
+                    `mapping '${className}': the source object itself was bound`
+                );
+            }
+            return value;
+        }
 
         let chosenRule: ClassMappingAST | undefined;
         if (expectedTarget) {
@@ -2664,8 +4680,8 @@ export class JjtlExecutor {
             );
         }
 
-        const entries = this.context.targetsBySourceName.get(String(elementName));
-        const match = entries?.find(e => e.rule === chosenRule);
+        const entries = this.traceEntries(String(elementName), EMPTY_ENVIRONMENT);
+        const match = entries?.find(e => (expectedTarget ? e.targetClass === expectedTarget : e.rule === chosenRule));
         if (!match) {
             throw new Error(
                 `Unresolved reference: no target found for ${className} '${elementName}' ` +
@@ -2675,6 +4691,17 @@ export class JjtlExecutor {
             );
         }
         return match.target;
+    }
+
+    /**
+     * The trace entries for a source element (by name or id) under `environment`: the
+     * lookup half of the key (source, rule, environment), R-JTG-6. The caller filters by
+     * rule. Implicit resolution passes the caller's environment, always empty before B.
+     */
+    private traceEntries(sourceKey: string, environment: TraceEnvironment): TargetEntry[] | undefined {
+        const entries = this.context.targetsBySourceName.get(sourceKey);
+        const key = this.envKey(environment);
+        return entries?.filter(e => this.envKey(e.environment) === key);
     }
 
     /**
@@ -2690,7 +4717,9 @@ export class JjtlExecutor {
         targetAttribute: string,
         expectedTarget: string | undefined,
     ): any {
-        const entries = this.context.targetsBySourceName.get(sourceId);
+        // Targets of called and lazy rules are not what a reference to the element means:
+        // they answer only their own rule (slice B).
+        const entries = this.traceEntries(sourceId, EMPTY_ENVIRONMENT)?.filter(e => !e.rule.ruleKind);
 
         if (!entries || entries.length === 0) {
             if (expectedTarget) {
@@ -2699,6 +4728,10 @@ export class JjtlExecutor {
                 );
             }
             // Implicit path — fail open: reference points to a type without a rule.
+            // Fallback kept, now reported.
+            this.reportFallback(
+                `the reference to '${sourceId}' bound to '${targetAttribute}' points to an element no rule maps: it resolved to null`
+            );
             return null;
         }
 
@@ -2718,7 +4751,15 @@ export class JjtlExecutor {
 
         // Multiple entries — check if they all come from the same rule
         const distinctRules = new Set(entries.map(e => e.rule));
-        if (distinctRules.size === 1) return entries[0].target;
+        if (distinctRules.size === 1) {
+            // Fallback kept, now reported: the first target is bound.
+            const rule = entries[0].rule;
+            this.reportFallback(
+                `the reference to '${sourceId}' bound to '${targetAttribute}' has ${entries.length} targets from rule ` +
+                `'${rule.sources.map(s => s.className).join(', ')} -> ${rule.targetClass}': the first was bound`
+            );
+            return entries[0].target;
+        }
 
         // Ambiguous — multiple rules produced targets for the same source ID
         const targetClasses = [...new Set(entries.map(e => e.targetClass))].join(', ');

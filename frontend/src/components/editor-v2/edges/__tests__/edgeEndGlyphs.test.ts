@@ -20,7 +20,7 @@ import {
 import { computeCardinalityAnchor, roundManhattanPath, trimPathEnds, MARKER_APPROACH_RUN, type Side } from '../../utils/edgeUtils';
 import { VALID_TERMINATIONS } from '../../viewpoint/ir/irValidate';
 
-const NEW_ENDS = ['filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany'];
+const NEW_ENDS = ['filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany', 'hollowTriangleBar'];
 const OLD_ENDS = ['none', 'openArrow', 'closedArrow', 'hollowTriangle', 'filledDiamond', 'hollowDiamond', 'hollowCircle'];
 const OLD_LABELS = ['None', 'Open arrow', 'Closed arrow', 'Hollow triangle', 'Filled diamond', 'Hollow diamond', 'Hollow circle'];
 
@@ -34,7 +34,7 @@ describe('END_GLYPHS — the seven new ends', () => {
 
     it('the back of each glyph, where the line stops, in px', () => {
         expect(Object.fromEntries(NEW_ENDS.map(t => [t, END_GLYPHS[t as keyof typeof END_GLYPHS]!.back]))).toEqual({
-            filledCircle: 8, bar: 8, cross: 14, erZeroOrOne: 20, erExactlyOne: 12, erZeroOrMany: 20, erOneOrMany: 14,
+            filledCircle: 8, bar: 8, cross: 14, erZeroOrOne: 20, erExactlyOne: 12, erZeroOrMany: 20, erOneOrMany: 14, hollowTriangleBar: 16,
         });
     });
 
@@ -73,6 +73,41 @@ describe('END_GLYPHS — the seven new ends', () => {
         expect(glyphPathD(END_GLYPHS.filledCircle!)).toBe('');
         expect(glyphCircles(END_GLYPHS.erZeroOrMany!)).toEqual([{ cx: -16, cy: 0, r: 4, fill: 'surface' }]);
         expect(glyphCircles(END_GLYPHS.filledCircle!)).toEqual([{ cx: -4, cy: 0, r: 4, fill: 'ink' }]);
+    });
+});
+
+describe('hollowTriangleBar — R-DCN-44, the viewpoint end (P-2026-11-28-0810)', () => {
+    const g = END_GLYPHS.hollowTriangleBar!;
+    const tri = g.parts.find(p => p.kind === 'triangle') as { x: number };
+    const bar = g.parts.find(p => p.kind === 'bar') as { x: number };
+    const stem = g.parts.find(p => p.kind === 'stem') as { from: number; to?: number };
+
+    it('draws the closed triangle with its apex on the tip, the bar behind it, the stem between the two', () => {
+        expect(glyphPathD(g)).toBe('M -12 -6 L 0 0 L -12 6 Z M -16 -6 L -16 6 M -16 0 L -12 0');
+        expect(glyphCircles(g)).toEqual([]);
+    });
+
+    it('the bar is perpendicular to the line and as wide as the base, the line ends on it', () => {
+        // Both span ±half across the line: the bar `M x -h L x h`, the base from (x, -h) to (x, h).
+        expect(glyphPathD(g)).toContain(`M ${bar.x} ${-g.half} L ${bar.x} ${g.half}`);
+        expect(glyphPathD(g)).toContain(`M ${tri.x} ${-g.half} L 0 0 L ${tri.x} ${g.half} Z`);
+        expect(g.back).toBe(-bar.x);
+        expect(stem.from).toBe(bar.x);
+    });
+
+    it('distinct from the generalization triangle: the bar stands off the base, and no line runs inside the triangle', () => {
+        expect(bar.x).toBeLessThan(tri.x);
+        expect(stem.to).toBe(tri.x);
+    });
+
+    it('a stem with no `to` still runs to the tip', () => {
+        expect(glyphPathD({ back: 8, half: 6, parts: [{ kind: 'stem', from: -8 }] })).toBe('M -8 0 L 0 0');
+    });
+
+    it('is listed in the Arrows group right after the hollow triangle', () => {
+        const arrows = TERMINATION_OPTION_GROUPS.find(gr => gr.label === 'Arrows')!.options.map(o => o.value);
+        expect(arrows.slice(arrows.indexOf('hollowTriangle'), arrows.indexOf('hollowTriangle') + 2)).toEqual(['hollowTriangle', 'hollowTriangleBar']);
+        expect(TERMINATION_OPTION_GROUPS.flatMap(gr => gr.options).find(o => o.value === 'hollowTriangleBar')!.label).toBe('Hollow triangle with bar');
     });
 });
 

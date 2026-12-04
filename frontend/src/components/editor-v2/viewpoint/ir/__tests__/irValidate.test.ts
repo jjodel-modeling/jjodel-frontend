@@ -640,9 +640,9 @@ describe('validateIR — edge.terminations closed vocabulary (R-VP-24, P-2026-09
         edge: { terminations } as EdgeViewIR['edge'],
     });
 
-    it('the vocabulary is the union: the six ends of before, hollowCircle, and the seven of slice E', () => {
+    it('the vocabulary is the union: the six ends of before, hollowCircle, the seven of slice E, and hollowTriangleBar (R-DCN-44)', () => {
         expect(Object.keys(VALID_TERMINATIONS)).toEqual(['none', 'openArrow', 'closedArrow', 'hollowTriangle', 'filledDiamond', 'hollowDiamond', 'hollowCircle',
-            'filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany']);
+            'filledCircle', 'bar', 'cross', 'erZeroOrOne', 'erExactlyOne', 'erZeroOrMany', 'erOneOrMany', 'hollowTriangleBar']);
     });
 
     it('accepts hollowCircle at either end, and every other end of the vocabulary', () => {
@@ -669,6 +669,18 @@ describe('validateIR — edge.terminations closed vocabulary (R-VP-24, P-2026-09
                 expect(r.error).toContain(`edge.terminations.${end}`);
                 expect(r.error).toContain(JSON.stringify(value));
             }
+        }
+    });
+
+    it('hollowTriangleBar (R-DCN-44): accepted at the static class end, plain or conditional; its near spellings refused', () => {
+        clearCompileCache();
+        expect(validateIR('e-end-tbar-plain', ended({ sourceEnd: 'hollowTriangleBar', targetEnd: 'none' }))).toEqual({ ok: true });
+        clearCompileCache();
+        expect(validateIR('e-end-tbar-cond', ended({ sourceEnd: { when: { op: 'exists', path: '$name.value' }, then: 'hollowTriangleBar', else: 'hollowTriangle' } }))).toEqual({ ok: true });
+        for (const value of ['hollowtrianglebar', 'hollowTriangle-bar', 'triangleBar']) {
+            clearCompileCache();
+            const r = validateIR(`e-end-tbar-bad-${value}`, ended({ sourceEnd: value }));
+            expect(r.ok, value).toBe(false);
         }
     });
 });
@@ -710,6 +722,13 @@ describe('validateIR: R-GV keys of a graphVertex (spec addendum 2026-10-10 §2)'
         expect(errorOf('f_e2', gv({ layout: { mode: 'free', frame: 'box' } }))).toContain('containment.layout.frame must be one of hull | self');
         expect(errorOf('f_e3', gv({ layout: { mode: 'free', separator: 'dashed' } }))).toContain('containment.layout.separator applies to partitions only');
         expect(errorOf('f_e4', gv({ layout: { mode: 'partitions', separator: 'dotted' } }))).toContain('containment.layout.separator must be one of solid | dashed');
+    });
+    it('checks content on vertical partitions only, in its vocabulary (R-GV-19)', () => {
+        expect(check('c_ok1', gv({ layout: { mode: 'partitions', content: 'above' } }))).toEqual({ ok: true });
+        expect(check('c_ok2', gv({ layout: { mode: 'partitions', axis: 'vertical', separator: 'dashed', content: 'above' } }))).toEqual({ ok: true });
+        expect(errorOf('c_e1', gv({ layout: { mode: 'free', content: 'above' } }))).toContain('containment.layout.content applies to partitions only');
+        expect(errorOf('c_e2', gv({ layout: { mode: 'partitions', axis: 'horizontal', content: 'above' } }))).toContain("containment.layout.content 'above' needs a vertical stack");
+        expect(errorOf('c_e3', gv({ layout: { mode: 'partitions', content: 'below' } }))).toContain('containment.layout.content must be one of above');
     });
     it('checks the membership vocabulary, the channel a reference needs, and create', () => {
         expect(check('m_ok1', gv({ children: '$flowNodeRefs.values', membership: { mode: 'reference', create: { ownerKind: 'Process', feature: 'flowElements' } } }))).toEqual({ ok: true });

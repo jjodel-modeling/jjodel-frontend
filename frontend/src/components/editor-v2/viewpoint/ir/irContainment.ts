@@ -20,7 +20,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type { ReadCtx } from './irReadCtx';
 import { findFeatureRaw, navigateRefHop } from './irReadCtx';
 import type { ChannelEdges, CompiledContainmentLayout, CompiledPathStep, CompiledView, ContainmentMembership } from './irTypes';
-import { layoutPartitions, MIN_PARTITION_EXTENT, partitionExtent, resizePartitionBorder, type PartitionSpec } from './irPartitions';
+import { layoutPartitions, MIN_PARTITION_EXTENT, partitionExtent, resizePartitionBorder, type PartitionLayoutInput, type PartitionSpec } from './irPartitions';
 import { frameBox } from './irFrame';
 import { readVertexLayout, type VertexLayoutSource } from '../layout/vertexLayout';
 import type { IRViewpointIndex } from './irResolveCore';
@@ -597,10 +597,16 @@ export function setDragPointer(p: { x: number; y: number } | null): void {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-const sizeOf = (n: Node): { w: number; h: number } => ({
-    w: (n.measured?.width ?? n.width ?? 160) as number,
-    h: (n.measured?.height ?? n.height ?? 60) as number,
-});
+/** A node's size: the reading of its box taken in the DOM before paint when `read` has one (P-2026-11-28-0205), else
+ *  React Flow's `measured`, its `width`, a fallback. Without `read`, the size of before. */
+const sizeOf = (n: Node, read?: (vertexId: string) => { w: number; h: number } | undefined): { w: number; h: number } => {
+    const r = read?.(n.id);
+    if (r) return { w: r.w, h: r.h };
+    return {
+        w: (n.measured?.width ?? n.width ?? 160) as number,
+        h: (n.measured?.height ?? n.height ?? 60) as number,
+    };
+};
 
 /** Every object a container draws, at any depth, through the visual-parent forest (cycle-safe). */
 export function descendantsOf(model: ContainmentModel, objectId: string): string[] {
@@ -629,6 +635,27 @@ function depthIn(model: ContainmentModel, objectId: string): number {
 }
 
 /**
+ * The vertices whose box `applyContainerLayout` may read as a child (P-2026-11-28-0205): every object drawn inside a
+ * container that declares a `layout`, at any depth (the children of a partition size it), less the boxes the pass
+ * computes itself, never reads: a container that declares a layout, and a partition of a `partitions` container. Empty
+ * when no container declares a layout. Pure.
+ */
+export function layoutChildVertices(model: ContainmentModel): Set<string> {
+    const out = new Set<string>();
+    for (const info of model.containers.values()) {
+        if (!info.layout) continue;
+        for (const o of descendantsOf(model, info.objectId)) {
+            if (model.containers.get(o)?.layout) continue;
+            const parent = model.parentOf.get(o);
+            if (parent !== undefined && model.containers.get(parent)?.layout?.mode === 'partitions') continue;
+            const v = model.vertexByObj.get(o);
+            if (v !== undefined) out.add(v);
+        }
+    }
+    return out;
+}
+
+/**
  * The S2 presentation pass of the containers that declare a `layout` (R-GV-5..7, spec addendum §3 and §7), in session
  * only: nothing here reaches the D-layer (R-LAY-4, a derived box). Pure.
  *
@@ -638,13 +665,18 @@ function depthIn(model: ContainmentModel, objectId: string): number {
  *   its node is now (a drag moves it, R-GV-6) and its record under `layoutKey` (`isResized` and its size, R-LAY-14).
  *   A partition sized by hand keeps its record's extent; one that is not takes what its own children need (their span
  *   plus `PARTITION_CONTENT_MARGIN` on both sides, its band included, or the stack of its own partitions). Outer
- *   containers first, so a nested one stacks inside the box its parent gave it.
+ *   containers first, so a nested one stacks inside the box its parent gave it. One that declares `content: 'above'`
+ *   (R-GV-19) starts its stack under its own content, as `contentOf` reads it from its node.
  * - Children of a partition (the flow nodes of a lane) are not moved: the gesture that moves them is slice S3.
  * - A `free` container that declares `frame: 'self'` (S2b, spec addendum §11) is the box of its visible children (an
  *   inner self-framing child counted by its own box), plus its padding and band, never smaller than a size set by hand
  *   (`irFrame.frameBox`). Inner frames first; a partitions container sizes a partition by the frames inside it.
  * - A container being dragged (S3) carries its descendants: each is drawn offset by the container's move from where it
  *   rests (its record, or its frame for a self-framing one), and the boxes above are computed from those positions.
+ *
+ * - `childSizeOf` (P-2026-11-28-0205): a child's box as its node read it in the DOM before paint, preferred to React
+ *   Flow's `measured`, which a first pass does not have yet (a reload) or has from the previous viewpoint (a switch).
+ *   Without it, or before a reading, the sizes are the ones of before.
  *
  * Returns `nodes` itself when nothing changes, so the memo downstream sees no new array.
  */
@@ -654,10 +686,21 @@ export function applyContainerLayout(
     idlookup: Idlookup,
     layoutKey: string | null,
     hidden: Set<string>,
+    contentOf?: (vertexId: string) => { w: number; h: number } | undefined,
+    childSizeOf?: (vertexId: string) => { w: number; h: number } | undefined,
 ): Node[] {
     const layoutContainers = [...model.containers.values()].filter(c => c.layout && !hidden.has(c.objectId));
     if (layoutContainers.length === 0) return nodes;
     const byId = new Map(nodes.map(n => [n.id, n] as const));
+    // R-GV-19: a `partitions` container that declares `content: 'above'` starts its partitions under its own content,
+    // as its node measured it (`contentOf`). Without the key, or before a reading, the input is the one of before.
+    const withContent = (objectId: string, input: PartitionLayoutInput): PartitionLayoutInput => {
+        const info = model.containers.get(objectId);
+        if (!contentOf || info?.layout?.mode !== 'partitions' || info.layout.content !== 'above') return input;
+        const r = contentOf(info.vertexId);
+        if (!r) return input;
+        return { ...input, container: { ...input.container, contentW: r.w, contentH: r.h }, contentAbove: true };
+    };
     const recOf = (vertexId: string) => readVertexLayout((idlookup[vertexId] ?? {}) as VertexLayoutSource, layoutKey);
     const visibleKids = (objectId: string): string[] =>
         (model.childrenOf.get(objectId) ?? []).filter(c => {
@@ -686,7 +729,7 @@ export function applyContainerLayout(
             const pb = parent !== undefined ? rest.boxOf(parent) : null;
             const own = o !== undefined ? rest.boxOf(o) : null;
             if (!pb || !own || !model.containers.get(parent!)?.layout) continue;
-            const s = sizeOf(n);
+            const s = sizeOf(n, childSizeOf);
             const at = dragPointer ?? { x: n.position.x + s.w / 2, y: n.position.y + s.h / 2 };
             const b = FOLLOW_BAND;
             if (at.x < pb.x - b || at.x > pb.x + pb.w + b || at.y < pb.y - b || at.y > pb.y + pb.h + b) pinned.set(o!, own);
@@ -718,7 +761,7 @@ export function applyContainerLayout(
     const nodeBox = (objectId: string): Box => {
         const n = byId.get(model.vertexByObj.get(objectId)!)!;
         const p = posOf(n, objectId);
-        const s = sizeOf(n);
+        const s = sizeOf(n, childSizeOf);
         return { x: p.x, y: p.y, w: s.w, h: s.h };
     };
     const isSelf = (objectId: string): boolean => {
@@ -752,7 +795,7 @@ export function applyContainerLayout(
                 const all = (model.childrenOf.get(objectId) ?? []).filter(k => byId.has(model.vertexByObj.get(k) ?? ''));
                 const anchor = frameOver(all);
                 if (anchor) {
-                    const own = sizeOf(node);
+                    const own = sizeOf(node, childSizeOf);
                     out = { x: anchor.x, y: anchor.y, w: own.w, h: own.h };
                     anchoredOnly.add(objectId);
                 }
@@ -777,10 +820,10 @@ export function applyContainerLayout(
         const kids = visibleKids(objectId);
         let out: Need = { w: 0, h: 0 };
         if (layout?.mode === 'partitions') {
-            const l = layoutPartitions({
+            const l = layoutPartitions(withContent(objectId, {
                 container: { x: 0, y: 0 }, axis: layout.axis, header: layout.header, padding: layout.padding,
                 partitions: kids.map(k => specOf(k, layout.axis, seen)),
-            });
+            }));
             out = { w: l.container.w, h: l.container.h };
         } else if (kids.length > 0) {
             let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -838,10 +881,10 @@ export function applyContainerLayout(
         const rec = recOf(info.vertexId);
         const at = anchorOf(node, objectId);
         const from = crossFromOf(at, layout);
-        return layoutPartitions({
+        return layoutPartitions(withContent(objectId, {
             container: { x: at.x, y: at.y, w: rec.w, h: rec.h, isResized: !!rec.isResized }, axis: layout.axis, header: layout.header,
             padding: layout.padding, partitions: visibleKids(objectId).map(k => specOf(k, layout.axis, new Set(), from)),
-        }).container;
+        })).container;
     };
 
     const ordered = layoutContainers
@@ -899,7 +942,7 @@ export function applyContainerLayout(
             if (typeof liveExtent === 'number' && Number.isFinite(liveExtent)) {
                 // From the stack at rest: the border the gesture moves stays past the partition's own children and short
                 // of the next one's (R-GV-17: a resize never cuts a child), and the floor holds as before.
-                const l0 = layoutPartitions({ container: box, axis: layout.axis, header: layout.header, padding: layout.padding, partitions: specs });
+                const l0 = layoutPartitions(withContent(c.objectId, { container: box, axis: layout.axis, header: layout.header, padding: layout.padding, partitions: specs }));
                 const extents = l0.extents;
                 const vertical = layout.axis !== 'horizontal';
                 const startOf = (i: number) => (vertical ? l0.partitions[i].y : l0.partitions[i].x);
@@ -912,10 +955,10 @@ export function applyContainerLayout(
                 specs = specs.map((sp, i) => ({ ...sp, stored: next[i], isResized: true }));
             }
         }
-        const l = layoutPartitions({
+        const l = layoutPartitions(withContent(c.objectId, {
             container: box, axis: layout.axis, header: layout.header, padding: layout.padding,
             partitions: specs,
-        });
+        }));
         // Its origin moves up or left when a child needs it (R-GV-17); placed by a parent, it stays where it was put.
         patch.set(c.vertexId, { ...patch.get(c.vertexId), ...(placed ? {} : { x: l.container.x, y: l.container.y }), w: l.container.w, h: l.container.h });
         const axis = layout.axis === 'horizontal' ? 'horizontal' : 'vertical';
@@ -957,7 +1000,7 @@ export function applyContainerLayout(
         if (!n) return null;
         const p = patch.get(v!) ?? {};
         const at = posOf(n, objectId);
-        const s = sizeOf(n);
+        const s = sizeOf(n, childSizeOf);
         return { x: p.x ?? at.x, y: p.y ?? at.y, w: p.w ?? s.w, h: p.h ?? s.h };
     };
     return { patch, boxOf };

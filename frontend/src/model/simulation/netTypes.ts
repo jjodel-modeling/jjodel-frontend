@@ -58,6 +58,16 @@ export interface StateAttributeDecl {
     readonly equation?: string;
     /** An input variable (R-SIM-88): semantic, no initial, no equation; asked by the bridge at the press that reads it. */
     readonly input?: true;
+    /**
+     * The M1 id of the one instance that carries the attribute, when the declaration is per instance rather than per
+     * metaclass (the DCN nucleus, R-DCN-3: a slot of that instance); `metaclass` is then the instance's metaclass.
+     */
+    readonly instance?: string;
+    /**
+     * The M1 id of the `Variable` instance that declares this global (R-SIM-148, `modelGlobals`): the element that
+     * names its `twice` and `two-spaces` defects in the place of the model.
+     */
+    readonly variable?: string;
 }
 
 /**
@@ -72,7 +82,9 @@ export type DeclarationDefectCode =
     // R-SIM-88: an input on presentation, or an equation that reads an input.
     | 'input'
     // R-BV-7: a `word` element whose width feature has no integer value from 1 to 128.
-    | 'width';
+    | 'width'
+    // R-SIM-149: a halting place marked in σ0, a defect of the declaration; Reset never halts.
+    | 'halting-initial';
 
 /** A defect of the declarations, reported at Reset; never an element of the net. */
 export interface DeclarationDefect {
@@ -147,6 +159,8 @@ export interface NetStc {
     readonly terminal?: string;
     /** R-SIM-53: the metaclass whose marked instance terminates the run, other tokens aside. */
     readonly activityFinal?: string;
+    /** R-SIM-149: the metaclass whose marked instance stops the run as an error, σ kept as before the step. */
+    readonly halting?: string;
     readonly ownedTransitions?: string;
     readonly source?: string;
     readonly nextState?: string;
@@ -260,6 +274,8 @@ export interface CompiledNet {
     readonly final: ReadonlySet<string> | null;
     /** The places that are a kind of `simActivityFinal` (R-SIM-53); absent or `null` when the role is unset. */
     readonly activityFinal?: ReadonlySet<string> | null;
+    /** The places that are a kind of `simHalting` (R-SIM-149), apart from F; absent or `null` when the role is unset. */
+    readonly halting?: ReadonlySet<string> | null;
     /** The places that are a kind of `simAccepting` (R-SIM-50), never merged into F; absent or `null` when the role is unset. */
     readonly accepting?: ReadonlySet<string> | null;
     /**
@@ -361,7 +377,16 @@ export type HaltReason =
     /** A semantic derived attribute of `element` failed on σ′ (R-SIM-73). */
     | { readonly kind: 'derived'; readonly element: string; readonly attr: string; readonly detail: string }
     /** An action of `site` assigned a derived attribute (R-SIM-75), or an input (`input`, R-SIM-88). */
-    | { readonly kind: 'read-only'; readonly site: ActionSite; readonly element: string; readonly attr: string; readonly input?: true };
+    | { readonly kind: 'read-only'; readonly site: ActionSite; readonly element: string; readonly attr: string; readonly input?: true }
+    /**
+     * DCN (spec §6, R-DCN-2): after the step the instance `element` falls in no class of the complete viewpoint
+     * `viewpoint`, a name; `detail` when an invariant of the viewpoint gave no verdict.
+     */
+    | { readonly kind: 'unclassified'; readonly element: string; readonly viewpoint: string; readonly detail?: string }
+    /** DCN (spec §6): after the step `element` falls in every class of `classes`, two or more, of the non-overlapping `viewpoint`. */
+    | { readonly kind: 'ambiguous'; readonly element: string; readonly viewpoint: string; readonly classes: readonly string[] }
+    /** R-SIM-149: the step's post-marking marks `place`, a halting place; σ and the marking are kept as before the step. */
+    | { readonly kind: 'halting'; readonly place: string };
 
 /**
  * The outcome of a step. `halted` leaves σ as it was and consumes the event;

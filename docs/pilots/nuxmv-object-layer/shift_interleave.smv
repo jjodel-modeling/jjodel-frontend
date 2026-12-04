@@ -1,0 +1,22 @@
+-- Object layer pilot 3a: two-stage shift register, interleaving step (Q6).
+-- class Stage { frozen src : Stage[0..1]; state v : unsigned word[8]; op shift do v := (src = null ? input : src.v); }
+-- objects s1 (src = null, reads the environment input), s2 (src = s1). The input is an IVAR.
+MODULE main
+IVAR
+  sel : {s1_shift, s2_shift, idle};
+  input : unsigned word[8];
+VAR
+  s1_v : unsigned word[8];
+  s2_v : unsigned word[8];
+DEFINE
+  any_enabled := TRUE;
+INIT
+  s1_v = 0ud8_0 & s2_v = 0ud8_0;
+TRANS
+  case
+    sel = s1_shift : next(s1_v) = input & next(s2_v) = s2_v;
+    sel = s2_shift : next(s2_v) = s1_v  & next(s1_v) = s1_v;
+    sel = idle     : !any_enabled & next(s1_v) = s1_v & next(s2_v) = s2_v;
+  esac;
+-- pipeline property: what s1 holds now, s2 holds at the next step. Fails under interleaving.
+LTLSPEC G (s1_v = 0ud8_5 -> X s2_v = 0ud8_5);

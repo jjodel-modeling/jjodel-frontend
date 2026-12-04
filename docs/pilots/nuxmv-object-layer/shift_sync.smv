@@ -1,0 +1,13 @@
+-- Object layer pilot 3b: same program, synchronous step (Sync of R-DCN-22, W6 of R-DCN-23 holds:
+-- each stage writes only its own v). No selector: every enabled operation fires in the same step.
+MODULE main
+IVAR
+  input : unsigned word[8];
+VAR
+  s1_v : unsigned word[8];
+  s2_v : unsigned word[8];
+INIT
+  s1_v = 0ud8_0 & s2_v = 0ud8_0;
+TRANS
+  next(s1_v) = input & next(s2_v) = s1_v;
+LTLSPEC G (s1_v = 0ud8_5 -> X s2_v = 0ud8_5);

@@ -10,12 +10,16 @@
 import { beforeEach, describe, it, expect } from 'vitest';
 import { checkScenarioStep, newScenarioName, recordScenario, replayScenario, scenarioKey, scenarioResultText } from '../simScenarios';
 import type { ScenarioOutcome } from '../simScenarios';
-import { pressInput, startRun } from '../simBridge';
-import type { InputLabel } from '../simBridge';
+import { collectModelObjectIds, pressInput, startRun } from '../simBridge';
+import type { ContextBuilder, InputLabel } from '../simBridge';
 import { __resetSimRunsForTests, getSimRun, simReset } from '../simRunState';
 import { encodeWatches } from '../../../../model/simulation/watchCodec';
 import { encodeScenarios, SCENARIO_MAX_STEPS } from '../../../../model/simulation/scenarioCodec';
 import type { ScenarioRecord, ScenarioStep } from '../../../../model/simulation/scenarioCodec';
+import { candidates } from '../../../../model/simulation/netStep';
+import { encodeProfile } from '../../../../model/simulation/profileCodec';
+import { encodeRoleValues } from '../../../../model/simulation/roleCatalog';
+import { systemProfile } from '../../../../model/simulation/simProfiles';
 
 type Lookup = Record<string, any>;
 
@@ -336,5 +340,137 @@ describe('the words and the names of the Scenarios section', () => {
         expect(scenarioKey(one)).toBe(encodeScenarios([one]));
         expect(scenarioKey({ ...one, steps: [COIN, PUSH_U] })).not.toBe(scenarioKey(one));
         expect(scenarioKey({ ...one, expect: 'true' })).not.toBe(scenarioKey(one));
+    });
+});
+
+describe('the replay offers what a press offers: the run\'s own candidates (P-2026-11-29-0920)', () => {
+    /** The DCN roles of the drone fixture of simBridge.test.ts: a static class, one viewpoint, two dynamic classes. */
+    const DCN_CLASSES: Record<string, { name: string; extends?: string[] }> = {
+        D_Named: { name: 'NamedElement' }, D_Class: { name: 'Class', extends: ['D_Named'] }, D_Static: { name: 'StaticClass', extends: ['D_Class'] },
+        D_Viewpoint: { name: 'Viewpoint', extends: ['D_Named'] }, D_Dynamic: { name: 'DynamicClass', extends: ['D_Named'] },
+        D_Property: { name: 'Property', extends: ['D_Named'] }, D_Operation: { name: 'Operation', extends: ['D_Named'] },
+        D_Instance: { name: 'InstanceSpecification', extends: ['D_Named'] }, D_Slot: { name: 'Slot' }, D_LitInt: { name: 'LiteralInteger' },
+        D_Primitive: { name: 'PrimitiveType', extends: ['D_Named'] },
+    };
+    const DCN_FEATURES: Lookup = {
+        D_ownedAttributes: { className: 'DReference', name: 'ownedAttributes', father: 'D_Class' },
+        D_ownedOperations: { className: 'DReference', name: 'ownedOperations', father: 'D_Class' },
+        D_viewpoints: { className: 'DReference', name: 'viewpoints', father: 'D_Static' },
+        D_classes: { className: 'DReference', name: 'classes', father: 'D_Viewpoint' },
+        D_invariant: { className: 'DAttribute', name: 'invariant', father: 'D_Dynamic' },
+        D_dynOperations: { className: 'DReference', name: 'operations', father: 'D_Dynamic' },
+        D_body: { className: 'DAttribute', name: 'body', father: 'D_Operation' },
+        D_redefines: { className: 'DReference', name: 'redefines', father: 'D_Operation' },
+        D_type: { className: 'DReference', name: 'type', father: 'D_Property' },
+        D_classifier: { className: 'DReference', name: 'classifier', father: 'D_Instance' },
+        D_slots: { className: 'DReference', name: 'slots', father: 'D_Instance' },
+        D_definingFeature: { className: 'DReference', name: 'definingFeature', father: 'D_Slot' },
+        D_values: { className: 'DReference', name: 'values', father: 'D_Slot' },
+        D_litValue: { className: 'DAttribute', name: 'value', father: 'D_LitInt' },
+        D_precondition: { className: 'DAttribute', name: 'precondition', father: 'D_Operation' },
+    };
+    const DCN_ONTO = JSON.stringify({ v: 1, bindings: [{ name: 'object', typeReference: 'D_classifier', featureContainer: 'D_ownedAttributes', featureType: 'D_type',
+        slotContainer: 'D_slots', definingFeature: 'D_definingFeature', valueHolder: 'D_values', valueKinds: [{ when: 'primitive:Integer', create: 'D_LitInt', field: 'D_litValue' }] }] });
+    const DCN_BAG = {
+        simProfile: encodeProfile(systemProfile('dynamicClassification')!), simStaticClass: 'D_Static', simViewpoints: 'D_viewpoints', simDynamicClasses: 'D_classes',
+        simInvariant: 'D_invariant', simOperation: encodeRoleValues(['D_ownedOperations', 'D_dynOperations']), simBody: 'D_body', simRedefines: 'D_redefines',
+        simPrecondition: 'D_precondition', ontoBindings: DCN_ONTO,
+    };
+
+    /**
+     * The drone dji at speed 1, so in Flying: the static takeOff has the precondition `false` and Flying redefines it.
+     * The static operation is never a raw candidate, as `TrafficLight.switch()` of the crossing (spec §7.2).
+     */
+    function droneLookup(): Lookup {
+        const objects: Record<string, Obj & { name?: string }> = {
+            Integer: { cls: 'D_Primitive', name: 'Integer' },
+            Drone: { cls: 'D_Static', name: 'Drone', slots: { D_ownedAttributes: ['p_speed', 'p_alt'], D_ownedOperations: ['op_takeOff'], D_viewpoints: ['vp_Mode'] } },
+            p_speed: { cls: 'D_Property', name: 'speed', slots: { D_type: ['Integer'] } },
+            p_alt: { cls: 'D_Property', name: 'alt', slots: { D_type: ['Integer'] } },
+            op_takeOff: { cls: 'D_Operation', name: 'takeOff', slots: { D_body: ['self.speed := self.speed + 1'], D_precondition: ['false'] } },
+            vp_Mode: { cls: 'D_Viewpoint', name: 'Mode', slots: { D_classes: ['dc_Ready', 'dc_Flying'] } },
+            dc_Ready: { cls: 'D_Dynamic', name: 'Ready', slots: { D_invariant: ['self.speed == 0'] } },
+            dc_Flying: { cls: 'D_Dynamic', name: 'Flying', slots: { D_invariant: ['self.speed > 0'], D_dynOperations: ['op_Flying_takeOff'] } },
+            op_Flying_takeOff: { cls: 'D_Operation', name: 'takeOff', slots: { D_body: ['self.alt := self.alt + 5'], D_redefines: ['op_takeOff'] } },
+            dji: { cls: 'D_Instance', name: 'dji', slots: { D_classifier: ['Drone'], D_slots: ['s_speed', 's_alt'] } },
+            s_speed: { cls: 'D_Slot', slots: { D_definingFeature: ['p_speed'], D_values: ['l_speed'] } },
+            l_speed: { cls: 'D_LitInt', slots: { D_litValue: [1] } },
+            s_alt: { cls: 'D_Slot', slots: { D_definingFeature: ['p_alt'], D_values: ['l_alt'] } },
+            l_alt: { cls: 'D_LitInt', slots: { D_litValue: [0] } },
+        };
+        const lookup: Lookup = {
+            MM: { className: 'DModel', id: 'MM', name: 'Dcn', _state: { ...DCN_BAG } },
+            M: { className: 'DModel', id: 'M', name: 'drone', instanceof: 'MM' },
+            PKG: { className: 'DPackage', id: 'PKG', name: 'dcn', father: 'MM' },
+        };
+        for (const [id, o] of Object.entries(objects)) {
+            const features: string[] = [];
+            for (const [f, values] of Object.entries(o.slots ?? {})) {
+                const vid = `v_${id}_${f}`;
+                features.push(vid);
+                lookup[vid] = { className: 'DValue', id: vid, instanceof: f, values: [...values], father: id };
+            }
+            lookup[id] = { className: 'DObject', id, instanceof: o.cls, father: 'M', name: o.name ?? id, features };
+        }
+        for (const [id, c] of Object.entries(DCN_CLASSES)) lookup[id] = { className: 'DClass', id, name: c.name, father: 'PKG', extends: [...(c.extends ?? [])] };
+        for (const [id, f] of Object.entries(DCN_FEATURES)) lookup[id] = { ...f, id };
+        return lookup;
+    }
+
+    it('DCN: a redefinition folded into a static operation that is never a raw candidate records, replays and passes (mutant: the replay reads netStep candidates over run.net)', () => {
+        const lookup = droneLookup();
+        const build: ContextBuilder = () => ({ instances: collectModelObjectIds(lookup, 'M').map(id => ({ id, __type: 'Object', name: lookup[id].name })), classes: [] });
+        const reset = (): string | null => {
+            const r = startRun(lookup, 'M', 'MM', 'P', build, 7);
+            if (r.kind !== 'started') return r.reason;
+            simReset('M', r.run);
+            return null;
+        };
+        expect(reset()).toBeNull();
+        const run0 = getSimRun('M')!;
+        const takeOff = run0.alphabet[0];
+        // the condition of the bug: the generic net does not offer the folded selector the press records
+        const generic = candidates(run0.net, { state: run0.config.state, event: takeOff }, run0.guards).candidates.map(c => c.transition);
+        expect(generic).not.toContain(takeOff);
+        expect(pressInput('M', takeOff, undefined, lookup, 'takeOff').outcome?.kind).toBe('fired');
+        const rec = recordScenario(getSimRun('M'));
+        if (rec.kind !== 'ok') throw new Error('not recorded');
+        expect(rec.steps).toEqual([{ event: takeOff, selector: takeOff, kind: 'fired' }]);
+        const r = replayScenario('M', { name: 's', steps: rec.steps }, lookup, label, reset);
+        expect(scenarioResultText(r.outcome)).toBe('Passed · 1 step');
+        expect(projected()).toEqual(rec.steps);
+        const dji = getSimRun('M')!.config.state.attrs.get('dji');
+        // only the Flying body ran: the static body is guarded by its precondition, R-DCN-22 keeps them one step
+        expect([dji?.get('speed'), dji?.get('alt')]).toEqual([1, 5]);
+    });
+
+    it('Petri: an ε choice between two transitions on one place records and replays, marking included (mutant: the selector dropped, the first candidate taken)', () => {
+        const lookup = buildLookup({
+            simNode: 'C_Place', simTransition: 'C_PTr', simArc: 'C_Arc', simArcSource: 'R_src', simArcTarget: 'R_tgt', simInitialMarking: 'A_tokens', simBound: '3',
+        }, {
+            p1: { cls: 'C_Place', slots: { A_tokens: [2] } },
+            p2: { cls: 'C_Place' },
+            p3: { cls: 'C_Place' },
+            t1: { cls: 'C_PTr' },
+            t2: { cls: 'C_PTr' },
+            a1: { cls: 'C_Arc', slots: { R_src: ['p1'], R_tgt: ['t1'] } },
+            a2: { cls: 'C_Arc', slots: { R_src: ['t1'], R_tgt: ['p2'] } },
+            a3: { cls: 'C_Arc', slots: { R_src: ['p1'], R_tgt: ['t2'] } },
+            a4: { cls: 'C_Arc', slots: { R_src: ['t2'], R_tgt: ['p3'] } },
+        });
+        for (const id of ['C_Place', 'C_PTr', 'C_Arc']) lookup[id] = { className: 'DClass', id, name: id.slice(2), extends: [] };
+        for (const id of ['R_src', 'R_tgt']) lookup[id] = { className: 'DReference', id, name: id.slice(2) };
+        lookup.A_tokens = { className: 'DAttribute', id: 'A_tokens', name: 'tokens' };
+        const tokens = () => Object.fromEntries([...getSimRun('M')!.config.state.marking].sort());
+        expect(resetOf(lookup)()).toBeNull();
+        press(lookup, null, 't2');
+        press(lookup, null, 't1');
+        const rec = recordScenario(getSimRun('M'));
+        if (rec.kind !== 'ok') throw new Error('not recorded');
+        expect(rec.steps).toEqual([{ event: null, selector: 't2', kind: 'fired' }, { event: null, selector: 't1', kind: 'fired' }]);
+        const marking = tokens();
+        expect(marking).toEqual({ p2: 1, p3: 1 });
+        expect(replay(lookup, rec.steps).outcome).toEqual({ kind: 'passed', steps: 2 });
+        expect([projected(), tokens()]).toEqual([rec.steps, marking]);
     });
 });

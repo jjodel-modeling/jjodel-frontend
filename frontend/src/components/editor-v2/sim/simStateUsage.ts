@@ -86,13 +86,27 @@ export function stateRowFlags(rows: readonly StateAttributeRecord[], context: re
 /**
  * The metamodel's declarations a model's rows leave in scope (R-SIM-94,
  * `mergeDeclarations`): a global of the same name is shadowed, a metaclass
- * attribute never is.
+ * attribute never is. `variables` are the model's variable instances
+ * (R-SIM-148, `variableScope`): they shadow a metamodel global as a row does,
+ * and are in scope after the metamodel's survivors.
  */
 export function modelDeclarationScope(
     rows: readonly StateAttributeRecord[], metamodel: readonly StateAttributeRecord[],
+    variables: readonly StateAttributeRecord[] = [],
 ): StateAttributeRecord[] {
-    const shadowed = new Set(rows.map(r => r.name));
-    return metamodel.filter(d => d.metaclass !== null || !shadowed.has(d.name));
+    const shadowed = new Set([...rows, ...variables].map(r => r.name));
+    return [...metamodel.filter(d => d.metaclass !== null || !shadowed.has(d.name)), ...variables];
+}
+
+/**
+ * The variable instances among a model's globals (R-SIM-148, `modelGlobals`), as
+ * records of the State page: the decls that carry `variable`, the initial as its
+ * literal text (a boolean, an integer or an enumeration literal reads as itself).
+ */
+export function variableScope(decls: readonly StateAttributeDecl[]): StateAttributeRecord[] {
+    return decls.filter(d => d.variable !== undefined).map(d => ({
+        name: d.name, metaclass: null, space: d.space, domain: d.domain, initial: d.initial === undefined ? '' : String(d.initial),
+    }));
 }
 
 // ---------------------------------------------------------------------------

@@ -13,6 +13,8 @@ import { isConsumerMode } from '../environment/consumerMode';
 import { TabsOverflowMenu } from '../dock/TabsOverflowMenu';
 import ModelsSummaryTab from "./tabs/ModelsSummaryTab";
 import { MANAGER_TAB_PREFIX } from "./tabs/instanceManagerModel";
+import { modelOfTabId } from "./tabs/modelTabId";
+import { activeGroup, activeTabId, dashboardShown, groupOfTab, isDashboardOpen, modelGroups, noteActiveTab, setDashboardOpen, subscribeDashboard, SUMMARY_TAB_ID } from "./tabs/dockGroups";
 import BrokerEditor from "../editors/Broker";
 import {PermissionModelTab} from "../editors/PermissionModelTab";
 import {MTM} from "../editors/MTM";
@@ -132,6 +134,8 @@ export function calculatePanelSizes(mode: LayoutMode): { leftSize: number; right
 
 
 const tabidprefix = "DockComponent_rightbar_";
+// The rc-dock moves that place a tab in the dock (P-2026-11-20-1632): each closes the project dashboard.
+const DOCK_PLACEMENTS = new Set(['middle', 'left', 'right', 'top', 'bottom', 'before-tab', 'after-tab']);
 let idcounter = 0;
 function id(){ // NB: cannot use just indexes or tab title because the id is injected in html, so it must be unique in the whole page.
     return tabidprefix + (++idcounter);
@@ -276,20 +280,113 @@ function DockComponent(props: AllProps) {
         return () => window.removeEventListener('hashchange', onHash);
     }, []);
 
+    // Editor groups (R-MT-30): a press or a focus inside a group makes it the active group, as the click on a tab does;
+    // a change of the active tab is announced as a layout change would. Capture phase: a pane's first-click guard
+    // stops the event further down (L6c/L6d), and the group must still become active.
+    useEffect(() => {
+        const onPress = (event: Event) => {
+            const dock = DockManager.dock;
+            const row = (event.target as Element | null)?.closest?.('.dock-panel[data-dockid]') as HTMLElement | null;
+            if (!dock || !row) return;
+            const layout = dock.getLayout();
+            const group = modelGroups(layout).find(p => p.id === row.dataset.dockid);
+            if (!group?.activeId || activeTabId(layout) === group.activeId) return;
+            // Only an artifact tab moves the active group (P-2026-11-19-2236): a press on the project summary leaves it as it is.
+            if (!noteActiveTab(group.activeId)) return;
+            announceActiveTab(layout);
+            PinnableDock.instance?.forceEditorTypeBroadcast?.();
+            DockManager.refreshCanvasSplit();
+            DockManager.noteGroupsChanged?.();
+        };
+        document.addEventListener('pointerdown', onPress, true);
+        document.addEventListener('focusin', onPress, true);
+        return () => {
+            document.removeEventListener('pointerdown', onPress, true);
+            document.removeEventListener('focusin', onPress, true);
+        };
+    }, []);
+
+    // The project dashboard (P-2026-11-20-1632, R-MT-34): a full-screen view over the whole editor area, no tab of a
+    // group. It shows while open and whenever no group holds a tab; the groups stay mounted and intact underneath. A new
+    // project opens with it closed (it is not persisted), so with no tab it shows, with restored groups they do.
+    const [dashboard, setDashboard] = useState<boolean>(true);
+    useEffect(() => {
+        setDashboardOpen(false);
+        setDashboard(DockManager.isDashboardShown());
+        return subscribeDashboard(() => setDashboard(DockManager.isDashboardShown()));
+    }, []);
+
+    // While it shows the app is in summary mode (left bar, status bar, body[data-editor-type]), as the summary tab did;
+    // when it hides, the active tab of the active group is announced again, so the shell shows the groups as they were.
+    useEffect(() => {
+        if (dashboard) {
+            document.body.removeAttribute('data-active-tab');
+            window.dispatchEvent(new CustomEvent(JjodelEvents.ACTIVE_TAB, { detail: { activeId: SUMMARY_TAB_ID, tabType: null } }));
+            window.dispatchEvent(new CustomEvent(JjodelEvents.EDITOR_TYPE_CHANGE, { detail: { editorType: 'summary', modelId: SUMMARY_TAB_ID } }));
+            return;
+        }
+        const dock = DockManager.dock;
+        if (!dock) return;
+        announceActiveTab(dock.getLayout());
+        PinnableDock.instance?.forceEditorTypeBroadcast?.();
+        DockManager.refreshCanvasSplit?.();
+    }, [dashboard]);
+
+    // Esc closes the dashboard when it was opened over groups that hold tabs. Not while typing, nor while a dialog of the
+    // dashboard (ProjectEditor's) is open, nor when something else has already taken the key.
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented || !isDashboardOpen()) return;
+            const dock = DockManager.dock;
+            if (!dock || dashboardShown(dock.getLayout(), false)) return;
+            const target = event.target as HTMLElement | null;
+            if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+            if (document.querySelector('.project-dashboard [role="dialog"], .project-dashboard .modal')) return;
+            event.preventDefault();
+            DockManager.closeDashboard();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
+    // Editor groups persistence (G7, P-2026-11-19-2328): once, at project open, the groups the user left on this project
+    // come back (`DockManager.restoreGroups`); every later change is saved, and the pending write goes out at page unload
+    // and at project close (the dock unmounts).
+    useEffect(() => {
+        if (DockManager.restoreGroups?.(DUser.current, DProject.getProject()?.id)) {
+            setTimeout(() => {
+                const dock = DockManager.dock;
+                if (!dock) return;
+                setDashboard(DockManager.isDashboardShown());
+                if (DockManager.isDashboardShown()) return;
+                announceActiveTab(dock.getLayout());
+                PinnableDock.instance?.forceEditorTypeBroadcast?.();
+                DockManager.refreshCanvasSplit();
+            }, 0);
+        }
+        const onUnload = () => DockManager.flushGroups?.();
+        window.addEventListener('beforeunload', onUnload);
+        return () => {
+            window.removeEventListener('beforeunload', onUnload);
+            DockManager.flushGroups?.(true);
+        };
+    }, []);
+
     // PropertiesWithTreeView width-lock: RETIRED (F5 2026-07-29). Properties + Tree
     // float now (Dashboard mount, portal to <body>); there is no dock tab to width-lock,
     // so nothing is written to document.body here and no listener is needed. (Earlier
     // still, the rail-only listener PROPERTIES_TREE_RAIL_ONLY_ENTER/EXIT was removed.)
 
+    // Editor groups (R-MT-30, G4): tabs move between groups by their strips only; the dockMove veto (MyRcDock) does the rest.
     const groups = {
-        'models': {floatable: true, maximizable: false},
+        'models': {floatable: false, maximizable: false, tabLocked: true},
         // editors group: tabLocked=true disables drag-and-drop reordering
         // Tabs remain in fixed order: Properties, Tree View, Viewpoints, Node, Console
         'editors': {floatable: true, maximizable: false, tabLocked: true}
     };
 
     const summaryTid = (id(), tid()); // advance counter for TabHeader/TabContent pairing
-    const ModelsSummary = {id: 'project_summary', title: <TabHeader tid={summaryTid}><Logo style={{marginLeft: '-10px', fontSize: '1.5rem', paddingRight: '6px'}}/> {DProject.getProject()?.name}</TabHeader>, group: 'models', closable: false, content: <TabContent tid={summaryTid}><ModelsSummaryTab /></TabContent>};
+    // The project dashboard is no tab of a group any more (P-2026-11-20-1632): it is rendered over the dock, below.
     // F2 floating panels (2026-07-29): the Properties tab (`structure`) is gone from the
     // dock — Properties + Tree now render as a floating overlay (mounted in Dashboard,
     // `<PropertiesWithTreeView mode='floating'/>`). Removed here so it is never rendered
@@ -341,8 +438,9 @@ function DockComponent(props: AllProps) {
     // Note: When JjTL is active, CSS handles hiding the right panel
     const { leftSize } = calculatePanelSizes(layoutMode);
 
-    // Left panel (Models Summary / Canvas)
-    layout.dockbox.children.push({tabs: [ModelsSummary], size: leftSize});
+    // Left panel (Canvas): group 1, empty until an artifact opens. rc-dock's panelLock keeps it when its tabs close, as the
+    // summary tab kept it (Q4): the dock always has a group to open into (P-2026-11-20-1632).
+    layout.dockbox.children.push({tabs: [], group: 'models', panelLock: {}, size: leftSize});
 
     // F2 floating panels (2026-07-29): the right dock child (editors group — Properties,
     // Node, Console, MTM, Logger) is no longer built. Properties + Tree now render as a
@@ -356,13 +454,26 @@ function DockComponent(props: AllProps) {
     // Emit custom event when the active tab in the left panel changes
     // so that StatusBar can switch between project stats and editor breadcrumb,
     // and Dashboard can hide project sidebar when metamodel editor is active.
-    const handleLayoutChange = (newLayout: any) => {
-        const panel = newLayout?.dockbox?.children?.[0];
+    // Editor groups (R-MT-30): the tab a layout change is about becomes the focus, so a tab activated in any group fires
+    // ACTIVE_TAB; the event names the active group's active tab. A closed tab is not noted (the veto's dockMove notes the
+    // tab its group shows next). The split of canvases is re-read after rc-dock has rendered the change.
+    const handleLayoutChange = (newLayout: any, currentTabId?: string, direction?: string) => {
+        if (direction !== 'remove' && currentTabId && groupOfTab(newLayout, currentTabId)) noteActiveTab(currentTabId);
+        // A tab placed in the dock (an artifact, a document, a generator opened from the dashboard) closes the dashboard.
+        if (currentTabId && direction && DOCK_PLACEMENTS.has(direction)) DockManager.closeDashboard();
+        setDashboard(dashboardShown(newLayout));
+        setTimeout(() => DockManager.refreshCanvasSplit?.(), 0);
+        if (!dashboardShown(newLayout)) announceActiveTab(newLayout);
+        DockManager.noteGroupsChanged?.(newLayout);
+    };
+
+    const announceActiveTab = (newLayout: any) => {
+        const panel = activeGroup(newLayout);
         const activeId = panel?.activeId;
         if (!activeId) return;
 
         // Extract tab type from the title element's data-type attribute
-        const tabs = panel?.tabs || [];
+        const tabs: any[] = panel?.tabs || [];
         const activeTab = tabs.find((t: any) => t.id === activeId);
         const tabType: string | null = (activeTab?.title as any)?.props?.['data-type'] ?? null;
 
@@ -372,10 +483,12 @@ function DockComponent(props: AllProps) {
         // (it doesn't preserve React props on title elements). Fall back to
         // the JjOM lookup to determine the editor type from the model itself.
         let resolvedEditorType: string | null = tabType;
+        // A further tab on a model has its own id (R-MT-9); the model is what the listeners ask for.
+        const activeModelId = modelOfTabId(activeId);
         if (!resolvedEditorType && activeId) {
             try {
                 const state = store.getState();
-                const model = (state as any).idlookup?.[activeId];
+                const model = (state as any).idlookup?.[activeModelId];
                 if (model) {
                     resolvedEditorType = model.isMetamodel ? 'metamodel' : 'model';
                 }
@@ -386,7 +499,7 @@ function DockComponent(props: AllProps) {
 
         if (resolvedEditorType === 'metamodel' || resolvedEditorType === 'model') {
             window.dispatchEvent(new CustomEvent(JjodelEvents.EDITOR_TYPE_CHANGE, {
-                detail: { editorType: resolvedEditorType, modelId: activeId }
+                detail: { editorType: resolvedEditorType, modelId: activeModelId }
             }));
         }
 
@@ -417,8 +530,15 @@ function DockComponent(props: AllProps) {
 
     return (
         <>
-            <PinnableDock ref={dock => { DockManager.dock = dock }} defaultLayout={layout} groups={groups} onLayoutChange={handleLayoutChange} />
+            {/* loadTab (G7): the restored groups' tabs are rebuilt from their saved ids; an old `project_summary` is dropped. */}
+            <PinnableDock ref={dock => { DockManager.dock = dock }} defaultLayout={layout} groups={groups} onLayoutChange={handleLayoutChange}
+                loadTab={(saved: any) => DockManager.loadTab(saved) as any} />
             <TabsOverflowMenu />
+            {/* The project dashboard over the whole editor area (P-2026-11-20-1632): always mounted, as the summary tab was;
+                while it shows, the dock stays laid out underneath, hidden (dashboard.scss). */}
+            <div className={`project-dashboard${dashboard ? ' project-dashboard--shown' : ''}`} aria-hidden={!dashboard}>
+                <TabContent tid={summaryTid}><ModelsSummaryTab /></TabContent>
+            </div>
         </>
     );
 }

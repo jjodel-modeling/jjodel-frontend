@@ -1,22 +1,73 @@
 import {BoxData, DockLayout, PanelData, TabData} from 'rc-dock';
 import { JjodelEvents } from '../../events/registry';
 import type {GObject, DViewPoint, LViewPoint} from '../../joiner';
-import {LModel, LProject, RuntimeAccessible, SetRootFieldAction, U, store} from '../../joiner';
+import {DProject, LModel, LProject, RuntimeAccessible, SetRootFieldAction, U, store} from '../../joiner';
 import TabDataMaker from "./tabs/TabDataMaker";
 import { managerTabId } from "./tabs/instanceManagerModel";
+import { layoutTabIds, modelOfTabId, nextModelTabId } from "./tabs/modelTabId";
+import { activeGroup, dashboardShown, groupOfTab, isDashboardOpen, noteActiveTab, setArtifactTabPredicate, setDashboardOpen, withSplitRight } from "./tabs/dockGroups";
+import { buildGroupsRecord, createGroupsPersister, editorGroupsKey, noteTabViewPref, noteTabViewpoint, pruneGroupsRecord, readGroupsRecord, retainTabViewPrefs, setGroupsChangeListener, tabViewPrefsOf, tabViewpointOf } from "./tabs/groupPersistence";
 import { isConsumerMode } from '../environment/consumerMode';
-import { besideAction, splitSizes, type BesidePanel } from '../scripts/refactoringBeside';
+import { besideAction, type BesidePanel } from '../scripts/refactoringBeside';
+import { activateCanvasPane, NO_CANVAS_SPLIT, reconcileCanvasSplit, type CanvasSplit } from '../editor-v2/utils/canvasSplit';
 import {DocumentationTab} from "./tabs/DocumentationTab";
 import React from 'react';
 import { JjtlDevelopmentEnv, ModelOption } from '../../jjtl/components';
 import { JjtlTransformation, TransformationAST } from '../../jjtl/types';
 import { MetamodelElement } from '../../jjtl/views/MetamodelTreeView';
 import type { ExecutionResult } from '../../jjtl/executor';
+import type { RunRecord } from '../../jjtl/components/sourceSelection';
 
 @RuntimeAccessible('DockManager')
 class DockManager {
     static cname = "DockManager";
     static dock: DockLayout|null;
+
+    // The canvases shown side by side and the active one (multi-tab L6c, P-2026-11-08-1855).
+    static canvasSplit: CanvasSplit = NO_CANVAS_SPLIT;
+    private static canvasSplitListeners = new Set<() => void>();
+
+    static subscribeCanvasSplit = (listener: () => void): (() => void) => {
+        DockManager.canvasSplitListeners.add(listener);
+        return () => { DockManager.canvasSplitListeners.delete(listener); };
+    };
+
+    static getCanvasSplit = (): CanvasSplit => DockManager.canvasSplit;
+
+    // R-MT-30 (Q6): the active group shows no canvas while another group does; the palette shows collapsed.
+    static paletteCollapsed = false;
+    static getPaletteCollapsed = (): boolean => DockManager.paletteCollapsed;
+
+    private static setCanvasSplit(next: CanvasSplit, paletteCollapsed: boolean = DockManager.paletteCollapsed): void {
+        if (next === DockManager.canvasSplit && paletteCollapsed === DockManager.paletteCollapsed) return;
+        DockManager.canvasSplit = next;
+        DockManager.paletteCollapsed = paletteCollapsed;
+        DockManager.canvasSplitListeners.forEach(listener => listener());
+    }
+
+    /**
+     * Re-reads the split from the dock: the same rows the split's SCSS matches, and the editor each panel shows. A Refactoring split is none.
+     * Editor groups (R-MT-30): a group whose active tab is no canvas is a group without canvas, not the end of the split (Q6); the canvas of
+     * the active group is the active pane, and with no canvas there the last active one stays, its palette collapsed.
+     */
+    static refreshCanvasSplit = (): void => {
+        const box = document.querySelector('.not-strip > .dock-layout > .dock-hbox');
+        const beside = !box || !!box.querySelector(':scope > .dock-panel .script-tab--beside');
+        const rows = beside ? [] : [...box.querySelectorAll<HTMLElement>(':scope > .dock-panel.dock-style-models')];
+        const canvasOf = (row: Element | undefined) => row?.querySelector<HTMLElement>('.dock-tabpane-active .editor-v2') ?? null;
+        const panes = rows.map(canvasOf).filter((pane): pane is HTMLElement => pane !== null);
+        let split = reconcileCanvasSplit(DockManager.canvasSplit, panes);
+        const layout = DockManager.dock?.getLayout();
+        const groupId = layout ? activeGroup(layout)?.id : undefined;
+        const activeRow = rows.find(row => row.dataset.dockid === groupId);
+        const activeCanvas = canvasOf(activeRow);
+        if (activeCanvas) split = activateCanvasPane(split, activeCanvas);
+        DockManager.setCanvasSplit(split, !!activeRow && !activeCanvas && panes.length > 0);
+    };
+
+    static activateCanvasPane(pane: HTMLElement): void {
+        DockManager.setCanvasSplit(activateCanvasPane(DockManager.canvasSplit, pane));
+    }
 
     /**
      * Close a tab by its ID
@@ -67,6 +118,8 @@ class DockManager {
         if (!entityType || entityType === 'metamodel' || entityType === 'model') {
             // Metamodel/Model tabs use the entity ID directly
             tabIds.push(entityId);
+            // ...and its further tabs (R-MT-9), wherever they were docked.
+            tabIds.push(...layoutTabIds(DockManager.dock.getLayout()).filter(id => id !== entityId && modelOfTabId(id) === entityId));
             // Also close any documentation tab for this model
             tabIds.push(`doc_${entityId}`);
             // ...and its instance manager, which is a second tab on the same
@@ -97,13 +150,36 @@ class DockManager {
 
     static async open(group: 'models'|'editors', tab: TabData): Promise<void> {
         if(!DockManager.dock) return;
-        // Guard: if a tab with this ID already exists, just activate it
+        // Opening an artifact from the project dashboard closes it (P-2026-11-20-1632); the artifact opens in the active group.
+        DockManager.closeDashboard();
+        const target = DockManager.activeGroupPanel();
+        // G3 (R-MT-30): a model or metamodel (R-MT-31) opens as a tab in the active group, or is focused there when the
+        // group has one of its tabs; open only in another group, a copy opens in the active group. Any other tab is
+        // focused where it is (Q3).
         if (tab.id) {
-            const existing = DockManager.dock.find(tab.id);
-            if (existing && 'content' in existing) {
-                DockManager.dock.updateTab(tab.id, null as any, true);
+            const modelId = modelOfTabId(tab.id);
+            const model = (store.getState() as any).idlookup?.[modelId];
+            const isModelTab = model?.className === 'DModel' && tab.id === modelId;
+            const here = isModelTab && target ? target.tabs.find(t => modelOfTabId(t.id as string) === modelId) : undefined;
+            if (here) {
+                DockManager.dock.updateTab(here.id as string, null as any, true);
                 return;
             }
+            const existing = DockManager.dock.find(tab.id);
+            if (existing && 'content' in existing) {
+                const elsewhere = isModelTab && target && groupOfTab(DockManager.dock.getLayout(), tab.id) !== target;
+                if (!elsewhere) {
+                    DockManager.dock.updateTab(tab.id, null as any, true);
+                    return;
+                }
+                const copy = DockManager.makeModelTab(modelId, undefined);
+                if (copy && target) DockManager.dock.dockMove(copy, target, 'middle');
+                return;
+            }
+        }
+        if (target) {
+            DockManager.dock.dockMove(tab, target, 'middle');
+            return;
         }
         // F1 (2026-07-29 floating panels): both groups resolve to the canvas child
         // children[0]. The 'editors' group (Documentation opened via Jodie) is
@@ -116,32 +192,37 @@ class DockManager {
     }
 
     /**
-     * Activate the `project_summary` tab if it is not already the active one.
+     * Bring the project dashboard forward (it was the `project_summary` tab until P-2026-11-20-1632).
      *
-     * Callers are affordances outside the dock (the project rail) that trigger UI
-     * owned by ProjectEditor — modals and the metamodel-selection dropdown. That UI
-     * lives inside the `project_summary` tab content, and rc-dock lays inactive panes
-     * out off-screen inside a clipped container, so a `position:fixed` modal rendered
-     * in a hidden pane resolves against the translated ancestor and never shows.
+     * Callers are affordances outside the dock (the project rail, File › New) that trigger UI
+     * owned by ProjectEditor — modals and the metamodel-selection dropdown. That UI lives in the
+     * dashboard, which is hidden while the editor groups show, so it is opened first.
      *
-     * The rail is visible on the summary tab (already active — this is a no-op) and on
-     * the Documentation tab (`doc_*`), which is the case this exists for.
-     *
-     * @returns true if the tab was found (and thus activated), false otherwise.
+     * @returns true when the dock is there (and the dashboard thus open), false otherwise.
      */
     static activateProjectSummary(): boolean {
         if (!DockManager.dock) return false;
-        try {
-            const existing = DockManager.dock.find('project_summary');
-            if (!existing || !('content' in existing)) return false;
-            // Same activation call as the open() guard: null payload, activate = true.
-            DockManager.dock.updateTab('project_summary', null as any, true);
-            return true;
-        } catch (error) {
-            console.error('[DockManager] Error activating project summary:', error);
-            return false;
-        }
+        DockManager.openDashboard();
+        return true;
     }
+
+    /**
+     * The project dashboard (P-2026-11-20-1632, R-MT-34): a full-screen view over the whole editor area, no tab of a
+     * group, as VS Code's Explorer is not an editor group. The groups stay mounted underneath (`Dock.tsx`). It shows while
+     * open and whenever no group holds a tab; closing it shows the groups as they were.
+     */
+    static openDashboard(): void { setDashboardOpen(true); }
+
+    static closeDashboard(): void { setDashboardOpen(false); }
+
+    /** The project label of the app bar: opens the dashboard, or closes it when it is open. */
+    static toggleDashboard(): void { setDashboardOpen(!isDashboardOpen()); }
+
+    /** Whether the dashboard shows now: open, or no group holds a tab (no dock yet counts as none). */
+    static isDashboardShown = (): boolean => {
+        const layout = DockManager.dock?.getLayout();
+        return layout ? dashboardShown(layout) : true;
+    };
 
     static async open2(me: LModel): Promise<void> {
         // #157 Fase 3: in consumer mode (a ?profile= is active) metamodels are not editable —
@@ -194,16 +275,19 @@ class DockManager {
     }
 
     /**
-     * Show the canvas tab of `modelId` in the dock panel right of the tab `besideTabId`
+     * Show the canvas tab `tabId` (a model id, or the id of a further tab on a model, R-MT-24) in the dock panel right of the tab `besideTabId`
      * (P-2026-10-25-0020, the Refactoring tab beside its target): raise it there when it already is,
-     * move it there when it is open elsewhere, open it there otherwise, and split `besideTabId`'s
-     * panel to the right, the editor taking `ratio` of the width, when there is no panel to its right.
-     * Never a second instance of the tab. Returns false when the dock cannot place it (the tab is
-     * floating, maximized or nested, no such model, consumer mode for a metamodel).
+     * move it there when it is open elsewhere, open it there otherwise. It never splits: Split Right is
+     * the only way to make a group (R-MT-30, Q12), so with no group right of `besideTabId`'s it returns
+     * false and the Refactoring tab keeps its own class-box pane. `ratio` is no longer read (it sized the split).
+     * Never a second instance of the tab. Returns false when the dock cannot place it (no group to the
+     * right, the tab is floating, maximized or nested, no such model, consumer mode for a metamodel). A metamodel's
+     * further tab (`<id>~tab<N>`) is placed like a model's (R-MT-31).
      */
-    static openBeside(besideTabId: string, modelId: string, ratio: number): boolean {
+    static openBeside(besideTabId: string, tabId: string, ratio: number, viewpointId?: string | null): boolean {
         const dock = DockManager.dock;
-        if (!dock || !besideTabId || !modelId) return false;
+        if (!dock || !besideTabId || !tabId) return false;
+        const modelId = modelOfTabId(tabId);
         const model = (store.getState() as any).idlookup?.[modelId];
         if (model?.className !== 'DModel') return false;
         if (isConsumerMode() && model.isMetamodel) return false;
@@ -215,36 +299,182 @@ class DockManager {
                 id: c.id as string,
                 tabIds: 'tabs' in c ? c.tabs.map(t => t.id as string) : [],
             }));
-            const action = besideAction(panels, besideTabId, modelId);
+            const action = besideAction(panels, besideTabId, tabId);
             if (action.kind === 'unavailable') return false;
             const target = children.find(c => c.id === action.panelId);
             if (!target || !('tabs' in target)) return false;
-            const open = () => dock.find(modelId) as TabData | undefined;
-            const fresh = () => (model.isMetamodel ? TabDataMaker.metamodel(model) : TabDataMaker.model(model));
+            const open = () => dock.find(tabId) as TabData | undefined;
+            const fresh = () => (model.isMetamodel ? TabDataMaker.metamodel(model, { tabId, viewpointId }) : TabDataMaker.model(model, { tabId, viewpointId }));
             switch (action.kind) {
-                case 'activate': dock.updateTab(modelId, null as any, true); return true;
+                case 'activate': dock.updateTab(tabId, null as any, true); return true;
                 case 'move-into': dock.dockMove(open() as TabData, target, 'middle'); return true;
                 case 'open-into': dock.dockMove(fresh(), target, 'middle'); return true;
-                case 'split-move': dock.dockMove(open() as TabData, target, 'right'); break;
-                case 'split-open': dock.dockMove(fresh(), target, 'right'); break;
-            }
-            // rc-dock splits in two equal halves: share them by `ratio`, as its divider does (sizes in place, a new box).
-            const after = dock.getLayout();
-            const kids = [...after.dockbox.children];
-            const at = kids.findIndex(c => 'tabs' in c && c.tabs.some(t => t.id === besideTabId));
-            const left = kids[at];
-            const right = kids[at + 1];
-            if (at >= 0 && right) {
-                [left.size, right.size] = splitSizes(left.size ?? 0, right.size ?? 0, ratio);
-                const dockbox: BoxData = { ...after.dockbox, children: kids };
-                for (const c of kids) c.parent = dockbox;
-                dock.changeLayout({ ...after, dockbox }, besideTabId, 'update');
+                // No split here (R-MT-30, Q12): Split Right is the only way to make a group.
+                case 'split-move': case 'split-open': return false;
             }
             return true;
         } catch (error) {
             console.error('[DockManager] openBeside:', error);
             return false;
         }
+    }
+
+    /**
+     * A further tab on the model `modelId`, on `viewpointId` (null: abstract syntax), or the model's
+     * first tab when none is open (R-MT-9). A metamodel gets one too (R-MT-31).
+     */
+    static async openModelTab(modelId: string, viewpointId: string | null): Promise<void> {
+        const tab = DockManager.makeModelTab(modelId, viewpointId);
+        if (tab) await DockManager.open('models', tab);
+    }
+
+    /**
+     * «Open beside ▸ <viewpoint>» of the Tree View (R-MT-24), now Split Right with that viewpoint (R-MT-30, Q8): a new
+     * group right of the active one, holding a further tab on the model. When the dock cannot split it opens as a new
+     * tab in the active group, on the same viewpoint.
+     */
+    static openModelTabBeside(modelId: string, viewpointId: string | null): void {
+        if (DockManager.splitRightModel(modelId, viewpointId)) return;
+        const tab = DockManager.makeModelTab(modelId, viewpointId);
+        if (tab) void DockManager.open('models', tab);
+    }
+
+    /** The active editor group (R-MT-30): the group of the last focused or activated tab, else the first. */
+    static activeGroupPanel(): PanelData | null {
+        const layout = DockManager.dock?.getLayout();
+        return layout ? (activeGroup(layout) as PanelData | null) : null;
+    }
+
+    /**
+     * Split Right (R-MT-30, G2): a new group immediately right of the group of the tab `tabId`, holding a copy of it on
+     * `viewpointId` (same model, so the layout is shared, R-MT-4); rc-dock halves the group's width (Q2). The new tab is
+     * active. False when the tab is no model's or metamodel's (R-MT-31), not in a group, or something is maximized.
+     */
+    static splitRight(tabId: string, viewpointId: string | null): boolean {
+        const layout = DockManager.dock?.getLayout();
+        const group = layout ? groupOfTab(layout, tabId) : null;
+        return !!group && DockManager.splitRightOf(group as PanelData, modelOfTabId(tabId), viewpointId);
+    }
+
+    /** Split Right of the active group with a further tab on the model `modelId`, on `viewpointId` (Q8). */
+    static splitRightModel(modelId: string, viewpointId: string | null): boolean {
+        const group = DockManager.activeGroupPanel();
+        return !!group && DockManager.splitRightOf(group, modelId, viewpointId);
+    }
+
+    private static splitRightOf(group: PanelData, modelId: string, viewpointId: string | null): boolean {
+        const dock = DockManager.dock;
+        if (!dock || dock.getLayout()?.maxbox?.children?.length) return false;
+        const tab = DockManager.makeModelTab(modelId, viewpointId);
+        if (!tab) return false;
+        try {
+            withSplitRight(() => dock.dockMove(tab, group, 'right'));
+        } catch (error) {
+            console.error('[DockManager] splitRight:', error);
+            return false;
+        }
+        const placed = groupOfTab(dock.getLayout(), tab.id as string);
+        if (!placed || placed === group) return false;
+        noteActiveTab(tab.id as string);
+        return true;
+    }
+
+    // Editor groups persistence (G7, P-2026-11-19-2328): the key of the project whose groups are restored and saved,
+    // null until the restore at project open ran, so the default layout of the mount never overwrites the record.
+    private static groupsKey: string | null = null;
+    private static groupsProjectId: string | null = null;
+    private static groupsPersister = createGroupsPersister(400);
+
+    /**
+     * rc-dock's `loadTab`: a tab of a saved layout rebuilt through `TabDataMaker` on its model or metamodel, on its saved
+     * viewpoint (`{ id, modelId, viewpointId }`), or on the one the tab showed when the record carries none. A full tab
+     * passes as it is; a tab whose model cannot open, or of any other kind, is null (rc-dock drops it).
+     */
+    static loadTab = (saved: any): TabData | null => {
+        if (saved && 'content' in saved && 'title' in saved) return saved as TabData;
+        const id = saved?.id;
+        if (typeof id !== 'string') return null;
+        const model = (store.getState() as any).idlookup?.[modelOfTabId(id)];
+        if (model?.className !== 'DModel' || (model.isMetamodel && isConsumerMode())) return null;
+        const viewpointId: string | null | undefined = 'viewpointId' in saved ? (saved.viewpointId ?? null) : tabViewpointOf(id);
+        // The tab's notation and colors, in the map before its canvas renders: rc-dock calls this inside `loadLayout`.
+        if (typeof saved.notation === 'string') noteTabViewPref(id, 'notation', saved.notation);
+        if (typeof saved.colorScheme === 'string') noteTabViewPref(id, 'colorScheme', saved.colorScheme);
+        if (typeof saved.showMembers === 'boolean') noteTabViewPref(id, 'showMembers', saved.showMembers);
+        if (typeof saved.nodeStyle === 'string') noteTabViewPref(id, 'nodeStyle', saved.nodeStyle);
+        if (typeof saved.colorSet === 'string') noteTabViewPref(id, 'colorSet', saved.colorSet);
+        const options = { tabId: id, viewpointId };
+        return model.isMetamodel ? TabDataMaker.metamodel(model, options) : TabDataMaker.model(model, options);
+    };
+
+    /**
+     * Restores the editor groups the user `userId` left on the project `projectId`, once, at project open (G7): the
+     * record pruned against the project now (`pruneGroupsRecord`), loaded into the dock, its active group noted. From
+     * here on, changes are saved under that key. False when there was nothing valid to restore: the dock stays as it is.
+     */
+    static restoreGroups(userId: string | null | undefined, projectId: string | null | undefined): boolean {
+        DockManager.groupsPersister.flush();
+        DockManager.groupsKey = null;
+        DockManager.groupsProjectId = null;
+        const dock = DockManager.dock;
+        if (!dock || !projectId) return false;
+        const key = editorGroupsKey(userId, projectId);
+        const record = readGroupsRecord(key);
+        let restored = false;
+        if (record) {
+            const state = store.getState() as any;
+            const plan = pruneGroupsRecord(record, {
+                canOpenModel: modelId => {
+                    const model = state.idlookup?.[modelId];
+                    return model?.className === 'DModel' && !(model.isMetamodel && isConsumerMode());
+                },
+                viewpointKnown: viewpointId => ((state.viewpoints || []) as string[]).includes(viewpointId),
+            });
+            try {
+                dock.loadLayout(plan.layout as any);
+                restored = true;
+            } catch (error) {
+                console.error('[DockManager] restoreGroups:', error);
+            }
+            // A tab behind its group's active one mounts only when shown: its viewpoint is the record's until then.
+            if (restored) for (const tab of plan.tabs) noteTabViewpoint(tab.id, tab.viewpointId);
+            if (restored && plan.activeTab) noteActiveTab(plan.activeTab);
+        }
+        DockManager.groupsKey = key;
+        DockManager.groupsProjectId = projectId;
+        return restored;
+    }
+
+    /** Takes the groups record of the dock now and writes it once the changes stop (G7). `savedLayout`: the one `onLayoutChange` received. */
+    static noteGroupsChanged = (savedLayout?: any): void => {
+        const dock = DockManager.dock;
+        const key = DockManager.groupsKey;
+        if (!dock || !key || DProject.getProject()?.id !== DockManager.groupsProjectId) return;
+        try {
+            const layout = savedLayout ?? dock.saveLayout();
+            // A closed tab's notation and colors go with it, so a later tab that reuses its id opens on the last value chosen.
+            retainTabViewPrefs(layoutTabIds(layout));
+            const record = buildGroupsRecord(layout, activeGroup(layout)?.id, { isArtifactTab: isArtifactTabId, viewpointOf: tabViewpointOf, viewPrefsOf: tabViewPrefsOf });
+            DockManager.groupsPersister.schedule(key, record);
+        } catch (error) {
+            console.error('[DockManager] noteGroupsChanged:', error);
+        }
+    };
+
+    /** Writes the pending groups record now (page unload); `close`: the project closes, nothing more is saved under its key. */
+    static flushGroups = (close: boolean = false): void => {
+        DockManager.groupsPersister.flush();
+        if (close) { DockManager.groupsKey = null; DockManager.groupsProjectId = null; }
+    };
+
+    private static makeModelTab(modelId: string, viewpointId: string | null | undefined): TabData | null {
+        const dock = DockManager.dock;
+        const model = (store.getState() as any).idlookup?.[modelId];
+        if (!dock || model?.className !== 'DModel') return null;
+        // A metamodel's further tab (R-MT-31) owns its tab viewpoint like a model's; none in consumer mode (#157).
+        if (model.isMetamodel && isConsumerMode()) return null;
+        const tabId = nextModelTabId(modelId, layoutTabIds(dock.getLayout()));
+        return model.isMetamodel ? TabDataMaker.metamodel(model, { tabId, viewpointId }) : TabDataMaker.model(model, { tabId, viewpointId });
     }
 
     /** The share of the width the tab `besideTabId`'s panel takes from it and the panel to its right; null when there is none. */
@@ -285,6 +515,7 @@ class DockManager {
         }
 
         const tabId = `doc_${project.id}`;
+        DockManager.closeDashboard();
 
         try {
             // Check if tab already exists
@@ -310,10 +541,10 @@ class DockManager {
                 content: React.createElement(DocumentationTab, { modelid: project.id })
             };
 
-            const layout = DockManager.dock.getLayout();
-            if (layout?.dockbox?.children?.[0]) {
+            const target = DockManager.activeGroupPanel();
+            if (target) {
                 // console.log('[DockManager] Creating new documentation tab');
-                DockManager.dock.dockMove(tab, layout.dockbox.children[0], 'middle');
+                DockManager.dock.dockMove(tab, target, 'middle');
                 window.dispatchEvent(new CustomEvent(JjodelEvents.EDITOR_TYPE_CHANGE, {
                     detail: { editorType: 'summary', modelId: project.id }
                 }));
@@ -429,6 +660,7 @@ class DockManager {
      * @param availableModels - Optional list of models available for transformation execution
      * @param existingModelNames - Optional list of existing model names (to prevent duplicates)
      * @param onExecuteTransformation - Optional callback when transformation is executed
+     * @param getLastRun - Optional getter for the record of the last run of this transformation
      */
     static openTransformation(
         transformation: JjtlTransformation,
@@ -439,7 +671,8 @@ class DockManager {
         getTargetMetamodel?: () => MetamodelElement[],
         availableModels?: ModelOption[],
         existingModelNames?: string[],
-        onExecuteTransformation?: (sourceModelId: string, outputModelName: string, ast: TransformationAST) => Promise<ExecutionResult | void>
+        onExecuteTransformation?: (sourceModelId: string, outputModelName: string, ast: TransformationAST, includedModelIds?: string[]) => Promise<ExecutionResult | void>,
+        getLastRun?: () => RunRecord | null
     ): void {
         // console.log('[DockManager] openTransformation called', {
         //     transformationId: transformation?.id,
@@ -503,8 +736,10 @@ class DockManager {
             existingModelNames: existingModelNames || [],
             onSave: explicitSave,
             onCodeChange: debouncedSync,
-            onExecuteTransformation: onExecuteTransformation
+            onExecuteTransformation: onExecuteTransformation,
+            getLastRun: getLastRun
         });
+        DockManager.closeDashboard();
 
         try {
             // Check if tab already exists
@@ -534,10 +769,10 @@ class DockManager {
                 content: tabContent
             };
 
-            const layout = DockManager.dock.getLayout();
-            if (layout?.dockbox?.children?.[0]) {
+            const target = DockManager.activeGroupPanel();
+            if (target) {
                 // console.log('[DockManager] Creating new transformation tab');
-                DockManager.dock.dockMove(tab, layout.dockbox.children[0], 'middle');
+                DockManager.dock.dockMove(tab, target, 'middle');
                 window.dispatchEvent(new CustomEvent(JjodelEvents.EDITOR_TYPE_CHANGE, {
                     detail: { editorType: 'transformation', modelId: transformation.id }
                 }));
@@ -552,5 +787,11 @@ class DockManager {
     }
 
 }
+
+// Only a model's or a metamodel's tab makes its group the active one (P-2026-11-19-2236): the test `open` uses, on the model of the tab id.
+const isArtifactTabId = (tabId: string): boolean => (store.getState() as any).idlookup?.[modelOfTabId(tabId)]?.className === 'DModel';
+setArtifactTabPredicate(isArtifactTabId);
+// A tab's viewpoint change is a change of the groups record (G7).
+setGroupsChangeListener(() => DockManager.noteGroupsChanged());
 
 export default DockManager;

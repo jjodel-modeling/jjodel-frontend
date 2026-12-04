@@ -36,6 +36,8 @@ import { getTypeName, getMultiplicity, formatFeatureSignature } from '../../comm
 import { resolveEntityType, entityLetter } from '../../common/entityMeta';
 import DisplayAnnotations from '../editor-v2/nodes/DisplayAnnotations';
 import { simEnabledPatch, simulationEnabled } from '../editor-v2/sim/simRoleStatus';
+import OntoBindingModal from '../editor-v2/onto/OntoBindingModal';
+import { ONTO_BINDINGS_KEY, decodeOntoBindings } from '../../model/ontological/bindingCodec';
 import { InfoReferenceSlots } from './InfoReferenceSlots';
 
 // Collapsible section for properties panel grouping
@@ -99,7 +101,9 @@ function InheritanceSection(props: {
     extendValue: {value: string; label: string}[];
     extendOptions: any;
 }) {
-    const { lclass, advanced, hasDependencies, extendValue, extendOptions } = props;
+    // TODO: cleanup — hasDependencies no longer gates the Extends field (#222): the options
+    // already list this metamodel's own packages, dependent ones only with cross-extend.
+    const { lclass, advanced, extendValue, extendOptions } = props;
     const { isAdvanced: globalAdvanced } = useInterfaceMode();
 
     return (
@@ -109,7 +113,7 @@ function InheritanceSection(props: {
             <div className="jj-divider" />
             <PropertiesToggle data={lclass} field={'interface'} label="Interface"
                 tooltip="Defines a contract without implementation" />
-            {advanced && hasDependencies && <>
+            {advanced && <>
                 <div className="jj-divider" />
                 <div className="jj-field" style={{marginTop: 4}}>
                     <div className="jj-field-label">Extends</div>
@@ -118,7 +122,7 @@ function InheritanceSection(props: {
                         onChange={(v: any) => {
                             lclass.extends = v.map((e: any) => e.value) as Any<string[]>;
                         }} />
-                    <div className="jj-field-hint">Inherit from classes in dependent metamodels</div>
+                    <div className="jj-field-hint">Inherit from classes of this metamodel, or of dependent metamodels with cross-extend</div>
                 </div>
             </>}
             <div className={`jj-toggle-row-animated ${globalAdvanced ? 'jj-toggle-row-animated--visible' : ''}`}>
@@ -186,6 +190,7 @@ const ATTRIBUTE_IOT_FLAG: FlagDef[] = [
 const REFERENCE_FLAGS: FlagDef[] = [
     { field: 'composition', label: 'Composition', icon: 'bi-diamond-fill', hint: 'owns the target' },
     { field: 'aggregation', label: 'Aggregation', icon: 'bi-diamond',      hint: 'shares the target' },
+    { field: 'hideRelation', label: 'Hide relation', icon: 'bi-eye-slash',  hint: 'no arrow, shown as a cross-reference' },
 ];
 const CLASS_FLAGS: FlagDef[] = [
     { field: 'final',     label: 'Final',     icon: 'bi-shield-lock', hint: 'no subclasses' },
@@ -352,6 +357,30 @@ function SimulationToggle(props: { modelId: Pointer }) {
     );
 }
 
+// «Ontological binding…» row of a metamodel's Semantic Type Class section (P-2026-11-08-0113): the row opens the
+// binding dialog, which writes the `ontoBindings` bag key on Confirm, one undo step. The row reads the bag from the
+// store, so an undo shows at once: the names of the records, «none», or «unreadable».
+function OntoBindingRow(props: { modelId: Pointer }) {
+    const { modelId } = props;
+    const [open, setOpen] = useState(false);
+    const raw = useSelector((s: DState) => (s as any).idlookup?.[modelId]?._state?.[ONTO_BINDINGS_KEY]);
+    const decoded = decodeOntoBindings(raw);
+    const summary = !decoded.ok ? 'unreadable' : decoded.value.bindings.length === 0 ? 'none' : decoded.value.bindings.map(b => b.name).join(', ');
+
+    return (
+        <>
+            <div className="jj-toggle-row" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={e => { if (e.key === 'Enter') setOpen(true); }}>
+                <span className="jj-toggle-row__label">
+                    Ontological binding…
+                    <InfoTooltip text="Which metaclasses hold the instances, slots and values of an object diagram (UML InstanceSpecification and Slot)" />
+                </span>
+                <span className="jj-toggle-row__label">{summary}</span>
+            </div>
+            {open && <OntoBindingModal modelId={modelId} onClose={() => setOpen(false)} />}
+        </>
+    );
+}
+
 // Contents list for Metamodel — classes, enums, packages
 function MetamodelContents(props: { data: LModel; onInternalNavigate?: (sel: { node: string; view: string; modelElement: string }) => void }) {
     const { data } = props;
@@ -381,7 +410,9 @@ function MetamodelContents(props: { data: LModel; onInternalNavigate?: (sel: { n
     };
 
     const handleAddPackage = () => {
-        DPackage.new('NewPackage', '', '', parentId, true);
+        // `Constructors.DPackage` reads `fatherType.cname` whenever there is a father: the father
+        // here is the metamodel, so the package goes into its `packages`.
+        DPackage.new('NewPackage', '', '', parentId, true, DModel);
     };
 
     return (
@@ -518,11 +549,12 @@ class builder {
 
             {l.isMetamodel && advanced && <CollapsibleSection title="Semantic type class">
                 <SimulationToggle modelId={l.id} />
+                <OntoBindingRow modelId={l.id} />
             </CollapsibleSection>}
 
             <CollapsibleSection title="Dependencies">
                 <label className={'input-container'}>
-                    <b className={'info-field-label'}>Depends from models</b>
+                    <b className={'info-field-label'}>Depends on models</b>
                     <JjSelect
                         isMulti={true}
                         options={multiselectOptions as any}

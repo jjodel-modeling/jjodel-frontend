@@ -1,6 +1,6 @@
 {
   "name": "jjodel",
-  "version": "3.1.2",
+  "version": "3.2.0-beta",
   "type": "module",
   "private": false,
   "homepage": ".",
@@ -114,6 +114,7 @@
     "log:rotate": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/rotate-log.ts",
     "smoke": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/smoke/run.ts",
     "oracle:bv": "node scripts/oracle/bv-cases.mjs && node scripts/oracle/bv-verilator.mjs",
+    "oracle:smv": "OL_WRITE_ORACLE=1 vitest run src/model/objectLayer/__tests__/smvOracle.test.ts && node scripts/oracle/smv-nuxmv.mjs",
     "lane-board": "node scripts/lane-board/lane-board.mjs",
     "lane:usage": "node scripts/lane-usage.mjs",
     "smoke:calibrate": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/smoke/calibrate.ts",

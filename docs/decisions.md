@@ -1679,6 +1679,7 @@ Base: discussione in chat del 2026-09-23 sulla spec
   sono disgiunti rispetto a `isKindOf` (un'istanza evento non può essere anche nodo o arco), con
   controllo al salvataggio della STC. I parametri di un evento sono attributi congelati della sua
   istanza; gli eventi con parametri liberi sono fuori scope.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the button rule «un pulsante per istanza, abilitazione strutturale» now has an exception for DCN runs: commit `69d4a4da7` («an input is on only when admissible») makes an input on only when admissible (read from the commit subject and files, the diff was not read), `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-17** (2026-09-23). **Guardie e azioni come tipi del core, con caso degenere.** Due tipi
   primitivi nuovi: `Expression` (stringa JjEL la cui validità sintattica è controllata dal tipo) e
   `Action` (`<bersaglio> := <Expression>`). Il controllo contestuale (risultato booleano della
@@ -1727,6 +1728,7 @@ Base: discussione in chat del 2026-09-23 sulla spec
   valore: l'esportatore genera la frame condition esplicita (ultimo ramo `TRUE : x` del `case`),
   altrimenti nuXmv lo lascerebbe non deterministico. Rinviati: attributi indicizzati e
   assegnamenti quantificati su collezioni.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the `domain` kinds are now four, the fourth being `word` `{kind: 'word', widthFeature, signed}` (`frontend/src/model/simulation/stateAttributesCodec.ts:76-79`), from R-BV-7, commit `9b4ded919`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-20** (2026-09-24). **Emenda la spec §7: nessuna stabilità prima di un evento.** Il
   passo ε e il passo con evento sono ingressi indipendenti scelti dall'ambiente; il motore non
   richiede che gli archi senza trigger siano esauriti prima di accettare un evento
@@ -1810,6 +1812,7 @@ R-SIM-26.
   I pulsanti restano strutturali (R-SIM-16: preset abilitato e trigger, guardie non valutate); il
   pannello li disabilita tutti in `Terminated`, `Deadlock` e `Halted`, così un run bloccato dalle
   sole guardie non mostra pulsanti attivi.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the Halted list («unsafe», violazione di dominio, doppio assegnamento, difetto d'azione) now also holds the DCN verdicts `unclassified` and `ambiguous` (`frontend/src/model/simulation/netTypes.ts:374-376`), besides `derived`, `undeclared` and `read-only` of earlier rows; and the buttons are no longer purely structural in DCN runs, per `69d4a4da7`, as noted under R-SIM-16, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-30** (2026-09-25). **Accessore del marking.** Nel nucleo: `SimStateAccess`, cioè
   `SimStateReader` (`guardContext.ts`) più `tokens(id)`. Nella superficie JjEL: `x.[marked]`
   (booleano, la vista derivata di R-SIM-11) e `x.[tokens]` (0..k), di sola lettura, raggiungibili da
@@ -1998,6 +2001,7 @@ reversibili: vedi «Punti aperti chiusi» in fondo. Ratificare non è schedulare
   delle dipendenze del memo; i gruppi Control flow e Petri net si escludono (forma da `simArc`,
   R-SIM-31(4)). Checkable: ogni ruolo richiesto legato e nessun legame incompatibile; «with warnings»
   se qualche legame è un avviso.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the exclusion of the groups Control flow and Petri net («forma da `simArc`») now has a third shape, `dcn`: `startRun` picks Petri first and a DCN run only when the Petri roles are incomplete (`frontend/src/components/editor-v2/sim/simBridge.ts:748-750`), from the R-DCN commits `8de3f6ae8`, `f6b918db1`, `a5bef0684`, `839affc1a`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-49** (2026-09-25). **Parametri e vincoli del profilo.** Parametri: k (`simBound`), politica
   del selettore (lista, R-SIM-35), ipotesi d'ambiente dell'esportatore (R-SIM-16, R-SIM-20). Vincoli:
   proprietà strutturali di M1 («nessun arco ε», «deterministico», «un solo token») che non entrano nel
@@ -2029,6 +2033,7 @@ reversibili: vedi «Punti aperti chiusi» in fondo. Ratificare non è schedulare
   («compiled from control flow»), non `derived`; `derived` solo per Bound = 1 e Initial marking
   «1 on Initial» (R-SIM-28).
   **Emendata il 2026-09-27** (ratifica di Alfonso in chat, C-2026-09-26-1702, punto A3 del digest della notte): nel profilo Petri net (P/T) il ruolo Guard è `edit`, non `off`, così una rete con una guardia sulla transizione (b2net, la rete della corsia C1) è checkable senza «Set but off: Guard.»; codice `7455d0075`.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): «Otto» system profiles is now nine: the eight of this row plus «Dynamic classification» (R-DCN-8), `frontend/src/model/simulation/simProfiles.ts:213`, from the R-DCN commits `8de3f6ae8`, `f6b918db1`, `a5bef0684`, `839affc1a`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-55** (2026-09-25). **Persistenza additiva.** Il profilo attivo si salva nel bag M2 con la
   chiave additiva `simProfile` (id del profilo di sistema o definizione serializzata del profilo
   utente). Chiavi dei ruoli di R-SIM-37 invariate. Senza `simProfile` il modale ricostruisce un
@@ -2139,6 +2144,7 @@ o una corsia.
   `Verified: la stringa non ha copie shallow che scappano e runSignature confronta la stringa grezza; sarebbe
   falsa se la serializzazione non fosse deterministica nell'ordine dei campi, da cui la regola dell'ordine
   fisso.`
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): the `domain` kinds of the record are now four, `word` added by R-BV-7 (commit `9b4ded919`, `frontend/src/model/simulation/stateAttributesCodec.ts:76-79`), `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-68** (2026-09-26, ratified by Alfonso 2026-09-28). **Decodifica tollerante, difetti per record.** Un record
   malformato è un difetto di quel record e gli altri compilano; una stringa che non è JSON, o non ha `v` e
   `attrs`, è un difetto di compilazione sulla chiave, mai un insieme vuoto silenzioso; i campi sconosciuti
@@ -2146,6 +2152,7 @@ o una corsia.
   `attrs`, mai `undefined` sulla chiave (ticket sul mancato `set_state` a `undefined`, §7.6 del report). Nel
   catalogo `stateAttributes.key` diventa `'simStateAttributes'`; `action`, `entry`, `exit` dipendono da
   `stateAttributes`. Emenda la decodifica tutto-o-niente di `decodeProfile` solo per questa chiave.
+  **Cross-reference, 2026-11-29** (P-2026-11-29-0057): `decodeProfile` now also fills `DCN_OFF` and `COHERENCE_OFF` for the roles of the `dcn` group and the coherence roles when `shape` is `dcn` (`frontend/src/model/simulation/profileCodec.ts:117-118`), from the R-DCN coherence commits `d6e051d6c`, `ae14c5fa9`, `31744a717`, `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4; this row is not amended.
 - **R-SIM-69** (2026-09-26, ratified by Alfonso 2026-09-28). **Le tre chiavi delle azioni entrano in `NetStc`.**
   `action`, `entry`, `exit` campi opzionali di `NetStc` e tre coppie in `ROLE_KEYS`; i valori `Action [0..*]`
   si leggono per ruolo con `objectSlotValues` dal lookup, in ordine, in una tabella costruita al Reset accanto
@@ -2708,6 +2715,8 @@ Evidence: `docs/discovery/discovery_2026-10-10_sim_event_attributes.md` (P-2026-
 - **R-SIM-144** (2026-10-10, ratified by Alfonso 2026-10-10, evidence: measured, verified: none, reversible: branch). **Amends R-SIM-16 (its last sentence made precise) and spec §8.**
   **A guard or an action reads the attributes of the event that fired the step as `event.a`; Reset checks where and what.** The root stays `event` (R-SIM-14, R-SIM-18, R-SIM-42): bound to the pool handle of the event instance, `null` on an ε step. Measured on the trunk: `event.a` already reads in guards, arc actions, entry and exit, on Petri and fused transitions, in the node bench and in the app; the memo's vending machine (one arc, a multi-valued trigger on every coin, `model.[credit] := model.[credit] + event.amount`) gives 10, 30, 80. At Reset two checks are added, defects of the line of R-SIM-61 and of the problems registry as every compile defect (R-SIM-70): (P3) a read of `event` in a guard or an action of a transition without a trigger, or in an entry or an exit action, is the defect `event`, whatever its form (`event == null` included); a guard or action site carried by more than one transition is judged on each, and the trigger of a transition fused by a fork or a join is that of its choice edge (R-SIM-31(3)); (P4) `event.a` where `a` is neither a feature of the trigger's declared type or of its ancestors (R-SIM-38, no downcast) nor a key of the handle (`name`, `id`, `instanceOf`, `parent`) is the defect `event-feature`. The run does not change. An unset attribute reads what the frozen M holds: a mandatory `EInt` 0, an attribute with a default its default, an optional one without default `null`; a guard compares `null` (false, true for `== null`) and an action that uses it halts as today; a warning at Reset on the run warning line (R-SIM-37) lists the trigger instances whose read attributes are unset. `event.a := …` stays a parse error (R-SIM-40); `event.[x]`, σ declared on the event metaclass, is unchanged and outside this row. nuXmv: one `DEFINE event_a` by cases on the event `IVAR` (spec §8). A model that never reads `event` behaves as before: the parity oracle of the lane.
 
+- **Note for R-SIM-145** (2026-11-29, P-2026-11-29-0057; no row yet, guard evaluation errors). When R-SIM-145 is written it cites the JjEL fixes `1daf90c86` (`and`/`or` short-circuit: `a and <error>` no longer raises when `a` is false) and `a065ce9c0` (`is` as kind-of), both among whose files is `subsetChecker.ts`; no row of this file cites their prompts P-2026-11-13-1246 and P-2026-11-13-1305. Source: `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` §4.
+
 ### Decisions 2026-10-10: the RC-26 points of 2026-10-06 (R-SIM-146)
 
 Evidence: the five points the chat C-2026-10-05-1110 parked for Alfonso at the close of 2026-10-06 (the entries of P-2026-10-06-0100 and P-2026-10-06-0115 in `docs/log-inbox/simulation.md`), with the recommendations of the owner chat C-2026-10-10-1620. Alfonso, 2026-10-10 16:40: «sì sui cinque punti RC-26». R-SIM-144 and R-SIM-145 are reserved for the event attributes (P-2026-10-10-1630) and for guard evaluation errors, both awaiting their reports.
@@ -2719,7 +2728,19 @@ Evidence: the five points the chat C-2026-10-05-1110 parked for Alfonso at the c
 
 Evidence: `docs/discovery/discovery_2026-10-10_sim_event_attributes.md` §3.4 and §11 item 2 (the silent drop, measured); lane P-2026-10-20-0031, branch `sim-trigger-position`, tests `024dfb142`, code `c341ffbd3`. R-SIM-145 stays reserved for guard evaluation errors.
 
-- **R-SIM-147** (2026-10-20, provisional, unattended, evidence: measured, verified: none, reversible: branch). **A trigger that fusion drops is a compile defect at Reset.** A fused transition of a node with role `simFork` takes the trigger of the edge into it, one of a node with role `simJoin` that of the edge out of it (R-SIM-31(3), the choice edge, as R-SIM-144 P3 judges it); a trigger on any other edge of the fusion, an out edge of a fork or an in edge of a join, is never read. At Reset it is the defect `trigger-position`, of the line of R-SIM-61 and of the problems registry as every compile defect (R-SIM-70), beside `event` and `event-feature`: named by the edge, once however many transitions carry it, with the role `guard` (the trigger belongs to the enabling condition, and the registry maps an edge's guard-role defect to its edge unchanged), the subject `e2 trigger` on the defects line, the detail naming the fork or join and its choice edge. A node both fork and join takes the union of its edges' triggers and drops none; without the event role no trigger is read and none is reported. The run does not change: the trigger stays ignored, the transition stays a candidate, and the nuXmv spec is untouched. `CompileDefect.reason` and `StcDefectReason` receive `'trigger-position'` (Rule 11, an additive literal, as R-SIM-70). Declared limit: the registry title reads `Guard: trigger ignored by fork F`, since its role mapping lives in `problems/` (critical zone) and was not touched. A net without forks and joins behaves as before: the parity oracle of the lane.
+- **R-SIM-147** (2026-10-20, ratified by Alfonso 2026-11-29, evidence: measured, verified: none, reversible: branch). **A trigger that fusion drops is a compile defect at Reset.** A fused transition of a node with role `simFork` takes the trigger of the edge into it, one of a node with role `simJoin` that of the edge out of it (R-SIM-31(3), the choice edge, as R-SIM-144 P3 judges it); a trigger on any other edge of the fusion, an out edge of a fork or an in edge of a join, is never read. At Reset it is the defect `trigger-position`, of the line of R-SIM-61 and of the problems registry as every compile defect (R-SIM-70), beside `event` and `event-feature`: named by the edge, once however many transitions carry it, with the role `guard` (the trigger belongs to the enabling condition, and the registry maps an edge's guard-role defect to its edge unchanged), the subject `e2 trigger` on the defects line, the detail naming the fork or join and its choice edge. A node both fork and join takes the union of its edges' triggers and drops none; without the event role no trigger is read and none is reported. The run does not change: the trigger stays ignored, the transition stays a candidate, and the nuXmv spec is untouched. `CompileDefect.reason` and `StcDefectReason` receive `'trigger-position'` (Rule 11, an additive literal, as R-SIM-70). Declared limit: the registry title reads `Guard: trigger ignored by fork F`, since its role mapping lives in `problems/` (critical zone) and was not touched. A net without forks and joins behaves as before: the parity oracle of the lane.
+
+### Decisions 2026-11-29: roles for machines generated by `dcn_to_esm`, and the mixin rule for two more verdicts (R-SIM-148..150)
+
+Evidence: `docs/discovery/discovery_2026-11-28_sim_dcn_esm_roles.md` (P-2026-11-28-2245, branch `sim-dcn-roles`, report `04d1b11c3`, probe `e2f6fdac6`), on the memo `docs/ratifiche/claude_2026-11-28_memo_dcn_esm_simulator_roles.md` (R-DCN-53); `docs/discovery/discovery_2026-11-28_sim_stc_paper_facts.md` (P-2026-11-28-2355, branch `sim-stc-facts`, report `bb91df051`, probe `689f86d7b`), on request 5 of the memo `docs/ratifiche/claude_2026-11-27_memo_stc_paper_evaluation_requests.md` (addendum of 2026-11-28 night). Alfonso, 2026-11-29 00:43, «decidi tu in /lane auto»: the three rows below are decided by the owner chat C-2026-10-10-1620 on his delegation, each as the reports recommended; Alfonso keeps the veto. R-SIM-145 stays reserved for guard evaluation errors.
+
+- **R-SIM-148** (2026-11-29, decided by the chat on Alfonso's delegation 2026-11-29, evidence: measured, verified: none, reversible: branch).
+  **A model declares variables as M1 objects too. Answers row M1 of the `dcn_to_esm` memo.** The class role `variable` (`simVariable`), with `variableDomain` and `variableInitial`, reads each instance of the bound metaclass as a model global: its name is the instance's name, its domain the text `boolean`, `m..n` or `{A, B}` (no word, no unbounded integer, no real: a domain is finite), its initial value a JjEL literal as in R-SIM-67. The variables join the model's bag globals of R-SIM-94 through one helper read by the run, the board, the watches, the State page and the JS codegen target; they shadow a metaclass global of the same name, as R-SIM-94 does. Against a bag global or another variable of the same name the later one is the defect `twice`, named by the instance, the first kept. A malformed instance is a defect of that record and the others compile (R-SIM-68). The role depends on `stateAttributes` and is `edit` in Flowchart / Activity and Extended state machine, `off` elsewhere. An edit of an instance moves `runSignature` as any slot does (R-SIM-34). A user profile saved before the role decodes it `off` and re-encodes without it. DemoESM and the four demo scenes are unchanged.
+- **R-SIM-149** (2026-11-29, decided by the chat on Alfonso's delegation 2026-11-29, evidence: measured, verified: none, reversible: branch).
+  **A halting state stops the run as an error, keeping σ. Answers row M4 of the `dcn_to_esm` memo, amending its proposal.** The memo asked for the semantics of the activity final (R-SIM-53); measured on a hand-built machine, that ends `Terminated` with the post-step σ, where the DCN nucleus refuses the step and keeps σ, so the traces part at that step. The class role `halting` (`simHalting`, node sort) names the states that stop the run: a step whose post-marking marks a halting place is `halted` with the reason `{ kind: 'halting', place }`; σ and the marking stay as they were, the status is `Halted` until Reset (R-SIM-29), never `Terminated`. The check follows every other halt of the step (unsafe, action, domain, derived). Reset never halts: a halting place marked in σ0 is a declaration defect. Coverage counts the halted step's selector as reaching the halting state. The role is `edit` in Extended state machine and `off` elsewhere, and shares the node sort with Terminal, Accepting and Activity final without a defect. The panel line reads `Halted: <state> is a halting state.`. nuXmv: an absorbing `halted` and `INVARSPEC !halted` (spec §8). A user profile saved before the role decodes it `off`. The change reaches `netStep.ts`, the step shared by every profile (rule 5), by Alfonso's delegation. The memo's «one machine in a Terminal state does not stop the run» holds only with several tokens: with one token Terminal already ends it.
+- **R-SIM-150** (2026-11-29, decided by the chat on Alfonso's delegation 2026-11-29, evidence: measured, verified: none, reversible: branch).
+  **The reference-type and subclass verdicts take the mixin rule of R-SIM-89. Amends the S11a verdicts of `judge` as R-SIM-89 did; answers request 5 of the STC paper memo with its answer 1.** In `bindingCompat.ts`, the reference-type test (`VALUES_OF`) and the subclass test (`SUBCLASS_OF`) give `warn`, not `incompatible`, when the type or class is unrelated to its target but shares a concrete descendant with it, as the owner test does since R-SIM-89; with no common concrete descendant they stay `incompatible`. Both conditions R-SIM-89 set hold by measurement on all ten roles: the instance outside the target class is treated as in today's `warn` cases or more mildly (a silent skip for Initial, Terminal, Accepting, Activity final and a conformant Fork/Join; a listed compile defect `bad-arc`, `not-a-place`, `no-target` or `pseudo-open`; the loss of place status for an owned Node, listed), with no crash and no wrong token; on the four demo metamodels 0 of 94 judged candidates change verdict. The warning texts name what the outsiders become.
+- **Freeze for the STC paper** (request 6 of the same memo). The evaluation commit is tagged `stc-paper-eval-1` by the owner chat once R-SIM-148..150 are on the trunk and the branch `onto-stc-graded` is merged (Alfonso's decision). With R-SIM-148 and R-SIM-149 the STC part of the catalog counts 32 roles, 2 shapes and 8 system profiles; the `dcn` group (20 roles, 1 shape, 1 profile) is outside the paper.
 
 ## Serie R-J — JjEL come linguaggio delle espressioni dell'IR (ratifiche 2026-08-18)
 
@@ -3340,6 +3361,8 @@ bag `_state`, che non contiene affatto il run-state.
   waits for Alfonso's yes (RC-26); until then, Regola 9 applies and nobody edits it.
 
 - **D-UI-16** (2026-10-04, ratified by Alfonso 2026-10-04): **D-UI-15 binds the application's chrome, not what a model or a simulated system looks like.** Alfonso, 2026-10-04, on the chat's reading: «Corretto». The I/O board's working surface (Variant A, R-SIM-114) is application UI and stays light only. The front panel (Variant B) draws a physical object, the system's interface to its environment (R-SIM-110), so its look is content, like the fill of a node in a notation: it may carry themes of its own, dark ones included, with closed palettes that never read the app's tokens and never switch on `data-theme`. The same holds for any colour a notation or a viewpoint assigns. Checklists and crops of such content are taken in the light app theme, with the content's own theme as set by the model.
+
+- **D-UI-17** (2026-11-20, provisional, unattended, evidence: measured, verified: probe, reversible: branch): **One vertical splitter drawing across the platform, the «sash».** Source: Alfonso, 2026-11-19 18:20, «make all the vertical resizers slicker, slimmer and above all uniform». An 8px transparent hit strip on the seam; at rest a 1px `--color-panel-border` hairline, none where the seam paints its own border; after 150ms of hover a 2px `--color-slate-400` line; for the whole drag a 2px `--color-canvas-accent` line, no glow (cyan stays reserved to the drag); on `:focus-visible` a 2px `--color-border-focus` line, no outline box; `col-resize` on the strip and on `body` while dragging. One source: the mixins of `frontend/src/styles/components/_vsplit.scss`, used by the vertical `ResizeHandle`, every rc-dock hbox divider and the bespoke sites. A site keeps its geometry where the drawing alone cannot take the strip (Properties rail 6px at `left: 0`; JjTL panels and Jjodie 8px inside the pane, line on the seam). **Amends** the hover-reveal pill of the vertical `ResizeHandle` (2026-08-28) and the at-rest grey bar with grip of the canvas split (P-2026-11-08-2045); the generator-beside divider of P-2026-10-25-1355 falls under the same rule. Horizontal splitters are not covered yet: the mixins draw the vertical case only, and a horizontal splitter adopts the same rules turned by 90 degrees (an axis parameter, not written). Evidence: `docs/discovery/discovery_2026-11-19_vertical_splitters_inventory.md` §13, commits `5d81fd6c6`, `4d9d27a22`, probe `frontend/scripts/probe/vsplit-uniform.ts` (185 PASS). **Amended 2026-11-21 (rework 2, provisional, unattended, RC-25; source: Alfonso's visual checks of 2026-11-20):** every splitter also draws a floating knob, a 6x28px capsule filled with `--color-panel-bg`, 1px `--color-slate-300` border, a light shadow, no pointer event, centred on the seam over a 1px slate-300 resting line; held hover border `--color-slate-400` and 36px; drag border and fill `--color-canvas-accent`, 36px; focus border `--color-border-focus`. Every visible knob sits at one height, the centre of the editor area below the tab strips (`$span`, `$tab-strip: 34px`). Start/end seams get the room for the knob's outer half from `knob-room` (`overflow: clip` + `overflow-clip-margin: 4px` on the rail, the two JjTL panes and Jjodie's window, under `@supports`; Safari keeps the knob inside the strip). Two measured exceptions show 4 of the 6px: the plain rc-dock divider beside the floating rail (scenario D) and docked Jjodie, whose window keeps the trunk's stacking (z auto, the rail at 900 covers the outer half), because z 901 on the window or on its handle alone puts it over the rail tree's context menu; the open item is portalling that menu to `document.body`. Evidence: report §14, commit `21644454a`, probe 435 PASS.
 
 ## R-LAY — layout per viewpoint
 
@@ -4205,6 +4228,17 @@ e per contrasto, disambiguato, lo stesso `set` passa e scrive (`[] -> [42]`) —
 la scrittura sarebbe avvenuta. Referto:
 `docs/discovery/discovery_2026-08-30_s1b_ambiguita_dichiarata.md`.
 
+
+**R-S1-6** (2026-10-30) — **L'output di una trasformazione JjTL non passa dalla guardia di R-S1-2.** La guardia
+sul nome esplicito resta per i gesti dell'utente e per JjScript. Gli oggetti annidati che STEP 6c di
+`handleExecuteTransformation` materializza nascono senza nome (`{}`) e ricevono `name` per id insieme agli altri
+attributi, sul timer differito: l'output nell'app coincide oggetto per oggetto con quello dell'executor in node,
+fratelli omonimi compresi (riferimenti per nome come i `Ref` di un albero di espressioni). I duplicati che ne
+risultano si aprono come quelli preesistenti (R-S1-4) e chi risolve per nome dichiara l'ambiguita' (R-S1-5); le
+radici mantengono la regola attuale. Decisione di Alfonso, 2026-10-30 15:12, su
+`docs/discovery/discovery_2026-10-30_jjtl_nested_materialization.md` §8 (P-2026-10-30-1440). Fuori da questa
+decisione: la rinomina via slot `$name`, che oggi non passa dalla guardia (misurato nello stesso report), resta un
+ticket.
 
 ## Serie R-GT / R-M2 — tre micro fix di core (ratifiche 2026-08-30)
 
@@ -6103,6 +6137,130 @@ Evidence: the design discussion in chat `C-2026-10-10-0046`, written as
 
 - **R-GEN-18** (2026-10-23, decided by the chat on Alfonso's «andiamo avanti», unattended, evidence: measured, verified: none, reversible: trunk).
   **The 3.2 build ships the code generator: `VITE_CODEGEN = true` in `frontend/.env.production` and `frontend/.env.staging`; the Experimental setting «Code generation» stays off by default.** The oracle of slice S6 is already on the trunk (`src/codegen/oracle/`, Check in the Code panel, P-2026-10-11-1053), so by R-GEN-15 it enters 3.2 behind the setting. `check:codegen-lazy` with the flag on, 2026-10-23 17:05: ALL GREEN in both modes, `CodePanel` a dynamic entry outside the eager closure, 20 generator modules outside it, the runner worker named by the CodePanel chunk only. The codegen-pilot front closes with this row; its branch `codegen-pilot` carries nothing the trunk lacks (the discovery report is identical, the log entry is in the archive).
+
+- **R-GEN-19** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The Code panel opens on an M2 canvas under the same rule as on M1, read on that metamodel: setting on, and
+  Advanced mode or `genTemplates` stored.** On M2 it opens on Templates; Output, Run and Check act on a model chosen
+  among the project's models conforming to the metamodel, the first preselected, the choice local to the panel and not
+  persisted; with none, an explained empty state.
+
+- **R-GEN-20** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The Template Editor is a dock tab `codegen_tpl_<metamodelId>`, `cached: true`, opened from the lazy chunk through
+  `DockManager.dock`, one tab per metamodel; not a modal, and not a change to `DockManager`.**
+
+- **R-GEN-21** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **On M2, a click on a model value selects its metaclass on the canvas, and a selected class links the spans of its
+  instances.** Cut first if S1 runs long.
+
+- **R-GEN-22** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The editor writes on Save only (button, Ctrl/Cmd+S), through `templatesPatch` and the `state` setter, one undo
+  step; drafts live in the tab, marked dirty, and a clean draft follows outside writes.**
+
+- **R-GEN-23** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **No Code pill and no Template Editor in consumer mode (`isConsumerMode()`), decided in EditorV2 and in
+  `openTemplateEditor`, so `setting.ts` keeps its zero imports.**
+
+- **R-GEN-24** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The template language is a Monaco language of its own, `jjel-template`, defined under `src/codegen/ui/` (lazy),
+  with markers from `parseTemplate` and a completion provider over a context the open editor sets (the
+  `setCompletionContext` precedent); no JjEL language is added to `src/jjel/`.**
+
+- **R-GEN-25** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **A template record has `mode?: 'text' | 'expression'`, absent read as `expression`; the codec writes it after
+  `body` only when present.** Templates created in the panel and in the Template Editor are `text`. The gallery
+  examples keep their expression bodies.
+
+- **R-GEN-26** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **Text bodies parse through `parseTemplateText`, a lexer option `textBody` off by default: `"` is text, the only
+  escape is `\${`, no trim, positions in body coordinates; one engine helper dispatches on `mode` for the engine and
+  the markers.** Monaco gets a `jjel-template-text` language sharing the hole states.
+
+- **R-GEN-27** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The mode toggle converts: expression to text only when one string literal spans the body, text to expression
+  always; a draft edit saved in one undo step.**
+
+- **R-GEN-28** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **Generation limits: depth 64 kept; a sticky budget of 2000 ms and 1,000,000 output characters, checked at template
+  calls and holes; when it trips, one error and no code.** Generate stays on the main thread in 3.2.
+
+- **R-GEN-29** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **JjEL member guard for every consumer of the evaluator: `__proto__` and inherited `Object.prototype` names read as
+  missing on dot, `?.`, index and method paths; a member read never yields a native function; builtin method tables
+  answer own keys only; object literal keys are own data properties.**
+
+- **R-GEN-30** (2026-10-23, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **The runner worker also removes `Worker`, `SharedWorker`, `caches` and `navigator.storage`; a CSP on the worker's
+  script response is a hosting matter, outside 3.2, filed as a ticket.**
+
+- **R-GEN-31** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **A generator is a concern of its own, several per metamodel, selectable and independent, stored as a record of the
+  metamodel's `_state`, not as a `DViewPoint` nor a new D-type.** Evidence §3.2, §3.4, §4.
+
+- **R-GEN-32** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **`genTemplates` is the template list of the default generator, unmoved; no migration, R-GEN-3 and R-GEN-12 hold as
+  written.** Other generators and the default's metadata live in one key `genGenerators` `{"v":1,"generators":[...]}`,
+  written through the `state` setter, one undo step per Save. Evidence §5.
+
+- **R-GEN-33** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **A generator declares `name`, `root` (an entry template), `files` (path → entry template) and `target` (`js` or
+  none); absent metadata reads as root `main` else the first template, one file.** Evidence §1.3, §1.5.
+
+- **R-GEN-34** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **The STC is the metamodel's and is not declared per generator; `target` is (amends working-model point 5).**
+  Evidence §1.4.
+
+- **R-GEN-35** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **Check runs only on a generator whose target is `js`; Run calls `main()` of its `js` file.** Evidence §6.
+
+- **R-GEN-36** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **The provenance triple is unchanged; the generator id is carried by the generation result and by the Template
+  Editor's tab and opener, not by each fragment.** Evidence §2.
+
+- **R-GEN-37** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **One Template Editor tab per (metamodel, generator); the default keeps `codegen_tpl_<metamodelId>`.** Amends
+  provisional R-GEN-20. Evidence §6. Superseded by R-GEN-40.
+
+- **R-GEN-38** (2026-10-23, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **Slice order G1..G4, G5 in a lane of its own; G1 alone ships nothing visible.** Evidence §8. Superseded by
+  R-GEN-43.
+
+- **R-GEN-39** (2026-10-24, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **3.2 ships code generation as it is on the trunk (`genTemplates`, one template list per metamodel); several
+  generators per metamodel ship in 3.3.** The 3.3 work lives on branch `cg-generators` and is not merged into
+  `alfonso-frontend-jjtl` before the 3.2 tag. The double authoring surface of 3.2 (Templates tab of the floating Code
+  panel and the Template Editor tab) is a known limit for its CHANGELOG.
+
+- **R-GEN-40** (2026-10-24, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **One dock tab per generator is the only authoring surface: the generator's template list on the left, the editor
+  (with the completion of S4) in the middle, and on the right a pane with the conforming-model chooser and three
+  modes, Preview (live generation), Run and Check.** The floating Code panel stops being an editor: the pill on the
+  canvas opens the tab of the generator last used on that metamodel (else the default), and on a model canvas (M1) the
+  tab opens with that model chosen. Supersedes R-GEN-37 and the G3/G4 split of R-GEN-38. The default generator's tab
+  keeps the id `codegen_tpl_<metamodelId>`.
+
+- **R-GEN-41** (2026-10-24, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **Provenance is navigable both ways in the generator tab, in every mode: a fragment that comes from a model element
+  selects that element on the canvas (as `selectOnCanvas` does in the 3.2 panel); every fragment also leads to the
+  template that produced it, opened and selected in the same tab.** The generator id travels on the generation result
+  (R-GEN-36), the template name on the fragment origin.
+
+- **R-GEN-42** (2026-10-24, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **The project's left bar gains a GENERATORS section, beside TRANSFORMS, listing each metamodel's generators (setting
+  on only; absent otherwise), with a «New generator» entry; a click opens the generator tab.** The left bar is eager
+  code: it reads the keys only through `codegen/setting.ts` and reaches the tab only through a dynamic import, so the
+  lazy gate (R-GEN-2) stays green.
+
+- **R-GEN-43** (2026-10-24, ratified by Alfonso 2026-10-23 «si su tutto», evidence: read, verified: none, reversible: branch).
+  **Slice order on `cg-generators`: G1 codec, G2 generation per file with the generator's target, G3 generator tab
+  with the panel reduced to a launcher and two-way provenance, G4 the left-bar section.** Each slice is its own lane
+  in one chain.
+
+- **R-GEN-44** (2026-11-15, ratified by Alfonso 2026-11-15 18:53 «ok alle raccomandazioni», registered by P-2026-11-15-1730, evidence: read, verified: none, reversible: trunk). Amends R-GEN-2.
+  **With the build flag on, textual notation and code generation are available in Advanced mode by default.** In Basic
+  mode they stay hidden, the Code pill included. Settings → Advanced keeps an opt-out switch (group «Code generation»,
+  checkbox «Textual notation and code generation»), no longer labelled Experimental: only a stored `'false'` turns it
+  off, no storage reads as on, a storage that throws reads as off. With the flag off no module of the generator loads,
+  as R-GEN-2 required; that half of R-GEN-2 stands. Discovery: `docs/discovery/discovery_2026-11-15_advanced_default_text_codegen.md`.
 ## R-GV — graphVertex containment: channel, layout, membership (ratifiche 2026-10-10)
 
 Source: `docs/discovery/discovery_2026-10-10_graphvertex_bpmn_lanes.md` (P-2026-10-10-0105 Phase 1, §H and §I), spec
@@ -6220,6 +6378,71 @@ him and the three open questions of the report. No `irVersion` bump, no VersionF
   declares `hide`. Implemented in `suppressChannelEdges` (`irContainment.ts`); tests in `irContainerLayout.test.ts`,
   mutation bench m1..m6 killed. Verified by the chat on the project «Jjodel harness», viewpoint «Harness / Lane process
   (BPMN)»: 107 edges before (42 flows, 24 `performer`, 41 `activities|controlNodes`), 42 after, all flows; 48 nodes.
+- **R-GV-19** (2026-11-27, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **With `containment.layout.content: 'above'` the partitions start below the container's own content** (R-DCN-39;
+  P-2026-11-27-2340, spec addendum §13, discovery `docs/discovery/discovery_2026-11-27_ir_partitions_below_content.md`).
+  On a vertical `partitions` stack the region starts after the band, then the container's measured content (name labels
+  and field compartments), then the padding; the frame grows by the content, the children keep their absolute
+  coordinates (R-GV-6, R-GV-17). Without the key the geometry is today's. `validateIR` refuses the key off `partitions`,
+  outside `above` and on a `horizontal` stack; the compile keeps it only on vertical partitions; `layoutPartitions` stays
+  axis-generic. The content is read in the DOM at `max-content` (`irContainerContent.ts`), one reading per vertex,
+  republished at 0.5 px or more, kept across unmount. Decided unattended: the name `content: 'above'`, the horizontal
+  refusal, the DOM reading duplicated from `useContentSize.ts` so that file stays untouched. Open: an `n` band overlaps
+  the content, Auto layout ignores the content, the authoring form keeps the key across a mode or axis switch. Verified
+  by probe on the DCN class viewpoint: `Mode` of `Drone` from y 187 under the last row at 182.8, at rest, after a drag
+  and after a reload; `bpmn-lanes-fixture.ts` 12 of 12, its pools unchanged.
+- **R-GV-20** (2026-11-28, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A row style may declare `wrap: { maxWidth }`, and the row then breaks at that width** (R-DCN-40; P-2026-11-28-0105,
+  textstyle addendum §13, discovery `docs/discovery/discovery_2026-11-28_ir_row_wrap.md`). `TextStyle.wrap`, in px, is
+  honoured on `rowFormat.style` and on a row view's `style` only; the row view's own `wrap` wins over its compartment's.
+  The row breaks between words and inside a token longer than the width, shows the text in full, and grows in height by
+  its line count; the node grows with it. The cap sits on each row (`ir-row--wrap`, inline `max-width`), not on the
+  compartment, so the separator keeps spanning the node and the `max-content` measures (`useContentSize.ts`,
+  `irContainerContent.ts`, untouched) read the capped width and the wrapped height. Without the key every row renders
+  as today, four markup digests pinned. `validateIR` refuses the key on labels, `shape.text`, literal segment styles and
+  edge label styles, and a width that is not a finite number above 0; the compile drops it silently. Decided
+  unattended: the name and shape, the two surfaces, the cap per row, the CSS in its own text node after `BASE_CSS`. Open:
+  a double gap after a literal ending in a space, the empty editable cell stays `inline-block`, no authoring surface.
+  Verified by probe on the DCN class viewpoint at `maxWidth: 480`: the dynamic classes of `Alert` 500 px wide with the
+  invariant on 8, 10 and 8 lines at 18.2 px, the partition 1716 px wide (was 4760); of `Mode` none wider than 500, none
+  outside its viewpoint.
+- **R-GV-21** (2026-11-28, ratified 2026-11-28 by Alfonso, visual check of the first frame on localhost:3005 at 14:59, evidence: measured, verified: probe, reversible: branch).
+  **A layout container is laid out from its children's boxes as read in the DOM before paint, not from React Flow's
+  `measured`** (P-2026-11-28-0205, spec addendum §14, discovery `docs/discovery/discovery_2026-11-28_ir_partition_first_frame_fix.md`,
+  on `docs/discovery/discovery_2026-11-28_partition_first_frame_size.md`). Each vertex drawn inside a container that
+  declares a `layout`, at any depth, reads its `.react-flow__node` box in a layout effect after its commit and on every
+  `ResizeObserver` report, and publishes it at 0.5 px or more on the R-GV-19 version (`irContainerContent.ts`); `sizeOf`
+  prefers that reading to `measured`, then `width`, then the 160×60 fallback. A container that declares a layout and a
+  partition of a `partitions` container are not read (the pass computes their box). The canvas declares the read set in
+  the decoration memo, per hook instance; with no layout container nothing is read, and a reading no canvas wants is
+  dropped. No D-layer write (R-LAY-4). Decided unattended: the reading over hiding the container until measured (report
+  §5.2), the observer beside the layout effect, the read set. Open: the children still pop in at reload (React Flow hides
+  an unmeasured node), a vertex that joins a layout container without re-rendering is read only from its next commit.
+  Verified by `frontend/scripts/probe/partition-first-frame.ts` on the DCN class viewpoint: Drone 2992×576 from the first
+  painted frame at a switch (was 2960×664) and at a reload after a save (was 2616×516), Mode and its four children
+  unchanged within 0.5 px, none outside its container; before the switch 52 nodes, none read; `bpmn-lanes-fixture.ts`
+  12 of 12, its pools unchanged. The gate loads IBM Plex Mono before the switch: arriving during it, the font moves every
+  class row by 1 px a frame later.
+- **R-GV-22** (2026-11-28, ratified by Alfonso 12:22 «perfetti, procedi» on the name and the 4 px gap, evidence: measured, verified: probe, reversible: trunk).
+  **`hollowTriangleBar` is an `EdgeTermination`: the hollow triangle of `hollowTriangle` with a bar across its base**
+  (R-DCN-44; P-2026-11-28-0810, discovery `docs/discovery/discovery_2026-11-28_dcn_viewpoints_outside.md`). Additive
+  (R-B9): a glyph-table entry in `edgeEndGlyphs.ts` (a new `triangle` part, the stem's optional `to`), triangle 12 long
+  and 12 wide with its apex on the tip, the bar at 16 as wide as the base, the line ending on the bar (`back: 16`); the
+  4 px between bar and base keeps it apart from generalization. Accepted by `irValidate.ts`, offered in the end picker
+  next to «Hollow triangle». No `UnifiedEdge.tsx` change. Verified by probe on the DCN class level: one such edge per
+  viewpoint, the glyph at the static class. Open: the name and the 4 px gap, Alfonso's to confirm.
+- **R-GV-23** (2026-11-28, ratified by Alfonso 14:20 «ok» on the name `gap` with 4 px when absent, wrapping rows left to a later lane, evidence: measured, verified: probe, reversible: trunk).
+  **A row may declare `gap`, the space in px between its segments; its spans then keep their own spaces** (P-2026-11-28-1250,
+  discovery `docs/discovery/discovery_2026-11-28_ir_row_gap.md`; R-GV-21 is taken on another branch, `c7401612c`).
+  Additive: `rowFormat.gap` on a field compartment (slot rows, and the dispatched rows of a `children` source) and
+  `RowViewIR.gap`, the row view's own winning, as `wrap` (R-GV-20). Rendered as the class `ir-row--gap` and an inline
+  flex `gap`; a CSS text node after `ROW_WRAP_CSS` sets `white-space: pre` on its spans, since a flex item drops the
+  spaces at the ends of its text and a literal `' : '` would paint `:`. Absent = the 4 px of `.ir-row`, markup digests
+  pinned. `validateIR` refuses a value that is not a finite number >= 0; the compile drops it. Used by the DCN drone
+  fixture, `gap: 0` on the ψ and range row views: `ψ: persistence(self.battery < 20, 10)`, `+ battery : Integer [0..100]`.
+  Verified by probe K-11 (textContent and painted text, column gap 0, spans box to box) and by render fingerprints of
+  the drone, UML and BPMN exports before and after: only those rows changed. Open: the name; a row that wraps keeps
+  its 4 px margin whatever its gap; no authoring surface.
 
 ## R-REL — release scope (decision 2026-10-11)
 
@@ -6440,6 +6663,15 @@ Evidence: the project chat C-2026-10-19-1748 of 2026-10-19 (17:55 recommendation
   (Q8). On Alfonso's «decidi tu» the chat set Q4 (the log bound is 40) and Q5 (the KB list of HARNESS-DOCS §2); the
   claude.ai project instructions are aligned by Alfonso, outside git.
 
+- **R-TACK-8** (2026-11-28, ratified by Alfonso 2026-11-26 23:18 «jjodel-modeling/tack, privato. fai tu il push» and 2026-11-28 10:10 «togliere `tack/` da jjodel», evidence: read, verified: agent, reversible: trunk).
+  **Tack lives in its own repository, `jjodel-modeling/tack` (private), and `tack/` is removed from this tree.** The new
+  `main` carries the 24 commits that touched `tack/`, linearised in topological order with original author, date and
+  message, each ending with `(split from jjodel-frontend <sha>)`; its head tree equals `HEAD:tack` of `7bb78432b`, and
+  its 268 tests pass outside this repository. Tack becomes the tool that manages the harness (monitoring, then
+  specification, engine and generation, as in R-TACK-7), with Jjodel as its first adopting project. Run it from a clone
+  of that repository (`node bin/tack.mjs board`, Node >= 24); `lane-run` and the 4700 board stay here. The name Tack is
+  provisional and will be chosen again.
+
 ## R-OI — ontological instantiation in one model: UML class and object diagrams (decisions 2026-10-20)
 
 Evidence: the project chat C-2026-10-20-1835 of 2026-10-20 (18:29 «non è una forma di multilevel modeling?», 18:30
@@ -6450,6 +6682,9 @@ P-2026-10-20-1835.
   **Two ontological levels inside one linguistic level.** One M1 model holds both the classes and their instances
   (UML `InstanceSpecification` and `Slot` style): a class diagram and an object diagram are two views of the same
   model. Deep instantiation, potency and a third ontological level are out of scope; the design must not preclude them.
+  Amendment (2026-11-16, Alfonso in chat C-2026-10-25-2159, 01:53 to 02:00): the third ontological level and beyond are
+  in scope, through the potency roles of the instantiation STC (`_state.ontoBindings`, R-OI-25..28). That STC stays
+  separate from the simulator's: no shared catalog of roles.
 - **R-OI-2** (2026-10-20, ratified by Alfonso 2026-10-20 18:30 «procedi», evidence: read, verified: none, reversible: trunk).
   **The ontological instantiation is a relation declared on the metamodel and known to Jjodel as such**, not a set of
   roles serving one palette. Its roles: the type reference (instance to class), the feature container (class to
@@ -6503,24 +6738,296 @@ P-2026-10-20-1835.
   record is `object` are judged; links wait for S4. Detection costs 3.9 ms at 200 instances (vitest, under load).
   Discovery P-2026-10-21-1405 (`docs/discovery/discovery_2026-10-21_onto_s3a_slot_problems.md`), question 3.
 - **R-OI-14** (2026-10-21, provisional, unattended, evidence: read, verified: none, reversible: branch).
-  **«Sync slots» works on one instance, inside one S2u undo group**, appends the missing slots with their default
+  **«Sync slots» works on one instance, inside one undo group**, appends the missing slots with their default
   values, grows the node box and never shrinks it; a model-wide variant is not built now (200 instances do not fit the
-  10 s group cap). Removing orphan slots is a later slice (S3b or S3c), as an action with a confirmation (R-OI-9).
-  Discovery P-2026-10-21-1405, questions 2 and 4.
+  one deadline of a call). Removing orphan slots is a later slice (S3b or S3c), as an action with a confirmation
+  (R-OI-9). Discovery P-2026-10-21-1405, questions 2 and 4. Amended 2026-11-07 (P-2026-11-07-0155), wording only: the
+  group is the trunk's nested `beginUndoGroup()` / `endUndoGroup()` (R-PLG-5, R-JTG-14), with the exact merge of late
+  writes after the outermost end (option (c), `docs/discovery/discovery_2026-11-06_onto_undo_groups_reconcile.md` on
+  `oi-undo-discovery`), no longer the S2u group with its id and its 10 s cap; `instantiate.ts` gives each
+  instantiation, sync or materialization one 8 s deadline (`INSTANTIATE_DEADLINE_MS`) and runs instantiation, «Sync
+  slots» and ghost-row materialization through one queue.
 - **R-OI-15** (2026-10-21, provisional, unattended, evidence: read, verified: none, reversible: branch).
   **Ghost and orphan rows (S3b).** A closure feature with no slot is a ghost row `<name> = ` in the instance's node,
-  drawn from the binding with no store write; typing a value materializes one Slot and one value in one S2u group
+  drawn from the binding with no store write; typing a value materializes one Slot and one value in one undo group
   (empty text writes nothing). Text that does not parse for the feature's type is written as a String value, so the
   write is not refused (R-VAL-4) and S3a reports the value type. An orphan row keeps its value and carries a generic
   marker (the lost feature's name cannot be recovered). The missing-slot problem stays beside the ghost row. Editing
   real slot rows on the canvas is a later slice. Discovery P-2026-10-21-1910
-  (`docs/discovery/discovery_2026-10-21_onto_s3b_ghost_rows.md`), questions 3 and 4.
+  (`docs/discovery/discovery_2026-10-21_onto_s3b_ghost_rows.md`), questions 3 and 4. Amended 2026-11-07
+  (P-2026-11-07-0155), wording only: the group is the trunk's nested `beginUndoGroup()` / `endUndoGroup()` (R-PLG-5,
+  R-JTG-14), with the exact merge of late writes after the outermost end (option (c),
+  `docs/discovery/discovery_2026-11-06_onto_undo_groups_reconcile.md` on `oi-undo-discovery`), no longer the S2u
+  group; the materialization has one deadline and waits in `instantiate.ts`'s one queue behind any instantiation or
+  «Sync slots», so it never shares an undo entry with one.
 - **R-OI-16** (2026-10-21, provisional, unattended, evidence: read, verified: none, reversible: branch).
   **An instance node's box hugs its rows; «a manual resize wins» is not changed.** The UML client's instance view
   authors no `defaultSize`, so S2 writes no manual box and ghost rows are never clipped; for a view that does author
   a fixed size, S2, «Sync slots» and materialization grow the box grow-only inside their own group. Replaces option
   (d) of the S3b report (a sizing lane changing «a manual resize wins» in `nodeSizing.ts` and `jjomTransformers.ts`),
   which would change the sizing of every resized node outside this front. Question 2.
+- **R-OI-17** (2026-11-07, decided by the chat `C-2026-10-25-2159` on Alfonso's delegation «decidi tu», 2026-11-07
+  12:32, evidence: measured, verified: probe, reversible: branch).
+  **The right button of the editor-v2 canvas opens menus and does not pan: `panOnDrag={[0, 1]}`.** With the right
+  button in `panOnDrag`, `@xyflow/system` 0.0.76 calls `onPaneContextMenu` only when no pan event ran between press
+  and release, so a two-finger click that moves on a trackpad panned and opened no pane menu (R-OI-10). Pan stays on
+  the left and middle buttons; wheel and pinch are not read through `panOnDrag`'s buttons. Measured (P-2026-11-07-1235):
+  probe S2-1m, a right click moving 3 px, red with `[0, 1, 2]` and green with `[0, 1]`. Rejected: a movement threshold
+  around xyflow's handler (more code, fragile against xyflow updates).
+- **R-OI-18** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **The M1 rail holds an «Instances of» section, a creation surface beside R-OI-10's pane menu.** Decided by the chat
+  `C-2026-10-25-2159` on Alfonso's «rail e dichiarazione» (2026-11-08 00:35). It lists the classes
+  the `object` record offers (`ontoRailSections`, the set of `creationOptions`) below the linguistic «Instances» block;
+  a drag carries its own key, `ONTO_DRAG_MIME`, with the record by name, and a drop or a click re-reads the record from
+  the store and runs `runInstantiate` (queue, deadline, one undo step, the tab's layout). Clauses, the discovery's
+  questions adopted as recommended (P-2026-11-08-0212): (Q1) the `link` record's associations are listed, disabled,
+  tooltip «A link is drawn between two instances (S4)»; no drop of an unconnected link (R-OI-5); (Q2) in Basic the
+  section shows only when a binding is declared, the empty state with «Declare binding…» in Advanced only; (Q4) the
+  section is titled «Instances of», the linguistic block keeps «Instances»; (Q5) «Declare binding…» opens
+  `OntoBindingModal`, the dialog of `Info.tsx`'s «Ontological binding…» row.
+- **R-OI-19** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A viewpoint declares its ontological level: `_state.ontoLevel`, one of `class`, `instance`, `both`, absent reads as
+  `both`.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). The key lives in the
+  viewpoint's `_state`; absent keeps the behaviour from before the key existed. `ontoLevelOf(get, viewpointId)` reads it
+  through the tab's viewpoint (R-MT), never `useIRInteractionPlan`, which follows the root. The control is a select in
+  `ViewpointProperties.tsx`, one undo entry per change; choosing the current value writes nothing and the control never
+  deletes the key. It shows in Advanced only, gated on Redux `state.advanced` and not on `useInterfaceMode`, which goes
+  stale after the `BottomBar.tsx` toggle (P-2026-11-08-1658).
+- **R-OI-20** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class` a viewpoint's canvas offers no instance surface; at `instance` and `both` nothing changes.** Decided by the
+  chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). Five gating points in `EditorV2.tsx`: the pane menu
+  «New instance of ▸», the class node menu «New instance», the «Instances of» section, its drop and its click, the last
+  two sharing one guard read at the drop. Amends R-OI-10 on the pane menu and the class node menu. Amends R-OI-18 on the
+  section. At `class` the pane menu shows nothing and the «Declare binding…» empty state is hidden, both until lane 2 gives
+  them a home (discovery 2026-11-08, Q2).
+- **R-OI-21** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class`, with a binding, the rail's section is titled «Elements» and lists four groups read from the binding:
+  Classifiers, Associations, Attributes, Generalizations.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu»
+  (2026-11-08 16:03). Classifiers are the concrete conformers of the `object` record's type reference; an association is
+  told apart by the `link` record (a classifier conforming to the owner of `link.featureContainer`), and with no `link`
+  record it stays a classifier, enabled. Attributes need a selected class. Associations and Generalizations are listed
+  disabled with a tooltip. With a binding at `class` the linguistic «Instances» block is hidden; with none it shows as
+  before, and «No rootable classes found» stays (discovery 2026-11-08 §4, a design choice). Measured (P-2026-11-08-1822):
+  the class view's edge drag Book → Publication creates a Generalization (specific Book, general Publication, one undo
+  entry, a root object of the model and not in `Book.generalizations`); the rail item stays disabled regardless.
+- **R-OI-22** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A class-level element goes in the composition reference that accepts it when exactly one pair (composition reference,
+  sole owner in the model) qualifies; otherwise it is a root.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi
+  tu» (2026-11-08 16:03). Two qualifying pairs do not guess (`containerFor`, `model/ontological/classRail.ts`). On the UML
+  fixture a Class lands in `Package.packagedElements`. An attribute goes in the `object` record's feature container of the
+  selected class, `Class.ownedAttributes`. A classifier keeps the capital (`Class1`), a property goes through
+  `instanceName` (`property1`). One undo entry each; only the position of the new vertex is written, because a fixed height
+  would clip the rows added later.
+  Amended 2026-11-08 (P-2026-11-08-2146, P-2026-11-08-2214): a Generalization drawn at `class` with a declared
+  `generalization.via` goes in that feature of its source classifier (`Class.generalizations`), not through the container
+  chain (`generalizationSlot`, `instantiate.ts`); one undo entry, through the reducer's undo group.
+- **R-OI-23** (2026-11-08, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **At `class`, with a binding, a right click on the empty pane opens «New ▸» with the rail's items, and a classifier lands
+  at the click.** Decided by the chat `C-2026-10-25-2159` on Alfonso's «decidi tu» (2026-11-08 16:03). Disabled entries keep
+  the rail's hints; Property is enabled only with a class selected when the menu opens. Without a binding the pane menu
+  stays absent. Amends R-OI-20 on the pane menu and on the «Declare binding…» empty state, which it left without a home at
+  `class`.
+- **R-OI-24** (2026-11-08, provisional, evidence: measured, verified: probe, reversible: branch).
+  **At `instance` and `both`, an edge dragged from one instance to another makes a link of an association whose two ends
+  accept them; at `class` the drag stays as it was.** Go-ahead by Alfonso, 2026-11-08 20:11 («1 yes» to the lane and its
+  critical zone; «2 drawing it from the source to the target object»); the rest decided by the lane and the chat
+  `C-2026-10-25-2159`. The menu lists the associations of R-OI-5 as `New <association>`, with the pair's references and
+  connect rules when it has any; no match writes nothing, and a sole link auto-selects. An association takes exactly two
+  member ends; the slots keep `memberEnds` order whichever way the drag ran, and when both orders fit the source takes the
+  first end. The end type is read through `link.featureType ?? object.featureType` and the value kinds through
+  `link.valueKinds ?? object.valueKinds`; the closure and the classifier come from the `object` record, and both ends must
+  be under it, so a link or a class is no end. The link, its two slots and their instance values are one undo entry, in the
+  queue of `instantiate`, and no vertex is written: the link draws as one edge. It goes in the container of R-OI-22 for its
+  metaclass, on the UML fixture `Package.packagedElements`, and a root without one. A second link between the same pair is
+  allowed: UML allows it unless the association is unique.
+- **R-OI-25** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A record declares the levels with two optional single-id roles, `potency` and `featurePotency`, written after
+  `featureSources`; the level itself is derived, and there is no `level` role.** `potency` is an attribute the owner of
+  the type reference owns or inherits; `featurePotency` one the type of the feature container owns or inherits. With
+  `featurePotency` the owner of the feature container conforms to the owner of the type reference, else no feature is
+  ever due more than one level below its classifier. `featurePotency` together with `featureSources` is a check defect
+  until a front gives the pair a meaning. The placement keeps today's UML and DCN bags byte-equal, and an older build's
+  re-encode of a new record byte-equal (`bindingCodec.test.ts` pins both bags' length and sha-256); a non-id value under
+  either key is a shape defect. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the
+  discovery's recommended answers adopted). Discovery P-2026-11-16-0205 §3.1, questions 2, 3 and 12; code P-2026-11-16-0232.
+- **R-OI-26** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Deep instantiation is exact-level, as in DeepJava: a feature of potency p becomes a slot exactly p levels below its
+  classifier.** For an instance of t1, with t2, t3, ... the type chain of t1, every feature of the closure of t_k whose
+  potency is k is due, each once (`dueFeatures`); `slotDiff` judges on it. An unset potency reads 1, and a record without
+  `featurePotency` walks nothing and reads `featureClosure` of t1: the default reproduces R-OI-3, two levels exactly as
+  today, and the DCN's dormant slots (R-DCN-3) are unchanged. A feature of potency below 1, or above its classifier's
+  potency, is never due, and `checkLevels` reports it as a `potency` warning. Durability, as in Melanee, is left out and
+  can come later as its own role. Decided as R-OI-25. Discovery P-2026-11-16-0205, questions 1 and 7.
+- **R-OI-27** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The level of an object is the length of its type chain, from 0 at the top**: a root, with no classifier, is 0, its
+  instances 1, and so on; UML's classes are 0 and its instances 1. It is derived, never written, and cannot drift. The
+  chain stops at a root or at the first repeat: a type cycle is data in the reader (`typeChain`) and one error per cycle
+  in `checkLevels`. Decided as R-OI-25. Discovery P-2026-11-16-0205, question 2.
+- **R-OI-28** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The potency of a clabject is derived from its type**: its own integer value when it holds one, else its classifier's
+  minus 1, never below 0. A root without a value, and every object under a record without `potency`, is unbounded. A
+  clabject of potency 0 is not instantiable: `instantiableClassifiers` leaves it out of the creation options. Decided as
+  R-OI-25. Discovery P-2026-11-16-0205 §3.1.
+- **R-OI-29** (2026-11-16, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **A viewpoint's `ontoLevel` names a set of ontological levels, and the instance surfaces offer only the classifiers
+  whose instances land in it.** The key stays a string in `_state` (R-OI-19): absent, `both` or unknown is every level;
+  `class` is {0}; `instance` every level below the top; `'n'` and `'n,m'` those levels (`ontoLevelsOf`). A classifier c
+  is offered when `ontoLevel(c) + 1` (R-OI-27) is in the set, by the rail «Instances of», the pane «New instance of ▸»,
+  the node «New instance» and the drop, which re-checks the level (R-OI-20). `ontoLevelOf` reads `class` exactly at {0},
+  `instance` when the set leaves out the top, `both` otherwise: on two levels `instance` is {1}, and UML reads as
+  before. The level select adds «Level 0» to «Level 4» beside the three aliases only when a binding declares `potency`
+  or `featurePotency` (R-OI-25); a stored list reads «Levels 1, 2». Three clauses decided by the lane and accepted by the
+  chat: (1) the clabject Attributes group, at a level ≥ 1, is wired through `EditorV2.tsx` (a selector, a memo, an
+  enabled flag) and two optional props of `PalettePanel.tsx`, beyond the option lists and drop guard the prompt allowed
+  there; (2) the select's potency check reads every metamodel of the project, a viewpoint having no metamodel link;
+  (3) the link record's rail section is filtered by the same rule, through the link record's own type chain. Decided by
+  the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the discovery's recommended answers adopted).
+  Discovery P-2026-11-16-0205 §3.3 and §7; code P-2026-11-16-0340, probes P-2026-11-16-0410.
+- **R-OI-30** (2026-11-16, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A link joins two instances at one ontological level, and its association sits one level above them; the instance
+  problems gain two kinds, `type-cycle` and `potency`.** `linkOptions` offers no association when the levels of the two
+  ends (R-OI-27) differ. The association's place follows from its ends' types being the instances' classifiers
+  (`linkEnds`, R-OI-5) and is not checked on its own. On UML both ends are always at level 1, so the menu is today's.
+  The two kinds come from `checkLevels`: `type-cycle`, an error once per cycle, anchored on its members; `potency`, a
+  warning on a field that is never due (R-OI-26), anchored on the field. The «Sync slots» action stays on `missing`
+  alone. An orphan slot whose feature is due at another level of the type chain reads «… is due N levels below» (or
+  above) the instance, in the problem and on the node's orphan mark alike (`orphanReason`); a feature never due keeps
+  the plain text. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction (2026-11-16 02:00, the discovery's
+  recommended answers adopted, critical-zone go-ahead for this front's planned lanes). Discovery P-2026-11-16-0205 §3.2,
+  questions 7 and 11; code P-2026-11-16-0300.
+- **R-OI-31** (2026-11-16, provisional, unattended, evidence: measured, verified: probe, reversible: branch).
+  **The clabject fixture `MLM` and its probe `onto-mlm.ts` are the acceptance of multilevel.** The fixture
+  (`scripts/probe/mlm-clabject-fixture.ts`) builds the metamodel `MLM` (Clabject, Field, Slot, values), the binding with
+  `potency` and `featurePotency`, the model ProductType → Book / DVD → mobyDick, and exports
+  `~/jjodel-demo-exports/mlm-clabject/mlm-clabject.jjodel` (not committed). Its viewpoints are «MLM / level 0», «MLM /
+  level 1», «MLM / level 2» (`ontoLevel` `'0'`, `'1'`, `'2'`); the default viewpoint stays `both`. Each holds the same
+  views: Clabject typed (name and type name, two top labels) and root (name), DataType, the Slot row `field = value`,
+  the Field rows `name^p : type` and `name : type`, Field, Slot and the values hidden as nodes. `Clabject.slots` is
+  declared before `Clabject.fields`, so the slots compartment comes first (discovery §7 Q9). Only ProductType's potency
+  (2), taxRate's (1) and price's (2) are written; Book's, DVD's and mobyDick's potency and isbn's feature potency stay
+  unset and are derived (an unset `EInt` reads `undefined`). The instance levels are made through `instantiate` and
+  `createInstance`. The probe's checks M0..M9: at level 0 the rail and the pane menu offer the linguistic Elements
+  (Clabject, Field) and no clabject of the model (R-OI-29); `mobyDick` is offered nowhere; the orphan text reads «price
+  is due 1 level below Book», singular for one level. Decided by the chat `C-2026-10-25-2159` on Alfonso's instruction
+  (2026-11-16 02:00, the discovery's recommended answers adopted). Discovery P-2026-11-16-0205 §3.4; fixture and probe
+  P-2026-11-16-0430, P-2026-11-16-0500.
+- **R-OI-32** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The instantiation STC declares its catalog as data, one catalog with two contexts.** `ontoCatalog.ts` holds one
+  descriptor per role, as `roleCatalog.ts` `DESCRIPTORS` does for the simulation STC: its sort, context class, target,
+  cardinality, dependencies, group and dialog label; the class roles a record derives from its bound references (the
+  instance, classifier, feature and slot classes) are data too. `object` and `link` are two records, two contexts, of
+  that one catalog. Codec, checker, detector and dialog read their role lists, sorts and labels from it, their exported
+  names unchanged. Prompt P-2026-11-28-1200 decisions 1 and 2, from the discovery P-2026-11-28-1010; code `1d1caab6f`.
+- **R-OI-33** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The four clients of the instantiation STC are four shapes of one alternative group of the catalog** (`ONTO_SHAPES`):
+  `typesOnly`, the core with the slot roles off; `twoLevel`, UML, with type reference, features and slots;
+  `multilevel`, plus `potency` or `featurePotency`; `dynamicFeatures`, plus `featureSources`. The slot group
+  (`slotContainer`, `definingFeature`, `valueHolder`) is all or none, the closure of the slot shapes; `featurePotency`
+  and `featureSources` exclude each other. No profile object and no profile UI: the shapes are data, read by the
+  checkability (R-OI-34). Decision 3; code `1d1caab6f`, `bd21803d4`.
+- **R-OI-34** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The binding check gives graded verdicts per bound element and a checkability over the whole binding.** Every
+  finding of `checkBindings` carries a grade, `warn` or `incompatible`, and `ok` keeps its meaning: no incompatible
+  finding. The rule schemes are the simulation STC's, imported from `bindingCompat.ts` and not copied (`ownerRule`,
+  `containmentRule`, `referenceTypeRule`, `attributeTypeRule`, `worstOf`, exported by a refactor that changes no
+  verdict, ratified in the chat C-2026-11-27-1925). The owner rule is `ok` when the context class is a kind of the
+  owner, `warn` when the two share a concrete descendant, `incompatible` otherwise; it replaces the equality checks of
+  `slotContainer` and `definingFeature` and covers the owners left unchecked before. The checkability is `checkable`,
+  `warnings` or `notCheckable`, with each record's shape and what its closure misses; the dialog's status pill shows it.
+  Measured: the UML `object` record earns `warn` on `featureContainer` (Classifier and Class share Class), as the
+  discovery foresaw, and the `link` record the same on `Association.memberEnds`. Decision 4; code `f6c2cdd54`,
+  `bd21803d4`.
+- **R-OI-35** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The UML defaults of a new attribute leave the service: `lower`, `upper` and `visibility` are optional roles**,
+  attributes of the feature class in the catalog. `propertyDefaults` writes through them and through `featureType`, each
+  only where the new metaclass is a kind of the role's owner, the values of the service parameters (R-OI-36); an
+  unbound role or a missing parameter sets nothing. Detect binds the three for UML and proposes the parameters 1, 1,
+  `public` and the `String` PrimitiveType, so a UML project behaves as before. Decision 5; code `e83691b6d`.
+- **R-OI-36** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **The value kinds and the default feature type are parameters of the instantiation service, stored beside the binding
+  and not in a record**, so that a binding maps only into the metamodel. The bag key `ontoParameters` (`OntoParameters`
+  v1: `valueKinds`; `defaultFeatureType`, an M2 class id and an M1 object name; `featureDefaults`, `lower`, `upper` and
+  `visibility`) sits next to `ontoBindings` in the metamodel's `_state`. The services read the value kinds through
+  `valueKindsOf`: the parameters', else the record's own, else the fallback record's. A bag written before keeps its
+  `valueKinds` in the `object` record and still decodes; the next Confirm writes them in the new place, with no
+  VersionFixer step. Decision 6; code `e83691b6d`.
+- **R-OI-37** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: read,
+  verified: none, reversible: branch).
+  **Outside the STC and unchanged: the class rail and the name lookups of dynamic classification.** The class rail is an
+  authoring tool that reads the metamodel (`classRail.ts`, discovery P-2026-11-28-1010 §6.3 item 5); the DCN's
+  `FEATURE_NAMES` and `typeOf` stay as they are (§6.3 item 6). Decisions 7 and 8.
+- **R-OI-38** (2026-11-28, ratified by Alfonso 2026-11-28 11:52 «si sono d'accordo su tutto», evidence: measured,
+  verified: agent, reversible: branch).
+  **Metamodel independence is a test: one library on two metamodels bound to the one catalog.**
+  `metamodelIndependence.test.ts` writes the library of the service tests into the UML subset and into a metamodel with
+  no UML name and another shape: instances typed through `Individual.concept`, the feature type owned by the feature
+  class, the features held by an abstract superclass of the classifiers' metaclass, a direct generalization reference,
+  no multiplicity or visibility. `checkBindings`, `creationOptions`, `synthesisPlan` and `detectInstantiationProblems`
+  agree up to the renaming the two bindings induce, role by role. Only `name : EString` keeps its name, Jjodel's
+  identity slot. The test passed on its first run; a mutation bench of three name reads, a type key, the container owner
+  of the problems and the owner in `instantiableClassifiers`, killed each. Decision 9; code `9073398c8`.
+- **R-OI-39** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A warning is not a defect.** `BindingDefect.grade`, `BindingVerdict.warnings` and `BindingVerdict.checkability` are
+  optional fields added to the exported types; `defects` holds the incompatible findings alone, so a probe asserting
+  `defects.length === 0` reads as before. One finding per bound element, at its worst grade. Reference type is judged
+  on `generalization.general`, `generalization.direct` and `definingFeature`; containment on `slotContainer` alone; the
+  data type of `abstractFlag` (boolean) and of `potency`, `featurePotency`, `lower`, `upper` (integer). The type of
+  `visibility` is not judged: the sketch stores an enumeration-typed attribute's type as a bare id and lists no
+  literals. In the dialog a row's warning keeps the found or missing icon and shows in the help text. Lane
+  P-2026-11-28-1200, step 2.
+- **R-OI-40** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A record binding both `potency` and `featureSources` fits no shape, and the binding is not checkable.** The shapes
+  give `featureSources` no multilevel reading, as R-OI-25 gives none to `featurePotency` with `featureSources`; until a
+  front gives the pair a meaning, the checkability is `notCheckable`. Lane P-2026-11-28-1200, step 2.
+- **R-OI-41** (2026-11-28, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A metamodel without service parameters keeps the UML defaults found by name, and Confirm mirrors the value kinds on
+  a record that had them.** With no `ontoParameters`, `propertyDefaults` runs the name lookup of before
+  (`namedPropertyDefaults`, verbatim), so a stored UML project behaves as before until its next Confirm; on such a bag
+  the dialog prefills the three default roles Detect finds, so the first Confirm keeps the defaults. Three DCN readers
+  outside the lane read `valueKinds` from the record (`dcnCompile.ts`, `dcnHandles.ts`, `simSnapshotWrite.ts`): Confirm
+  keeps `valueKinds` on a record only where the stored record of that name had them and never adds them to a new one,
+  while the parameters always carry them. A later lane moves those readers to `valueKindsOf` and drops the mirror.
+  Lane P-2026-11-28-1200, step 3.
+- **R-OI-42** (2026-11-28, provisional, unattended, evidence: read, verified: none, reversible: branch).
+  **Confirm writes the binding and the parameters in one `state` assignment, one undo step; Remove writes the binding
+  alone.** `set_state` merges the delta in one TRANSACTION and skips the unchanged keys (`joiner/classes.ts`).
+  Unreadable parameters show an error line, and Confirm writes them anew. Lane P-2026-11-28-1200, step 3.
+- **R-OI-43** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **The payload of a literal is a derived feature role of the catalog, and the checker judges the value kinds of the
+  service parameters wherever it runs** (Design 1). `ONTO_FEATURE_ROLES.literalValue` reads the fields of the value
+  kinds (`valueKinds.field`) in the context of the derived class role `literal`, sorts reference or attribute,
+  cardinality multi; the `literal` row of `ONTO_CLASS_ROLES` stays. `checkBindings(bindings, sketch, params?)` judges
+  the parameters' kinds once, on the record that holds the value holder (`object` first), and no record's own; without
+  `params` it is what it was. The field of a kind is still judged against the class of its own kind. No rule of
+  `bindingCompat.ts`, no DCN reader and no stored form changes. Discovery
+  `docs/discovery/discovery_2026-11-28_onto_literal_roles.md` §2 and §4, question 1 of §9; prompt P-2026-11-28-2352; code `b3db0b1f1`.
+- **R-OI-44** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **A failed check of the value-kind table is incompatible.** One `literalValue` field per literal class: a second kind
+  on one `create` with another field is a defect. One kind per `when`: a second is a defect, every reader takes the
+  first. Discovery §4, question 2 of §9; code `b3db0b1f1`.
+- **R-OI-45** (2026-11-28, ratified by Alfonso 2026-11-28 23:44 «Ok alle raccomandazioni», evidence: measured,
+  verified: agent, reversible: branch).
+  **The literal class of a kind is concrete and a kind of the type of the value holder**; either failure is
+  incompatible. The type is judged only when `valueHolder` is a reference whose type is a class of the sketch.
+  Discovery §4, question 3 of §9; code `b3db0b1f1`.
+- **R-OI-46** (2026-11-29, provisional, unattended, evidence: measured, verified: agent, reversible: branch).
+  **A binding finding names elements and, against a derived class role, the derivation; the row the derived class is
+  read from gets a warn, not an incompatible.** Every message of `checkBindings` names a class by its name, a feature as
+  `Owner.feature`, a feature-source path as its steps joined by dots; an element missing from the metamodel is said to
+  be missing, never named by id. A rule that fails against a derived role (instance, classifier, feature, slot,
+  generalization link, literal) names the class it resolved to and the row and reference it came from. Each source row
+  (Type reference, Feature container, Slot container, Generalization via) gets one warn listing the rows whose
+  incompatible findings failed against it, unless it has an incompatible finding of its own. Warn, because it is only
+  ever added beside incompatible findings, so it cannot change checkability by itself, and because the checker cannot
+  tell which side of a conflict is wrong: a wrong Feature container also puts the warn on Type reference. It states a
+  dependency, not a fault. `bindingCompat.ts` unchanged. Prompt P-2026-11-29-1146; code `b07fa8824`.
 
 ## R-BV: fixed-width bit-vector values in JjEL (decisions 2026-10-20)
 
@@ -6767,6 +7274,662 @@ open an undo group too, and whether a filled slot left behind when a superclass 
   none it stays visible but disabled with the reason. Tools stays Advanced-only, so in Basic mode a Refactoring is run
   from its own tab (`Run on`) or the right-click on the artifact tab, which stays as a shortcut. No «⋯» icon on the tabs.
 
+## R-PLG: the plugin mechanism (decisions 2026-10-31)
+
+Evidence: the discovery report `docs/discovery/discovery_2026-10-31_plugin_mechanism.md` (P-2026-10-31-1800, branch
+`plugin-discovery`, report `1ea149576`), sections 0 and 11; the project chat C-2026-10-31-1743, Alfonso 2026-10-31 17:50
+(plugins can be written by any user; plugins of general interest may receive a certified status) and 22:29 «ok alle
+raccomandazioni». All rows: ratified by Alfonso as recommended, evidence: read, and measured for R-PLG-2 (probe on
+Chromium 151 only), verified: none, reversible: trunk (docs only, no code yet).
+
+- **R-PLG-1** (2026-10-31). **A plugin is untrusted code by default.** Any user may write one; nothing in the design
+  assumes the author is known or benign.
+- **R-PLG-2** (2026-10-31). **One sandbox for every plugin, certified or not.** Plugin code runs only in a Web Worker
+  started from a blob URL inside an `<iframe sandbox="allow-scripts">` without `allow-same-origin`, under a CSP that
+  forbids egress, with the bootstrap script pinned by hash, never by nonce (a nonce let dynamic `import()` out, run 1).
+  Plugin code never runs on the iframe's main thread: it leaks there through WebRTC, self-navigation and
+  `<meta refresh>`, and no shipped CSP directive closes them (measured). A separate origin for plugin frames is not
+  required for the first slice and is required before any third-party plugin can be installed.
+- **R-PLG-3** (2026-10-31). **Plugin UI is a declarative description rendered by the host.** No plugin-owned DOM:
+  it would reopen the three main-thread leaks of R-PLG-2.
+- **R-PLG-4** (2026-10-31). **A plugin writes through JjScript lines**, through the existing guard, planner, preview and
+  `applyAsOneStep`, not through a new typed command list. The host validates at the command, not at `Action.fire`.
+- **R-PLG-5** (2026-10-31). **Every Run is one undo step**: Script Run and chat Run open an undo group as the
+  refactoring Apply does, so the plugin channel and the user's scripts share one undo rule. This is the rule R-RFB-12
+  states on branch `rfo` (not yet on the trunk); when `rfo` merges, R-RFB-12 and this row say the same thing.
+- **R-PLG-6** (2026-10-31). **Opening a project never runs code stored in it without the user's consent.** This covers
+  the classic view fields the reducer executes with `new Function` on open (`reducer.ts:542` to `:862`, found by reading,
+  not yet confirmed with a crafted project). It is fixed before any plugin work, in its own lane, discovery first.
+- **R-PLG-7** (2026-10-31). **A missing or refused plugin degrades explicitly**, marked in authoring and never replaced
+  by a silent default (ViewpointIR v1.2 §10 and §11, R-IRN-3).
+- **R-PLG-8** (2026-10-31). **Certification is a quality attribute, not a privilege.** It is bound to the hash of one
+  plugin version, revocable, and grants no technical capability beyond the narrow ones a manifest declares (network
+  access, for example).
+- **R-PLG-9** (2026-10-31). **The plugin API is a public, versioned contract**, with the weight of an IR schema bump.
+- **R-PLG-10** (2026-10-31). **One role-catalog format** shared by `ontoBindings`, the codegen role reads and the STC
+  roles, adopted in that order, the STC last (its `runSignature` is the hazard).
+- **R-PLG-11** (2026-10-31). **The first slice re-hosts the instance-of semantics** (`bindingReader`, `bindingCheck`)
+  as a worker plugin bound through `ontoBindings v1` and writing `set` lines through `applyAsOneStep`; the JavaScript
+  generator of the codegen pilot is not the first slice.
+  Amended 2026-11-08 by R-EXP-1: the first plugin is the expression catalog, made of data; instance-of follows on the
+  same catalog format.
+
+## R-TXT: a default textual notation for every model (decisions 2026-11-01)
+
+Evidence: the discovery report `docs/discovery/discovery_2026-11-01_default_textual_notation.md` (P-2026-11-01-1709,
+branch `default-textual-notation`, report `f910decbc`, merged `5b069a615`), sections 3 to 5; the project chat
+C-2026-11-01-1713, Alfonso 2026-11-01 19:39 «ok alle raccomandazioni» on the ten questions of §5. All rows: ratified by
+Alfonso as recommended, evidence: read and measured (probes in the app, report §1), verified: none, reversible: trunk
+(docs only, no code yet). The rules D1 to D7 are those of the report's §0 as amended here.
+
+- **R-TXT-1** (2026-11-01). **D6, feature order:** the features of the supertypes first (most general first), then the
+  class's own; within each, attributes before references, in declaration order.
+- **R-TXT-2** (2026-11-01). **D3, strings are always quoted.** Integers in decimal, booleans as `true`/`false`, an
+  enumeration literal unquoted as declared (told apart from a string by the attribute's type being in `enumerations`).
+- **R-TXT-3** (2026-11-01). **D1/D3, names as declared:** class names and enumeration literals are printed exactly as
+  declared, never lower-cased. An object name that is not an identifier is quoted.
+- **R-TXT-4** (2026-11-01). **D5, references:** the target's name when it is unique among the instances of the
+  reference's type in the model; otherwise, or when the target has no `name`, its containment path from the root
+  (`parts[1]`, as `buildContainmentPath`, `eval.ts:879`). A multi-valued reference prints `r [a, b]`.
+- **R-TXT-5** (2026-11-01). **D2, unset:** an attribute is unset when it reads `null` (optional, no declared default) or
+  an empty list (multi-valued). Mandatory and defaulted attributes always print. No `isSet(o, f)` builtin for now.
+- **R-TXT-6** (2026-11-01). **An index read is traced:** `o["f"]` with a string key notifies `readObserver` exactly as
+  the member read `o.f` does (`evaluator.ts:673-677`), so text printed by reflection keeps its model origin. A JjEL
+  change, done in its own lane under R-GEN-10.
+- **R-TXT-7** (2026-11-01). **First deliverable: a shipped generator written in JjGen** (untyped templates `obj(o)`,
+  `feature(o, f)`, `value(a, v)`), not a built-in `defaultText`. A built-in is reconsidered only if the JjGen generator
+  hits a measured limit.
+- **R-TXT-8** (2026-11-01). **Overrides go through the existing metaclass dispatch** (`templates.ts:183-197`): per-class
+  typed hooks that take the object first (`kw(o, f)`, `feature(o, f)`), so the most specific class wins. No new
+  name-based lookup.
+- **R-TXT-9** (2026-11-01). **D7, contextual keywords:** a feature name is a keyword only where it starts a line; a name
+  position accepts an identifier equal to a keyword. Only non-identifiers are quoted.
+- **R-TXT-10** (2026-11-01). **The Ecore import's losses are a ticket:** `defaultValueLiteral` and the literal `value`s
+  are dropped on import, and `DClass.features` is empty afterwards (report §1.1, side finding). Tracked as a ticket on
+  the codegen front, not fixed inside the R-TXT lanes.
+
+Rows 11 to 14: the project chat C-2026-11-01-1713, after P-2026-11-01-1945 and P-2026-11-01-1946 (merged 9e19ecbab and
+0e5d9152d); Alfonso 2026-11-01 20:12 «ok alle raccomandazioni». Ratified as recommended, evidence: read (lane results),
+verified: none, reversible: trunk.
+
+- **R-TXT-11** (2026-11-01). **The reference template is `ref(o, r, t)`**: the owner, the reference, the target, so that
+  R-TXT-4 checks uniqueness among the instances of the reference's type. A containment path is made of segments like
+  `parts[1]` joined by `.`; when the model has several roots it starts with `[k]`, the root's position among them, and
+  a model's only root, when referenced, prints as `[0]`.
+- **R-TXT-12** (2026-11-01). **Tie-break of R-TXT-1:** ancestors are ordered by their own number of ancestors (most
+  general first); ancestors at the same depth follow the declaration order of the supertypes, depth-first from the
+  class. The rule holds for every multiple-inheritance shape, not only the diamond.
+- **R-TXT-13** (2026-11-01). **An index hole has a model origin:** a template hole whose expression is an index read
+  (`o[f.name]`) gets the origin of the last read recorded for it, when that read's value equals the hole's value;
+  otherwise it stays unlinked, as today. Alt+click on reflective output reaches the model.
+- **R-TXT-14** (2026-11-01). **The JjGen generator is the reference implementation of R-TXT, not the final mechanism.**
+  The final mechanism is to be designed as a declarative model of the notation (a textual viewpoint), from which the
+  printer, the EBNF and later a parser are derived, and in which a DSL's overrides are data, not JjGen templates. Until it is
+  ratified, no DSL override is written against the JjGen generator in the repo.
+- **R-TXT-15** (2026-11-01, Alfonso 20:24). **Terminology:** JjGen is the template language of code generation (templates, holes, typed dispatch); JjEL is the expression language, used inside JjGen holes and elsewhere. A generator is written in JjGen, not in JjEL. Rows 7 and 14 were reworded accordingly the same day.
+
+Rows 16 to 20: the project chat C-2026-11-01-1713, Alfonso 2026-11-01 20:47 (base grammar generated from the metamodel and
+not editable except through the metamodel; syntax chosen on top of it, possibly from several styles), 20:54 (indentation
+style accepted), 22:06 «procediamo» on the chat's design for styles, annotations, identity and the source of truth.
+Ratified as recommended, evidence: read (P-2026-11-01-2017 report, Xtext's design as reference), verified: none,
+reversible: trunk (no code yet).
+
+- **R-TXT-16** (2026-11-01). **Three levels, no hand-written grammar in v1.** (1) The **base grammar** is derived
+  automatically from the metamodel by R-TXT-1..12 and cannot be edited; it changes only when the metamodel changes.
+  (2) A **style**, chosen from a catalog, maps the base grammar to a concrete one: block delimiters, assignment form,
+  separators, terminators, comments, quoting. First styles: C-like braces, Pascal/Ada `begin ... end`, then
+  indentation, Lisp, YAML-like, HUTN. Each style is shown unambiguous once, for every base grammar, not per DSL.
+  (3) Optional **syntax annotations on metamodel elements** adjust the result locally: a feature's keyword, a class
+  printed on one line or positionally, a list of enumeration values grouped by subsets of literals, a class as a binary
+  operator with symbol and precedence. The resulting concrete EBNF, annotated with the features, is shown read-only;
+  printer and parser are both derived from it. This replaces the JSON notation model of P-2026-11-01-2017 as the form an
+  author writes; the restricted-JjGen alternative is dropped; the JjGen generator stays the reference of R-TXT-14.
+- **R-TXT-17** (2026-11-01). **The model is the single source of truth**; text and diagrams are views of it. On save,
+  Jjodel can also write the model's text file next to it (with ids, R-TXT-18), for git, review and LLM edits; an edited
+  file comes back by re-import. A text-first model (the text file as the persisted artifact, Xtext's design) is not
+  done until a concrete need is stated.
+- **R-TXT-18** (2026-11-01). **Identity of objects on re-read.** Inside Jjodel's editor, by origins: every printed span
+  carries its object's id as an editor decoration, so a rename or a move keeps the object and a pasted copy is a new
+  object. Outside (re-import), by a cascade: id in the text if present; class and name in the same container; class
+  and name in the model (moves); attribute similarity among unmatched objects of one class (renames). Uncertain matches
+  are always confirmed by the user before applying. Ids in the text are an option of the style, on by default in the
+  exported file; a repeated id makes a new object, with a warning.
+- **R-TXT-19** (2026-11-01). **Applying a text** is a minimal diff (create, update, delete, move) applied as JjScript
+  lines in one undo step (R-PLG-4 path). What the notation does not show is preserved, never cleared; an attribute
+  omitted because unset (R-TXT-5) reads back as unset. Order matters only for features declared ordered in the
+  metamodel. A text that does not parse leaves the model at its last valid state, with the errors marked in the text;
+  deleting an object that other models reference asks for confirmation.
+- **R-TXT-20** (2026-11-01). **Comments and formatting survive.** The text keeps a concrete syntax tree alongside the
+  model (Xtext's node model as reference); model-to-text updates (an edit in a diagram, a style change) rewrite only the
+  spans of the objects that changed.
+
+Rows 21 and 22: the project chat C-2026-11-01-1713, after the addendum of P-2026-11-01-2210/2232 to
+`docs/discovery/discovery_2026-11-01_textual_viewpoint.md` (§A.4, §A.5, §A.9); Alfonso 2026-11-01 23:14 «ok alle
+raccomandazioni». Ratified as recommended, evidence: measured (probes of 2210/2232: round trips, parse counts, times,
+Monaco 0.52.2 headless), verified: none, reversible: trunk.
+
+- **R-TXT-21** (2026-11-01). **The ten answers of §A.9.** (1) The parser is a hand-written interpreter of the concrete
+  grammar, with recovery; nearley stays only as the test oracle for unambiguity (exactly one parse). (2) Syntax
+  annotations live in the metamodel's `_state`, keyed by element id, one record next to the generators. (3) Root
+  classes are derived (classes never contained), with an annotation as override. (4) A grouping by an attribute is
+  allowed only when that attribute is mandatory. (5) A text that differs only in the order of an unordered feature
+  yields no diff. (6) The diff addresses objects by id through handles registered before the run, not by a new
+  JjScript syntax. (7) The cascade's thresholds start at 0.6 with a margin of 0.2, calibrated in step T8. (8) Objects
+  recovered from a broken text are never applied: they show only as outline and markers. (9) A remark the prototype
+  wrote as a comment (`// listed twice: add`) becomes a validation marker, not printed text. (10) A style whose case
+  folding would merge two literals (`FAST`, `Fast`) falls back to the declared case for that metamodel, with a notice.
+- **R-TXT-22** (2026-11-01). **Amends R-TXT-18 on identity inside the editor.** Monaco decorations cannot carry
+  identity alone (measured: a cut collapses them, undo restores the text but not them, text typed at a span's edge
+  falls outside). Inside the editor, too, spans are re-derived from every parse and matched to objects; the previous
+  parse's spans and decorations are the strongest evidence of the match, before the cascade of R-TXT-18. A pasted
+  copy still comes out as a new object.
+
+Row 23: Alfonso 2026-11-01 23:44, on the chat's questions of 23:37 (answers to 2-6: «Sono d'accordo», «Ok»).
+
+- **R-TXT-23** (2026-11-01). **The textual syntax is a viewpoint-like entry of the model, as the Data manager is.**
+  It appears in the toolbar's viewpoint picker next to the viewpoints and the «Data manager» entry (the synthetic-entry
+  pattern of `components/editor-v2/dataManagerOption.ts`), and opens the model's text in a tab of the dock. Among a
+  model's syntaxes the textual entry carries the language's name (by default the metamodel's name). A «New model from
+  text» action opens the same tab on an empty model. The other answers of 23:44: JjEL reads the declared default from
+  `defaultValueLiteral` (lane P-2026-11-01-2350); the Ecore export writes defaults again and the import keeps literal
+  labels and the serializable flag (lane P-2026-11-01-2351); ticket #395 is closed for its items 1 and 2, item 3
+  (`DClass.features`) dropped; origins through template-call arguments go to a low-priority ticket; the codegen front
+  is owned by the project chat C-2026-11-01-1713 from 2026-11-01, no longer by C-2026-10-23-2009.
+
+Row 24: after P-2026-11-01-2320 (T1, merged by P-2026-11-01-2349); Alfonso 2026-11-01 23:50 «ok» on the two questions
+of T1. Ratified as recommended, evidence: measured (T1's corpus and mutation bench), verified: none, reversible: trunk.
+
+- **R-TXT-24** (2026-11-01). **Amends R-TXT-21 (3) and addendum §A.1.** (a) The top level of a text admits every
+  concrete class, because the printer (like the JjGen generator) prints every uncontained object at the top and such
+  objects are common in Jjodel models; restricting the top level to never-contained classes becomes an optional
+  annotation, in step T4. (b) A single-valued containment prints as a block of one object, `f { T }`, as the JjGen
+  generator and T1 do; §A.1's bare `T` is superseded.
+
+Row 25: the morning digest of 2026-11-02 (twelve questions after the night run); Alfonso 06:43 «Ok alle raccomandazioni».
+Ratified as recommended, evidence: read and measured (lane results of the night), verified: none, reversible: trunk.
+
+- **R-TXT-25** (2026-11-02). (1) Undoing «Create model» closes the model's canvas tab (no bare «closed tab» text);
+  first check whether the defect exists for any undone model creation. (2) JjScript M1 `set` accepts lists for
+  many-valued attributes and enumeration literals, so every text the parser accepts can become a model. (3) The textual
+  entry stays behind the code-generation setting while the feature is experimental (confirms the night's RC-21
+  adoption). (4) Text tabs get an app-bar badge like the other tab types. (5, 6) **Amends R-TXT-4 and R-TXT-11 on
+  paths:** every path segment carries a class or feature and an index, so a path is never a bare identifier: a root is
+  `Class[k]` (k = position among the top-level objects of that class), a contained object `feature[k]` even for a
+  single containment, segments joined by `.`; a name is an identifier or a quoted string, so paths and names never
+  coincide. (7) When a style's case folding lands a class keyword on a style word (`End` to `end`), the derivation falls
+  back to the declared case, as for literals (R-TXT-21 (10)). (8) The L-layer getter and setter of
+  `defaultValueLiteral` are restored in `LModelElement.tsx`, and the export reads them instead of `__raw`. (9) A
+  decimal default on an integer attribute is rejected with a notice, as Ecore does. (10) The «off» mode of
+  `check:codegen-lazy` is made independent of `.env.production`, before 3.2. (11) The textual test corpus moves to one
+  shared test module. (12) The language's name is stored as a syntax annotation in step T4; until then the entry shows
+  the metamodel's name. The canvas of a model created from text opens inside the undo group (confirms the night's
+  adoption).
+
+Row 26: Alfonso 2026-11-02 08:34 «pause», on the chat's question of 08:27 about step T6.
+
+- **R-TXT-26** (2026-11-02). **When an edited text is applied to an existing model (T6):** on a pause in typing, and only
+  when the text parses without errors, no match of R-TXT-18/22 is uncertain, and no deletion touches an object that
+  other models reference. Otherwise the markers stay in the text and the model is not touched until the text is fixed
+  or the uncertain matches are confirmed in a small panel. Each application is one undo step (R-TXT-19), and undo
+  restores text and model together. No explicit «Apply» button in v1.
+
+Row 27: P-2026-11-02-0846 (T4a-1 design, hard-stop at the ceiling); Alfonso 2026-11-02 09:52 «Ok alle raccomandazioni».
+
+- **R-TXT-27** (2026-11-02). (1) The prototype's CoreSpec declares `Instruction.mnemonic [1..1]`: an instruction
+  without a mnemonic makes no sense, and R-TXT-21 (4) keeps grouping only on mandatory attributes; the change belongs to
+  the prototype's metamodel, not to Jjodel. (2) A class annotated as one-line or positional requires a mandatory name
+  attribute: otherwise the annotation is refused by the style check (an error, not a notice), so that every printed
+  text reads back (R-TXT-19, R-TXT-21 (8)).
+
+Row 28: T4a-2's in-app check (P-2026-11-02-1930); Alfonso 2026-11-02 19:54 «Ok alle raccomandazioni». Ratified as recommended,
+evidence: read (crop of the annotated text), verified: none, reversible: trunk.
+
+- **R-TXT-28** (2026-11-02). **Amends R-TXT-25 (5, 6) and the T4a-1 design on paths.** The first segment of a path uses the
+  class's printed keyword (`nextState machine[0]`), so that a reference names what the text shows; when the keyword is
+  dropped (positional class) it uses the class name. The index k stays the position among the top-level objects of that
+  class. Without annotations nothing changes. Feature segments are not covered by this row.
+
+Row 29: lane P-2026-11-02-2003 measured the mismatch on feature segments; Alfonso 2026-11-02 20:28 «si». Ratified as
+recommended, evidence: measured, verified: none, reversible: trunk.
+
+- **R-TXT-29** (2026-11-02). **Extends R-TXT-28 to feature segments.** A later segment of a path uses the feature's printed
+  keyword (`shelf[0].patrons[1]`), and the feature's name when no keyword is printed for it (dropped or inline). The index
+  is the position in the order the text prints (for a grouped containment, not the model order: amended 2026-11-02
+  20:47, measured by P-2026-11-02-2029), so a path keeps resolving to the same object after a reprint. Without annotations
+  the two orders coincide and nothing changes.
+
+Row 30: P-2026-11-02-2029 measured that an object no group prints disappears from the text; Alfonso 2026-11-02 20:47 «Si».
+Ratified as recommended, evidence: read (code of the grouped print), verified: none, reversible: trunk.
+
+- **R-TXT-30** (2026-11-02). **Objects a grouped containment does not print.** An object whose grouping attribute is unset
+  or outside every subset is not in the text. The Text tab reports it as a visible issue naming count, class and attribute
+  (`2 Book not shown: genre unset`). Step T6 never applies a text while such objects exist, because their absence would read
+  as a deletion. Printing them in a block of their own stays a later option: it changes the grammar.
+  Measured by P-2026-11-02-2113: a mandatory enum left empty reads as its first literal, so the warning rarely fires in
+  the app; it stays as a guard.
+- **R-TXT-31** (2026-11-03). **Answers to the digest of P-2026-11-03-0543**, ratified by Alfonso («ok alle raccomandazioni»).
+  (1) A stale edit stays blocked after an external model change; Reprint discards it. (2) The printer defect on a reference
+  to an object outside the text gets a small fix before T7, independent of the model-to-model reference work. (3) The
+  `ordered` flag comes with T7. (4) The test files red at import get a ticket.
+- **R-TXT-32** (2026-11-03). **Amends R-TXT-4, ratified by Alfonso 2026-11-03 12:06 («ok alle raccomandazioni»).** Evidence: read and measured,
+  report docs/discovery/discovery_2026-11-03_textual_refs_outside_text.md. A reference target the text does not print
+  prints as `@` and its id as a string, `borrowedBy @"<id>"`, in the style's quote; in a many-valued reference too, beside
+  the inner targets. Kept verbatim it writes nothing; deleted it clears or unlinks; retyped to a name or path it is an
+  ordinary retarget; an edited id, or the token at another owner or feature, is refused. It is never re-resolved by name
+  or position. R-TXT-4 is unchanged for targets inside the text.
+- **R-TXT-33** (2026-11-03, Alfonso 14:21). Evidence: read, report docs/discovery/discovery_2026-11-03_textual_t7_moves.md. For R-TXT-19, a feature
+  is declared ordered unless `ordered === false`, the Ecore default: reversing a list in the text reorders the model. For
+  R-TXT-22, a cut followed by a paste of the identical text is certain identity, with no confirmation; any other move is
+  uncertain and confirmed; a paste with the original still in the text is a new object.
+- **R-TXT-34** (2026-11-03, Alfonso 13:53). **The goal of the textual syntax front becomes an IDE-level editor.** (1) Writing
+  expressions with binary operators enters the plan: `driver` reads as `st & (is_sw)` instead of Conj/Disj/ops pyramids,
+  with a round trip to the model. (2) The outline lives inside the Text tab, left of the text, and can be collapsed. (3)
+  This work goes ahead of the rest of the plan; T8 comes after it. One language service derived from grammar and
+  metamodel, wired to the Monaco providers, with no code specific to a metamodel. Acceptance on a non-hardware metamodel
+  first; the Briefs stay a read-only regression check. Order after T7: A tolerant parser with positions together with T9;
+  B semantic highlighting, outline, breadcrumb, folding, go to definition, find references, hover; C expression notation,
+  T4b, T5; D contextual completion, line errors with quick fixes, safe rename, formatting; E T10 with selection synced
+  between text and canvas; F embedded JjEL strings, generated line to model line, then T8. Out for now: debugger, terminal,
+  multi-file editing; the minimap only if Monaco offers it at no cost. R-TXT-21 (8) stands: objects recovered from a broken
+  text are never applied.
+- **R-TXT-35** (2026-11-03, Alfonso 14:21, «ok alle raccomandazioni»). **Amends R-TXT-4: a reference the user did not retype keeps its target.** Evidence: measured,
+  report docs/discovery/discovery_2026-11-03_textual_positional_paths.md (five silent retargets on an untouched path). A
+  printed reference with the same text, owner and feature as in the previous print stays on the object it was printed for
+  and writes nothing, for paths and for names alike. A retyped reference resolves in the edited text as before. A target
+  deleted in the same edit clears the reference. After an application the reprint shows the new path. Paths are not
+  rewritten during an edit or a paste. R-TXT-33 is ratified with this answer, as is holding a cut until its paste, with the
+  status `Cut · paste to move it` and a Delete button.
+- **R-TXT-36** (2026-11-03, Alfonso 21:16). **Step A, answers to the report of P-2026-11-03-1415.** Measured, report: docs/discovery/discovery_2026-11-03_textual_tolerant_parser.md. (1) A lossless
+  concrete syntax tree with trivia on tokens, built by parser and printer. (2) Recovery in A: token insertion and deletion,
+  and descent into skipped blocks; inferring a class keyword is deferred. (3) An optional `unclosed` flag next to
+  `recovered`. (4) Reference errors after a syntax error are secondary warnings, listed after the syntax errors. (5) The
+  match of R-TXT-22 also runs on a broken text, for outline and synced selection only, never for the diff. (6) Linear name
+  resolution in parser and printer, inside A. (7) The printer's half of the tree is inside A, in a separate lane after the
+  parser's; a test of equality between the two trees closes A. Sizes: models in use reach the order of 1,000 objects in a
+  text; no incremental parsing; the budget is 50 ms per keystroke at 1,000 objects; highlighting and outline are measured
+  at B and D. With a broken root, the outline puts recovered objects under an `unknown container` node.
+- **R-TXT-37** (2026-11-03, Alfonso 22:18, «1 ok»). **Commenting an object out asks first.** When the only change of an
+  application is the disappearance of whole objects covered by a comment just typed, the Text tab asks for confirmation
+  instead of applying on the pause (an exception to R-TXT-26). Measured by P-2026-11-03-2152: typing `//` at the start of
+  `Terminal {}` applied the deletion while the user was still typing. Implemented in step D of the IDE plan.
+- **R-TXT-38** (2026-11-03, provisional, unattended, evidence: measured, verified: none, reversible: branch). **Step B design, as recommended by
+  P-2026-11-03-2300** (report docs/discovery/discovery_2026-11-03_textual_language_service.md). One language service beside the parser,
+  with no Monaco import, one analysis per text version; a thin adapter registers the language, its six providers, a Monarch
+  tokenizer for the EBNF tab and one theme that also carries the JjScript rules, since a Monaco theme is global; the outline
+  and breadcrumb are React components inside the Text tab, the outline windowed, following the cursor, filterable, with
+  recovered objects under `unknown container`. The typing pause reuses the providers' parse (`planEdit` takes an optional
+  parsed text). Light theme only: Jjodel has no dark theme (D-UI-15). Hover reads an element's GenModel `documentation`
+  and its bounds through optional fields of the textual metamodel. `displayMatch` does not run on every keystroke; a
+  linear `matchObjects` gets a ticket. The paste-back loss of spans (a deleted and pasted-back text keeps no agreed spans,
+  `TextualTab.tsx:803-807`) is fixed in its own fast lane before step B: the agreed text keeps its spans and reference
+  tokens and they return whenever the text equals it again.
+- **R-TXT-39** (2026-11-04, Alfonso 00:00). **Layout of step B, from the mockup Alfonso approved** (a drawing with sample
+  data, not a specification: multiplicities, card texts and grammar in it are not references). (1) The outline shows the
+  grouping of a containment feature (`transitions`) as a node, not only the objects, so outline and breadcrumb follow the
+  structure of the text. (2) An unnamed object is told apart in the outline by a value that distinguishes it (`Transition
+  coin` in the test case); the rule holds for every metamodel with no metamodel-specific code and is proposed in the
+  discovery of B2. (3) The hover card stays open until closed or until a click on the text, and carries «Go to definition»
+  and the list of the lines that use the reference; the discovery measures how far Monaco allows this without forcing it,
+  and if it does not, the chat reports it with a proposal instead of working around it. Go to definition and find
+  references also work through Monaco's shortcuts and context menu. (4) With a broken root, recovered objects sit under
+  the `Unknown container` node (R-TXT-36). The order of the plan and the running lanes are unchanged.
+- **R-TXT-40** (2026-11-04, Alfonso 06:52). **Step C, the additions of the
+  report docs/discovery/discovery_2026-11-04_textual_step_c.md taken as recommended.** (D2) The indentation style ships only
+  with a deletion guard in the Text tab (an edit whose plan deletes objects past the last edited line, or more than one object
+  at once, asks before it applies), and last. (D4) A newline inside a string under a doubling style prints as Pascal's
+  `'line1'#10'line2'` and is read back by the lexer. (D5) Lane order C1a, C1b, C1c, C1d, C3a, C2, C3b, each at five files
+  or fewer; C3a may run before C1 since it shares no file with it. (D6) The annotations form (T4b) is a third mode
+  «Syntax» of the Text tab. The style picker is an optional `style` in the syntax annotations, absent meaning C-like, and a
+  switch changes the record only, never the model. Awaiting Alfonso: D1 (n-ary operators as flat chains, amends R-TXT-16
+  (3)) and D3 (optional name in a one-line head, amends R-TXT-27 (2)); lanes C1a..C1d wait for them.
+- **R-TXT-41** (2026-11-04, Alfonso 06:52, «ok alle raccomandazioni»). **Amends R-TXT-16 (3) and R-TXT-27 (2); answers D1 and D3 of
+  docs/discovery/discovery_2026-11-04_textual_step_c.md.** Measured on the 312 SyncRTL expressions of the Briefs. (D1) An
+  operator class prints as one flat chain with one symbol (binary or prefix); a nested operator of the same class goes in
+  parentheses; with 0 or 1 operand the call form is used, so `Conj(st, Disj(is_sw))` reads `st & or(is_sw)` and the single
+  Disj survives the round trip. (D3) A one-line head may carry an optional name when the grammar check shows that what
+  follows the name cannot be mistaken for it (the LL(1) condition), for every metamodel whose `name` is `[0..1]`; the
+  prototype's metamodel is not changed. R-TXT-40 is ratified with this answer.
+- **R-TXT-42** (2026-11-04, Alfonso 06:52). **Amends R-TXT-39 (3) on the hover card.** Monaco's own hover cannot stay open
+  through its public API (measured by P-2026-11-04-0005: `_sticky = false` in the source). The hover keeps the command links
+  («Go to definition», one per line that uses the reference); a card that stays open opens by an explicit action (a link
+  in the hover or a shortcut) as a Monaco content widget with the tab's own close rules (×, Escape, a click on the text, an
+  edit, its line out of view). Not a forcing of Monaco; implemented in step D.
+- **R-TXT-43** (2026-11-04, Alfonso 06:52). **Extends R-TXT-37.** An application whose effect is the deletion of every object
+  of the model asks for confirmation instead of applying on the pause, as commenting whole objects out does (#204: select
+  all, delete, a pause over 800 ms applied the empty text; a later paste recreated the objects under new ids). Step D.
+- **R-TXT-44** (2026-11-04, Alfonso 15:53, «decidi tu»). **Answers the four open points of C1 (P-2026-11-04-1447), against
+  the goal of a lower cognitive load.** (1) The text is what the model holds: an object the text gives no name stays
+  nameless; when the app assigns its default name to an object created from the text, the same application clears it, in
+  the same undo step. Where the core refuses an empty name, the tab reprints once with the assigned name and the status
+  line says why; it never keeps a text that differs from the model's print. (2) Removing a name from the text applies:
+  the name is cleared, one Undo restores it; `No change` is never shown for an edit that changes the text's meaning.
+  (3) The outline shows one group per containment feature, labelled by its per-item keyword (`input`), whatever the
+  number of items, as R-TXT-39 (1) says for feature groups. (4) Ratified: an optional head name is refused also when
+  every part after it is optional (R-TXT-41 D3 made stricter); the prototype's record uses `roots: 'uncontained'` and
+  the keyword `driver`, since `=` is the symbol of `Eq`; inline refusals scoped to one-line owners; head words reserved
+  after an optional name, a colliding name quoted; call arguments mandatory and single-valued; empty braces omitted only
+  for a positional one-line class whose only part is the optional name.
+- **R-TXT-45** (2026-11-04, Alfonso 16:28, «A»). **Amends R-TXT-44 (1) and (2): an object can be nameless in the model.**
+  The core's read of the identity slot (`name : EString`, LModelElement.tsx, the fallback to `initialName`) falls back
+  only while the slot has never been written; a slot written with the empty string reads as nameless everywhere
+  (canvas, JjEL, export, the Text tab). The textual layer then clears the name the app gives to an object the text
+  leaves nameless, and removing a name from the text leaves the object nameless; the reprint of R-TXT-44 (1) remains
+  only where the core still assigns a name. A core change: its lane runs discovery first with the Layer Impact Report of
+  CLAUDE.md §3.2 and smoke tests on canvas, JjEL and export before the implementation.
+- **R-TXT-46** (2026-11-04, Alfonso 21:15, «sì»). **Answers D1-D10 of the core discovery for R-TXT-45
+  (docs/discovery/discovery_2026-11-04_core_nameless_identity.md §9), each as recommended.** Variant B: an identity slot
+  written with the empty string yields only to `data.name`, never to `initialName` (D1); the empty name never collides in
+  the name-uniqueness checks (D2); CHECK 12 drops `missing_name` for a nameless object (D3); v2-flow reference resolution
+  tests the target's presence, not a truthy name (D4); the XMI import echo of the identity slot is a lane of its own (D5);
+  the Text tab maps the empty name to unset, in the core lane (D6); the core lane lands after the C1e merge (D7); no
+  migration of saved empty slots (D8); `set X.name = null` stays unset and reads the automatic name (D9); a clear from
+  the canvas writes the empty slot (D10). The lane's file list is confirmed: LModelElement.tsx, nameUniqueness.ts,
+  ConformanceValidator.ts, jjomTransformers.ts, IRFormField.tsx, TextualTab.tsx and their tests.
+- **R-TXT-47** (2026-11-05, Alfonso 07:25, «Approvo le 10 decisioni»). **Step C lane C2:
+  the ten recommendations of docs/discovery/discovery_2026-11-05_textual_c2_syntax_form.md, taken during Alfonso's
+  night («prosegui in autonomia», 2026-11-04 23:09), ratified by Alfonso 2026-11-05 07:25.** D1 the Syntax mode as designed (draft, live
+  preview, Save as one undo step, Save disabled on a `checkStyle` error, on an unchanged draft, or while the Text tab
+  holds an unapplied edit); D2 Basic shows language name and style, class keyword, block or one-line layout, feature
+  keyword and per-item keyword, the rest Advanced, a field only where it applies; D3 `{"v":1}` stays written and
+  equals no record; D4 the false «the app named» is fixed by checking the model after the run; D5 a nameless reference
+  target is labelled `: <Class>` on the default view; D6 the same on the IR chip in its own critical-zone lane, low
+  priority; D7 annotations of deleted elements do not block Save and are dropped with one notice; D8 the tab's accent
+  token `#06b6d4`; D9 the bar shows the de-duplicated `checkStyle` errors; D10 lane order C2c, C2a, C2b, then C3b, C2d
+  and C2e alongside. Visual merges of C2b, C2d and C2e wait for Alfonso's GO.
+- **R-TXT-48** (2026-11-05, Alfonso 07:37, «1 e poi 2»). **The literals of the EBNF mode become editable, the structure
+  stays read only.** Inside the EBNF mode only the text between quotes can be edited; rule names, EBNF operators, order
+  and optionality stay locked. Each literal carries the record field it comes from (class keyword, feature keyword
+  including a punctuation keyword, per-item keyword, name keyword, operator symbol, call word), and an edit goes into
+  the same draft as the Syntax form (R-TXT-47), with the same checks (LL(1), style rules, the finding at the literal) and
+  the same Save as one undo step. Two steps: (1) the literals of single elements, the style tokens read only; (2) then
+  the style tokens too (`{`, `}`, `;`, `:=`, `begin` ...): editing one at any place changes it everywhere, written as
+  overrides on top of `style.base`, a custom style; this extends the record and the style checks. Step C, after C2.
+- **R-TXT-49** (2026-11-05, Alfonso 09:26, «ratifico tutto»). **Editable
+  EBNF literals (R-TXT-48): the twelve decisions of docs/discovery/discovery_2026-11-05_textual_ebnf_literals.md §5.3,
+  taken under lane auto (Alfonso 07:38); ratified by Alfonso 2026-11-05 09:26.** D1 the origin is an optional `src` on the `kw` and `p`
+  grammar nodes plus a spans printer, the EBNF text unchanged; D2 a read-only model with decorations and a content widget
+  over the literal; D3 the draft lifted into `ui/useSyntaxDraft.ts`, owned by the Text tab, shared by the Syntax form and
+  the EBNF mode; D4 an empty value means the default for a class keyword, a feature keyword and a call word, and is
+  refused for a per-item keyword, a name keyword, an operator symbol and a group name; D5 a value equal to the printed
+  default is stored as cleared; D6 the draft has no undo of its own, Cmd/Ctrl+Z goes to the app's undo only when the
+  draft is clean; D7 every element literal is editable in Basic and Advanced alike; D8 enumeration literals stay read
+  only; D9 style overrides are whole arrays per parameter in `style`, stored only when different from the base, with a
+  new `style-tokens` rule; D10 switching the base drops the token overrides; D11 the fixed tokens, comments and the string
+  quote stay read only; D12 the record stays at version 1. Lanes L1a, L1b, L2a, L2b; the visual ones (L1b, L2b) merge
+  after the chat's crop check.
+- **R-TXT-50** (2026-11-05, Alfonso 09:26, «ratifico tutto»). **Step C lane
+  C3b: the style check under Indentation, option (a) of P-2026-11-05-0843, taken under lane auto (Alfonso 07:38);
+  ratified by Alfonso 2026-11-05 09:26.** Under the indentation style the LL(1) check is line aware: an optional part of a header line does not
+  start a new line, as the parser reads it, so its FOLLOW ends at the line break and genuine conflicts on the same line
+  stay errors. The Text tab's style picker refuses a style whose `checkStyle` has an error, with its reason, as the
+  Syntax form's Save does (R-TXT-47 D1); the record is not written. Under Indentation a nameless object with no keyword
+  and nothing else set is refused by the style check, since it would print nothing.
+- **R-TXT-51** (2026-11-05, Alfonso 09:22). **Block tokens per element, on top of the language-wide tokens of R-TXT-48
+  (2); step C, after L2a.** Target text: `begin program` / `declaration is` ... `end` / `end program`. (1) A class
+  annotation and a containment feature annotation take optional block open and close tokens; a close of several tokens
+  is allowed (`end program`); the empty block is derived from them. (2) Per-block word tokens join the language-wide
+  reserved names; punctuation tokens join the tokenizer and the `taken` check; `checkStyle` and the parser's recovery
+  (parser.ts:906) read the node's own tokens, not only the style's. (3) A separate slice: a head prefix before the class
+  keyword (`begin program`); a prefix shared among alternatives is refused as an LL(1) conflict. (4) Proposed by
+  Alfonso, ratified 09:26 («ratifico tutto»): overrides survive a base switch among free-layout
+  styles and are ignored with a notice under Indentation; an EBNF edit of a per-block token changes that block only;
+  the fields sit in the Syntax form, Advanced.
+- **R-TXT-52** (2026-11-05, Alfonso 22:20, «si alla ratifica»). **Block tokens
+  per element (R-TXT-51): the ten decisions of docs/discovery/discovery_2026-11-05_textual_block_tokens.md, taken under
+  lane auto (Alfonso 15:33, «chiudi C»), for him to ratify.** D1 the target text is reached with per-block tokens alone;
+  the head prefix (R-TXT-51 (3)) follows as its own slice inside step C; D2 per-block words join
+  `grammar.style.reservedNames` during derivation; D3 only per-block tokens survive a base switch, the language-wide
+  overrides are still dropped (R-TXT-49 D10 stands); D4 a grouped containment applies its tokens to each group's block;
+  D5 a per-block token equal to the terminator, the assignment or a list token is refused; D6 unknown keys in a class or
+  feature entry become a notice; D7 the form's language-wide block-token fields of L2a, broken (an override shows empty,
+  typing saves a string the record refuses), are fixed first in lane B0, with a ticket; D8 an empty open or close is
+  refused under free layout; D9 per-block tokens where there is no block are an error and are not applied; D10 the EBNF
+  origin is set per side, so a side the block inherits stays language-wide when edited. Lanes B0, B1, B2, then B3a and
+  B3b for the head prefix.
+- **R-TXT-53** (2026-11-06, provisional, unattended, evidence: measured, verified: none, reversible: branch). **Step D, writing
+  aids: decisions D1 to D6 and D8 to D10 of docs/discovery/discovery_2026-11-06_textual_d_writing_aids.md §8, taken under
+  lane auto (Alfonso 2026-11-06 20:34, «decidi tu»).** D1 lane order D2a, D2b, D2c, D3a, D3b, D4, D5, D3c, with lane D1
+  (R-TXT-37) waiting for D7; D2 the expected set is computed by the parser under an optional cursor; D3 a reference
+  candidate is written as the printer writes it, never `@"id"`; D4 rename goes through the text, refused on a new error,
+  a changed target or a nameless object; D5 Format keeps comments, drops redundant parentheses, runs only on an
+  applicable parse; D6 a quick fix is a text edit only; D8 conformance markers are warnings that never block applying;
+  D9 validation-rule markers only after a run; D10 completion offers per-block tokens, the head prefix and the rest of a
+  multi-word close. D7 (ask whenever a deleted root is covered by a comment, even with other changes in the same pause; wider than R-TXT-37) ratified by Alfonso 2026-11-06 22:28; C2e option A (a shared helper for the nameless-target label) approved at the same time.
+- **R-TXT-54** (2026-11-07, provisional, unattended, evidence: measured, verified: none, reversible: branch). **Step E, T10 and
+  synced selection: decisions E1 to E10 of docs/discovery/discovery_2026-11-06_textual_e_sync.md, taken under lane auto
+  (Alfonso 2026-11-06 23:31, «Procedi con E e poi F con /lane auto»).** E1 a canvas selection highlights and scrolls the
+  text, it never moves the caret; E2 a caret move also writes `_lastSelected` so the Properties panel follows (the tree
+  view's pattern, not an undo step); E3 T10 replaces the text with `setValue`, so the pre-diagram text never sits on the
+  editor's undo stack; E4 the innermost span holding the caret is selected, a caret outside every span does nothing; E5
+  a caret on a reference token selects the token's owner, not its target; E6 nodes only in E, edges later; E7 an outline
+  click also selects on the canvas; E8 a canvas selection with no span in the text is silent; E9 the Text tab opens
+  beside the canvas, in its own lane, last; E10 T10 keeps each object's typed text when its print is unchanged,
+  recursing into children, and falls back to the full reprint when it cannot splice safely. No piece touches the
+  critical zone; lanes E1a, E1b, E2a, E2b, E3.
+- **R-TXT-55** (2026-11-07, provisional, unattended, evidence: measured, verified: none, reversible: branch). **Step F,
+  embedded JjEL, tracing and T8: decisions F1 to F12 of docs/discovery/discovery_2026-11-07_textual_f_jjel_tracing.md §8.2,
+  taken under lane auto (Alfonso 2026-11-06 23:31, «Procedi con E e poi F con /lane auto»).** F1 JjEL values are the
+  attributes typed by `Pointer_EXPRESSION` and `Pointer_ACTION`, keyed on the id, an optional `jjel` on `TextAttribute`;
+  F2 islands are coloured by semantic sub-tokens from the JjEL lexer, no embedded Monarch language; F3 a JjEL error is a
+  warning, source `jjel`, never blocking the apply, with conformance's exemptions; F4 completion inside an island reuses
+  the template completion with `self` bound to the owner; F5 a static check of `self.<feature>` only, warning, lane F1e;
+  F6 a generated line reaches the Text tab by a direct registry event, after E2b; F7 a click with the Text tab closed does
+  nothing in F; F8 order F1a to F1e, F2 after E2b, then T8a to T8d; F9 ids travel in the text as a `// @id` comment per
+  object, not a grammar token; F10 one `TextConfirmPanel` for the edit and the re-import; F11 JjEL in EString attributes
+  is out of F; F12 the event is `TEXTUAL_REVEAL` with `{ modelId, elementId, featureName? }`. No piece touches the
+  critical zone; a matching threshold changes only by a ratified row (T8d).
+- **R-TXT-56** (2026-11-07, provisional, unattended, evidence: measured, verified: none, reversible: branch). **The empty
+  name slot of an object created from text: option A of docs/discovery/discovery_2026-11-07_textual_name_slot.md, taken
+  under lane auto.** The textual layer writes the slot explicitly: textDiff.ts and modelLines.ts emit `set <h>.name` after
+  a create even when the handle equals the name; no migration of objects already created (a rename heals them). Option B
+  (the executor's create command, core) and the canvas-created empty slot are a ticket, #656, approved by Alfonso
+  2026-11-07 03:39; a fix there needs the Layer Impact Report drafted in §6.1 and his go-ahead.
+- **R-TXT-57** (2026-11-07, ratified by Alfonso 2026-11-07 09:53 «Dammi le 5 risposte», evidence: measured, verified: none, reversible: branch). **Ticket #656, the answers to §13 of docs/discovery/discovery_2026-11-07_slot_identity_656.md.** (1) The awaited per-create slot write (~270 ms per named create, 50 console creates 71 ms → 13.6 s) is not shipped as is: the executor lane first prototypes and measures the end-of-run write (every still-empty identity slot of the run written once, one commit per run) and keeps it if a `set h.name` right after the create always wins, one Undo removes the run, and timings stay near today's; otherwise it stops with the measurements before falling back. (2) Two lanes: the executor first (§3.2 trigger, Layer Impact Report updated to the chosen variant and shown to Alfonso before merge), then the canvas. (3) Canvas option (b): CHECK 2 and the XMI export read a never-written slot (raw `[]`) as `get_values` does (`initialName`, then `data.name`); a slot written `[""]` stays nameless (R-TXT-45). Old models are healed by that reading, no migration. Option A's textual `set h.name` stays. (4) A canvas create that gets no undo step of its own (`reducer.ts:1280`) is a ticket of its own, outside #656. (5) The `identical assignment` console line for a same-value `set` is silenced in the executor lane.
+- **R-TXT-58** (2026-11-07, ratified by Alfonso 2026-11-07 12:27 «a», evidence: measured, verified: none, reversible: branch). **Ticket #656 after lane L1 (P-2026-11-07-1003, Outcome: question): option (a).** The end-of-run slot write failed R-TXT-57 (1) on the console (50 creates 45 ms → 11 s; one Undo no longer removes the console loop) and holds only on the `applyAsOneStep` paths, where it needs `PreviewBar.tsx`. Lane L1 is dropped: no executor change, no core change; `create instance of C "h"` keeps naming `DObject.name` and `initialName` only. Lane L2 alone ships: CHECK 2 and the XMI export read a never-written identity slot (raw `[]`) as `get_values` does (`initialName`, then `data.name`), on every path (console, scripts, canvas, Text tab, old saved models); a slot written `[""]` stays nameless (R-TXT-45). R-TXT-57 (1) and (5) (the `identical assignment` line) lapse with L1; (2) reduces to L2; (3) and (4) stand. The L1 prototype stays in `~/.jjodel-lanes/P-2026-11-07-1003/proto-endofrun.diff` if a written slot is ever needed. R-TXT-57's answers were also confirmed by Alfonso 2026-11-07 10:05 («Facciamo come dici tu»).
+- **R-TXT-59** (2026-11-08, ratified by Alfonso 2026-11-08 12:26, evidence: measured, verified: none, reversible: branch). Alfonso: «allinea tutto su `Port (unnamed)` con una lane separata»; measured in C2f. Amends R-TXT-47 D5 and D6: a nameless reference target reads `<Class> (unnamed)` on the default view, the IR chip, the IR reference field, list and picker; an index `<Class> (unnamed) 2`, ... only where two would read the same in one list (C2f). Replaces `: <Class>`.
+
+## R-FA: `forall` and `exists` over several variables (decisions 2026-11-02)
+
+Evidence: Alfonso 2026-11-02 13:19, forall x,y in JjEL and then in every language that uses JjEL; the parsers read by the
+project chat C-2026-11-02-1319. All rows: ratified by Alfonso 2026-11-02 19:18 («ok»), evidence: read and measured (discoveries of P-2026-11-02-1330 and 1331), verified: none, reversible: trunk.
+
+- **R-FA-1 (2026-11-02)**: two spellings, mixable: `forall x, y in S` (same collection) and `forall x in A, y in B`.
+  Iteration is the full cartesian product, first variable outermost: without a filter the pair (a, a) and both orders
+  are present, as in OCL `forAll(x, y | ...)`; excluding them is the filter's job.
+- **R-FA-2 (2026-11-02)**: bindings read left to right: a later collection may read an earlier variable
+  (`forall c in classes, a in c.attributes`). Every variable is bound in the filter and in the projection.
+- **R-FA-3 (2026-11-02)**: the result is one flat list. Without a projection each element is a record named by the
+  variables (`{ x, y }`, read as `p.x`). One variable keeps returning the element itself.
+- **R-FA-4 (2026-11-02)**: `exists` takes the same bindings, so `exists ... P` stays equivalent to
+  `(forall ... such that P).isNotEmpty`.
+- **R-FA-5 (2026-11-02)**: a repeated name in one binding list is a parse error. After a collection, a comma continues
+  the bindings only when followed by an identifier and `in` or by an identifier list ending in `in`; so `f(forall x in S, y)` stays two arguments.
+- **R-FA-6 (2026-11-02, amended the same day)**: JjEL implements this in the parser, by desugaring: `forall x in A, <rest>`
+  to `(forall x in A : <rest>).flatten()`, `exists` to nested `exists`. Not `flatMap`, as first written: measured by the
+  discovery of P-2026-11-02-1330, `flatMap` throws on a null, object or string collection where `forall` gives `[]`. No new
+  AST node and no change to an exported type.
+- **R-FA-7 (2026-11-02)**: every language gets the same spellings. JjScript desugars `do` to nested foralls; JjTL iterates
+  the product in the executor, flat in the feature, because a nested `forall` there builds a tree. Validation rules,
+  guards, templates, JjLet and JjModal inherit from the JjEL parser. Supersedes P-2026-10-31-1741, which never ran.
+- **R-FA-8 (2026-11-02)**: from the lanes 1330 and 1331. In `x, y in S`, `S` may not read a name of its own list: parse
+  error, since the copy that `y` ranges over would see the new `x`. In the subset checker, a whole-guard multi-variable
+  `forall` is E-FORALL, and an object literal with more than one entry, each `k: k`, is not E-VALUE. A JjTL `forall` with several
+  variables does not expose the elements' properties unqualified: two elements would collide; one variable keeps doing so.
+
+## R-JTG: one generic JjTL transformation, the order and frame of parts A to D (decisions 2026-11-02)
+
+Evidence: Alfonso 2026-11-02 17:38, GO for slice A0 on `docs/discovery/discovery_2026-11-02_jjtl_generic_transformation.md`
+(P-2026-11-02-1425, P-2026-11-02-1612); registered by P-2026-11-02-1742. All rows: ratified by Alfonso, evidence: read,
+verified: R-JTG-2 by the A0 lane's tests, the others none, reversible: trunk.
+
+- **R-JTG-1 (2026-11-02)**: order A0, A, B, C0, D, C1 if needed; each slice its own lane, prompt and GO.
+- **R-JTG-2 (2026-11-02)**: A0 alone and first: a confirming test of copy on bind, then binding by identity, then the
+  silent fallbacks reported with source element and rule.
+- **R-JTG-3 (2026-11-02)**: two rules on one source keep the throw naming both; with D the most specific rule wins and the
+  throw remains for equal specificity. No declaration-order flag.
+- **R-JTG-4 (2026-11-02)**: a second containment claim is an error naming both containers; a containment cycle is an
+  error; leaving roots is recorded, not warned.
+- **R-JTG-5 (2026-11-02)**: called and lazy rules adopt the sketch of `docs/jjtl/JJTL-DEVELOPMENT-PLAN.md:268-322`, with
+  the environment dynamically scoped, reified as a named parameter of called rules, values as closures; trace key
+  (source, rule, environment). A's specification is written in those terms now, vacuous until B.
+- **R-JTG-6 (2026-11-02)**: a containment resolves (source, rule, caller's environment) and creates the entry on demand
+  when absent: under A a lookup, under B a new environment gives a fresh subtree. A call of a rule not declared `unique`
+  always creates a fresh subtree, even under an environment seen before, so one expression may be placed twice with the
+  same bindings. The double-claim error of R-JTG-4 applies to implicit resolutions and to `unique` rules. Ratified by
+  Alfonso 2026-11-02 18:35, registered by P-2026-11-02-1838; evidence: read, verified: none, reversible: trunk.
+- **R-JTG-7 (2026-11-02)**: rules meant for lowering are declared `lazy`: they never match in pass 1 and create a target
+  only when a resolution or a call reaches the node. Matched rules stay for the elements the transformation maps as such.
+  Containment under A alone therefore does not serve library expressions; that value arrives with B. Ratified by
+  Alfonso 2026-11-02 18:35, registered by P-2026-11-02-1838; evidence: read, verified: none, reversible: trunk.
+- **R-FA-9 (2026-11-02), ratified by Alfonso 2026-11-02 23:42 («Vai con tutti»), evidence: measured (P-2026-11-02-2030), verified: none, reversible: trunk**: JjScript `rename` takes
+  an expression. A single name or string after `to`/`as`, followed by the end of the command or by `in <parent>`, stays
+  literal, even when a variable has that name; anything else is a JjEL expression with the `forall` variables and `let`
+  bindings visible. The exception for a trailing `in` keeps `rename attribute a to b in C`, the form taught in
+  `defaultPrompts.ts`. A result that is not a non-empty string is a command error.
+- **R-FA-10 (2026-11-02), ratified by Alfonso 2026-11-02 23:42 («Vai con tutti»), evidence: measured (P-2026-11-02-2105, 2140), verified: none, reversible: trunk**: a variable of a JjScript
+  `forall` used as a command's target denotes the element, by a string `elementId` on `QualifiedName`, never written back; values are unchanged.
+  M2 elements get an `id` in `commands/eval.ts`, as M1 instances have: `c.id` reads in JjEL and `==` is false between two
+  distinct elements of one shape. A pair is taken once with `a.id < b.id`; `a != b` matches both orders.
+- **R-JTG-8 (2026-11-02)**: recommendation to the owner of the kernel metamodel: the `for each`, `where`, guard and
+  substitution source of a template are modelled expressions, not strings, so that the generic transformation interprets
+  no text. Not decided here: it belongs to the hardware prototype, and it sizes the expression sub-language. Provisional,
+  ratified as asked, unattended (P-2026-11-02-2021, from the owner's instruction in the prompt, not a new decision of
+  Alfonso's); evidence: read, verified: none, reversible: trunk.
+- **R-JTG-9 (2026-11-02)**: `__placed` is accepted beside `__nested` on a target placed in a containment; when the nested
+  walk runs, all pointers, root ones included, are written after the tree; the optional `isPlacedIn` is removed with B.
+  Ratified by Alfonso (2026-11-02, ok to the recommendations on P-2026-11-02-2108); evidence: measured, verified: the
+  lane probes, reversible: trunk.
+- **R-JTG-10 (2026-11-03)**: the delegating rule form `= expression` is part of JjTL: it creates no target of its own and
+  returns what the expression lowers to. Extends R-JTG-5, which stays unchanged. Ratified by Alfonso 2026-11-03,
+  registered by P-2026-11-03-0539; evidence: the lanes of slice B, verified: the slice B tests, reversible: trunk.
+- **R-JTG-11 (2026-11-03)**: `extendEnv`, `envHas`, `envLookup` are builtins, reserved for called rules. Extends R-JTG-5,
+  which stays unchanged. Ratified by Alfonso 2026-11-03, registered by P-2026-11-03-0539; evidence: the lanes of slice B,
+  verified: the slice B tests, reversible: trunk.
+- **R-JTG-12 (2026-11-03)**: a bound value's matched descendants resolve through the trace; what must be lowered several
+  times is written with lazy rules. Extends R-JTG-5, which stays unchanged. Ratified by Alfonso 2026-11-03, registered
+  by P-2026-11-03-0539; evidence: the lanes of slice B, verified: `called-lazy-rules.test.ts` (P-2026-11-03-0539),
+  reversible: trunk.
+- **R-JTG-13 (2026-11-03)**: `resolve()`, `resolveAll()` and `{__ref}` find matched targets only, never a lazy node.
+  Extends R-JTG-5, which stays unchanged. Ratified by Alfonso 2026-11-03, registered by P-2026-11-03-0539; evidence: the
+  lanes of slice B, verified: none, reversible: trunk.
+- **R-JTG-14** (2026-11-03, ratified by Alfonso 2026-11-03, evidence: measured, verified: probe, reversible: trunk): a JjTL run
+  is one undo step. The group opens after the executor succeeds and closes when the store has had no writes for 800 ms
+  after the write-back, capped at 180 s; the output tab and its vertices are part of the step. Redo restores the model
+  and does not reopen the tab. Evidence: the probe of P-2026-11-03-1435.
+- **R-FA-11 (2026-11-03), decided by the chat under Alfonso's «decidi tu» 2026-11-03 11:32, evidence: measured (P-2026-11-03-1016), verified: none, reversible: trunk**: a builtin that fails inside a JjTL
+  expression stops the mapping with an error on every path, never a warning with `null`: a transformation that goes on writes a target model that is wrong and looks done.
+  With this, JjEL can be the only parser of a forall collection.
+- **R-FA-12** (2026-11-05, ratified by Alfonso 2026-11-05 15:29, registered by P-2026-11-05-1530, evidence: measured, verified: probe, reversible: trunk):
+  R-FA-11 extends to JjEL methods. A method the value's type does not have (`"4".log2()`) and a library method that
+  throws stop the mapping with an error on every path, never a warning with `null`. Out of it, unchanged: a name that
+  resolves to nothing, a property read on null or on a missing feature; a method called on null and a call on a model
+  element without that feature count as the latter (decided unattended by P-2026-11-05-1530, ratified by Alfonso 2026-11-06 23:02). JjEL outside JjTL
+  throws the same error as before. Extends R-FA-11, which stays unchanged. Evidence: `method-failure.test.ts` and the
+  node runs of `docs/discovery/discovery_2026-11-05_jjtl_method_failure.md`.
+- **R-FA-13** (2026-11-06, ratified by Alfonso 2026-11-06 23:02, evidence: read, verified: none, reversible: trunk):
+  a builtin that fails inside a JjTL expression (R-FA-11) names the rule and the source element in its error, as a
+  failing method does under R-FA-12. Extends R-FA-11, which stays unchanged otherwise.
+- **R-FA-14** (2026-11-07, ratified by Alfonso 2026-11-07 11:21, evidence: read, verified: none, reversible: trunk):
+  a failed JjTL run (`success: false`) returns no target model: the executor leaves `targetModel` undefined, so no
+  caller can write a partial one; errors, warnings and trace are returned as before. Registered by P-2026-11-07-1125.
+- **R-JTG-15** (2026-11-03, ratified by Alfonso 2026-11-03, evidence: measured, verified: probe, reversible: trunk): a JjTL
+  `let` holds the value of its expression, computed once, at the binding: the calls and environment lookups it holds
+  are carried out there, so two uses of the name are the same object; a source element stays the element. Closes #515.
+  Extends R-JTG-5 and R-JTG-6, which stay unchanged. Evidence: `class2relational.test.ts`, `called-lazy-rules.test.ts`
+  and the app probe of P-2026-11-03-2111.
+- **R-JTG-16** (2026-11-03, ratified by Alfonso 2026-11-03, evidence: measured, verified: agent, reversible: trunk):
+  `unique` is allowed on called rules: `unique rule f(x)` returns the same target for a second call with the same
+  arguments and environment, as `unique lazy` does; the double-claim error of R-JTG-4 applies. A rule not declared
+  `unique` keeps R-JTG-6's fresh target per call. Evidence: the tests of P-2026-11-03-2111.
+- **R-JTG-17** (2026-11-04, ratified by Alfonso 2026-11-03, evidence: measured, verified: probe, reversible: trunk): a
+  rule whose target class is not in the target metamodel is an error before the run writes anything: nothing is
+  written. Nested case, ratified by Alfonso 2026-11-04 (P-2026-11-04-0255): a nested creation of a class the target
+  metamodel lacks, in a feature or in a forall, is the same error, naming the class and where it is created
+  (`object creation in Table.columns`, `forall in B`); it was a warning. Provisional, unattended, not ratified
+  (P-2026-11-04-0015): the error names the rule and the class, as an abstract target's does.
+  Evidence: `language-open-points.test.ts`, `nested-creation-into-features.test.ts`, the app probes of
+  P-2026-11-04-0015 and P-2026-11-04-0255 (no output model, 16 objects before and after; the control run writes 27).
+- **R-JTG-18** (2026-11-04, ratified by Alfonso 2026-11-03, evidence: measured, verified: agent, reversible: trunk): a
+  `lazy` rule is exempt from R-JTG-3 when its class also has a matched rule: it never matches in pass 1, so it does
+  not compete there. The executor's rejection of a class with both no longer holds. How a binding that reaches a node
+  of such a class is settled is R-JTG-20, provisional.
+  Evidence: `language-open-points.test.ts`, `class2relational.test.ts`, `called-lazy-rules.test.ts`.
+- **R-JTG-19** (2026-11-04, ratified by Alfonso 2026-11-03, evidence: measured, verified: agent, reversible: trunk): the
+  `such that` of a JjTL `forall` sees bare names as its body does. Provisional, unattended, not ratified
+  (P-2026-11-04-0015): the filter sees exactly the bindings the body sees, so bare names exist only where the body has
+  them, in a one-variable `forall`. Evidence: `language-open-points.test.ts` (P-2026-11-04-0015).
+- **R-JTG-20** (2026-11-04, ratified by Alfonso 2026-11-04, evidence: measured, verified: agent, reversible: trunk):
+  proposed by lane P-2026-11-04-0015. A binding that reaches a node whose class has both a matched
+  and a lazy rule (R-JTG-18) is settled by the type of the receiving feature: the lazy rule when only a lazy target
+  fits it, the matched rule's pass 1 target when no lazy target fits, an error naming both when both fit or the type
+  is unknown (`lazyOrMatched`, `executor.ts`). Evidence: `language-open-points.test.ts`; mutation M3 of the lane
+  bench (lazy always wins) is killed by that file only.
+- **R-JTG-21** (2026-11-04, ratified by Alfonso 2026-11-04, evidence: measured, verified: agent, reversible: trunk): a JjTL rule multiplicity with an unbounded upper bound fixes
+  no count. `[*]` (the same as `[0..*]`) creates one target per source; `[n..*]` creates n per source, its lower
+  bound. No warning: the warning of P-2026-11-04-0015 is removed. Before, every unbounded bound created one per source: `[3..*]`
+  on 2 sources created 2, now 6. Evidence: `language-open-points.test.ts` (P-2026-11-04-0900).
+- **R-JTG-22** (2026-11-04, ratified by Alfonso 2026-11-04, evidence: measured, verified: agent, reversible: trunk):
+  R-JTG-17 reaches every `let` body: a creation of a class the target metamodel lacks, or of an abstract class, inside
+  a let body, in a feature or a forall, at rule level, in a nested let or in a let inside a nested creation, is the
+  same error as for rule and nested targets, nothing is written. Only the shape of the creation stays unchecked in a
+  let body. Evidence: `language-open-points.test.ts` (P-2026-11-04-0900, `06ce85232`). Rewritten 2026-11-04 (P-2026-11-04-1442):
+  the first text said the abstract class stayed unchecked and the amendment said the opposite; this text keeps the amendment.
+- **R-JTG-23** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  `envValue(name[, env])` returns the value bound to `name` as bound, never a demand: a string a string, an integer an
+  integer, a source element the element. The second argument, an `extendEnv` marker, is the environment read instead of
+  the current one. Extends R-JTG-11; `envLookup` stays unchanged. Evidence: §3.3 and §3.4 (4) of
+  `docs/discovery/discovery_2026-11-08_jjtl_kernel_gaps.md`, `env-value.test.ts`.
+- **R-JTG-24** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  an unbound name in `envValue` stops the run as R-FA-11 asks of a failing builtin, naming the rule and the source
+  element (R-FA-13); `envHas` is the test. `envLookup` keeps `null` for an unbound name. Evidence: `env-value.test.ts`.
+- **R-JTG-25** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  a demand (of a called rule or of `envLookup`) used as a value in an expression stops the run, worded as R-FA-12
+  (rule and source element); before, `envLookup(n) + "_w"` wrote `"[object Object]_w"` and `envLookup("w") + 1` wrote
+  `null`, with `success true`. A demand that a binding places stays legal. Implemented for the operands of binary and
+  unary operators. Extends R-FA-11. Evidence: cases A and C of the report's §3.3, `demand-as-value.test.ts`.
+- **R-JTG-26** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  several source models start as several models of one metamodel: their objects are united in pass 1 and the trace
+  keys by source id as now; typed `from A, B` is a later step. Not implemented (slices S3, S4 of the report, §4).
+- **R-JTG-27** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  the run dialog keeps a primary source model plus an «also include» list of further models of the same metamodel.
+  Not implemented (slice S4 of the report).
+  Note (P-2026-11-08-1230): «also include» is a multi-value select with pills (D7 of P-2026-11-08-1120 superseded).
+- **R-JTG-28** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  matching on supertypes follows R-JTG-3: of the rules whose source class is the instance's class or a supertype, the
+  most specific wins; two of equal specificity are an error naming both. Not implemented (slice S5 of the report, §5).
+- **R-JTG-29** (2026-11-08, ratified by Alfonso 2026-11-08 07:34, registered by P-2026-11-08-0740, evidence: measured, verified: none, reversible: trunk):
+  the dynamic visibility of a caller's JjEL variables inside a helper body (report §3.2) is to be closed, after a lane
+  measures what relies on it. Not implemented.
+- **R-JTG-30** (2026-11-08, ratified by Alfonso 2026-11-08 08:33, registered by P-2026-11-08-0835, evidence: measured, verified: none, reversible: trunk):
+  R-JTG-25 extends to a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) with a demand as an operand and to a method call,
+  plain or null-safe, whose receiver is a demand: the run stops, same wording. A property read on a demand
+  (`envLookup(n).name`) does not stop the run and reads `null`, as R-FA-12 leaves a read on a missing feature (measured:
+  no warning is logged). Extends R-JTG-25, which stays unchanged. Evidence: `demand-as-value.test.ts`.
+- **R-JTG-31** (2026-11-08, ratified by Alfonso 2026-11-08 10:22, registered by P-2026-11-08-0836, evidence: measured, verified: none, reversible: trunk):
+  taken by P-2026-11-08-0836. The list of source models of R-JTG-26 reaches the executor as an array of arrays of objects (an array whose items are
+  all arrays): no change to the signature of `execute`, an array mixing objects and arrays stays a single model. The
+  trace's `modelName` stays the one metamodel name for every source element, not one per model as the report's S3 had
+  it: the list carries no model names and R-JTG-26 keys the trace by id. Evidence: `multi-model-source.test.ts`.
+- **R-JTG-32** (2026-11-08, decided by the chat under Alfonso's «decidi tu» 2026-11-08 10:22, registered by P-2026-11-08-1025, evidence: measured, verified: none, reversible: trunk):
+  a property read on a demand, plain or null-safe (`envLookup(n).name`, `mk(c)?.name`), gives a warning naming the rule,
+  the source element and the property, once per property, expression and source element, and still reads `null`, the
+  treatment R-FA-12 gives a read on a missing feature. Not an error: a read is not a use as a value. The run stays
+  `success true`. Replaces the «no warning is logged» that R-JTG-30 measured, which stays unchanged as the record of
+  that measure. Evidence: `demand-as-value.test.ts`.
+- **R-JTG-33** (2026-11-08, decided by chat under Alfonso's delegation 2026-11-08 11:55, registered by P-2026-11-08-1200, evidence: measured, verified: none, reversible: trunk):
+  unbound `envLookup` stops the run, as an unbound `envValue` does: the failing builtin of R-FA-11, naming the rule and
+  the source element as R-FA-13 asks, same message pattern. `envHas` stays the test. Before, it read `null` and
+  `+ "_w"` succeeded (#758). Evidence: `demand-as-value.test.ts`.
+- **R-JTG-34** (2026-11-08, decided by chat under Alfonso's delegation 2026-11-08 11:55, registered by P-2026-11-08-1200, evidence: measured, verified: none, reversible: trunk):
+  the run dialog restores the last included selection on reopen, no re-run command. Evidence: the probe of
+  P-2026-11-08-1230: reopening restores the pill and the primary, an older record restores nothing.
+- **R-JTG-35** (2026-11-08, decided by chat under Alfonso's delegation 2026-11-08 16:04 and ratified by Alfonso 2026-11-08 16:49 as stated below, registered by P-2026-11-08-1612 and P-2026-11-08-1720, evidence: measured, verified: none, reversible: trunk):
+  ratified by Alfonso 2026-11-08 16:49: the megamodel draws one `instanceInputOf` edge per included model of a run, with
+  pill `included` and the full text `instanceInputOf (included)` in the tooltip; edges with a vertical segment in one
+  gap take separate vertical tracks 8px apart. Decided by the chat under delegation 2026-11-08 16:04: `includedModelIds`
+  is an optional field of `generatedBy`, and no migration: a record without it draws no included edge. Evidence:
+  `megamodel.test.ts`, `MegamodelEdge.test.ts`, the probe of P-2026-11-08-1612.
+
 ## R-AI: the AI provider layer refactor of #196 (decisions 2026-11-02)
 
 Evidence: the discovery report `docs/discovery/discovery_2026-11-02_196_l0_ai_layer.md` (P-2026-11-02-1020, phase 1,
@@ -6891,6 +8054,530 @@ R-AI-22 his own answer, R-AI-23 as recommended; evidence: measured, verified: ag
   `AIProvider` statics; and `applyModelCatalog` (the bridge) in `ProviderModelSelector.tsx`. `ProviderSpec` carries no
   GUI data, and `src/services/ai` stays free of UI, so the twelve `addGUIinfo` rows move verbatim to a new UI-side table,
   `components/common/providerVisuals.ts`.
+
+## R-XMI: attribute values of the XMI M1 import (decisions 2026-11-05)
+
+- **R-XMI-1** (2026-11-05, ratified by Alfonso 2026-11-05 15:29 as it stands, registered by P-2026-11-05-1530, evidence: measured, verified: probe, reversible: trunk): the XMI M1
+  import stores an attribute value typed by its declared primitive (EByte, EShort, EInt, ELong as integers; EFloat,
+  EDouble as finite numbers; EBoolean as `true`/`false`, any case); strings and enums are unchanged. Decided by the
+  chat under Alfonso's «decidi tu» (#607). On a bad value: a value that does not parse for its type
+  keeps its text and is an import warning, never NaN or 0, the import is not refused; an integer outside its type's range is stored unclamped
+  with a warning; an ELong beyond 2^53 keeps its text with a warning. Projects saved before the change keep their
+  strings; no migration of saved projects: re-importing the XMI heals them (ratified with the row). Evidence: `xmi-import-skip.test.ts` and the app probes of P-2026-11-05-1446
+  (`docs/discovery/discovery_2026-11-05_xmi_typed_integers.md`).
+
+## R-DCN: Dynamic Classification Notation, viewpoints of dynamic classes and their simulation (decisions 2026-11-06)
+
+Evidence: the project chat C-2026-11-06-2159 of 2026-11-06 (22:13 «sì a tutti i consigli» on the eight
+recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_2026-11-06_dcn_metamodel_simulation.md`,
+`docs/harness/fronts.json` (front `dcn`). Discovery owed: P-2026-11-06-2240.
+
+- **R-DCN-1** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **The DCN extends the R-OI UML metamodel; it is not a separate language.** Static classes, viewpoints, dynamic
+  classes and their instances live in one model, with the instantiation of R-OI-1. The object diagram reuses the R-OI
+  creation menu, slot synthesis, «Sync slots», ghost and orphan rows and the `instantiation` problem kind. No
+  cross-link `instanceof` references between two metamodels, as in the LNCS 16470 chapter. Spec §3, §4.
+- **R-DCN-2** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **The dynamic classification of an instance is derived, never stored.** It is the set of dynamic classes of each
+  viewpoint whose invariant holds on the instance's slot values. No reference on the instance names its current
+  class; reclassification is a consequence of every step, never a step. In the exporter it is a `DEFINE`. Spec §6.
+- **R-DCN-3** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **An instance has slots for every feature of its static class and of every dynamic class of its viewpoints.** A
+  slot of an inactive dynamic class is dormant: it keeps its value and cannot be read outside its class. Access is
+  enforced by the static check W1 (spec §5), not by a runtime tri-state. Slots are never created or removed during a
+  run. Amends R-OI-13 for this client: a dormant slot is not orphan and raises no problem; the amendment is owed to
+  the instance-of front before slice 2.
+- **R-DCN-4** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **The default run policy is Interleave with Random choices; Sync stays available.** In Interleave every
+  contribution of a viewpoint (a redefinition of an invoked operation, a monitor of a tick) is a transition labelled
+  with its viewpoint, ordered through the existing «Choices: Ask | Random» policy: the cross-viewpoint transition
+  system of the SoSyM paper. In Sync all contributions form one parallel assignment and two writes of one slot are
+  the double-assignment defect of R-SIM-17. Spec §6.
+- **R-DCN-5** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **Trajectory constraints start with two bounded patterns, BoundedPersistence and BoundedResponse.** They are
+  watches (R-SIM-137) with a counter per instance and export as bounded `LTLSPEC`. Free LTL comes after the .smv
+  exporter. Spec §3, §7, §9.
+- **R-DCN-6** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **Unbounded `Integer` attributes are simulated but not exported.** The exporter reports a problem for each; only
+  Boolean, Enumeration and Range attributes are verifiable, as the simulator's finite domains of 2026-10-10.
+- **R-DCN-7** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **JjEL gains one accessor, `self.in(V::D)`, true when dynamic class D of viewpoint V is active for `self`.** It is
+  written into `docs/spec/concern_languages.md` before any lane implements it; no other DCN construct enters JjEL.
+- **R-DCN-8** (2026-11-06, ratified by Alfonso 2026-11-06 22:13 «sì a tutti i consigli», evidence: read, verified: none, reversible: trunk).
+  **DCN simulation is a second engine nucleus, guarded commands over slots, next to the Petri nucleus.** It shares
+  run state, panel, trace, watches, scenarios, I/O board and exporter. It knows roles, not the DCN metaclasses: a
+  STC profile «Dynamic classification» maps Viewpoint, dynamic classifier, Invariant, Operation, Redefinition,
+  Monitor and Instance-of onto a metamodel, so another metamodel with viewpoints and invariants can use it. Spec §8.
+- **R-DCN-9** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Base of the lanes.** The lanes that need only the S1 binding layer (L2.1..L2.4, L3.x, L4.1..L4.4 of the plan in
+  `docs/discovery/discovery_2026-11-06_dcn_foundations.md` §6) are cut from `dcn` on the trunk now. L2.5 and every
+  lane on a real object diagram wait for `oi-s2u` and `oi-s3b` on the trunk, after the 3.2.0 tag. Discovery Q1.
+- **R-DCN-10** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **`DynamicClass` is a feature source, not a Classifier in the R-OI binding sense.** It extends `NamedElement` with
+  its own `Property [0..*]` list, is reached by a `featureSources` path, and never enters the creation menu. Its
+  attributes are `Property`, so `Slot.definingFeature`, `featureType` and O5 apply to dormant slots unchanged. Q2.
+- **R-DCN-11** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **The DCN nucleus is its own compiler emitting a placeless `CompiledNet` on the shared step.** Classification,
+  completeness, exclusivity, Interleave, Sync and redefinition expansion sit around the step in `dcnStep.ts`;
+  `netCompile.ts` is not touched. Read as compatible with R-DCN-8; lane L4.1 (a nucleus field on `SimRun`) keeps the
+  choice reversible. Q3.
+- **R-DCN-12** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Slot syntax.** Guards, invariants and actions read `self.battery` through σ-backed handles; actions write
+  `self.battery := e` in a DCN action mode. The write goes to σ, never to the model. This is a deliberate exception
+  to the `.[x]` rule of R-SIM-18 for the DCN nucleus, written into `docs/spec/concern_languages.md` in lane L3.1. Q4.
+- **R-DCN-13** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Ranges are two optional integer bounds on `Property`, type `Integer`**, named apart from `lower`/`upper` and
+  checked by the well-formedness lane; no `RangeType` data type, which would break the S2/S3a value kinds. Q5.
+- **R-DCN-14** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Invocation events and contribution selectors have nucleus-owned opaque ids**, per (instance, operation) and per
+  (viewpoint, contribution), fixed in lane L4.2 before the first DCN scenario is saved; `scenarioCodec.ts` unchanged. Q6.
+- **R-DCN-15** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Operation arguments are R-SIM-88 inputs asked at the press**; no event instance per argument tuple. Q7.
+- **R-DCN-16** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **A blank invariant and a second instance of an `isSingleton` class are well-formedness errors**; the creation
+  menu is not filtered. Q8.
+- **R-DCN-17** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Viewpoints are inherited**: `featureSources` apply at every level of the generalization closure. Q9.
+- **R-DCN-18** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **The exporter is TypeScript over the `bvToSmv` expression printer**, sharing the compiled guards with the W5
+  enumeration; not a codegen generator. Q10.
+- **R-DCN-19** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **The drone fixture lives in `frontend/scripts/probe/dcn-drone-fixture.ts`** beside the UML fixture; the importable
+  example comes only after lane L4.5, so the metamodel does not freeze before the nucleus runs. Q11.
+- **R-DCN-20** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Amendment of R-OI-13 (R-DCN-3).** A slot whose `definingFeature` is reached through a `featureSources` path is in
+  the feature closure, so it is never orphan; a missing one is a `missing` warning like any other. The code is this
+  front's lane L2.1 in `model/ontological/` on the trunk; the R-OI consumers inherit it unchanged. The instance-of
+  front acknowledges this row. Q12.
+- **R-DCN-21** (2026-11-06, ratified by Alfonso 2026-11-06 22:54 «si», evidence: read, verified: none, reversible: trunk).
+  **Lane order follows the plan of the discovery §6, not the slice numbers**: the languages concern (L3.1) and the
+  parse of `self.in` (L3.2) come before W1..W4 (L2.4). Spec §10 keeps its numbering. Q13.
+- **R-DCN-22** (2026-11-07, ratified by Alfonso 2026-11-07 16:46 «procedi in lane auto» on the chat's proposal, evidence: measured, verified: none, reversible: trunk).
+  **An invocation is one step, under every policy: the static operation and every redefinition of an active dynamic
+  class run together, as one parallel assignment read on the previous σ.** Amends R-DCN-4: Interleave orders the
+  contributions of different viewpoints to a tick (monitors) and distinct invocations; it never splits an operation
+  from its own redefinitions. Measured by P-2026-11-07-1455: splitting `land()` of the drone from its redefinition in
+  Flying left `speed 0, distance 5`, in no class of Mode, and halted the run `unclassified` on a correct model.
+- **R-DCN-23** (2026-11-07, ratified by Alfonso 2026-11-07 16:46, proposed by him at 16:14, evidence: read, verified: none, reversible: trunk).
+  **Write ownership (W6): two viewpoints never write the same property, and a static operation writes only properties
+  no viewpoint writes.** Every viewpoint reads every property; only writes are owned. It is the attribute-level form
+  of the frame condition of the SoSyM paper, Definition 3 (a transition of Vi changes only the i-th component). It is
+  a well-formedness error deduced from the write targets of the bodies (operations, redefinitions, monitors), with no
+  ownership declared in the metamodel, checked with W1..W4 in lane L2.4. Under W6 a step can never produce a double
+  assignment across viewpoints, so Sync is always defined and Interleave differs from Sync only through read-write
+  dependencies between viewpoints.
+- **R-DCN-24** (2026-11-08, decided by the chat C-2026-11-06-2159 on Alfonso's «decidi tu» of 2026-11-08 00:04, evidence: read, verified: none, reversible: trunk).
+  **In a DCN model a navigable association end is owned by its class.** An end owned by the association
+  (`Association.ownedEnds`) is not navigable from `self`, as in the UML 2.5 convention where navigability goes with
+  class ownership; DCN expressions reach linked instances only through class-owned ends (`Class.ownedAttributes` with
+  `Property.association` set). W1 reports a read of an association-owned end with a message saying so and how to fix
+  it; the handles of L4.3 stay as they are. The drone fixture moves `ownedSensors` and `WAU` to their classes. Reverse
+  navigation through association-owned ends is not added: it would need backward references the binding cannot
+  express (`featureSources` follows forward references only). Found by P-2026-11-07-1825 (F3).
+- **R-DCN-25** (2026-11-08, ratified by Alfonso 16:24 on the chat's recommendation, evidence: read, verified: none, reversible: trunk).
+  During a DCN run the object diagram shows one compartment per viewpoint under the slots of each instance, with the
+  dynamic classes as pills and the active ones highlighted. It is a run-time rendering only: the run never writes the
+  model (R-SIM).
+- **R-DCN-26** (2026-11-08, ratified by Alfonso 16:24 on the chat's recommendation, evidence: read, verified: none, reversible: trunk).
+  During a DCN run a slot of an inactive dynamic class is shown greyed with its kept value (R-DCN-3), and an active
+  class whose monitors run at the tick carries a monitor icon.
+- **R-DCN-27** (2026-11-08, ratified by Alfonso 16:24 on the chat's recommendation, evidence: read, verified: none, reversible: trunk).
+  «Save snapshot as object diagram» creates a new M1 model beside the original, named after it with the step
+  («drone (snapshot step 21)»), copying instances, links and the slot values of σ, in one undo group. The original
+  object diagram is not changed.
+- **R-DCN-28** (2026-11-08, ratified by Alfonso 16:24 on the chat's recommendation, evidence: read, verified: none, reversible: trunk).
+  Slice 5 implements coherence constraints as watches: φ as a state invariant, BoundedPersistence and BoundedResponse
+  as a counter automaton per instance, reported as watch hits (R-SIM-137). The batch of N Random runs estimating γ
+  (SoSyM, Definition 8) is a later slice.
+- **R-DCN-29** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto» on the recommendation of docs/discovery/discovery_2026-11-08_dcn_slice5_rendering.md, evidence: read, verified: none, reversible: trunk).
+  Amends R-DCN-25 and R-DCN-26 on where the run is drawn. The viewpoint compartments, the greyed dormant slots and the
+  monitor icon are drawn in a run card mounted by `SimNodeRunState` below the instance node, absolutely positioned,
+  as the Petri run overlay is (R-SIM-3); not inside the node box. No CLAUDE.md §3.1 file is touched, the node keeps its
+  size and no handle or edge moves at Reset or Stop. The drone fixture gains the UML object viewpoint. The card also
+  lists the static slots whose σ differs from the value at Reset; node rows keep showing the model's value. The dashed
+  ring is suppressed on an instance that shows the card.
+- **R-DCN-30** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto», evidence: read, verified: none, reversible: trunk).
+  Refines R-DCN-27. Because R-OI keeps the class level and the instance level in one M1 model, the snapshot copies the
+  whole model (classes, instances, links) into the new model and then writes σ over the attribute slots, so the
+  snapshot opens and runs on its own. Links are copied from the model, not from σ. Snapshot is offered for DCN runs
+  only. The write lane carries a Layer Impact Report and runs with Alfonso's go-ahead, given in the same message.
+- **R-DCN-31** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto», evidence: read, verified: none, reversible: trunk).
+  The bound k of BoundedPersistence and BoundedResponse counts committed steps of the trajectory (invocations and
+  ticks, as in the trace). Pattern counters are not part of σ: they are a fold over the configurations, so step back,
+  scenarios and the slider replay them. The exact pattern semantics are aligned with the SoSyM definitions before the
+  lane that implements them.
+- **R-DCN-32** (2026-11-08, ratified by Alfonso 18:21 «Go su tutto», evidence: read, verified: none, reversible: trunk).
+  No new test dependency for the Simulation panel: its rendering is asserted by the probes (`dcn-drone-run.ts`), not
+  by a jsdom or testing-library unit test.
+- **R-DCN-38** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **The class level of a DCN model has its own viewpoint, `DCN class diagram`.** It is a superset of `UML class
+  diagram`: it imports `CLASS_VIEWS` instead of copying it, declares `ontoLevel: class`, and draws every element that
+  is not specific to the DCN as the UML viewpoint does. Shape before color: every distinction reads in greyscale, and
+  color comes from the color scheme of the tab. Spec: `docs/spec/claude_spec_2026-11-27_dcn_concrete_syntax.md`.
+- **R-DCN-39** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A viewpoint is a partition of its static class.** The partitions are stacked top to bottom below the class's own
+  rows, separated by dashed lines, each with a header band that holds the name and the property string as two labels.
+  The property string always writes both tokens, from `isComplete` and `isOverlapping`. The partitions start below the
+  container's content through an additive IR key, owed by its own lane with its own R-GV row, not through a band of
+  fixed height on the static class.
+- **R-DCN-40** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A dynamic class is a rounded vertex, corner radius 8, inside its viewpoint.** Its invariant is one `inv:` row in
+  the monospace family, shown in full and wrapped at a maximum width through an additive IR key, owed by its own lane.
+  Attributes, operations and monitors share one compartment in model order; a monitor reads `«monitor» name` and a
+  range reads `Integer [lo..hi]`.
+- **R-DCN-41** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **The creation class carries the UML initial dot outside its box.** `shape.entry: dot`, through two `DynamicClass`
+  views told apart by a predicate on `isCreation`. A mark inline in the name is not expressible by a label and is not
+  asked of the engine.
+- **R-DCN-42** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: read, verified: none, reversible: trunk).
+  **Preconditions and bodies are not drawn, and a redefinition reads `name(...) {redefines}`.** One row view by a
+  predicate on `redefines`, not the variants of `operationRows`: W3 gives a redefinition the signature of the operation
+  it redefines.
+- **R-DCN-43** (2026-11-27, ratified by Alfonso 23:26 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-27_dcn_class_viewpoint.md, evidence: measured, verified: none, reversible: trunk).
+  **A coherence constraint is a plain rectangle.** It shows the keyword `«coherence»`, its name, a φ row only when
+  `pointwise` is set, and one ψ row per pattern. Its `context` is drawn by the reference edge as it is, solid: a dashed
+  line needs a reference-edge style the views do not have, a separate lane if wanted.
+- **R-DCN-44** (2026-11-28, ratified by Alfonso 08:02 on his own proposal of 07:07, evidence: read, verified: none, reversible: trunk).
+  Amends R-DCN-39. **A viewpoint is drawn outside its static class, as a container of its own holding its dynamic
+  classes**, because a static class may own several viewpoints and each is a perspective of its own, not a part of the
+  class. The static class is a plain UML class box. Each viewpoint is joined to its static class by an edge whose end
+  at the static class is a hollow triangle with a bar across its base (the line meets the bar), a new end glyph
+  distinct from generalization. R-GV-19 stays in the engine; the DCN no longer uses it.
+- **R-DCN-45** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **In JjTL an attribute of type `Expression` or `Action` is a first-class value, translated along the trace.** A
+  binding that copies one parses it and records a term typed by the target feature; a post-pass after pass 2
+  translates the term along the map that the trace of this execution induces, from source model elements to terms
+  over the target model, and checks totality and type compatibility. A name with no image, or with more than one, is
+  a defect, never a silent copy. Today the value is copied as text (`executor.ts:4160`).
+- **R-DCN-46** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: read, verified: none, reversible: trunk).
+  **An explicit operator moves a post-state condition across an action into a pre-state condition.** `wp(body,
+  cond)` substitutes the parallel assignment of the body into the condition (weakest precondition). It is a pure
+  function over JjEL ASTs, beside a printer whose output parses back to the same AST and a general substitution.
+- **R-DCN-47** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **The machine generated for a pair (object, viewpoint) has one state per satisfiable classification.** The
+  transformation enumerates them over finite domains, so an overlapping viewpoint stays a single-token machine. The
+  drone's `Mode` has six: Charging, Ready, Flying, Empty, Charging with Empty, and none. Supersedes the earlier
+  construction with one state per dynamic class.
+- **R-DCN-48** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **A declared range on every slot read by an invariant is a precondition of `dcn_to_esm` only.** R-DCN-6 is
+  unchanged: the DCN nucleus keeps simulating unbounded Integers. On the drone the precondition fails for
+  `distance`, `speed` and the wind, temperature and rain readings; the demo uses a copy with ranges.
+- **R-DCN-49** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **A navigation through links in an invariant is folded against the object diagram at generation time.** Alert's
+  `self.ownedSensors.first(s => s.classifier.name == 'WindSensor').speed` becomes the variable of that sensor. The
+  transformation rejects the model when an action writes a link that an invariant navigates.
+- **R-DCN-50** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **Label synchronisation in the simulator nucleus is deferred.** Under R-DCN-47 no drone action moves two machines;
+  the question returns with the first model where one step does.
+- **R-DCN-51** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: measured, verified: none, reversible: trunk).
+  **An object with no viewpoint gets a one-state machine whose operations are self-loops.** The sensors' `injectFailure`
+  and `reset` change state without moving a machine; the self-loops keep the two traces the same length.
+- **R-DCN-52** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305, evidence: read, verified: none, reversible: trunk).
+  **The bisimulation targets Interleave mode only.** Sync is out of scope for `dcn_to_esm`.
+- **R-DCN-53** (2026-11-28, ratified by Alfonso 16:20 «va bene tutto» on the recommendation of the project chat C-2026-11-28-1305 after docs/discovery/discovery_2026-11-28_dcn_esm_foundations.md, evidence: read, verified: none, reversible: trunk).
+  **The generated machine's variables and its halting state go to the simulator front as a proposal.** Proposed:
+  variables as M1 objects of a dedicated metamodel for generated machines, DemoESM unchanged, read through a new role
+  of the simulation STC; the state for an unclassified object halts the run the way an activity final does. Not an
+  R-SIM row until the simulator front ratifies it; memo `docs/ratifiche/claude_2026-11-28_memo_dcn_esm_simulator_roles.md`.
+- **R-DCN-54** (2026-11-29, ratified by Alfonso 18:07 «ok» on the recommendation of the project chat C-2026-11-27-2037 after docs/discovery/discovery_2026-11-29_dcn_bare_names.md, evidence: measured, verified: none, reversible: branch).
+  **A bare feature name in an expression attached to a DCN class is qualified to `self.<name>` at parse time.** One
+  pure AST walker rewrites a head identifier that names a feature of the class scope into `self.<name>`; the
+  evaluator, the transform layer and the exporters keep seeing the canonical form. The `with self do` shape is
+  rejected: it fails at `E-WITH`, in the classification space, silently in `wp`, and cannot reach action targets. A
+  bare name that is a feature of the scope reads the slot, also when a unique M1 element has the same name (today's
+  silent `false` becomes the right value). OCL order: operation arguments, variables bound by `forall`, `exists` and
+  lambdas, and the roots `self`, `event`, `model` and the other reserved names win over a slot of the same name;
+  builtins keep their priority. The stored text stays as the user typed it and is qualified at every parse; nothing
+  is canonicalized on commit. `omitSelf` stays on the `inv:` rows. A bare name that resolves to nothing in a DCN
+  funnel is an error in Problems (W1) and a defect at run time, never a silent `null` or element. Bare action targets
+  (`battery := battery - 1`) are accepted in DCN mode through an optional parser option. `post` is out of scope: the
+  metamodel has none. The qualification runs before the R-DCN-45 `translate` in the JjTL executor; the walker is
+  exported for chat C-2026-11-28-1305 to call there, memo `docs/ratifiche/claude_2026-11-29_memo_dcn_bare_names_translate.md`.
+- **R-DCN-55** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **`dcn_to_esm` is a pure TypeScript planner exposed to JjTL through optional host builtins; the `.jjtl` creates every
+  target element.** Architecture A' of the report, §1. The planner `frontend/src/model/dcn/dcnToEsm.ts` writes no store;
+  the optional host-builtin option on `JjtlExecutor` is approved (rule 5) and built by the sibling lane P-2026-11-30-1321.
+  R-DCN-54 is the trunk's (`dcn-bare-names`), so this series starts at 55.
+- **R-DCN-56** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **The planner returns guards and effects in the source vocabulary; the `.jjtl` translates them.** Amends the report's
+  §1 last paragraph. A guard is `pre and wp(body, inv_C')` already composed, with the R-DCN-49 navigations folded to
+  `self.<feature>` places of the right object (`self.battery`, `self.speed := 1`). The `.jjtl` hands each term to one
+  `translate(term, map)` per binding (slice b), so the trace records the translation; the planner returns, per machine,
+  the substitution map (`'self.battery'` to `'model.[dji_battery]'`, ...) that the `.jjtl` passes to `translate`.
+- **R-DCN-57** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **The generated model has one root `EsmModel` holding the machines, the events and the variables.** Report Q3.
+- **R-DCN-58** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **`power` is kept as a variable, domain `-1..15`.** Report Q4: written by `rampUp` and `rampDown`, read by no
+  invariant; no cone-of-influence slicing.
+- **R-DCN-59** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **One ESM model with interleaved machines, one transition per step; `tick` is offered to every enabled monitor as a
+  separate candidate.** Report Q5, the shape of the DCN Interleave selector (R-DCN-52).
+- **R-DCN-60** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **Enumeration values are string literals in effects** (`"Fault"`, not `SensorStatus.Fault`). Report Q6; how the ESM
+  evaluator compares the string with an enum domain value stays unmeasured until slice e4.
+- **R-DCN-61** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: read, verified: none, reversible: branch).
+  **`vmax` and the coherence verdict `speedLimit` stay out of slice e.** Report Q7: no constant variable is generated
+  for a slot read only by a coherence constraint.
+- **R-DCN-62** (2026-11-30, ratified by Alfonso 13:16 «ok alle raccomandazioni» on the recommendation of docs/discovery/discovery_2026-11-30_dcn_to_esm.md, evidence: measured, verified: none, reversible: branch).
+  **The ranged copy of the drone declares distance 0..100, speed 0..15, wind 0..30, temperature -20..50, rain 0..10.**
+  Report Q8, the R-DCN-48 precondition; battery and humidity keep their own ranges.
+
+## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
+
+Evidence: the project chat C-2026-11-06-2333 of 2026-11-06 (23:38 «Le tre risposte vanno bene» on the three
+recommendations of R-MT-2..4), `docs/harness/fronts.json` (front `multi-tab`). Discovery owed: P-2026-11-06-2350.
+
+- **R-MT-1** (2026-11-06, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **State splits in three levels: model, pair (model, viewpoint), tab.** The model (M2 or M1) is one and shared: every
+  write shows in every tab. The layout belongs to the pair (model, viewpoint), as R-LAY already keys it. The active
+  viewpoint, pan, zoom and the session size derived from content belong to the tab. The project's active viewpoint
+  becomes only the default for the next opening; it is no longer the source of truth of an open editor.
+- **R-MT-2** (2026-11-06, ratified by Alfonso 2026-11-06 23:38 «Le tre risposte vanno bene», evidence: read, verified: none, reversible: trunk).
+  **Selection is shared across tabs by model element.** Selecting an element in one tab highlights it in every tab that
+  shows it, whatever the viewpoint.
+- **R-MT-3** (2026-11-06, ratified by Alfonso 2026-11-06 23:38 «Le tre risposte vanno bene», evidence: read, verified: none, reversible: trunk).
+  **A simulator run belongs to the model; tabs observe it.** The configuration σ is state of the model's run (R-SIM),
+  not of an editor; every tab on that model shows the same run.
+- **R-MT-4** (2026-11-06, ratified by Alfonso 2026-11-06 23:38 «Le tre risposte vanno bene», evidence: read, verified: none, reversible: trunk).
+  **Two tabs on the same model and the same viewpoint are allowed and share the layout.** No special case: a drag in
+  one moves the node in the other.
+- **R-MT-5** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The tab's viewpoint is React state of the tab, exposed by an optional `viewpointId` on `EditorContext`.** No Redux
+  slice keyed by tab id. Q1 of `docs/discovery/discovery_2026-11-06_multi_tab_viewpoints.md`.
+- **R-MT-6** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The toolbar picker writes the tab's state and `activateViewpoint`**, since the tab whose picker is used is the
+  focused one; the project value stays the default for the next opening (R-MT-1). Q2.
+- **R-MT-7** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **A tab whose viewpoint is deleted or deactivated falls back to abstract syntax**, never to another viewpoint chosen
+  for the user. Q3.
+- **R-MT-8** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The classic editor gets no per-tab viewpoint**; it stays on the project default. Q4.
+- **R-MT-9** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **A second tab on a model opens from a context-menu item «Open in new tab ▸ <viewpoint>» on the model row** (Tree View,
+  model rail); no drag gesture in the first cut. Q5.
+- **R-MT-10** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **Two tabs on one (model, viewpoint) share the stored viewport, last writer wins**, as the default for the next
+  opening; live pan and zoom stay in each tab's React Flow store. Q6.
+- **R-MT-11** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **Global readers (Tree View, Properties rail, new-view parenting) follow the focused tab**, through the root and
+  project values the tab writes when it gains focus. Q7.
+- **R-MT-12** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The simulator panel stays in every tab, unchanged**; a lane limiting controls to the focused tab opens only if the
+  smoke shows a conflict. Q8.
+- **R-MT-13** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The possible layout-switch regression after `242a82bcd` is probed now, independently of multi-tab** (lane L0b). Q9.
+- **R-MT-14** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **R-LAY-19's freeze on new `state.viewpoint` readers in editor-v2 is held by a check script after lane L5**, with an
+  allow-list of the readers left. Q10.
+- **R-MT-15** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **One D-layer undo stack per user, across tabs** (R-UNDO-1); a Cmd+Z may revert a layout write made in another tab.
+  No per-tab undo. Q11.
+- **R-MT-16** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **The mount-only restore of the saved viewpoint (`EditorSwitch.tsx:93`) runs only for the dock's active tab**;
+  focus-driven activation arrives with lane L2. Q12.
+- **R-MT-17** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: read, verified: none, reversible: trunk).
+  **With several instances mounted on one model, the first mounted instance owns the populate and hands it over on
+  unmount**; the others render only. Sync registries and problem producers clear when the last instance of the model
+  unmounts. Q13.
+- **R-MT-18** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: measured, verified: none, reversible: trunk).
+  **A saved empty preference means abstract syntax and is restored as such** (`activateViewpoint(null)`), kept apart
+  from «no preference saved». Lane L2 does it; L1 left it out (scene 3b of P-2026-11-07-0105: `!savedVpId` skips `''`).
+- **R-MT-19** (2026-11-07, ratified by Alfonso 2026-11-07 04:23 «Si a tutto», evidence: measured, verified: none, reversible: trunk).
+  **The layout key becomes an input of the incremental sync of `useJjomSync.ts` before lane L3, as its first step.**
+  The regression of `242a82bcd` (live since 3.1.0, `docs/discovery/discovery_2026-11-07_layout_switch_after_242a82bcd.md`)
+  is fixed by a dependency on `getLayoutKeyOf(state)` and one re-transform of every vertex when it changes; L3's per-tab
+  key enters through the same dependency. Critical zone: the lane waits for Alfonso's go-ahead and starts with a Layer
+  Impact Report.
+- **R-MT-20** (2026-11-07, ratified by Alfonso 2026-11-07 09:29 «Ok alle raccomandazioni», evidence: measured, verified: none, reversible: trunk).
+  **Focusing a tab writes the active viewpoint without an undo entry; a pick from the toolbar picker keeps its entry.**
+  Measured by P-2026-11-07-0457 (V3: +1 undo entry per focus write on L2, +0 on the parent). Fixed on `multi-tab-l2`
+  by P-2026-11-07-0935 before the L2 merge, with a per-action `noUndo` flag checked in one line of `reducer.ts`
+  (core change approved by Alfonso 2026-11-07 10:06, «approve the noUndo flag»).
+- **R-MT-21** (2026-11-07, ratified by Alfonso 2026-11-07 09:29 «Ok alle raccomandazioni», evidence: read, verified: none, reversible: trunk).
+  **A saved `''` written before L1 is accepted as abstract syntax.** The preference (localStorage
+  `jjodel.editorPrefs.<modelid>`) carries no version, so a value written by the pre-L1 cross-writes cannot be told apart
+  from a user's choice; models that carry one open in abstract syntax after L2 (R-MT-18). No migration.
+- **R-MT-22** (2026-11-07, ratified by Alfonso 2026-11-07 09:29 «Ok alle raccomandazioni», evidence: measured, verified: none, reversible: trunk).
+  **The cost of a correct layout switch on large models is accepted.** After the key-only path (8328662df) a switch on
+  the 407-instance harness model costs +53 ms median and +474 ms mean over the parent, which left the nodes at the
+  wrong positions; the rest is React Flow and `DynamicHandles` on nodes that really move. A lane on `DynamicHandles`
+  opens only if the cost shows in use.
+- **R-MT-23** (2026-11-07, ratified by Alfonso 2026-11-07 09:29 «Ok alle raccomandazioni», evidence: read, verified: none, reversible: branch).
+  **The layout-key fix ships as 3.1.2 along the 3.1.1 path**: branch `fix/layout-key-switch` from `origin/staging`,
+  one app check on that base, merge into `staging`, release commit (version, CHANGELOG, welcome screen), PR to `main`.
+  The tag and any deploy stay with Alfonso.
+  Amended 2026-11-08 (Alfonso's choice of 2026-11-07 15:32, PR #209 closed): 3.1.2 was cut from 3.1.1 (`dotnet-backend-integration` e080ab534) on `release/3.1.2-patch` with the fix's four commits, checked by P-2026-11-07-1536, merged as PR #210 into `dotnet-backend-integration` (ec4f2543e) and tagged there by Alfonso.
+- **R-MT-24** (2026-11-07, ratified by Alfonso 2026-11-07 15:22 «mettilo nelle decisioni», evidence: read, verified: none, reversible: trunk).
+  **The model context menu of R-MT-9 also offers «Open beside ▸ <viewpoint>»**, which opens the second tab on that model,
+  with the chosen viewpoint, in a panel to the right of the current editor. It reuses `DockManager.openBeside`
+  (`abstract/DockManager.tsx:204`, today called only by `ScriptTab.tsx:239`) and its preconditions (horizontal dockbox,
+  nothing maximized, no consumer-mode metamodel). Lands with L6, beside «Open in new tab ▸ <viewpoint>». Open for the L6
+  prompt: `openBeside` addresses the tab by `modelId`, so it must accept the id of a second tab on the same model; what
+  happens when it returns false (fall back to a new tab or disable the item) is the lane's recommendation. Known limit,
+  unchanged: a tab in the right panel does not drive the side panels (`Dock.tsx:360`, discovery 2026-11-06 §2).
+- **R-MT-25** (2026-11-08, ratified by Alfonso 2026-11-08 08:34 «Ok su tutto», evidence: read, verified: none, reversible: trunk).
+  **The second tab of L6 opens from the M1 model row of the Tree View only, and «Open beside» falls back to a new tab.** The L6 discovery (`docs/discovery/discovery_2026-11-08_l6_second_tab.md`) found no model rail with a context menu, and the metamodel row shares its menu with class and package rows; both items of R-MT-9 and R-MT-24 go on the M1 `ModelNode` row of `TreeViewContent.tsx`. A second tab on a metamodel is a known limit, a later lane if wanted. `openBeside` takes a tab id (a first tab's id stays the bare model id, so `ScriptTab` is unchanged); when it returns false the item opens a new tab with the same viewpoint. Later tabs are `<modelId>~tab<N>`. L6 widens its file list with `EditorSwitch.tsx`, `ModelTab.tsx` and `MyRcDock.tsx`.
+- **R-MT-26** (2026-11-08, decided by the chat on Alfonso's delegation 2026-11-08 16:06 «decidi tu al meglio per tutto», evidence: read, verified: none, reversible: trunk).
+  **Order of the remaining multi-tab work.** (1) L6b, the beside layout only (side panels over the left canvas, the 710 px cap of `style.scss:1055`, overlapping toolbar labels, the app bar missing the right tab); the maximized fallback stays a known limit. (2) L7, the selection highlight in every tab (R-MT-2). (3) L8, two small readers of the tab: the console's tab-id lookup and `publishedChannelSlots` (`useIRContainment.ts:61`) per canvas. (4) L4c, the sync registries keyed by model so that the last tab of one model no longer clears another model's entries (critical zone, go-ahead given by this delegation, Layer Impact Report first). Not now: a second tab on a metamodel (no use case yet, the menu is shared with class and package rows). Filed to their owners, no lane here: Refactoring finding no M1 target on the demo (`projectTargetCandidates`, refactoring front) and the merge template's reset sha (harness). One lane at a time, each with its app check and Alfonso's look at the crops before the merge.
+- **R-MT-29** (2026-11-19, implemented by P-2026-11-19-1530 under the standing go-ahead of R-MT-26 item 4 and Alfonso's GO 2026-11-19 15:28 «via fino alla fine con /lane auto», evidence: measured, verified: probe, reversible: trunk).
+  **L4c: the sync registries of `syncState.ts` are keyed by model.** Every entry records the model that wrote it; the unmount of the last instance of a model (R-MT-17) clears that model's entries and the shared bucket, never another model's. Readers (`isCanvasUpdated`, `hasCanvasEdgePair`, `getEdgeRefId`, `consumeDropCreated`, `getSyncMode`) keep their signatures and look across models; single-key clears (`clearCanvasEdgePair`, `clearCanvasUpdated`) remove the key whatever model wrote it. Writers take an optional trailing `modelId`; a call without it files under the shared bucket, cleared on every release as before; a key written by two models belongs to the last writer; a clear without a model id clears every model. Unchanged: populate ownership, `BOUNCE_WINDOW_MS`, the key formats of Rule 13, Step 4 deps, every TRANSACTION. Measured: MM keeps 5 of 5 registered edges after the last tab of its M1 model in another group closes (5/5/0/0 before). L4d (P-2026-11-19-1625, `d0c786696`) closed the two residues: an editor that holds no model clears nothing on unmount (`releaseModelRegistries`), and `createCompositionEdgeForObjects` files its mark under the model its two callers pass, a mark the probe shows neither caller reaches today because the child's vertex is not yet in the store (§11.5). Design: §4.4, as implemented: §11 of `docs/discovery/discovery_2026-11-19_multi_tab_editor_groups.md`.
+- **R-MT-30** (2026-11-19, implemented by P-2026-11-19-1600 and P-2026-11-19-1745, decided by chat `C-2026-11-18-2337`, visual GO by Alfonso 2026-11-19 18:15 «possiamo andare avanti» on the lane 2a probe, evidence: measured, verified: probe, reversible: trunk). Item 3 (Split Right on a metamodel) stays open for Alfonso.
+  **Editor groups as in VS Code: the `models` panels of the dock are groups, and Split Right is the only way to make one.** Q1..Q14 of §10 of `docs/discovery/discovery_2026-11-19_multi_tab_editor_groups.md` as recommended there. Lane 2a (§8.1): the active group is the group of the most recently focused or activated tab still in a group, else the first (`tabs/dockGroups.ts`); Split Right (toolbar icon of an M1 model's tab, and the Tree View «Open beside ▸ <viewpoint>», Q8) adds a group right of the active one, halving it (Q2), with a further tab on the same model and the chosen viewpoint, active; every artifact opens in the active group (G3; a model open only in another group gets a copy, non-model tabs are focused where open, Q3); the `dockMove` veto allows tab moves into an existing group only, `right` only inside Split Right, no other edge, float, window or maximize, and the project summary never moves or closes (Q4); the palette follows the active canvas group and collapses while a non-canvas group is active (Q6). Supersedes L6e, R-MT-27's automatic other viewpoint and R-MT-28 (rows of the `multi-tab-l6f` / `multi-tab-groups` branches, not on this trunk, which stay unmerged, §7). Three items: (1) the Refactoring tab opens in the active group like any artifact (Q12) and `DockManager.openBeside` no longer splits: it places the target's canvas in the group right of the Refactoring tab when there is one, otherwise the tab keeps its own class-box pane (`f0af162bf`); (2) generator tabs keep their own rc-dock group and split, outside the veto, until lane 6; (3) no Split Right on a metamodel, as R-MT-25, parked as a question for Alfonso. Lane 2b (P-2026-11-19-1820 and P-2026-11-19-1915, `021642d48`): each group shows rc-dock's own tab strip styled as the app bar tabs, whose tab list is retired, generator panels now show their own strip too, and the five legacy Properties-column rules of `style.scss` (documentation, summary, transformation, viewpoint, canvas-only) no longer collapse a group while such a tab is active, a group left with only the project summary taking no width while another group exists. Left for a later lane: the `LAYOUT_MODE_CHANGE` handler and `handleDockResize` of `Dock.tsx` still read the first two dock panels as left and right.
+- **R-MT-31** (2026-11-19, implemented by P-2026-11-19-2125, requested by Alfonso in chat `C-2026-11-18-2337` 2026-11-19 21:13 and 21:18, scope and picker adopted from the lane's `Recommended:` line 2026-11-19 21:41, evidence: measured, verified: probe, reversible: trunk).
+  **A metamodel opens, splits and has further tabs as a model does.** Amends R-MT-25 (its metamodel limit), R-MT-26 (its «not now» on a second tab on a metamodel) and R-MT-30 (item 3, Split Right on a metamodel). (1) Opening rule, one for models and metamodels (G3): the artifact opens as a tab in the active group; a tab of it already in that group is focused; open only in other groups, a further tab `<id>~tab<N>` opens in the active group and nothing moves out of the others (`DockManager.open`, `makeModelTab`). (2) Split Right on a metamodel tab, as on a model tab: the copy opens in a new group to the right on the same viewpoint (`EditorSwitch`, `DockManager.splitRight`, `openBeside`). (3) A metamodel tab owns its tab viewpoint through `EditorSwitch`, same model id and shared selection (G5), titles `<metamodel> · <viewpoint>` when it shows in more than one tab (`Navbar.tsx`). The picker of a metamodel keeps Abstract syntax only until G10 (§8.4 of `docs/discovery/discovery_2026-11-19_multi_tab_editor_groups.md`): viewpoints do not reach the M2 canvas (`Toolbar.tsx:1093-1098`), so the tab viewpoint stays null and, while it holds none, the root passes through as before, layout key included (`metamodelTabViewpoint`). `TabDataMaker.metamodel` and `MetamodelTab` take an optional tab id and viewpoint. Consumer mode opens no metamodel tab, first or further (#157). Probe 9/9 at 1600 and 1280, 0 console errors; the probe step on changing a metamodel tab's viewpoint is not applicable.
+- **R-MT-32** (2026-11-19, implemented by P-2026-11-19-2236, requested by Alfonso in chat `C-2026-11-18-2337` 2026-11-19 22:32 and 22:35, evidence: measured, verified: probe, reversible: trunk).
+  **Only a model's or a metamodel's tab makes its group the active one.** Amends R-MT-30 (lane 2a, the active group). As VS Code's Explorer is not an editor group, the project summary, from which models and metamodels are opened, is no editor: the active group is the group of the most recently focused or activated artifact tab (further tabs `<id>~tab<N>` included) still in a group, else the first group. A press, a focus or an activation on any other tab (the project summary, a documentation, script or Refactoring tab) leaves the active group as it is. `noteActiveTab` (`tabs/dockGroups.ts`) records artifact tabs only, through the test `DockManager.open` already used (`idlookup[modelOfTabId(id)]` is a `DModel`), set by `DockManager` at module scope; unset, only the summary is excluded. Opening, Split Right, close and the rest of R-MT-30 and R-MT-31 are unchanged. Probe by mouse 9/9 at 1600 and 1280, 0 console errors; the same probe without the filter fails the three steps of Alfonso's report.
+- **R-MT-33** (2026-11-19, implemented by P-2026-11-19-2328, requested by Alfonso in chat `C-2026-11-18-2337` 2026-11-19 15:28 and 23:21, design approved as §5 of `docs/discovery/discovery_2026-11-19_multi_tab_editor_groups.md`, evidence: measured, verified: probe, reversible: trunk).
+  **The editor groups persist per user and project (G7).** When a project is reopened its groups come back as they were left: the groups and their order, the tabs of each group in order (further tabs `<id>~tab<N>` included, models and metamodels), the active tab of each group, the group widths, the active group, and the viewpoint each tab shows. The record is a user preference in `localStorage` under `jjodel.editorGroups.<userId|anon>.<projectId>`, value `{ v: 1, layout, activeGroup }`, never in the project file nor in `DUser`/`LProject`: rc-dock's saved dock box, each tab `{ id, modelId, viewpointId }` with `viewpointId` opaque (null is abstract syntax), rebuilt through `TabDataMaker` with the tab's viewpoint (`DockManager.loadTab`). Only artifact tabs and the project summary are kept; documentation, script, transformation, text and generator tabs are not persisted in v1. The write never throws; any structural defect refuses the whole record and the project opens as today. The restore runs once at project open (`DockManager.restoreGroups`, `Dock.tsx` mount), pruned against the project: a tab of a missing model is dropped, a group left empty is dropped, the active group is clamped, an unknown viewpoint becomes abstract syntax, the summary goes back first in group 1; the active group noted is an artifact tab's (R-MT-32), a group with only the summary noting none. The record is taken at every layout change, at a press that moves the active group and at a tab viewpoint change (`EditorSwitch` writes the map `tabId → viewpointId`, `tabs/groupPersistence.ts`), written 400 ms after the changes stop, and flushed at page unload and project close. `jjodel.editorPrefs.<modelid>` keeps its role, the viewpoint of a newly opened tab. Probe by mouse 15/15 at 1600, 0 console errors; at 1280 the picker of a half-width group does not open (narrow toolbar, lane 5), so the probe's viewpoint step is not applicable there.
+- **R-MT-34** (2026-11-20, implemented by P-2026-11-20-1632, requested by Alfonso in chat `C-2026-11-18-2337` 2026-11-20 15:59 and 16:03, evidence: measured, verified: probe, reversible: trunk).
+  **The project dashboard is a full-screen view over the editor groups, no tab of a group.** Supersedes Q4 of §10 of `docs/discovery/discovery_2026-11-19_multi_tab_editor_groups.md` («the summary tab stays in group 1»). Amends R-MT-33 for the dashboard. As VS Code's Explorer is not an editor group, the project dashboard (summary, models, generators; `ModelsSummaryTab`) lies over the whole editor area, all groups, which stay mounted and laid out underneath, hidden: tabs, viewpoints, widths and active group are as they were when it closes. It is rendered by `Dock.tsx` beside the dock (`.project-dashboard`, `dashboard.scss`); its state is in `tabs/dockGroups.ts` (`isDashboardOpen`, `setDashboardOpen`, `subscribeDashboard`, `dashboardShown`: shown while open or while no models group holds a tab). The app bar project label toggles it (`DockManager.toggleDashboard`), `DockManager.activateProjectSummary` opens it, Esc closes it when some group holds a tab; any tab placed in the dock closes it, so a model or metamodel opened from it goes to the active group (R-MT-31, R-MT-32 unchanged). While it shows, `body[data-editor-type]`, the left bar and the status bar are in summary mode (`StatusBar.tsx` reads the ACTIVE_TAB `project_summary` as the project context). Group 1 stays as an empty `models` panel with rc-dock's `panelLock`, so the dock always has a group to open into; empty, it takes no width while another group exists. Persistence: `project_summary` is not saved in the record any more and a saved record that holds it restores without it; whether the dashboard was open is not persisted, a project opens with it closed. Probe by mouse 19/19 at 1600 (18/19 at 1280 before the status bar fix, the status bar step), 0 console errors.
+- **R-MT-37** (2026-11-20, implemented by P-2026-11-20-1610, decided by chat `C-2026-11-20-1610` on Alfonso's «decidi tu» 2026-11-20 16:06, ratified by delegation, narrowed by the chat 2026-11-20 16:35, evidence: measured, verified: probe, reversible: trunk).
+  **One active-tab style for every editor group and every artifact kind.** The active tab of a group strip has transparent background, `--color-text-primary` text and a 2px inset underline in `--color-toolbar-btn-active-text` (cyan), whatever the kind; the metamodel violet and viewpoint teal overrides are gone. The kind shows only through the letter badge (M, m, T, V). App bar tabs (`pages/components/navbar.scss`) are not a group strip and keep their style. `components/dock/DockManagerStyles.scss`.
+- **R-MT-38** (2026-11-20, implemented by P-2026-11-20-1610, decided by chat `C-2026-11-20-1610` on Alfonso's «decidi tu» 2026-11-20 16:06, ratified by delegation, narrowed by the chat 2026-11-20 16:35, evidence: measured, verified: probe, reversible: trunk).
+  **One editor bar under the tab strip, shared by the canvas and the Text tab.** `components/editor-v2/EditorBar.tsx` renders three zones, left editing actions, middle view controls, right the representation switch and what follows it, with a spacer before the right zone and an optional `trailing` slot (the canvas's rail cell). Zones are `display: contents`, so the canvas keeps its flex layout, ladder and split container query. Canvas: left actions, VIEW, LAYOUT, viewpoint picker; middle zoom; right `Diagram | Text`, Split Right, rail collapse. Text tab: left title and state (Up to date, draft, read-only, alerts); middle notation select, export and import, outline toggle; right EBNF | Syntax, then `Diagram | Text`. The close X of the textual bar is removed (the tab's own close stays). The left and middle zones sit in the one box that scrolls when the bar is short of room (R-MT-26); the right zone and the trailing cell sit outside it, so Split Right and the switch never scroll out (amended 2026-11-20 by the project chat's decision on the Split Right residual, RC-25, replacing the shrinking labels of `4ec528ab8`). Amended again 2026-11-20 22:07 by Alfonso's visual check: the canvas's identity cell (badge, name, chevron) is removed at every width and rail state; `trailing` holds only an empty reserve as wide as the rail, because the rail overlay starts inside the bar's band. One control style in both bars, written once in `EditorBar.scss` under `.editor-bar .editor-bar__controls`: icon buttons flat 28x28, no border, no surface, hover `--color-bg-hover`; no bordered box around zoom or Split Right; one 1px `editor-bar__divider` (20px, `--color-panel-border`) between the left and middle zones and before the right zone; dropdown and segmented controls keep a 1px `--color-panel-border` border at 26px; secondary text and labels 11px `--color-text-secondary`.
+- **R-MT-35** (2026-11-20, implemented by P-2026-11-20-1610, decided by chat `C-2026-11-20-1610` on Alfonso's «decidi tu» 2026-11-20 16:06, ratified by delegation, narrowed by the chat 2026-11-20 16:35, evidence: measured, verified: probe, reversible: trunk).
+  **A segmented `Diagram | Text` in the right zone of both bars switches between the canvas tab and the Text tab (`txt_<id>`) of the same artifact.** Narrowed from D3: the floating «Code» pill is untouched, and the switch moves between two tabs rather than repainting one. Text opens through the picker's existing textual entry (`openTextualTab`); Diagram brings forward a canvas tab of the model in the same group, else one in another group, else opens it (`DockManager.openModelTab`). The switch is icon-only in both bars at every width (`bi-diagram-3`, `bi-file-earmark-text`, 28px each), the words in `aria-label` and `title` (amended 2026-11-20, same decision). Text is `aria-disabled` with a tooltip on a metamodel, painted as every inert control of the canvas bar (`--color-text-disabled` at opacity 0.3), hidden when the textual view is off (codegen setting, build flag, Advanced mode). The Text entry of the textual segmented is gone; EBNF and Syntax stay there (D4 deferred).
+- **R-MT-36** (2026-11-20, implemented by P-2026-11-20-1610, decided by chat `C-2026-11-20-1610` on Alfonso's «decidi tu» 2026-11-20 16:06, ratified by delegation, narrowed by the chat 2026-11-20 16:35, evidence: measured, verified: probe, reversible: trunk).
+  **Backgrounds mark the medium, the chrome does not.** The canvas stays dotted and the text white; the bar's height (`--jj-toolbar-height`, 40px), padding (0 12px 0 20px, 0 12px 0 8px in a split), surface and 1px `--color-panel-border` separator are written once in `EditorBar.scss` and measured equal in both editors at 1600 and 1280.
+- **R-MT-39** (2026-11-21, implemented by P-2026-11-20-2310, decided by chat `C-2026-11-20-2310` on Alfonso's «decidi tu» 2026-11-20 23:08, ratified by delegation, evidence: measured, verified: probe, reversible: trunk).
+  **The canvas bar holds editing only; syntax and colors are View settings with a chip per group.** Amends R-MT-38 (the canvas's left zone: VIEW and the viewpoint picker leave it) without rewriting it. (1) Left zone, in priority order: undo, redo, grid, auto-layout, delete, duplicate, then rules or validate, align, views; the buttons that do not fit the scroll box (`ResizeObserver` on the bar) move into a trailing `bi-three-dots` menu, icon and label, nothing disappears without an entry (`ToolbarOverflow.tsx`). (2) The eye was the syntax picker, not a visibility toggle: its listbox opens from a syntax chip at the start of the right zone, before `Diagram | Text` (no room in the tab strip at 280px), 11px, as wide as its longest label, «Change syntax». (3) One entry list, `canvasViewChoices.ts`: the five notations under «Abstract syntax», then viewpoints and the tab-opening entries, on a metamodel the five notations only (R-MT-31); the chip and View › Syntax read it; View › Colors lists Default, Monochrome, Palette ›, High Contrast, Print; both act on the active group, disabled with «No diagram is active» without a canvas, in Basic and Advanced. Behaviour changes: a notation chosen on a viewpoint tab brings it back to abstract syntax; the chip sits in the bar's fieldset, so it is disabled on an inactive group (opacity 0.6, legible). Storage unchanged: notation and colors keep their global keys, the syntax its tab. Below the 280px floor the right zone fills the bar (left to the splitter lane).
+- **R-MT-40** (2026-11-21, implemented by P-2026-11-21-0100, decided by chat `C-2026-11-20-2310` on Alfonso's «ok alle raccomandazioni» 2026-11-21 00:59, ratified by delegation, evidence: measured, verified: probe, reversible: trunk).
+  **Notation and colors are stored per tab, beside its viewpoint.** Amends R-MT-39 («Storage unchanged») without rewriting it; extends R-MT-33's record. Each artifact tab of `jjodel.editorGroups.<userId|anon>.<projectId>` carries optional `notation` and `colorScheme`, so they share the viewpoint's key, project scoping, 400 ms write, flush and cleanup (`tabs/groupPersistence.ts`). A canvas opens on its tab's value, else on the global key `editor-v2-notation` / `editor-v2-color-scheme`, now the last value chosen anywhere, else on Structured and Default; an invalid value counts as absent. A choice (the chip, View › Syntax, View › Colors and its Palette submenu, the palette manager, a new palette) writes the tab's value and the global key; a mount and the palette-delete fallback write only the tab's. `DockManager.loadTab` seeds a restored tab's pair before its canvas renders; a closed tab's entry leaves the record and the in-memory map at the next layout change, so a reused tab id opens on the last choice. An older record has no pair: every tab opens on the global key, as before. Probe by mouse 11/11 at 1600 on port 3141, 0 page errors.
+- **R-MT-41** (2026-11-29, implemented by P-2026-11-29-1740, decided by chat `C-2026-11-29-1405` on Alfonso's «ok alle raccomandazioni in /lane auto» 2026-11-29 17:33, ratified by delegation, evidence: measured, verified: none, reversible: trunk).
+  **Members shown or hidden is a per-tab view pref, default shown, whole body.** Extends R-MT-40 without rewriting it; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` points 1, 7 and 10. Each artifact tab of the editor groups record carries an optional boolean `showMembers` beside `notation` and `colorScheme`, with the same key, write, flush and cleanup; a non-boolean refuses the record. A canvas opens on its tab's value, else on the global key `editor-v2-show-members` (`'true'` / `'false'`, anything else counts as absent), else on shown. When it is false an abstract syntax node hides its whole body (attributes, operations, enum literals), as `compact` does; `compact` still hides it too. The value is on the editor context and in the published canvas view (`showMembers`, `setShowMembers`); no menu entry sets it yet, so nothing visible changes. An older record has no value: every tab opens on the global key, else shown.
+- **R-MT-42** (2026-11-29, implemented by P-2026-11-29-1741, decided by chat `C-2026-11-29-1405` on Alfonso's «ok alle raccomandazioni in /lane auto» 2026-11-29 17:33, ratified by delegation, evidence: measured, verified: probe, reversible: trunk).
+  **The toggle is «Show members», in View and in the syntax chip, per tab, disabled on viewpoints.** Extends R-MT-41 and R-MT-39 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` point 7. One entry, `showMembersChoice` in `canvasViewChoices.ts`: «Show members», «Attributes, operations and literals», checked when the members are shown, running `setShowMembers(!showMembers)` on the tab's canvas. View lists it after Syntax and Colors and acts on the active group, disabled with «No diagram is active» without a canvas, in Basic and Advanced; the chip's popover lists it right after the five notations, above a hairline, before the viewpoints (`syntaxChipChoices`); View › Syntax does not list it. On a tab showing a viewpoint it is disabled, titled «The active viewpoint defines what a node shows — switch to Abstract syntax to change it». In the popover it is a toggle, `aria-checked` and never `aria-selected`; a disabled entry takes no pick (`aria-disabled`, opacity 0.5). Probe by mouse 21/21 at 1600 on port 3150, 0 page errors.
+- **R-MT-43** (2026-11-29, implemented by P-2026-11-29-1742, decided by chat `C-2026-11-29-1405` on Alfonso's «ER puoi eliminarla» 2026-11-29 13:58 and «ok alle raccomandazioni in /lane auto» 17:33, label kept by the chat unattended per RC-25, ratified by delegation, evidence: measured, verified: probe, reversible: trunk).
+  **The abstract syntax has one notation; the four retired ids map when a canvas opens.** Extends R-MT-40 and R-MT-42 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` points 1, 9 and 10. `NOTATION_OPTIONS` (`canvasViewChoices.ts`) keeps `uml` only, still labelled «Structured» («Class diagram like») under the «Abstract syntax» heading, so the chip reads «Structured» and its popover is «Structured», then «Show members»; choosing it on a viewpoint tab still brings the tab back to the abstract syntax. A stored `er`, `simplified` or `wireframe`, on the tab or in the global key `editor-v2-notation`, opens as `uml`; `compact` opens as `uml` with `showMembers` false, unless the tab stores its own `showMembers`, which wins (`openingNotationView`). EditorV2 seeds both states from that one read, so the tab record is rewritten to the mapped values at mount; the global key is mapped on every read and never rewritten. `NotationMode` is not narrowed (Rule 11); the code of the retired notations stays, unreachable, until the deletion lane. Deferred: the rename of «Structured» to «Abstract syntax» goes with the lane of the style and color set selectors, which owes the probe call sites that pick the label «Structured»: `frontend/scripts/probe/bpmn-lanes-fixture.ts:344` (`pickAbstractSyntax`, default), its callers `dcn-drone-fixture.ts:1210,1367`, `dcn-crossing-fixture.ts:1111`, `onto-mlm.ts:324`, and `partition-first-frame.ts:124` (`START_NOTATION`). Probe 29/29 on port 3150, 0 page errors, 0 console errors.
+- **R-MT-44** (2026-11-30, implemented by P-2026-11-30-1205, decided by Alfonso in chat `C-2026-11-29-1405` on «si la mia scelta è B» 2026-11-30 12:00, ratified by Alfonso, evidence: measured, verified: probe, reversible: branch).
+  **The default look of the abstract syntax is the pair Accent bar plus Blue; three node styles, three color sets, the old schemes untouched until the selector lane.** Extends R-MT-43 without rewriting it; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` points 2, 3, 5 and 8. A color set declares ramps only, `--as-primary-<step>`, `--as-accent-<step>` and the shared slate `--as-neutral-<step>`, steps 50 to 900, on `.editor-v2.colorset-<id>` (`styles/tokens/_as-ramps.scss`): `blue`, `slate`, `high-contrast`. A node style maps steps onto the variables the class, enumeration and package nodes already read, plus its structure, on `.editor-v2.nodestyle-<id>` (`components/editor-v2/_node-styles.scss`): `bar` (4px bar over a tinted header), `ink` (no fill, abstract dashed), `solid` (filled header, abstract outlined); it never redefines `--node-bg`, `--border-default`, `--canvas-bg` or `--node-shadow`, and skips `.viewpoint-wrapper`. In all three the attribute type of class and enumeration nodes reads `--as-primary-700` of the set (Alfonso, 2026-11-30 12:44). Ink carries no accent: its enumeration icon is neutral-700 on a neutral-200 square in every set, and ink plus slate paints no hue. A member-less node shows its header only. The root carries `nodestyle-bar colorset-blue` only while the color scheme is `default`; Monochrome, the five palettes, High Contrast, Print and custom palettes render as before. Until the selector lane the global keys `editor-v2-node-style` and `editor-v2-color-set`, read at mount and validated, override the pair; an unknown value reads as the default. `NodeStyle` and `ColorSet` sit beside `ColorScheme` and `NotationMode`, which do not change. Concrete and enumeration differ only by the enum's header glyph in seven of the nine pairs. Probe 66/66 on port 3160, Monochrome and IR equal to the baseline taken before the SCSS, 0 page errors, 0 console errors.
+- **R-MT-45** (2026-11-30, implemented by P-2026-11-30-1343, decided by chat `C-2026-11-29-1405` on Alfonso's «go e procedi in /lane auto» 2026-11-30 13:23, ratified by delegation, evidence: measured, verified: agent, reversible: trunk).
+  **Node style and color set are per-tab view prefs, default Accent bar plus Blue; no entry sets them yet.** Extends R-MT-44 and R-MT-41 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` point 2. Each artifact tab of the editor groups record carries two optional strings, `nodeStyle` and `colorSet`, beside `notation`, `colorScheme` and `showMembers`, with the same key, write, flush and cleanup; a non-string refuses the record, an older record without them reads as before and its tabs open on the global keys. A canvas opens on each axis from its tab's value, else the global key `editor-v2-node-style` or `editor-v2-color-set`, else the default, `bar` and `blue` (`openingAbstractSyntaxLook` in `canvasViewChoices.ts`); every read goes through `readNodeStyle` and `readColorSet`, so an unknown value counts as absent and the end of the chain is the default. A change writes the tab's value and the global key; `DockManager` seeds the pair on restore, so two tabs of one model keep different pairs across a reload. The pair is in the published canvas view (`nodeStyle`, `colorSet`, `setNodeStyle`, `setColorSet`). The editor context does not carry the pair, unlike `showMembers`: no node reads it, the look is the root classes of R-MT-44 (ratified in chat, RC-21). Nothing visible changes. groupPersistence 32/32 and canvasViewChoices 45/45, ten new tests red before the code; no probe, since the look does not change.
+- **R-MT-46** (2026-11-30, implemented by P-2026-11-30-1338, decided by Alfonso in chat `C-2026-11-29-1405` on «ok alle raccomandazioni» 2026-11-29 17:33, ratified by Alfonso, evidence: measured, verified: probe, reversible: branch).
+  **In the three node styles a generalization is drawn in neutral-500, a reference keeps today's ink; the edge ink does not follow the color set.** Extends R-MT-44 without rewriting it; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` point 4. Each of `nodestyle-bar`, `nodestyle-ink` and `nodestyle-solid` sets `--edge-inheritance-color` and `--edge-inheritance-marker-stroke` to `--as-neutral-500` (#64748b, the shared slate, the same in every set); `.inheritance-edge`, `.inheritance-junction` and the outline of `.inheritance-marker` read them with `--edge-color` and `--edge-marker-stroke` as fallback, so every scheme but the default pair paints as before. `--edge-color` and `--edge-marker-stroke` are not redefined: references, their markers, IR and instance edges read them; the IR hollow-triangle termination shares the class and keeps `--edge-marker-stroke` through a rule on its marker id. Width, triangle fill, labels and the selected state (`--edge-selected`) do not change. Probe 89/89 on port 3160: generalization ink rgb(100, 116, 139) in the nine pairs, 4.34:1 on the canvas #f1f5f9, references and Monochrome equal to the baseline taken before the SCSS, 0 page errors, 0 console errors.
+- **R-MT-47** (2026-11-30, implemented by P-2026-11-30-1438, decided by chat `C-2026-11-29-1405` on Alfonso's «go e procedi in /lane auto» 2026-11-30 13:23 and by Alfonso on «procedi così» 2026-11-30 15:24 for the five palettes, ratified by delegation, evidence: measured, verified: probe, reversible: branch).
+  **Style and Colors are chosen per tab from View, the sets also from the palette editor; Default, Monochrome, High Contrast, Print and the five curated palettes are no longer listed and open as a pair; a custom palette disables Style.** Extends R-MT-44 and R-MT-45 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` points 2, 5 and 6. View › Style lists Accent bar, Ink and Solid (`styleChoices` in `canvasViewChoices.ts`); View › Colors lists Blue, Slate and High contrast, the custom palettes under «Your palettes», then «Manage palettes…», with no Palette submenu (`colorChoices`, `COLOR_SET_OPTIONS`); the palette editor lists the same sets and the custom palettes. Picking a set sets the color scheme to `default`; a style or set is checked only when the scheme is `default`. Style is disabled on a viewpoint tab, with a title that wins, and while a custom palette is active. At open `openingColorView` maps a stored `monochrome` to `default` plus `slate`, `high-contrast` to `default` plus `high-contrast`, `print` to `default` plus `ink` and `slate`, and `sapphire`, `amethyst`, `jade`, `terracotta` or `crimson` to `default` with the tab's pair or the default pair, the five by Alfonso's decision of 2026-11-30 15:24 after his visual check; a tab's own valid style or set wins per axis; the tab record is rewritten at mount, the global key `editor-v2-color-scheme` is mapped on every read and never rewritten. The bar has no colors chip since P-2026-11-20-2310 and none was added. `PALETTE_OPTIONS` and the SCSS of the nine stay, unreachable, until the deletion lane of memo point 9. canvasViewChoices 59/59; probe 44/44 on port 3171, 0 page errors, 0 console errors.
+
+- **R-MT-48** (2026-11-30, implemented by P-2026-11-30-1750, decided by Alfonso in chat `C-2026-11-30-1742` on «ok alla raccomandazione» 2026-11-30 17:46, ratified by Alfonso, evidence: measured, verified: probe, reversible: branch).
+  **A custom palette is a color set derived from its seed, one store serves every canvas, a custom palette no longer disables Style, and a stored custom scheme opens as `default` plus the set.** Extends R-MT-44, R-MT-45 and R-MT-47 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` points 2 and 3. `deriveColorSetRamps` in `utils/derivePalette.ts`: the seed gives hue and saturation, its lightness is ignored; primary on the seed's hue with the profile of the Blue primary ramp, accent on the opposite hue, neutral the shared slate; step 700 of each ramp darkened until 4.5:1 against white and against its step 50, 800 and 900 kept at least as dark. `customPaletteStore.ts` with `useCustomPalettes()` on `useSyncExternalStore`: same key `jjodel.customPalettes` and record shape, create, rename, delete, the `storage` event, and the one `<style id="jjodel-custom-palettes">`, never removed by an unmount, emitting only `.editor-v2.colorset-<id>` ramp blocks. Picking a custom palette sets scheme `default` and the tab's set to its id (`ActiveColorSet` in `types.ts`); deleting it sends every canvas using it to `blue`. `openingColorView` maps a stored `custom-<uuid>` scheme to `default` plus the set when the palette exists, to the tab's pair otherwise; the global key is mapped on read, never rewritten. The published canvas view widens `CanvasViewState.colorSet` and `CanvasViewActions.setColorSet` to `ActiveColorSet`, accepted by chat `C-2026-11-30-1742` on 2026-11-30 19:06. Probe `as-custom-probe.ts` 50/50.
+- **R-MT-49** (2026-11-30, implemented by P-2026-11-30-2205, decided by Alfonso in chat `C-2026-11-30-1742` on «si» 2026-11-30 21:55, ratified by Alfonso, evidence: measured, verified: probe, reversible: branch).
+  **The retired notations, schemes and palettes are deleted; the opening maps stay; the unions are not narrowed.** Extends R-MT-43, R-MT-47 and R-MT-48 without rewriting them; memo `docs/ratifiche/claude_2026-11-29_memo_abstract_syntax_theme_ratification.md` point 9; inventory `docs/discovery/discovery_2026-11-30_as_retired_code.md`. Deleted: the SCSS of the notations `er`, `simplified`, `wireframe`, `compact` and of the schemes `monochrome`, `high-contrast`, `print` and the five curated palettes; `PALETTE_OPTIONS`; the ER and compact branches of `ClassNode`, `EnumNode` and `UnifiedEdge`; `derivePaletteVars`, `derivePaletteSwatches`, `useCustomPaletteStyleSheet.ts` and its test. Kept: `openingNotationView` and `openingColorView` with every id they accept, the `default` scheme path, the three sets, the three styles, `uml`, «Show members», the custom palette store, the exported unions `NotationMode` and `ColorScheme`, `CanvasViewState`, `DerivedPaletteVars`, `VALID_SCHEMES` and the `scheme-` root branch of `EditorV2.tsx`. Probe `as-clean-probe.ts`, layout pinned by Auto layout, Save and a reload: 24 of 25 shots pixel-identical to the baseline of c081c31fc, `viewpoint-tab` different in both after runs outside the canvas content.
+
+## R-NT: notices and tips (decisions 2026-11-08)
+
+- **R-NT-1** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): a tip counts as seen when it is displayed, and stays seen forever. No expiry window. Existing entries of `jjodel-quick-tips-state.seen` (keyed by Notion page id) stay valid; no migration. Evidence: `docs/discovery/discovery_2026-11-08_notices_and_tips.md` F3.
+- **R-NT-2** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): at most one tip is shown automatically per browser session (`sessionStorage`); "Next tip" shows another unseen tip on demand. When every tip in the payload is seen, the card does not appear. A tip added later in Notion appears once.
+- **R-NT-3** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: read, verified: none, reversible: trunk): "Show tips" is a per-browser preference in localStorage, toggled from the card ("Turn off tips") and from Settings, Notifications section. Cross-device storage is deferred (the persistence backend is outside this repo). `DUser` is not changed.
+- **R-NT-4** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: measured, verified: none, reversible: trunk): tips card at the bottom left of the work area, 16 px right of the Jjodie button and aligned with its bottom edge; announcements as a banner at the top of the work area, in the editor and on the dashboard, one at a time, with precedence over the tip as today.
+- **R-NT-5** (2026-11-08, ratified by Alfonso 2026-11-08 23:38, registered by P-2026-11-08-2340, evidence: read, verified: none, reversible: trunk): the announcement link and date window need new Notion columns and a Worker change; deferred until the Worker source is in the repo (Alfonso exports it from Cloudflare). Severity reuses `priority`.
+
+## R-EXP: the expression role catalog, textual projection of expression subtrees (decisions 2026-11-08)
+
+Evidence: the project chat C-2026-11-01-1434 of 2026-11-08 (23:01-23:04: expression subtrees are not canvas nodes; no
+single expression language but a role catalog with a generic printer; the catalog is born as the first concrete plugin;
+for the hardware Brief the printed text is the same as the kernel's own view; 23:39 «ok alle raccomandazioni» on the
+twelve questions of the discovery), `docs/discovery/discovery_2026-11-08_expression_catalog.md` (P-2026-11-08-2310),
+front `plugins`. Measured case: `ddr4_closed_v.xmi` from the Micron prototype, 4269 objects of which 4020 fold under 246
+roots, 249 nodes left.
+
+- **R-EXP-1** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk).
+  **The expression catalog is the first plugin of R-PLG, made of data interpreted by the host.** It runs no plugin code
+  and does not engage the R-PLG-2 worker: render needs the text synchronously. It amends R-PLG-11: instance-of follows
+  on the same catalog format. Stored JjGen templates are budgeted JjEL, not `new Function`, so the unrun R-PLG-6 lane
+  does not block it.
+- **R-EXP-2** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Roles:** infix {symbol, precedence, assoc, operands}, n-ary, unary,
+  literal, reference, call, conditional, case, bracket, pattern; a per-metaclass template is the escape hatch for what the
+  roles do not cover.
+- **R-EXP-3** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The binding lives on the metamodel**, as a versioned record list in its
+  `_state`, key `exprBinding`, like `ontoBindings`; an unknown version is refused, unknown keys are preserved. It travels
+  with the metamodel (the intent of R-VAL-10).
+- **R-EXP-4** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A viewpoint activates the fold; it does not own the binding.** This
+  corrects the chat's wording of 23:02 («the viewpoint declares the binding»).
+- **R-EXP-5** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk). **The unit of folding is a slot, closed downward**
+  (`Register.next`, `Wire.expr`, `Property.expr`, ...); a metaclass alone does not decide, because a class such as
+  `ForEach` is both a design element and an expression.
+- **R-EXP-6** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The printer takes `parens: minimal | always` on the binding**, with a
+  per-row override, and a sharing pass that names repeated subexpressions (`D1`, `D2`, ...).
+- **R-EXP-7** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Text is computed in one batch and memoised** on D-record identity; render
+  reads it and never calls a template per node.
+- **R-EXP-8** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: measured, verified: probe, reversible: trunk). **For the Brief metamodel the reference is
+  `brief_view.py`, with `parens: always`**, held by a golden test on the 246 slots of `ddr4_closed_v`; `syncrtl-text.md`
+  becomes the SyncRTL metamodel's own binding. «Decision 34» of the Micron prototype has no record; `brief_view.py` is
+  normative until one appears. A change of the kernel view is followed by flipping the binding.
+- **R-EXP-9** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A problem or a selection on a folded object maps to its owner**, the
+  message prefixed with the slot (`Register.next:`).
+- **R-EXP-10** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **The first slice hides folded nodes and keeps their vertex records**;
+  removing them comes later, only if a measure asks for it, under a Layer Impact Report.
+- **R-EXP-11** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Automatic binding proposes and never chooses** among candidates
+  (protocol of `profileBinder`).
+- **R-EXP-12** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **A missing or invalid binding degrades explicitly** (R-PLG-7): the objects
+  stay nodes and authoring says why.
+- **R-EXP-13** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Implementation choices of the discovery's questions 7, 8, 11, 12:** a new
+  `TextSource` union member `{from:'expression', slot}` is allowed (additive, compiler-checked, rule 11); a small
+  separate printer now, converging with `printer.ts` and `textSyntax` when editing arrives (R-TXT); parameters and
+  properties as rows come in a later slice, not the first; no Ecore mirror of the binding yet, the Brief binding ships as
+  a JSON import.
+- **R-EXP-14** (2026-11-08, ratified by Alfonso 2026-11-08 23:39, evidence: read, verified: none, reversible: trunk). **Slices in order:** S1 DDR4 readable (binding codec, printer, batch memo,
+  slot fold by hide, `TextSource` kind, viewpoint activation, JSON import, golden test); S2 problems and selection on the
+  owner; S3 expand and collapse with local layout; S4 removal of folded vertices, only on a measure, critical zone; S5
+  rows for parameters and properties; S6 automatic binding and a binding panel (R-PLG-3); S7 editing through R-TXT.
+
+## R-IPC: IR coverage of the view properties panel (decisions 2026-11-11)
+
+Evidence: `docs/discovery/discovery_2026-11-11_ir_view_panel_coverage.md` (P-2026-11-11-1925, front `maintenance`), 157 IR
+paths over vertex, graphVertex, edge and row: 82 covered, 38 partial, 21 missing, 15 out of scope, 1 in progress. Alfonso
+answered «ok alle raccomandazioni» on the ten questions of §Questions in the project chat C-2026-11-11-1925 at 20:15.
+
+- **R-IPC-1** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `irVersion` and `generated` are not authored in the view panel.
+- **R-IPC-2** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `form.order`, `form.labels`, `form.hidden`, `hosts.manager` and `table.columns` stay out of the view panel of a diagrammatic viewpoint, by R-DMV-2, R-DMV-3, R-DMV-4 and R-DMV-7.
+- **R-IPC-3** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the graphVertex `form` stays classed `missing` until slice S5 decides whether it enters the panel.
+- **R-IPC-4** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): where `form` lives (FRM addendum §2 says row view, `irTypes.ts` says edge view, `irTabs.tsx:65-66` says neither) is settled before any Form tab for edge or row is built.
+- **R-IPC-5** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `bar` does not enter the Shape select while the R-VP-16 freeze holds.
+- **R-IPC-6** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): edge `exclusive` stays out of the panel (ratifica E-ref R-5) until the resolver gives edges an `exclusive` semantics.
+- **R-IPC-7** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): slice S0 runs alone, before S1, and fixes both data losses: `FieldSegmentEditor.tsx:64` dropping a persisted `literal.style`, and the graphVertex `cornerRadius` control reading a persisted `Conditional<number>` as default and overwriting it on the first edit (G-14).
+- **R-IPC-8** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the v1.1 base keys absent from code (report §3.1, §3.2: `id`, `migratedFrom`, field segments `value.path`, `multiplicity`, `badge`) are recorded as an erratum against v1.2 §3-§4, not as panel gaps.
+- **R-IPC-9** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): multi-hop PathBuilder and the `marked` predicate operator stay with slice M2 of R-MK-9, not with the panel slices.
+- **R-IPC-10** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): `collapsed.*` and the widget-object `editable` get Conditional or widget authoring only on a user request.
+- **R-IPC-11** (2026-11-11, ratified by Alfonso 2026-11-11 20:15, registered by P-2026-11-11-1925, evidence: read, verified: none, reversible: trunk): the Phase 2 slices run in the order of report §6: S0, S1, S2, S3, S4 (after P-2026-11-11-1110 lands), S5 (decision-gated).
+
+## R-OL: object layer over nuXmv (decisions 2026-11-27)
+
+Spec: `docs/spec/claude_spec_2026-11-27_nuxmv_object_layer.md`. Pilot: `docs/pilots/nuxmv-object-layer/` (nuXmv 2.2.0).
+Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the chat decided as below.
+
+- **R-OL-1** (2026-11-27, decided by the chat on Alfonso's «decidi tu» of 14:04, evidence: measured, verified: none, reversible: trunk).
+  **Two step modes, Interleave and Sync, taken from the DCN nucleus (R-DCN-22, R-DCN-23); the mode is declared by the
+  program, Interleave by default.** The `.smv` is a function of the program alone, so the mode is not a free run toggle:
+  the simulator reads it from the program. Sync: every object fires every enabled operation in the same step, all
+  right-hand sides read on the previous state; a target nobody writes keeps its value; with nothing enabled the step
+  stutters, so the relation is total by construction. W6 in object-layer form: two distinct operation instances never
+  write the same target, deduced from the flattened, unrolled bodies, a well-formedness error. One relaxation, not in
+  R-DCN-23: two operations of the same object may write the same target if the translator emits the proof obligation
+  `INVARSPEC !(en_a & en_b)` and nuXmv proves it; a failed obligation is a defect. Measured by the pilot: a two-stage
+  shift register satisfies `G (s1 = 5 -> X s2 = 5)` under Sync and violates it under Interleave, so the RISC-V case
+  needs Sync. Resolves Q6.
+- **R-OL-2** (2026-11-27, decided by the chat on Alfonso's «decidi tu» of 14:04, evidence: read, verified: none, reversible: trunk).
+  **Extension is a guarded contribution, not a guard conjunction.** The enabledness of an extended operation is the
+  guard of the class that declares it (or of the nearest class that replaces it); the contribution of each extending
+  class applies only when its own guard holds, and otherwise its targets keep their value. A contribution may not write
+  a target written by an inherited contribution: that is a defect, and the subclass writes `replaces`. A subclass that
+  must restrict when the operation fires uses `replaces`. Rationale: a conjunction strengthens the precondition, so an
+  object of the subclass could refuse a step its superclass accepts, which breaks substitutability; the guarded
+  contribution preserves the superclass behaviour on its own attributes and only adds effects. It reverses the
+  proposal of the first draft (§3.6). Resolves Q7.
+
+- **R-OL-3** (2026-11-27, provisional, unattended, evidence: measured, verified: none, reversible: trunk).
+  Decided by the chat C-2026-11-27-1430 under RC-25 on Alfonso's «procedi in /lane auto» (16:19), as are R-OL-4..R-OL-8. **Events are a concept of OL-Core.** `Program.events`, `OlOperation.triggers` (empty = ε); under Interleave an `IVAR ev` with `eps` beside the selector, enabledness per event, `idle` covering discard and quiescence, no stability constraint on `ev`. Note §10.1; discovery C1, C2, C5.
+- **R-OL-4** (2026-11-27, provisional, unattended, evidence: measured, verified: none, reversible: trunk).
+  **Additive effects.** `Action` gains `<target> += <Expression>`; several `+=` on one target sum, a `+=` beside a `:=` is a double assignment. The marking is written only with `+=`, so a place in pre and post takes the net effect. Note §10.4; discovery C4, Q9.
+- **R-OL-5** (2026-11-27, provisional, unattended, evidence: measured, verified: none, reversible: trunk).
+  **An absorbing `halted`.** Set by a step that would leave a declared domain, or, in front end C, assign one target twice; the bound is a halting branch, not a guard; `INVARSPEC !halted` emitted in addition. Note §10.2, §10.3; discovery C3, C6, Q8, Q13. Amends the static defect of §3.4 for front end C only.
+- **R-OL-6** (2026-11-27, provisional, unattended, evidence: read, verified: none, reversible: trunk).
+  **Defective runs are exported**, each defective transition as `en := FALSE` with a comment. Note §10.5; discovery decision 3.
+- **R-OL-7** (2026-11-27, provisional, unattended, evidence: read, verified: none, reversible: trunk).
+  **`bvToSmv.ts` stays untouched**; `olExprToSmv.ts` wraps it for enumerations, strings, conditionals and implication. Constant folding reimplemented in the object layer with a parity test against the JS printer. The discovery recommended the additive edit; the wrapper keeps the object layer off a file of the simulator front. Note §10.6.
+- **R-OL-8** (2026-11-27, provisional, unattended, evidence: read, verified: none, reversible: trunk).
+  **Answers to Q2, Q3, Q11, Q12**: flat variables; parameters as `IVAR`s; front end C reads `compileModelRun` from its caller; no state references. The DCN step mode as a model property (C7) is a ticket of the DCN front. Note §10.7.
 
 ## Superate
 

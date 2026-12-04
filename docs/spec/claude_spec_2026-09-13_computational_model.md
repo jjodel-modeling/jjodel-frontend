@@ -219,6 +219,7 @@ e absent.
 | selector | `IVAR` (edge enum + none) | choice is an input of the step, not part of it |
 | input declaration (R-SIM-88) | `IVAR` with declared domain, one per owner | free for the checker, asked by the panel at the press that reads it |
 | attribute `a` of the current event, `event.a` (R-SIM-144) | `DEFINE event_a := case event = e1 : v1; …; TRUE : v1; esac;` | one `DEFINE` per attribute of the trigger's declared type that a guard or an action reads; the cases range over the event `IVAR`, the constants come from the frozen M; the closing `TRUE` is never read where R-SIM-144 (P3) holds; integers and booleans map directly, enumeration literals and strings to symbolic constants, a reference to the element's constant; multi-valued and real attributes, and a read attribute unset on a trigger instance, are refused by the exporter; no new variable |
+| halting state (R-SIM-149) | `VAR halted : boolean; ASSIGN init(halted) := FALSE; next(halted) := halted \| <the firing marks a halting place>;` with the transition relation frozen once `halted` | the run stops as an error, σ kept; `INVARSPEC !halted` states that no halting state is reached; emitted only when the role is bound |
 | enabling, guards, stable | `DEFINE` | stateless predicates |
 | admissibility, progress, event only when stable | `TRANS` | constraints on the IVARs |
 | structural effect, actions | `ASSIGN next(x) := …` | parallel, read on current state |

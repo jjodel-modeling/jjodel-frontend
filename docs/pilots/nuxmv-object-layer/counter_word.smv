@@ -1,0 +1,26 @@
+-- Object layer pilot 2: extension over a word attribute (note §6, words from §3.1).
+-- class Counter { state n : unsigned word[8]; op inc when n < 255 do n := n + 1; op reset when n = 255 do n := 0; }
+-- class LoggedCounter extends Counter { state last : {none, up, down}; op inc do last := up; op reset do last := down; }
+-- object c : LoggedCounter, initially n = 0, last = none.
+MODULE main
+IVAR
+  sel : {c_inc, c_reset, idle};
+VAR
+  c_n    : unsigned word[8];
+  c_last : {none, up, down};
+DEFINE
+  -- flattened by extension: guard of Counter.inc, assignments of both contributions
+  en_c_inc    := c_n < 0ud8_255;
+  en_c_reset  := c_n = 0ud8_255;
+  any_enabled := en_c_inc | en_c_reset;
+INIT
+  c_n = 0ud8_0 & c_last = none;
+TRANS
+  case
+    sel = c_inc   : en_c_inc   & next(c_n) = c_n + 0ud8_1 & next(c_last) = up;
+    sel = c_reset : en_c_reset & next(c_n) = 0ud8_0       & next(c_last) = down;
+    sel = idle    : !any_enabled & next(c_n) = c_n & next(c_last) = c_last;
+  esac;
+INVARSPEC c_last = down -> c_n = 0ud8_0;
+INVARSPEC c_last = none -> c_n = 0ud8_0;
+LTLSPEC G (c_n = 0ud8_255 -> X c_n = 0ud8_0);

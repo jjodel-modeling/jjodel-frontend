@@ -63,12 +63,44 @@ function run(opts: { lines?: string[]; payload?: unknown; tool?: unknown; sessio
     else base.transcript_path = opts.transcriptPath ?? transcript;
     const payload = opts.payload ?? base;
     const env: Record<string, string> = { JJODEL_LANES_DIR: lanes, TMPDIR: tmp, JJODEL_LANE_LOG: '', JJODEL_CONTEXT_SOFT: '', JJODEL_CONTEXT_HARD: '', ...(opts.env ?? {}) };
-    return runScript('context-ceiling.mjs', payload, env);
+    const inheritedOffset = process.env.JJODEL_LANE_LOG_FROM;
+    delete process.env.JJODEL_LANE_LOG_FROM;
+    try {
+        return runScript('context-ceiling.mjs', payload, env);
+    } finally {
+        if (inheritedOffset === undefined) delete process.env.JJODEL_LANE_LOG_FROM;
+        else process.env.JJODEL_LANE_LOG_FROM = inheritedOffset;
+    }
 }
 const markers = () => readdirSync(tmp).filter((n) => n.startsWith('jjodel-context-ceiling-'));
 const allowed = (r: ReturnType<typeof run>) => r.status === 0 && r.decision === null && r.stdout === '';
 const md = () => join(lane, 'handoff.md');
 const diff = () => join(lane, 'handoff.diff');
+
+describe('fresh session boundaries', () => {
+    test('old high context does not stop a new session before its first call or after a low first call', () => {
+        const log = join(lane, 'log.jsonl');
+        const old = ev({ total: HARD + 1, parent: null });
+        const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: 'new-session' });
+        writeLog(log, [old, init]);
+        writeFileSync(join(lane, 'session.txt'), 'new-session');
+        const env = { JJODEL_LANE_LOG: log, JJODEL_LANE_LOG_FROM: String(Buffer.byteLength(old + '\n')) };
+        expect(allowed(run({ session: 'new-session', env }))).toBe(true);
+        writeLog(log, [old, init, ev({ total: 1000, parent: null }).replace(SESSION, 'new-session')]);
+        expect(allowed(run({ session: 'new-session', env }))).toBe(true);
+        expect(existsSync(join(lane, 'ceiling-stop.json'))).toBe(false);
+    });
+
+    test('current session denial records its identity and run offset; another session cannot supply the measure', () => {
+        const log = join(lane, 'log.jsonl');
+        const prefix = JSON.stringify({ type: 'system', subtype: 'init', session_id: 'old' }) + '\n';
+        writeFileSync(log, prefix + ev({ total: HARD + 5, parent: null }) + '\n');
+        const env = { JJODEL_LANE_LOG: log, JJODEL_LANE_LOG_FROM: String(Buffer.byteLength(prefix)) };
+        expect(run({ env }).decision).toBe('deny');
+        expect(JSON.parse(readFileSync(join(lane, 'ceiling-stop.json'), 'utf8'))).toMatchObject({ schema: 1, session: SESSION, context: HARD + 5, logFrom: Buffer.byteLength(prefix) });
+        expect(allowed(run({ session: 'unrelated', env }))).toBe(true);
+    });
+});
 
 describe('T-C1: the soft denial fires once, the hard stop allows only the handoff', () => {
     test('kills "soft compared with >": at exactly soft the first call is denied, naming the handoff and the Outcome line', () => {
@@ -200,6 +232,22 @@ describe('source precedence', () => {
         const r = run({ lines: [ev(1000)], env: { JJODEL_LANE_LOG: laneLog } });
         expect(r.decision).toBe('deny');
         expect(r.reason).toContain(md());
+    });
+
+    test('kills "an inherited continuation offset hides a fixture", "explicit fixture offsets ignored", "parent offset lost": fixture offsets stay isolated', () => {
+        const previous = process.env.JJODEL_LANE_LOG_FROM;
+        process.env.JJODEL_LANE_LOG_FROM = '4096';
+        try {
+            const laneLog = join(lane, 'log.jsonl');
+            writeLog(laneLog, [ev({ total: HARD, parent: null })]);
+            expect(run({ lines: [ev(1000)], env: { JJODEL_LANE_LOG: laneLog } }).decision).toBe('deny');
+            expect(process.env.JJODEL_LANE_LOG_FROM).toBe('4096');
+            expect(allowed(run({ env: { JJODEL_LANE_LOG: laneLog, JJODEL_LANE_LOG_FROM: '4096' } }))).toBe(true);
+            expect(process.env.JJODEL_LANE_LOG_FROM).toBe('4096');
+        } finally {
+            if (previous === undefined) delete process.env.JJODEL_LANE_LOG_FROM;
+            else process.env.JJODEL_LANE_LOG_FROM = previous;
+        }
     });
 
     test('kills "the transcript is read even when the lane log is set": the lane log below soft wins over a transcript above', () => {

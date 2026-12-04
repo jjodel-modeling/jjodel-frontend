@@ -23,6 +23,48 @@ export interface CustomColorScheme {
 // A built-in scheme id OR a custom palette id (`custom-<uuid>`).
 export type ActiveColorScheme = ColorScheme | string;
 
+// === Look of the abstract syntax: node style x color set (P-2026-11-30-1205) ===
+// Two independent root classes, `nodestyle-<id>` and `colorset-<id>`, carried only
+// while the color scheme is `default`. A set declares ramps (styles/tokens/_as-ramps.scss),
+// a style maps ramp steps onto the node variables (_node-styles.scss).
+export const NODE_STYLES = ['bar', 'ink', 'solid'] as const;
+export type NodeStyle = typeof NODE_STYLES[number];
+
+export const COLOR_SETS = ['blue', 'slate', 'high-contrast'] as const;
+export type ColorSet = typeof COLOR_SETS[number];
+
+export const DEFAULT_NODE_STYLE: NodeStyle = 'bar';
+export const DEFAULT_COLOR_SET: ColorSet = 'blue';
+
+/** A stored node style id, validated; anything unknown reads as the default. */
+export function readNodeStyle(raw: string | null | undefined): NodeStyle {
+    return (NODE_STYLES as readonly string[]).includes(raw ?? '') ? raw as NodeStyle : DEFAULT_NODE_STYLE;
+}
+
+/** A stored color set id, validated; anything unknown reads as the default. */
+export function readColorSet(raw: string | null | undefined): ColorSet {
+    return (COLOR_SETS as readonly string[]).includes(raw ?? '') ? raw as ColorSet : DEFAULT_COLOR_SET;
+}
+
+// A built-in color set OR a custom palette id (`custom-<uuid>`), a set derived from its seed (P-2026-11-30-1750).
+/** Every custom palette id starts with it; no built-in scheme or set does. */
+export const CUSTOM_PALETTE_PREFIX = 'custom-';
+export type ActiveColorSet = ColorSet | string;
+
+/**
+ * A stored color set id that may name a custom palette (P-2026-11-30-1750): a built-in set as `readColorSet`, a custom
+ * id only while `isCustomPalette` says the palette exists; anything else reads as the default set.
+ */
+export function readActiveColorSet(raw: string | null | undefined, isCustomPalette: (id: string) => boolean): ActiveColorSet {
+    if ((COLOR_SETS as readonly string[]).includes(raw ?? '')) return raw as ColorSet;
+    return raw && isCustomPalette(raw) ? raw : DEFAULT_COLOR_SET;
+}
+
+/** Root classes of the pair, with a leading space; empty under any scheme other than `default`. */
+export function abstractSyntaxLookClasses(colorScheme: ActiveColorScheme, style: NodeStyle, set: ActiveColorSet): string {
+    return colorScheme === 'default' ? ` nodestyle-${style} colorset-${set}` : '';
+}
+
 // === Tipi primitivi Ecore ===
 export type EDataType =
     | 'EString'
@@ -242,8 +284,11 @@ export interface FeatureValueRow {
      * entry used to be dropped silently, which made a deleted target look like
      * an unset property; it is kept now so the row can say what happened, with
      * `name` filled from `brokenRefMemory.ts`.
+     *
+     * `label` is set only for a resolved target whose name is empty: `: <Class>`,
+     * what the row paints in place of the empty name (R-TXT-47 D5).
      */
-    refTargets?: Array<{ id: string; name: string; broken?: boolean }>;
+    refTargets?: Array<{ id: string; name: string; label?: string; broken?: boolean }>;
     /**
      * Metamodel declarations for this feature, from the `jjodel/*` annotations
      * (`rowViewAnnotations.ts`). All four are absent unless declared: that
