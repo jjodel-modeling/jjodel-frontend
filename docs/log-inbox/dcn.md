@@ -192,3 +192,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat: docs-only merge, gates green
 **Notes**: Rollback tag `pre-dcn-tick-rows` on `7c39c553f` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1552/result.json`.
 **Prompt document name**: 2026-12-04 15:52
+
+## 2026-12-04 — docs: discovery, how the DCN step treats an empty tick (P-2026-12-04-1550)
+**Prompt**: `claude_2026-12-04_1550_prompt_dcn_empty_tick_discovery.md`: read-only discovery on the empty dcn-tick (step, deadlock, manual Tick, Clock, oracle, dcn_to_esm, export) after Alfonso's 15:39 ratification of part A of the dcn-tick memo.
+**Files touched**: `docs/discovery/discovery_2026-12-04_dcn_empty_tick.md` (`6e3b07ad9`); Status flip (`e7d7c9d2a`); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The engine treats an empty tick as a discard; the manual Tick is already off on every empty tick (2038 states); no test pins a DCN Deadlock; dcn_to_esm emits no self-loop for an empty tick and the self-loops of objects without viewpoints follow R-DCN-51, not R-DCN-53; drone oracle digests unchanged. The board Clock and Button press on the unguarded set (simulator front). Five questions for Alfonso in the report. The session reached its context ceiling before the closure: the chat wrote the Status flip and this entry.
+**Prompt document name**: 2026-12-04 15:50
