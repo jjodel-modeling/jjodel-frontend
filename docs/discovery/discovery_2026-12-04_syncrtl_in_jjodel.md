@@ -27,7 +27,12 @@
    catalog row built by `build-gallery.ts`: metamodel (19 KB), generator (24 KB), two or three XMI models (6 to 17
    KB each), plus a hand-written viewpoint the prototype does not have. Estimated 0.7 to 1 MB on disk with three
    models, against 60 to 115 KB for today's entries, and the Templates page downloads every entry on load.
-4. Pending (section 6).
+4. **The textual annotations reach the shape of `syncrtl-text.md` but not its tokens, and not an exact round trip.**
+   The best record prints arb3_rr in 30 lines (unannotated: 874) with the operators, precedences and `and()`/`or(x)`
+   forms of the prototype; but constants carry their type (`0 : word(2)`), `@"origin"`, `monitor`, `invar`/`ltl`,
+   `word<4>`, `?:`, `[ ]`, `{a, b}` and the call forms are not expressible, and the parse of the print loses
+   structure on 2 of 3 models (a case's `else`, and keyword classes ending in an expression), with no issue raised
+   by the grammar check.
 5. Pending (section 7).
 6. Pending (section 8).
 
@@ -41,7 +46,7 @@ trunk.
 | H1 | The prototype's chain (Ecore, generator, XMI, printers) still runs on the trunk and prints the files in `out/` | holds, measured (section 3) |
 | H2 | The generated SystemVerilog lints clean | partly: clean with the warning the prototype itself waives (section 4) |
 | H3 | The example tier can carry metamodel, generator and models, and the generator survives a save and reload | holds for the generator (measured); the size is a risk (estimated) (section 5) |
-| H4 | The textual annotations can express `docs/syncrtl-text.md` | pending |
+| H4 | The textual annotations can express `docs/syncrtl-text.md` | fails: shape yes, tokens no, round trip lossy on 2 of 3 models (section 6) |
 | H5 | `Brief2SyncRTL.jjtl` runs on the trunk and yields the SyncRTL of `out/` | pending |
 
 ## 2. Files read
@@ -77,8 +82,16 @@ Trunk, question 3 (read): `/Users/alfonso/jjodel-w-syncrtl/docs/decisions.md` (R
 `/Users/alfonso/jjodel-w-syncrtl/frontend/src/codegen/setting.ts` (lines 20-100),
 `/Users/alfonso/jjodel-w-syncrtl/frontend/src/codegen/examples/__tests__/importable.test.ts` (lines 1-60).
 
+Trunk, question 4 (read): `/Users/alfonso/jjodel-w-syncrtl/frontend/src/codegen/textual/annotations.ts` (lines
+1-194), `.../textual/syntaxRecord.ts` (lines 195-222), `.../textual/printer.ts` (lines 60-80),
+`.../textual/parser.ts` (lines 52-66, 624-628), `.../textual/style.ts` (grep), `.../textual/__tests__/portCorpus.ts`
+(whole), `/Users/alfonso/jjodel-w-syncrtl/docs/discovery/harness/probe_2026-11-04_textual_c_notation.test.ts` (lines
+1-95), `/Users/alfonso/jjodel-w-syncrtl/docs/decisions.md` (R-TXT-40..44, lines 7585-7620). Prototype:
+`/Users/alfonso/Downloads/micron-proto/docs/syncrtl-text.md` (whole), `.../out/arb3_rr.rtl`.
+
 Probes (this phase): `docs/discovery/harness/probe_2026-12-04_syncrtl_q1_import_generate.test.ts`,
-`docs/discovery/harness/probe_2026-12-04_syncrtl_q3_save_reload.test.ts`, each with its `.out.txt`.
+`docs/discovery/harness/probe_2026-12-04_syncrtl_q3_save_reload.test.ts`,
+`docs/discovery/harness/probe_2026-12-04_syncrtl_q4_textual.test.ts`, each with its `.out.txt`.
 
 ## 3. Question 1: does it still run on the trunk?
 
@@ -238,7 +251,98 @@ bytes.
 
 ## 6. Question 4: textual notation
 
-Pending.
+**Verdict: the shape of `docs/syncrtl-text.md` is reachable (one line per declaration, nuXmv operators with their
+precedences, `and()`/`or(x)` call forms), but not its tokens, and the best record does not round-trip the model on
+two of three models (measured).**
+
+Probe `docs/discovery/harness/probe_2026-12-04_syncrtl_q4_textual.test.ts`, output `...q4_textual.out.txt` (load 11
+to 17 at the runs). The metamodel is read from `SyncRTL.ecore` by the builder of
+`probe_2026-11-04_textual_c_notation.test.ts` (38 classes, 1 enumeration, 71 features); the path is `textualNotation`
+(the shared path of the Text tab, the EBNF view and New model from text, `frontend/src/codegen/textual/syntaxRecord.ts:206`),
+`concreteGrammarEbnf`, `printTextModel`, `parseText`, reprint. The record lives in the probe only.
+
+### 6.1 Unannotated (measured)
+
+No issue. Every class is a keyword block, every feature a keyword with a block (`Port req_cpu { origin "..." type {
+Bool {} } }`): arb3_rr prints 874 lines, 19286 chars (the prototype's `.rtl` is 27 lines); the parse gives back 240
+objects, the same count per class, and the reprint equals the print.
+
+### 6.2 The best record (measured)
+
+`roots: 'uncontained'`; `module` keyword; `Port`, `Register`, `Wire`, `Property`, `Ref`, `Const`, `Arm` positional
+on one line; per-item keywords `input`, `output`, `reg`, `wire`, `property` (R-TXT-44 (3)); `:` and `=` punctuation
+keywords with inline containments (the `PORT_CLIKE` pattern of `frontend/src/codegen/textual/__tests__/portCorpus.ts`);
+`Word` in call layout; 22 operator classes (`->` 1 right, `|` 2 and `&` 3 n-ary with call words `or`/`and`, `==` `<=`
+4, `+` `-` and the bitwise and shift words 5, `!` `G` `X` `Y` prefix 6, `Index` as `at` 7, `Concat` as `,` 0);
+keyword classes `ite`, `case`, `slice`, `ext`, `update`. The derived EBNF, in full in the output file (lines 95-144),
+starts:
+
+```
+Module   ::= "module" [name=NAME] "{" ["origin" origin=STRING] {"input" inputs+=Port} {"output" outputs+=Port} {"reg" regs+=Register} {"wire" wires+=Wire} {"property" properties+=Property} "}" ;
+Register ::= [name=NAME] ["origin" origin=STRING] ["monitor" monitor=BOOL] ":" type=Type_ ["reset" reset=Const] "next" next=Expr_ ;
+Const    ::= [value=INT] [":" type=Type_] ;
+Expr_    ::= ops+=Expr_ "," ops+=Expr_ {"," ops+=Expr_} | left=Expr_ "->" right=Expr_ | ... | "!" op=Expr_ | "G" op=Expr_ | ... | Ref | Const | Ite | Slice | Extend | Case | Update | "(" Expr_ ")" ;
+```
+
+and prints arb3_rr in 30 lines:
+
+```
+reg last origin "Arbiter.policy:ROUND_ROBIN" monitor false : word(2) reset 2 : word(2) next case {
+  sel_cpu : 0 : word(2)
+  ...
+  last
+}
+wire sel_cpu origin "Requester:cpu" monitor false : bool = req_cpu & !(req_dma & or(last == 0 : word(2))) & !(req_io & (last == 0 : word(2) | last == 1 : word(2)))
+property no_spurious_grant origin "Requirement:no_spurious_grant" LTL = G ((grant_cpu -> Y req_cpu) & ...)
+```
+
+against the prototype's `wire sel_cpu : bool = req_cpu & !(req_dma & or(last == 0)) & ... @"Requester:cpu"`. The
+operator part (flat chains, parentheses only where needed, `and()` and `or(x)`) matches R-TXT-41 D1 and the
+prototype's text token for token.
+
+Round trip: three issues (a notice that `Case.otherwise` inline prints no keyword, and two errors refusing `,` as the
+keyword of `Update.index`/`Update.value` because it is the style's list token). Every print parses with no error and
+reprints identically, but the parsed model differs from the printed one:
+
+| Model | Objects | Parse | Class counts that differ |
+|---|---|---|---|
+| arb3_rr | 240 | 241 | `Arm` 3 to 4 |
+| battery-alu | 119 | 122 | `Arm` 3 to 4, `Concat` 1 to 2, `Conj` 1 to 2 |
+| battery-regfile | 89 | 89 | none (structure not compared beyond counts) |
+
+Causes, read in the print: (1) the `else` of a case prints positionally (`last`) and reads back as a fourth `Arm`;
+(2) a keyword class whose last part is an unbracketed expression (`slice hi 1 lo 0 imm, slice ...`) swallows the rest
+of the enclosing expression, so `,` and `&` regroup under it. The grammar check accepts both: neither is an error
+issue, which is a gap of the LL(1) check of R-TXT-41 D3 for expressions.
+
+A bracketed variant (`ite`, `slice`, `ext`, `update` as blocks with `(` `)` tokens, R-TXT-51; `else` as a keyword)
+is worse: inline features inside a block lose their keywords (seven notices), `else { last }` does not parse
+(«expected "}" to close the "{" at 16:10; found name "last"»), arb3_rr and alu parse to 54 and 56 objects. Only
+regfile survives.
+
+### 6.3 Constructs of the EBNF the annotations cannot express
+
+| `syncrtl-text.md` | Best the annotations give | Why |
+|---|---|---|
+| `@"origin"` at the end of a declaration | `origin "..."` right after the name | `@` is refused as a feature keyword (`isFeatureKeyword`, `annotations.ts:163`); attributes print before containments |
+| `monitor reg ...` (a flag before the item keyword, present iff true) | `monitor false` / `monitor true` after the name | a boolean attribute prints as keyword plus value; no flag form |
+| `invar` / `ltl` / `assume` as the declaration keyword | `property name LTL = ...` | the keyword cannot be chosen by an enum literal; `groupBy` groups into blocks per subset, not per item |
+| `word<4>` | `word(4)` | call layout has fixed parentheses |
+| `word<4>[8]` (array as a postfix of its element type) | `array size 8 of word(4)` | no postfix type form |
+| untyped `0`, `true`, `false`, sized `7'd0`, type taken from context | `0 : word(2)`, `0 : bool` | `Const.type` is a contained `Type` and prints; the derivation has no typing context |
+| `c ? a : b` (ternary, right associative) | `ite c ? a : b` (not round-trip safe) | operator fixity is n-ary, binary or prefix only (`operatorFixity`, `annotations.ts:186`) |
+| `a[i]`, `x[7:4]` (postfix with a closing bracket) | `a at i`, `slice hi 7 lo 4 x` | no postfix or circumfix operator |
+| `{a, b}` (concatenation in braces) | `a, b` (n-ary infix, precedence 0) | the call form is used only below two operands |
+| `sext(x, 8)`, `bitand(a, b)`, `shl(x, n)`, `update(a, i, v)` | `ext width 8 sign true x`, `a bitand b`, `a shl n`, `update a index i value v` | `layout: 'call'` is refused for a class with a containment; `,` is refused as a feature keyword |
+| `G(e)`, `X(e)`, `Y(e)` with mandatory parentheses | `G e`, parentheses only when needed | prefix operators print parentheses by precedence only |
+| `case { c: v; ...; else: e }` | arms on lines, `else` lost (inline) or `else { e }` (unparsable) | see 6.2 |
+| optional `;` after a declaration | none (C-like) or always (Pascal) | the terminator is a style constant |
+| `//` comments, `module`, reserved keywords | expressible | C-like style comments are `//` (`style.ts:59`) |
+
+What would close the gap, in order of yield: a typing-context rule for `Const` (or a metamodel change that drops
+`Const.type` where the context gives it), a ternary/mixfix operator form, postfix operators with a closing token
+(`[ ]`), a call layout for classes whose features are all containments or integers, and a flag form for booleans.
+Each is a change of the derivation (`concreteGrammar.ts`), not of a record.
 
 ## 7. Question 5: Brief and JjTL
 
