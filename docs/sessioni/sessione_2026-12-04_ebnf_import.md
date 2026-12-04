@@ -36,3 +36,22 @@ Front `codegen`, new topic: importing a metamodel and its textual syntax record 
 1. On Alfonso's answer to question 1: lane a2 (if yes), then lane c2 `ebnfInverse.ts` with A1/A2 property tests and a seeded metamodel generator, then lane d (command, JjScript emission, undo group, browser smoke).
 2. Add the spec row to `claude/spec_attive.md` in the Project Knowledge and this chat's section to `sessione_CORRENTE.md`.
 3. Open the forward-guard ticket of R-TXT-64 (duplicate rule names, literal escaping).
+
+## Update 2026-12-04 13:05
+
+Alfonso answered both questions («ok alle raccomandazioni», 09:00 and 11:20): R-TXT-68 (P3 extends comments) and R-TXT-69 (operand bounds in the operator comment, loss L15). Lanes since the morning, all merged on the trunk:
+
+| Prompt-ID | Lane | Merge |
+|---|---|---|
+| P-2026-12-04-0905 | a2, extends comments | c0d5f0cbe (P-2026-12-04-0916) |
+| P-2026-12-04-0925 | c2, the inverse (three context ceilings, resumed from sealed handoffs) | with a3 |
+| P-2026-12-04-1125 | a3, operand bounds | ff71a2203 (P-2026-12-04-1134) |
+| P-2026-12-04-1145 | d, «Import from EBNF» command | 3e521abcf (P-2026-12-04-1256; P-2026-12-04-1248 superseded) |
+
+The import is complete for 3.3. A1 and A2 hold on 23 fixtures and 200 seeds. Probe: the §A.2 grammar imports in 2.8 s (32 script lines), CORE in 3.6 s, one Undo empties the metamodel, 0 errors. Names JjScript cannot write (`Bool`, `Mnemonic.add`) are refused before running.
+
+Also on the trunk: e6f56e5bd, Alfonso's Codex fix of the dev boot break (diagnostics moved out of `UDComparator.test.ts`).
+
+Release state: tag `3.2.0` published 2026-12-04 on cb1e0ec08 (tip of `dotnet-backend-integration`), whose `package.json` still says `3.2.0-beta`; GitHub release `3.1.2` still a draft; the trunk lacks 36 commits of the 3.2.0 tag. Proposed and waiting for Alfonso: trunk bump to `3.3.0-dev`, a sync lane with the tag, then the push.
+
+Open: the forward-guard ticket of R-TXT-64 (duplicate rule names, literal escaping).
