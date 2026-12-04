@@ -32,6 +32,10 @@
  * - the caption of a binding and the table device → binding → nuXmv (R-SIM-111):
  *   inputs are the event set or an IVAR the model declares, outputs DEFINE, the
  *   Pulse LED and the configuration out of the export.
+ * - a DCN model's LED can read a dynamic class (R-DCN-70, R-SIM-151, P-2026-12-05-0035):
+ *   stored as the expression `o.in(V::D)` (R-DCN-7), recognised by its text
+ *   (`classBindingOf`), captioned `o · V::D`; on a DCN context every expression
+ *   compiles with the classification accessor.
  *
  * Pure: no React, no store, no import from the joiner, so it runs under the node
  * test bench (sim/__tests__/simBoard.test.ts).
@@ -49,6 +53,7 @@ import { objectLabel } from '../../../model/simulation/objectSlots';
 import { decodeStateAttributes, mergeDeclarations, STATE_ATTRIBUTES_KEY } from '../../../model/simulation/stateAttributesCodec';
 import type { SimSnapshot } from '../../../model/simulation/guardContext';
 import type { CompiledNet, Domain, InputRead, SimValue } from '../../../model/simulation/netTypes';
+import type { DcnInstance } from '../../../model/simulation/dcn/dcnHandles';
 import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { candidateLabel, collectModelObjectIds, dcnBoardEvents, inputLabel, makeNetModelView, runBag } from './simBridge';
 import type { InputValue } from './simBridge';
@@ -87,6 +92,14 @@ export interface BoardAttrChoice {
     readonly kind: 'VAR' | 'DEFINE';
 }
 
+/** An object of a DCN model with dynamic classes, as the LED's class picker offers it (R-DCN-70). */
+export interface BoardDcnObject {
+    readonly id: string;
+    readonly name: string;
+    /** Its dynamic classes, viewpoint by viewpoint, in the model's order. */
+    readonly classes: readonly { readonly viewpoint: string; readonly name: string }[];
+}
+
 /** What a board binds to and resolves against. */
 export interface BoardContext {
     readonly modelId: string;
@@ -104,6 +117,55 @@ export interface BoardContext {
     readonly snapshot?: SimSnapshot;
     readonly exists: (id: string) => boolean;
     readonly nameOf: (id: string) => string;
+    /**
+     * A DCN model's objects with dynamic classes (R-DCN-70); present only on a DCN context, where an expression may
+     * test `o.in(V::D)`. Absent: not a DCN model.
+     */
+    readonly dcnClassObjects?: readonly BoardDcnObject[];
+}
+
+/** The grammar of a name a class binding writes: a plain identifier, so the text parses back to the same object. */
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const CLASS_TEXT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\.in\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*::\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*$/;
+
+/**
+ * The objects a class binding can name: those with at least one dynamic class, whose name is a plain identifier no
+ * other instance shares (a shared name binds neither, guardContext.ts `SimDcnBinding.named`).
+ */
+export function dcnClassObjectsOf(instances: ReadonlyMap<string, DcnInstance>): BoardDcnObject[] {
+    const count = new Map<string, number>();
+    for (const i of instances.values()) count.set(i.name, (count.get(i.name) ?? 0) + 1);
+    const out: BoardDcnObject[] = [];
+    for (const i of instances.values()) {
+        if (count.get(i.name) !== 1 || !PLAIN_NAME.test(i.name)) continue;
+        const classes: { viewpoint: string; name: string }[] = [];
+        for (const [viewpoint, byName] of i.viewpoints) {
+            if (!PLAIN_NAME.test(viewpoint)) continue;
+            for (const name of byName.keys()) if (PLAIN_NAME.test(name)) classes.push({ viewpoint, name });
+        }
+        if (classes.length > 0) out.push({ id: i.id, name: i.name, classes });
+    }
+    return out;
+}
+
+/** A class binding read back from its text, `o.in(V::D)`; `null` for any other expression. */
+export function classBindingOf(text: string): { readonly object: string; readonly viewpoint: string; readonly name: string } | null {
+    const m = CLASS_TEXT.exec(text);
+    return m ? { object: m[1], viewpoint: m[2], name: m[3] } : null;
+}
+
+/** The expression a class binding stores (R-DCN-7): `o.in(V::D)`. */
+export function classBindingText(object: string, viewpoint: string, name: string): string {
+    return `${object}.in(${viewpoint}::${name})`;
+}
+
+/** The class binding of an expression on a DCN context, with the object and the class it names, each `null` when gone. */
+function classReadOf(text: string, ctx: BoardContext) {
+    const c = ctx.dcnClassObjects ? classBindingOf(text) : null;
+    if (!c) return null;
+    const object = ctx.dcnClassObjects!.find(o => o.name === c.object) ?? null;
+    const found = object?.classes.some(k => k.viewpoint === c.viewpoint && k.name === c.name) === true;
+    return { ...c, object, found };
 }
 
 export type DeviceStatus =
@@ -124,6 +186,7 @@ function nameIn(lookup: Lookup): (id: string) => string {
 
 function contextOf(
     net: CompiledNet, events: readonly BoardChoice[], lookup: Lookup, configRaw: Record<string, unknown>, snapshot?: SimSnapshot,
+    dcnInstances?: ReadonlyMap<string, DcnInstance>,
 ): BoardContext {
     const { profile } = storedProfile(configRaw);
     const nameOf = nameIn(lookup);
@@ -150,6 +213,7 @@ function contextOf(
         ...(snapshot ? { snapshot } : {}),
         exists: id => !!lookup[id],
         nameOf,
+        ...(dcnInstances ? { dcnClassObjects: dcnClassObjectsOf(dcnInstances) } : {}),
     };
 }
 
@@ -164,7 +228,7 @@ export function boardContextOf(lookup: Lookup, modelId: string, configModelId: s
     if (!stc) {
         // A DCN model (R-SIM-151, R-DCN-69): the inputs of its run, the tick «Tick» among them, as a Clock or a Button binds an event.
         const dcn = dcnBoardEvents(lookup, modelId, configModelId);
-        return dcn ? contextOf(dcn.net, dcn.events, lookup, raw) : null;
+        return dcn ? contextOf(dcn.net, dcn.events, lookup, raw, undefined, dcn.instances) : null;
     }
     const ids = collectModelObjectIds(lookup, modelId);
     const view = makeNetModelView(lookup, stc.eventIdentifier);
@@ -181,9 +245,10 @@ export function boardContextOfRun(run: SimRun, lookup: Lookup, configModelId: st
     const stc = netStcFromRoles(runBag(raw, lookup));
     // The label `makeNetModelView` gives an event, the one the panel's buttons carry (eventAlphabet); a DCN run's inputs
     // as its inputs row labels them, the tick «Tick» (R-SIM-151).
-    const dcn = !!dcnRunOf(run.net);
+    const dcnRun = dcnRunOf(run.net);
+    const dcn = !!dcnRun;
     const label = (id: string): string => (dcn ? candidateLabel(run.net, id, lookup) : objectLabel(lookup, id, stc?.eventIdentifier));
-    return contextOf(run.net, run.alphabet.map(id => ({ id, label: label(id) })), lookup, raw, run.snapshot);
+    return contextOf(run.net, run.alphabet.map(id => ({ id, label: label(id) })), lookup, raw, run.snapshot, dcnRun?.model.model.instances);
 }
 
 /**
@@ -260,7 +325,10 @@ function bindingStatus(kind: DeviceKind, b: BoardBinding, ctx: BoardContext): De
             if (ctx.places.some(p => p.id === b.place)) return OK;
             return flag(ctx.exists(b.place) ? 'Not a state of this model.' : 'The state no longer exists.');
         case 'expr': {
-            const c = compileOutput(b.text, { net: ctx.net, snapshot: ctx.snapshot, nameOf: ctx.nameOf });
+            const cls = classReadOf(b.text, ctx);
+            if (cls && !cls.object) return flag(`No object ${classBindingOf(b.text)!.object} with dynamic classes: the object no longer exists.`);
+            if (cls && !cls.found) return flag(`${cls.object!.name} has no dynamic class ${cls.viewpoint}::${cls.name}: the class no longer exists.`);
+            const c = compileOutput(b.text, { net: ctx.net, snapshot: ctx.snapshot, nameOf: ctx.nameOf }, ctx.dcnClassObjects ? { dcn: true } : undefined);
             if (c.defect === null) return OK;
             if (ctx.stateAttributesOff && c.defect.code === 'undeclared') return needsStateAttributes(ctx);
             return flag(c.defect.detail);
@@ -539,7 +607,11 @@ export function bindingCaption(device: BoardDevice, ctx: BoardContext): string {
             return `${n} ${n === 1 ? 'key' : 'keys'}`;
         }
         case 'marked': return `${ctx.places.find(p => p.id === b.place)?.label ?? (ctx.exists(b.place) ? ctx.nameOf(b.place) : '(missing)')}.[marked]`;
-        case 'expr': return b.text;
+        case 'expr': {
+            const cls = classReadOf(b.text, ctx);
+            if (!cls) return b.text;
+            return cls.object ? `${cls.object.name} · ${cls.found ? `${cls.viewpoint}::${cls.name}` : '(missing)'}` : '(missing)';
+        }
         case 'transition': return ctx.transitions.find(t => t.id === b.transition)?.label ?? (ctx.exists(b.transition) ? ctx.nameOf(b.transition) : '(missing)');
         case 'configuration': return 'the configuration';
         case 'attr': return ctx.attrs.find(a => a.element === b.element && a.attr === b.attr)?.label ?? ivarLabel(ctx, b.element, b.attr);
@@ -570,8 +642,10 @@ function nuxmvOf(device: BoardDevice, ctx: BoardContext): string {
             return `event ∈ {${labels.join(', ')}}`;
         }
         case 'marked':
-        case 'expr':
             return `DEFINE ${device.id} := ${bindingCaption(device, ctx)}`;
+        // A class binding: the expression itself, the classification the exporter tests (R-DCN-2), not its caption.
+        case 'expr':
+            return `DEFINE ${device.id} := ${classReadOf(b.text, ctx) ? b.text : bindingCaption(device, ctx)}`;
         case 'transition': return '— (reads the trace; not exported)';
         case 'configuration': return '— (the configuration)';
         case 'attr': {
