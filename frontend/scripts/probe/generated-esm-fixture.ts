@@ -17,6 +17,11 @@
  *   EsmModel   machines: Machine[0..*], events: Event[0..*], variables: Variable[0..*], all compositions (root)
  *   Machine    name, object, viewpoint: EString; states: State[0..*] (composition)
  *   Variable   name, domain, initial, object, feature: EString
+ *   MachinePair object, viewpoint, classes, reason: EString   one (object, viewpoint) of a product machine (R-DCN-72)
+ *   Machine    + pairs: MachinePair[0..*] (composition)  the pairs of a product machine; empty for one machine
+ *   State      + parts: MachinePair[0..*] (composition)  a product state seen from each pair: its `classes`, `reason`
+ *
+ * The R-DCN-72 additions are created last, after every other class and feature.
  *
  * Every class is concrete; Machine and EsmModel bind no role. The roles are the system «Extended state machine»
  * profile as the panel's Apply writes it (profileBindings, profilePatch; sim-dcn-halting.ts `configure`), then
@@ -58,19 +63,26 @@ const ADDED_CLASSES: ClassSpec[] = [
     { name: 'Variable', attrs: [['name', ESTRING, ONE], ['domain', ESTRING, ONE], ['initial', ESTRING, ONE], ['object', ESTRING, ONE], ['feature', ESTRING, ONE]] },
     { name: 'Machine', attrs: [['name', ESTRING, ONE], ['object', ESTRING, ONE], ['viewpoint', ESTRING, ONE]], refs: [['states', 'State', MANY, true]] },
     { name: 'EsmModel', refs: [['machines', 'Machine', MANY, true], ['events', 'Event', MANY, true], ['variables', 'Variable', MANY, true]] },
+    { name: 'MachinePair', attrs: [['object', ESTRING, ONE], ['viewpoint', ESTRING, ONE], ['classes', ESTRING, ONE], ['reason', ESTRING, ONE]] },
+];
+/** R-DCN-72: the references to MachinePair on Machine and State, added after every other feature. */
+const ADDED_REFS: Array<[cls: string, ref: RefSpec]> = [
+    ['Machine', ['pairs', 'MachinePair', MANY, true]],
+    ['State', ['parts', 'MachinePair', MANY, true]],
 ];
 
 /** The class and owned feature names of GeneratedESM, in stored order (attributes, then references), for the e4 `.jjtl` and the log. */
 export const GENERATED_ESM_SHAPE: Readonly<Record<string, readonly string[]>> = {
-    State: ['entry', 'classes', 'transitions'],
+    State: ['entry', 'classes', 'transitions', 'parts'],
     Initial: [],
     Terminal: [],
     Halting: ['reason'],
     Transition: ['guard', 'effect', 'dcnEntry', 'nextState', 'event'],
     Event: ['name'],
     EsmModel: ['machines', 'events', 'variables'],
-    Machine: ['name', 'object', 'viewpoint', 'states'],
+    Machine: ['name', 'object', 'viewpoint', 'states', 'pairs'],
     Variable: ['name', 'domain', 'initial', 'object', 'feature'],
+    MachinePair: ['object', 'viewpoint', 'classes', 'reason'],
 };
 
 export interface EsmScene {
@@ -160,6 +172,7 @@ export async function buildGeneratedEsmMetamodel(): Promise<EsmScene> {
         for (const a of c.attrs ?? []) addFeature(s, c.name, 'attr', a, templates);
         for (const r of c.refs ?? []) addFeature(s, c.name, 'ref', r, templates);
     }
+    for (const [cls, r] of ADDED_REFS) addFeature(s, cls, 'ref', r, templates);
     return s;
 }
 

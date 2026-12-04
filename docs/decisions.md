@@ -8403,6 +8403,15 @@ recommendations; 22:26 «il fronte è di questa chat»), `docs/spec/claude_spec_
   error and `V::D` is required; names in different static classes do not clash, the receiver decides. The two new
   defect codes are named by the implementation lane; the memo's `ambiguous-name` is a placeholder. C4: `D` is not
   assignable, `self.D := e` is a parse error; classification changes only through the slots the invariant reads.
+- **R-DCN-72** (2026-12-04, delegated by Alfonso 17:40 «D2 decidi tu», on the recommendation of docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md D2, decided by the project chat C-2026-12-01-2232, evidence: measured, verified: none, reversible: trunk).
+  **A step that moves several machines is planned on one product machine per component.** `dcn_to_esm` runs a
+  union-find over the sets of machines each step moves. A component of size one stays as today. A component of size
+  above one becomes one machine whose states are the jointly satisfiable tuples of the classifications of its pairs
+  (object, viewpoint) and whose invariants are the conjunctions of theirs; every step of the component is planned
+  over the tuples, so each step moves one machine again. Amends R-DCN-47 for merged components only: such a machine
+  has one state per satisfiable classification tuple of the component. R-DCN-50 stays deferred; the ESM nucleus is
+  unchanged. Option (b) of the report §2; D3 adopted: the target metamodel gains additive optional attributes for the
+  pairs a machine owns and the classes per pair of a product state.
 
 ## R-MT: several tabs on models, each with its own viewpoint (decisions 2026-11-06)
 

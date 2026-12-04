@@ -218,3 +218,18 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat: docs-only merge
 **Notes**: Rollback tag `pre-dcn-empty-tick-disc` on `a8a1ed4e8` (RC-31). `go` refuses a blocked merge, so the chat wrote this entry and the Status by hand. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1602/result.json`.
 **Prompt document name**: 2026-12-04 16:02
+
+## 2026-12-04 — feat: dcn_to_esm plans two-machine steps on a product machine per component, S2 (P-2026-12-04-1745)
+**Prompt**: `claude_2026-12-04_1745_prompt_dcn_planner_two_machines_s2.md`: R-DCN-72 (D2 = b); planner union-find and product per component; MachinePair in the target metamodel and the `.jjtl`; oracle bridge projects a product state onto each (object, viewpoint); amendment 17:56 adds `dcnToEsmBuiltins.ts`.
+**Files touched**: `390d6e888` docs/decisions.md (R-DCN-72); `a49346d39` dcnToEsm.ts and test; `ba0974a3e` generated-esm-fixture.ts, dcn_to_esm.jjtl, dcnToEsmBuiltins.ts and test; `21a87a500`, `be7ad40aa` dcnOracle.ts and test; this entry; the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (ten files, all in DOVE with the 17:56 amendment)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Crossing plan: 0 defects, 3 machines, 16 states (4+6+6), 65 transitions. Drone plans byte-identical to trunk f5ccb09f1: ranged 110f576b, plain 9dae216f (S1's 14d30c9d is another recipe). Drone 200 walks: 53601 steps, 0 divergences, digest 71617e9f equal on trunk (logged d51de60d recipe not reproduced). Crossing 100 walks, no FORCE: 50000 steps, 0 divergences, 0 halts. 3 oracle mutants killed. Gates green: typecheck, probe-dcn, dcn tests 123, build, check:docs.
+**Prompt document name**: 2026-12-04 17:45
+
+**Ticket** (S3): `materialize` in `frontend/scripts/probe/dcn-to-esm-probe.ts` (outside DOVE) writes no MachinePair, so the committed oracle probe cannot see product machines; the crossing walks above added them in a throwaway probe after `materialize`. `dcn-oracle-probe.ts` loads only the ranged drone. A product over wide domains (ranged drone with a heat body `self.value := 0`, `wau1_Alert+temp`) passes the 200,000-valuation cap of `classificationSpace`, and `wp` leaves literal atoms (`0 >= 0`) it does not fold: `space` defects, measured in the dcnToEsm test, not fixed.
