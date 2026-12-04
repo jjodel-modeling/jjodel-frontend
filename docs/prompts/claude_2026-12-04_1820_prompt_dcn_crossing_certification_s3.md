@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-04-1820
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-04 17:40: «D2 decidi tu»; 2026-12-02 09:12: «tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane dcn-crossing-cert · cabfc343c · S3 done: crossing full product exhausted, 24800 states, 208240 edges, 0 divergences, certified; 100 crossing walks 0 divergences; drone digests equal trunk; gates green (typecheck, typecheck:probe-dcn, dcn tests 123 with 2 load timeouts rerun green, build, check:docs)
 Lane: full (probe code and long probe runs; no product code)
 Depends: S2 P-2026-12-04-1745 on the trunk (R-DCN-72, product machine per component); discovery `docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md` §5 (cost) and D6 (exhaustive, no reduction).
 Front: dcn
