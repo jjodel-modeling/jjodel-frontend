@@ -4,6 +4,19 @@ Entries written by the multi-tab lanes (P9, parallel lanes). Whoever closes the 
 into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and empties this file. The
 active log is not touched by this lane.
 
+## 2026-12-05 — discovery: canvas overlays drift in split view (P-2026-12-02-0953)
+**Prompt**: P-2026-12-02-0953, lane canvas-overlays-split, discovery read-only: why «Inspect node.[x]» and the Simulation and Code pills move in the left pane of a split; inventory, reproduction, root cause, fix design, tests
+**Files touched**: 8be9ec157: `docs/discovery/discovery_2026-12-02_canvas_overlays_split_view.md`, probe `docs/discovery/harness/probe_2026-12-02_canvas_overlays_split.test.ts` and its `.out.txt`, six crops in `docs/discovery/harness/shots/`; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code touched. check:docs red on 5 errors, all in `docs/claude-code-log.md` on HEAD (B: the 2026-12-04 entry at :5 lacks Corregge and Causa; D: 42 entries over 40, rotation owed in an exclusive lane); this inbox entry raises none
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Measured on 5df3120b1, 24 pass, 6 fail (the defect). The switch reads the page-wide `--jj-canvas-right-inset` (368 px), true only under the rail: left pane right 384 instead of 16, x = -18 at 1440. The MiniMap was patched for `:first-child` only, so the middle pane of 3 groups is wrong too. Zoom moves nothing. The pills keep the 280 px palette+Jodie reservation in every pane. Override 0px on the pane: 16 px (OV-C). Five questions in the report.
+**Prompt document name**: 2026-12-02 09:53
+
 ## 2026-12-01 — feat: syntax popover drops lone headings, «Show members» reads in full
 **Prompt**: P-2026-12-01-2223, lane as-polish: no heading over a single-option section of the syntax popover, «Show members» readable at the popover's width, no long dash in editor-v2 user strings; split by chat C-2026-12-01-1207 (RC-21): this lane outside `sim/` and `viewpoint/`, the empty-value dash followed by a note left as is
 **Files touched**: discovery `docs/discovery/discovery_2026-12-01_as_popover_polish.md` (f1cb967df); 8dc9dc9fd, eleven files: `canvasViewChoices.ts` (`syntaxChipChoices`), `CanvasViewControls.scss` (desc wraps, label before a desc does not shrink), `__tests__/canvasViewChoices.test.ts` (one test), probe `as-notation-probe.ts` (heading and fit checks, two popover crops), and seven strings: `components/ColorSchemeSelector.tsx:217` «The active viewpoint defines the colors. Switch to Abstract syntax to change them.»; `EditorV2.tsx:3806, 4084, 4219` «Create row view (no viewpoint available)», «Create View (no viewpoint available)», «Create edge view (no viewpoint available)»; `nodes/RendererInspector.tsx:196, 227` « (winning rule)», `:228` « (not evaluated)»; `nodes/RowValue.tsx:225` «Required by cardinality: no value»; `nodes/ObjectNode.tsx:1359` «${row.name}. Alt+click the value: why this renderer»; `nodes/DisplayAnnotations.tsx:263` «Instances may resolve differently by value. Inspect a row on the canvas for the full ladder.»; `problems/ValidationResultsModal.tsx:161` «Validation: {result.modelName}». Closure: this entry, the Status line, `docs/decisions.md` R-MT-51
