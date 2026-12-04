@@ -1,6 +1,6 @@
 # SyncRTL in Jjodel: discovery for bringing the micron-proto RTL language, its SystemVerilog generator and its models into the app
 
-Prompt-ID: P-2026-12-04-1745
+Prompt-ID: P-2026-12-04-1748
 Chat: C-2026-12-04-0035
 Status: da eseguire
 Lane: discovery (read-only on product code; one report and probe files)
@@ -8,7 +8,7 @@ Depends: none
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 17:32 «vorrei avere verilog dentro jjodel», 17:43 «tutto il materiale in micron-proto è aperto»)
 Front: hw-notation
 
-Worktree: `/Users/alfonso/jjodel-w-syncrtl`, branch `syncrtl-in-jjodel`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1745 · session <id>]` and ends with an `Outcome:` line (P16). No push. No subagents, no background tasks. Run `uptime` before every test run and note the load; above 40, wait and retry rather than run.
+Worktree: `/Users/alfonso/jjodel-w-syncrtl`, branch `syncrtl-in-jjodel`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1748 · session <id>]` and ends with an `Outcome:` line (P16). No push. No subagents, no background tasks. Run `uptime` before every test run and note the load; above 40, wait and retry rather than run.
 
 ## Context
 
