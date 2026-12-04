@@ -9,7 +9,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Regressions**: no. tsc --noEmit exit 0; vitest on `viewpoint/authoring/__tests__/` 479/479 after the snapshot update. Stepper measured in the page inside a column host with the modal classes: 96x32 frame, input 30px tall, no border, no padding. NumberInput is shared: in row hosts `flex: none` with `width: 96px` gives the same box as before; every host loses the stray inner border
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
-**Smoke visivo**: pending, Alfonso on localhost:3001
+**Smoke visivo**: passed, Alfonso on localhost:3001 (2026-12-04 23:56)
 **Prompt document name**: 2026-12-04 23:30
 
 ## 2026-12-04 — fix: no left selection bar on the selected viewpoint menu item
@@ -19,7 +19,7 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Regressions**: no. The bar was an inset box-shadow, so removing it moves no text or icon; the class is used only by the toolbar viewpoint/syntax listbox in `Toolbar.tsx`
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
-**Smoke visivo**: pending, Alfonso on localhost:3001
+**Smoke visivo**: passed, Alfonso on localhost:3001 (2026-12-04 23:56)
 **Prompt document name**: 2026-12-04 19:27
 
 ## 2026-12-01 — merge: as-rename into alfonso-frontend-jjtl (P-2026-12-01-1438)
