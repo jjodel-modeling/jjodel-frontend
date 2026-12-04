@@ -2,8 +2,8 @@
 
 Prompt: P-2026-12-04-1809 (`docs/prompts/claude_2026-12-04_1809_prompt_split_right_all_tabs_discovery.md`)
 Chat: C-2026-12-04-2354. Lane: discovery, read-only on product code.
-Branch `split-right-all-tabs`, base `90fcc97c9`. Sessions: 183fb60c (evidence and probes), continued after a context ceiling (this report).
-Coordinated with P-2026-12-02-0953 (canvas overlays in split view, `~/jjodel-w-ovlsplit`, branch `canvas-overlays-split`, no report yet when this one was written).
+Branch `split-right-all-tabs`, base `90fcc97c9`. Sessions: 183fb60c (evidence and probes), continued after a context ceiling (this report, then section 6 and section 4 rewritten on resume, unattended).
+Coordinated with P-2026-12-02-0953 (canvas overlays in split view, `~/jjodel-w-ovlsplit`, branch `canvas-overlays-split`); its report, commit `8be9ec157`, is read in section 6.
 
 All paths below are relative to `frontend/src/` unless they start with `docs/` or `frontend/`.
 
@@ -13,8 +13,8 @@ All paths below are relative to `frontend/src/` unless they start with `docs/` o
 - **Why not today.** One gate, not many: `splitRightOf` builds the copy through `makeModelTab`, which only knows canvas tabs, and the artifact predicate that makes a group active accepts only `DModel` ids. The tab id scheme (`modelTabId.ts`) and the move veto (`dockMoveAllowed`) are already kind-agnostic: measured by probe.
 - **Text ownership.** No textual kind shares a Monaco model today. Every `<Editor>` is mounted without `path`, so each mount gets its own model, disposed by `@monaco-editor/react` on unmount. ScriptTab, JjTL and Documentation hold their text in React state; the Text tab holds its pending edit and sync base in refs; the generator tab creates one model per mount itself. All five need the ownership refactor before a VS Code split. The Instance manager has no text and can split as soon as the mechanism exists.
 - **Shared document layer.** One new pure module (`components/abstract/tabs/textDocuments.ts`, no `joiner` import) keyed by `modelOfTabId(tabId)`, with `acquire/release` reference counting and dispose at zero; editors pass `path` and `keepCurrentModel` (probe: without `keepCurrentModel` the first unmount disposes the model under the second editor). It never meets the canvas sync registers: those are already ref-counted per model (R-MT-29) and text tabs do not import `syncState`.
-- **Non-splittable.** Dashboard, settings, New model from text (a creation form rendered as a tab), side panels, viewpoint editor; generator tab not in v1 (question). The command is hidden, not disabled, as the Toolbar does today.
-- **Plan.** Five slices with disjoint file sets, after P-2026-12-02-0953 merges. No critical-zone file touched (`useJjomSync.ts`, `portDistribution.ts`, `canvasToJjom.ts`, `syncState.ts`). Only possible overlap with the overlay lane: `DockManager.tsx`.
+- **Non-splittable.** Alfonso's preference holds on all three items: the dashboard and settings are not tabs at all (overlay, modal), and the only dialog rendered as a tab is New model from text. Added, each with its reason: side panels and the viewpoint editor (not editor-group tabs), generator tabs in v1 (one Monaco model for every template; question). The command is hidden, not disabled, as the Toolbar does today.
+- **Plan.** Five slices with disjoint file sets, after P-2026-12-02-0953 merges. No critical-zone file touched (`useJjomSync.ts`, `portDistribution.ts`, `canvasToJjom.ts`, `syncState.ts`). Shared with the overlay lane P-2026-12-02-0953: `DockManager.tsx` only, in different functions (it changes `refreshCanvasSplit` and adds `railPane` to `CanvasSplit`; this lane changes `splitRightOf`, the predicate, `open`, `openTransformation`). S1 rebases on its merge and depends on its `railPane` for a canvas beside a text tab (section 6).
 
 ## Hypothesis being falsified
 
@@ -22,7 +22,7 @@ All paths below are relative to `frontend/src/` unless they start with `docs/` o
 
 ## Objective
 
-The five questions of the prompt: tab kinds, text ownership, shared document layer, non-splittable kinds, plan.
+The five questions of the prompt: tab kinds, text ownership, shared document layer, non-splittable kinds, plan; and, on resume, the coordination with P-2026-12-02-0953 (section 6).
 
 ## Files read (full paths)
 
@@ -33,7 +33,9 @@ Under `/Users/alfonso/jjodel-w-splitall/frontend/src/`:
 `codegen/textual/ui/TextualTab.tsx`, `codegen/textual/ui/textualMonaco.ts`, `codegen/textual/ui/openTextualTab.tsx`,
 `codegen/ui/TemplateEditorTab.tsx`, `codegen/ui/generatorTabs.ts`, `codegen/ui/openTemplateEditor.ts`, `codegen/ui/canvasSelection.ts`,
 `jjtl/components/JjtlDevelopmentEnv.tsx`, `jjtl/editor/JjtlEditor.tsx`,
-`components/Jodie/Jodie.tsx`, `components/Jodie/console/providers/jjelProvider.ts`.
+`components/Jodie/Jodie.tsx`, `components/Jodie/console/providers/jjelProvider.ts`,
+`components/editor-v2/utils/canvasSplit.ts` (1-30), `components/abstract/style.scss` (1104-1122), `components/abstract/DockManager.tsx` (36-71 on resume).
+Overlay lane: `canvas-overlays-split:docs/discovery/discovery_2026-12-02_canvas_overlays_split_view.md` (commit `8be9ec157`, worktree `/Users/alfonso/jjodel-w-ovlsplit`), read whole with `git show` from this tree.
 Library: `frontend/node_modules/@monaco-editor/react` 4.7.0 (bundled `dist/index.mjs`, unmount path).
 
 Probes (both green, mutation bench run on each):
@@ -159,15 +161,32 @@ R-MT 2026-11-19 requires that closing an editor whose model is still open elsewh
 
 ## 4. Non-splittable kinds
 
-| Kind | Reason |
-|---|---|
-| Dashboard | Overlay, not a tab (R-MT-34); Alfonso wants it full screen (2026-11-20). Confirmed. |
-| Settings | Modal, not a tab. Confirmed, nothing to hide. |
-| New model from text | A creation form rendered as a tab (Alfonso's "dialogs rendered as tabs"): two copies would create two models. |
-| Side panels (Metadata, Node, Collaborative), viewpoint editor | Not editor-group tabs. |
-| Generator tab | Own `codegen` group beside the canvas with its own split; splitting it needs per-template documents. Not in v1 (question 5). |
+### 4.1 Against Alfonso's preference
 
-Alfonso's list holds against the real kinds; the only addition is New model from text, which is the one dialog that really is a tab. UI: the command is hidden where the kind is not splittable, as the Toolbar already omits the button without `onSplitRight` (Toolbar.tsx:1420), not shown disabled.
+Alfonso's list (2026-11-20 and the prompt): the project dashboard, settings, dialogs rendered as tabs. Checked against the real kinds of section 1:
+
+| Alfonso's item | What it is in the code | Verdict |
+|---|---|---|
+| Project dashboard | An overlay over the dock, not a tab (R-MT-34, DockManager.tsx:203-219) | Kept. It is already outside every editor group, so there is nothing to hide: the preference holds by construction, full screen as he wants. |
+| Settings | A modal (`settingsModal.openSettings`), not a tab | Kept. Same as the dashboard: no tab, no command. |
+| Dialogs rendered as tabs | Exactly one kind in the code: New model from text (`NewTextualTab`, `txt_new_<mmId>`) | Kept, and named. Every other dialog is a modal. |
+
+So the preference holds on all three items, with no change of argument. Of the three, only the third corresponds to a real tab, and so to a real command to hide.
+
+### 4.2 Kinds added to the list, with the reason for each
+
+| Kind | Why not splittable | Reversible later? |
+|---|---|---|
+| New model from text | A creation form: its text lives only in Monaco (`defaultValue ""`, TextualTab.tsx:2632-2638) and its commit creates a model. Two copies would be two forms that can each create a model from a half-typed text. It is Alfonso's third item made concrete, not a new item. | No reason to: once the model exists it opens as a Text tab, which splits. |
+| Side panels Metadata, Node, Collaborative | rc-dock group `editors` (Dock.tsx:394-400), not `models`: they are not editor groups and `dockMoveAllowed` lets them anywhere. They show the current selection, so a copy would show the same thing twice. | No. |
+| Viewpoint editor | Not a tab: the right panel (TabDataMaker.tsx:85-87, DockManager.openViewpoint :572). Listed only because the prompt names "viewpoint editors". | No. |
+| Generator tab (v1) | Own group `codegen` beside the canvas, `closable:false`, `cached:true` (openTemplateEditor.ts:61-131), already split from its canvas by `dockBeside` (canvasSelection.ts:77-98). Its single Monaco model serves every template (TemplateEditorTab.tsx:596-630) and drafts are keyed by tabId (:154-170): splitting needs per-template documents first, the largest refactor of section 2. | Yes, after S2's layer; question 5. |
+
+The table of section 1 has no other kind: the JjEL console is inside Jodie and EBNF and Syntax are modes of the Text tab, so they split with it.
+
+### 4.3 How the UI shows it
+
+The command is hidden where the kind is not splittable, not shown disabled, as the Toolbar already omits the button without `onSplitRight` (Toolbar.tsx:1420). A disabled icon on a creation form or on a generator tab would suggest a missing feature where there is a design choice.
 
 ## 5. Plan
 
@@ -181,7 +200,36 @@ All slices after P-2026-12-02-0953 merges. Disjoint file sets; S2 to S5 depend o
 | S4 JjTL | JjtlDevelopmentEnv and JjtlEditor on the layer; `openTransformation` caches the caller's closures so a copy can be built | `jjtl/components/JjtlDevelopmentEnv.tsx`, `jjtl/editor/JjtlEditor.tsx`, `components/abstract/DockManager.tsx` (openTransformation only) | as S2 plus vitest `jjtl` |
 | S5 Documentation | edit mode on the layer | `components/abstract/tabs/DocumentationTab.tsx` | as S2 |
 
-`DockManager.tsx` appears in S1 and S4: they are sequential, not parallel. Critical zone: none of `useJjomSync.ts`, `portDistribution.ts`, `canvasToJjom.ts`, `syncState.ts` is touched; no Layer Impact Report owed. Shared with P-2026-12-02-0953 (its starting files `SimCanvasLayer.tsx`, `SimulationPanel.tsx`, `EditorV2.tsx`, `EditorV2.scss`): the plan avoids `EditorV2.tsx` and `Toolbar.tsx`; possible overlap only on `DockManager.tsx` (`canvasSplit`, :41-70), to check when its report lands.
+`DockManager.tsx` appears in S1 and S4: they are sequential, not parallel. Critical zone: none of `useJjomSync.ts`, `portDistribution.ts`, `canvasToJjom.ts`, `syncState.ts` is touched; no Layer Impact Report owed. Shared files with P-2026-12-02-0953: section 6.
+
+S1 also owes a width check: the overlay lane measured three groups at 1440 px leaving group 0 at 200 px, below the 280 px minimum of R-MT (its report, section 2, side finding). `splitRightOf` should refuse a split that would leave any group under 280 px, for every kind. Not measured here.
+
+## 6. Coordination with P-2026-12-02-0953
+
+Source: `docs/discovery/discovery_2026-12-02_canvas_overlays_split_view.md` on branch `canvas-overlays-split` (commit `8be9ec157`), read with `git show`. Its fix touches four files: `components/editor-v2/EditorV2.tsx` (class `editor-v2--off-rail`, `paneUnderRail`), `styles/tokens/_layout.scss`, `components/abstract/DockManager.tsx` (`refreshCanvasSplit`), `components/editor-v2/utils/canvasSplit.ts` (optional field `railPane` on `CanvasSplit`, helper `railPaneOf(rows)` with a vitest test); `simulation-panel.scss` too if its Q2 is accepted.
+
+### 6.1 Lines shared, slice by slice
+
+| Slice | Overlay lane's lines | This lane's lines | Same lines? |
+|---|---|---|---|
+| S1 | `DockManager.refreshCanvasSplit` (DockManager.tsx:48-66 on this base) and `CanvasSplit` (canvasSplit.ts:7-12) | `splitRightOf` (:365-380), `splitRight`, `makeModelTab`, `open` rule G3, the artifact predicate (:790-792); new `tabKinds.ts` | Same file, different functions. No hunk overlaps. `canvasSplit.ts` is not in S1. |
+| S2 to S5 | none | TextualTab, textualMonaco, openTextualTab, ScriptTab, JjTL files, DocumentationTab, new `textDocuments.ts` | No shared file. |
+| S4 | as S1 | `openTransformation` (DockManager.tsx:665-787) | Same file, different function. |
+| none | `EditorV2.tsx`, `EditorV2.scss`, `_layout.scss`, `simulation-panel.scss` | not touched by any slice | n/a |
+
+No slice of this lane edits `refreshCanvasSplit`, `CanvasSplit` or `paneUnderRail`. What `refreshCanvasSplit` does today with a group whose active tab is not a canvas is already the behaviour this lane needs (verbatim, DockManager.tsx:50: «a group whose active tab is no canvas is a group without canvas, not the end of the split (Q6)»): rows are every `models` panel, panes only the canvases.
+
+### 6.2 How the slices rebase
+
+1. The overlay fix merges first, as both prompts say.
+2. S1 rebases on it. The rebase is textual only (other functions in `DockManager.tsx`); after it, S1 reads `railPane` and does not redefine it. Gate after the rebase: the overlay lane's `railPaneOf` test and its probe OV-1 rows stay green with S1 in.
+3. The overlay lane's item 3 (`railPane` by dock row, `[canvas, textual] -> null`) is exactly what a split of a canvas and a text tab, the first thing S1 and S2 make possible, needs: without it, the last canvas would be treated as under the rail while a text tab is. This lane depends on it; it does not need to duplicate it.
+
+### 6.3 Interactions to check in the smoke of S1 and S2 (read, not measured)
+
+- **Rail over a text tab.** `components/abstract/style.scss:1108-1119` gives the last `models` panel `margin-right: var(--jj-rail-width)` and widens its `.dock` by the rail, «The last panel's content runs under the rail as in a single tab», whenever a later panel holds an `.editor-v2`. When the last group's active tab is a Text, Script, JjTL or Documentation tab, its right 360 px would sit under the rail, including Monaco's scrollbar and minimap. The overlay fix does not cover it: `--jj-canvas-right-inset` has no reader in the textual editors. Owner to decide (question 6).
+- **Palette collapse.** `refreshCanvasSplit` collapses the palette when the active group shows no canvas (`!!activeRow && !activeCanvas && panes.length > 0`, :65). Widening R-MT-32 (question 2) makes that path common: a click in a text group collapses the palette of the canvas group. This is the R-MT-30 Q6 design, so the behaviour is intended, but it becomes visible far more often.
+- **Overlay class per pane.** `editor-v2--off-rail` is per `.editor-v2`; a text tab has none, so nothing changes for it.
 
 ## Risks
 
@@ -189,7 +237,9 @@ All slices after P-2026-12-02-0953 merges. Disjoint file sets; S2 to S5 depend o
 - Leak if a path forgets `release` (probe 3): the count is the only owner.
 - Widening R-MT-32 changes where `open` puts a model opened from the Tree View when a text tab's group is active: a behaviour change for canvases too.
 - JjTL copy needs the ProjectEditor closures: a copy built after the caller unmounted would hold stale callbacks.
-- Overlay lane overlap on `DockManager.tsx` not yet measurable.
+- `DockManager.tsx` is shared with the overlay lane (section 6): different functions, but S1 must rebase on its merge and rerun its `railPaneOf` test and probe.
+- Rail over a text tab in the last group (section 6.3): read, not measured.
+- A third group can leave a group under the 280 px minimum (measured by the overlay lane): S1's width check.
 
 ## Questions for Alfonso
 
@@ -203,3 +253,5 @@ All slices after P-2026-12-02-0953 merges. Disjoint file sets; S2 to S5 depend o
    Recommended: one icon at the right end of each kind's own toolbar, same `bi-layout-split`, title «Split Right».
 5. Generator tab splittable.
    Recommended: no in v1.
+6. When the last group shows a Text, Script, JjTL or Documentation tab, the rail column covers its right 360 px (`style.scss:1108-1119`, read, not measured). Who fixes it, and how?
+   Recommended: S2 measures it in its smoke; if confirmed, the rule in `style.scss` keeps the rail's column but stops widening the last panel's `.dock` under the rail when its active tab is not a canvas, as a slice of this front after the overlay fix, not inside the overlay lane.
