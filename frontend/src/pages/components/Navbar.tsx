@@ -33,7 +33,7 @@ import {useNavigate} from 'react-router-dom';
 import React, {Component, Dispatch, ReactElement, ReactNode, useState, useEffect, useMemo, useCallback, useRef} from 'react';
 import ReactDOM from 'react-dom';
 import {FakeStateProps} from '../../joiner/types';
-import {connect} from 'react-redux';
+import {connect, useSelector} from 'react-redux';
 import {AuthApi, ProjectsApi} from '../../api/persistance';
 import DockManager from "../../components/abstract/DockManager";
 import { MANAGER_TAB_PREFIX, modelIdOfManagerTab } from '../../components/abstract/tabs/instanceManagerModel';
@@ -786,6 +786,14 @@ function NavbarComponent(props: AllProps) {
         } catch { return null; }
     }, []);
 
+    // Tools › «Import from EBNF» (P-2026-12-04-1640): its blocker for the active tab, read on every store change, as the
+    // menu's other entries are not: an import fills the metamodel without re-rendering Navbar otherwise (probe of this lane).
+    const ebnfBlockerNow = useSelector((state: any): string | null => {
+        if (!codegenEnabled) return null;
+        const tab = getActiveModelTab();
+        return !tab || tab.isModel ? 'Open a metamodel first' : ebnfImportEntryBlocker(state.idlookup ?? {}, tab.id);
+    });
+
     // View › Syntax and View › Colors act on the canvas of the active tab, found by its tab id (P-2026-11-20-2310).
     const activeCanvasView = useCanvasViewOf(() => activeTabId(DockManager.dock?.getLayout?.()));
 
@@ -1497,17 +1505,16 @@ function NavbarComponent(props: AllProps) {
 
     // Tools › «Import from EBNF» (P-2026-12-04-1640): the active tab's metamodel, under the code generation gate of the
     // left bar's «New model from text» (Tools is Advanced only); disabled with its reason when the active tab is not a
-    // metamodel or the metamodel is not empty. The dialog's module is reached by dynamic import only (R-GEN-2).
-    const activeTab = project ? getActiveModelTab() : null;
-    const ebnfMetamodelId = activeTab && !activeTab.isModel ? activeTab.id : null;
-    const ebnfBlocker = ebnfMetamodelId === null ? 'Open a metamodel first'
-        : ebnfImportEntryBlocker((store.getState() as any).idlookup ?? {}, ebnfMetamodelId);
-    const importEbnfEntry: MenuEntry | null = !(CODEGEN_BUILD && codegenEnabled) ? null : {id: 'tools_import_ebnf', name: 'Import from EBNF…',
-        icon: <i className="bi bi-box-arrow-in-down" />, disabled: ebnfBlocker !== null,
-        title: ebnfBlocker ?? 'Build this empty metamodel from an EBNF grammar',
-        function: ebnfBlocker !== null || ebnfMetamodelId === null ? undefined : () => {
-            const id = ebnfMetamodelId;
-            if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openEbnfImportDialog(id));
+    // metamodel or the metamodel is not empty (`ebnfBlockerNow`, read on every store change). The click reads the active
+    // tab and the rule again, so a stale render never opens the dialog. The dialog's module is reached by dynamic
+    // import only (R-GEN-2).
+    const importEbnfEntry: MenuEntry | null = !(CODEGEN_BUILD && codegenEnabled && project) ? null : {id: 'tools_import_ebnf', name: 'Import from EBNF…',
+        icon: <i className="bi bi-box-arrow-in-down" />, disabled: ebnfBlockerNow !== null,
+        title: ebnfBlockerNow ?? 'Build this empty metamodel from an EBNF grammar',
+        function: ebnfBlockerNow !== null ? undefined : () => {
+            const tab = getActiveModelTab();
+            if (!tab || tab.isModel || ebnfImportEntryBlocker((store.getState() as any).idlookup ?? {}, tab.id) !== null) return;
+            if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openEbnfImportDialog(tab.id));
         }};
 
     // Tools › «Run refactoring on <name>…» (R-JJD-17): the artifact of the active tab and the Refactorings
