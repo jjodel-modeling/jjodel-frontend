@@ -285,3 +285,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: GO on the gates; the Step mode row accepted by Alfonso, not yet seen on 3001
 **Notes**: 91/91 probes. Gates: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5, check:scripts, check:addonly PASS, hooks 990/990. Vitest 17508 = trunk 17495 + 13 (387 vs 374 on the branch's 5 files), 0 red at import; 2 load timeouts in dcnToEsm.test.ts (lines 434, 663), same on the trunk tip, 26/26 alone on both. Trunk moved to `49e69dbca` (docs only) during the lane; `4dd075fdb` merged.
 **Prompt document name**: 2026-12-04 18:21
+
+## 2026-12-04 — merge: dcn-step-model into alfonso-frontend-jjtl (P-2026-12-04-1849)
+**Prompt**: `claude_2026-12-04_1849_prompt_merge_dcn-step-model.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-step-model` (C7, P-2026-12-01-0700, after the trunk-into P-2026-12-04-1821) into `alfonso-frontend-jjtl`, launched by chat C-2026-12-04-1527 on Alfonso's «ok alle raccomandazioni» of 18:17.
+**Files touched**: merge `18fef8100`, branch side: the `simDcnStep` role and its read (`roleCatalog.ts`, `dcnRoles.ts`, `profileCodec.ts`, `dcnStep.ts`, `simBridge.ts`), the read-only Step mode row (`SimulationPanel.tsx`, `simulation-panel.scss`), tests, docs; union on `docs/log-inbox/dcn.md`.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: unknown. Gates on `18fef8100`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17508 tests in 680 files, 2 failed, both `dcnToEsm.test.ts` timeouts already red on the trunk tip before the merge, file alone 26/26 (resolved by the chat 18:57); build, check:docs, check:agents, check:scripts, check:addonly green.
+**Out-of-scope changes**: the Step mode row, accepted by Alfonso on 2026-12-04
+**Layer Impact Report**: not-required
+**Smoke visivo**: non eseguito: the Step mode row has not been seen on 3001 (the dcn-drone-run probe is blocked by the tips card, ticket on the branch)
+**Notes**: Rollback tag `pre-dcn-step-model` on `49e69dbca`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1849/result.json`. Ticket for the dcn front: the two `dcnToEsm.test.ts` tests run close to their 15 s timeout.
+**Prompt document name**: 2026-12-04 18:49
