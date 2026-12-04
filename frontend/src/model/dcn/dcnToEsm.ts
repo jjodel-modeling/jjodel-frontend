@@ -98,6 +98,30 @@ export interface EsmPlanState {
     readonly classes: readonly string[];
     /** `null` for a classified state. */
     readonly halting: 'unclassified' | 'ambiguous' | null;
+    /**
+     * A state of a product machine (R-DCN-72): its classification of each (object, viewpoint) the machine owns, in
+     * the order of `EsmPlanMachine.pairs`; absent on the machine of one pair. `name` is then the parts' state names
+     * joined by `+`, `classes` the union of theirs, sorted, and `halting` the reason of the first halting part.
+     */
+    readonly parts?: readonly EsmPlanStatePart[];
+}
+
+/** The classification of one (object, viewpoint) in a state of a product machine (R-DCN-72). */
+export interface EsmPlanStatePart {
+    readonly object: string;
+    readonly viewpoint: string | null;
+    /** The state of that pair's own machine: its class names joined by `_`, `none` for the empty set. */
+    readonly state: string;
+    /** Sorted. */
+    readonly classes: readonly string[];
+    readonly halting: 'unclassified' | 'ambiguous' | null;
+}
+
+/** One (object, viewpoint) a product machine owns (R-DCN-72); `viewpoint` `null` for an object with none (R-DCN-51). */
+export interface EsmPlanPair {
+    readonly object: string;
+    readonly objectId: string;
+    readonly viewpoint: string | null;
 }
 
 export interface EsmPlanTransition {
@@ -117,12 +141,22 @@ export interface EsmPlanTransition {
 }
 
 export interface EsmPlanMachine {
-    /** `<object>_<viewpoint>`, or `<object>` for a machine with no viewpoint. */
+    /**
+     * `<object>_<viewpoint>`, or `<object>` for a machine with no viewpoint; for a product machine (R-DCN-72) the
+     * names of the machines it merges, joined by `+`.
+     */
     readonly name: string;
+    /** For a product machine, the first pair's. */
     readonly object: string;
     readonly objectId: string;
+    /** `null` for a product machine, whose viewpoints are in `pairs`. */
     readonly viewpoint: string | null;
-    /** The viewpoint's classes in model order, each invariant folded and printed (source vocabulary). */
+    /** A product machine's (object, viewpoint) pairs, in plan order (R-DCN-72); absent on the machine of one pair. */
+    readonly pairs?: readonly EsmPlanPair[];
+    /**
+     * The viewpoint's classes in model order, each invariant folded and printed (source vocabulary); for a product
+     * machine those of every pair, each named `<machine of the pair>::<class>`.
+     */
     readonly classes: ReadonlyArray<{ readonly name: string; readonly invariant: string }>;
     readonly states: readonly EsmPlanState[];
     /** The state name of σ0's classification; `null` when it could not be computed. */
@@ -255,6 +289,24 @@ function decideClassification(e: JjelExpression, viewpoint: string | null, class
     };
     const out = go(e);
     return changed ? simplifyBool(out) : e;
+}
+
+/**
+ * `self.<n>` as `self.<names(n)>` everywhere in `x`, reads and assignment targets alike: a part's terms in the names of
+ * its product machine (R-DCN-72).
+ */
+function renameSelf<T>(x: T, names: ReadonlyMap<string, string>): T {
+    const go = (v: any): any => {
+        if (Array.isArray(v)) return v.map(go);
+        if (v === null || typeof v !== 'object') return v;
+        const onSelf = v.object?.type === 'Identifier' && v.object.name === 'self';
+        if (onSelf && (v.type === 'MemberAccess' || v.type === 'NullSafeMemberAccess') && names.has(v.property)) return { ...v, property: names.get(v.property) };
+        if (onSelf && v.type === 'SlotTarget' && names.has(v.attribute)) return { ...v, attribute: names.get(v.attribute) };
+        const out: Record<string, unknown> = {};
+        for (const [k, w] of Object.entries(v)) out[k] = go(w);
+        return out;
+    };
+    return go(x);
 }
 
 /** The enumerations of the model: name to literal names. */
@@ -526,6 +578,8 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
 
     const actionsOf = new Map<MachineDraft, ActionDraft[]>();
     for (const m of machines) actionsOf.set(m, []);
+    /** The machines each step moves, when more than one (R-DCN-72). */
+    const movedSets: MachineDraft[][] = [];
     /** A static operation's entry id to the entries of its redefinitions, in entry order. */
     const redefinitionsOf = new Map<string, DcnEntry[]>();
     for (const [r, s] of step.redefines) {
@@ -601,13 +655,14 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
             const mine = readers.filter(m => m.objectId === entry.instance);
             home = mine.length === 1 ? mine[0] : mine.length === 0 ? ownMachines[0] : undefined;
         }
-        const others = readers.filter(m => m !== home);
-        if (home === undefined || others.length > 0) {
-            const moved = [...new Set([...(home !== undefined ? [home] : []), ...readers])].map(m => m.name);
-            defects.push({ code: 'two-machines', entry: entry.id, object, detail: `${label} moves ${moved.join(' and ')} in one step (R-DCN-50)` });
+        // R-DCN-72: a step that moves several machines is planned on the product of its component. The fold runs in
+        // the home machine, or in the first reader of the object's own when no home is decided; the product renames.
+        const h: MachineDraft | undefined = home ?? readers.find(m => m.objectId === entry.instance);
+        if (h === undefined) {
+            defects.push({ code: 'two-machines', entry: entry.id, object, detail: `${label} has no home machine among ${readers.map(m => m.name).join(' and ')}` });
             continue;
         }
-        const h: MachineDraft = home;
+        const moved = [...new Set([h, ...readers])];
 
         // Each contribution: its class test (kept when the home machine's state decides it, else `self.in`, D5),
         // its precondition and its body values, folded in the home machine.
@@ -648,96 +703,240 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
         for (const { e, writes } of parsed) for (const p of writes) if (p.kind === 'slot') own(h, p.feature, { instance: e.instance, feature: p.feature });
         const event = entry.kind === 'tick' ? ESM_TICK_EVENT : `${object}_${element}`;
         actionsOf.get(h)!.push({ entry, element, contributions, event });
+        if (moved.length > 1) movedSets.push(moved);
     }
-
-    // ── domains, states, transitions ──────────────────────────────────────────
 
     const domainOf = (instance: string, feature: string): Domain | null =>
         compiled.net.declared.get(instance)?.get(feature)?.domain ?? null;
+
+    // ── components (R-DCN-72) ─────────────────────────────────────────────────
+
+    // Union-find over the moved sets: the machines some step moves together are one component, planned as one machine.
+    const parent = new Map<MachineDraft, MachineDraft>(machines.map(m => [m, m]));
+    const find = (m: MachineDraft): MachineDraft => {
+        let r = m;
+        while (parent.get(r) !== r) r = parent.get(r)!;
+        return r;
+    };
+    for (const set of movedSets) {
+        for (const x of set.slice(1)) {
+            const ra = find(set[0]), rb = find(x);
+            if (ra !== rb) parent.set(rb, ra);
+        }
+    }
+    const componentOf = new Map<MachineDraft, MachineDraft[]>();
+    for (const m of machines) {
+        const r = find(m);
+        const list = componentOf.get(r);
+        if (list === undefined) componentOf.set(r, [m]);
+        else list.push(m);
+    }
+
+    /**
+     * The names of a product's slots: a slot keeps the name a part gave it when no other slot of the product is
+     * given that name by any part, else it is keyed by its instance, `<instance>_<feature>`, the name of its variable.
+     * `null` after a `fold-collision` defect.
+     */
+    const productNames = (name: string, parts: readonly MachineDraft[]): { owners: Map<string, SlotRef>; renames: Map<MachineDraft, Map<string, string>> } | null => {
+        const slots = new Map<string, { slot: SlotRef; proposed: string[] }>();
+        const claims = new Map<string, Set<string>>();
+        for (const part of parts) {
+            for (const [n, slot] of part.owners) {
+                const k = key(slot.instance, slot.feature);
+                const s = slots.get(k);
+                if (s === undefined) slots.set(k, { slot, proposed: [n] });
+                else if (!s.proposed.includes(n)) s.proposed.push(n);
+                const c = claims.get(n);
+                if (c === undefined) claims.set(n, new Set([k]));
+                else c.add(k);
+            }
+        }
+        const finalOf = new Map<string, string>();
+        const owners = new Map<string, SlotRef>();
+        for (const [k, { slot, proposed }] of slots) {
+            const kept = proposed.find(n => claims.get(n)!.size === 1);
+            const n = kept ?? `${nameOf(slot.instance)}_${slot.feature}`;
+            const was = owners.get(n);
+            if (was !== undefined || (kept === undefined && [...(claims.get(n) ?? [])].some(x => x !== k))) {
+                defects.push({ code: 'fold-collision', machine: name, feature: n,
+                    detail: `self.${n} would stand for ${nameOf(slot.instance)}.${slot.feature} and for another slot of the product` });
+                return null;
+            }
+            finalOf.set(k, n);
+            owners.set(n, slot);
+        }
+        const renames = new Map<MachineDraft, Map<string, string>>();
+        for (const part of parts) {
+            renames.set(part, new Map([...part.owners].map(([n, slot]) => [n, finalOf.get(key(slot.instance, slot.feature))!] as const)));
+        }
+        return { owners, renames };
+    };
+
+    // ── domains, states, transitions ──────────────────────────────────────────
+
+    /** A state of the machine being planned: the plan's, its invariant, the classes of each part (the machine itself when single). */
+    interface UnitState {
+        readonly plan: EsmPlanState;
+        readonly inv: JjelExpression;
+        readonly classesOf: ReadonlyMap<MachineDraft, readonly string[]>;
+    }
 
     const out: EsmPlanMachine[] = [];
     const used = new Map<string, { object: string; feature: string }>();
     const events = new Map<string, EsmPlanEvent>();
     for (const m of machines) {
-        const actions = actionsOf.get(m)!;
+        const parts = componentOf.get(find(m))!;
+        if (parts[0] !== m) continue;
+        const single = parts.length === 1;
+        const name = single ? m.name : parts.map(x => x.name).join('+');
+
+        // A product renames each part's `self.<n>` into its own names; a single machine keeps them.
+        let owners: Map<string, SlotRef> = m.owners;
+        let renameOf = (_part: MachineDraft, x: any): any => x;
+        let broken = parts.some(x => x.broken);
+        if (!single) {
+            const names = productNames(name, parts);
+            if (names === null) {
+                broken = true;
+                owners = new Map();
+            } else {
+                owners = names.owners;
+                renameOf = (part, x) => renameSelf(x, names.renames.get(part)!);
+            }
+        }
+        const invReads = new Set(parts.flatMap(x => [...x.invReads]));
+        const actions = parts.flatMap(part => actionsOf.get(part)!.map(a => ({
+            home: part,
+            a: single ? a : {
+                ...a, contributions: a.contributions.map(c => ({
+                    ...c, pre: c.pre === null ? null : renameOf(part, c.pre) as JjelExpression,
+                    body: renameOf(part, c.body) as JjelAction[],
+                    writes: c.writes.map(f => (renameOf(part, { type: 'SlotTarget', object: SELF, attribute: f }) as { attribute: string }).attribute),
+                })),
+            },
+        })));
         const writtenHere = new Set<string>();
-        for (const a of actions) for (const c of a.contributions) for (const f of c.writes) writtenHere.add(f);
+        for (const { a } of actions) for (const c of a.contributions) for (const f of c.writes) writtenHere.add(f);
 
         // R-DCN-48, and a finite domain for every variable.
         const domains = new Map<JjelPlace, PlaceDomain>();
         let ranged = true;
-        for (const [name, { instance, feature }] of m.owners) {
+        for (const [n, { instance, feature }] of owners) {
             const d = domainOf(instance, feature);
             const pd = d !== null ? placeDomain(d) : null;
             if (pd === null) {
-                const role = m.invReads.has(key(instance, feature)) ? 'read by an invariant'
-                    : writtenHere.has(name) ? 'written' : 'read by a guard or a body';
-                defects.push({ code: d === null ? 'no-range' : 'domain', machine: m.name, object: nameOf(instance), feature,
+                const role = invReads.has(key(instance, feature)) ? 'read by an invariant'
+                    : writtenHere.has(n) ? 'written' : 'read by a guard or a body';
+                defects.push({ code: d === null ? 'no-range' : 'domain', machine: name, object: nameOf(instance), feature,
                     detail: `${nameOf(instance)}.${feature}, ${role}, has no finite domain${d === null ? ' (R-DCN-48)' : ''}` });
                 if (role !== 'written') ranged = false;
                 continue;
             }
-            domains.set(slotPlace(name), pd);
+            domains.set(slotPlace(n), pd);
             used.set(key(instance, feature), { object: instance, feature });
         }
 
         const translate: Record<string, string> = {};
-        for (const [name, { instance, feature }] of [...m.owners].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-            translate[`self.${name}`] = `model.[${nameOf(instance)}_${feature}]`;
+        for (const [n, { instance, feature }] of [...owners].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+            translate[`self.${n}`] = `model.[${nameOf(instance)}_${feature}]`;
         }
 
-        const states: EsmPlanState[] = [];
+        const states: UnitState[] = [];
         const transitions: EsmPlanTransition[] = [];
         let initial: string | null = null;
         let pruned = 0;
-        const classes = m.classes.filter(c => c.folded !== null).map(c => ({ name: c.name, invariant: printJjel(c.folded!) }));
+        const classes = parts.flatMap(part => part.classes.filter(c => c.folded !== null).map(c => ({
+            name: single ? c.name : `${part.name}::${c.name}`, invariant: printJjel(renameOf(part, c.folded!)),
+        })));
         const done = () => out.push({
-            name: m.name, object: m.object, objectId: m.objectId, viewpoint: m.viewpoint, classes, states, initial, transitions, pruned, translate,
+            name, object: m.object, objectId: m.objectId, viewpoint: single ? m.viewpoint : null,
+            ...(single ? {} : { pairs: parts.map(x => ({ object: x.object, objectId: x.objectId, viewpoint: x.viewpoint })) }),
+            classes, states: states.map(x => x.plan), initial, transitions, pruned, translate,
         });
-        if (m.broken || !ranged) { done(); continue; }
+        if (broken || !ranged) { done(); continue; }
 
-        const invs = m.classes.map(c => ({ name: c.name, invariant: c.folded! }));
-        const space = classificationSpace({ classes: invs, domains, overlapping: m.overlapping, complete: m.complete });
-        if (space.kind === 'defect') {
-            defects.push({ code: 'space', machine: m.name, detail: `the classifications: ${space.reason}: ${space.detail}` });
-            done();
-            continue;
+        // Each part's classifications (R-DCN-47) and the one of σ0, by the nucleus's accessor.
+        const partStates = new Map<MachineDraft, Array<{ plan: EsmPlanState; inv: JjelExpression }>>();
+        const partInitial = new Map<MachineDraft, string | null>();
+        for (const part of parts) {
+            const folded = part.classes.map(c => ({ name: c.name, invariant: renameOf(part, c.folded!) as JjelExpression }));
+            const space = classificationSpace({ classes: folded, domains, overlapping: part.overlapping, complete: part.complete });
+            if (space.kind === 'defect') {
+                defects.push({ code: 'space', machine: name, detail: `the classifications${single ? '' : ` of ${part.name}`}: ${space.reason}: ${space.detail}` });
+                broken = true;
+                break;
+            }
+            const invOf = (cs: readonly string[]): JjelExpression => conj(folded.map(c => (cs.includes(c.name) ? c.invariant : not(c.invariant))));
+            const list = space.classifications.map(c => ({
+                plan: { name: c.classes.length > 0 ? c.classes.join('_') : 'none', classes: [...c.classes], halting: c.kind === 'classified' ? null : c.kind } as EsmPlanState,
+                inv: invOf(c.classes),
+            }));
+            partStates.set(part, list);
+            try {
+                const handle = binding.handles.get(part.objectId)!;
+                const vp = part.viewpoint;
+                const holding = vp === null ? [] : part.classes.filter(c => binding.classification.isIn(handle, vp, c.name)).map(c => c.name).sort();
+                const s = list.find(x => x.plan.classes.length === holding.length && x.plan.classes.every((n, i) => n === holding[i]));
+                if (s === undefined) defects.push({ code: 'initial', machine: name, detail: `σ0 is classified {${holding.join(', ')}}${single ? '' : ` in ${part.name}`}, which is no state` });
+                partInitial.set(part, s?.plan.name ?? null);
+            } catch (e) {
+                defects.push({ code: 'initial', machine: name, detail: `σ0 cannot be classified: ${message(e)}` });
+                partInitial.set(part, null);
+            }
         }
-        for (const c of space.classifications) {
-            states.push({ name: c.classes.length > 0 ? c.classes.join('_') : 'none', classes: [...c.classes], halting: c.kind === 'classified' ? null : c.kind });
+        if (broken) { done(); continue; }
+
+        if (single) {
+            for (const s of partStates.get(m)!) states.push({ ...s, classesOf: new Map([[m, s.plan.classes]]) });
+            initial = partInitial.get(m) ?? null;
+        } else {
+            // The jointly satisfiable tuples of the parts' classifications, in part order (R-DCN-72).
+            let tuples: Array<Array<{ plan: EsmPlanState; inv: JjelExpression }>> = [[]];
+            for (const part of parts) tuples = tuples.flatMap(t => partStates.get(part)!.map(s => [...t, s]));
+            for (const t of tuples) {
+                const inv = conj(t.map(s => s.inv));
+                const sat = classificationSpace({ classes: [{ name: 'G', invariant: inv }], domains, overlapping: false, complete: false });
+                if (sat.kind === 'defect') {
+                    defects.push({ code: 'space', machine: name, detail: `the tuple ${t.map(s => s.plan.name).join('+')}: ${sat.reason}: ${sat.detail}` });
+                    continue;
+                }
+                if (!sat.classifications.some(c => c.classes.length === 1)) continue;
+                const halting = t.find(s => s.plan.halting !== null)?.plan.halting ?? null;
+                states.push({
+                    plan: {
+                        name: t.map(s => s.plan.name).join('+'), classes: [...new Set(t.flatMap(s => s.plan.classes))].sort(), halting,
+                        parts: t.map((s, i) => ({ object: parts[i].object, viewpoint: parts[i].viewpoint, state: s.plan.name, classes: s.plan.classes, halting: s.plan.halting })),
+                    },
+                    inv,
+                    classesOf: new Map(t.map((s, i) => [parts[i], s.plan.classes] as const)),
+                });
+            }
+            const want = parts.map(x => partInitial.get(x));
+            if (want.every(x => x !== null && x !== undefined)) {
+                const n = want.join('+');
+                if (states.some(x => x.plan.name === n)) initial = n;
+                else defects.push({ code: 'initial', machine: name, detail: `σ0 is the tuple ${n}, which is no satisfiable state` });
+            }
         }
 
-        // σ0's classification, by the nucleus's accessor.
-        try {
-            const handle = binding.handles.get(m.objectId)!;
-            const vp = m.viewpoint;
-            const holding = vp === null ? [] : m.classes.filter(c => binding.classification.isIn(handle, vp, c.name)).map(c => c.name).sort();
-            const s = states.find(x => x.classes.length === holding.length && x.classes.every((n, i) => n === holding[i]));
-            if (s === undefined) defects.push({ code: 'initial', machine: m.name, detail: `σ0 is classified {${holding.join(', ')}}, which is no state` });
-            else initial = s.name;
-        } catch (e) {
-            defects.push({ code: 'initial', machine: m.name, detail: `σ0 cannot be classified: ${message(e)}` });
-        }
-
-        const invOf = (s: EsmPlanState): JjelExpression =>
-            conj(m.classes.map(c => (s.classes.includes(c.name) ? c.folded! : not(c.folded!))));
         for (const from of states) {
-            if (from.halting !== null) continue;
-            const invFrom = invOf(from);
-            for (const a of actions) {
+            if (from.plan.halting !== null) continue;
+            const invFrom = from.inv;
+            for (const { home, a } of actions) {
+                const fromClasses = from.classesOf.get(home)!;
                 // A(C): the contributions present in the from-state; every non-empty subset E of them is a candidate
                 // with guard `pre(E) and not pre(A(C) \ E)` and the parallel union of E's bodies (D1, report §1).
-                const active = a.contributions.filter(c => c.className === null || from.classes.includes(c.className));
+                const active = a.contributions.filter(c => c.className === null || fromClasses.includes(c.className));
                 if (active.length === 0) continue;
-                const pres = active.map(c => (c.pre !== null ? decideClassification(c.pre, m.viewpoint, from.classes) : null));
+                const pres = active.map(c => (c.pre !== null ? decideClassification(c.pre, home.viewpoint, fromClasses) : null));
                 for (let mask = 1; mask < 1 << active.length; mask++) {
                     const inE = (i: number) => (mask & (1 << i)) !== 0;
                     // A contribution with no precondition is enabled whenever present: no E leaves it out.
                     if (pres.some((p, i) => p === null && !inE(i))) continue;
-                    const parts: JjelExpression[] = [];
-                    pres.forEach((p, i) => { if (p !== null && inE(i)) parts.push(p); });
-                    pres.forEach((p, i) => { if (p !== null && !inE(i)) parts.push(not(p)); });
-                    let en: JjelExpression | null = parts.length === 0 ? null : conj(parts);
+                    const conjuncts: JjelExpression[] = [];
+                    pres.forEach((p, i) => { if (p !== null && inE(i)) conjuncts.push(p); });
+                    pres.forEach((p, i) => { if (p !== null && !inE(i)) conjuncts.push(not(p)); });
+                    let en: JjelExpression | null = conjuncts.length === 0 ? null : conj(conjuncts);
                     if (active.length > 1 && en !== null) {
                         en = simplifyBool(en);
                         if (isBool(en)) {
@@ -753,30 +952,30 @@ export function planDcnToEsm(input: DcnToEsmInput): EsmPlan {
                         // `wp` throws on a slot assigned twice: test E first, a defect only when it can be enabled.
                         const sat = classificationSpace({ classes: [{ name: 'G', invariant: en !== null ? and(invFrom, en) : invFrom }], domains, overlapping: false, complete: false });
                         if (sat.kind === 'defect') {
-                            defects.push({ code: 'space', machine: m.name, entry: a.entry.id, detail: `${from.name} --${a.element}-->: ${sat.reason}: ${sat.detail}` });
+                            defects.push({ code: 'space', machine: name, entry: a.entry.id, detail: `${from.plan.name} --${a.element}-->: ${sat.reason}: ${sat.detail}` });
                         } else if (sat.classifications.some(c => c.classes.length === 1)) {
-                            defects.push({ code: 'double-assignment', machine: m.name, entry: a.entry.id,
-                                detail: `${m.object}.${a.element} in ${from.name}: ${members.map(c => c.label).join(' and ')} run together and write ${twice.map(f => `self.${f}`).join(', ')} twice (R-DCN-22)` });
+                            defects.push({ code: 'double-assignment', machine: name, entry: a.entry.id,
+                                detail: `${home.object}.${a.element} in ${from.plan.name}: ${members.map(c => c.label).join(' and ')} run together and write ${twice.map(f => `self.${f}`).join(', ')} twice (R-DCN-22)` });
                         }
                         continue;
                     }
                     for (const to of states) {
                         let guard: JjelExpression;
                         try {
-                            const wp = weakestPrecondition(body, invOf(to));
+                            const wp = weakestPrecondition(body, to.inv);
                             guard = en !== null ? and(en, wp) : wp;
                         } catch (e) {
-                            defects.push({ code: 'body', machine: m.name, entry: a.entry.id, detail: `${m.object}.${a.element}: ${message(e)}` });
+                            defects.push({ code: 'body', machine: name, entry: a.entry.id, detail: `${home.object}.${a.element}: ${message(e)}` });
                             continue;
                         }
                         const sat = classificationSpace({ classes: [{ name: 'G', invariant: and(invFrom, guard) }], domains, overlapping: false, complete: false });
                         if (sat.kind === 'defect') {
-                            defects.push({ code: 'space', machine: m.name, entry: a.entry.id, detail: `${from.name} --${a.element}--> ${to.name}: ${sat.reason}: ${sat.detail}` });
+                            defects.push({ code: 'space', machine: name, entry: a.entry.id, detail: `${from.plan.name} --${a.element}--> ${to.plan.name}: ${sat.reason}: ${sat.detail}` });
                             continue;
                         }
                         if (!sat.classifications.some(c => c.classes.length === 1)) { pruned++; continue; }
                         transitions.push({
-                            from: from.name, to: to.name, event: a.event, entry: a.entry.id, kind: a.entry.kind, element: a.element,
+                            from: from.plan.name, to: to.plan.name, event: a.event, entry: a.entry.id, kind: a.entry.kind, element: a.element,
                             guard: printJjel(guard), effect: body.map(printAction),
                         });
                         if (!events.has(a.event)) events.set(a.event, { name: a.event, kind: a.entry.kind === 'tick' ? 'tick' : 'operation' });
