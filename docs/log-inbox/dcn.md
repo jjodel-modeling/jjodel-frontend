@@ -259,3 +259,16 @@ active log is not touched by this lane.
 **Ticket**: `frontend/scripts/probe/dcn-drone-run.ts` fails 0/1 at its first click: `.sim-panel--closed .sim-panel__chip` is covered by `div.tips-card` (`Turn off tips`), Playwright times out after 30 s. Reproduced on `dcn-step-model` and on a detached control at 7bccaf220, same export. The probe needs to dismiss the tips card (or seed tips off) before opening the panel; until then it takes no panel crop.
 **Priority**: medium
 **Found in**: P-2026-12-01-0700
+
+## 2026-12-04 — merge: dcn-step-model takes alfonso-frontend-jjtl (P-2026-12-04-1821)
+**Prompt**: `claude_2026-12-04_1821_prompt_dcn-step-model_take_trunk.md`: bring the trunk at `4dd075fdb` into `dcn-step-model` with one --no-ff merge commit (RC-14), base `7bccaf220`, union on `docs/log-inbox/dcn.md`, gates on the merge, visual GO by the chat.
+**Files touched**: merge `326200186`: 216 files from the trunk side, `docs/log-inbox/dcn.md` resolved by union (trunk entries, then the branch's two); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: GO on the gates; the Step mode row accepted by Alfonso, not yet seen on 3001
+**Notes**: 91/91 probes. Gates: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5, check:scripts, check:addonly PASS, hooks 990/990. Vitest 17508 = trunk 17495 + 13 (387 vs 374 on the branch's 5 files), 0 red at import; 2 load timeouts in dcnToEsm.test.ts (lines 434, 663), same on the trunk tip, 26/26 alone on both. Trunk moved to `49e69dbca` (docs only) during the lane; `4dd075fdb` merged.
+**Prompt document name**: 2026-12-04 18:21

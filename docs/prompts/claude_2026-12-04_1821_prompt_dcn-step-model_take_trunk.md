@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1821
 Chat: C-2026-12-04-1527
 Request: https://claude.ai/code/session_01DQt9R4ye5mgEuo3QAonver (merge of dcn-step-model launched by chat C-2026-12-04-1527)
 Lane: full (merge of the trunk into the branch; 1 conflict: `docs/log-inbox/dcn.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane dcn-step-model · 326200186 · verifica visiva passata 2026-12-04 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-dcnstepmodel`, branch `dcn-step-model`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-dcnstepmodel`, branch `dcn-step-model`, `git log -1` is the commit that adds this file (its parent `778f322bb`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-04-1821 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
