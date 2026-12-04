@@ -1,5 +1,5 @@
 /**
- * EbnfImportDialog — the dialog of «Import from EBNF» (P-2026-12-04-1145; R-TXT-60, R-TXT-67), on the ConfirmDialog
+ * EbnfImportDialog: the dialog of «Import from EBNF» (P-2026-12-04-1145; R-TXT-60, R-TXT-67), on the ConfirmDialog
  * frame of GeneratorImportDialog.tsx, portalled to the body so the dock panel that opens it does not clip it.
  *
  * The EBNF is read as it is typed (ebnfInverse.ts `inverseEbnf`) and its issues are listed with their line and column;
