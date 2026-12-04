@@ -91,6 +91,8 @@ type Model = Record<string, Obj>;
 export interface PipeOptions {
     /** The value of `System.step` on the root object; `sync` by default, `undefined` leaves it unset. */
     readonly step?: unknown;
+    /** Overrides of the invariants of the dynamic classes of `Back`, by name. */
+    readonly invariants?: Partial<Record<'Idle' | 'Busy' | 'High', string>>;
 }
 
 function pipeModel(o: PipeOptions): Model {
@@ -109,7 +111,8 @@ function pipeModel(o: PipeOptions): Model {
         push('Pipe', 'StaticClass.viewpoints', id);
     };
     const dyn = (vp: string, id: string, inv: string) => {
-        add(id, { meta: 'DynamicClass', name: id, attrs: { 'DynamicClass.invariant': inv } });
+        const own = (o.invariants as Record<string, string | undefined> | undefined)?.[id];
+        add(id, { meta: 'DynamicClass', name: id, attrs: { 'DynamicClass.invariant': own ?? inv } });
         push(vp, 'Viewpoint.classes', id);
     };
     const monitor = (dc: string, id: string, name: string, body: string[]) => {
