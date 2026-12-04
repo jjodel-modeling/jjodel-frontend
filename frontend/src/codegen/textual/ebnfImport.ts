@@ -131,6 +131,22 @@ export function recordWithIds(record: SyntaxAnnotations, ids: ElementIds): Synta
     return out;
 }
 
+/** What the command reports: the run, and the EBNF the metamodel prints afterwards. */
+export interface EbnfImportResult {
+    /** False when nothing ran: `message` says why. */
+    readonly ran: boolean;
+    readonly message: string;
+    readonly lines: number;
+    readonly applied: number;
+    readonly failed: number;
+    /** Wall-clock milliseconds of the whole command, the undo group included. */
+    readonly ms: number;
+    /** The EBNF the Text tab derives from the built metamodel and its stored record; null when it cannot be derived. */
+    readonly ebnf: string | null;
+    /** Where `ebnf` first differs from the input up to runs of spaces; null when equal. */
+    readonly difference: { line: number; column: number } | null;
+}
+
 /** The first place two texts differ once runs of white space are one space, as line and column of `a`; null when equal. */
 export function firstDifference(a: string, b: string): { line: number; column: number } | null {
     const norm = (s: string): { text: string; at: number[] } => {

@@ -1,0 +1,91 @@
+// EbnfImportDialog — «Import from EBNF» on the ConfirmDialog frame (P-2026-12-04-1145).
+
+.ebnf-import__content {
+    width: 720px;
+    max-width: 90vw;
+    text-align: left;
+}
+
+.ebnf-import__editor {
+    height: 40vh;
+    border: 1px solid var(--color-border-secondary);
+    margin-bottom: 8px;
+}
+
+.ebnf-import__status,
+.ebnf-import__run,
+.ebnf-import__verdict {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    margin-bottom: 8px;
+
+    &--error,
+    &--differs {
+        color: var(--color-error);
+    }
+}
+
+.ebnf-import__issues {
+    max-height: 20vh;
+    overflow: auto;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+}
+
+.ebnf-import__issue {
+    border-left: 3px solid var(--color-border-secondary);
+    margin-bottom: 4px;
+
+    &--error {
+        border-left-color: var(--color-error);
+        background: var(--color-error-subtle);
+    }
+
+    &--warning {
+        border-left-color: var(--color-warning);
+        background: var(--color-warning-muted);
+    }
+}
+
+.ebnf-import__issue-button {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    width: 100%;
+    padding: 4px 8px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: pointer;
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+.ebnf-import__at {
+    font-family: 'IBM Plex Mono', Monaco, Consolas, monospace;
+    color: var(--color-text-secondary);
+}
+
+.ebnf-import__derived {
+    max-height: 20vh;
+    overflow: auto;
+    margin: 0 0 12px;
+    padding: 8px;
+    border: 1px solid var(--color-border-secondary);
+    font-size: 12px;
+    white-space: pre;
+}
+
+// The ConfirmDialog frame does not style a disabled button: Import reads as available while an error blocks it.
+.ebnf-import .confirm-dialog-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
