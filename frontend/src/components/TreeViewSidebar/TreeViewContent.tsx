@@ -41,6 +41,12 @@ import { partitionByConcern, concernCounts } from './concernCounts';
 import { natureOf } from '../editor-v2/viewpoint/ir/edgeEndpoints';
 import { widgetLabel } from '../editor-v2/viewpoint/authoring/FormAuthoringBody';
 import type { AnyViewIR, EdgeViewIR, WidgetKind } from '../editor-v2/viewpoint/ir/irTypes';
+import { ebnfImportEntryBlocker, getCodegenEnabled } from '../../codegen/setting';
+
+// «Import from EBNF» on a metamodel row (P-2026-12-04-1640) opens a dialog whose module lives in src/codegen/, reached
+// by dynamic import only (R-GEN-2), under the build flag as LeftBar.tsx's `CODEGEN_BUILD`.
+// @ts-ignore
+const CODEGEN_BUILD: boolean = import.meta.env.VITE_CODEGEN === 'true';
 
 /**
  * TreeViewContent — redesign 2026-05-08.
@@ -622,7 +628,8 @@ function renderHighlightedName(name: string, query?: string): ReactNode {
  * P-2026-09-30-0255).
  */
 function useClassifierContextMenu(elementId: string, name: string, className: string) {
-    const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; canDerive: boolean } | null>(null);
+    // `ebnf`: the «Import from EBNF» entry on a metamodel row with code generation on, its blocker or null (enabled).
+    const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; canDerive: boolean; ebnf?: { blocker: string | null } } | null>(null);
     const nodeRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -654,13 +661,17 @@ function useClassifierContextMenu(elementId: string, name: string, className: st
         if (!isAdvancedMode()) return;
         const menuWidth = 200;
         // The same test createDerivedViewpoint applies: a metamodel, not a model
-        const canDerive = isDerivableMetamodel((store.getState() as any).idlookup?.[elementId]);
-        const menuHeight = canDerive ? 80 : 40;
+        const lookup = (store.getState() as any).idlookup ?? {};
+        const canDerive = isDerivableMetamodel(lookup[elementId]);
+        // «Import from EBNF» (P-2026-12-04-1640): the code generation gate of the left bar's «New model from text»,
+        // Advanced mode being already required above; disabled with its reason on a metamodel that is not empty.
+        const ebnf = CODEGEN_BUILD && canDerive && getCodegenEnabled() ? { blocker: ebnfImportEntryBlocker(lookup, elementId) } : undefined;
+        const menuHeight = 40 + (canDerive ? 40 : 0) + (ebnf ? 40 : 0);
         let x = e.clientX;
         let y = e.clientY;
         if (x + menuWidth > window.innerWidth) x = window.innerWidth - menuWidth - 8;
         if (y + menuHeight > window.innerHeight) y = window.innerHeight - menuHeight - 8;
-        setCtxMenu({ x, y, canDerive });
+        setCtxMenu({ x, y, canDerive, ebnf });
     }, [elementId]);
 
     const handleAddView = useCallback(() => {
@@ -678,6 +689,11 @@ function useClassifierContextMenu(elementId: string, name: string, className: st
     const handleDeriveViewpoint = useCallback(() => {
         window.dispatchEvent(new CustomEvent(JjodelEvents.DERIVE_VIEWPOINT_OPEN, { detail: { metamodelId: elementId } }));
         setCtxMenu(null);
+    }, [elementId]);
+
+    const handleImportEbnf = useCallback(() => {
+        setCtxMenu(null);
+        if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openEbnfImportDialog(elementId));
     }, [elementId]);
 
     const hasWorkbenchVP = hasCreatableViewpoint();
@@ -699,6 +715,20 @@ function useClassifierContextMenu(elementId: string, name: string, className: st
                 <div className="tree-node__context-item" onClick={handleDeriveViewpoint}>
                     <i className="bi bi-magic" />
                     <span>Derive viewpoint</span>
+                </div>
+            )}
+            {ctxMenu.ebnf && (
+                <div
+                    className={`tree-node__context-item ${ctxMenu.ebnf.blocker !== null ? 'tree-node__context-item--disabled' : ''}`}
+                    title={ctxMenu.ebnf.blocker ?? 'Build this empty metamodel from an EBNF grammar'}
+                    // The disabled modifier drops pointer events; this one keeps them, so its reason shows as tooltip.
+                    style={ctxMenu.ebnf.blocker !== null ? { pointerEvents: 'auto' } : undefined}
+                    aria-disabled={ctxMenu.ebnf.blocker !== null}
+                    data-action="import-ebnf"
+                    onClick={ctxMenu.ebnf.blocker === null ? handleImportEbnf : undefined}
+                >
+                    <i className="bi bi-box-arrow-in-down" />
+                    <span>Import from EBNF</span>
                 </div>
             )}
         </div>

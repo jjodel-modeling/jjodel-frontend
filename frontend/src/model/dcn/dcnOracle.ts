@@ -24,6 +24,10 @@
  *   Halting state of the machine of that object and viewpoint with that reason, `domain` to the Variable of that slot),
  *   on a fired step the classification of every (object, viewpoint), as the `_`-joined sorted active classes against
  *   the marked state's `classes`, and every variable.
+ * - A product machine (R-DCN-72) owns several (object, viewpoint): its `Machine.pairs`, one MachinePair each. The
+ *   bridge keys every pair to it, and a product state is projected onto each pair through its `State.parts`: the
+ *   classification of a pair is compared against its part's `classes`, a halt against its halting part's `reason`.
+ *   A machine with no pairs is read as before.
  *
  * Both nuclei are driven directly (`nucleus.step`, and the candidates the way `runCandidates` of simBridge.ts
  * dispatches them: the DCN nucleus's own, the net's otherwise), never through the store nor `pressInput`, so the
@@ -86,11 +90,33 @@ export interface OracleOptions {
     readonly model: string;
     /** The context builder the DCN run was started with: `buildEvalContext`, or one declared equivalent. */
     readonly context: string;
-    /** The planner's defects: non-empty, the oracle never certifies. */
+    /** The planner's defects: non-empty, the oracle never certifies, and walks, BFS and replay are skipped unless forced. */
     readonly planDefects?: readonly unknown[];
 }
 
+/**
+ * A mode's call options (P-2026-12-02-1000, D4). `force`: walk, explore or replay even when the plan has defects, for
+ * diagnosis; the report still never certifies, since the bridge carries the plan's defects.
+ */
+export interface OracleModeOptions {
+    readonly force?: boolean;
+}
+
+/** Why a mode did not run: the plan has defects and the call was not forced. Its counts are then all zero. */
+export type OracleSkip = 'plan defects';
+
 // ── the bridge ───────────────────────────────────────────────────────────────
+
+export interface BridgePair {
+    readonly object: string;
+    readonly viewpoint: string | null;
+}
+
+/** A product state seen from one pair of its machine (R-DCN-72). */
+export interface BridgePart extends BridgePair {
+    readonly classes: string;
+    readonly reason: string | null;
+}
 
 export interface BridgeMachine {
     readonly id: string;
@@ -98,6 +124,8 @@ export interface BridgeMachine {
     readonly object: string;
     readonly viewpoint: string | null;
     readonly states: readonly string[];
+    /** A product machine's (object, viewpoint) pairs (R-DCN-72); absent for one machine. */
+    readonly pairs?: readonly BridgePair[];
 }
 
 export interface BridgeState {
@@ -106,6 +134,8 @@ export interface BridgeState {
     readonly classes: string;
     readonly kind: string;
     readonly reason: string | null;
+    /** A product state's parts, one per pair of its machine (R-DCN-72); absent for a state of one machine. */
+    readonly parts?: readonly BridgePart[];
 }
 
 export interface BridgeVariable {
@@ -161,17 +191,26 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
     const nameOf = (id: string): string => first(v.values(id, 'name')) ?? v.nameOf(id) ?? id;
     const machines: BridgeMachine[] = [];
     const states = new Map<string, BridgeState>();
+    const pairOf = (id: string): BridgePair => ({ object: first(v.values(id, 'object')) ?? '', viewpoint: first(v.values(id, 'viewpoint')) });
+    const partOf = (id: string): BridgePart => ({ ...pairOf(id), classes: first(v.values(id, 'classes')) ?? '', reason: first(v.values(id, 'reason')) });
     for (const id of objects) {
         if (v.classOf(id) !== 'Machine') continue;
+        const pairIds = v.values(id, 'pairs').map(String);
         const m: BridgeMachine = {
             id, name: nameOf(id), object: first(v.values(id, 'object')) ?? '', viewpoint: first(v.values(id, 'viewpoint')),
             states: v.values(id, 'states').map(String),
+            ...(pairIds.length > 0 ? { pairs: pairIds.map(pairOf) } : {}),
         };
         resolve(m.object || null, `machine ${m.name}`);
+        for (const p of m.pairs ?? []) if (p.object !== m.object) resolve(p.object || null, `machine ${m.name}`);
         machines.push(m);
         for (const s of m.states) {
             const kind = v.classOf(s) ?? '?';
-            states.set(s, { id: s, machine: id, classes: first(v.values(s, 'classes')) ?? '', kind, reason: kind === 'Halting' ? first(v.values(s, 'reason')) : null });
+            const partIds = v.values(s, 'parts').map(String);
+            states.set(s, {
+                id: s, machine: id, classes: first(v.values(s, 'classes')) ?? '', kind, reason: kind === 'Halting' ? first(v.values(s, 'reason')) : null,
+                ...(partIds.length > 0 ? { parts: partIds.map(partOf) } : {}),
+            });
         }
     }
     const variables: BridgeVariable[] = [];
@@ -218,7 +257,9 @@ export function buildBridge(dcn: DcnOracleSide, esm: EsmOracleSide, planDefects:
 
     // Every (object, viewpoint) with classes has one machine, and back.
     const pairs = new Map<string, number>();
-    for (const m of machines) if (m.viewpoint !== null) pairs.set(`${m.object}/${m.viewpoint}`, (pairs.get(`${m.object}/${m.viewpoint}`) ?? 0) + 1);
+    for (const m of machines) {
+        for (const p of m.pairs ?? [m]) if (p.viewpoint !== null) pairs.set(`${p.object}/${p.viewpoint}`, (pairs.get(`${p.object}/${p.viewpoint}`) ?? 0) + 1);
+    }
     const dcnPairs = new Set<string>();
     for (const info of dcn.model.model.instances.values()) {
         for (const [vp, dcs] of info.viewpoints) if (dcs.size > 0) dcnPairs.add(`${info.name}/${vp}`);
@@ -354,6 +395,8 @@ export interface WalksReport {
     readonly firstDivergences: readonly OracleDivergence[];
     readonly seconds: number;
     readonly perWalk: readonly WalkResult[];
+    /** Set when the walks did not run (P-2026-12-02-1000): no seed was walked, `walks` and `perWalk` are empty. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface ReductionSlot {
@@ -398,19 +441,23 @@ export interface BfsReport {
     readonly reduction: ReductionCheck | null;
     readonly divergences: number;
     readonly firstDivergences: readonly OracleDivergence[];
+    /** Set when the BFS did not run (P-2026-12-02-1000): 0 states, not exhausted, `cut` null. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface ReplayReport {
     readonly steps: number;
     readonly end: WalkResult['end'];
     readonly divergences: readonly OracleDivergence[];
+    /** Set when the replay did not run (P-2026-12-02-1000): 0 steps, `end` is then meaningless. */
+    readonly skipped?: OracleSkip;
 }
 
 export interface OracleReport {
     readonly model: string;
     readonly context: string;
     readonly certified: boolean;
-    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[]; readonly constants?: readonly string[] };
+    readonly bridge: { readonly machines: number; readonly states: number; readonly variables: number; readonly transitions: number; readonly defects: readonly string[]; readonly constants?: readonly string[]; readonly planDefects?: readonly unknown[] };
     readonly walks: WalksReport | null;
     readonly bfs: BfsReport | null;
     readonly replay: ReplayReport | null;
@@ -435,9 +482,9 @@ export interface Oracle {
     /** One step of both nuclei, given the DCN choice; its ESM image is the enabled transition of that entry. */
     lockstep(pair: ProductState, choice: DcnChoice): LockstepResult;
     /** A fixed DCN scenario from Reset: the entries in order, each the candidate of that entry. */
-    replay(entries: readonly string[]): ReplayReport;
-    walks(seeds: readonly number[], maxSteps: number): WalksReport;
-    bfs(caps?: BfsCaps): BfsReport;
+    replay(entries: readonly string[], mode?: OracleModeOptions): ReplayReport;
+    walks(seeds: readonly number[], maxSteps: number, mode?: OracleModeOptions): WalksReport;
+    bfs(caps?: BfsCaps, mode?: OracleModeOptions): BfsReport;
     /** The reduction's mechanical check alone. */
     checkReduction(slots: readonly ReductionSlot[]): ReductionCheck;
     report(parts: { walks?: WalksReport; bfs?: BfsReport; replay?: ReplayReport }): OracleReport;
@@ -452,10 +499,17 @@ type WalkEnd = { steps: number; end: WalkResult['end']; halt: string | null; hal
 /** The oracle over two started runs: see the module comment. */
 export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: OracleOptions): Oracle {
     const bridge = buildBridge(dcn, esm, options.planDefects);
+    const planDefects = options.planDefects ?? [];
+    /** D4 (P-2026-12-02-1000): a plan with defects is not walked unless the call is forced. */
+    const skip = (mode?: OracleModeOptions): boolean => planDefects.length > 0 && mode?.force !== true;
     const esmNet = esm.run.net;
     const globals = esmNet.modelId;
     const instName = (id: string): string => dcn.model.model.instances.get(id)?.name ?? id;
-    const machineOf = new Map(bridge.machines.map(m => [`${m.object}/${m.viewpoint}`, m] as const));
+    /** Every (object, viewpoint) to its machine: a product machine under each of its pairs (R-DCN-72). */
+    const machineOf = new Map(bridge.machines.flatMap(m => (m.pairs ?? [m]).map(p => [`${p.object}/${p.viewpoint}`, m] as const)));
+    /** The classes of a state for one pair: its part's for a product state, its own otherwise; `null` with no such part. */
+    const classesFor = (s: BridgeState, object: string, viewpoint: string): string | null =>
+        s.parts === undefined ? s.classes : s.parts.find(x => x.object === object && x.viewpoint === viewpoint)?.classes ?? null;
     const variableBySlot = new Map(bridge.variables.map(x => [`${x.object}.${x.feature}`, x] as const));
     const variableByName = new Map(bridge.variables.map(x => [x.name, x] as const));
     const netTransitions = new Map(esmNet.transitions.map(t => [t.id, t] as const));
@@ -549,10 +603,11 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
                 const want = [...active].sort().join('_');
                 if (!machine) return { kind: 'class', cause: `no machine for ${instName(instance)}/${vp}`, dcn: want, esm: null };
                 const marked = machine.states.filter(s => (pair.esm.marking.get(s) ?? 0) !== 0);
-                const got = marked.length === 1 ? bridge.states.get(marked[0])!.classes : null;
+                const got = marked.length === 1 ? classesFor(bridge.states.get(marked[0])!, instName(instance), vp) : null;
                 if (got !== want) {
+                    const shown = got !== null ? `'${got}'` : marked.length === 1 ? `no part for the pair` : `${marked.length} marked states`;
                     return {
-                        kind: 'class', cause: `classification ${machine.object}/${vp}: dcn '${want}', esm ${got === null ? `${marked.length} marked states` : `'${got}'`}`,
+                        kind: 'class', cause: `classification ${instName(instance)}/${vp}: dcn '${want}', esm ${shown}`,
                         dcn: want, esm: got ?? marked,
                     };
                 }
@@ -579,6 +634,8 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         if (r.kind === 'halting') {
             const s = bridge.states.get(r.place);
             const m = s ? bridge.machines.find(x => x.id === s.machine) : undefined;
+            const part = s?.parts?.find(x => x.reason !== null);
+            if (s && m && part) return `${part.reason} ${part.object}/${part.viewpoint}`;
             return s && m ? `${s.reason ?? 'halting'} ${m.object}/${m.viewpoint}` : `halting ${r.place}`;
         }
         if (r.kind === 'domain' && r.element === globals) {
@@ -645,7 +702,8 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return end(maxSteps, 'max');
     }
 
-    function replay(entries: readonly string[]): ReplayReport {
+    function replay(entries: readonly string[], mode?: OracleModeOptions): ReplayReport {
+        if (skip(mode)) return { steps: 0, end: 'max', divergences: [], skipped: 'plan defects' };
         const w = walk((steps, n) => {
             if (n >= entries.length) return 'end';
             return steps.find(s => s.entry === entries[n]) ?? { input: entries[n], entry: entries[n] };
@@ -653,7 +711,13 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return { steps: w.steps, end: w.end, divergences: w.divergence ? [w.divergence] : [] };
     }
 
-    function walks(seeds: readonly number[], maxSteps: number): WalksReport {
+    function walks(seeds: readonly number[], maxSteps: number, mode?: OracleModeOptions): WalksReport {
+        if (skip(mode)) {
+            return {
+                seeds: [...seeds], maxSteps, walks: 0, steps: 0, halts: {}, haltsByReason: {}, deadlocks: 0, maxed: 0,
+                entriesTaken: 0, divergences: 0, firstDivergences: [], seconds: 0, perWalk: [], skipped: 'plan defects',
+            };
+        }
         const t0 = Date.now();
         const perWalk: WalkResult[] = [];
         const halts: Record<string, number> = {};
@@ -733,7 +797,13 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         return { slots: [...slots], held: reads.length === 0 && unreadable.length === 0 && controlHits > 0, texts: texts.length, controlHits, reads, unreadable };
     }
 
-    function bfs(caps: BfsCaps = {}): BfsReport {
+    function bfs(caps: BfsCaps = {}, mode?: OracleModeOptions): BfsReport {
+        if (skip(mode)) {
+            return {
+                states: 0, edges: 0, haltingEdges: 0, halts: {}, deadlocks: 0, depth: 0, frontier: 0, exhausted: false, cut: null,
+                seconds: 0, reduction: null, divergences: 0, firstDivergences: [], skipped: 'plan defects',
+            };
+        }
         const t0 = Date.now();
         const slots = caps.reduction ?? [];
         const reduction = slots.length > 0 ? checkReduction(slots) : null;
@@ -820,13 +890,15 @@ export function createOracle(dcn: DcnOracleSide, esm: EsmOracleSide, options: Or
         const b = parts.bfs ?? null;
         const r = parts.replay ?? null;
         const ran = w !== null || b !== null || r !== null;
-        const certified = ran && bridge.defects.length === 0
+        // A skipped mode (P-2026-12-02-1000) proved nothing: never certified, whatever else ran.
+        const skipped = w?.skipped !== undefined || b?.skipped !== undefined || r?.skipped !== undefined;
+        const certified = ran && !skipped && bridge.defects.length === 0
             && (w === null || w.divergences === 0)
             && (b === null || (b.divergences === 0 && (b.reduction === null || b.reduction.held)))
             && (r === null || r.divergences.length === 0);
         return {
             model: options.model, context: options.context, certified,
-            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects, constants: (bridge.constants ?? []).map(c => c.name) },
+            bridge: { machines: bridge.machines.length, states: bridge.states.size, variables: bridge.variables.length, transitions: bridge.entryOf.size, defects: bridge.defects, constants: (bridge.constants ?? []).map(c => c.name), ...(planDefects.length > 0 ? { planDefects: [...planDefects] } : {}) },
             walks: w, bfs: b, replay: r,
         };
     }

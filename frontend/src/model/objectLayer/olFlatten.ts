@@ -80,6 +80,8 @@ export interface OlFlatOperation {
     readonly params: readonly OlParameter[];
     /** One entry per target, in the order of their first write. */
     readonly writes: readonly OlWrite[];
+    /** A1: the resolved `haltWhen` of the class the instance takes its guard from. */
+    readonly haltWhen?: JjelExpression;
 }
 
 /** R-OL-1: two operations of one object writing one target under Sync. */
@@ -106,6 +108,8 @@ export interface OlFlatProgram {
     readonly obligations: readonly OlObligation[];
     /** Formulas whose atoms are resolved. */
     readonly properties: readonly OlFlatSpec[];
+    /** A2: the resolved `haltUnless` predicates, absent when the program has none. */
+    readonly haltUnless?: readonly JjelExpression[];
 }
 
 export type OlFlattenResult =
@@ -400,7 +404,8 @@ function flattenOperation(w: World, object: string, name: string, declarers: rea
     for (const c of contributions) {
         for (const x of c.writes.values()) writes.push({ ...x, guard: c.guard });
     }
-    return { object, operation: name, declaredBy: head.cls, pre, triggers, params, writes };
+    const haltWhen = head.op.haltWhen ? { haltWhen: resolve(w, env, head.op.haltWhen) } : {};
+    return { object, operation: name, declaredBy: head.cls, pre, triggers, params, writes, ...haltWhen };
 }
 
 function checkName(kind: string, name: string, defects: OlDefect[]): void {
@@ -431,6 +436,7 @@ function resolveFormula(w: World, f: OlFormula): OlFormula {
     const env: Env = { self: null, vars: new Map(), params: new Map(), operation: null, objectsByName: true };
     switch (f.kind) {
         case 'atom': return { kind: 'atom', expr: resolve(w, env, f.expr) };
+        case 'halted': return f;
         case 'and': case 'or': case 'implies': case 'U':
             return { kind: f.kind, left: resolveFormula(w, f.left), right: resolveFormula(w, f.right) };
         default:
@@ -582,6 +588,14 @@ export function olFlatten(program: OlProgram): OlFlattenResult {
         if (f) properties.push({ kind: s.kind, formula: f });
     }
 
+    const haltUnless: JjelExpression[] = [];
+    for (const e of program.haltUnless ?? []) {
+        const env: Env = { self: null, vars: new Map(), params: new Map(), operation: null, objectsByName: true };
+        const r = guard(defects, () => resolve(w, env, e));
+        if (r) haltUnless.push(r);
+    }
+
     if (defects.length > 0) return { ok: false, defects };
-    return { ok: true, program: { name: program.name, stepMode, stateVars, inputs: inputsList, events, operations, obligations, properties } };
+    const a2 = program.haltUnless && program.haltUnless.length > 0 ? { haltUnless } : {};
+    return { ok: true, program: { name: program.name, stepMode, stateVars, inputs: inputsList, events, operations, obligations, properties, ...a2 } };
 }

@@ -6,3 +6,99 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 
 ---
 
+
+## 2026-12-04 — feat: object layer halts haltWhen, haltUnless and S5 in front end C (P-2026-12-04-1535)
+**Prompt**: P-2026-12-04-1535: OL-Core A1 `haltWhen` and A2 `haltUnless` (R-OL-11) in types, flatten, print and the `.smv` back end under both step modes; S5, the halting places of R-SIM-149, in Petri front end C through A1; nuXmv parity; Phase 1 report then Phase 2 in cascade.
+**Files touched**: `cc9fcf1b9` `olTypes.ts`, `olFlatten.ts`, `olToSmv.ts`, `olPrint.ts`, `fromCompiledNet.ts`, `__tests__/olHalts.test.ts` (new); `545ae4006` the discovery report (new); docs commit: `docs/decisions.md` R-OL-13..16, this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Six code files in one commit, all in the DOVE list (RC-11); `docs/decisions.md` added to the perimeter by the chat's GO for R-OL-13..16.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck 0, build 0, vitest objectLayer 118/118, goldens byte-identical, oracle:smv left fixtures unchanged. nuXmv 2.2.0: `INVARSPEC !halted` false on turnstile with halting {unlocked}, counterexample replays on netStep halting at step 3; A1, A2 false in both modes. Bench 12/12. Commit subject shortened to pass the 72-char gate. A2 substitutes on text: `olExprToSmv.ts` is outside DOVE.
+**Prompt document name**: 2026-12-04 15:35
+
+## 2026-12-04 — merge: ol-halts into alfonso-frontend-jjtl (P-2026-12-04-1619)
+**Prompt**: `claude_2026-12-04_1619_prompt_merge_ol-halts.md`, a direct merge by `lane-run merge --direct`, no session: `ol-halts` at `b0e38c0ab` into `alfonso-frontend-jjtl`, merge base `47410ea2c`, 5 commits on the branch side.
+**Files touched**: merge `4f7c0e2ad`: 10 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-12-04_object_layer_halts.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1535_prompt_object_layer_halts.md`, `frontend/src/model/objectLayer/__tests__/olHalts.test.ts`, `frontend/src/model/objectLayer/fromCompiledNet.ts`, `frontend/src/model/objectLayer/olFlatten.ts`, `frontend/src/model/objectLayer/olPrint.ts`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `4f7c0e2ad` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17420 tests in 675 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-halts` on `550e1b854` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1619/result.json`.
+**Prompt document name**: 2026-12-04 16:19
+
+## 2026-12-04 — feat: object layer 3a, front end C for the DCN nucleus, ranged drone (P-2026-12-04-1605)
+**Prompt**: P-2026-12-04-1605: front end C turning a compiled DCN run into an `OlProgram` under Interleave on the ranged drone, with nuXmv parity against `dcnNucleus` (reachable set on a reduced copy, counterexample replays), φ and ψ as properties
+**Files touched**: `39b5fece0` discovery report (new); `ecbf24e1a` `fromDcnRun.ts` (new), `olTypes.ts`, `olFlatten.ts`, `olToSmv.ts`, `olPrint.ts`, `smvNames.ts`, `dcn-drone-ranged-fixture.ts`, fixture `.jjodel` (new), `__tests__/fromDcnRun.test.ts`, `fixtures/dcn/{droneDcn.ts,drone.smv,drone_reduced.smv}` (new); `0f4fe4f8a` `fromDcnRun.ts`, the two tests, `dcn-oracle.json` (new); docs: `docs/decisions.md` R-OL-17, R-OL-18, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Above five files (RC-11, listed above); `olTypes`, `olFlatten`, `olToSmv`, `olPrint` and `decisions.md` added by the chat at 16:20; `fromDcnRun.ts` also imports `jjel/` (`qualifyBareNames`, types), beyond the prompt's import rule.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0, both drones: !halted false (unclassified, replayed), φ true, ψ false/false, replays match `coherenceHits`. Reduced: 49 728 states = BFS 26 992 + 22 736 halting, hash equal. Full: 2.89e6 states in 9 s, BFS not run. Gates: typecheck 0, build 0, vitest 16 files 331 tests. Bench in `0f4fe4f8a`: 17 mutants killed by rule tests, 2 in beforeAll, 1 equivalent.
+**Prompt document name**: 2026-12-04 16:05
+
+## 2026-12-04 — merge: ol-dcn-3a takes alfonso-frontend-jjtl (P-2026-12-04-1658)
+**Prompt**: `claude_2026-12-04_1658_prompt_ol-dcn-3a_take_trunk.md`: RC-14, the trunk at `e9eb18b76` into `ol-dcn-3a` with one `--no-ff` merge before the branch's own merge into the trunk; merge base `b0e38c0ab`.
+**Files touched**: merge `c5f936833`: 7 docs files from the trunk side (empty-tick discovery report, `docs/log-inbox/dcn.md`, `docs/log-inbox/object-layer.md`, 1550 and 1602 Status lines, 1619 and 1640 prompts), no code; this commit: this entry and the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c5f936833`: typecheck 0, typecheck:scripts 0, vitest 677 files 17453 passed 3 skipped (trunk 675/17417 plus the branch's 2/36), hooks 990 (trunk's), build 0, check:docs 5/5, check:scripts PASS, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no UI file on the branch, no visual probe to rerun
+**Notes**: Union: `docs/log-inbox/object-layer.md`, trunk's 1619 entry then the branch's 1605. First run blocked on five untracked `_tmp_dcn3a_*.ts` probes of P-2026-12-04-1605; the chat moved them to `~/.jjodel-lanes/P-2026-12-04-1605/scratch/`. 19 of 23 both-sides files byte-identical to both parents. check:docs now has 5 checks, prompt said 4.
+**Prompt document name**: 2026-12-04 16:58
+
+## 2026-12-04 — merge: ol-dcn-3a into alfonso-frontend-jjtl (P-2026-12-04-1729)
+**Prompt**: `claude_2026-12-04_1729_prompt_merge_ol-dcn-3a.md`, a direct merge by `lane-run merge --direct`, no session: `ol-dcn-3a` at `b75a3791b` into `alfonso-frontend-jjtl`, merge base `e9eb18b76`, 12 commits on the branch side.
+**Files touched**: merge `eff0b5f66`: 19 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-12-04_object_layer_dcn_3a.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1605_prompt_object_layer_dcn_3a.md`, `docs/prompts/claude_2026-12-04_1658_prompt_ol-dcn-3a_take_trunk.md`, `frontend/scripts/probe/dcn-drone-ranged-fixture.ts`, `frontend/scripts/probe/fixtures/dcn-drone-objects.jjodel`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-oracle.json`, and 11 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `eff0b5f66` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17464 tests in 678 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module, probe fixture and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-dcn-3a` on `4a83040b6` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1729/result.json`.
+**Prompt document name**: 2026-12-04 17:29
+
+## 2026-12-04 — feat: object layer slice 3b, redefinitions in DCN front end C (P-2026-12-04-1737)
+**Prompt**: `claude_2026-12-04_1737_prompt_object_layer_dcn_3b.md`: lift the 3a redefinition refusal in `fromDcnRun.ts` under R-OL-10 (one operation per invocation, `pre` the OR of the contribution guards, each write gated by its guard, a double write of two active contributions halting through `haltWhen`) and prove nuXmv parity with `dcnNucleus` under Interleave on the bench model with `land`. Two-phase in session, continued after one context ceiling.
+**Files touched**: `26b9037aa` `docs/discovery/discovery_2026-12-04_object_layer_dcn_3b.md`; `643242847` `frontend/src/model/objectLayer/fromDcnRun.ts`, `__tests__/fromDcnRun.test.ts`, `__tests__/fixtures/dcn/benchDcn.ts`; `595167628` `__tests__/fixtures/dcn/benchDcn.ts`, `bench.smv`, `bench_pre.smv`, `bench_double.smv`, `dcn-bench-oracle.json`, `__tests__/fromDcnRun.bench.test.ts`, `__tests__/fromDcnRun.bench.oracle.test.ts`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/objectLayer` and `src/model/simulation/dcn` 18 files, 354 tests passed, 3a oracle rerun green, drone goldens and `dcn-oracle.json` byte-identical.
+**Out-of-scope changes**: no. Ten files, above five (RC-11), all inside the declared perimeter, listed in Files touched; `smvNames.ts` not needed.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0 reachable sets equal the nucleus BFS: bench 6392, pre 2208, double 6508. Witnesses replayed: both contributions in one step; static guard false with the redefinition alone; double write halting `double-assignment dji.speed` on the nucleus and through `haltWhen`. Mutation bench 9/9 killed on assertions; M3 survived the text tests at first (the printer folds `TRUE ? v : x`), killed by reading `op.body`. Detail in the commit body of `595167628`.
+**Prompt document name**: 2026-12-04 17:37
+
+## 2026-12-04 — merge: ol-dcn-3b into alfonso-frontend-jjtl (P-2026-12-04-1802)
+**Prompt**: `claude_2026-12-04_1802_prompt_merge_ol-dcn-3b.md`, a direct merge by `lane-run merge --direct`, no session: `ol-dcn-3b` at `3e9e96a74` into `alfonso-frontend-jjtl`, merge base `24850c096`, 5 commits on the branch side.
+**Files touched**: merge `7fd13e61a`: 12 files from the branch side (`docs/discovery/discovery_2026-12-04_object_layer_dcn_3b.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1737_prompt_object_layer_dcn_3b.md`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/benchDcn.ts`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench_double.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench_pre.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-bench-oracle.json`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7fd13e61a` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17487 tests in 680 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-dcn-3b` on `0910327b8` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1802/result.json`.
+**Prompt document name**: 2026-12-04 18:02
+
+## 2026-12-04 — ticket: 3a mutants caught only at load in fromDcnRun tests
+**Ticket**: Slice 3a (P-2026-12-04-1605): two mutants of fromDcnRun.ts (wrong initial value, no written slot) are caught only because the test file fails at load, not by an assertion. Rewrite those tests so the mutation fails on an assertion, as 3b does for its rules.
+**Priority**: low
+**Found in**: P-2026-12-04-1605

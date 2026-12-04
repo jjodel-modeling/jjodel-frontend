@@ -260,7 +260,7 @@ function DisplayAnnotations({ featureId, typeName, enumLiteralNames, isMany }: D
                     ) : null}
                 </div>
                 <div className="jj-display__verdict-sub">
-                    Instances may resolve differently by value — inspect a row on the canvas for the full ladder.
+                    Instances may resolve differently by value. Inspect a row on the canvas for the full ladder.
                 </div>
             </div>
         </div>

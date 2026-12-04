@@ -23,6 +23,8 @@
  */
 
 import type { DockLayout, TabData } from 'rc-dock';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import DockManager from '../../../components/abstract/DockManager';
 import { DUser, L, LPointerTargetable, U, store } from '../../../joiner';
 import type { LModel, LProject } from '../../../joiner';
@@ -37,8 +39,12 @@ import { toast } from '../../../components/Toast/toastDispatch';
 import type { AppBarTabHooks } from '../../ui/generatorTabs';
 import { dockBeside, keepBeside, panelOf, shownCanvas } from '../../ui/canvasSelection';
 import type { SyntaxAnnotations } from '../annotations';
-import { storedSyntax, syntaxPatch } from '../syntaxRecord';
-import TextualTab, { NewTextualTab } from './TextualTab';
+import { inverseEbnf } from '../ebnfInverse';
+import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
+import type { EbnfImportResult } from '../ebnfImport';
+import { elementIdsOf, storedSyntax, syntaxPatch } from '../syntaxRecord';
+import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
+import EbnfImportDialog from './EbnfImportDialog';
 
 /** The prefix of a Text tab's id. */
 export const TEXTUAL_TAB_PREFIX = 'txt_';
@@ -157,10 +163,36 @@ export function openNewModelTab(metamodelId: string): boolean {
                 tabId={id}
                 initialName={initialModelName(metamodelId)}
                 onCreate={(name, script) => createModelFromText(metamodelId, name, script)}
+                onImportEbnf={text => importEbnf(metamodelId, text)}
             />
         ),
     };
     void DockManager.open('models', tab);
+    return true;
+}
+
+/** The root of the open «Import from EBNF» dialog of `openEbnfImportDialog`, null when none is open. */
+let ebnfDialogRoot: Root | null = null;
+
+/**
+ * Opens «Import from EBNF» on the metamodel `metamodelId` from outside the new model tab (P-2026-12-04-1640): the
+ * Megamodel tree's row menu and Tools of the top menu bar, reached by dynamic import as `openNewModelTab` (R-GEN-2).
+ * The dialog and the runner are the tab's, unchanged: `EbnfImportDialog` in a React root of its own (it portals itself
+ * to the body), `importEbnf` on Import, the root unmounted on close. One dialog at a time: a second call while one is
+ * open does nothing. False when the metamodel is missing or a dialog is already open. The entries check the enabling
+ * rule before calling (setting.ts `ebnfImportEntryBlocker`), and `importEbnf` refuses a non-empty metamodel anyway.
+ */
+export function openEbnfImportDialog(metamodelId: string): boolean {
+    if (ebnfDialogRoot || !metamodelId || !lookupOf()[metamodelId]) return false;
+    const root = createRoot(document.createElement('div'));
+    ebnfDialogRoot = root;
+    const close = () => {
+        if (ebnfDialogRoot !== root) return;
+        ebnfDialogRoot = null;
+        // Unmounting from inside the dialog's own handler is deferred past React's commit.
+        setTimeout(() => root.unmount(), 0);
+    };
+    root.render(<EbnfImportDialog onImport={text => importEbnf(metamodelId, text)} onClose={close} />);
     return true;
 }
 
@@ -242,4 +274,64 @@ export async function createModelFromText(metamodelId: string, name: string, scr
     if (outcome.failed > 0) toast.warning(`${created}: ${outcome.failed} line(s) of the text did not run.`, 'New model from text');
     else toast.success(`${created} created from text.`, 'New model from text');
     return true;
+}
+
+/**
+ * «Import from EBNF» (P-2026-12-04-1145, R-TXT-67): builds the metamodel the EBNF `text` describes in the empty
+ * metamodel `metamodelId` and stores its syntax record, as one undo step. The inverse (ebnfInverse.ts) gives the
+ * metamodel and the record keyed by names; the JjScript M2 script (ebnfImport.ts `metamodelScript`) runs through the
+ * preview's Apply (`applyAsOneStep`, its own group nested in this one: reducer.ts counts depth); the record is keyed by
+ * the ids the elements got (`elementIdsOf`) and written (`writeTextualSyntax`). The user's gesture opens the D-layer
+ * history before the first write (R-UNDO-2), as `createModelFromText` does. Refused, with nothing run, when the text
+ * has an error, the metamodel has a class or an enumeration, or a name cannot be spelled in JjScript.
+ */
+export async function importEbnf(metamodelId: string, text: string): Promise<EbnfImportResult> {
+    const start = performance.now();
+    const refused = (message: string, lines = 0): EbnfImportResult => ({ ran: false, message, lines, applied: 0, failed: 0, ms: 0, ebnf: null, difference: null });
+    if (!lookupOf()[metamodelId]) return refused('The metamodel is no longer in the project.');
+    const ids0 = elementIdsOf(lookupOf() as any, metamodelId);
+    if (Object.keys(ids0.classes).length || Object.keys(ids0.enums).length) return refused('The metamodel already has classes or enumerations.');
+    const inv = inverseEbnf(text);
+    if (inv.issues.some(i => i.code !== 'shape' && i.code !== 'roundtrip')) return refused('The EBNF has errors.');
+    const script = metamodelScript(inv.metamodel);
+    if (script.issues.length) return refused(script.issues.map(i => `${i.element}: ${i.message}`).join('\n'), script.lines.length);
+    const joined = script.lines.join('\n');
+    let outcome = { applied: 0, failed: 0 };
+    let written = false;
+    beginUndoGroup();
+    U.userHasInteracted = true;
+    try {
+        window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_START, {
+            detail: { script: joined, commandCount: script.lines.length, mode: 'textual' },
+        }));
+        try {
+            outcome = await applyAsOneStep({ script: joined, modelId: metamodelId, world: buildPlanWorld(lookupOf() as any, metamodelId) });
+        } finally {
+            window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_END, {
+                detail: { status: outcome.failed === 0 ? 'completed' : 'error' },
+            }));
+        }
+        COMMIT(undefined, false);
+        written = writeTextualSyntax(metamodelId, recordWithIds(inv.record, elementIdsOf(lookupOf() as any, metamodelId)));
+        U.isProjectModified = true;
+        for (let i = 0; i < CANVAS_SETTLES; i++) {
+            COMMIT(undefined, false);
+            await sleep(CANVAS_SETTLE_MS);
+        }
+    } catch (e) {
+        toast.error(`The metamodel could not be built: ${e instanceof Error ? e.message : String(e)}`, 'Import from EBNF');
+    } finally {
+        COMMIT(undefined, false);
+        await sleep(0);
+        endUndoGroup();
+    }
+    const ms = Math.round(performance.now() - start);
+    const ebnf = metamodelEbnf(lookupOf(), metamodelId);
+    const difference = ebnf === null ? null : firstDifference(ebnf, text);
+    const message = outcome.failed > 0
+        ? `${outcome.failed} of ${script.lines.length} line(s) did not run.`
+        : !written ? 'The metamodel was built; its syntax record was not written.' : `${script.lines.length} line(s) run in ${ms} ms.`;
+    if (outcome.failed > 0 || !written) toast.warning(message, 'Import from EBNF');
+    else toast.success(`Metamodel built from EBNF: ${message}`, 'Import from EBNF');
+    return { ran: true, message, lines: script.lines.length, applied: outcome.applied, failed: outcome.failed, ms, ebnf, difference };
 }

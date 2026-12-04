@@ -66,6 +66,7 @@ _to_delete/
 
 # Sonde temporanee dello smoke: restano su disco, fuori da git
 frontend/scripts/smoke/_tmp_*
+frontend/scripts/probe/_tmp_*
 
 # Screenshot temporanei delle sonde harness: rigenerabili, restano su disco
 docs/discovery/harness/_tmp_*

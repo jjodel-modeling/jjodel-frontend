@@ -90,6 +90,11 @@ export class SmvNamer {
         return this.elements.get(id, smvIdentifier(elementBaseName(this.snapshot, id)));
     }
 
+    /** The identifier of the element `id` from a base of the caller's (`raw`, sanitized); same table as `element`. */
+    elementAs(id: string, raw: string): string {
+        return this.elements.get(id, smvIdentifier(raw));
+    }
+
     /** The constant of the enumeration literal `value`. */
     literal(value: string): string {
         return this.literals.get(value, smvIdentifier(value));

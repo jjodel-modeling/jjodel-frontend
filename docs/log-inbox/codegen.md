@@ -7,3 +7,210 @@ empties this file. The active log is not touched by this lane.
 ---
 
 
+
+## 2026-12-04 — feat(codegen): EBNF comments for reference types and bounds (P-2026-12-04-0058)
+**Prompt**: `claude_2026-12-04_0058_prompt_ebnf_forward_comments.md`, lane a of the EBNF import (R-TXT-60): print the declared type after every `REF` (R-TXT-61, P1) and the bounds of a feature whose bounds differ from its printed form (R-TXT-62, P2) as `(* *)` comments of the EBNF text; amend the §A.2 fixture; parser, model printer and model texts unchanged.
+**Files touched**: 7d76d2be4: `docs/discovery/discovery_2026-12-04_ebnf_forward_comments.md`; 77abfa893: `frontend/src/codegen/textual/metamodel.ts`, `baseGrammar.ts`, `concreteGrammar.ts`, `__tests__/textual.test.ts`, `__tests__/annotations.test.ts`, `__tests__/blockTokens.test.ts`; closure: this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 5-9. typecheck exit 0, typecheck:scripts exit 0, build exit 0; vitest codegen/textual 1392 passed, 3 skipped, 36 files; vitest jjtl 982/982, 53 files; check:scripts, check:addonly exit 0. Existing parser and printer suites unchanged and green.
+**Out-of-scope changes**: yes. `baseGrammar.ts` not named by the prompt: an optional `nameBounds` on the base object rule, since `name` is filtered out of the features. Eight files in all, listed above (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Bounds come from `TextAttribute`/`TextReference` `lower`/`upper`, which `textInputOf` already reads off the D-layer for the hover; `ElementIds` holds the lower bound only. Without a lookup no bounds print. Expression operands (`exprAlternatives`) carry no bounds comment. Mutation bench: bounds printed whenever declared is killed by one named test. Status flip left to `/status-flip`, not invocable by the model.
+**Prompt document name**: 2026-12-04 00:58
+
+**Ticket** (the new §A.2 fixture and the comment forms, per the prompt): the fixture's three changed lines, `Sys ::= ... ["main" main=REF (* Part *)] "}" ;`, `Part ::= ... ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ;`, `Link ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;`, the other lines as before. Forms: type `from=REF (* Part *)`; list `("[" [peers+=REF {"," peers+=REF}] "]") (* Part 0..3 *)`; bounds `["doc" doc=STRING (* 1 *)]`, `{parts+=Part (* 1..* *)}`; both `["main" main=REF (* Part 1 *)]`; name `[name=NAME (* 1 *)]`.
+
+## 2026-12-04 — merge: ebnf-forward-comments into alfonso-frontend-jjtl (P-2026-12-04-0108)
+**Prompt**: `claude_2026-12-04_0108_prompt_merge_ebnf-forward-comments.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-forward-comments` at `1824ec727` into `alfonso-frontend-jjtl`, merge base `9130f2d85`, 4 commits on the branch side.
+**Files touched**: merge `ba1c9ce23`: 9 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_forward_comments.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0058_prompt_ebnf_forward_comments.md`, `frontend/src/codegen/textual/__tests__/annotations.test.ts`, `frontend/src/codegen/textual/__tests__/blockTokens.test.ts`, `frontend/src/codegen/textual/__tests__/textual.test.ts`, `frontend/src/codegen/textual/baseGrammar.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ba1c9ce23` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17343 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17343 tests), code confined to codegen/textual, only the read-only EBNF text changes; Alfonso in the digest
+**Notes**: Rollback tag `pre-ebnf-forward-comments` on `9130f2d85` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0108/result.json`.
+**Prompt document name**: 2026-12-04 01:08
+
+## 2026-12-04 — discovery: EBNF import lane b, parser, inverse mapping, round trip
+**Prompt**: P-2026-12-04-0059, read-only discovery for the EBNF to metamodel import (spec 2026-12-04, R-TXT-60..63): dialect parser, inverse of spec 6.3, style recognition, losses with an L3 probe, round-trip tests, build path, Phase 2 plan.
+**Files touched**: docs/discovery/discovery_2026-12-04_ebnf_import.md, docs/discovery/harness/probe_2026-12-04_ebnf_import.test.ts (8d63d6b51); docs/log-inbox/codegen.md, docs/prompts/claude_2026-12-04_0059_prompt_ebnf_import_discovery.md (closure)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Context-ceiling continuation of session 804f4dd0. Probe green (4 tests). L3: 9 of 20 fixtures exact, every failure a missing choice rule. Spec 2 "one rule per line" and the f?= row are wrong; 3 rule-name collisions unguarded. Two commits, not one: the flip carries the report sha (P13). Untracked vitest cache docs/discovery/harness/node_modules/ left in place, removal denied. Six questions in the report.
+**Prompt document name**: 2026-12-04 00:59
+
+## 2026-12-04 — merge: ebnf-import into alfonso-frontend-jjtl (P-2026-12-04-0119)
+**Prompt**: `claude_2026-12-04_0119_prompt_merge_ebnf-import.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import` at `ed91f20b1` into `alfonso-frontend-jjtl`, merge base `9130f2d85`, 2 commits on the branch side.
+**Files touched**: merge `bfc204eb6`: 4 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import.md`, `docs/discovery/harness/probe_2026-12-04_ebnf_import.test.ts`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0059_prompt_ebnf_import_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `bfc204eb6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17343 tests in 671 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: docs-only merge (discovery report, probe, log), all gates green
+**Notes**: Rollback tag `pre-ebnf-import` on `274e2bcb9` (RC-31). Union: `docs/log-inbox/codegen.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0119/result.json`.
+**Prompt document name**: 2026-12-04 01:19
+
+## 2026-12-04 — feat(codegen): a parser for the printed EBNF dialect, lane c1 (P-2026-12-04-0125)
+**Prompt**: P-2026-12-04-0125, lane c1 of the EBNF import: a recursive-descent parser from the dialect `concreteGrammarEbnfSpans` prints to an AST with spans, fixed-vocabulary comments as attachments, refusals of R-TXT-64 and R-TXT-65 as located issues; tests on the printed fixtures with a print back.
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_parser.md` (2ba02675e); `frontend/src/codegen/textual/ebnfParse.ts`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts` (8672d4aa8); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0, no error TS; typecheck:scripts exit 0; build exit 0; vitest `codegen/textual/` 37 files, 1423 passed, 3 skipped; check:scripts, check:addonly, check:docs exit 0. Load under 3 at every run.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 16 printed grammars parse with no issue and print back byte for byte. The AST keeps an explicit `group` (a seq in a seq prints without parentheses); only `list` is recognized, the rest is lane c's. Also refused: `?=`, a rule named like a terminal or `REF`. Mutation bench of six mutants in the commit message. R1 stays in part: a literal `a" "b` reads as two literals (discovery, Risks). The em dash of the heading is the format's.
+**Prompt document name**: 2026-12-04 01:25
+
+## 2026-12-04 — merge: ebnf-parser into alfonso-frontend-jjtl (P-2026-12-04-0147)
+**Prompt**: `claude_2026-12-04_0147_prompt_merge_ebnf-parser.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-parser` at `d6949c629` into `alfonso-frontend-jjtl`, merge base `e03ae06fa`, 4 commits on the branch side.
+**Files touched**: merge `70aa49703`: 5 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_parser.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0125_prompt_ebnf_parser.md`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts`, `frontend/src/codegen/textual/ebnfParse.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `70aa49703` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17374 tests in 672 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17374 tests), new parser module and tests only, no UI surface
+**Notes**: Rollback tag `pre-ebnf-parser` on `e03ae06fa` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0147/result.json`.
+**Prompt document name**: 2026-12-04 01:47
+
+## 2026-12-04 — feat(codegen): EBNF comments for inheritance, lane a2 (P-2026-12-04-0905)
+**Prompt**: `claude_2026-12-04_0905_prompt_ebnf_extends_comments.md`, lane a2 of the EBNF import (R-TXT-68, P3): an object rule whose class has direct supertypes ends with `(* extends S1, S2 *)` after its `;`; an abstract class with no choice rule in the text gets a comment-only line `(* abstract C extends S : f1 f2 *)`; the dialect parser reads both as attachments; one test per L3 failure kind.
+**Files touched**: 9343c306a: `docs/discovery/discovery_2026-12-04_ebnf_extends_comments.md`; 62c78ecf7: `frontend/src/codegen/textual/baseGrammar.ts`, `concreteGrammar.ts`, `ebnfParse.ts`, `__tests__/annotations.test.ts`, `__tests__/ebnfParse.test.ts`, `__tests__/portLine.test.ts`, `__tests__/textual.test.ts`; closure: this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-8. typecheck exit 0, typecheck:scripts exit 0, build exit 0; vitest codegen/textual 1432 passed, 3 skipped, 37 files; vitest jjtl 982/982, 53 files; check:scripts, check:addonly exit 0. `parser.ts` and `printer.ts` untouched, model texts unchanged.
+**Out-of-scope changes**: yes. `baseGrammar.ts` not named by the prompt: the supertypes reach the printer only through optional fields of the base rules. Nine files in all with the two docs, seven of code, listed above (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Supertypes and abstract classes travel as optional fields (`supers` on object rules, `abstract` on base choices, `abstracts` on ConcreteGrammar). `EbnfParse.items` holds rules and abstract lines in text order; `ebnfText` takes items. Residuals for c2 (discovery R1, R2): an operator class whose rule is dropped loses its `extends`; an abstract class with a printed choice names no supertypes. Mutation bench in the commit message.
+**Prompt document name**: 2026-12-04 09:05
+
+**Ticket** (the new §A.2 fixture, per the prompt): `Model ::= {Sys | Part | Link} ;` / `Sys ::= "Sys" [name=NAME] "{" ... ["main" main=REF (* Part *)] "}" ; (* extends Named *)` / `Part ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ; (* extends Named *)` / `Link ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;` / `(* abstract Named : name doc *)` / `Mode ::= "FAST" | "Fast" | "slow" ;`. The `Sys` body between `"{"` and `["main"` is unchanged.
+
+## 2026-12-04 — merge: ebnf-extends-comments into alfonso-frontend-jjtl (P-2026-12-04-0916)
+**Prompt**: `claude_2026-12-04_0916_prompt_merge_ebnf-extends-comments.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-extends-comments` at `7f0ed350a` into `alfonso-frontend-jjtl`, merge base `3c278b78f`, 5 commits on the branch side.
+**Files touched**: merge `c0d5f0cbe`: 10 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_extends_comments.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0905_prompt_ebnf_extends_comments.md`, `frontend/src/codegen/textual/__tests__/annotations.test.ts`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts`, `frontend/src/codegen/textual/__tests__/portLine.test.ts`, `frontend/src/codegen/textual/__tests__/textual.test.ts`, `frontend/src/codegen/textual/baseGrammar.ts`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c0d5f0cbe` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17383 tests in 672 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17383 tests), codegen/textual only, only the read-only EBNF text changes
+**Notes**: Rollback tag `pre-ebnf-extends-comments` on `3c278b78f` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0916/result.json`.
+**Prompt document name**: 2026-12-04 09:16
+
+## 2026-12-04 — feat: EBNF inverse, the metamodel and its record from the text (P-2026-12-04-0925)
+**Prompt**: `claude_2026-12-04_0925_prompt_ebnf_inverse.md`, lane c2: pure `inverseEbnf(text) -> { metamodel, record, issues }` in `codegen/textual`, tests A1 (fixtures, records, 200 seeds), A2 (loss normalizer, 200 seeds), one negative test per refusal
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_inverse.md` (`73e7f157e`); `frontend/src/codegen/textual/ebnfInverse.ts` (new; `b9e8a0446`, `fba1f83c6`, `5dc48ec4e`); `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts` (new; same commits); `docs/log-inbox/codegen.md` (this entry)
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no. Gates on `5dc48ec4e`: typecheck exit 0, typecheck:scripts exit 0, build exit 0, vitest `src/codegen/textual/` 38 files 1444 passed 3 skipped, check:scripts, check:addonly, check:docs exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A1: 23 fixtures green with no record and with each record under as-is, clike, pascal, indent; 200/200 seeds. A2: every fixture case and 200/200 seeds green under the losses; the cases each loss needs (leave-one-out) are listed in `ebnfInverse.test.ts` `FIXTURE_LOSSES` (22 cases) and `SEED_LOSSES` (L3 78, L9 89, L10 2, L12 55, L14 66 seeds). U1, U2 undeclared: ticket below. 7 refusal tests.
+**Prompt document name**: 2026-12-04 09:25
+
+**Ticket** (A2, outside spec §4, discovery §5 watched): U1, the declared lower bound of an expression operand is lost (an operator alternative prints no P2 comment); U2, the order of operator classes among the others is lost (printed by precedence in the expression rule). Needed by BOOL / BOOL_CLIKE, BOOL / BOOL_PASCAL, ARITH / ARITH_CLIKE (U1, U2), PORT / PORT_CLIKE, PORT / PORT_PASCAL (U2). The normalizer applies them so the rest is checked. Hence ⚠️: the spec owes L15/L16 or a forward change.
+
+## 2026-12-04 — feat: operand bounds in the operator comment, lane a3 (P-2026-12-04-1125)
+**Prompt**: `claude_2026-12-04_1125_prompt_ebnf_operand_bounds.md`, lane a3 (R-TXT-69): the operator comment names the operands whose declared bounds differ from those the form implies; dialect parser and inverse read them; U1 out of the normalizer, U2 renamed L15, seeds draw operators
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_operand_bounds.md` (`b7f9c25d1`); `frontend/src/codegen/textual/concreteGrammar.ts`, `ebnfParse.ts`, `ebnfInverse.ts`, `__tests__/ebnfInverse.test.ts` (`36f561cd4`); `docs/log-inbox/codegen.md` (this entry)
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-04 09:25
+**Causa**: (a)
+**Regressions**: no. Load 4-16. Gates on `36f561cd4`: typecheck, typecheck:scripts, build exit 0; vitest `src/codegen/textual/` 38 files 1448 passed 3 skipped; vitest `src/jjtl/` 53 files 982 passed; check:scripts, check:addonly, check:docs exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A1: 23 fixtures, each record under 4 styles, 200/200 seeds green. A2: every fixture case and 200/200 seeds green under L1..L15, U1 gone. 54/200 seeds draw operators (Bin 33, Pre 32, Nar 37). Example: `(* Imp, binary, right, precedence 1, left 0..1 *)`. No fixture text changed. An undeclared binary or prefix operand (no lookup) comes back 1..1: discovery §2. Seeds 76, 185 no longer need L10.
+**Prompt document name**: 2026-12-04 11:25
+
+## 2026-12-04 — merge: ebnf-operand-bounds into alfonso-frontend-jjtl (P-2026-12-04-1134)
+**Prompt**: `claude_2026-12-04_1134_prompt_merge_ebnf-operand-bounds.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-operand-bounds` at `174d88bbe` into `alfonso-frontend-jjtl`, merge base `898ce88d0`, 11 commits on the branch side.
+**Files touched**: merge `ff71a2203`: 9 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_inverse.md`, `docs/discovery/discovery_2026-12-04_ebnf_operand_bounds.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0925_prompt_ebnf_inverse.md`, `docs/prompts/claude_2026-12-04_1125_prompt_ebnf_operand_bounds.md`, `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`, `frontend/src/codegen/textual/ebnfInverse.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ff71a2203` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17399 tests in 673 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17399 tests), codegen/textual only, inverse and operand bounds, no UI
+**Notes**: Rollback tag `pre-ebnf-operand-bounds` on `898ce88d0` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1134/result.json`.
+**Prompt document name**: 2026-12-04 11:34
+
+## 2026-12-04 — feat(codegen): Import from EBNF command (P-2026-12-04-1145)
+**Prompt**: `claude_2026-12-04_1145_prompt_ebnf_import_command.md`, lane d of the EBNF import (R-TXT-67): «Import from EBNF» on a metamodel with no classes and no enumerations; dialog with Monaco and issues; JjScript M2 script run by `applyAsOneStep`, record keyed by ids, `writeTextualSyntax`, one undo step; unit tests of the script generator; probe.
+**Files touched**: `8640a8a9d` `docs/discovery/discovery_2026-12-04_ebnf_import_command.md`; `ee40ae28e` `ebnfImport.ts`, `__tests__/ebnfFixtures.ts`, `__tests__/ebnfInverse.test.ts`; `a3b94f227` `__tests__/ebnfImport.test.ts`; `2a9b2caf6` `ebnfImport.ts`, `ui/EbnfImportDialog.tsx`, `ui/EbnfImportDialog.scss`, `ui/TextualTab.tsx`, `ui/openTextualTab.tsx`; `28776b07d` `frontend/scripts/probe/ebnf-import-probe.ts`; `146ce31dc` two header comments of the dialog without the long dash; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-17. Gates on the final tree: typecheck 0, typecheck:scripts 0, build 0, check:scripts 0, check:addonly 0, check:docs 0; vitest `src/codegen/textual/` 39 files 1454 passed 3 skipped; `src/components/editor-v2/` 226 files 4911 passed. Probe ALL GREEN, 0 page errors, 0 console errors, with one stub (ticket below).
+**Out-of-scope changes**: no. Eleven files over six commits, all under `codegen/textual/`, the probe and the discovery named by the prompt (RC-11); `ebnfInverse.test.ts` only lost its fixtures to `ebnfFixtures.ts`, verbatim.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato: probe and crops `dialog_empty.png`, `dialog_issue.png`, `dialog_imported.png` under `~/.jjodel-lanes/P-2026-12-04-1145/shots/`, accepted by the chat (RC-23)
+**Notes**: Timings: §A.2 fixture 32 lines 2.8 s, largest (annotations CORE) 53 lines 3.6 s, 64-84 ms a line against 20 ms pacing. EBNF read back equal to the input up to spaces; one Cmd+Z empties the metamodel. Refused before running: `Bool` (primitive alias) and `Mnemonic.add` (command word as name), pinned in the test. Left bar showed 0 rows on the project page: the probe opens the tab through `openNewModelTab`. Detail: the discovery.
+**Prompt document name**: 2026-12-04 11:45
+
+## 2026-12-04 — ticket: dev app boots blank, index.tsx pulls a vitest file
+**Ticket**: since `a2a10dc13` (2026-12-02) `src/index.tsx:109` imports `UDComparatorDiagnostics`, which pulls `src/utils/__tests__/UDComparator.test.ts`; its module-level vitest `test()` throws in the browser and the dev app renders a blank page. Found by the lane d probe, which stubs the file with `ctx.route` to run (recorded as `stubbed` in its JSON). Not fixed in the lane, out of scope.
+**Priority**: high
+**Found in**: P-2026-12-04-1145
+**Detail**: `~/.jjodel-lanes/P-2026-12-04-1145/shots/failure.png`
+
+## 2026-12-04 — merge: ebnf-import-command into alfonso-frontend-jjtl (P-2026-12-04-1256)
+**Prompt**: `claude_2026-12-04_1256_prompt_merge_ebnf-import-command.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import-command` at `fa83ee550` into `alfonso-frontend-jjtl`, merge base `3e16f4c9d`, 8 commits on the branch side.
+**Files touched**: merge `3e521abcf`: 12 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import_command.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_1145_prompt_ebnf_import_command.md`, `frontend/scripts/probe/ebnf-import-probe.ts`, `frontend/src/codegen/textual/__tests__/ebnfFixtures.ts`, `frontend/src/codegen/textual/__tests__/ebnfImport.test.ts`, `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts`, `frontend/src/codegen/textual/ebnfImport.ts`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3e521abcf` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17405 tests in 674 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: probe 0 errors on the lane port, A.2 round trip and one-Undo verified, crops accepted RC-23; new command only; 8 of 8 gates green (17405 tests)
+**Notes**: Rollback tag `pre-ebnf-import-command` on `e6f56e5bd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1256/result.json`.
+**Prompt document name**: 2026-12-04 12:56
+
+## 2026-12-04 — feat(codegen): Import from EBNF from the tree and Tools (P-2026-12-04-1640)
+**Prompt**: `claude_2026-12-04_1640_prompt_ebnf_import_entry_points.md`, lane e of the EBNF import: «Import from EBNF» reachable from the Megamodel tree's metamodel row menu and from Tools of the top menu bar, reusing `EbnfImportDialog` and `importEbnf` unchanged, same enabling rule and code generation gate; probe on the lane port.
+**Files touched**: `6557d3a7d` `docs/discovery/discovery_2026-12-04_ebnf_import_entry_points.md`; `6ff1846cd` `codegen/setting.ts` (`ebnfImportEntryBlocker`), `codegen/textual/ui/openTextualTab.tsx` (`openEbnfImportDialog`), `components/TreeViewSidebar/TreeViewContent.tsx`, `pages/components/Navbar.tsx`, `codegen/textual/__tests__/ebnfImportEntry.test.ts`; `0f2d30c50` `Navbar.tsx`; `e8a943a8c` `frontend/scripts/probe/ebnf-import-entry-probe.ts`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-14. Gates on the final tree: typecheck 0, typecheck:scripts 0, build 0, check:scripts 0, check:codegen-lazy ALL GREEN (off, on); vitest `src/codegen/textual/` with `setting.test.ts` 41 files 1486 passed 3 skipped; `src/components/editor-v2/` with `TreeViewSidebar/` 227 files 4942 passed; the Navbar importers 4 files 60 passed. Probe ALL GREEN, 23 PASS, 0 page and console errors.
+**Out-of-scope changes**: yes. `codegen/setting.ts` was not named by the prompt: the eager blocker lives there because it is the one codegen module the eager menus may import (R-GEN-2). Eight files over four commits, above five, without the Rule 19 pause: the prompt asked to implement without stopping.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato: probe on port 3640, crops `entry_tools_menu.png`, `entry_tree_item.png`, `entry_dialog_tools.png`, `entry_dialog_tree.png`, `entry_tools_disabled.png`, `entry_tree_disabled.png` under `~/.jjodel-lanes/P-2026-12-04-1640/shots/`, to be checked by the chat
+**Notes**: §A.2 from the tree entry: 32 of 32 lines, 2.8 s, status line 4 classes, one undo entry, one Cmd+Z back to 0 classes. First probe run caught the Tools entry staying enabled after the import (Navbar does not re-render on the metamodel): fixed in `0f2d30c50` by `useSelector`. Mutation bench of the blocker 7 of 7 in the commit body. The probe's UDComparator stub was never requested: the lane d boot ticket no longer reproduces on this tree.
+**Prompt document name**: 2026-12-04 16:40
+
+## 2026-12-04 — merge: ebnf-import-entry-points into alfonso-frontend-jjtl (P-2026-12-04-1710)
+**Prompt**: `claude_2026-12-04_1710_prompt_merge_ebnf-import-entry-points.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-import-entry-points` at `f501e43d0` into `alfonso-frontend-jjtl`, merge base `e9eb18b76`, 7 commits on the branch side.
+**Files touched**: merge `6c2f65ba9`: 9 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_import_entry_points.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_1640_prompt_ebnf_import_entry_points.md`, `frontend/scripts/probe/ebnf-import-entry-probe.ts`, `frontend/src/codegen/setting.ts`, `frontend/src/codegen/textual/__tests__/ebnfImportEntry.test.ts`, `frontend/src/codegen/textual/ui/openTextualTab.tsx`, `frontend/src/components/TreeViewSidebar/TreeViewContent.tsx`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6c2f65ba9` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17428 tests in 676 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: probe 0 errors, A.2 import and one Undo from the tree entry; crops of tree item, Tools item, disabled state accepted RC-23; 8 of 8 gates green (17428 tests)
+**Notes**: Rollback tag `pre-ebnf-import-entry-points` on `e9eb18b76` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1710/result.json`.
+**Prompt document name**: 2026-12-04 17:10

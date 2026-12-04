@@ -19,3 +19,117 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Bodies moved verbatim. Eight importers outside scope (Jodie, ChatInput, jjodieProvider, AIDisclaimer, ExplainModal, DocumentationTab, SuggestedMappingsPanel, DocumentationService) keep importing from `ProviderModelSelector`, which re-exports the three names. `PROVIDER_IDS` and `modelDirectory` left its import list, used only by the moved bodies. The full-suite red-at-import count should drop from 3 to 2, not measured here.
 **Prompt document name**: 2026-12-01 22:21
+
+## 2026-12-01 — merge: ai-sanit-import into alfonso-frontend-jjtl (P-2026-12-01-2233)
+**Prompt**: `claude_2026-12-01_2233_prompt_merge_ai-sanit-import.md`, a direct merge from `lane-run merge --direct` (no session): `ai-sanit-import` at `b0d58ed77` into `alfonso-frontend-jjtl`, `--no-ff`, zero conflicts; branch commits of P-2026-12-01-2221 (discovery `8faf526ab`, fix `c20c555cf`, closure `b0d58ed77`).
+**Files touched**: merge `eceb38793`: the new UI-free module of the three preference helpers, `AIMatcher.ts` and `ProviderModelSelector.tsx` import lines, the discovery, the branch entry; this commit: this entry and the Status flip.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no. Gates on `eceb38793`: typecheck 0 errors, typecheck:scripts exit 0, build exit 0, check:docs, check:agents, check:scripts and check:addonly exit 0; vitest 17313 in 670 files with 2 red at import instead of the expected 3, because `ai-prompt-sanitization.test.ts` now loads and passes, which is the purpose of the branch.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non richiesto — no visible change.
+**Notes**: Partial only because the gate expected 3 red at import; resolved with `lane-run resolve` at 22:47. Flakes report P-2026-12-01-1227, §1.3 and §6 Q1 (second of three lanes).
+**Prompt document name**: 2026-12-01 22:33
+
+## 2026-12-01 — refactor: pure executorContext module, context-binding.test.ts loads in node
+**Prompt**: P-2026-12-01-2222, two-phase: extract the ExecutionContext construction and the singleton-rebuild rule of the JjScript executor into a pure module and test that, so `context-binding.test.ts` stops being red at import. Phase 2 after the chat's GO (C-2026-12-01-1207): names as proposed, Q1 yes, Q3 a ticket.
+**Files touched**: discovery `docs/discovery/discovery_2026-12-01_context_binding_pure.md` (121fd54cb); 8c9d12f2e: `jjscript/executor/executorContext.ts` (new), `jjscript/executor/executor.ts`, `jjscript/__tests__/context-binding.test.ts`; closure: this entry, the Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0; typecheck:scripts 0; build exit 0; vitest src/jjtl + src/jjscript 2031/2031 in 99 files, 1 red at import (`ai-prompt-sanitization.test.ts`, known); context-binding 8/8; check:scripts, check:addonly exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The prompt title says JjTL; the code is the JjScript executor (discovery §0). Mutation bench, 10 mutations of executorContext.ts, all killed (commit message of 8c9d12f2e). Not covered: the constructor and getExecutor calling the module, and the singleton identity, since the executor does not load in the bench. Red at import now 2, not 3.
+**Prompt document name**: 2026-12-01 22:22
+
+## 2026-12-01 — ticket: CLAUDE.md §17 still counts context-binding.test.ts red at import
+**Ticket**: Root `CLAUDE.md` §17 lists `src/jjscript/__tests__/context-binding.test.ts` among the three files that fail at import with `window is not defined`. Since 8c9d12f2e it imports only the pure `executor/executorContext.ts` and passes 8/8: the known red at import are two. The fix touches `CLAUDE.md` and the generated `AGENTS.md` (npm run gen:agents), out of scope for this lane by the chat's decision.
+**Priority**: low
+**Found in**: P-2026-12-01-2222
+**Detail**: `docs/discovery/discovery_2026-12-01_context_binding_pure.md` §5
+
+## 2026-12-01 — merge: ctx-binding-pure into alfonso-frontend-jjtl (P-2026-12-01-2320)
+**Prompt**: `claude_2026-12-01_2320_prompt_merge_ctx-binding-pure.md`, a direct merge by `lane-run merge --direct`, no session: `ctx-binding-pure` at `a1946af96` into `alfonso-frontend-jjtl`, merge base `d664f97da`, 4 commits on the branch side.
+**Files touched**: merge `019286029`: 6 files from the branch side (`docs/discovery/discovery_2026-12-01_context_binding_pure.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-01_2222_prompt_context_binding_import.md`, `frontend/src/jjscript/__tests__/context-binding.test.ts`, `frontend/src/jjscript/executor/executor.ts`, `frontend/src/jjscript/executor/executorContext.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `019286029` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17321 tests in 670 files, 1 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change (a pure module for the jjscript executor context); all gates green, vitest 17321 with 1 red at import, as the branch intends.
+**Notes**: Rollback tag `pre-ctx-binding-pure` on `1d717155a` (RC-31). Union: `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-01-2320/result.json`.
+**Prompt document name**: 2026-12-01 23:20
+
+## 2026-12-01 — test: UDComparator loads in node, Chromium hook timeouts, perf tag, single-shot budget dropped (P-2026-12-01-2220)
+**Prompt**: `claude_2026-12-01_2220_prompt_test_hygiene.md`, the six recommendations of §6 of `docs/discovery/discovery_2026-12-01_test_flakes.md`, accepted by Alfonso 2026-12-01 22:12. Item 5: the ticket of 2026-11-21 on `contextCeiling.test.ts` (`docs/log-inbox/multi-tab.md`) is closed, fixed by `69628b86f`, evidence in §2 of the report (0 failures in 13 runs, none in 67 merge gates); no code change.
+**Files touched**: `a2a10dc13`: `frontend/src/utils/PerformanceMetrics.ts`, `frontend/src/utils/__tests__/UDComparator.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irSelectionRing.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irCollapsedRender.test.ts`, `frontend/src/codegen/textual/__tests__/languageService.test.ts`, `frontend/src/codegen/textual/__tests__/tolerant.test.ts`, `frontend/src/codegen/textual/__tests__/outline.test.ts`, `frontend/vitest.config.ts`, `frontend/package.json`; this commit: this entry; next commit: the Status of the prompt file and RC-54 in `docs/decisions.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Touched files alone: 6 files passed, 170 passed, 3 skipped (the perf tag), load 50.52. Full `npm test` once: 670 of 670 files passed, 17317 passed, 6 skipped (3 perf), 17323 total, load 43.19 at start, 37.33 at end; trunk `019286029` recorded 17321 with UDComparator red at import, the trunk was not remeasured here. `test:perf`: 3 passed, load 41.66. typecheck 0 errors, typecheck:scripts, build, check:scripts, check:addonly exit 0.
+**Out-of-scope changes**: no. Nine code files, each one named by an item of the prompt or required by its mechanism (`vitest.config.ts` and `package.json` for item 3).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile, tests and test configuration; the product line only guards a debug global, unchanged where `window` exists.
+**Notes**: Run the wall-clock budgets with `npm run test:perf` from `frontend/` (vitest `--tagsFilter=perf`); the default `vitest run` filters the `perf` tag out in `vitest.config.ts` and reports the three tests as skipped. `tagsFilter` in the config file is honoured at run time but typed as a CLI option in vitest 4.1, hence a `@ts-expect-error`; the file is outside both typecheck projects. All runs were above load 20.
+**Prompt document name**: 2026-12-01 22:20
+
+**Ticket** (low, found in P-2026-12-01-2220): `tolerant.test.ts:401` carries a second single-shot `expect(ms).toBeLessThan(1000)` (1,001 against 6,001 objects), not in the §3.1 inventory and not touched here; and `irOmitSelfEdit.test.ts:126` keeps its `afterAll` at the 10 s default, outside this prompt's scope (its `beforeAll` already had a timeout).
+
+## 2026-12-02 — merge: test-hygiene into alfonso-frontend-jjtl (P-2026-12-02-0010)
+**Prompt**: `claude_2026-12-02_0010_prompt_merge_test-hygiene.md`, a direct merge by `lane-run merge --direct`, no session: `test-hygiene` at `a87ea8c75` into `alfonso-frontend-jjtl`, merge base `3ab6c0ac3`, 4 commits on the branch side.
+**Files touched**: merge `d67309174`: 12 files from the branch side (`docs/decisions.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-01_2220_prompt_test_hygiene.md`, `frontend/package.json`, `frontend/src/codegen/textual/__tests__/languageService.test.ts`, `frontend/src/codegen/textual/__tests__/outline.test.ts`, `frontend/src/codegen/textual/__tests__/tolerant.test.ts`, `frontend/src/components/editor-v2/nodes/__tests__/irCollapsedRender.test.ts`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d67309174` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17323 tests in 670 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change, tests and test configuration only; all gates green, vitest 17323 in 670 files, 0 red at import for the first time.
+**Notes**: Rollback tag `pre-test-hygiene` on `3f815904b` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0010/result.json`.
+**Prompt document name**: 2026-12-02 00:10
+
+## 2026-12-02 — test: perf budgets in *.perf.test.ts, second single-shot budget dropped, afterAll 60 s, CLAUDE.md §17 (P-2026-12-02-0916)
+**Prompt**: `claude_2026-12-02_0916_prompt_test_leftovers.md`, the four leftovers of P-2026-12-01-2220: the three wall-clock tests split into `*.perf.test.ts` siblings run only by `npm run test:perf`, the file naming replacing the `perf` tag; the single-shot `ms < 1000` of `tolerant.test.ts` (viii) dropped; `irOmitSelfEdit.test.ts` `afterAll` at 60 s; `CLAUDE.md` §17 brought to the measured state.
+**Files touched**: `5512d1e0f`: `frontend/vitest.config.ts`, `frontend/package.json`, `frontend/src/codegen/textual/__tests__/{languageService,outline,tolerant}.test.ts`, the three new `{languageService,outline,tolerant}.perf.test.ts` beside them, `frontend/src/components/editor-v2/viewpoint/ir/__tests__/irOmitSelfEdit.test.ts`; `b50f92b1a`: `CLAUDE.md`, `AGENTS.md` (regenerated by `npm run gen:agents`); this commit: this entry, `docs/decisions.md` (RC-55), the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-01 22:20
+**Causa**: (c)
+**Regressions**: no. Touched files alone: 4 files, 162 passed, 0 skipped, load 18.83. Full `npm test` once: 670 of 670 files passed, 17320 passed, 3 skipped, 17323 total, load 36.00 at start, 100.55 at end; trunk `d67309174` per its entry: 17317 passed, 6 skipped, 17323 total, so +3 passed and -3 skipped, the total unchanged. `test:perf`: 3 files, 3 passed, load 21.11. `vitest list`: perf mode lists the 3 siblings, default mode 670 files and none `.perf`. typecheck 0 errors, typecheck:scripts, build, check:scripts, check:addonly, check:agents, check:docs exit 0.
+**Out-of-scope changes**: no. Eleven work files, each named by an item of the prompt; `AGENTS.md` is the regenerated artifact item 4 names.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile, tests, test configuration and governance text.
+**Notes**: `test:perf` is `vitest run --mode perf`; `vitest.config.ts` is a function of `mode`. The `best` helper of `tolerant.test.ts` (v) moved with its timing. `CLAUDE.md` §17 also names `npm run test:perf` in the command list. Causa c: the inventory of RC-54 missed `:401`. Eleven files against the hard stop of ten: read as the ten work files the prompt names plus the artifact it asks to regenerate.
+**Prompt document name**: 2026-12-02 09:16
+
+**Ticket** (low, found in P-2026-12-02-0916): two wall-clock assertions remain in the default run, untagged in RC-54 and outside this prompt's scope: `tolerant.test.ts` (viii) «print within the 50 ms budget» (best of 7, `< 50`) and `languageService.test.ts` «6,000 objects: figures» (best of 7, `analysis < 1000`). Under RC-55 both belong in the `*.perf.test.ts` siblings, their counts staying behind.
+
+## 2026-12-02 — merge: test-leftovers takes alfonso-frontend-jjtl (P-2026-12-02-1013)
+**Prompt**: `claude_2026-12-02_1013_prompt_test-leftovers_take_trunk.md`, rendered by `lane-run merge --trunk-into`: the trunk `alfonso-frontend-jjtl` at `7864b4a02` into `test-leftovers` with one `--no-ff` merge commit before the branch's own merge (RC-14), merge base `a02100adb`, 32 commits on the trunk side, 4 on the branch side.
+**Files touched**: merge `cff8c1617`: 40 files from the trunk side (`docs/log-inbox/dcn.md`, `docs/log-inbox/multi-tab.md`, two discovery reports, eight prompts, `frontend/package.json`, the DCN probes and `frontend/scripts/tsconfig.probe-dcn.json`, the sim/ and viewpoint/ dash files, `jjtl/executor/executor.ts`, the guard files and their tests, and the rest); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `cff8c1617`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 671 of 671 files passed, 17327 passed, 3 skipped, 17330 total, 0 red at import, against the expectation set first from the trunk tip `7864b4a02` (671 files, 17324 passed, 6 skipped, measured read-only in `/Users/alfonso/jjodel-release`) plus the branch's +3 passed, -3 skipped (RC-55); hooks 22 files, 990 passed, equal to the trunk; build exit 0, chunk-size warning only; check:docs 5/5; check:scripts PASS; check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: no visible change on the branch (tests, test config, CLAUDE.md §17, AGENTS.md); no visual probe needed; all gates green, 671 files, 17327 passed, 3 skipped, 0 red at import.
+**Notes**: merge-tree re-measured: zero conflicts. Union: none, `docs/decisions.md` and the inboxes auto-merged; 8 probes once each, control RC-56 absent. `frontend/package.json`, changed on both sides, read whole: branch `test:perf` and trunk `typecheck:probe-dcn` side by side, each key once. check:docs counts 5 checks, not the 4 the prompt expected (Check E). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:13.
+**Prompt document name**: 2026-12-02 10:13
+
+## 2026-12-02 — merge: test-leftovers into alfonso-frontend-jjtl (P-2026-12-02-1052)
+**Prompt**: `claude_2026-12-02_1052_prompt_merge_test-leftovers.md`, rendered by `lane-run merge`: `test-leftovers` at `c47274242` into `alfonso-frontend-jjtl` with one `--no-ff` merge commit of the explicit sha (RC-14), merge base `7864b4a02`, 7 commits on each side.
+**Files touched**: merge `5ef0f08ad`: the 15 branch files (`AGENTS.md`, `CLAUDE.md`, `docs/decisions.md`, `docs/log-inbox/harness.md`, two prompts, `frontend/package.json`, `frontend/vitest.config.ts`, three `*.perf.test.ts` and their three `*.test.ts`, `irOmitSelfEdit.test.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `5ef0f08ad`: typecheck exit 0, no `error TS`; typecheck:scripts exit 0; vitest 671 of 671 files passed, 17337 passed, 3 skipped, 17340 total, 0 failed, 0 red at import, against the expectation set first of 17336 (trunk tip 17336, branch net 0); a JSON rerun counted 17336, matching `vitest list` per file (merge minus branch: +6 in `dcnToEsm.test.ts`); hooks 989/990 at load 77, the `laneTracking` timeout and a `laneRun` port in use pass alone 236/236; build exit 0, chunk-size warning only; check:docs 5/5; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: tests, test config, CLAUDE.md §17 and AGENTS.md only, no visible change, no smoke on 3001 needed.
+**Notes**: merge-tree re-measured: zero conflicts, no file on both sides, no union. 5 probes as expected (RC-55 once, RC-56 absent, three headings once). Governance files on the branch: `AGENTS.md`, `CLAUDE.md`, go-ahead 10:52. The tip moved by two docs-only commits of another chat (`284c42eda`, `a61c9444f`), accepted as trunk; first parent `a61c9444f`. The +4 of the first vitest run is not traced. Lane board untouched.
+**Prompt document name**: 2026-12-02 10:52

@@ -88,7 +88,7 @@ export function DeriveViewpointForm(props: DeriveViewpointFormProps): ReactEleme
         <div className="sim-roles-modal derive-viewpoint-dialog" role="dialog" aria-modal="true" aria-labelledby={TITLE_ID} tabIndex={-1}>
             <div className="sim-roles-modal__header">
                 <div className="sim-roles-modal__title-row">
-                    <h2 className="sim-roles-modal__title" id={TITLE_ID}>{`Derive viewpoint — ${metamodelName}`}</h2>
+                    <h2 className="sim-roles-modal__title" id={TITLE_ID}>{`Derive viewpoint: ${metamodelName}`}</h2>
                     <button type="button" className="sim-roles-modal__close" title="Close" aria-label="Close" onClick={onCancel}>
                         <i className="bi bi-x-lg" aria-hidden="true" />
                     </button>

@@ -25,7 +25,7 @@ import { FeaturesPalette, getFeatureByDragType } from "../../FeaturesPalette";
 import { installCanvasExportListener, findActiveCanvas } from "../../../services/CanvasExportService";
 import { EditorSwitch } from "./EditorSwitch";
 import { resolveVertexLayoutWrite, type VertexLayoutSource } from "../../editor-v2/viewpoint/layout/vertexLayout";
-import { getActiveLayoutKey } from "../../editor-v2/viewpoint/layout/vertexLayoutAdapter";
+import { ABSTRACT_SYNTAX_LAYOUT_KEY } from "../../editor-v2/viewpoint/layout/vertexLayoutAdapter";
 import DockManager from "../DockManager";
 
 // File > Export Canvas: one listener for the whole app and for the canvas of every tab, metamodel and model,
@@ -118,9 +118,10 @@ function MetamodelTabComponent(props: AllProps) {
                         // resolver as editor-v2. On a metamodel the viewpoint selector is not
                         // rendered by design (EditorSwitch/Toolbar gate on isMetamodel), so the
                         // key here is always ABSTRACT_SYNTAX_LAYOUT_KEY — a metamodel is a model
-                        // that only ever has abstract syntax (ratified 2026-08-24).
+                        // that only ever has abstract syntax (ratified 2026-08-24). Named, not read
+                        // off the root: a model tab's exclusive viewpoint sets the root too.
                         const raw: any = tm.node!.__raw;
-                        const write = resolveVertexLayoutWrite(raw as VertexLayoutSource, { x: dropX, y: dropY }, getActiveLayoutKey());
+                        const write = resolveVertexLayoutWrite(raw as VertexLayoutSource, { x: dropX, y: dropY }, ABSTRACT_SYNTAX_LAYOUT_KEY);
                         TRANSACTION('Set drop position', () => {
                             if (write.target === 'dictionary') {
                                 SetFieldAction.new(raw, 'layoutByViewpoint', { [write.vpId]: write.record }, '+=', false);

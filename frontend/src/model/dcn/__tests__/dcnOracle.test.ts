@@ -263,13 +263,43 @@ function esmSide(spec: EsmSpec, alphabet: readonly string[], variables: Variable
     return { run: { net, config: { state: net.initial, event: null }, guards, actions, alphabet }, view };
 }
 
-interface OracleOf { planDefects?: unknown[]; variables?: VariableSpec[]; dcnEdit?: (m: Model) => void }
+interface OracleOf { planDefects?: unknown[]; variables?: VariableSpec[]; dcnEdit?: (m: Model) => void; product?: boolean }
+
+/**
+ * The same generated model with its machine written as a product machine of one pair (R-DCN-72): no viewpoint, a
+ * `pairs` slot, and every state's own `classes` and `reason` made wrong, the right ones only in its `parts`.
+ */
+function asProduct(side: EsmOracleSide): EsmOracleSide {
+    const v = side.view;
+    const extra: Record<string, { cls: string; slots: Record<string, readonly unknown[]> }> = {
+        P_pair: { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'] } },
+    };
+    const machine = 'M_c1_Level';
+    const states = v.values(machine, 'states').map(String);
+    for (const st of states) {
+        extra[`P_part_${st}`] = { cls: 'MachinePair', slots: { object: ['c1'], viewpoint: ['Level'], classes: v.values(st, 'classes'), reason: v.values(st, 'reason') } };
+    }
+    const values = (id: string, feature: string): readonly unknown[] => {
+        if (extra[id]) return (extra[id].slots[feature] ?? []).filter(x => x !== null && x !== undefined && x !== '');
+        if (id === machine && feature === 'viewpoint') return [];
+        if (id === machine && feature === 'pairs') return ['P_pair'];
+        if (states.includes(id) && feature === 'parts') return [`P_part_${id}`];
+        if (states.includes(id) && feature === 'classes') return [`c1_Level::${v.values(id, 'classes').join() || 'none'}`];
+        if (states.includes(id) && feature === 'reason') return ['ambiguous'];
+        return v.values(id, feature);
+    };
+    return {
+        ...side,
+        view: { objects: () => [...v.objects(), ...Object.keys(extra)], classOf: id => extra[id]?.cls ?? v.classOf(id), values, nameOf: id => (extra[id] ? id : v.nameOf(id)) },
+    };
+}
 
 function oracleOf(edit?: (spec: EsmSpec) => void, options: OracleOf = {}) {
     const d = dcnSide(options.dcnEdit);
     const spec = esmSpec(d.compiled);
     edit?.(spec);
-    const oracle: Oracle = createOracle(d.side, esmSide(spec, d.side.run.alphabet, options.variables), {
+    const esm = esmSide(spec, d.side.run.alphabet, options.variables);
+    const oracle: Oracle = createOracle(d.side, options.product ? asProduct(esm) : esm, {
         model: 'counter', context: 'test: dcnNucleus over freezeSnapshot (as dcnStep.test.ts)', planDefects: options.planDefects,
     });
     const id = (element: string) => entryOf(d.compiled, element);
@@ -342,6 +372,27 @@ describe('dcnOracle: a bisimilar pair', () => {
         expect(where).toContain('guard t1');
         const b = oracle.bfs({ reduction: [{ object: 'c1', feature: 'n' }] });
         expect(oracle.report({ bfs: b }).certified).toBe(false);
+    });
+});
+
+// ── a product machine (R-DCN-72) ─────────────────────────────────────────────
+
+describe('dcnOracle: a product state is projected onto each pair (R-DCN-72)', () => {
+    it('the bridge keys the pair to the product machine and reads the parts (mutant: pairs ignored is a 0-machine defect)', () => {
+        const { oracle } = oracleOf(undefined, { product: true });
+        expect(oracle.bridge.defects).toEqual([]);
+        expect(oracle.bridge.machines.map(m => [m.viewpoint, m.pairs])).toEqual([[null, [{ object: 'c1', viewpoint: 'Level' }]]]);
+        expect(oracle.bridge.states.get('S_Low')!.parts).toEqual([{ object: 'c1', viewpoint: 'Level', classes: 'Low', reason: null }]);
+    });
+
+    it('walks and BFS compare each pair against its part, a halt against the halting part (mutant: the state classes or reason read)', () => {
+        const { oracle } = oracleOf(undefined, { product: true });
+        const w = oracle.walks(Array.from({ length: 40 }, (_, i) => 1000 + i), 30);
+        expect(w.divergences).toBe(0);
+        expect(Object.keys(w.haltsByReason).every(k => k === 'unclassified c1/Level')).toBe(true);
+        expect(Object.keys(w.haltsByReason).length).toBe(1);
+        const b = oracle.bfs();
+        expect([b.divergences, b.states, b.exhausted]).toEqual([0, 6, true]);
     });
 });
 
@@ -513,5 +564,79 @@ describe('dcnOracle: the bridge never certifies with a defect', () => {
         });
         expect(oracle.bridge.defects).toContain("the DCN name 'c1' is not unique (2 instances)");
         expect(oracle.report({ replay: oracle.replay([]) }).certified).toBe(false);
+    });
+});
+
+// ── a defective plan: the modes are skipped unless forced (P-2026-12-02-1000, D4) ──
+
+describe('dcnOracle: a plan with defects skips walks, BFS and replay', () => {
+    const DEFECTS = [{ kind: 'redefinition', entry: 'e1', text: 'one' }, { kind: 'two-machines', entry: 'e2', text: 'two' }];
+    const SCENARIO = ['mon_grow', 'op_mark', 'op_reset', 'mon_grow', 'mon_grow', 'op_mark', 'op_bump'];
+
+    it('three skipped results, the defects listed verbatim, never certified (mutant: no skip, or certified ignores skipped)', () => {
+        const { oracle, id } = oracleOf(undefined, { planDefects: DEFECTS });
+        const w = oracle.walks([1, 2, 3], 20);
+        const b = oracle.bfs();
+        const r = oracle.replay(SCENARIO.map(id));
+        expect(w.skipped).toBe('plan defects');
+        expect(w.walks).toBe(0);
+        expect(w.steps).toBe(0);
+        expect(w.perWalk).toEqual([]);
+        expect(b.skipped).toBe('plan defects');
+        expect(b.states).toBe(0);
+        expect(b.edges).toBe(0);
+        expect(b.exhausted).toBe(false);
+        expect(r.skipped).toBe('plan defects');
+        expect(r.steps).toBe(0);
+        const report = oracle.report({ walks: w, bfs: b, replay: r });
+        expect(report.certified).toBe(false);
+        expect(report.bridge.planDefects).toEqual(DEFECTS);
+        expect(report.bridge.defects).toContain('the plan reports 2 defect(s)');
+        expect(JSON.parse(JSON.stringify(report))).toEqual(report);
+    });
+
+    it('with force the modes run as on a plan with no defects, and still never certify (mutant: force ignored)', () => {
+        const clean = oracleOf();
+        const { oracle, id } = oracleOf(undefined, { planDefects: DEFECTS });
+        const seeds = Array.from({ length: 10 }, (_, i) => 1000 + i);
+        const w = oracle.walks(seeds, 30, { force: true });
+        const b = oracle.bfs({}, { force: true });
+        const r = oracle.replay(SCENARIO.map(id), { force: true });
+        expect(w.skipped).toBeUndefined();
+        expect(b.skipped).toBeUndefined();
+        expect(r.skipped).toBeUndefined();
+        expect(w.perWalk).toEqual(clean.oracle.walks(seeds, 30).perWalk);
+        expect(b.states).toBe(6);
+        expect(b.exhausted).toBe(true);
+        expect(r.end).toBe('halt');
+        expect(r.steps).toBe(7);
+        expect(oracle.report({ walks: w, bfs: b, replay: r }).certified).toBe(false);
+    });
+
+    it('a skipped mode alone is never certified, even with a clean bridge (mutant: certified ignores skipped)', () => {
+        const { oracle } = oracleOf();
+        const skipped = { ...oracle.walks([1], 5), skipped: 'plan defects' as const };
+        expect(oracle.report({ walks: skipped }).certified).toBe(false);
+        const b = { ...oracle.bfs(), skipped: 'plan defects' as const };
+        expect(oracle.report({ bfs: b }).certified).toBe(false);
+        const r = { ...oracle.replay([]), skipped: 'plan defects' as const };
+        expect(oracle.report({ replay: r }).certified).toBe(false);
+    });
+
+    it('a plan with no defects: nothing skipped, no planDefects field, force changes nothing (mutant: skip on an empty plan)', () => {
+        const { oracle, id } = oracleOf(undefined, { planDefects: [] });
+        const seeds = [1, 2, 3, 4, 5];
+        const w = oracle.walks(seeds, 20);
+        const b = oracle.bfs();
+        const r = oracle.replay(SCENARIO.map(id));
+        expect(w.skipped).toBeUndefined();
+        expect(b.skipped).toBeUndefined();
+        expect(r.skipped).toBeUndefined();
+        expect('skipped' in w || 'skipped' in b || 'skipped' in r).toBe(false);
+        expect(oracle.walks(seeds, 20, { force: true }).perWalk).toEqual(w.perWalk);
+        expect(oracle.bfs({}, { force: true }).states).toBe(b.states);
+        const report = oracle.report({ walks: w, bfs: b, replay: r });
+        expect(report.certified).toBe(true);
+        expect('planDefects' in report.bridge).toBe(false);
     });
 });

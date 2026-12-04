@@ -36,8 +36,8 @@ describe('(1) the four shapes of the port line, and what they refuse', () => {
         const g = portGrammar();
         expect(ebnfLine(g, 'Module')).toBe('Module ::= "Module" [name=NAME] "{" {"input" inputs+=Port} {"output" outputs+=Port} "}" ;');
         expect(ebnfLine(g, 'Port')).toBe('Port ::= [name=NAME] ":" type=Type_ ["=" driver=Expr_] ;');
-        expect(ebnfLine(g, 'Word')).toBe('Word ::= "Word" "(" width=INT ")" ;');
-        expect(ebnfLine(g, 'Ref')).toBe('Ref ::= name=NAME | "{" "}" ;');
+        expect(ebnfLine(g, 'Word')).toBe('Word ::= "Word" "(" width=INT ")" ; (* extends Type *)');
+        expect(ebnfLine(g, 'Ref')).toBe('Ref ::= name=NAME | "{" "}" ; (* extends Expr *)');
     });
 
     it('a feature keyword may be one punctuation token; not a word with a space, a quote or "@"', () => {

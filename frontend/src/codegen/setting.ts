@@ -93,6 +93,34 @@ export function codePillVisible(
     return present(bag?.genTemplates) || present(bag?.genGenerators);
 }
 
+/**
+ * Why «Import from EBNF» is disabled on the metamodel `metamodelId`, or null, for its entries outside the textual tab
+ * (the Megamodel tree's row menu and Tools, P-2026-12-04-1640): the rule of TextualTab.tsx `ebnfImportBlocker`, with
+ * its messages, read off the D-layer records as openTextualTab.tsx `importEbnf` refuses (syntaxRecord.ts
+ * `elementIdsOf`: a class or an enumeration in a package or a subpackage, cycle-safe). Not imported from there: this
+ * module loads with the setting off and holds nothing of the generator (R-GEN-2).
+ */
+export function ebnfImportEntryBlocker(lookup: Readonly<Record<string, any>>, metamodelId: string): string | null {
+    const mm = lookup[metamodelId];
+    if (!mm || mm.className !== 'DModel' || mm.isMetamodel !== true) return 'The metamodel cannot be read.';
+    const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : []);
+    const seen = new Set<string>();
+    const pending = ids(mm.packages);
+    while (pending.length) {
+        const pkgId = pending.pop() as string;
+        if (seen.has(pkgId)) continue;
+        seen.add(pkgId);
+        const pkg = lookup[pkgId];
+        if (!pkg) continue;
+        for (const id of [...ids(pkg.classes), ...ids(pkg.enumerators), ...ids(pkg.classifiers)]) {
+            const kind = lookup[id]?.className;
+            if (kind === 'DClass' || kind === 'DEnumerator') return 'Import from EBNF builds a metamodel: this one already has classes or enumerations.';
+        }
+        pending.push(...ids(pkg.subpackages));
+    }
+    return null;
+}
+
 /** The id of the default generator, as `engine/generatorCodec.ts` names it (`DEFAULT_GENERATOR_ID`), not imported. */
 const DEFAULT_ENTRY_ID = 'default';
 

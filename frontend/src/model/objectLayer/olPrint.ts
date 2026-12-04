@@ -75,6 +75,7 @@ function operationLines(op: OlOperation): string[] {
     if (op.triggers?.length) head.push(`on ${op.triggers.join(', ')}`);
     const out = [head.join(' ')];
     if (op.pre) out.push(`  when ${olPrintExpression(op.pre)}`);
+    if (op.haltWhen) out.push(`  halt when ${olPrintExpression(op.haltWhen)}`);
     out.push(`  do   ${op.body.length > 0 ? op.body.map(actionText).join(',\n       ') : 'skip'}`);
     return out;
 }
@@ -96,6 +97,7 @@ function objectText(o: OlObject): string {
 export function olPrintFormula(f: OlFormula): string {
     switch (f.kind) {
         case 'atom': return olPrintExpression(f.expr);
+        case 'halted': return 'halted';
         case 'and': case 'or': case 'implies': case 'U': return `(${olPrintFormula(f.left)} ${f.kind} ${olPrintFormula(f.right)})`;
         default: return `${f.kind} ${olPrintFormula(f.arg)}`;
     }
@@ -108,6 +110,7 @@ export function olPrint(p: OlProgram): string {
     for (const i of p.inputs ?? []) out.push(`input ${i.name} : ${typeText(i.type)}`);
     for (const c of p.classes) out.push(...classLines(c));
     for (const o of p.objects) out.push(objectText(o));
+    for (const e of p.haltUnless ?? []) out.push(`halt unless ${olPrintExpression(e)}`);
     for (const s of p.properties ?? []) out.push(`${s.kind} ${olPrintFormula(s.formula)}`);
     return `${out.join('\n')}\n`;
 }

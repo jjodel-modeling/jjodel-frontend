@@ -265,11 +265,20 @@ export function showMembersChoice({ state, actions }: CanvasView): ViewChoice {
     };
 }
 
-/** The chip's popover: the notations, «Show members» after a hairline, then the rest of `syntaxChoices`. */
+/**
+ * The chip's popover: the notations, «Show members» after a hairline, then the rest of `syntaxChoices`. A section
+ * runs from its heading to the next heading or hairline; one with a single option shows no heading, so the popover
+ * does not read «Abstract syntax» twice in a row (P-2026-12-01-2223). View › Syntax keeps every heading.
+ */
 export function syntaxChipChoices(view: CanvasView): ViewChoice[] {
     const syntax = syntaxChoices(view);
     const n = NOTATION_OPTIONS.length;
-    return [...syntax.slice(0, n), { ...showMembersChoice(view), sep: true }, ...syntax.slice(n)];
+    const out = [...syntax.slice(0, n), { ...showMembersChoice(view), sep: true }, ...syntax.slice(n)];
+    return out.map((c, i) => {
+        if (!c.section) return c;
+        const next = out[i + 1];
+        return next && !next.section && !next.sep ? c : { ...c, section: undefined };
+    });
 }
 
 /** What the chip reads: the notation on abstract syntax, the viewpoint's name otherwise. */

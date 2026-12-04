@@ -591,7 +591,7 @@ export const FormAuthoringBody: React.FC<FormAuthoringBodyProps> = ({ draft, tar
                             </span>
                             {' ('}
                             <code>{provenanceEvidence(provenance)}</code>
-                            {') — overridden by this view · '}
+                            {'), overridden by this view · '}
                             {/* The same key both surfaces write: Reset removes the entry from
                                 `widgets`, which is what makes the ladder's rung 0 disappear
                                 too. No second store of provenance to keep in step. */}

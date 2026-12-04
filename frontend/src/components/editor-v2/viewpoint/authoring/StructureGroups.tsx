@@ -384,7 +384,7 @@ export const StructureHiddenSummary: React.FC<StructureHiddenSummaryProps> = ({ 
         <div className="ir-structure-group__hidden">
             <i className="bi bi-eye-slash" />
             <span>
-                {'Not shown — '}
+                {'Not shown: '}
                 {notes.map((n, i) => (
                     <React.Fragment key={n.cause}>
                         {i > 0 ? ' · ' : ''}

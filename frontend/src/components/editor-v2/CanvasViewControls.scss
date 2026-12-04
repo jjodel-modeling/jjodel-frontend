@@ -89,11 +89,18 @@
     }
 }
 
+// The description yields and wraps, so the label beside it reads in full («Show members» was cut to «Sho…»,
+// P-2026-12-01-2223); the label's ellipsis stays for a viewpoint name, which carries no description.
 .toolbar-viewpoint-menu__desc {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: 11px;
     color: var(--color-text-placeholder, #94a3b8);
-    white-space: nowrap;
+    white-space: normal;
+}
+
+.toolbar-viewpoint-menu__label:has(+ .toolbar-viewpoint-menu__desc) {
+    flex-shrink: 0;
 }
 
 // The same descriptions in View › Syntax and View › Colors (Navbar.tsx): those entries are enabled only while a canvas

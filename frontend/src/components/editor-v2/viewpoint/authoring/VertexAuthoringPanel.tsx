@@ -760,7 +760,7 @@ export const VertexAuthoringPanel: React.FC<VertexAuthoringPanelProps> = ({ view
                     <HelpText icon={false}>
                         {radiusIgnored
                             ? `${FORM_OPTIONS.find(o => o.value === scalarForm)?.label ?? scalarForm} ignores the corner radius: its roundness is the shape itself.`
-                            : 'Rounds every vertex of the shape — rectangles, diamonds, hexagons, parallelograms alike. 0 keeps sharp corners.'}
+                            : 'Rounds every vertex of the shape: rectangles, diamonds, hexagons, parallelograms alike. 0 keeps sharp corners.'}
                     </HelpText>
                 </div>
 

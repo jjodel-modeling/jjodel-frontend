@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-01-2215
 Chat: C-2026-12-01-0710
 Request: https://claude.ai/code/session_01DQt9R6MuZcZm6UjWyMm9oA (Alfonso, 2026-12-01 22:12: «riprendi»; P-2026-12-01-1450 died after committing the bench, with the BFS mode uncommitted)
-Status: da eseguire
+Status: eseguito 2026-12-01 · lane dcn-oracle-f2 · 0aa3df2ea · event sample is 49 of 209, not 30 as the prompt stated
 Lane: fast (closure of P-2026-12-01-1040 and P-2026-12-01-1450)
 Depends: P-2026-12-01-1450
 Front: dcn

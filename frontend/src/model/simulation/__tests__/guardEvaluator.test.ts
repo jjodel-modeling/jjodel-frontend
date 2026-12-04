@@ -340,6 +340,35 @@ describe('guards read σ through the adapter, on the Petri core', () => {
     });
 });
 
+describe('an absent enumeration literal names the qualified form and the enumeration (P-2026-12-02-0926)', () => {
+    const Enumeration = shell('Enumeration');
+    // As the DCN binding binds it (R-DCN-66), and as the snapshot bound it before: the model object, no literal.
+    const literals = { Status: { OK: 'OK', Fault: 'Fault' } };
+    const modelObject = { Status: { id: 'o_status', __type: 'Object', name: 'Status', instanceOf: Enumeration, instanceof: Enumeration, parent: null } };
+
+    it('a literal the enumeration lacks (mutant: the enumeration record not recognised)', () => {
+        expect(run("Status.Faulty == 'OK'", 'o_t1', null, literals)).toEqual({
+            kind: 'defect', reason: 'absent-identifier',
+            detail: "'Status.Faulty' does not exist: no literal 'Faulty' in the enumeration 'Status'; maybe 'Status.Fault'",
+        });
+        expect(run("Status.OK == 'OK'", 'o_t1', null, literals)).toEqual({ kind: 'true' });
+    });
+
+    it('an enumeration bound to its model object, the shape before R-DCN-66 (mutant: the Enumeration handle not recognised)', () => {
+        expect(run("self.count == 2 and Status.Fault == 'Fault'", 'o_t1', null, modelObject)).toEqual({
+            kind: 'defect', reason: 'absent-identifier',
+            detail: "'Status.Fault' does not exist: 'Status' is bound to the model object of the enumeration, which carries no literal; 'Fault' was looked up there",
+        });
+    });
+
+    it('any other absent read keeps its message (mutant: every qualified read rewritten)', () => {
+        expect(run('d1.missing == 1')).toEqual({ kind: 'defect', reason: 'absent-identifier', detail: "'missing' does not exist" });
+        expect(run('nowhere == 1')).toMatchObject({ kind: 'defect', reason: 'absent-identifier' });
+        const bare = run('nowhere == 1');
+        expect(bare.kind === 'defect' && bare.detail).toMatch(/^'nowhere' does not exist/);
+    });
+});
+
 describe('forall / exists over several variables (R-FA, P-2026-11-02-1330)', () => {
     it('exists over two variables is a verdict', () => {
         expect(run('exists a, b in Transition.instances | a != b and a.count + b.count == 7')).toEqual({ kind: 'true' });

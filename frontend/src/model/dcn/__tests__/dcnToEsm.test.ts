@@ -11,6 +11,7 @@
  * stand for the `.jjtl`'s `translate(term, map)` with the machine's map: a place substitution.
  */
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { JjelValue } from '../../../jjel/evaluator';
 import { parseAction, parseExpressionStrict } from '../../../jjel/parser';
@@ -19,6 +20,7 @@ import { printAction, printJjel, slotPlace, statePlace, substitute, substituteAc
 import { encodeRoleValues } from '../../simulation/roleCatalog';
 import { dcnStcFromRoles } from '../../simulation/dcn/dcnRoles';
 import type { DcnStc } from '../../simulation/dcn/dcnRoles';
+import { compileDcn } from '../../simulation/dcn/dcnCompile';
 import type { DcnCompileInput, DcnReadView } from '../../simulation/dcn/dcnCompile';
 import { freezeSnapshot } from '../../simulation/guardContext';
 import type { SimSnapshot } from '../../simulation/guardContext';
@@ -429,14 +431,19 @@ describe('dcnToEsm: defects, not throws', () => {
         expect(d[0].machine).toBe('wau1_Alert');
     });
 
-    it('a sensor operation that writes a reading Alert reads moves two machines (R-DCN-50)', () => {
-        const p = plan(false, m => {
-            m.op_TempSensor_heat = { meta: 'Operation', name: 'heat', attrs: { 'Operation.body': ['self.value := self.value + 1'] } };
-            m.TempSensor.refs!['Class.ownedOperations'].push('op_TempSensor_heat');
+    it('a sensor operation that writes a reading Alert reads moves two machines: one product machine, no defect (R-DCN-72, was R-DCN-50)', () => {
+        const p = plan(true, m => {
+            // `cool` itself gets no transition: `wp` leaves atoms like `0 >= 0`, which classificationSpace does not fold,
+            // and the product's domains are past its cap (a `space` defect per candidate); measured, out of S2's scope.
+            m.op_TempSensor_cool = { meta: 'Operation', name: 'cool', attrs: { 'Operation.body': ['self.value := 0'] } };
+            m.TempSensor.refs!['Class.ownedOperations'].push('op_TempSensor_cool');
         });
-        const d = p.defects.filter(x => x.code === 'two-machines');
-        expect(d.map(x => x.detail)).toEqual(['temp.heat moves temp and wau1_Alert in one step (R-DCN-50)']);
-        expect(machine(p, 'temp').transitions.map(t => t.element)).toEqual(['injectFailure', 'reset']);
+        expect(p.defects.filter(x => x.code !== 'space')).toEqual([]);
+        expect(p.machines.map(m => m.name)).not.toContain('temp');
+        const product = p.machines.find(m => m.pairs?.some(x => x.object === 'temp'))!;
+        expect(product.pairs!.map(x => `${x.object}/${x.viewpoint}`).sort()).toEqual(['temp/null', 'wau1/Alert']);
+        expect([...new Set(product.transitions.map(t => t.element))]).toEqual(expect.arrayContaining(['injectFailure', 'reset']));
+        expect(p.defects.every(x => x.machine === product.name && /cool/.test(x.detail))).toBe(true);
     });
 
     it('the input model is not mutated', () => {
@@ -445,5 +452,268 @@ describe('dcnToEsm: defects, not throws', () => {
         const compile: DcnCompileInput = { modelId: 'drone', stc: STC, binding: BINDING, view: viewOf(m), features: FEATURES };
         planDcnToEsm({ compile, snapshot: snapshotOf(m), options: { upper: UPPER } });
         expect(JSON.stringify(m)).toBe(before);
+    });
+});
+
+// ── redefinitions, classification tests, foreign slots (slice S1, P-2026-12-02-1001) ──
+
+/**
+ * A hand-made fragment of the crossing (docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md §1): two lights
+ * `a` and `b`, opposite of each other, both Red at σ0. `Light` has the static `switch` (pre `false` by default, empty
+ * body), `arrive` and `breakDown`; Aspect {Red, Green} redefines `switch` (and `arrive` when asked); Mode {Normal,
+ * Flashing} reads `fault`.
+ */
+interface OpText { pre?: string; body: string[] }
+interface Fragment {
+    staticSwitchPre?: string;
+    redSwitchPre?: string;
+    greenSwitchPre?: string;
+    staticArrive?: OpText;
+    redArrive?: OpText;
+    /** S2: a viewpoint Demand {Waiting, Flowing} reading `queue` and `color`, so `switch` moves Aspect and Demand. */
+    demand?: boolean;
+    /** S2: Mode reads `self.opposite.fault` too, so `breakDown` of a moves a_Mode and b_Mode. */
+    modeReadsOpposite?: boolean;
+}
+
+function fragmentModel(f: Fragment): Model {
+    const m: Model = {};
+    const add = (id: string, o: Obj) => { m[id] = o; };
+    const push = (id: string, ref: string, ...targets: string[]) => {
+        const refs = (m[id].refs ??= {});
+        (refs[ref] ??= []).push(...targets);
+    };
+    for (const p of ['Integer', 'Boolean']) add(p, { meta: 'PrimitiveType', name: p });
+    add('Color', { meta: 'Enumeration', name: 'Color' });
+    for (const l of ['R', 'G', 'Y']) {
+        add(`lit_${l}`, { meta: 'EnumerationLiteral', name: l, refs: { 'InstanceSpecification.classifier': ['Color'] } });
+        push('Color', 'Enumeration.ownedLiterals', `lit_${l}`);
+    }
+    const prop = (owner: string, ref: string, id: string, name: string, type: string, range?: Range, extra: Record<string, unknown> = {}) => {
+        const attrs: Record<string, unknown> = { ...extra };
+        if (range) { attrs['Property.rangeMin'] = range[0]; attrs['Property.rangeMax'] = range[1]; }
+        add(id, { meta: 'Property', name, refs: { 'TypedElement.type': [type] }, attrs });
+        push(owner, ref, id);
+    };
+    const op = (owner: string, ref: string, id: string, name: string, t: OpText, redefines?: string) => {
+        const attrs: Record<string, unknown> = { 'Operation.body': t.body };
+        if (t.pre !== undefined) attrs['Operation.pre'] = t.pre;
+        add(id, { meta: 'Operation', name, attrs, ...(redefines ? { refs: { 'Operation.redefines': [redefines] } } : {}) });
+        push(owner, ref, id);
+    };
+    const dyn = (vp: string, id: string, inv: string) => {
+        add(id, { meta: 'DynamicClass', name: id, attrs: { 'DynamicClass.invariant': inv } });
+        push(vp, 'Viewpoint.classes', id);
+    };
+
+    add('Light', { meta: 'StaticClass', name: 'Light', attrs: { 'Classifier.isAbstract': false } });
+    prop('Light', 'Class.ownedAttributes', 'p_color', 'color', 'Color');
+    prop('Light', 'Class.ownedAttributes', 'p_timer', 'timer', 'Integer', [0, 3]);
+    prop('Light', 'Class.ownedAttributes', 'p_queue', 'queue', 'Integer', [0, 3]);
+    prop('Light', 'Class.ownedAttributes', 'p_fault', 'fault', 'Boolean');
+    prop('Light', 'Class.ownedAttributes', 'p_opposite', 'opposite', 'Light', undefined, { [UPPER]: 1 });
+    op('Light', 'Class.ownedOperations', 'op_switch', 'switch', { pre: f.staticSwitchPre ?? 'false', body: [] });
+    op('Light', 'Class.ownedOperations', 'op_arrive', 'arrive', f.staticArrive ?? { body: [] });
+    op('Light', 'Class.ownedOperations', 'op_breakDown', 'breakDown', { body: ['self.fault := true'] });
+
+    add('Aspect', { meta: 'Viewpoint', name: 'Aspect', attrs: { 'Viewpoint.isOverlapping': false, 'Viewpoint.isComplete': true } });
+    push('Light', 'StaticClass.viewpoints', 'Aspect');
+    dyn('Aspect', 'Red', "self.color == 'R'");
+    op('Red', 'DynamicClass.operations', 'op_Red_switch', 'switch',
+        { pre: f.redSwitchPre ?? 'self.timer == 0', body: ["self.color := 'G'", 'self.timer := 3'] }, 'op_switch');
+    if (f.redArrive) op('Red', 'DynamicClass.operations', 'op_Red_arrive', 'arrive', f.redArrive, 'op_arrive');
+    dyn('Aspect', 'Green', "self.color == 'G'");
+    op('Green', 'DynamicClass.operations', 'op_Green_switch', 'switch',
+        { pre: f.greenSwitchPre ?? 'self.timer == 0', body: ["self.color := 'R'"] }, 'op_switch');
+    add('Mode', { meta: 'Viewpoint', name: 'Mode', attrs: { 'Viewpoint.isOverlapping': false, 'Viewpoint.isComplete': true } });
+    push('Light', 'StaticClass.viewpoints', 'Mode');
+    dyn('Mode', 'Normal', f.modeReadsOpposite ? 'not self.fault and not self.opposite.fault' : 'not self.fault');
+    dyn('Mode', 'Flashing', f.modeReadsOpposite ? 'self.fault or self.opposite.fault' : 'self.fault');
+    if (f.demand) {
+        add('Demand', { meta: 'Viewpoint', name: 'Demand', attrs: { 'Viewpoint.isOverlapping': false, 'Viewpoint.isComplete': true } });
+        push('Light', 'StaticClass.viewpoints', 'Demand');
+        dyn('Demand', 'Waiting', "self.queue > 0 and self.color == 'R'");
+        dyn('Demand', 'Flowing', "not (self.queue > 0 and self.color == 'R')");
+    }
+
+    const slot = (inst: string, id: string, feature: string, v: Obj) => {
+        add(`${id}_v0`, v);
+        add(id, { meta: 'Slot', refs: { 'Slot.definingFeature': [feature], 'Slot.values': [`${id}_v0`] } });
+        push(inst, 'InstanceSpecification.slots', id);
+    };
+    const int = (n: number): Obj => ({ meta: 'LiteralInteger', attrs: { 'LiteralInteger.value': n } });
+    const bool = (b: boolean): Obj => ({ meta: 'LiteralBoolean', attrs: { 'LiteralBoolean.value': b } });
+    const ref = (target: string): Obj => ({ meta: 'InstanceValue', refs: { 'InstanceValue.instance': [target] } });
+    for (const [o, other] of [['a', 'b'], ['b', 'a']]) {
+        add(o, { meta: 'InstanceSpecification', name: o, refs: { 'InstanceSpecification.classifier': ['Light'] } });
+        slot(o, `s_${o}_color`, 'p_color', ref('lit_R'));
+        slot(o, `s_${o}_timer`, 'p_timer', int(0));
+        slot(o, `s_${o}_queue`, 'p_queue', int(0));
+        slot(o, `s_${o}_fault`, 'p_fault', bool(false));
+        slot(o, `s_${o}_opposite`, 'p_opposite', ref(other));
+    }
+    return m;
+}
+
+function fragmentInput(f: Fragment): DcnCompileInput {
+    return { modelId: 'fragment', stc: STC, binding: BINDING, view: viewOf(fragmentModel(f)), features: FEATURES };
+}
+
+function planFragment(f: Fragment): EsmPlan {
+    const m = fragmentModel(f);
+    const compile: DcnCompileInput = { modelId: 'fragment', stc: STC, binding: BINDING, view: viewOf(m), features: FEATURES };
+    return planDcnToEsm({ compile, snapshot: snapshotOf(m), options: { upper: UPPER } });
+}
+
+/** The entry id of the static operation `op` of instance `o`. */
+function staticEntry(f: Fragment, o: string, op: string): string {
+    const e = [...compileDcn(fragmentInput(f)).entries.values()].find(x => x.instance === o && x.element === op);
+    expect(e, `${o}.${op}`).toBeDefined();
+    return e!.id;
+}
+
+const switches = (m: EsmPlanMachine) => m.transitions.filter(t => t.element === 'switch');
+
+describe('dcnToEsm: self.in in a precondition (D5)', () => {
+    it('another viewpoint: substituted by the folded invariant of the class, read by the guard (mutant: no rewrite is a space defect)', () => {
+        const p = planFragment({ redSwitchPre: 'self.timer == 0 and not self.in(Mode::Flashing)' });
+        expect(p.defects).toEqual([]);
+        const m = machine(p, 'a_Aspect');
+        const fromRed = switches(m).filter(t => t.from === 'Red');
+        expect(fromRed.map(arrow)).toEqual(['Red --switch--> Green']);
+        expect(fromRed[0].guard).not.toMatch(/\.in\(/);
+        expect(fromRed[0].guard).toMatch(/self\.fault/);
+        expect(m.translate['self.fault']).toBe('model.[a_fault]');
+        expect(parseExpressionStrict(fromRed[0].guard).errors).toEqual([]);
+    });
+
+    it('its own viewpoint: decided by the from-state (mutant: a test decided true everywhere enables Green.switch)', () => {
+        const never = machine(planFragment({ greenSwitchPre: 'self.timer == 0 and self.in(Aspect::Red)' }), 'a_Aspect');
+        expect(switches(never).filter(t => t.from === 'Green')).toEqual([]);
+        const always = machine(planFragment({ greenSwitchPre: 'self.timer == 0 or self.in(Aspect::Green)' }), 'a_Aspect');
+        const fromGreen = switches(always).filter(t => t.from === 'Green');
+        expect(fromGreen.map(arrow)).toEqual(['Green --switch--> Red']);
+        expect(fromGreen[0].guard).not.toMatch(/\.in\(/);
+        expect(fromGreen[0].guard).not.toMatch(/timer/);
+    });
+});
+
+describe('dcnToEsm: a foreign slot is keyed by its instance', () => {
+    it('self.opposite.color is self.b_color in a_Aspect, translated to model.[b_color] (mutant: feature keying is a fold-collision)', () => {
+        const p = planFragment({ redSwitchPre: "self.timer == 0 and self.opposite.color == 'R'" });
+        expect(p.defects).toEqual([]);
+        const a = machine(p, 'a_Aspect');
+        expect(a.translate).toMatchObject({ 'self.color': 'model.[a_color]', 'self.b_color': 'model.[b_color]' });
+        expect(machine(p, 'b_Aspect').translate).toMatchObject({ 'self.color': 'model.[b_color]', 'self.a_color': 'model.[a_color]' });
+        expect(a.classes.map(c => c.invariant)).toEqual(['self.color == "R"', 'self.color == "G"']);
+        const t = switches(a).find(x => x.from === 'Red')!;
+        expect(t.guard).toMatch(/self\.b_color == "R"/);
+        expect(translateGuard(a, t.guard)).toMatch(/model\.\[b_color\] == "R"/);
+        expect(p.variables.map(v => v.name)).toContain('b_color');
+    });
+});
+
+describe('dcnToEsm: an invocation folded with its redefinitions (D1, R-DCN-22)', () => {
+    it('static pre false: each redefinition fires alone, stamped with the static entry and event (mutant: static pre AND redefinition pres gives no switch)', () => {
+        const f: Fragment = {};
+        const p = planFragment(f);
+        expect(p.defects).toEqual([]);
+        const m = machine(p, 'a_Aspect');
+        expect(switches(m).map(arrow).sort()).toEqual(['Green --switch--> Red', 'Red --switch--> Green']);
+        const id = staticEntry(f, 'a', 'op_switch');
+        for (const t of switches(m)) expect(t).toMatchObject({ entry: id, event: 'a_switch', kind: 'invocation' });
+        expect(switches(m).find(t => t.from === 'Red')!.effect).toEqual(['self.color := "G"', 'self.timer := 3']);
+        expect(p.events.map(e => e.name)).toEqual(expect.arrayContaining(['a_switch', 'b_switch']));
+    });
+
+    it('two contributions writing one slot under exclusive preconditions: no defect, one transition per enabled subset', () => {
+        const f: Fragment = {
+            staticArrive: { pre: 'self.queue < 2', body: ['self.queue := self.queue + 1'] },
+            redArrive: { pre: 'self.queue >= 2', body: ['self.queue := self.queue + 1'] },
+        };
+        const p = planFragment(f);
+        expect(p.defects).toEqual([]);
+        const arrives = machine(p, 'a_Aspect').transitions.filter(t => t.element === 'arrive');
+        expect(arrives.filter(t => t.from === 'Red').map(arrow)).toEqual(['Red --arrive--> Red', 'Red --arrive--> Red']);
+        expect(arrives.filter(t => t.from === 'Green').map(arrow)).toEqual(['Green --arrive--> Green']);
+        expect(new Set(arrives.map(t => t.entry))).toEqual(new Set([staticEntry(f, 'a', 'op_arrive')]));
+        for (const t of arrives) expect(t.effect).toEqual(['self.queue := self.queue + 1']);
+    });
+
+    it('two contributions writing one slot, both enabled at once: a double-assignment defect for that subset only', () => {
+        const f: Fragment = {
+            staticArrive: { pre: 'self.queue < 2', body: ['self.queue := self.queue + 1'] },
+            redArrive: { pre: 'self.queue < 3', body: ['self.queue := self.queue + 1'] },
+        };
+        const p = planFragment(f);
+        const d = p.defects.filter(x => x.code === 'double-assignment');
+        expect(d.map(x => [x.machine, x.entry])).toEqual([['a_Aspect', staticEntry(f, 'a', 'op_arrive')], ['b_Aspect', staticEntry(f, 'b', 'op_arrive')]]);
+        expect(d[0].detail).toMatch(/queue/);
+        expect(p.defects.filter(x => x.code !== 'double-assignment')).toEqual([]);
+        // Of the two subsets with one writer, the satisfiable one ({Red}: 2 <= queue < 3) is still planned.
+        expect(machine(p, 'a_Aspect').transitions.filter(t => t.element === 'arrive' && t.from === 'Red')).toHaveLength(1);
+    });
+});
+
+// ── two-machine steps: a product machine per component (slice S2, P-2026-12-04-1745, R-DCN-72) ──
+
+const sha = (p: EsmPlan): string => createHash('sha256').update(JSON.stringify(p)).digest('hex').slice(0, 16);
+
+describe('dcnToEsm: a step that moves several machines plans on a product machine (R-DCN-72)', () => {
+    it('no step moves two machines: the plan is byte-identical to the trunk (fragment, ranged drone)', () => {
+        // Hashes measured on the trunk at f5ccb09f1, before S2.
+        expect(sha(planFragment({}))).toBe('25656edda1253506');
+        expect(sha(plan(true))).toBe('86f0d94c9b61d1f5');
+    });
+
+    it('switch writes color, which Demand reads: a_Aspect and a_Demand become one machine, Green+Waiting and none+Waiting pruned (mutant: no pruning keeps six states)', () => {
+        const f: Fragment = { demand: true, staticArrive: { pre: 'self.queue < 3', body: ['self.queue := self.queue + 1'] } };
+        const p = planFragment(f);
+        expect(p.defects).toEqual([]);
+        expect(p.machines.map(m => m.name)).toEqual(['a_Aspect+a_Demand', 'a_Mode', 'b_Aspect+b_Demand', 'b_Mode']);
+        const m = machine(p, 'a_Aspect+a_Demand');
+        expect(m.pairs).toEqual([{ object: 'a', objectId: 'a', viewpoint: 'Aspect' }, { object: 'a', objectId: 'a', viewpoint: 'Demand' }]);
+        expect(m.states.map(s => s.name).sort()).toEqual(['Green+Flowing', 'Red+Flowing', 'Red+Waiting', 'none+Flowing']);
+        expect(m.states.find(s => s.name === 'none+Flowing')!.halting).toBe('unclassified');
+        expect(m.initial).toBe('Red+Flowing');
+        const waiting = m.states.find(s => s.name === 'Red+Waiting')!;
+        expect(waiting.parts).toEqual([
+            { object: 'a', viewpoint: 'Aspect', state: 'Red', classes: ['Red'], halting: null },
+            { object: 'a', viewpoint: 'Demand', state: 'Waiting', classes: ['Waiting'], halting: null },
+        ]);
+        expect(m.translate).toEqual({ 'self.color': 'model.[a_color]', 'self.queue': 'model.[a_queue]', 'self.timer': 'model.[a_timer]' });
+        const names = new Set(m.states.map(s => s.name));
+        for (const t of m.transitions) {
+            expect(names.has(t.from) && names.has(t.to), arrow(t)).toBe(true);
+            expect(parseExpressionStrict(t.guard).errors).toEqual([]);
+        }
+        const id = staticEntry(f, 'a', 'op_switch');
+        expect(switches(m).filter(t => t.from === 'Red+Waiting').map(arrow)).toEqual(['Red+Waiting --switch--> Green+Flowing']);
+        for (const t of switches(m)) expect(t).toMatchObject({ entry: id, event: 'a_switch' });
+        const arrives = m.transitions.filter(t => t.element === 'arrive' && t.from === 'Red+Flowing').map(arrow).sort();
+        expect(arrives).toEqual(['Red+Flowing --arrive--> Red+Waiting']);
+        expect(machine(p, 'a_Mode').states.map(s => s.name)).toEqual(['Flashing', 'Normal'].filter(n => machine(p, 'a_Mode').states.some(s => s.name === n)));
+        expect(machine(p, 'a_Mode').pairs).toBeUndefined();
+    });
+
+    it('breakDown of a writes a.fault, which both Modes read: one machine over a and b, slots keyed by instance (mutant: feature keying is a fold-collision)', () => {
+        const p = planFragment({ modeReadsOpposite: true });
+        expect(p.defects).toEqual([]);
+        expect(p.machines.map(m => m.name)).toEqual(['a_Aspect', 'a_Mode+b_Mode', 'b_Aspect']);
+        const m = machine(p, 'a_Mode+b_Mode');
+        expect(m.pairs!.map(x => `${x.object}/${x.viewpoint}`)).toEqual(['a/Mode', 'b/Mode']);
+        // (Normal, Flashing) and (Flashing, Normal) are unsatisfiable: each Mode reads both faults.
+        expect(m.states.map(s => s.name).sort()).toEqual(['Flashing+Flashing', 'Normal+Normal']);
+        expect(m.initial).toBe('Normal+Normal');
+        expect(m.translate).toEqual({ 'self.a_fault': 'model.[a_fault]', 'self.b_fault': 'model.[b_fault]' });
+        for (const c of m.classes) expect(c.invariant).not.toMatch(/self\.fault/);
+        const downs = m.transitions.filter(t => t.element === 'breakDown').map(t => `${arrow(t)} ${t.event} ${t.effect.join('; ')}`).sort();
+        expect(downs).toEqual([
+            'Flashing+Flashing --breakDown--> Flashing+Flashing a_breakDown self.a_fault := true',
+            'Flashing+Flashing --breakDown--> Flashing+Flashing b_breakDown self.b_fault := true',
+            'Normal+Normal --breakDown--> Flashing+Flashing a_breakDown self.a_fault := true',
+            'Normal+Normal --breakDown--> Flashing+Flashing b_breakDown self.b_fault := true',
+        ]);
+        expect(p.variables.map(v => v.name)).toEqual(expect.arrayContaining(['a_fault', 'b_fault']));
     });
 });
