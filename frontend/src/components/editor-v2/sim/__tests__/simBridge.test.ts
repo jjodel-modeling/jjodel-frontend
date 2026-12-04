@@ -13,7 +13,7 @@
 
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
-    acceptingMark, candidateLabel, choiceHead, collectModelObjectIds, dcnInputOff, defectsLine, defectsTitle, evalContextFor, haltMessage, haltTitle, inputAsks, inputLabel, inputOffTitle,
+    acceptingMark, candidateLabel, choiceHead, collectModelObjectIds, dcnBoardEvents, dcnInputOff, defectsLine, defectsTitle, evalContextFor, haltMessage, haltTitle, inputAsks, inputLabel, inputOffTitle,
     inputPressTitle, inputReason,
     markingChips, markingLine, modelDataPatch, modelDataRows, newGlobalRow, NO_SIM_ACTIONS, outputLine, panelInputs, playPress, playStopLine, playTick, pressInput,
     pressRandom, pressStep, runBag, runSignature, runStatus, shownChipsState, startRun, statusLine, stopReason, undeclaredGlobals, watchHitLine, watchHitSteps, watchResults, watchRows,
@@ -27,6 +27,9 @@ import {
 } from '../simRunState';
 import type { SimTraceStep } from '../simRunState';
 import { nucleusOf } from '../simNucleus';
+import { bindingCaption, boardContextOf, boardContextOfRun, dcnBoardInputs, nuxmvRows, resolveDevice } from '../simBoard';
+import { clockEnables, createClocks } from '../simBoardClock';
+import type { BoardDevice } from '../../../../model/simulation/boardCodec';
 import { uniform } from '../../../../model/simulation/simRandom';
 import { candidates, netRunStatus, step } from '../../../../model/simulation/netStep';
 import * as netStepModule from '../../../../model/simulation/netStep';
@@ -3445,6 +3448,122 @@ describe('DCN L4.6: an input is on only when admissible (P-2026-11-08-1606)', ()
     it('a Petri run is never off through here (mutant: the check on a Petri net)', () => {
         const lookup = buildLookup(ROLES, TURNSTILE);
         expect(dcnInputOff(started(lookup), 'whatever', lookup)).toBeNull();
+    });
+});
+
+describe('DCN: dcn-tick on the board Clock and Button, an empty tick is idle (R-DCN-69, R-SIM-151, P-2026-12-04-1945; ported from 369249219)', () => {
+    const BAG = { ...DCN_BAG, simMonitor: 'D_monitors' };
+    /** Two viewpoints, one monitor each on the tick: climb in Flying (speed > 0), pace in Any (always). */
+    const EXTRA: Record<string, Obj & { name?: string }> = {
+        Drone: { cls: 'D_Static', name: 'Drone', slots: { D_ownedAttributes: ['p_speed', 'p_alt'], D_ownedOperations: ['op_takeOff'], D_viewpoints: ['vp_Mode', 'vp_Level'] } },
+        dc_Flying: { cls: 'D_Dynamic', name: 'Flying', slots: { D_invariant: ['self.speed > 0'], D_dynOperations: ['op_Flying_takeOff'], D_monitors: ['mon_climb'] } },
+        mon_climb: { cls: 'D_Operation', name: 'climb', slots: { D_body: ['self.alt := self.alt + 1'] } },
+        vp_Level: { cls: 'D_Viewpoint', name: 'Level', slots: { D_classes: ['dc_Any'] } },
+        dc_Any: { cls: 'D_Dynamic', name: 'Any', slots: { D_invariant: ['self.alt >= 0'], D_monitors: ['mon_pace'] } },
+        mon_pace: { cls: 'D_Operation', name: 'pace', slots: { D_body: ['self.speed := self.alt + 2'] } },
+    };
+    /** Only climb, a monitor of Flying: at speed 0 Flying is inactive, so every tick is empty. */
+    const CLIMB_ONLY: Record<string, Obj & { name?: string }> = {
+        Drone: { cls: 'D_Static', name: 'Drone', slots: { D_ownedAttributes: ['p_speed', 'p_alt'], D_ownedOperations: ['op_takeOff'], D_viewpoints: ['vp_Mode'] } },
+        dc_Flying: EXTRA.dc_Flying, mon_climb: EXTRA.mon_climb,
+    };
+    const TICK = 'dcn-tick';
+    const clock: BoardDevice = { id: 'c1', kind: 'clock', cell: [0, 0], label: '', binding: { kind: 'event', event: TICK }, period: 1000 };
+    const startDcn = (speed: number, extra: Record<string, Obj>) => {
+        const lookup = dcnLookup(BAG, speed, extra);
+        simReset('M', dcnStarted(lookup).run);
+        return lookup;
+    };
+    /** The clocks as the panel owns them: the store's run, the board's press of the bound event. */
+    const clocksOn = (lookup: Lookup) => {
+        const clocks = createClocks({
+            run: () => getSimRun('M'), waiting: () => false, changed: () => undefined,
+            press: event => { pressInput('M', event, undefined, lookup, 'Tick'); },
+        });
+        expect(clocks.start('c1', TICK, 100)).toBe(true);
+        return clocks;
+    };
+
+    it('the board offers dcn-tick as «Tick», before Reset and in the run (mutants: the DCN context left empty; the run labelled by objectLabel)', () => {
+        const lookup = dcnLookup(BAG, 1, EXTRA);
+        expect(dcnBoardEvents(lookup, 'M', 'MM')?.events[0]).toEqual({ id: TICK, label: 'Tick' });
+        const before = boardContextOf(lookup, 'M', 'MM');
+        expect(before?.events.find(e => e.id === TICK)?.label).toBe('Tick');
+        startDcn(1, EXTRA);
+        const run = getSimRun('M')!;
+        const during = boardContextOfRun(run, lookup, 'MM');
+        expect(during.events.find(e => e.id === TICK)?.label).toBe('Tick');
+        // The editor and the run offer the same inputs, so a binding made before Reset resolves after it.
+        expect(before?.events.map(e => e.id)).toEqual(run.alphabet);
+    });
+
+    it('a Clock bound to dcn-tick resolves, its caption and nuXmv row name the tick as an event input, never «—» (mutant: the DCN context left empty)', () => {
+        const ctx = boardContextOf(dcnLookup(BAG, 1, EXTRA), 'M', 'MM')!;
+        expect(resolveDevice(clock, ctx)).toEqual({ ok: true });
+        expect(bindingCaption(clock, ctx)).toBe('Tick every 1 s');
+        expect(nuxmvRows([clock], ctx)[0].nuxmv).toBe('event = Tick');
+    });
+
+    it('a model that stops being DCN shows the stored dcn-tick as any stale id: (missing), the device flagged (control)', () => {
+        const ctx = boardContextOf(buildLookup(ROLES, TURNSTILE), 'M', 'MM')!;
+        expect(bindingCaption(clock, ctx)).toBe('(missing) every 1 s');
+        expect(resolveDevice(clock, ctx)).toEqual({ ok: false, reason: 'The event no longer exists.' });
+    });
+
+    it('clockEnables on a DCN run reads the guards: false on an empty tick, true with a monitor of an active class (mutant: the structural test alone)', () => {
+        startDcn(0, CLIMB_ONLY);
+        const empty = getSimRun('M')!;
+        // The structural test alone says yes: what made a bound Clock press every empty tick as a discard.
+        expect(panelInputs(runStatus(empty), nucleusOf(empty).structuralInputs(empty.config.state)).events.has(TICK)).toBe(true);
+        expect(clockEnables(empty, TICK)).toBe(false);
+        startDcn(1, CLIMB_ONLY);
+        expect(clockEnables(getSimRun('M')!, TICK)).toBe(true);
+    });
+
+    it('with fake timers: empty ticks are idle, no step; with a monitor enabled each tick is one step of the tick (mutants: structural test alone; the clock never presses)', () => {
+        vi.useFakeTimers();
+        try {
+            const idleLookup = startDcn(0, CLIMB_ONLY);
+            const idle = clocksOn(idleLookup);
+            vi.advanceTimersByTime(350);
+            expect(getSimRun('M')!.trace ?? []).toHaveLength(0);
+            expect([idle.state('c1')?.ticks, idle.state('c1')?.idle, idle.state('c1')?.on]).toEqual([0, 3, true]);
+            idle.dispose();
+            const lookup = startDcn(1, CLIMB_ONLY);
+            const clocks = clocksOn(lookup);
+            vi.advanceTimersByTime(350);
+            const run = getSimRun('M')!;
+            expect(run.trace?.map(t => [t.event, t.kind])).toEqual([[TICK, 'fired'], [TICK, 'fired'], [TICK, 'fired']]);
+            expect(run.config.state.attrs.get('dji')?.get('alt')).toBe(3);
+            expect([clocks.state('c1')?.ticks, clocks.state('c1')?.idle ?? 0]).toEqual([3, 0]);
+            clocks.dispose();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('the board\'s Button: an input the panel greys is off on the board, with the panel\'s reason; none off leaves the sets as they are (mutant: the structural set passed through)', () => {
+        const lookup = startDcn(0, CLIMB_ONLY);
+        const run = getSimRun('M')!;
+        const structural = panelInputs(runStatus(run), nucleusOf(run).structuralInputs(run.config.state)).events;
+        const dcnOff = new Map<string, string>();
+        for (const id of run.alphabet) {
+            const off = dcnInputOff(run, id, lookup);
+            if (off !== null) dcnOff.set(id, off);
+        }
+        const board = dcnBoardInputs(structural, new Map(), dcnOff);
+        expect(board.eventsOn.has(TICK)).toBe(false);
+        expect(board.noCandidate.get(TICK)).toBe('no monitor of an active class contributes');
+        const none = new Map<string, string>();
+        const same = dcnBoardInputs(structural, new Map(), none);
+        expect(same.eventsOn).toBe(structural);
+    });
+
+    it('a Petri run keeps the structural test of R-SIM-136, unchanged (control: every input of the turnstile)', () => {
+        const lookup = buildLookup(ROLES, TURNSTILE);
+        const run = started(lookup);
+        const structural = panelInputs(runStatus(run), nucleusOf(run).structuralInputs(run.config.state)).events;
+        for (const e of run.alphabet) expect(clockEnables(run, e)).toBe(structural.has(e));
     });
 });
 

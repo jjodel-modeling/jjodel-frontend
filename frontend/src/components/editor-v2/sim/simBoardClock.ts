@@ -21,7 +21,9 @@
  *   that ends the run switches the clocks off at once (decision 5);
  * - a tick while a press waits on the user, the input dialog of R-SIM-88 or a
  *   choice list, is dropped and counted, never queued (decision 7);
- * - a tick whose event enables nothing is idle (R-SIM-136);
+ * - a tick whose event enables nothing is idle (R-SIM-136); on a DCN run, one the
+ *   panel's input greys, no monitor of an active class taking the tick: an empty
+ *   tick is not a step (R-DCN-69, R-SIM-151);
  * - otherwise one press of the bound event (`press`, the board's press through
  *   the panel's `fire`, which leaves Play running: decision 6).
  * A hand press and Play leave the clocks on; `stopAll` is the board record
@@ -43,7 +45,8 @@
 import { CLOCK_PERIOD_DEFAULT, isClockPeriod } from '../../../model/simulation/boardCodec';
 import type { BoardDevice } from '../../../model/simulation/boardCodec';
 import type { CompiledNet } from '../../../model/simulation/netTypes';
-import { panelInputs, runStatus } from './simBridge';
+import { dcnInputOff, panelInputs, runStatus } from './simBridge';
+import { dcnRunOf } from './simDcnRuns';
 import type { SimRun } from './simRunState';
 import { nucleusOf } from './simNucleus';
 
@@ -86,9 +89,12 @@ export function autoClocks(devices: readonly BoardDevice[]): AutoClock[] {
  * R-SIM-136: whether a press of `event` now reaches the machine, by the test that greys the panel's button of that
  * event and the board's Button (`view.inputs.events`): structural, a transition on it whose preset is marked while the
  * run is Running. Its guards are not read, so a tick they refuse is pressed and is a discard, as a hand press is.
+ * A DCN run only (R-DCN-69, R-SIM-151) also reads the guards, by the test of the panel's DCN inputs (`dcnInputOff`):
+ * an empty tick, no contribution enabled, is idle.
  */
 export function clockEnables(run: SimRun, event: string): boolean {
-    return panelInputs(runStatus(run), nucleusOf(run).structuralInputs(run.config.state)).events.has(event);
+    if (!panelInputs(runStatus(run), nucleusOf(run).structuralInputs(run.config.state)).events.has(event)) return false;
+    return !dcnRunOf(run.net) || dcnInputOff(run, event, {}) === null;
 }
 
 /** What the clocks read and call; the panel passes the store's run and its own press. */

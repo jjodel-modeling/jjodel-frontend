@@ -7,7 +7,8 @@
  *   model, without a run, for the editor: the net compiled as `startRun` compiles
  *   it (the role bag as `runBag` reads it, the model's globals over the
  *   metamodel's), no snapshot; from a run, its own net and the snapshot its
- *   oracles close over, for the outputs' R2 checks and their evaluation.
+ *   oracles close over, for the outputs' R2 checks and their evaluation. A DCN
+ *   model binds the inputs of its run, the tick «Tick» first (R-SIM-151).
  * - `resolveDevice`: whether a device's binding still resolves. A binding that no
  *   longer does flags its device and never the run: board defects never join a
  *   run's compile defects (R-SIM-115). What needs state attributes is flagged
@@ -49,8 +50,9 @@ import { decodeStateAttributes, mergeDeclarations, STATE_ATTRIBUTES_KEY } from '
 import type { SimSnapshot } from '../../../model/simulation/guardContext';
 import type { CompiledNet, Domain, InputRead, SimValue } from '../../../model/simulation/netTypes';
 import { modelGlobals } from '../../../model/simulation/variableDomain';
-import { candidateLabel, collectModelObjectIds, inputLabel, makeNetModelView, runBag } from './simBridge';
+import { candidateLabel, collectModelObjectIds, dcnBoardEvents, inputLabel, makeNetModelView, runBag } from './simBridge';
 import type { InputValue } from './simBridge';
+import { dcnRunOf } from './simDcnRuns';
 import { parseInputValue } from './simInputs';
 import { storedProfile } from './simRoleStatus';
 import type { SimRun } from './simRunState';
@@ -159,7 +161,11 @@ export function boardContextOf(lookup: Lookup, modelId: string, configModelId: s
     const raw: Record<string, unknown> = (configModelId ? lookup[configModelId]?._state : undefined) ?? {};
     const bag = runBag(raw, lookup);
     const stc = netStcFromRoles(bag);
-    if (!stc) return null;
+    if (!stc) {
+        // A DCN model (R-SIM-151, R-DCN-69): the inputs of its run, the tick «Tick» among them, as a Clock or a Button binds an event.
+        const dcn = dcnBoardEvents(lookup, modelId, configModelId);
+        return dcn ? contextOf(dcn.net, dcn.events, lookup, raw) : null;
+    }
     const ids = collectModelObjectIds(lookup, modelId);
     const view = makeNetModelView(lookup, stc.eventIdentifier);
     const stored = bag[STATE_ATTRIBUTES_KEY];
@@ -173,8 +179,23 @@ export function boardContextOf(lookup: Lookup, modelId: string, configModelId: s
 export function boardContextOfRun(run: SimRun, lookup: Lookup, configModelId: string | null): BoardContext {
     const raw: Record<string, unknown> = (configModelId ? lookup[configModelId]?._state : undefined) ?? {};
     const stc = netStcFromRoles(runBag(raw, lookup));
-    // The label `makeNetModelView` gives an event, the one the panel's buttons carry (eventAlphabet).
-    return contextOf(run.net, run.alphabet.map(id => ({ id, label: objectLabel(lookup, id, stc?.eventIdentifier) })), lookup, raw, run.snapshot);
+    // The label `makeNetModelView` gives an event, the one the panel's buttons carry (eventAlphabet); a DCN run's inputs
+    // as its inputs row labels them, the tick «Tick» (R-SIM-151).
+    const dcn = !!dcnRunOf(run.net);
+    const label = (id: string): string => (dcn ? candidateLabel(run.net, id, lookup) : objectLabel(lookup, id, stc?.eventIdentifier));
+    return contextOf(run.net, run.alphabet.map(id => ({ id, label: label(id) })), lookup, raw, run.snapshot);
+}
+
+/**
+ * The board's Buttons on a DCN run (R-DCN-69, R-SIM-151): an input the panel greys (`dcnOff`, from `dcnInputOff`) is
+ * off on the board too, its reason in the title, so an empty tick is never pressed from the board. With no DCN input
+ * off, the panel's sets are returned as they are.
+ */
+export function dcnBoardInputs(
+    eventsOn: ReadonlySet<string>, noCandidate: ReadonlyMap<string | null, string>, dcnOff: ReadonlyMap<string, string>,
+): { eventsOn: ReadonlySet<string>; noCandidate: ReadonlyMap<string | null, string> } {
+    if (dcnOff.size === 0) return { eventsOn, noCandidate };
+    return { eventsOn: new Set([...eventsOn].filter(e => !dcnOff.has(e))), noCandidate: new Map([...noCandidate, ...dcnOff]) };
 }
 
 // ---------------------------------------------------------------------------
