@@ -74,3 +74,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: 16 printed grammars parse with no issue and print back byte for byte. The AST keeps an explicit `group` (a seq in a seq prints without parentheses); only `list` is recognized, the rest is lane c's. Also refused: `?=`, a rule named like a terminal or `REF`. Mutation bench of six mutants in the commit message. R1 stays in part: a literal `a" "b` reads as two literals (discovery, Risks). The em dash of the heading is the format's.
 **Prompt document name**: 2026-12-04 01:25
+
+## 2026-12-04 — merge: ebnf-parser into alfonso-frontend-jjtl (P-2026-12-04-0147)
+**Prompt**: `claude_2026-12-04_0147_prompt_merge_ebnf-parser.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-parser` at `d6949c629` into `alfonso-frontend-jjtl`, merge base `e03ae06fa`, 4 commits on the branch side.
+**Files touched**: merge `70aa49703`: 5 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_parser.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0125_prompt_ebnf_parser.md`, `frontend/src/codegen/textual/__tests__/ebnfParse.test.ts`, `frontend/src/codegen/textual/ebnfParse.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `70aa49703` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17374 tests in 672 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17374 tests), new parser module and tests only, no UI surface
+**Notes**: Rollback tag `pre-ebnf-parser` on `e03ae06fa` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0147/result.json`.
+**Prompt document name**: 2026-12-04 01:47
