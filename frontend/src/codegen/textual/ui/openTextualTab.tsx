@@ -23,6 +23,8 @@
  */
 
 import type { DockLayout, TabData } from 'rc-dock';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import DockManager from '../../../components/abstract/DockManager';
 import { DUser, L, LPointerTargetable, U, store } from '../../../joiner';
 import type { LModel, LProject } from '../../../joiner';
@@ -42,6 +44,7 @@ import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
+import EbnfImportDialog from './EbnfImportDialog';
 
 /** The prefix of a Text tab's id. */
 export const TEXTUAL_TAB_PREFIX = 'txt_';
@@ -165,6 +168,31 @@ export function openNewModelTab(metamodelId: string): boolean {
         ),
     };
     void DockManager.open('models', tab);
+    return true;
+}
+
+/** The root of the open «Import from EBNF» dialog of `openEbnfImportDialog`, null when none is open. */
+let ebnfDialogRoot: Root | null = null;
+
+/**
+ * Opens «Import from EBNF» on the metamodel `metamodelId` from outside the new model tab (P-2026-12-04-1640): the
+ * Megamodel tree's row menu and Tools of the top menu bar, reached by dynamic import as `openNewModelTab` (R-GEN-2).
+ * The dialog and the runner are the tab's, unchanged: `EbnfImportDialog` in a React root of its own (it portals itself
+ * to the body), `importEbnf` on Import, the root unmounted on close. One dialog at a time: a second call while one is
+ * open does nothing. False when the metamodel is missing or a dialog is already open. The entries check the enabling
+ * rule before calling (setting.ts `ebnfImportEntryBlocker`), and `importEbnf` refuses a non-empty metamodel anyway.
+ */
+export function openEbnfImportDialog(metamodelId: string): boolean {
+    if (ebnfDialogRoot || !metamodelId || !lookupOf()[metamodelId]) return false;
+    const root = createRoot(document.createElement('div'));
+    ebnfDialogRoot = root;
+    const close = () => {
+        if (ebnfDialogRoot !== root) return;
+        ebnfDialogRoot = null;
+        // Unmounting from inside the dialog's own handler is deferred past React's commit.
+        setTimeout(() => root.unmount(), 0);
+    };
+    root.render(<EbnfImportDialog onImport={text => importEbnf(metamodelId, text)} onClose={close} />);
     return true;
 }
 

@@ -188,3 +188,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat: probe 0 errors on the lane port, A.2 round trip and one-Undo verified, crops accepted RC-23; new command only; 8 of 8 gates green (17405 tests)
 **Notes**: Rollback tag `pre-ebnf-import-command` on `e6f56e5bd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1256/result.json`.
 **Prompt document name**: 2026-12-04 12:56
+
+## 2026-12-04 — feat(codegen): Import from EBNF from the tree and Tools (P-2026-12-04-1640)
+**Prompt**: `claude_2026-12-04_1640_prompt_ebnf_import_entry_points.md`, lane e of the EBNF import: «Import from EBNF» reachable from the Megamodel tree's metamodel row menu and from Tools of the top menu bar, reusing `EbnfImportDialog` and `importEbnf` unchanged, same enabling rule and code generation gate; probe on the lane port.
+**Files touched**: `6557d3a7d` `docs/discovery/discovery_2026-12-04_ebnf_import_entry_points.md`; `6ff1846cd` `codegen/setting.ts` (`ebnfImportEntryBlocker`), `codegen/textual/ui/openTextualTab.tsx` (`openEbnfImportDialog`), `components/TreeViewSidebar/TreeViewContent.tsx`, `pages/components/Navbar.tsx`, `codegen/textual/__tests__/ebnfImportEntry.test.ts`; `0f2d30c50` `Navbar.tsx`; `e8a943a8c` `frontend/scripts/probe/ebnf-import-entry-probe.ts`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-14. Gates on the final tree: typecheck 0, typecheck:scripts 0, build 0, check:scripts 0, check:codegen-lazy ALL GREEN (off, on); vitest `src/codegen/textual/` with `setting.test.ts` 41 files 1486 passed 3 skipped; `src/components/editor-v2/` with `TreeViewSidebar/` 227 files 4942 passed; the Navbar importers 4 files 60 passed. Probe ALL GREEN, 23 PASS, 0 page and console errors.
+**Out-of-scope changes**: yes. `codegen/setting.ts` was not named by the prompt: the eager blocker lives there because it is the one codegen module the eager menus may import (R-GEN-2). Eight files over four commits, above five, without the Rule 19 pause: the prompt asked to implement without stopping.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato: probe on port 3640, crops `entry_tools_menu.png`, `entry_tree_item.png`, `entry_dialog_tools.png`, `entry_dialog_tree.png`, `entry_tools_disabled.png`, `entry_tree_disabled.png` under `~/.jjodel-lanes/P-2026-12-04-1640/shots/`, to be checked by the chat
+**Notes**: §A.2 from the tree entry: 32 of 32 lines, 2.8 s, status line 4 classes, one undo entry, one Cmd+Z back to 0 classes. First probe run caught the Tools entry staying enabled after the import (Navbar does not re-render on the metamodel): fixed in `0f2d30c50` by `useSelector`. Mutation bench of the blocker 7 of 7 in the commit body. The probe's UDComparator stub was never requested: the lane d boot ticket no longer reproduces on this tree.
+**Prompt document name**: 2026-12-04 16:40
