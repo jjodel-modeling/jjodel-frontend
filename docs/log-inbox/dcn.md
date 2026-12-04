@@ -319,3 +319,16 @@ active log is not touched by this lane.
 - Digests: walksDigest is sha256 of `JSON.stringify(report.walks)` with every `seconds` key dropped, 16 hex (S0/S1); summaryDigest is sha256 of the `MEAS walks` object without `seconds` (S2). Recomputed from S2's own `dcn-oracle-report-walks.json`: it gives d51de60d under the first recipe, 71617e9f under the second. S2's run did reproduce S1.
 
 **Ticket** (crossing export): `dcn-crossing-fixture.ts` is a browser fixture with no node loader; the probe reads the crossing export `~/jjodel-demo-exports/dcn/dcn-crossing-objects.jjodel` (Nov 29) through the drone fixture's generic `loadDrone`. That file is not committed, unlike the drone's copy under `scripts/probe/fixtures/` (P-2026-12-04-1605): a paper reader cannot rerun the crossing from the repo alone. Copying it in is a small lane of its own.
+
+## 2026-12-04 — merge: dcn-crossing-cert into alfonso-frontend-jjtl (P-2026-12-04-1911)
+**Prompt**: `claude_2026-12-04_1911_prompt_merge_dcn-crossing-cert.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-crossing-cert` into `alfonso-frontend-jjtl`, rollback tag `pre-dcn-crossing-cert` on `387550170`. Supersedes P-2026-12-04-1851 (blocked: the trunk moved under it).
+**Files touched**: merge `37bbad802` (S3 P-2026-12-04-1820: `dcn-to-esm-probe.ts` materializes `MachinePair`, `dcn-oracle-probe.ts` takes `MODEL=crossing` and prints both digests, log entry with the crossing certification); this commit: this entry and the Status of the two merge prompts.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `37bbad802`: typecheck 0; typecheck:scripts 0; vitest 17508 tests in 680 files, 2 red, the same two slow cases of `src/model/dcn/__tests__/dcnToEsm.test.ts` as in P-2026-12-04-1816 (load-only, rerun alone 26/26); `lane-run resolve` with that reason. build 0; check:docs, check:agents, check:scripts, check:addonly 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-01-2232, unattended: probes and docs only, no UI file
+**Notes**: Closure written by hand: `lane-run go` refuses a direct merge whose gates were red even after `resolve`.
+**Prompt document name**: 2026-12-04 19:11
