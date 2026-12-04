@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1535
 Chat: C-2026-12-04-1527
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane ol-halts · cc9fcf1b9
 Lane: full (existing files of the object-layer module only, no critical zone, no file outside `frontend/src/model/objectLayer/` modified)
 Depends: P-2026-11-27-1750 (merged as `9373d58b9`), ratification P-2026-12-01-0650
 Request: https://claude.ai/code/session_01DQt9R4ye5mgEuo3QAonver
