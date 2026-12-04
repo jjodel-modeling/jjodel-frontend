@@ -3,7 +3,7 @@
  * docs/discovery/discovery_2026-12-04_object_layer_dcn_3a.md §4).
  *
  * A compiled DCN run (`DcnStepModel` and the caller's `SimSnapshot`, R-OL-8) as
- * an `OlProgram` under Interleave, so that the `.smv` allows exactly what
+ * an `OlProgram` in the step mode of the run, so that the `.smv` allows exactly what
  * `dcnNucleus` allows (note §2):
  * - one object and one class per DCN instance; its state attributes are the
  *   slots some body writes, with the domain of the compile; every other slot
@@ -25,8 +25,14 @@
  *   (R-DCN-22); `pre` is the disjunction of their guards, each write is gated
  *   by the guard of the contribution that makes it, and a firing where two
  *   active contributions write one slot, or an active one halts every time,
- *   halts through `haltWhen` (A1, R-OL-11).
- * Refused: Sync, arguments. Pure apart from the
+ *   halts through `haltWhen` (A1, R-OL-11);
+ * - the step mode (slice 3c, P-2026-12-04-1858) is the one the model declares
+ *   and the nucleus runs, `m.policy` (R-DCN-63), Interleave when absent. Under
+ *   Sync the operations of one object enabled by one event fire together, so
+ *   two of them writing one slot halt (`double-assignment`, R-SIM-17): the
+ *   first of the pair carries `haltWhen` = both write guards, which with the
+ *   shared event is «both enabled» (A1, R-OL-11).
+ * Refused: arguments. Pure apart from the
  * evaluator. Imports `model/simulation/` and `model/objectLayer/` only.
  */
 
@@ -111,6 +117,14 @@ export function rewriteDcnReads(e: unknown, written: ReadonlySet<string>): any {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(n)) out[k] = k === 'location' ? v : rewriteDcnReads(v, written);
     return out;
+}
+
+/** An operation as Sync sees it: its index among its object's operations, its event, and slot to write guard. */
+interface SyncWriter {
+    readonly index: number;
+    readonly name: string;
+    readonly event: string;
+    readonly writers: ReadonlyMap<string, JjelExpression>;
 }
 
 const isSimValue = (v: unknown): v is SimValue => typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string';
@@ -451,6 +465,40 @@ class Translation {
         return { op: { pre, body, haltWhen }, comment };
     }
 
+    /**
+     * Under Sync (R-OL-1): every pair of operations of one object on one event
+     * that write a common slot halts when both write it, through the
+     * `haltWhen` of the first of the pair, as the fused step of the nucleus
+     * halts `double-assignment` (R-SIM-17). `ops` in program order. Only
+     * monitors pair: an invocation has a trigger of its own (`dcnCompile`), so
+     * a fused operation is never in a pair, and a monitor has no `haltWhen`.
+     */
+    syncDoubleWrites(x: { operations: OlOperation[]; comments: Record<string, string> }, ops: readonly SyncWriter[]): void {
+        for (let i = 0; i < ops.length; i++) {
+            const a = ops[i];
+            const halts: JjelExpression[] = [];
+            const pairs: string[] = [];
+            for (let j = i + 1; j < ops.length; j++) {
+                const b = ops[j];
+                if (b.event !== a.event) continue;
+                for (const [slot, wa] of a.writers) {
+                    const wb = b.writers.get(slot);
+                    if (wb === undefined) continue;
+                    halts.push(olAnd([wa, wb]));
+                    pairs.push(`${slot} with ${b.name}`);
+                }
+            }
+            if (halts.length === 0) continue;
+            const op = x.operations[a.index];
+            const haltWhen = olOr(halts);
+            x.operations[a.index] = haltWhen.type === 'Literal' && haltWhen.value === true
+                ? { name: op.name, pre: op.pre, body: [], triggers: op.triggers, halt: true }
+                : { ...op, haltWhen };
+            const note = `under Sync halts when it writes ${pairs.join(', ')} in one step: double-assignment (R-SIM-17)`;
+            x.comments[op.name] = x.comments[op.name] ? `${x.comments[op.name]}; ${note}` : note;
+        }
+    }
+
     // ── A2: unclassified and ambiguous ──────────────────────────────────────
 
     haltUnless(): JjelExpression[] {
@@ -565,6 +613,13 @@ class Translation {
         const events: string[] = [];
         // R-OL-10: the redefinitions of each static invocation, in net order; they are no operation of their own.
         const redefinitions = new Map<string, DcnEntry[]>();
+        // Under Sync, the monitors and plain invocations of each object with the slots they write (`syncDoubleWrites`).
+        const writers = new Map<string, SyncWriter[]>();
+        const sync = (instance: string): SyncWriter[] => {
+            let list = writers.get(instance);
+            if (!list) writers.set(instance, list = []);
+            return list;
+        };
         for (const t of this.compiled.net.transitions) {
             const s = this.m.redefines.get(t.id);
             const e = this.compiled.entries.get(t.id);
@@ -617,8 +672,13 @@ class Translation {
                 x.comments[name] = `halts on every firing: ${b.halt}`;
                 continue;
             }
+            const slots = new Map<string, JjelExpression>();
+            for (const a of b.actions) if (a.kind === 'assign') slots.set((a.target as { attribute: string }).attribute, g.pre);
+            if (slots.size > 0) sync(e.instance).push({ index: x.operations.length, name, event, writers: slots });
             x.operations.push({ name, pre: g.pre, body: b.actions, triggers: [event] });
         }
+        const policy = this.m.policy ?? 'interleave';
+        if (policy === 'sync') for (const [instance, ops] of writers) this.syncDoubleWrites(entity(instance), ops);
         const haltUnless = this.haltUnless();
         const coh = options.coherence ? this.coherence(options.coherence) : { specs: [], properties: [] };
         const olClasses: OlClass[] = [];
@@ -632,7 +692,7 @@ class Translation {
         return {
             program: {
                 name: smvIdentifier(elementBaseName(this.snapshot, modelId)),
-                stepMode: 'interleave',
+                stepMode: policy,
                 classes: olClasses,
                 objects,
                 events: events.map(name => ({ name })),
@@ -666,7 +726,7 @@ export function dcnResponse(t: OlFormula, r: OlFormula, k: number): OlFormula {
     return { kind: 'G', arg: notF(and([t, ...window, X(LIVE, Math.max(k - 1, 0))])) };
 }
 
-/** The `OlProgram` of a DCN run under Interleave, with the name table, the notes and the properties in order. */
+/** The `OlProgram` of a DCN run in the step mode it declares, with the name table, the notes and the properties in order. */
 export function fromDcnRun(m: DcnStepModel, snapshot: SimSnapshot, options: FromDcnRunOptions = {}): FromDcnRunResult {
     const tr = new Translation(m, snapshot);
     const { program, properties } = tr.program(options);
