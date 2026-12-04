@@ -143,3 +143,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: A1: 23 fixtures, each record under 4 styles, 200/200 seeds green. A2: every fixture case and 200/200 seeds green under L1..L15, U1 gone. 54/200 seeds draw operators (Bin 33, Pre 32, Nar 37). Example: `(* Imp, binary, right, precedence 1, left 0..1 *)`. No fixture text changed. An undeclared binary or prefix operand (no lookup) comes back 1..1: discovery §2. Seeds 76, 185 no longer need L10.
 **Prompt document name**: 2026-12-04 11:25
+
+## 2026-12-04 — merge: ebnf-operand-bounds into alfonso-frontend-jjtl (P-2026-12-04-1134)
+**Prompt**: `claude_2026-12-04_1134_prompt_merge_ebnf-operand-bounds.md`, a direct merge by `lane-run merge --direct`, no session: `ebnf-operand-bounds` at `174d88bbe` into `alfonso-frontend-jjtl`, merge base `898ce88d0`, 11 commits on the branch side.
+**Files touched**: merge `ff71a2203`: 9 files from the branch side (`docs/discovery/discovery_2026-12-04_ebnf_inverse.md`, `docs/discovery/discovery_2026-12-04_ebnf_operand_bounds.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-04_0925_prompt_ebnf_inverse.md`, `docs/prompts/claude_2026-12-04_1125_prompt_ebnf_operand_bounds.md`, `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`, `frontend/src/codegen/textual/ebnfInverse.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ff71a2203` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17399 tests in 673 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17399 tests), codegen/textual only, inverse and operand bounds, no UI
+**Notes**: Rollback tag `pre-ebnf-operand-bounds` on `898ce88d0` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1134/result.json`.
+**Prompt document name**: 2026-12-04 11:34
