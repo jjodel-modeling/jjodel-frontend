@@ -32,3 +32,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gate vitest red on two dcnToEsm.test.ts timeouts at high load (one already red before the merge); the file passes 26/26 alone. Closed by the chat since lane-run go refuses a blocked merge. P-2026-12-04-1850 superseded by this merge.
 **Prompt document name**: 2026-12-04 19:00
+
+## 2026-12-04 — feat: SyncRTL to SystemVerilog gallery example
+**Prompt**: P-2026-12-04-1905, lane L1: SyncRTL sources, build script, hand-written viewpoint, oracle test, size against R-HWF-4, probe with crops
+**Files touched**: frontend/public/examples/syncrtl/* and frontend/scripts/examples/build-syncrtl-example.ts (a18c4f218); discovery_2026-12-04_syncrtl_example.md (f58fcfcb1); build-gallery.ts, snap-gallery.ts, syncrtl.test.ts, gallery.test.ts, gallery/syncrtl-sv/1.jjodel and 1.preview.png, public catalog.json (dea65c183); docs/library/catalog.json (2858fc905); scripts/probe/syncrtl-example.ts (b5b772d08)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Size: syncrtl-sv@1 298884 bytes (budget 300000, noise about 600 between runs); preview PNG 322505. Two Port views gave 301731 and 301159: merged into one (an empty expression label draws nothing). arb3_rr not added. Oracle 8 of 8 files byte-identical; probe 12 PASS, 0 errors. Over five files; gallery.test.ts accepted by the chat. typecheck:scripts does not reach scripts/probe or library. One build ran at load 54, above 40.
+**Prompt document name**: 2026-12-04 19:05
+
+**Ticket** (P-2026-12-04-1905): on the canvas an empty Conj prints `and()` (mutex, priority of arb3) and a single-operand Conj prints its operand alone, where the generator's .rtl prints `and(req_cpu)`. The expression binding's choice, canvas only; the four generated files are byte-identical to the expected ones.
