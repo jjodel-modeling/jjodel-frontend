@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1945
 Chat: C-2026-11-30-2155
 Front: simulator
 Lane: full (board editor, board context, clock test; no critical zone)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane dcn-tick-clock · 5475aa206 · Clock and Button press dcn-tick on a DCN run, empty ticks idle; gates green except the 3 reds also on the tip; closed by chat C-2026-12-01-2232 on Alfonso's 23:51 request, visual check owed after the merge
 Request: Alfonso, chat C-2026-11-30-2155, 2026-12-04 19:42: on 3001 a DCN model's Clock shows «Fires event: None in this model», «Not bound», nuXmv «–»; plan the lane that offers dcn-tick in «Fires event» when the run uses the DCN nucleus, with the empty-tick rule of R-DCN-69 and the tick kept as an environment input in the export; 19:45 «decidi tu su tutto»: the chat chose the guard-aware test for the DCN nucleus only (R-SIM-136 unchanged elsewhere), this chat runs the lane, and the unmerged branch `dcn-clock-monitors` is reused
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
