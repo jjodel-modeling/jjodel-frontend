@@ -19,3 +19,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: All six questions answered: 20 of 20 files byte-identical, Verilator clean bar SYNCASYNCNET, generator survives save and clone, textual round trip lossy, Brief2SyncRTL 21 of 21 Briefs. Partial because broken Homebrew python3 (pyexpat) made one kxmi.py run write micron-proto/tools/kernel/__pycache__/build_ecore.cpython-314.pyc, a write the prompt forbade (report section 9); one q5 run at load 105. 10 files, all in declared scope.
 **Prompt document name**: 2026-12-04 17:48
+
+## 2026-12-04 — docs: merge syncrtl-in-jjodel into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-04-1900, direct merge of the SyncRTL discovery branch (report and probes)
+**Files touched**: docs/discovery/discovery_2026-12-04_syncrtl_in_jjodel.md, docs/discovery/harness/probe_2026-12-04_syncrtl_* (merge 925541402)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gate vitest red on two dcnToEsm.test.ts timeouts at high load (one already red before the merge); the file passes 26/26 alone. Closed by the chat since lane-run go refuses a blocked merge. P-2026-12-04-1850 superseded by this merge.
+**Prompt document name**: 2026-12-04 19:00
