@@ -298,3 +298,24 @@ active log is not touched by this lane.
 **Smoke visivo**: non eseguito: the Step mode row has not been seen on 3001 (the dcn-drone-run probe is blocked by the tips card, ticket on the branch)
 **Notes**: Rollback tag `pre-dcn-step-model` on `49e69dbca`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1849/result.json`. Ticket for the dcn front: the two `dcnToEsm.test.ts` tests run close to their 15 s timeout.
 **Prompt document name**: 2026-12-04 18:49
+
+## 2026-12-04 — feat: dcn_to_esm certified on the traffic-light crossing, S3 (P-2026-12-04-1820)
+**Prompt**: `claude_2026-12-04_1820_prompt_dcn_crossing_certification_s3.md`: probe support for product machines (S2 ticket), reproducible walk digests, 100 crossing walks, exhaustive full product of the crossing (D6, no reduction), drone walks unchanged.
+**Files touched**: `027378a44` frontend/scripts/probe/dcn-to-esm-probe.ts (`materialize` writes MachinePair pairs and parts); `cabfc343c` frontend/scripts/probe/dcn-oracle-probe.ts (`MODEL=crossing`, `CROSSING_FILE`, walk digests, memory in the full summary); this entry; the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Crossing full product exhausted: 24800 states, 208240 edges, 0 halting, 0 deadlocks, depth 32, 0 divergences, 1 slice, 44.1 s, rss 196 MB, certified. Walks: 100, 50000 steps, 0 halts, entries 13, 0 divergences. Drone 200 walks: both digests equal trunk. Digest gap: two recipes on one run, cause found. dcnToEsm.test.ts 2 timeouts at 15 s, 26/26 at 120 s. Gates green.
+**Prompt document name**: 2026-12-04 18:20
+
+**Commands** (from `frontend/`, the plan cache under `.agent-logs/` empty at the first run; it is keyed on the model, not the planner code):
+- Crossing walks: `MODEL=crossing npx --no-install tsx scripts/probe/dcn-oracle-probe.ts` (seeds 1000..1099, <= 500 steps). Plan 8e6a33ce37a14747, 0 defects; bridge 3 machines (pairs 3, 2, 2), 16 states, 9 variables, 65 transitions. 50000 steps, 100 maxed, 0 halts, 0 deadlocks, 13 entries taken, 0 divergences, 24.0 s, rss 246 MB. walksDigest f113be1223aa75ab, summaryDigest ea0de57166f2f3c0.
+- Crossing full: `MODEL=crossing ORACLE_PARTS=full ORACLE_FULL_FRESH=1 npx --no-install tsx scripts/probe/dcn-oracle-probe.ts`; `"stop":"exhausted"`, halts `{}`, seenDigest e449dddda1d99bcf; report `.agent-logs/dcn-oracle-report-crossing-full.json`. Depth 32 against the discovery's 33 (§5 measured the DCN side alone, its depth counted otherwise; not chased).
+- Drone walks: `ORACLE_PARTS=walks npx --no-install tsx scripts/probe/dcn-oracle-probe.ts` (seeds 1000..1199, <= 500 steps). Plan 0dbc6d2a5038ac20, 53601 steps, 0 divergences; walksDigest d51de60da9205865, summaryDigest 71617e9f307026a3.
+- Digests: walksDigest is sha256 of `JSON.stringify(report.walks)` with every `seconds` key dropped, 16 hex (S0/S1); summaryDigest is sha256 of the `MEAS walks` object without `seconds` (S2). Recomputed from S2's own `dcn-oracle-report-walks.json`: it gives d51de60d under the first recipe, 71617e9f under the second. S2's run did reproduce S1.
+
+**Ticket** (crossing export): `dcn-crossing-fixture.ts` is a browser fixture with no node loader; the probe reads the crossing export `~/jjodel-demo-exports/dcn/dcn-crossing-objects.jjodel` (Nov 29) through the drone fixture's generic `loadDrone`. That file is not committed, unlike the drone's copy under `scripts/probe/fixtures/` (P-2026-12-04-1605): a paper reader cannot rerun the crossing from the repo alone. Copying it in is a small lane of its own.

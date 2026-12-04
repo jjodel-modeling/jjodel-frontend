@@ -141,6 +141,13 @@ export function generatedOf(root: T): Generated {
 }
 const stateName = (m: T, s: T): string => `${m.name}_${s.classes || 'none'}`;
 
+/** A MachinePair target (R-DCN-72) written into `e` under `container`: its object, viewpoint, and, for a part, classes and reason. */
+function pairOf(e: EsmScene, p: T, name: string, container: [string, string]): string {
+    const id = addObject(e, 'MachinePair', name, container);
+    for (const f of ['object', 'viewpoint', 'classes', 'reason']) if (p[f] !== undefined && p[f] !== null) setAttr(e, id, f, listOf(p[f]));
+    return id;
+}
+
 /** The generated model written into a fresh GeneratedESM scene; target object to its id. */
 export async function materialize(g: Generated): Promise<{ e: EsmScene; ids: Map<T, string> }> {
     const e = await buildGeneratedEsm();
@@ -159,11 +166,14 @@ export async function materialize(g: Generated): Promise<{ e: EsmScene; ids: Map
         ids.set(m, mid);
         setAttr(e, mid, 'object', listOf(m.object));
         setAttr(e, mid, 'viewpoint', listOf(m.viewpoint));
+        // R-DCN-72 (P-2026-12-04-1820): a product machine's pairs, and the parts of each of its states.
+        for (const p of targetsOf(m.pairs)) ids.set(p, pairOf(e, p, `${m.name}_pair_${p.object}_${p.viewpoint}`, [mid, 'pairs']));
         for (const { s } of states) {
             const sid = addObject(e, s.__type, stateName(m, s), [mid, 'states']);
             ids.set(s, sid);
             setAttr(e, sid, 'classes', listOf(s.classes));
             if (s.__type === 'Halting') setAttr(e, sid, 'reason', listOf(s.reason));
+            for (const x of targetsOf(s.parts)) ids.set(x, pairOf(e, x, `${stateName(m, s)}_part_${x.object}_${x.viewpoint}`, [sid, 'parts']));
         }
     }
     for (const { states } of g.machines) {
