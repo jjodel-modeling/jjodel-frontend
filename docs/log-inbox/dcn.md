@@ -205,3 +205,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: The engine treats an empty tick as a discard; the manual Tick is already off on every empty tick (2038 states); no test pins a DCN Deadlock; dcn_to_esm emits no self-loop for an empty tick and the self-loops of objects without viewpoints follow R-DCN-51, not R-DCN-53; drone oracle digests unchanged. The board Clock and Button press on the unguarded set (simulator front). Five questions for Alfonso in the report. Session at its context ceiling: the chat wrote the flip and this entry.
 **Prompt document name**: 2026-12-04 15:50
+
+## 2026-12-04 — merge: dcn-empty-tick-disc into alfonso-frontend-jjtl (P-2026-12-04-1602)
+**Prompt**: `claude_2026-12-04_1602_prompt_merge_dcn-empty-tick-disc.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-empty-tick-disc` into `alfonso-frontend-jjtl`, merge base `c35614870`.
+**Files touched**: merge `8cd6ed143` (the discovery report, the 1550 prompt, `docs/log-inbox/dcn.md`); `e39984621` (Notes of the 1550 entry shortened); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Worker gates on `8cd6ed143`: all green but check:docs, red on Check C (the 1550 Notes at 522 chars); after `e39984621` check:docs 5/5. Resolved with `lane-run resolve`.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat: docs-only merge
+**Notes**: Rollback tag `pre-dcn-empty-tick-disc` on `a8a1ed4e8` (RC-31). `go` refuses a blocked merge, so the chat wrote this entry and the Status by hand. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1602/result.json`.
+**Prompt document name**: 2026-12-04 16:02
