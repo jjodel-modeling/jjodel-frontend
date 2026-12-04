@@ -115,3 +115,31 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17383 tests), codegen/textual only, only the read-only EBNF text changes
 **Notes**: Rollback tag `pre-ebnf-extends-comments` on `3c278b78f` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-0916/result.json`.
 **Prompt document name**: 2026-12-04 09:16
+
+## 2026-12-04 — feat: EBNF inverse, the metamodel and its record from the text (P-2026-12-04-0925)
+**Prompt**: `claude_2026-12-04_0925_prompt_ebnf_inverse.md`, lane c2: pure `inverseEbnf(text) -> { metamodel, record, issues }` in `codegen/textual`, tests A1 (fixtures, records, 200 seeds), A2 (loss normalizer, 200 seeds), one negative test per refusal
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_inverse.md` (`73e7f157e`); `frontend/src/codegen/textual/ebnfInverse.ts` (new; `b9e8a0446`, `fba1f83c6`, `5dc48ec4e`); `frontend/src/codegen/textual/__tests__/ebnfInverse.test.ts` (new; same commits); `docs/log-inbox/codegen.md` (this entry)
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (a)
+**Regressions**: no. Gates on `5dc48ec4e`: typecheck exit 0, typecheck:scripts exit 0, build exit 0, vitest `src/codegen/textual/` 38 files 1444 passed 3 skipped, check:scripts, check:addonly, check:docs exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A1: 23 fixtures green with no record and with each record under as-is, clike, pascal, indent; 200/200 seeds. A2: every fixture case and 200/200 seeds green under the losses; the cases each loss needs (leave-one-out) are listed in `ebnfInverse.test.ts` `FIXTURE_LOSSES` (22 cases) and `SEED_LOSSES` (L3 78, L9 89, L10 2, L12 55, L14 66 seeds). U1, U2 undeclared: ticket below. 7 refusal tests.
+**Prompt document name**: 2026-12-04 09:25
+
+**Ticket** (A2, outside spec §4, discovery §5 watched): U1, the declared lower bound of an expression operand is lost (an operator alternative prints no P2 comment); U2, the order of operator classes among the others is lost (printed by precedence in the expression rule). Needed by BOOL / BOOL_CLIKE, BOOL / BOOL_PASCAL, ARITH / ARITH_CLIKE (U1, U2), PORT / PORT_CLIKE, PORT / PORT_PASCAL (U2). The normalizer applies them so the rest is checked. Hence ⚠️: the spec owes L15/L16 or a forward change.
+
+## 2026-12-04 — feat: operand bounds in the operator comment, lane a3 (P-2026-12-04-1125)
+**Prompt**: `claude_2026-12-04_1125_prompt_ebnf_operand_bounds.md`, lane a3 (R-TXT-69): the operator comment names the operands whose declared bounds differ from those the form implies; dialect parser and inverse read them; U1 out of the normalizer, U2 renamed L15, seeds draw operators
+**Files touched**: `docs/discovery/discovery_2026-12-04_ebnf_operand_bounds.md` (`b7f9c25d1`); `frontend/src/codegen/textual/concreteGrammar.ts`, `ebnfParse.ts`, `ebnfInverse.ts`, `__tests__/ebnfInverse.test.ts` (`36f561cd4`); `docs/log-inbox/codegen.md` (this entry)
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-04 09:25
+**Causa**: (a)
+**Regressions**: no. Load 4-16. Gates on `36f561cd4`: typecheck, typecheck:scripts, build exit 0; vitest `src/codegen/textual/` 38 files 1448 passed 3 skipped; vitest `src/jjtl/` 53 files 982 passed; check:scripts, check:addonly, check:docs exit 0
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: A1: 23 fixtures, each record under 4 styles, 200/200 seeds green. A2: every fixture case and 200/200 seeds green under L1..L15, U1 gone. 54/200 seeds draw operators (Bin 33, Pre 32, Nar 37). Example: `(* Imp, binary, right, precedence 1, left 0..1 *)`. No fixture text changed. An undeclared binary or prefix operand (no lookup) comes back 1..1: discovery §2. Seeds 76, 185 no longer need L10.
+**Prompt document name**: 2026-12-04 11:25

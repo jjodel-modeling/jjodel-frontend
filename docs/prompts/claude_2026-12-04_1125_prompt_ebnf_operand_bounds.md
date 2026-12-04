@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1125
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 36f561cd4
 Lane: full (codegen/textual printer, dialect parser, inverse and their tests; no critical zone, no UI)
 Depends: P-2026-12-04-0925 (lane c2, branch ebnf-inverse, not merged: this lane builds on it and the merge carries both)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 11:20: «ok alle raccomandazioni»)

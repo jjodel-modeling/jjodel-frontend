@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-0925
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 5dc48ec4e · Outcome question answered by R-TXT-69, completed by P-2026-12-04-1125
 Lane: full (one new module and its tests in codegen/textual; no critical zone, no UI)
 Depends: P-2026-12-04-0147 (parser merged, 70aa49703), P-2026-12-04-0916 (extends comments merged, c0d5f0cbe)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 09:00: «ok alle raccomandazioni»)
