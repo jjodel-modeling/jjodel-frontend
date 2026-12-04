@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1809
 Chat: C-2026-12-04-2354 (continues C-2026-12-02-0953; the 18:09 draft never reached the repo, this is the rewrite)
-Status: da eseguire
+Status: eseguito (discovery)
 Lane: discovery (read-only on product code; one report and probe files)
 Request: https://claude.ai/code/session_01DQt9R4Lg6MpGH2fqMdkMxu (Alfonso, 2026-12-04 18:09: Split Right on every possible tab, textual ones included)
 Front: multi-tab
