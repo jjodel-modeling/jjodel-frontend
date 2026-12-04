@@ -111,7 +111,6 @@ export type ConcreteRule =
 
 export type ObjectRule = Extract<ConcreteRule, { t: 'object' }>;
 
-/** A remark on the derivation that changes nothing the author asked for silently, e.g. a case fallback (R-TXT-21 (10)). */
 /** An abstract class the EBNF text prints no choice rule for (R-TXT-68): its direct supertypes and its own features' names. */
 export interface AbstractLine {
     readonly cls: string;
@@ -119,6 +118,7 @@ export interface AbstractLine {
     readonly own: readonly string[];
 }
 
+/** A remark on the derivation that changes nothing the author asked for silently, e.g. a case fallback (R-TXT-21 (10)). */
 export interface GrammarNotice {
     readonly code: 'case-fallback';
     readonly message: string;
