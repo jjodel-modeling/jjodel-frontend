@@ -247,8 +247,8 @@ function injectedCss(): string {
  */
 describe('a badge sits in its corner on an SVG form (laid out in Chromium)', () => {
     let browser: Browser;
-    beforeAll(async () => { browser = await chromium.launch(); });
-    afterAll(async () => { await browser?.close(); });
+    beforeAll(async () => { browser = await chromium.launch(); }, 60000);
+    afterAll(async () => { await browser?.close(); }, 60000);
 
     /** Each badge of the node: computed position, and whether it sits in the quadrant its class names. */
     async function badgesOf(html: string) {

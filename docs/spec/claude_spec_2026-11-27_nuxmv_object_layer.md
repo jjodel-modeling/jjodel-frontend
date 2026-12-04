@@ -213,7 +213,7 @@ One kernel, OL-Core, defined as a TypeScript IR `OlProgram` in a pure module (pr
 
 ### 9.2 OL-Core
 
-Names follow the DCN metamodel where the concept is the same (`pre`, `body`, `defaultValue`), so that the DCN mapping of §9.4 is a renaming.
+Names follow the DCN metamodel where the concept is the same (`pre`, `body`, `defaultValue`), so that the DCN mapping of §9.4 is a renaming. R-OL-9 amends the «no user-facing metamodel» of §9.1: the classes below also become a Jjodel metamodel, the target of JjTL front ends, read into an `OlProgram` by the bridge `model/objectLayer/fromOlModel.ts`, with types as domain text and formulas as a tree of metaclasses; the TypeScript IR stays normative.
 
 ```
 class Program extends NamedElement {
@@ -279,16 +279,22 @@ class WordType    extends OlType { width : Integer; isSigned : Boolean }   // R-
 
 | DCN | OL-Core |
 |---|---|
-| static class, attribute, operation | `OlClass`, `Attribute`, `OlOperation` |
-| dynamic class D of viewpoint V | no class of its own: its attributes join the static class (dormant slots, R-DCN-3) |
-| classification `self.in(V::D)` | a `DEFINE`, the invariant of D on the object |
-| redefinition of F in D | an extension of F whose contribution is gated by `invariant_D and pre` (R-OL-2) |
-| monitor of D | an operation triggered by the tick input, gated by `invariant_D` |
-| Interleave, Sync of R-DCN-22 | `stepMode` (R-OL-1) |
-| W6 of R-DCN-23 | the W6 of §3.7 |
-| `Integer` attribute | not exported (R-DCN-6) |
+| static class, attribute, operation | `OlClass`, `Attribute`, `OlOperation`; one operation per (instance, operation) invocation, each its own event (R-OL-3), parameters as `params` (R-OL-8) |
+| dynamic class D of viewpoint V | no class of its own: its attributes join the static class (dormant slots, R-DCN-3), declared per instance |
+| classification `self.in(V::D)` | the invariant of D inlined in every guard and property that reads it, with a cycle guard; a `DEFINE` per (object, class) is optional readability. A slot read `self.a` becomes a `StateAccess` leaf and a `SlotTarget` a `StateAccess` target, before folding |
+| redefinition of F in D | a guarded contribution whose guard also enables the invocation (R-OL-10): `pre` is the static guard or, for each D, `invariant_D and pre` of the redefinition; each write is gated by its own guard. R-OL-2 stays for front ends A and B |
+| monitor of D | an operation triggered by the `dcn-tick` event (R-OL-3), gated by `invariant_D`, with no precondition |
+| Interleave, Sync of R-DCN-22 | `stepMode` (R-OL-1), declared by the model through a dcn role on an attribute of the root metaclass, absent meaning Interleave (R-DCN-63) |
+| W6 of R-DCN-23 | the W6 of §3.7: two writers of one target on one object are the obligation `INVARSPEC !(en_a & en_b)`, on two objects a defect. A double write of two active contributions, which the simulator halts as `double-assignment`, is a halt on the pre-state condition `haltWhen` (A1, R-OL-11) |
+| `Integer` attribute | written by some operation or monitor: not exported (R-DCN-6); written by none: frozen, exported as a folded constant (R-DCN-64) |
+| coherence φ (R-DCN-28) | an `invar` property per instance of the context |
+| coherence ψ (R-DCN-31): `BoundedPersistence(c, k)`, `BoundedResponse(t, r, k)` | `ltl` properties `G !(c & X c & ... & X^k c)` and `G (t -> (r \| X r \| ... \| X^k r))`, guarded by `!halted`, counting fired steps only; a response pending at the end of a finite run is not reported (R-OL-12) |
+| halts: range, `undeclared` action | the back end domain halt (R-OL-5); an explicit `halt` for a firing that halts every time |
+| halts: `unclassified`, `ambiguous` on σ′ | the post-state condition `haltUnless` (A2, R-OL-11), reported by `INVARSPEC !halted`, not as separate properties (R-OL-12) |
+| enumeration literal `E.L` in an effect | the OL literal of the domain `compileDcn` declares; how the DCN action mode evaluates it is measured first in slice 3a |
+| bare names (R-DCN-54) | qualified through `DcnStepModel.bareNames` and the same `qualifyBareNames` call as the step |
 
-The redefinition row is the test of R-OL-2: a dynamic class adds effects while it is active and never blocks the static operation, which is the guarded contribution and not a guard conjunction. The table replaces DCN spec §9 once ratified.
+Ratified 2026-12-01 (R-OL-10, R-OL-11, R-OL-12, R-DCN-63, R-DCN-64); replaces DCN spec §9.
 
 ### 9.5 Order
 

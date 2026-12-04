@@ -306,34 +306,22 @@ describe('hover', () => {
     });
 });
 
-describe('measured', () => {
-    /** The least of seven runs: the noise of a shared machine only adds time. */
-    const best = (f: () => void): number => {
-        let least = Infinity;
-        for (let i = 0; i < 7; i++) { const s = performance.now(); f(); least = Math.min(least, performance.now() - s); }
-        return least;
-    };
-
-    it('1,000 objects: a parse and the analysis within the 50 ms budget per keystroke (measured)', () => {
+describe('at scale: objects and symbols', () => {
+    // The 50 ms budget per keystroke of the same parse and analysis, and the 6,000-object figures:
+    // languageService.perf.test.ts, run by npm run test:perf.
+    it('1,000 objects: a parse and the analysis, every object a symbol', () => {
         const text = printTextModel(LIB.g, libraryObjects(833, 166)).text;
         const p = parseText(text, LIB.g);
         expect(p.objects).toHaveLength(1000);
         const a = analyzeText(text, p, LIB.g, LIB.mm);
         expect(flat(a.symbols)).toHaveLength(1000);
-        const parse = best(() => parseText(text, LIB.g));
-        const analysis = best(() => analyzeText(text, p, LIB.g, LIB.mm).encodedTokens());
-        expect(parse + analysis, `parse ${parse.toFixed(1)} ms, analysis ${analysis.toFixed(1)} ms`).toBeLessThan(50);
     });
 
-    it('6,000 objects: figures, and every object a symbol (measured)', () => {
+    it('6,000 objects: every object a symbol', () => {
         const text = printTextModel(LIB.g, libraryObjects(5000, 999)).text;
         const p = parseText(text, LIB.g);
         const a = analyzeText(text, p, LIB.g, LIB.mm);
         expect(flat(a.symbols)).toHaveLength(6000);
-        const parse = best(() => parseText(text, LIB.g));
-        const analysis = best(() => analyzeText(text, p, LIB.g, LIB.mm).encodedTokens());
-        // A guard against a blow-up, not a budget: the figures are the result (#205: no time ratio).
-        expect(analysis, `6,000 objects: parse ${parse.toFixed(1)} ms, analysis ${analysis.toFixed(1)} ms`).toBeLessThan(1000);
     }, 60_000);
 });
 

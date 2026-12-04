@@ -15,7 +15,7 @@
  *
  * Env: DCN_FILE  the export (default ~/jjodel-demo-exports/dcn/dcn-drone-objects.jjodel)
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import lz from 'async-lz-string';
 import { dcnInputOf } from '../../src/components/editor-v2/problems/dcnToProblems.ts';
@@ -41,7 +41,18 @@ export const DRONE_RANGES: ReadonlyArray<readonly [string, string, number, numbe
 
 export interface DroneScene { lookup: Lookup; projectId: string; mmId: string; m1Id: string }
 
+/**
+ * Exits with one line, not a stack trace, when the drone export is missing: the file is read from outside the repo
+ * (`~/jjodel-demo-exports/dcn/`, or `DCN_FILE`) and is never copied into it.
+ */
+export function requireDroneFile(file: string = DRONE_FILE): void {
+    if (existsSync(file)) return;
+    console.error(`missing DCN export: ${file} (set DCN_FILE to the path of dcn-drone-objects.jjodel)`);
+    process.exit(2);
+}
+
 export async function loadDrone(file: string = DRONE_FILE): Promise<DroneScene> {
+    requireDroneFile(file);
     const project = JSON.parse(readFileSync(file, 'utf8'));
     const state = JSON.parse(await decompressFromUTF16(project.state));
     return { lookup: state.idlookup ?? state, projectId: project.id, mmId: project.metamodels[0], m1Id: project.models[0] };

@@ -158,7 +158,7 @@ export function ValidationResultsModal(): React.ReactElement | null {
                     <i className={`bi ${headerIcon} validation-results__header-icon`}
                        aria-hidden="true" />
                     <h2 id="validation-results-title" className="validation-results__title">
-                        Validation — {result.modelName}
+                        Validation: {result.modelName}
                     </h2>
                     <button className="validation-results__close" onClick={close} aria-label="Close">
                         <i className="bi bi-x-lg" aria-hidden="true" />

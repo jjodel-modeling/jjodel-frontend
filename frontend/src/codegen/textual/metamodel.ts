@@ -102,7 +102,25 @@ export interface TextFeature {
     readonly ordered?: boolean;
     /** As TextAttribute.jjel, set only on an attribute that has it. */
     readonly jjel?: JjelMode;
+    /** As TextAttribute.lower and upper, set only where the declaration has them (R-TXT-62). */
+    readonly lower?: number;
+    readonly upper?: number;
 }
+
+/** A feature's bounds, `upper` -1 when unbounded (R-TXT-62). */
+export interface FeatureBounds {
+    readonly lower: number;
+    readonly upper: number;
+}
+
+/** The declared bounds of a feature, the missing one by its default (`languageService.ts` `bounds`); undefined when it declares none. */
+export function boundsOf(f: { readonly lower?: number; readonly upper?: number; readonly many?: boolean }): FeatureBounds | undefined {
+    if (f.lower === undefined && f.upper === undefined) return undefined;
+    return { lower: f.lower ?? 0, upper: f.upper ?? (f.many ? -1 : 1) };
+}
+
+const boundsFields = (d: { readonly lower?: number; readonly upper?: number }): { lower?: number; upper?: number } =>
+    ({ ...(d.lower !== undefined ? { lower: d.lower } : {}), ...(d.upper !== undefined ? { upper: d.upper } : {}) });
 
 function classNamed(mm: TextMetamodel, name: string): TextClass | undefined {
     return mm.classes.find(c => c.name === name);
@@ -140,11 +158,11 @@ export function classFeatures(mm: TextMetamodel, c: TextClass): TextFeature[] {
     for (const k of [...classAncestors(mm, c), c]) {
         for (const a of k.attributes ?? []) {
             out.push({ name: a.name, owner: k.name, kind: 'attribute', type: a.type, many: !!a.many, ...(a.ordered !== undefined ? { ordered: a.ordered } : {}),
-                ...(a.jjel ? { jjel: a.jjel } : {}) });
+                ...(a.jjel ? { jjel: a.jjel } : {}), ...boundsFields(a) });
         }
         for (const r of k.references ?? []) {
             out.push({ name: r.name, owner: k.name, kind: r.containment ? 'containment' : 'reference', type: r.type, many: !!r.many,
-                ...(r.ordered !== undefined ? { ordered: r.ordered } : {}) });
+                ...(r.ordered !== undefined ? { ordered: r.ordered } : {}), ...boundsFields(r) });
         }
     }
     return out;

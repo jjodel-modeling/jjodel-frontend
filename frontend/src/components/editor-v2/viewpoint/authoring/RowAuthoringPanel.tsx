@@ -420,8 +420,8 @@ export const RowAuthoringPanel: React.FC<RowAuthoringPanelProps> = ({ view, acti
                 onMove={moveSegment}
                 onAdd={() => setTemplate([...template, newTemplateSource()])}
                 addLabel="Add segment"
-                emptyHint="No segments — a row must render at least one segment."
-                itemLabel={(seg, i) => `Segment #${i + 1} — ${seg.from}`}
+                emptyHint="No segments. A row must render at least one segment."
+                itemLabel={(seg, i) => `Segment #${i + 1}: ${seg.from}`}
                 renderItem={(seg, i) => (
                     <TextSourceEditor
                         source={seg}

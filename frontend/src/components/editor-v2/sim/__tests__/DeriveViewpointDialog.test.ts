@@ -51,7 +51,7 @@ describe('DeriveViewpointForm — the notation select and the table', () => {
         expect(html).toMatch(/role="dialog"/);
         expect(html).toMatch(/aria-modal="true"/);
         expect(title).toBeTruthy();
-        expect(html).toMatch(new RegExp(`id="${title}"[^>]*>Derive viewpoint — DemoPEST<`));
+        expect(html).toMatch(new RegExp(`id="${title}"[^>]*>Derive viewpoint: DemoPEST<`));
     });
 
     it('the notation select lists the eight visible notations, the chosen one selected, with a real label', () => {

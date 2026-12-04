@@ -40,13 +40,16 @@
  *       DCN_SEED            the seed of Reset (default 4242)
  */
 import { chromium, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 
 const URL = (process.env.PROBE_URL || 'http://localhost:3187/').replace(/\/$/, '');
 if (/:(3000|3001|3003|3005)$/.test(URL)) throw new Error('never 3000, 3001, 3003 or 3005');
 const FILE = process.env.DCN_EXPORT || `${homedir()}/jjodel-demo-exports/dcn/dcn-crossing.jjodel`;
 const OBJECTS = process.env.DCN_OBJECTS_EXPORT || `${homedir()}/jjodel-demo-exports/dcn/dcn-crossing-objects.jjodel`;
+for (const [file, env] of [[FILE, 'DCN_EXPORT'], [OBJECTS, 'DCN_OBJECTS_EXPORT']]) {
+    if (!existsSync(file)) { console.error(`missing DCN export: ${file} (set ${env} to its path)`); process.exit(2); }
+}
 const CROPS = (process.env.DCN_CROPS || `${homedir()}/.jjodel-lanes/P-2026-11-28-2025/crops`).replace(/\/$/, '');
 const SEED = Number(process.env.DCN_SEED || 4242);
 mkdirSync(CROPS, { recursive: true });

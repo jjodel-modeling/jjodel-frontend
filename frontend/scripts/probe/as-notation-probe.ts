@@ -16,6 +16,8 @@
  *     chip popover and View › Syntax list no retired notation (crop of the popover); 0 console errors;
  *   - on a model tab showing a viewpoint the chip entry is aria-disabled with its title, and the View entry disabled.
  * Every read is from the DOM or localStorage. Crops of group A with the toggle on and off.
+ * P-2026-12-01-2223: no heading above «Abstract syntax», the one option of its section; «Show members» not truncated
+ * (the width of its text, read from a Range, within the fractional width of its label box: scrollWidth rounds); crops of the popover, `chip-popover` and `chip-popover-viewpoint`.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe ~/jjodel-w-asnotation scripts/probe/as-notation-probe.ts --port 3150 --id P-2026-11-29-1742
  * Env:  AS_NOTATION_OUT   folder of the JSON result and the crops (default ~/.jjodel-lanes/P-2026-11-29-1742/shots)
@@ -93,7 +95,10 @@ const H = String.raw`(() => {
   const viewEntry = () => { const li = document.getElementById('navbar_view_show_members'); if (!li) return null; return { text: li.textContent.trim(), title: li.getAttribute('title'), disabled: !!li.querySelector('label.disabled') }; };
   const menuRect = () => { const m = document.querySelector('.toolbar-viewpoint-menu'); if (!m) return null; const r = m.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
   const syntaxEntries = () => { const li = document.getElementById('navbar_view_syntax'); if (!li) return null; return [...li.querySelectorAll('li')].map((x) => x.textContent.trim()); };
-  window.__sm = { vis, panels, group, rect, records, menu, viewEntry, menuRect, syntaxEntries };
+  // P-2026-12-01-2223: the section headings of the popover, each with the option right below it, and the fit of a row.
+  const menuHeads = () => { const m = document.querySelector('.toolbar-viewpoint-menu'); if (!m) return null; const kids = [...m.children]; const out = []; kids.forEach((el, i) => { if (!el.classList.contains('toolbar-viewpoint-menu__section')) return; const next = kids.slice(i + 1).find((k) => k.getAttribute('role') === 'option'); out.push({ text: el.textContent, above: next?.querySelector('.toolbar-viewpoint-menu__label')?.textContent ?? null }); }); return out; };
+  const rowFit = (text) => { const o = [...document.querySelectorAll('.toolbar-viewpoint-menu [role=option]')].find((x) => x.querySelector('.toolbar-viewpoint-menu__label')?.textContent === text); if (!o) return null; const l = o.querySelector('.toolbar-viewpoint-menu__label'); const d = o.querySelector('.toolbar-viewpoint-menu__desc'); const w = (e) => e ? Math.round(e.getBoundingClientRect().width) : null; const rg = document.createRange(); rg.selectNodeContents(l); const textW = rg.getBoundingClientRect().width; const boxW = l.getBoundingClientRect().width; return { labelW: w(l), labelTextW: Math.round(textW * 100) / 100, labelBoxW: Math.round(boxW * 100) / 100, truncated: textW > boxW + 0.01, descW: w(d), descH: d ? Math.round(d.getBoundingClientRect().height) : null, rowW: w(o), rowH: Math.round(o.getBoundingClientRect().height), menuW: w(document.querySelector('.toolbar-viewpoint-menu')) }; };
+  window.__sm = { vis, panels, group, rect, records, menu, viewEntry, menuRect, syntaxEntries, menuHeads, rowFit };
   return true;
 })()`;
 
@@ -139,12 +144,23 @@ async function activate(i: number) {
     await wait(page, 600);
 }
 
-/** The chip popover of group i, its entries, and optionally a click on «Show members». */
-async function chip(i: number, pick: boolean) {
+/** What the last `chip` call read of the open popover beside its entries: the headings and the fit of «Show members». */
+let lastMenu: any = null;
+
+/** The chip popover of group i, its entries, and optionally a click on «Show members»; `shot` crops the open popover. */
+async function chip(i: number, pick: boolean, shot?: string) {
     await activate(i);
     await (await panel(i)).locator('.syntax-chip:visible').first().click();
     await wait(page, 400);
     const entries = await page.evaluate(`window.__sm.menu()`);
+    lastMenu = await page.evaluate(`({ heads: window.__sm.menuHeads(), fit: window.__sm.rowFit('Show members') })`);
+    if (shot) {
+        const mr = await page.evaluate(`window.__sm.menuRect()`) as any;
+        const path = `${OUT}/${shot}.png`;
+        if (mr) await page.screenshot({ path, clip: { x: Math.max(0, Math.round(mr.x) - 8), y: Math.max(0, Math.round(mr.y) - 8), width: Math.round(mr.w) + 16, height: Math.round(mr.h) + 16 } });
+        console.log(`CROP  ${path}`);
+        result.meas['crop:' + shot] = path;
+    }
     if (pick) {
         await page.locator('.toolbar-viewpoint-menu [role=option]', { hasText: 'Show members' }).first().click();
         await wait(page, 900);
@@ -232,12 +248,18 @@ try {
     await crop('show-members-on');
 
     // The chip popover: «Show members» right after the one notation, a hairline above it, a toggle.
-    const entriesA = await chip(0, false);
+    const entriesA = await chip(0, false, 'chip-popover');
     note('chipEntries', entriesA);
+    // P-2026-12-01-2223: a section with one option has no heading; «Show members» reads in full.
+    note('chipHeadsA', lastMenu.heads);
+    note('showMembersFit', lastMenu.fit);
+    check('no heading above «Abstract syntax», the one option of its section',
+        Array.isArray(lastMenu.heads) && !lastMenu.heads.some((h: any) => h.above === 'Abstract syntax'), lastMenu.heads);
+    check('«Show members» reads in full in the popover (label not truncated)', !!lastMenu.fit && !lastMenu.fit.truncated, lastMenu.fit);
     const labels = entriesA.filter((e: any) => !e.sep).map((e: any) => e.label);
     const at = entriesA.findIndex((e: any) => e.label === 'Show members');
-    check('chip lists «Show members» after the one notation «Structured», above a hairline',
-        labels[0] === 'Structured' && labels.indexOf('Show members') === 1 && !!entriesA[at - 1]?.sep, labels);
+    check('chip lists «Show members» after the one notation «Abstract syntax», above a hairline',
+        labels[0] === 'Abstract syntax' && labels.indexOf('Show members') === 1 && !!entriesA[at - 1]?.sep, labels);
     check('chip entry is a checked toggle (aria-checked true, aria-selected false), not disabled',
         entriesA[at]?.checked === 'true' && entriesA[at]?.selected === 'false' && entriesA[at]?.disabled === null, entriesA[at]);
 
@@ -321,8 +343,8 @@ try {
     await page.keyboard.press('Escape');
     await wait(page, 300);
     note('chipAfterRetire', chipNow);
-    check('the chip popover lists «Structured» once and no retired notation',
-        chipNow.filter((l: string) => l === 'Structured').length === 1 && !chipNow.some((l: string) => RETIRED_LABELS.includes(l)), chipNow);
+    check('the chip popover lists «Abstract syntax» once and no retired notation',
+        chipNow.filter((l: string) => l === 'Abstract syntax').length === 1 && !chipNow.some((l: string) => RETIRED_LABELS.includes(l)), chipNow);
     const top = page.locator('.nav-hamburger', { has: page.locator(':scope > .menu-title', { hasText: /^\s*View\s*$/ }) }).first();
     await top.hover();
     await wait(page, 400);
@@ -332,8 +354,8 @@ try {
     await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 6);
     await wait(page, 300);
     note('viewSyntaxAfterRetire', syntaxNow);
-    check('View › Syntax lists «Structured» and no retired notation',
-        !!syntaxNow && syntaxNow.some((l) => /Structured/.test(l)) && !syntaxNow.some((l) => RETIRED_LABELS.some((r) => new RegExp(`^${r}(\\b|$)`).test(l))), syntaxNow);
+    check('View › Syntax lists «Abstract syntax» and no retired notation',
+        !!syntaxNow && syntaxNow.some((l) => /^Abstract syntax\b.*Class diagram like/.test(l)) && !syntaxNow.some((l) => RETIRED_LABELS.some((r) => new RegExp(`^${r}(\\b|$)`).test(l))), syntaxNow);
     check('no console errors while the retired tabs reopen', result.consoleErrors.length === 0, result.consoleErrors);
 
     // A viewpoint tab: a model tab on a viewpoint of its own.
@@ -357,9 +379,11 @@ try {
     const vpIndex = (vpGroups as any[]).findIndex((g) => g && /ProbeVP/.test(g.chip || ''));
     check('a group shows the model tab on the viewpoint', vpIndex >= 0, vpGroups);
     if (vpIndex >= 0) {
-        const entriesVp = await chip(vpIndex, false);
+        const entriesVp = await chip(vpIndex, false, 'chip-popover-viewpoint');
         const e = entriesVp.find((x: any) => x.label === 'Show members');
         note('chipOnViewpoint', entriesVp);
+        note('chipHeadsOnViewpoint', lastMenu.heads);
+        note('showMembersFitOnViewpoint', lastMenu.fit);
         check('on a viewpoint tab the chip entry is disabled, with its title, at half opacity',
             e?.disabled === 'true' && /viewpoint defines what a node shows/.test(e?.title || '') && e?.opacity === '0.5', e);
         await activate(vpIndex);

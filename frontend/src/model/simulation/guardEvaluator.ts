@@ -25,7 +25,7 @@
 
 import { parseExpressionStrict } from '../../jjel/parser';
 import { JjelEvaluator } from '../../jjel/evaluator';
-import type { EvaluationContext } from '../../jjel/evaluator';
+import type { EvaluationContext, JjelValue, JjelWarning } from '../../jjel/evaluator';
 import type { JjelExpression } from '../../jjel/types/ast';
 import { describeType, evaluateTriState } from '../jjelTriState';
 import type { NotEvaluableReason } from '../jjelTriState';
@@ -104,11 +104,63 @@ export function evaluateGuard(guard: CompiledGuard, ctx: EvaluationContext | nul
         case 'absent':
             return {
                 kind: 'defect', reason: 'absent-identifier',
-                detail: out.warning.suggestion
-                    ? `'${out.warning.identifier}' does not exist; maybe '${out.warning.suggestion}'`
-                    : `'${out.warning.identifier}' does not exist`,
+                detail: (out.warning.kind === 'property-not-found' ? enumerationLiteralDetail(guard.expr, ctx, out.warning) : null)
+                    ?? (out.warning.suggestion
+                        ? `'${out.warning.identifier}' does not exist; maybe '${out.warning.suggestion}'`
+                        : `'${out.warning.identifier}' does not exist`),
             };
         case 'non-boolean':
             return { kind: 'defect', reason: 'non-boolean', detail: `the guard returned ${describeType(out.value)}, not a boolean` };
     }
+}
+
+/**
+ * The receiver name of the first `X.name` in `expr` whose receiver is a bare identifier,
+ * or `null`. A depth-first walk over the AST's child nodes, in source order.
+ */
+function qualifiedReadOf(expr: JjelExpression | null, name: string): string | null {
+    const work: unknown[] = [expr];
+    while (work.length > 0) {
+        const node = work.shift();
+        if (node === null || typeof node !== 'object') continue;
+        if (Array.isArray(node)) { work.unshift(...node); continue; }
+        const n = node as Record<string, any>;
+        if ((n.type === 'MemberAccess' || n.type === 'NullSafeMemberAccess') && n.property === name && n.object?.type === 'Identifier') {
+            return n.object.name;
+        }
+        work.unshift(...Object.values(n).filter(v => v !== null && typeof v === 'object'));
+    }
+    return null;
+}
+
+/** What the DCN binding binds an enumeration to (R-DCN-66): a record literal name to literal name, no `__type`. */
+function isEnumerationRecord(v: JjelValue | undefined): v is Record<string, string> {
+    if (v === null || v === undefined || typeof v !== 'object' || Array.isArray(v) || '__type' in v) return false;
+    const entries = Object.entries(v);
+    return entries.length > 0 && entries.every(([k, l]) => l === k);
+}
+
+/**
+ * The detail of an absent member read as an enumeration literal, `E.L`: the qualified form
+ * and the enumeration it was looked up in. Two hosts: the enumeration as the DCN binding
+ * binds it (a record of literals, R-DCN-66), and a pool handle whose class is
+ * `Enumeration`, the model object itself, which carries no literal (the defect before
+ * R-DCN-66). `null` for any other read, whose message stays as it was.
+ */
+function enumerationLiteralDetail(expr: JjelExpression | null, ctx: EvaluationContext, warning: JjelWarning): string | null {
+    if (warning.kind !== 'property-not-found') return null;
+    const literal = warning.identifier;
+    const receiver = qualifiedReadOf(expr, literal);
+    if (receiver === null) return null;
+    const host = ctx.get(receiver);
+    if (isEnumerationRecord(host)) {
+        const maybe = warning.suggestion ? `; maybe '${receiver}.${warning.suggestion}'` : '';
+        return `'${receiver}.${literal}' does not exist: no literal '${literal}' in the enumeration '${receiver}'${maybe}`;
+    }
+    const h = host as Record<string, any> | null | undefined;
+    if (h && typeof h === 'object' && h.__type === 'Object' && (h.instanceOf ?? h.instanceof)?.name === 'Enumeration') {
+        return `'${receiver}.${literal}' does not exist: '${receiver}' is bound to the model object of the enumeration, ` +
+            `which carries no literal; '${literal}' was looked up there`;
+    }
+    return null;
 }

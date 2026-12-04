@@ -1,0 +1,28 @@
+{
+  // Type coverage for the DCN and oracle probes (P-2026-12-02-0926), which
+  // scripts/tsconfig.json does not include. Run with `npm run typecheck:probe-dcn`.
+  //
+  // A separate project, not `probe/**` in scripts/tsconfig.json: the other
+  // probes are not at zero yet (discovery_2026-12-02_dcn_minor_tickets.md F5.5).
+  //
+  // Resolution is `bundler`, as in the main tsconfig, not `nodenext`: the probes
+  // import src/, whose relative imports carry no extension, and under nodenext
+  // every one of them fails (TS2835) and cascades into implicit any (F5.2).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // jqueryui: src/ reached through the joiner barrel uses `.resizable`.
+    "types": ["node", "jqueryui"]
+  },
+  "include": [
+    "probe/dcn-*.ts",
+    "probe/dcn_to_esm*.ts",
+    // The ambient declarations of src/ (CSS modules, images), which the main
+    // tsconfig picks up through `include: ["src"]`.
+    "../src/vite-env.d.ts",
+    "../src/react-app-env.d.ts"
+  ],
+  // Gitignored chat and session probes are not part of the gate.
+  "exclude": ["**/_tmp_*"]
+}

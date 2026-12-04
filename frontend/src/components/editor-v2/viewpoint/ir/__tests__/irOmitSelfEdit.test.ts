@@ -123,7 +123,7 @@ beforeAll(async () => {
     expect(errors).toEqual([]);
 }, 60000);
 
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await browser?.close(); }, 60000);
 
 async function mount(stored: string, value: Record<string, unknown>): Promise<void> {
     await page.evaluate(([l, v]) => (window as any).__mount(l, v), [lookup(stored), view(value)] as const);

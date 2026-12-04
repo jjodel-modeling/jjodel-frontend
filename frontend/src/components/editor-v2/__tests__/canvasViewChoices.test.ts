@@ -73,8 +73,8 @@ function makeView(state: Partial<CanvasViewState> = {}) {
 }
 
 describe('NOTATION_OPTIONS — one notation for the abstract syntax (P-2026-11-29-1742)', () => {
-    it('keeps one entry, uml, with the label and description it had («Structured», «Class diagram like»)', () => {
-        expect(NOTATION_OPTIONS.map(o => [o.id, o.name, o.desc])).toEqual([['uml', 'Structured', 'Class diagram like']]);
+    it('keeps one entry, uml, labelled «Abstract syntax» since P-2026-12-01-1225, described «Class diagram like»', () => {
+        expect(NOTATION_OPTIONS.map(o => [o.id, o.name, o.desc])).toEqual([['uml', 'Abstract syntax', 'Class diagram like']]);
     });
 
     it('lists none of the four retired ids, which are the keys of RETIRED_NOTATIONS', () => {
@@ -87,7 +87,7 @@ describe('syntaxChoices — the order and the headings', () => {
     it('lists the one notation first, under «Abstract syntax», then the viewpoints, then the tab entries', () => {
         const list = syntaxChoices(makeView().view);
         expect(list.map(c => c.label)).toEqual([
-            'Structured', 'Blueprint', 'A much longer viewpoint name', 'Text (Families)', 'Data manager',
+            'Abstract syntax', 'Blueprint', 'A much longer viewpoint name', 'Text (Families)', 'Data manager',
         ]);
         expect(list.map(c => c.section ?? null)).toEqual([ABSTRACT_SYNTAX_SECTION, VIEWPOINTS_SECTION, null, null, null]);
         // One hairline, above the first entry that opens a tab.
@@ -105,7 +105,7 @@ describe('syntaxChoices — the order and the headings', () => {
 
     it('on a metamodel (no concrete syntax) is the one notation, under its heading, and nothing else', () => {
         const list = syntaxChoices(makeView({ concreteSyntaxes: [] }).view);
-        expect(list.map(c => [c.label, c.section ?? null])).toEqual([['Structured', ABSTRACT_SYNTAX_SECTION]]);
+        expect(list.map(c => [c.label, c.section ?? null])).toEqual([['Abstract syntax', ABSTRACT_SYNTAX_SECTION]]);
     });
 
     it('puts the hairline on the first tab entry when there is no viewpoint, and no «Viewpoints» heading', () => {
@@ -123,7 +123,7 @@ describe('syntaxChoices — the order and the headings', () => {
 describe('syntaxChoices — the check mark', () => {
     it('on abstract syntax, checks the notation and only it', () => {
         const list = syntaxChoices(makeView({ notation: 'uml' }).view);
-        expect(list.filter(c => c.checked).map(c => c.label)).toEqual(['Structured']);
+        expect(list.filter(c => c.checked).map(c => c.label)).toEqual(['Abstract syntax']);
     });
 
     it('on a viewpoint, checks the viewpoint and no notation', () => {
@@ -162,25 +162,25 @@ describe('syntaxChoices — what an entry runs', () => {
 
 describe('syntaxChipLabel / syntaxChipLabels', () => {
     it('reads the notation on abstract syntax and the viewpoint name on a viewpoint', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'uml' }).view.state)).toBe('Structured');
+        expect(syntaxChipLabel(makeView({ notation: 'uml' }).view.state)).toBe('Abstract syntax');
         expect(syntaxChipLabel(makeView({ shownViewpointId: 'Pointer_vp_a' }).view.state)).toBe('Blueprint');
     });
 
     it('falls back to the notation when the viewpoint shown has no entry', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'uml', shownViewpointId: 'Pointer_gone' }).view.state)).toBe('Structured');
+        expect(syntaxChipLabel(makeView({ notation: 'uml', shownViewpointId: 'Pointer_gone' }).view.state)).toBe('Abstract syntax');
     });
 
-    it('reads «Structured» on an unknown or a retired notation', () => {
-        expect(syntaxChipLabel(makeView({ notation: 'nope' as never }).view.state)).toBe('Structured');
+    it('reads «Abstract syntax» on an unknown or a retired notation', () => {
+        expect(syntaxChipLabel(makeView({ notation: 'nope' as never }).view.state)).toBe('Abstract syntax');
         for (const id of ['simplified', 'compact', 'wireframe', 'er'] as const) {
-            expect(syntaxChipLabel(makeView({ notation: id }).view.state)).toBe('Structured');
+            expect(syntaxChipLabel(makeView({ notation: id }).view.state)).toBe('Abstract syntax');
         }
     });
 
     it('lists every label the chip can read, the tab entries excluded, so the chip is as wide as the longest', () => {
         const labels = syntaxChipLabels(makeView().view.state);
-        expect(labels).toEqual(['Structured', 'Blueprint', 'A much longer viewpoint name']);
-        expect(syntaxChipLabels(makeView({ concreteSyntaxes: [] }).view.state)).toEqual(['Structured']);
+        expect(labels).toEqual(['Abstract syntax', 'Blueprint', 'A much longer viewpoint name']);
+        expect(syntaxChipLabels(makeView({ concreteSyntaxes: [] }).view.state)).toEqual(['Abstract syntax']);
         const state = makeView({ shownViewpointId: 'Pointer_vp_b' }).view.state;
         expect(syntaxChipLabels(state)).toContain(syntaxChipLabel(state));
     });
@@ -314,7 +314,8 @@ describe('showMembersChoice (P-2026-11-29-1741)', () => {
         expect(onVp.disabled).toBe(true);
         expect(onVp.title).toBe(SHOW_MEMBERS_DISABLED_TITLE);
         expect(SHOW_MEMBERS_DISABLED_TITLE).not.toBe(COLORS_DISABLED_TITLE);
-        expect(SHOW_MEMBERS_DISABLED_TITLE).toMatch(/switch to Abstract syntax/);
+        expect(SHOW_MEMBERS_DISABLED_TITLE).toMatch(/Switch to Abstract syntax/);
+        expect([SHOW_MEMBERS_DISABLED_TITLE, COLORS_DISABLED_TITLE].some(t => t.includes('\u2014'))).toBe(false);
         const onAbstract = showMembersChoice(makeView().view);
         expect(onAbstract.disabled).toBe(false);
         expect(onAbstract.title).toBeUndefined();
@@ -338,7 +339,7 @@ describe('syntaxChipChoices — the chip popover (P-2026-11-29-1741)', () => {
 
     it('on a metamodel is the one notation, then «Show members» last', () => {
         const chip = syntaxChipChoices(makeView({ concreteSyntaxes: [] }).view);
-        expect(chip.map(c => c.label)).toEqual(['Structured', 'Show members']);
+        expect(chip.map(c => c.label)).toEqual(['Abstract syntax', 'Show members']);
     });
 
     it('leaves View › Syntax without it: the menu places it beside Syntax and Colors', () => {
@@ -358,6 +359,21 @@ describe('syntaxChipChoices — the chip popover (P-2026-11-29-1741)', () => {
         const chip = syntaxChipChoices(makeView({ shownViewpointId: 'Pointer_vp_b' }).view);
         expect(chip[NOTATION_OPTIONS.length].disabled).toBe(true);
         expect(chip.filter(c => c.checked && !c.toggle).map(c => c.label)).toEqual(['A much longer viewpoint name']);
+    });
+
+    it('drops the heading of a section with one option and keeps it on two (P-2026-12-01-2223)', () => {
+        // The one notation, cut off by the hairline of «Show members»: no «Abstract syntax» above «Abstract syntax».
+        const two = syntaxChipChoices(makeView().view);
+        expect(two.map(c => c.section ?? null)).toEqual([null, null, VIEWPOINTS_SECTION, null, null, null]);
+        // One viewpoint, cut off by the hairline above the tab entries: no «Viewpoints» either.
+        const one = syntaxChipChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0], ...TAB_ENTRIES] }).view);
+        expect(one.some(c => c.section)).toBe(false);
+        // A lone viewpoint at the end of the list: nothing follows it.
+        const last = syntaxChipChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0]] }).view);
+        expect(last.some(c => c.section)).toBe(false);
+        // View › Syntax keeps every heading.
+        expect(syntaxChoices(makeView({ concreteSyntaxes: [VIEWPOINTS[0]] }).view).map(c => c.section ?? null))
+            .toEqual([ABSTRACT_SYNTAX_SECTION, VIEWPOINTS_SECTION]);
     });
 });
 

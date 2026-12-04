@@ -165,7 +165,7 @@ export const SymbolCatalogPicker: React.FC<SymbolCatalogPickerProps> = ({
                             key={p.id}
                             type="button"
                             style={cellStyle}
-                            title={`${p.label} — ${p.notation}`}
+                            title={`${p.label} (${p.notation})`}
                             aria-label={`Apply ${p.label} (${p.notation})`}
                             onClick={() => onApply(p)}
                         >

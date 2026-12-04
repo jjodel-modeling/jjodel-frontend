@@ -78,13 +78,20 @@ export interface SimStateReader {
 
 /**
  * The DCN nucleus's binding over one σ (dcn/dcnHandles.ts `bindDcn`): the
- * σ-backed handle `self` stands for at a site, the instances by name, and the
- * classification accessor over the same handles (R-DCN-12, R-DCN-7).
+ * σ-backed handle `self` stands for at a site, the instances and the
+ * enumerations by name, and the classification accessor over the same handles
+ * (R-DCN-12, R-DCN-7, R-DCN-66).
  */
 export interface SimDcnBinding {
     /** The handle of the instance a DCN transition stands for, or of the instance with that id; `undefined` when none. */
     selfOf(site: string): JjelValue | undefined;
-    /** Instance name to its handle: bound below `self`, `event` and `model`. */
+    /**
+     * Name to value, bound below `self`, `event` and `model`: an instance name to
+     * its handle, and an enumeration name to a frozen record literal name to
+     * literal name, so `E.L` reads the string the slots store (R-DCN-66). A name
+     * two instances share binds neither; an enumeration is bound only under a
+     * name no instance holds and no other object shares.
+     */
     readonly named: Readonly<Record<string, JjelValue>>;
     readonly classification: JjelClassificationAccess;
 }
@@ -175,8 +182,8 @@ export function freezeSnapshot(
  * same way. Without it `.in(V::D)` throws.
  *
  * `dcn`, when given, is the DCN nucleus's binding over the current σ: `self` is
- * its handle for the site, the instances are bound by name below the three
- * roots, and its accessor answers `.in(V::D)` unless `classification` is given.
+ * its handle for the site, the instances and the enumerations are bound by
+ * name below the three roots (`SimDcnBinding.named`), and its accessor answers `.in(V::D)` unless `classification` is given.
  * An event with no pool handle is then `null`: a DCN event is a press (an
  * invocation or the tick), not an instance. Without it nothing changes.
  *
