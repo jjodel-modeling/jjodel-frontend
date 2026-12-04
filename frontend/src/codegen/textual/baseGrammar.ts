@@ -30,10 +30,15 @@ export type BaseRule =
     /** The text: any number of objects of the concrete classes. */
     | { readonly t: 'model'; readonly name: 'Model'; readonly alts: readonly string[] }
     /** An abstract class, or a concrete class with concrete heirs, as the alternatives of its concrete classes. */
-    | { readonly t: 'choice'; readonly name: string; readonly cls: string; readonly alts: readonly string[] }
+    /**
+     * `abstract`: set iff the class is abstract (R-TXT-68): its direct supertypes in declaration order and its own
+     * features' names in R-TXT-1 order, for the comment-only line the EBNF text prints when no choice rule is printed.
+     */
+    | { readonly t: 'choice'; readonly name: string; readonly cls: string; readonly alts: readonly string[]; readonly abstract?: { readonly supers: readonly string[]; readonly own: readonly string[] } }
     /** A concrete class: its keyword, the optional name (R-TXT-3), then every other feature, optional (R-TXT-5). */
     /** `nameBounds`: the declared bounds of the name feature, set only when it declares them (R-TXT-62). */
-    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly BaseFeature[]; readonly nameBounds?: FeatureBounds }
+    /** `supers`: the class's direct supertypes in declaration order, set only when it has some (R-TXT-68). */
+    | { readonly t: 'object'; readonly name: string; readonly cls: string; readonly named: boolean; readonly features: readonly BaseFeature[]; readonly nameBounds?: FeatureBounds; readonly supers?: readonly string[] }
     | { readonly t: 'enum'; readonly name: string; readonly literals: readonly string[] };
 
 export interface BaseGrammar {
@@ -72,7 +77,10 @@ export function deriveBaseGrammar(mm: TextMetamodel): BaseGrammar {
     const rules: BaseRule[] = [{ t: 'model', name: 'Model', alts: mm.classes.filter(c => !c.isAbstract).map(c => objectRuleName(c.name)) }];
     for (const c of mm.classes) {
         if (hasChoice(c.name)) {
-            rules.push({ t: 'choice', name: choiceRuleName(c.name), cls: c.name, alts: concreteClassesOf(mm, c.name).map(k => objectRuleName(k.name)) });
+            const abstract = c.isAbstract
+                ? { abstract: { supers: [...(c.supers ?? [])], own: [...(c.attributes ?? []), ...(c.references ?? [])].map(f => f.name) } }
+                : {};
+            rules.push({ t: 'choice', name: choiceRuleName(c.name), cls: c.name, alts: concreteClassesOf(mm, c.name).map(k => objectRuleName(k.name)), ...abstract });
         }
         if (c.isAbstract) continue;
         const fs = classFeatures(mm, c);
@@ -82,6 +90,7 @@ export function deriveBaseGrammar(mm: TextMetamodel): BaseGrammar {
             t: 'object', name: objectRuleName(c.name), cls: c.name, named: fs.some(isNameFeature),
             features: fs.filter(f => !isNameFeature(f)).map(f => ({ feature: f, value: valueOf(f) })),
             ...(nameBounds ? { nameBounds } : {}),
+            ...(c.supers?.length ? { supers: [...c.supers] } : {}),
         });
     }
     for (const e of mm.enumerations) rules.push({ t: 'enum', name: e.name, literals: e.literals });

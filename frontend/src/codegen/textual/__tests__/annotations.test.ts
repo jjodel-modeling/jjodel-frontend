@@ -546,8 +546,8 @@ describe('the expression rule and its EBNF (step C lane C1a)', () => {
     it('BOOL C-like: one alternative per operator loosest first, the call forms, the primaries, the parentheses', () => {
         const g = boolGrammar(BOOL_CLIKE);
         expect(concreteGrammarEbnf(g).split('\n').slice(-11)).toEqual([
-            'Use   ::= atom=REF (* Atom *) ;',
-            'Lit   ::= value=INT ;',
+            'Use   ::= atom=REF (* Atom *) ; (* extends Expr *)',
+            'Lit   ::= value=INT ; (* extends Expr *)',
             'Expr_ ::= left=Expr_ "->" right=Expr_ (* Imp, binary, right, precedence 1 *)',
             '        | ops+=Expr_ "|" ops+=Expr_ {"|" ops+=Expr_} (* Or, n-ary, precedence 2 *)',
             '        | ops+=Expr_ "&" ops+=Expr_ {"&" ops+=Expr_} (* And, n-ary, precedence 3 *)',
@@ -568,10 +568,11 @@ describe('the expression rule and its EBNF (step C lane C1a)', () => {
 
     it('BOOL Pascal: word symbols, the default call words, the terminator after the expression, not after a primary (C1d)', () => {
         const lines = concreteGrammarEbnf(boolGrammar(BOOL_PASCAL)).split('\n');
-        expect(lines.filter(l => /^(Use|Lit) /.test(l))).toEqual(['Use   ::= atom=REF (* Atom *) ;', 'Lit   ::= value=INT ;']);
+        expect(lines.filter(l => /^(Use|Lit) /.test(l))).toEqual(['Use   ::= atom=REF (* Atom *) ; (* extends Expr *)', 'Lit   ::= value=INT ; (* extends Expr *)']);
         expect(lines.find(l => l.startsWith('Rule '))).toBe('Rule  ::= "Rule" [name=NAME] "begin" ["when" "begin" when=Expr_ ";" "end" ";"] "end" ";" ;');
         expect(lines.filter(l => l.includes('(*'))).toEqual([
-            'Use   ::= atom=REF (* Atom *) ;',
+            'Use   ::= atom=REF (* Atom *) ; (* extends Expr *)',
+            'Lit   ::= value=INT ; (* extends Expr *)',
             'Expr_ ::= left=Expr_ "implies" right=Expr_ (* Imp, binary, right, precedence 1 *)',
             '        | ops+=Expr_ "or" ops+=Expr_ {"or" ops+=Expr_} (* Or, n-ary, precedence 2 *)',
             '        | ops+=Expr_ "and" ops+=Expr_ {"and" ops+=Expr_} (* And, n-ary, precedence 3 *)',

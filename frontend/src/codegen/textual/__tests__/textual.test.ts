@@ -28,11 +28,14 @@ Mode ::= "FAST" | "Fast" | "slow"`;
 
 // The addendum §A.2 (`out-ebnf-fixture-clike.txt`), verbatim; compared with every run of spaces made one space, since
 // the probe padded rule names to 13 columns and the module pads them to the longest name. Amended by R-TXT-61: every
-// `REF` is followed by its declared type; the fixture declares no bounds, so R-TXT-62 adds nothing here.
+// `REF` is followed by its declared type; the fixture declares no bounds, so R-TXT-62 adds nothing here. Amended by
+// R-TXT-68: `Sys` and `Part` name their supertype after their `;`, and the abstract `Named`, which no feature types and
+// so has no choice rule, gets a comment-only line before the enumeration.
 const FIXTURE_EBNF = `Model         ::= {Sys | Part | Link} ;
-Sys           ::= "Sys" [name=NAME] "{" ["doc" doc=STRING] ["width" width=INT] ["depth" depth=INT] ["enabled" enabled=BOOL] ["ready" ready=BOOL] ["label" label=STRING] ["note" note=STRING] ["mode" mode=Mode] ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] ["empty" ("[" [empty+=STRING {"," empty+=STRING}] "]")] ["level" level=INT] ["count" count=INT] ["parts" "{" {parts+=Part} "}"] ["links" "{" {links+=Link} "}"] ["main" main=REF (* Part *)] "}" ;
-Part          ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ;
+Sys           ::= "Sys" [name=NAME] "{" ["doc" doc=STRING] ["width" width=INT] ["depth" depth=INT] ["enabled" enabled=BOOL] ["ready" ready=BOOL] ["label" label=STRING] ["note" note=STRING] ["mode" mode=Mode] ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] ["empty" ("[" [empty+=STRING {"," empty+=STRING}] "]")] ["level" level=INT] ["count" count=INT] ["parts" "{" {parts+=Part} "}"] ["links" "{" {links+=Link} "}"] ["main" main=REF (* Part *)] "}" ; (* extends Named *)
+Part          ::= "Part" [name=NAME] "{" ["doc" doc=STRING] ["size" size=INT] ["kind" kind=Mode] ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ; (* extends Named *)
 Link          ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;
+(* abstract Named : name doc *)
 Mode          ::= "FAST" | "Fast" | "slow" ;`;
 const spaces = (s: string): string => s.replace(/ +/g, ' ');
 
