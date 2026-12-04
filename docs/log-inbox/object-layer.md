@@ -32,3 +32,29 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
 **Notes**: Rollback tag `pre-ol-halts` on `550e1b854` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1619/result.json`.
 **Prompt document name**: 2026-12-04 16:19
+
+## 2026-12-04 — feat: object layer 3a, front end C for the DCN nucleus, ranged drone (P-2026-12-04-1605)
+**Prompt**: P-2026-12-04-1605: front end C turning a compiled DCN run into an `OlProgram` under Interleave on the ranged drone, with nuXmv parity against `dcnNucleus` (reachable set on a reduced copy, counterexample replays), φ and ψ as properties
+**Files touched**: `39b5fece0` discovery report (new); `ecbf24e1a` `fromDcnRun.ts` (new), `olTypes.ts`, `olFlatten.ts`, `olToSmv.ts`, `olPrint.ts`, `smvNames.ts`, `dcn-drone-ranged-fixture.ts`, fixture `.jjodel` (new), `__tests__/fromDcnRun.test.ts`, `fixtures/dcn/{droneDcn.ts,drone.smv,drone_reduced.smv}` (new); `0f4fe4f8a` `fromDcnRun.ts`, the two tests, `dcn-oracle.json` (new); docs: `docs/decisions.md` R-OL-17, R-OL-18, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Above five files (RC-11, listed above); `olTypes`, `olFlatten`, `olToSmv`, `olPrint` and `decisions.md` added by the chat at 16:20; `fromDcnRun.ts` also imports `jjel/` (`qualifyBareNames`, types), beyond the prompt's import rule.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0, both drones: !halted false (unclassified, replayed), φ true, ψ false/false, replays match `coherenceHits`. Reduced: 49 728 states = BFS 26 992 + 22 736 halting, hash equal. Full: 2.89e6 states in 9 s, BFS not run. Gates: typecheck 0, build 0, vitest 16 files 331 tests. Bench in `0f4fe4f8a`: 17 mutants killed by rule tests, 2 in beforeAll, 1 equivalent.
+**Prompt document name**: 2026-12-04 16:05
+
+## 2026-12-04 — merge: ol-dcn-3a takes alfonso-frontend-jjtl (P-2026-12-04-1658)
+**Prompt**: `claude_2026-12-04_1658_prompt_ol-dcn-3a_take_trunk.md`: RC-14, the trunk at `e9eb18b76` into `ol-dcn-3a` with one `--no-ff` merge before the branch's own merge into the trunk; merge base `b0e38c0ab`.
+**Files touched**: merge `c5f936833`: 7 docs files from the trunk side (empty-tick discovery report, `docs/log-inbox/dcn.md`, `docs/log-inbox/object-layer.md`, 1550 and 1602 Status lines, 1619 and 1640 prompts), no code; this commit: this entry and the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c5f936833`: typecheck 0, typecheck:scripts 0, vitest 677 files 17453 passed 3 skipped (trunk 675/17417 plus the branch's 2/36), hooks 990 (trunk's), build 0, check:docs 5/5, check:scripts PASS, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no UI file on the branch, no visual probe to rerun
+**Notes**: Union: `docs/log-inbox/object-layer.md`, trunk's 1619 entry then the branch's 1605. First run blocked on five untracked `_tmp_dcn3a_*.ts` probes of P-2026-12-04-1605; the chat moved them to `~/.jjodel-lanes/P-2026-12-04-1605/scratch/`. 19 of 23 both-sides files byte-identical to both parents. check:docs now has 5 checks, prompt said 4.
+**Prompt document name**: 2026-12-04 16:58

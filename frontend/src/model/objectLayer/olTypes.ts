@@ -158,6 +158,8 @@ export interface OlSpec {
  */
 export type OlFormula =
     | { readonly kind: 'atom'; readonly expr: JjelExpression }
+    /** R-OL-18: the back end's `halted`, which no object name reaches. */
+    | { readonly kind: 'halted' }
     | { readonly kind: 'not' | 'G' | 'F' | 'X' | 'AG' | 'AF' | 'AX' | 'EG' | 'EF' | 'EX'; readonly arg: OlFormula }
     | { readonly kind: 'and' | 'or' | 'implies' | 'U'; readonly left: OlFormula; readonly right: OlFormula };
 

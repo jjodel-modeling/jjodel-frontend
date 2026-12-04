@@ -436,6 +436,7 @@ function resolveFormula(w: World, f: OlFormula): OlFormula {
     const env: Env = { self: null, vars: new Map(), params: new Map(), operation: null, objectsByName: true };
     switch (f.kind) {
         case 'atom': return { kind: 'atom', expr: resolve(w, env, f.expr) };
+        case 'halted': return f;
         case 'and': case 'or': case 'implies': case 'U':
             return { kind: f.kind, left: resolveFormula(w, f.left), right: resolveFormula(w, f.right) };
         default:

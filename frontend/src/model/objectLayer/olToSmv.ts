@@ -215,6 +215,7 @@ function initialText(v: OlFlatProgram['stateVars'][number]): string {
 function formulaText(f: OlFormula, where: string): string {
     switch (f.kind) {
         case 'atom': return boolText(f.expr, where);
+        case 'halted': return HALTED;
         case 'not': return `!${paren(formulaText(f.arg, where))}`;
         case 'and': return `(${formulaText(f.left, where)} & ${formulaText(f.right, where)})`;
         case 'or': return `(${formulaText(f.left, where)} | ${formulaText(f.right, where)})`;
@@ -228,7 +229,7 @@ const TEMPORAL = new Set(['G', 'F', 'X', 'U', 'AG', 'AF', 'AX', 'EG', 'EF', 'EX'
 
 function temporalKinds(f: OlFormula): string[] {
     switch (f.kind) {
-        case 'atom': return [];
+        case 'atom': case 'halted': return [];
         case 'and': case 'or': case 'implies': case 'U': return [...(f.kind === 'U' ? ['U'] : []), ...temporalKinds(f.left), ...temporalKinds(f.right)];
         default: return [...(TEMPORAL.has(f.kind) ? [f.kind] : []), ...temporalKinds(f.arg)];
     }
