@@ -179,3 +179,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: No later R-DCN or R-SIM row existed. The R-SIM section carries no rule reserving rows to the simulator chat. R-DCN-71 reads in the register as amending R-DCN-7; R-DCN-7 untouched. Both commit subjects shortened for the 72-char gate. Gates: check:addonly, decisionsQuery.test.ts 25/25, check:docs. Status flip waits for the chat's GO.
 **Prompt document name**: 2026-12-04 15:45
+
+## 2026-12-04 — merge: dcn-tick-rows into alfonso-frontend-jjtl (P-2026-12-04-1552)
+**Prompt**: `claude_2026-12-04_1552_prompt_merge_dcn-tick-rows.md`, a direct merge by `lane-run merge --direct`, no session: `dcn-tick-rows` at `c77ee261c` into `alfonso-frontend-jjtl`, merge base `c35614870`, 4 commits on the branch side.
+**Files touched**: merge `9f9e1f6ac`: 4 files from the branch side (`docs/decisions.md`, `docs/log-inbox/dcn.md`, `docs/prompts/claude_2026-12-04_1545_prompt_dcn_tick_clock_rows.md`, `docs/ratifiche/claude_2026-12-04_memo_dcn_to_simulator_tick_clock_led.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `9f9e1f6ac` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17407 tests in 674 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat: docs-only merge, gates green
+**Notes**: Rollback tag `pre-dcn-tick-rows` on `7c39c553f` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1552/result.json`.
+**Prompt document name**: 2026-12-04 15:52
