@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-04-1745
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-04 17:40: «D2 decidi tu»; earlier 2026-12-02 09:12: «tutto in /lane auto»)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane dcn-planner-s2 · be7ad40aa · S2 done: crossing 0 defects, 3 machines, 16 states, 65 transitions; drone plans byte-identical, walks digest as trunk; crossing 100 walks 0 divergences; gates green (typecheck, typecheck:probe-dcn, dcn tests 123, build, check:docs)
 Lane: full (product code: planner, target metamodel, oracle bridge)
 Depends: discovery P-2026-12-02-0925 (`docs/discovery/discovery_2026-12-02_dcn_crossing_planner.md`, §2 and slice S2); S0 (`2d9548ce1`) and S1 (`eb8e0baeb`) on the trunk. D2 delegated by Alfonso and decided by the chat as option (b); D3 (additive optional attributes) adopted on 2026-12-02.
 Front: dcn
