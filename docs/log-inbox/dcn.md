@@ -166,3 +166,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: non-visual merge (dcnOracle refusal), gates green
 **Notes**: Tip moved to `5ef0f08ad` (test-leftovers code merge) during the first attempt: aborted before any commit, re-measured on the new tip on the chat's instruction (RC-21). Union: `docs/log-inbox/dcn.md`, trunk entries first, then the S0 entry. Hook red: `laneRun.test.ts` chat-link case timed out at 15 s under load 110, 157/157 alone at load 30.
 **Prompt document name**: 2026-12-02 10:55
+
+## 2026-12-04 — docs: discovery, how the DCN step treats an empty tick (P-2026-12-04-1550)
+**Prompt**: `claude_2026-12-04_1550_prompt_dcn_empty_tick_discovery.md`: read-only discovery on the empty dcn-tick (step, deadlock, manual Tick, Clock, oracle, dcn_to_esm, export) after Alfonso's 15:39 ratification of part A of the dcn-tick memo.
+**Files touched**: `docs/discovery/discovery_2026-12-04_dcn_empty_tick.md` (`6e3b07ad9`); Status flip (`e7d7c9d2a`); this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The engine treats an empty tick as a discard; the manual Tick is already off on every empty tick (2038 states); no test pins a DCN Deadlock; dcn_to_esm emits no self-loop for an empty tick and the self-loops of objects without viewpoints follow R-DCN-51, not R-DCN-53; drone oracle digests unchanged. The board Clock and Button press on the unguarded set (simulator front). Five questions for Alfonso in the report. The session reached its context ceiling before the closure: the chat wrote the Status flip and this entry.
+**Prompt document name**: 2026-12-04 15:50
