@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1858
 Chat: C-2026-12-04-1527
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane ol-dcn-3c · 0c2b68374, a464f289d · report 8a5ad269b · R-OL-19 · back-end ticket #1111
 Lane: full (object-layer module only, no critical zone, nothing outside the module modified)
 Depends: P-2026-12-04-1737 (slice 3b, merged as 7fd13e61a), P-2026-12-01-0700 (C7, the step mode declared by the model through the `simDcnStep` role, merged as 18fef8100, closure 4f9169652)
 Request: https://claude.ai/code/session_01DQt9R4ye5mgEuo3QAonver

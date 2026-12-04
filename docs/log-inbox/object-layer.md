@@ -102,3 +102,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: Slice 3a (P-2026-12-04-1605): two mutants of fromDcnRun.ts (wrong initial value, no written slot) are caught only because the test file fails at load, not by an assertion. Rewrite those tests so the mutation fails on an assertion, as 3b does for its rules.
 **Priority**: low
 **Found in**: P-2026-12-04-1605
+
+## 2026-12-04 — feat: object layer slice 3c, the Sync step mode in the DCN front end C
+**Prompt**: `claude_2026-12-04_1858_prompt_object_layer_dcn_3c.md`: front end C (`fromDcnRun.ts`) emits the step mode the model declares (`m.policy`, R-DCN-63) and proves nuXmv parity with `dcnNucleus` under Sync; two-phase, the four recommended answers of the 3c report adopted by the chat (19:11), across two sessions (context ceiling).
+**Files touched**: `8a5ad269b` report `docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md`; `0c2b68374` `frontend/src/model/objectLayer/fromDcnRun.ts`, `__tests__/fixtures/dcn/pipeDcn.ts`; `a464f289d` `__tests__/fromDcnRun.sync.test.ts`, `__tests__/fromDcnRun.pipe.oracle.test.ts`, `__tests__/fixtures/dcn/pipe.smv`, `__tests__/fixtures/dcn/dcn-pipe-oracle.json`, `pipeDcn.ts`; this commit: `docs/decisions.md` (R-OL-19), this entry, the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/objectLayer` `src/model/simulation/dcn` 20 files, 374 tests passed; drone, bench and Petri goldens and oracles byte-identical.
+**Out-of-scope changes**: no. Ten files, above five: all in the declared scope (object-layer front end, its tests and fixtures) or docs the protocol and the chat asked for (report, R-OL-19, inbox, Status), listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0 on the pipe under Sync: 64 reachable = nucleus 60 + 4 halting, equal by hash; !halted, φ, ψ, obligation shift2/cap and the Sync witness false, all replayed on the nucleus; witness true under Interleave. First run of the Sync path of the oracle. Mutation bench M1..M7 killed on assertions: commit body of `a464f289d`. Back end keeps the first writer under Sync for a double write: R-OL-19, back-end ticket #1111.
+**Prompt document name**: 2026-12-04 18:58

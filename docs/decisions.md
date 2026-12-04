@@ -8733,6 +8733,15 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   **`OlFormula` gains a `halted` atom, which the back end prints as its `halted` variable.** No object name reaches
   `halted`, so a front end has no other way to write the ψ guard; no placeholder name. `olTypes`, `olFlatten`,
   `olToSmv`, `olPrint`; existing goldens byte-identical. Code `ecbf24e1a`; report Q2.
+- **R-OL-19** (2026-12-04, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Under Sync front end C halts a double write of two operations of one object on one event through `haltWhen`.**
+  The program takes the step mode the model declares (`m.policy`, R-DCN-63), Interleave when absent. Under Sync each
+  pair of operations of one object on one event writing a common slot puts `pre_a ∧ pre_b` in the `haltWhen` of the
+  first of the pair (`halt: true` when that is TRUE), as the nucleus halts `double-assignment` (R-SIM-17). Only
+  monitors pair: an invocation's trigger is its own transition id. The back end itself keeps the first writer under
+  Sync for a target written twice by two operations of one step (the `case` of `next`), so without the halt the
+  `.smv` would allow a step the nucleus refuses; back-end ticket #1111, `olToSmv.ts` unchanged here. Code
+  `0c2b68374`, parity with nuXmv in `a464f289d`; report `docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md` §8.
 
 ## R-HWF: the hardware design chain, Brief to Transaction-Level Modeling to SyncRTL (decisions 2026-12-04)
 
