@@ -20,7 +20,7 @@ import { compileDcn, DCN_TICK_EVENT } from '../dcnCompile';
 import type { DcnCompileInput, DcnCompiled, DcnReadView } from '../dcnCompile';
 import { readDcnModel } from '../dcnHandles';
 import type { DcnModel } from '../dcnHandles';
-import { DCN_SYNC_SELECTOR, dcnNucleus, readDcnStep } from '../dcnStep';
+import { DCN_SYNC_SELECTOR, dcnNucleus, readDcnStep, readDcnStepMode } from '../dcnStep';
 import type { DcnNucleus, DcnPolicy } from '../dcnStep';
 import { freezeSnapshot } from '../../guardContext';
 import type { SimSnapshot } from '../../guardContext';
@@ -569,5 +569,57 @@ describe('the arguments of an invocation are names in its body and its precondit
         const n = nucleus(f);
         const out = pressArgs(n, sigma(f, { dji: { speed: 1, battery: 50 } }), idOf(f.compiled, 'dji', 'op_Drone_land'), { rate: 7 });
         expect(read(fired(out), 'dji', 'chargeRate')).toBe(7);
+    });
+});
+
+describe('readDcnStepMode: the step mode the model declares on its root object (R-DCN-63, P-2026-12-01-0700)', () => {
+    /** A root `pkg` of metaclass Package, which owns `stepMode`; a Drone `d` of another metaclass; a nested Package `sub`. */
+    const view = (values: Record<string, unknown>, throws = false): DcnReadView => ({
+        objects: () => ['d', 'sub', 'pkg'],
+        metaclassOf: id => ({ d: 'M_Drone', sub: 'M_Package', pkg: 'M_Package' } as Record<string, string>)[id],
+        referenceTargets: () => [],
+        attributeValue: (id, attr) => {
+            if (throws) throw new Error('unreadable');
+            return attr === 'F_stepMode' ? values[id] : undefined;
+        },
+        ownerOf: f => (f === 'F_stepMode' ? 'M_Package' : undefined),
+        conformsTo: (mc, sup) => mc === sup,
+        nameOf: id => id,
+    });
+    const ROOTS = ['d', 'pkg'];
+    const read = (v: unknown, roots: readonly string[] | undefined = ROOTS) => readDcnStepMode(view({ pkg: v }), 'F_stepMode', roots);
+
+    it('the role unbound, or the attribute unset, reads Interleave (mutant: the default Sync)', () => {
+        expect(readDcnStepMode(view({ pkg: 'sync' }), undefined, ROOTS)).toBe('interleave');
+        expect(read(undefined)).toBe('interleave');
+    });
+
+    it('sync in any case, blanks ignored, reads Sync (mutants: case kept, Sync not read)', () => {
+        for (const v of ['sync', 'Sync', ' SYNC ']) expect(read(v), String(v)).toBe('sync');
+    });
+
+    it('a boolean true, or its string, reads Sync; false reads Interleave (mutant: only the string sync read)', () => {
+        expect(read(true)).toBe('sync');
+        expect(read('true')).toBe('sync');
+        expect(read(false)).toBe('interleave');
+    });
+
+    it('interleave and any other value read Interleave, never a third mode (mutant: any set value read as Sync)', () => {
+        for (const v of ['interleave', 'Interleave', '', 'parallel', 'synchronous', 1, 0, ['sync', 'sync']]) expect(read(v), JSON.stringify(v)).toBe('interleave');
+    });
+
+    it('the root is the first root conforming to the owner of the attribute: a root of another metaclass is skipped (mutant: the first root read)', () => {
+        expect(readDcnStepMode(view({ d: 'interleave', pkg: 'sync' }), 'F_stepMode', ['d', 'pkg'])).toBe('sync');
+    });
+
+    it('a nested Package is not the root: with the roots given it is not read (mutant: the roots ignored, every object read)', () => {
+        expect(readDcnStepMode(view({ sub: 'sync' }), 'F_stepMode', ROOTS)).toBe('interleave');
+        // control: without roots every object is a candidate, so the first Package in model order is read
+        expect(readDcnStepMode(view({ sub: 'sync' }), 'F_stepMode')).toBe('sync');
+    });
+
+    it('no root carrying the attribute, or an unreadable value, reads Interleave (mutant: a throw escapes the run start)', () => {
+        expect(readDcnStepMode(view({ pkg: 'sync' }), 'F_stepMode', ['d'])).toBe('interleave');
+        expect(readDcnStepMode(view({ pkg: 'sync' }, true), 'F_stepMode', ROOTS)).toBe('interleave');
     });
 });

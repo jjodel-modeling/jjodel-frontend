@@ -34,6 +34,8 @@ export interface DcnStc {
     readonly monitor?: string;
     readonly overlapping?: string;
     readonly complete?: string;
+    /** R-DCN-63: an attribute of the root metaclass, read on the M1 root object (`readDcnStepMode`, dcnStep.ts). */
+    readonly dcnStep?: string;
     readonly coherence?: string;
     readonly coherenceContext?: string;
     readonly coherencePointwise?: string;

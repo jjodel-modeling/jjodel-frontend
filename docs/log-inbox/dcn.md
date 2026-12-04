@@ -254,3 +254,34 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-12-01-2232, unattended: non-visual merge (planner, target metamodel, oracle); 3001 answers 200
 **Notes**: Closure written by hand: `lane-run go` refuses a direct merge whose gates were red even after `resolve`. Ticket: the two slow `dcnToEsm.test.ts` cases need a per-test timeout or a smaller fixture, else they will keep timing out under load.
 **Prompt document name**: 2026-12-04 18:16
+
+## 2026-12-01 — feat: DCN step mode declared by the model, the simDcnStep role (C7)
+**Prompt**: P-2026-12-01-0700 (R-DCN-63, option S1): a dcn role `simDcnStep` names an attribute of the root metaclass; the simulator reads it on the M1 root, Sync for `sync`/true, else Interleave; the bridge passes it to `dcnNucleus`; reuse the unmerged `dcn-step-mode` work (565a1523c) by hand, without its bag key and M2 select.
+**Files touched**: b87399b59 `docs/discovery/discovery_2026-12-01_dcn_step_mode_role.md`; 9e124abf2 `frontend/src/model/simulation/roleCatalog.ts`, `profileCodec.ts`, `dcn/dcnRoles.ts`, `dcn/dcnStep.ts`, `__tests__/roleCatalog.test.ts`, `__tests__/simProfiles.test.ts`, `dcn/__tests__/dcnStep.test.ts`; `frontend/src/components/editor-v2/sim/simBridge.ts`, `SimulationPanel.tsx`, `simulation-panel.scss`, `__tests__/simBridge.test.ts`, `__tests__/simRolesDraft.test.ts`; `frontend/scripts/probe/dcn-drone-fixture.ts`
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: unknown
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: fallito (dcn-drone-run 0/1: a tips card intercepts the Simulation chip click; same 0/1 on a control at 7bccaf220; the Step mode row is not seen in the app)
+**Notes**: Out of scope: SimulationPanel.tsx and its scss (read-only Step mode row; dcnPanelText prints no policy), accepted as in scope by Alfonso on 2026-12-04; three catalog-pinning tests; 13 files. Ported by hand from 565a1523c: the bridge line passing the mode, the M1 Step mode row and its scss rule, four bridge tests. Bench 12/12. Gates green; fixtures drone 40/0, crossing 34/0. Closes ticket C7 by reference (archive, 2026-11-27). Status flipped 2026-12-04; ⚠️ until the row is seen on 3001.
+**Prompt document name**: 2026-12-01 07:00
+
+## 2026-12-01 — ticket: dcn-drone-run aborts, a tips card covers the Simulation chip
+**Ticket**: `frontend/scripts/probe/dcn-drone-run.ts` fails 0/1 at its first click: `.sim-panel--closed .sim-panel__chip` is covered by `div.tips-card` (`Turn off tips`), Playwright times out after 30 s. Reproduced on `dcn-step-model` and on a detached control at 7bccaf220, same export. The probe needs to dismiss the tips card (or seed tips off) before opening the panel; until then it takes no panel crop.
+**Priority**: medium
+**Found in**: P-2026-12-01-0700
+
+## 2026-12-04 — merge: dcn-step-model takes alfonso-frontend-jjtl (P-2026-12-04-1821)
+**Prompt**: `claude_2026-12-04_1821_prompt_dcn-step-model_take_trunk.md`: bring the trunk at `4dd075fdb` into `dcn-step-model` with one --no-ff merge commit (RC-14), base `7bccaf220`, union on `docs/log-inbox/dcn.md`, gates on the merge, visual GO by the chat.
+**Files touched**: merge `326200186`: 216 files from the trunk side, `docs/log-inbox/dcn.md` resolved by union (trunk entries, then the branch's two); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: GO on the gates; the Step mode row accepted by Alfonso, not yet seen on 3001
+**Notes**: 91/91 probes. Gates: typecheck 0, typecheck:scripts 0, build 0, check:docs 5/5, check:scripts, check:addonly PASS, hooks 990/990. Vitest 17508 = trunk 17495 + 13 (387 vs 374 on the branch's 5 files), 0 red at import; 2 load timeouts in dcnToEsm.test.ts (lines 434, 663), same on the trunk tip, 26/26 alone on both. Trunk moved to `49e69dbca` (docs only) during the lane; `4dd075fdb` merged.
+**Prompt document name**: 2026-12-04 18:21

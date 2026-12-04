@@ -101,6 +101,7 @@ import {
 } from './simBridge';
 import type { CompileDefect, InputLabel, InputPress, InputValue, SimMarkingChip, SimWatchRow, StopReason } from './simBridge';
 import { inputRows } from './simInputs';
+import { dcnRunOf } from './simDcnRuns';
 import { headedStateLine, stateHeading } from './simLabels';
 import type { StateHeading } from './simLabels';
 import { sketchOfMetamodel } from './metamodelSketch';
@@ -1183,6 +1184,13 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 onBlur={() => setKDraft(null)}
                             />
                         </div>
+                        {/* The DCN step mode in force (R-DCN-63, from 565a1523c): read-only, declared by the model's root object, read at Reset. */}
+                        {dcnEngine && run && (
+                            <div className="sim-panel__row sim-panel__step-mode" title="Declared by the model: the attribute bound to the Step mode role, on its root object; a Reset reads it">
+                                <span className="sim-panel__label">Step mode</span>
+                                <span className="sim-panel__step-mode-value">{dcnRunOf(run.net)?.model.policy === 'sync' ? 'Sync' : 'Interleave'}</span>
+                            </div>
+                        )}
                         {/* The lines that add to the others sit above the buttons: the panel is anchored at the
                             bottom and grows upward, so they never move the buttons (R-SIM-65, R-SIM-66). One row
                             each, the full text in the title (R-SIM-63). The choice list opens above them too, so Step

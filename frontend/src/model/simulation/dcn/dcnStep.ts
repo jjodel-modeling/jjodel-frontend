@@ -53,6 +53,15 @@
  *   `unclassified` with its detail, on any viewpoint), then exclusivity of every
  *   non-overlapping viewpoint (`ambiguous`, the classes in model order). A
  *   viewpoint with no class is not checked. A halt keeps σ, as the core's do.
+ * - The step mode is the model's (R-DCN-63, R-OL-1): the `dcnStep` role
+ *   (`simDcnStep`) names an attribute of the root metaclass, and
+ *   `readDcnStepMode` reads it once per run on the M1 root object, the first
+ *   root whose metaclass conforms to the attribute's owner. Accepted values:
+ *   the string `sync` in any case, surrounding blanks ignored, or the boolean
+ *   `true` (also as the string `'true'`, as `flag` reads booleans) give Sync;
+ *   anything else, the role unbound, the attribute unset, or no root carrying
+ *   it, gives Interleave. `readDcnStep` records it as `policy`; `dcnNucleus`
+ *   still takes the policy as an argument, Interleave by default.
  *
  * Not wired into `startRun` (lane L4.5). Pure: JjEL, no React, no store.
  */
@@ -104,6 +113,8 @@ export interface DcnStepModel {
      * class that scope is of (R-DCN-54, `dcnBareNames.ts`). A transition with none is not qualified.
      */
     readonly bareNames?: ReadonlyMap<string, { readonly scope: BareNameScope; readonly owner: string }>;
+    /** The step mode the model declares (R-DCN-63, `readDcnStepMode`); absent reads Interleave. */
+    readonly policy?: DcnPolicy;
 }
 
 /** The classification of one σ: instance to viewpoint name to its active classes, and the first halt it implies. */
@@ -133,8 +144,32 @@ function flag(view: DcnReadView, viewpoint: string, feature: string | undefined,
     return v === true || v === 'true' ? true : v === false || v === 'false' ? false : fallback;
 }
 
-/** Once per run: the viewpoint flags and the redefinitions (see the module comment). */
-export function readDcnStep(input: DcnCompileInput, model: DcnModel): DcnStepModel {
+/**
+ * The step mode the model declares (R-DCN-63): the value of `feature` on the root object, Sync for `sync` (any case)
+ * or `true`, Interleave otherwise. The root is the first of `roots` whose metaclass conforms to the owner of
+ * `feature`; `roots` are the objects the model holds directly, all of `view.objects()` when the caller has none.
+ */
+export function readDcnStepMode(view: DcnReadView, feature: string | undefined, roots?: readonly string[]): DcnPolicy {
+    if (feature === undefined) return 'interleave';
+    const owner = view.ownerOf(feature);
+    const conforms = (o: string): boolean => {
+        const mc = view.metaclassOf(o);
+        return owner === undefined || (mc !== undefined && view.conformsTo(mc, owner));
+    };
+    const root = (roots ?? view.objects()).find(conforms);
+    if (root === undefined) return 'interleave';
+    let v: unknown;
+    try {
+        v = view.attributeValue(root, feature);
+    } catch {
+        return 'interleave';
+    }
+    if (v === true) return 'sync';
+    return typeof v === 'string' && ['sync', 'true'].includes(v.trim().toLowerCase()) ? 'sync' : 'interleave';
+}
+
+/** Once per run: the viewpoint flags, the redefinitions and the step mode (see the module comment); `roots` as `readDcnStepMode`'s. */
+export function readDcnStep(input: DcnCompileInput, model: DcnModel, roots?: readonly string[]): DcnStepModel {
     const { stc, view } = input;
     const flags = new Map<string, DcnViewpointFlags>();
     for (const vp of view.objects()) {
@@ -163,7 +198,7 @@ export function readDcnStep(input: DcnCompileInput, model: DcnModel): DcnStepMod
         const bound = [...e.inputs, ...(redefined?.inputs ?? [])].map(i => i.attr);
         bareNames.set(e.id, { scope: scopes.scope(owner, bound), owner: view.nameOf(owner) ?? owner });
     }
-    return { model, flags, redefines, bareNames };
+    return { model, flags, redefines, bareNames, policy: readDcnStepMode(view, stc.dcnStep, roots) };
 }
 
 /** Path B, as for guards and actions: no context at construction. */

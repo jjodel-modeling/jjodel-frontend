@@ -356,6 +356,12 @@
         background-image: none;
     }
 
+    // The DCN step mode on the M1 face (R-DCN-63): a read-only value, in the type of the select beside the Choices label.
+    &__step-mode-value {
+        font-size: 11px;
+        color: var(--color-text-primary);
+    }
+
     // -- open: the run policy (M1, R-SIM-101) --------------------------------
     // Choices and Play's step limit k in one row. The global number-input rule (styles/components/_form-system.scss,
     // `input[type="number"]`, specificity 0,1,1) outranks `__input` (0,1,0) and makes it 36px with a 14px font, as it

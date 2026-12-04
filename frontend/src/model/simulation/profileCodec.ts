@@ -45,6 +45,8 @@ const VARIABLE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>(['variable', 'variab
 
 const VARIABLE_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the variable roles' };
 
+const DCN_STEP_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Off in a profile saved before the step mode role' };
+
 /** A role that came after user profiles were stored: the profiles it applies to, and the `off` they hold it as. */
 interface LateRole {
     readonly applies: (shape: unknown, role: RoleId) => boolean;
@@ -53,13 +55,15 @@ interface LateRole {
 
 /**
  * The late roles, in the order they came: the dcn group under a shape that hides it, the coherence roles of a dcn
- * profile, the halting role of any profile, the variable roles of any profile. At most one applies to a role.
+ * profile, the halting role of any profile, the variable roles of any profile, the step mode role of a dcn profile
+ * (R-DCN-63). At most one applies to a role.
  */
 const LATE_ROLES: readonly LateRole[] = [
     { applies: (shape, role) => shape !== 'dcn' && roleDescriptor(role).group === 'dcn', off: DCN_OFF },
     { applies: (shape, role) => shape === 'dcn' && COHERENCE_ROLES.has(role), off: COHERENCE_OFF },
     { applies: (_shape, role) => role === 'halting', off: HALTING_OFF },
     { applies: (_shape, role) => VARIABLE_ROLES.has(role), off: VARIABLE_OFF },
+    { applies: (shape, role) => shape === 'dcn' && role === 'dcnStep', off: DCN_STEP_OFF },
 ];
 
 /** The `off` a profile of `shape` holds `role` as when it was stored before the role, `null` when the role is not late for it. */

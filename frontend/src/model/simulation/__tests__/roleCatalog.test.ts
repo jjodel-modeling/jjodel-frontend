@@ -27,6 +27,8 @@ const NEW_KEYS: string[] = [
     // The coherence roles (P-2026-11-09-0124): read through the catalog as well, by no run yet.
     'simCoherence', 'simCoherenceContext', 'simCoherencePointwise', 'simCoherencePattern',
     'simPersistenceCondition', 'simPersistenceBound', 'simResponseTrigger', 'simResponseResponse', 'simResponseBound',
+    // The step mode role (R-DCN-63, P-2026-12-01-0700): read through the catalog (`DcnStc.dcnStep`), never by its key.
+    'simDcnStep',
 ];
 
 /** The files of this lane: they name every key, so they are not evidence that the code does. */
@@ -58,7 +60,7 @@ describe('roleCatalog: shape of the catalog', () => {
     it('has one descriptor per RoleId, in the order of ROLE_IDS, with unique ids', () => {
         expect(ROLE_CATALOG.map(d => d.id)).toEqual([...ROLE_IDS]);
         expect(new Set(ROLE_IDS).size).toBe(ROLE_IDS.length);
-        expect(ROLE_IDS).toHaveLength(52);
+        expect(ROLE_IDS).toHaveLength(53);
     });
 
     it('has unique non-null keys, and simEvent is not one of them (R-SIM-38)', () => {
@@ -201,12 +203,12 @@ describe('R-SIM-90: Guard, Action, Entry and Exit hold a list of attributes (P-2
 describe('the dcn group (P-2026-11-07-0941, R-DCN-8): the roles of the «Dynamic classification» profile', () => {
     const DCN: RoleId[] = [
         'staticClass', 'viewpoints', 'dynamicClasses', 'invariant', 'operation', 'precondition', 'body',
-        'redefines', 'monitor', 'overlapping', 'complete',
+        'redefines', 'monitor', 'overlapping', 'complete', 'dcnStep',
         'coherence', 'coherenceContext', 'coherencePointwise', 'coherencePattern',
         'persistenceCondition', 'persistenceBound', 'responseTrigger', 'responseResponse', 'responseBound',
     ];
 
-    it('are the last twenty ids of the catalog, in this order, and the only roles of the group', () => {
+    it('are the last twenty-one ids of the catalog, in this order, and the only roles of the group', () => {
         expect(ROLE_IDS.slice(32)).toEqual(DCN);
         expect(ROLE_CATALOG.filter(d => d.group === 'dcn').map(d => d.id)).toEqual(DCN);
     });
@@ -224,6 +226,7 @@ describe('the dcn group (P-2026-11-07-0941, R-DCN-8): the roles of the «Dynamic
             ['monitor', 'simMonitor', 'reference', ['dynamicClasses']],
             ['overlapping', 'simOverlapping', 'attribute', ['viewpoints']],
             ['complete', 'simComplete', 'attribute', ['viewpoints']],
+            ['dcnStep', 'simDcnStep', 'attribute', ['staticClass']],
             ['coherence', 'simCoherence', 'class', ['staticClass']],
             ['coherenceContext', 'simCoherenceContext', 'reference', ['coherence']],
             ['coherencePointwise', 'simCoherencePointwise', 'expressionAttribute', ['coherence']],
@@ -237,7 +240,7 @@ describe('the dcn group (P-2026-11-07-0941, R-DCN-8): the roles of the «Dynamic
     });
 
     it('list the coherence roles as optional: none is in the closure of the dcn shape (mutant: a coherence role in the closure)', () => {
-        for (const r of DCN.slice(11)) expect(closureRoles('dcn'), r).not.toContain(r);
+        for (const r of DCN.slice(12)) expect(closureRoles('dcn'), r).not.toContain(r);
     });
 
     it('are single-valued but Operation and Body (R-SIM-90), and no role of the other groups depends on them', () => {

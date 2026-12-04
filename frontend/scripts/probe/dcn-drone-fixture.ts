@@ -162,6 +162,8 @@ const UML_ATTRS: Array<[string, string, string, number, number, number | boolean
 ];
 const DCN_ATTRS: Array<[string, string, string, number, number, number | boolean | null]> = [
     ['StaticClass', 'isSingleton', 'EBoolean', 1, 1, false],
+    // R-DCN-63: the step mode of the model, on the root Package; unset on the drone (Interleave).
+    ['Package', 'stepMode', 'EString', 0, 1, null],
     ['Viewpoint', 'isOverlapping', 'EBoolean', 1, 1, false], ['Viewpoint', 'isComplete', 'EBoolean', 1, 1, true],
     ['DynamicClass', 'invariant', 'Expression', 1, 1, null], ['DynamicClass', 'isCreation', 'EBoolean', 1, 1, false],
     ['Operation', 'pre', 'Expression', 0, 1, null], ['Operation', 'body', 'Action', 0, -1, null],
@@ -1071,6 +1073,7 @@ try {
         simStaticClass: C('StaticClass'), simViewpoints: F('StaticClass.viewpoints'), simDynamicClasses: F('Viewpoint.classes'),
         simInvariant: F('DynamicClass.invariant'), simPrecondition: F('Operation.pre'), simRedefines: F('Operation.redefines'),
         simMonitor: F('DynamicClass.monitors'), simOverlapping: F('Viewpoint.isOverlapping'), simComplete: F('Viewpoint.isComplete'),
+        simDcnStep: F('Package.stepMode'),
         simCoherence: C('CoherenceConstraint'), simCoherenceContext: F('CoherenceConstraint.context'),
         simCoherencePointwise: F('CoherenceConstraint.pointwise'), simCoherencePattern: F('CoherenceConstraint.pattern'),
         simPersistenceCondition: F('BoundedPersistence.condition'), simPersistenceBound: F('BoundedPersistence.k'),
@@ -1090,6 +1093,14 @@ try {
     meas('dcn roles in the bag', roles);
     out.roles = roles;
     check('R-1 the dcn roles resolve (dcnStcFromRoles) and the bindings stay in the bag', roles.stc !== null && roles.ontoKept, { stc: roles.stc, keys: roles.keys });
+    // R-DCN-63: the step mode the run reads on the root object, as startDcnRun reads it (the roots: objects the model holds).
+    meas('step mode of the drone model (R-DCN-63, expected interleave: stepMode unset)', await ev<unknown>(page, `
+        const dr = await import('/src/model/simulation/dcn/dcnRoles.ts'); const ds = await import('/src/model/simulation/dcn/dcnStep.ts');
+        const dp = await import('/src/components/editor-v2/problems/dcnToProblems.ts');
+        const idl = w.store.getState().idlookup; const stc = dr.dcnStcFromRoles(idl[a.mm]._state || {}); if (!stc) return null;
+        const view = dp.dcnReadView(idl, a.model); const roots = view.objects().filter((id) => idl[id] && idl[id].father === a.model);
+        return { feature: stc.dcnStep ? idl[stc.dcnStep].name : null, roots: roots.map((id) => idl[id].name), mode: ds.readDcnStepMode(view, stc.dcnStep, roots) };`,
+        { mm: mmId, model: shell.modelId }, 0));
 
     // The coherence constraints as the reader returns them (kinds, texts, k; ids dropped, the context by name), against the plan.
     const coherenceRead = await ev<{ constraints: unknown[]; defects: unknown[] } | null>(page, `

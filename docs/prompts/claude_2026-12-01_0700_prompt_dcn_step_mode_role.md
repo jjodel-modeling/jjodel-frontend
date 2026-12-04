@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-01-0700
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: full (simulation model and role catalog; no critical zone)
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane dcn-step-model · 9e124abf2
 Request: Alfonso, chat C-2026-11-30-2155, 2026-12-01 06:48: «ok alle raccomandazioni» (question 3 of `docs/discovery/discovery_2026-11-30_dcn_object_layer.md` §9, option S1), recorded as R-DCN-63; 22:44 «1»: S1 reusing the unmerged branch `dcn-step-mode` (P-2026-11-27-1815)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
