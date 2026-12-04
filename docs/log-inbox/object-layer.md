@@ -19,3 +19,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gates: typecheck 0, build 0, vitest objectLayer 118/118, goldens byte-identical, oracle:smv left fixtures unchanged. nuXmv 2.2.0: `INVARSPEC !halted` false on turnstile with halting {unlocked}, counterexample replays on netStep halting at step 3; A1, A2 false in both modes. Bench 12/12. Commit subject shortened to pass the 72-char gate. A2 substitutes on text: `olExprToSmv.ts` is outside DOVE.
 **Prompt document name**: 2026-12-04 15:35
+
+## 2026-12-04 — merge: ol-halts into alfonso-frontend-jjtl (P-2026-12-04-1619)
+**Prompt**: `claude_2026-12-04_1619_prompt_merge_ol-halts.md`, a direct merge by `lane-run merge --direct`, no session: `ol-halts` at `b0e38c0ab` into `alfonso-frontend-jjtl`, merge base `47410ea2c`, 5 commits on the branch side.
+**Files touched**: merge `4f7c0e2ad`: 10 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-12-04_object_layer_halts.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1535_prompt_object_layer_halts.md`, `frontend/src/model/objectLayer/__tests__/olHalts.test.ts`, `frontend/src/model/objectLayer/fromCompiledNet.ts`, `frontend/src/model/objectLayer/olFlatten.ts`, `frontend/src/model/objectLayer/olPrint.ts`, and 2 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `4f7c0e2ad` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17420 tests in 675 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-halts` on `550e1b854` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1619/result.json`.
+**Prompt document name**: 2026-12-04 16:19
