@@ -71,6 +71,8 @@ import { checkIslands, jjelIslands } from '../jjelIslands';
 import type { JjelDiagnostic } from '../jjelIslands';
 import type { NewModelReading } from '../modelLines';
 import TextConfirmPanel, { confirmRows, needsConfirmation, panelRows } from './TextConfirmPanel';
+import EbnfImportDialog from './EbnfImportDialog';
+import type { EbnfImportResult } from '../ebnfImport';
 import type { ConfirmRow } from './TextConfirmPanel';
 import type { TextualSession } from './textualMonaco';
 import SyntaxForm from './SyntaxForm';
@@ -2464,6 +2466,21 @@ export function metamodelGrammar(lookup: Readonly<Record<string, any>>, metamode
     }
 }
 
+/**
+ * The EBNF the metamodel `metamodelId` prints, by the model Text tab's path (`readModel`): the eval context with no
+ * model, the features' bounds off the lookup, the stored record. Null when it cannot be derived. «Import from EBNF»
+ * compares it with its input (openTextualTab.tsx `importEbnf`, P-2026-12-04-1145).
+ */
+export function metamodelEbnf(lookup: Readonly<Record<string, any>>, metamodelId: string): string | null {
+    try {
+        const globals = buildEvalContext({ ...evalContextFor(lookup, metamodelId, ''), targetMetamodelId: metamodelId }, { extentModelId: NO_MODEL_EXTENT });
+        const stored = storedNotation(lookup, metamodelId);
+        return concreteGrammarEbnf(textualNotation(textInputOf(globals, lookup).metamodel, stored.decoded, stored.ids).grammar);
+    } catch {
+        return null;
+    }
+}
+
 /** The pause in typing after which the text is read. */
 const READ_DELAY_MS = 300;
 
@@ -2480,9 +2497,18 @@ export interface NewTextualTabProps {
     readonly initialName: string;
     /** Creates the model `name` from the JjScript lines `script`; true when the model was created. */
     readonly onCreate: (name: string, script: string) => Promise<boolean>;
+    /** «Import from EBNF» (P-2026-12-04-1145): builds the empty metamodel from an EBNF text; no button without it. */
+    readonly onImportEbnf?: (text: string) => Promise<EbnfImportResult>;
 }
 
-export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate }: NewTextualTabProps) {
+/** Why «Import from EBNF» is disabled on `mm`, or null: it builds a metamodel, so the metamodel must have no classifier. */
+export function ebnfImportBlocker(mm: TextMetamodel | null): string | null {
+    if (!mm) return 'The metamodel cannot be read.';
+    if (mm.classes.length || mm.enumerations.length) return 'Import from EBNF builds a metamodel: this one already has classes or enumerations.';
+    return null;
+}
+
+export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate, onImportEbnf }: NewTextualTabProps) {
     const lookup = useSelector((state: any) => state.idlookup) as Record<string, any>;
     const metamodel = lookup?.[metamodelId];
     const metamodelName = typeof metamodel?.name === 'string' && metamodel.name ? metamodel.name : 'Unnamed';
@@ -2492,9 +2518,11 @@ export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate
     const [name, setName] = useState(initialName);
     const [reading, setReading] = useState<NewModelReading | null>(null);
     const [creating, setCreating] = useState(false);
+    const [importing, setImporting] = useState(false);
     const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
     const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
     const [editorReady, setEditorReady] = useState(false);
+    const importBlocker = ebnfImportBlocker(input.metamodel);
 
     useEffect(() => {
         const { grammar, metamodel: mm } = input;
@@ -2577,8 +2605,17 @@ export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate
                     <i className="bi bi-plus-lg" aria-hidden="true" />
                     {creating ? 'Creating…' : 'Create model'}
                 </button>
+                {onImportEbnf && (
+                    <button type="button" className="textual-tab__import-ebnf" disabled={importBlocker !== null}
+                            title={importBlocker ?? 'Build this empty metamodel from an EBNF grammar'}
+                            onClick={() => setImporting(true)}>
+                        <i className="bi bi-box-arrow-in-down" aria-hidden="true" />
+                        Import from EBNF
+                    </button>
+                )}
                 </>}
             />
+            {importing && onImportEbnf && <EbnfImportDialog onImport={onImportEbnf} onClose={() => setImporting(false)} />}
             {metamodel && <NotationIssues issues={input.issues} />}
             <div className="textual-tab__body">
                 {!metamodel ? (

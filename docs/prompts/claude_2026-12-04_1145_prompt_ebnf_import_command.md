@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1145
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 2a9b2caf6 · crops accepted by the chat (RC-23)
 Lane: full (codegen/textual UI, one new command; no critical zone)
 Depends: P-2026-12-04-1134 (merge of the inverse, lanes c2 and a3, ff71a2203)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 00:54 «fallo adesso e procedi in /lane auto», 11:20 «ok alle raccomandazioni»)

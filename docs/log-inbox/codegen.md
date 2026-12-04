@@ -156,3 +156,22 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat, unattended: 8 of 8 gates green (17399 tests), codegen/textual only, inverse and operand bounds, no UI
 **Notes**: Rollback tag `pre-ebnf-operand-bounds` on `898ce88d0` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1134/result.json`.
 **Prompt document name**: 2026-12-04 11:34
+
+## 2026-12-04 — feat(codegen): Import from EBNF command (P-2026-12-04-1145)
+**Prompt**: `claude_2026-12-04_1145_prompt_ebnf_import_command.md`, lane d of the EBNF import (R-TXT-67): «Import from EBNF» on a metamodel with no classes and no enumerations; dialog with Monaco and issues; JjScript M2 script run by `applyAsOneStep`, record keyed by ids, `writeTextualSyntax`, one undo step; unit tests of the script generator; probe.
+**Files touched**: `8640a8a9d` `docs/discovery/discovery_2026-12-04_ebnf_import_command.md`; `ee40ae28e` `ebnfImport.ts`, `__tests__/ebnfFixtures.ts`, `__tests__/ebnfInverse.test.ts`; `a3b94f227` `__tests__/ebnfImport.test.ts`; `2a9b2caf6` `ebnfImport.ts`, `ui/EbnfImportDialog.tsx`, `ui/EbnfImportDialog.scss`, `ui/TextualTab.tsx`, `ui/openTextualTab.tsx`; `28776b07d` `frontend/scripts/probe/ebnf-import-probe.ts`; `146ce31dc` two header comments of the dialog without the long dash; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 3-17. Gates on the final tree: typecheck 0, typecheck:scripts 0, build 0, check:scripts 0, check:addonly 0, check:docs 0; vitest `src/codegen/textual/` 39 files 1454 passed 3 skipped; `src/components/editor-v2/` 226 files 4911 passed. Probe ALL GREEN, 0 page errors, 0 console errors, with one stub (ticket below).
+**Out-of-scope changes**: no. Eleven files over six commits, all under `codegen/textual/`, the probe and the discovery named by the prompt (RC-11); `ebnfInverse.test.ts` only lost its fixtures to `ebnfFixtures.ts`, verbatim.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato: probe and crops `dialog_empty.png`, `dialog_issue.png`, `dialog_imported.png` under `~/.jjodel-lanes/P-2026-12-04-1145/shots/`, accepted by the chat (RC-23)
+**Notes**: Timings: §A.2 fixture 32 lines 2.8 s, largest (annotations CORE) 53 lines 3.6 s, 64-84 ms a line against 20 ms pacing. EBNF read back equal to the input up to spaces; one Cmd+Z empties the metamodel. Refused before running: `Bool` (primitive alias) and `Mnemonic.add` (command word as name), pinned in the test. Left bar showed 0 rows on the project page: the probe opens the tab through `openNewModelTab`. Detail: the discovery.
+**Prompt document name**: 2026-12-04 11:45
+
+## 2026-12-04 — ticket: dev app boots blank, index.tsx pulls a vitest file
+**Ticket**: since `a2a10dc13` (2026-12-02) `src/index.tsx:109` imports `UDComparatorDiagnostics`, which pulls `src/utils/__tests__/UDComparator.test.ts`; its module-level vitest `test()` throws in the browser and the dev app renders a blank page. Found by the lane d probe, which stubs the file with `ctx.route` to run (recorded as `stubbed` in its JSON). Not fixed in the lane, out of scope.
+**Priority**: high
+**Found in**: P-2026-12-04-1145
+**Detail**: `~/.jjodel-lanes/P-2026-12-04-1145/shots/failure.png`
