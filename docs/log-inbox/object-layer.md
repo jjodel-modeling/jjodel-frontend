@@ -120,3 +120,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: nuXmv 2.2.0 on the pipe under Sync: 64 reachable = nucleus 60 + 4 halting, equal by hash; !halted, φ, ψ, obligation shift2/cap and the Sync witness false, all replayed on the nucleus; witness true under Interleave. First run of the Sync path of the oracle. Mutation bench M1..M7 killed on assertions: commit body of `a464f289d`. Back end keeps the first writer under Sync for a double write: R-OL-19, back-end ticket #1111.
 **Prompt document name**: 2026-12-04 18:58
+
+## 2026-12-04 — merge: ol-dcn-3c into alfonso-frontend-jjtl (P-2026-12-04-1926)
+**Prompt**: `claude_2026-12-04_1926_prompt_merge_ol-dcn-3c.md`, a direct merge by `lane-run merge --direct`, no session: `ol-dcn-3c` (slice 3c, P-2026-12-04-1858) into `alfonso-frontend-jjtl`.
+**Files touched**: merge `3374a01fe`, branch side: `frontend/src/model/objectLayer/fromDcnRun.ts` (step mode from the model, Sync double-write `haltWhen`), the pipe fixture, `pipe.smv`, `fromDcnRun.sync.test.ts`, `fromDcnRun.pipe.oracle.test.ts`, `dcn-pipe-oracle.json`, the 3c discovery, R-OL-19 in `docs/decisions.md`, the 3c log entry and prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3374a01fe`: typecheck 0 errors; typecheck:scripts exit 0; vitest 17521 tests in 682 files, 2 failed, both `dcnToEsm.test.ts` timeouts already red on the trunk tip before the merge, file alone 26/26 (resolved by the chat 19:34); build, check:docs, check:agents, check:scripts, check:addonly green.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file
+**Notes**: Rollback tag `pre-ol-dcn-3c` on `c637b771b`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1926/result.json`. Back-end ticket #1111 (double write under Sync).
+**Prompt document name**: 2026-12-04 19:26
