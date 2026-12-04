@@ -8,7 +8,8 @@
 import type { AnnotationIssue, NamePattern, OperatorFixity, ResolvedAnnotations, ResolvedFeature } from './annotations';
 import { expandNamePattern, operatorFixity, patternHoles } from './annotations';
 import type { BaseGrammar, BaseRule, BaseValue } from './baseGrammar';
-import type { TextFeature } from './metamodel';
+import type { FeatureBounds, TextFeature } from './metamodel';
+import { boundsOf } from './metamodel';
 import { firstSetsOf } from './parser';
 import type { LetterCase, NotationStyle } from './style';
 
@@ -86,9 +87,10 @@ export type GrammarNode =
     /** A literal of the enumeration rule `rule`. */
     | { readonly t: 'lit'; readonly rule: string }
     | { readonly t: 'rule'; readonly name: string }
-    | { readonly t: 'assign'; readonly feat: string; readonly op: AssignOp; readonly item: GrammarNode }
-    /** The values of a many-valued attribute or reference: `open [item {separator item}] close`. */
-    | { readonly t: 'list'; readonly feat: string; readonly open: string; readonly separator: string; readonly close: string; readonly item: GrammarNode }
+    /** `bounds`: the feature's declared bounds, set only when it declares them; read by the EBNF text only (R-TXT-62). */
+    | { readonly t: 'assign'; readonly feat: string; readonly op: AssignOp; readonly item: GrammarNode; readonly bounds?: FeatureBounds }
+    /** The values of a many-valued attribute or reference: `open [item {separator item}] close`. `bounds` as `assign`'s. */
+    | { readonly t: 'list'; readonly feat: string; readonly open: string; readonly separator: string; readonly close: string; readonly item: GrammarNode; readonly bounds?: FeatureBounds }
     /** A delimited body; `empty` is printed instead when none of its items is present. `origin`: per side, whose tokens they are (D10). */
     | { readonly t: 'block'; readonly open: readonly string[]; readonly close: readonly string[]; readonly empty: readonly string[]; readonly items: readonly GrammarNode[]; readonly origin?: { readonly open?: BlockOrigin; readonly close?: BlockOrigin } }
     /** A line break in the printed text; no token. `blank`: an empty line before what follows, unless a body starts there. */
@@ -562,6 +564,9 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         }
     };
 
+    /** The `bounds` field of an assignment or a list, present only when declared (R-TXT-62). */
+    const declared = (b: FeatureBounds | undefined): { bounds?: FeatureBounds } => (b ? { bounds: b } : {});
+
     const derivedObjects: ObjectRule[] = [];
     const derivedEnums: ConcreteRule[] = [];
     const takenNames = new Set<string>([
@@ -614,7 +619,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             derivedEnums.push({ t: 'enum', name: enumName, literals, body: { t: 'alt', alts: literals.map(l => ({ t: 'kw', text: applyCase(l, literalCase), src: { k: 'literal', enumName: en.name, literal: l } })) } });
             derivedObjects.push({ t: 'object', name: objName, cls: T.cls, named: T.named, features: T.features.map(x => x.feature), body: objectBody(T, { attr, rule: enumName }) });
             const where: GroupFilter = { attr: attr.name, literals };
-            const el: GrammarNode = { t: 'assign', feat: f.name, op: '+=', item: { t: 'rule', name: objName } };
+            const el: GrammarNode = { t: 'assign', feat: f.name, op: '+=', item: { t: 'rule', name: objName }, ...declared(boundsOf(f)) };
             // One-line objects follow the subset's keyword on its line; objects with a block of their own go one per
             // line in a block, as an ungrouped containment's do (T4a-2: chained on one line they read `} Book b {`).
             const members: GrammarNode = shapes.get(T.cls)?.line
@@ -663,7 +668,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             if (a.value === 'name') refuse(key, 'value "name" applies to a string attribute; not applied');
             if (a.inline && a.keyword !== undefined && !line) remark(key, 'inline: the keyword is not printed');
             const blank: GrammarNode[] = style.blankBeforeContainment ? [{ t: 'nl', blank: true }] : [];
-            const el: GrammarNode = { t: 'assign', feat: f.name, op: v.many ? '+=' : '=', item: ruleRef(v.rule) };
+            const el: GrammarNode = { t: 'assign', feat: f.name, op: v.many ? '+=' : '=', item: ruleRef(v.rule), ...declared(boundsOf(f)) };
             // C1d: an expression, or a positional primary, prints no terminator inside: the terminator closes its line.
             const closed: GrammarNode[] = classesOfRule(v.rule).some(k => operators.has(k) || (primaryClasses.has(k) && shapes.get(k)?.keyword === ''))
                 ? [el, ...tokens('terminator', style.terminator)] : [el];
@@ -685,12 +690,12 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         if (a.inline) refuse(key, 'inline applies to a containment; not applied');
         if (a.groupBy) refuse(key, 'groupBy applies to a containment; not applied');
         if (override && f.name === override.attr.name && f.owner === override.attr.owner) {
-            const value: GrammarNode = { t: 'assign', feat: f.name, op: '=', item: { t: 'lit', rule: override.rule } };
+            const value: GrammarNode = { t: 'assign', feat: f.name, op: '=', item: { t: 'lit', rule: override.rule }, ...declared(boundsOf(f)) };
             return { t: 'seq', items: [...kw, ...(kw.length ? tokens('assign', style.assign) : []), value, ...tokens('terminator', style.terminator), ...nl] };
         }
         const value: GrammarNode = v.t === 'list'
-            ? { t: 'list', feat: f.name, open: style.list.open, separator: style.list.separator, close: style.list.close, item: { t: 'assign', feat: f.name, op: '+=', item: single(v.item, f) } }
-            : { t: 'assign', feat: f.name, op: '=', item: single(v, f) };
+            ? { t: 'list', feat: f.name, open: style.list.open, separator: style.list.separator, close: style.list.close, item: { t: 'assign', feat: f.name, op: '+=', item: single(v.item, f) }, ...declared(boundsOf(f)) }
+            : { t: 'assign', feat: f.name, op: '=', item: single(v, f), ...declared(boundsOf(f)) };
         // C1d: a positional primary's value takes no terminator; the expression's line does (`closed`).
         const item: GrammarNode = { t: 'seq', items: [...kw, ...(kw.length ? tokens('assign', style.assign) : []), value, ...(primary ? [] : tokens('terminator', style.terminator)), ...nl] };
         if (((primary && v.t !== 'list') || required) && A?.mandatory?.has(key)) return item;
@@ -699,7 +704,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
 
     function objectBody(r: Extract<BaseRule, { t: 'object' }>, override?: { readonly attr: TextFeature; readonly rule: string }): GrammarNode {
         const sh = shapes.get(r.cls) ?? { keyword: applyCase(r.cls, classCase), line: false, call: false, optionalHead: false, nameRequired: false };
-        const nameAssign: GrammarNode = { t: 'assign', feat: 'name', op: '=', item: { t: 'tok', terminal: 'NAME' } };
+        const nameAssign: GrammarNode = { t: 'assign', feat: 'name', op: '=', item: { t: 'tok', terminal: 'NAME' }, ...declared(r.nameBounds) };
         const derive = sh.derive ? { derive: sh.derive } : {};
         // B3a: the head prefix, before the class keyword and the name of a positional class.
         const prefix = (prefixes.get(r.cls) ?? []).map((text, index): GrammarNode => {
@@ -716,7 +721,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             // C1d: `Word(32)`, the arguments in declaration order, every one mandatory and single-valued (shapes).
             const args = r.features.flatMap((f, i): GrammarNode[] => [
                 ...(i ? [{ t: 'p', text: style.list.separator, tight: 'before', src: { k: 'style', param: 'list.separator', index: 0 } } as const] : []),
-                { t: 'assign', feat: f.feature.name, op: '=', item: single(f.value, f.feature) },
+                { t: 'assign', feat: f.feature.name, op: '=', item: single(f.value, f.feature), ...declared(boundsOf(f.feature)) },
             ]);
             return { t: 'seq', items: [...head, { t: 'p', text: '(', tight: 'around', src: FIXED }, ...args, { t: 'p', text: ')', tight: 'before', src: FIXED }] };
         }
@@ -828,36 +833,69 @@ const isBlank = (cs: readonly Chunk[]): boolean => cs.every(c => c === '');
 const joined = (parts: readonly (readonly Chunk[])[], sep: string): Chunk[] => parts.flatMap((p, i) => (i ? [sep, ...p] : [...p]));
 const paren = (cs: readonly Chunk[], top: boolean): Chunk[] => (top ? [...cs] : ['(', ...cs, ')']);
 
-function nodeText(n: GrammarNode, top = false): Chunk[] {
+/**
+ * The bounds the printed form of an assignment implies (R-TXT-62): `one` a required value, `opt` a value under `[ ]` or
+ * one alternative of several, `many` a repetition or a list.
+ */
+type Implied = 'one' | 'opt' | 'many';
+
+const IMPLIED: Readonly<Record<Implied, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 } };
+
+const boundsText = (b: FeatureBounds): string => {
+    const upper = b.upper < 0 ? '*' : String(b.upper);
+    return b.upper >= 0 && b.lower === b.upper ? upper : `${b.lower}..${upper}`;
+};
+
+/**
+ * The comment after an assignment (R-TXT-61, R-TXT-62): the declared type of a reference, then the bounds when they
+ * differ from those its form implies, one comment for both; empty when there is neither.
+ */
+function featureComment(item: GrammarNode, bounds: FeatureBounds | undefined, implied: Implied): string {
+    const parts: string[] = [];
+    if (item.t === 'xref') parts.push(item.type);
+    const i = IMPLIED[implied];
+    const upper = (u: number): number => (u < 0 ? -1 : u);
+    if (bounds && (bounds.lower !== i.lower || upper(bounds.upper) !== i.upper)) parts.push(boundsText(bounds));
+    return parts.length ? ` (* ${parts.join(' ')} *)` : '';
+}
+
+/** `ctx`: the bounds the enclosing form implies for an assignment in `n`; `quiet`: no comment, the list's own item. */
+function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = false): Chunk[] {
     switch (n.t) {
         case 'seq': {
             const parts = n.items.filter(x => !isBlank(nodeText(x)));
-            if (parts.length === 1) return nodeText(parts[0], top);
+            if (parts.length === 1) return nodeText(parts[0], top, ctx, quiet);
             // A sequence inside a sequence needs no parentheses (C1d: a required inline child, `":" type=Type_`).
-            return paren(joined(parts.map(x => nodeText(x, x.t === 'seq')), ' '), top);
+            return paren(joined(parts.map(x => nodeText(x, x.t === 'seq', ctx, quiet)), ' '), top);
         }
         case 'opt': {
+            const inOpt: Implied = ctx === 'many' ? 'many' : 'opt';
             // An inline containment: the optional star prints as the star.
             const inner = n.item.t === 'seq' ? n.item.items.filter(x => x.t !== 'nl') : [n.item];
-            if (inner.length === 1 && inner[0].t === 'star') return nodeText(inner[0]);
-            return ['[', ...nodeText(n.item, true), `]${n.derive ? ` (* else name = ${n.derive.source} *)` : ''}`];
+            if (inner.length === 1 && inner[0].t === 'star') return nodeText(inner[0], false, inOpt, quiet);
+            return ['[', ...nodeText(n.item, true, inOpt, quiet), `]${n.derive ? ` (* else name = ${n.derive.source} *)` : ''}`];
         }
-        case 'star': return ['{', ...nodeText(n.item, true), '}'];
-        case 'alt': return paren(joined(n.alts.map(x => nodeText(x)), ' | '), top);
+        case 'star': return ['{', ...nodeText(n.item, true, 'many', quiet), '}'];
+        case 'alt': return paren(joined(n.alts.map(x => nodeText(x, false, ctx === 'one' ? 'opt' : ctx, quiet)), ' | '), top);
         case 'kw': case 'p': return [quoted(n.text, n.src)];
         case 'tok': return [n.terminal];
         case 'xref': return ['REF'];
         case 'lit': return [n.rule];
         case 'rule': return [n.name];
-        case 'assign': return [`${n.feat}${n.op}`, ...nodeText(n.item)];
+        case 'assign': {
+            const comment = quiet ? '' : featureComment(n.item, n.bounds, ctx);
+            return [`${n.feat}${n.op}`, ...nodeText(n.item, false, ctx, quiet), ...(comment ? [comment] : [])];
+        }
         case 'list': {
-            const item = nodeText(n.item);
+            const item = nodeText(n.item, false, 'many', true);
             const s: Chunk[] = [quoted(n.open, styleSrc('list.open')), ' [', ...item, ' {', quoted(n.separator, styleSrc('list.separator')), ' ', ...item, '}] ', quoted(n.close, styleSrc('list.close'))];
-            return paren(s, top);
+            // A list prints its item twice: the comment comes once, after the list (R-TXT-61).
+            const comment = quiet ? '' : featureComment(n.item.t === 'assign' ? n.item.item : n.item, n.bounds, 'many');
+            return [...paren(s, top), ...(comment ? [comment] : [])];
         }
         case 'block': return joined([
             ...n.open.map((t, i) => [quoted(t, blockSrc(n.origin?.open, 'open', i) ?? styleSrc('blockOpen', i))]),
-            ...n.items.map(x => nodeText(x)).filter(cs => !isBlank(cs)),
+            ...n.items.map(x => nodeText(x, false, ctx, quiet)).filter(cs => !isBlank(cs)),
             ...n.close.map((t, i) => [quoted(t, blockSrc(n.origin?.close, 'close', i) ?? styleSrc('blockClose', i))]),
         ], ' ');
         case 'nl': return [''];
