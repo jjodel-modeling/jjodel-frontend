@@ -75,6 +75,12 @@ import RunRefactoringMenu from '../../components/scripts/RunRefactoringMenu';
 import { projectRefactoringsFor, projectTargetCandidates, runScriptOnModel } from '../../components/scripts/scriptFiles';
 import { refactoringChoice, toolsRefactoringEntry } from '../../components/scripts/projectScripts';
 import { DOCUMENT_TYPES, DocumentTypeEntry } from '../../constants/documentTypes';
+import { ebnfImportEntryBlocker, useCodegenEnabled } from '../../codegen/setting';
+
+// Tools › «Import from EBNF» (P-2026-12-04-1640) opens a dialog whose module lives in src/codegen/, reached by dynamic
+// import only (R-GEN-2), under the build flag as LeftBar.tsx's `CODEGEN_BUILD`.
+// @ts-ignore
+const CODEGEN_BUILD: boolean = import.meta.env.VITE_CODEGEN === 'true';
 
 
 let windoww = window as any;
@@ -759,6 +765,9 @@ function NavbarComponent(props: AllProps) {
             window.removeEventListener(JjodelEvents.TOGGLE_TREE_VIEW, handleTreeViewToggle);
         };
     }, []);
+
+    // The code generation setting, for Tools › «Import from EBNF» (P-2026-12-04-1640).
+    const codegenEnabled = useCodegenEnabled();
 
     // ─── Show singleton instances toggle (per-model, localStorage-backed) ───
     const getActiveModelTab = useCallback((): { id: string; isModel: boolean } | null => {
@@ -1486,6 +1495,21 @@ function NavbarComponent(props: AllProps) {
 
     const isActiveTabModel = getActiveModelTab()?.isModel === true;
 
+    // Tools › «Import from EBNF» (P-2026-12-04-1640): the active tab's metamodel, under the code generation gate of the
+    // left bar's «New model from text» (Tools is Advanced only); disabled with its reason when the active tab is not a
+    // metamodel or the metamodel is not empty. The dialog's module is reached by dynamic import only (R-GEN-2).
+    const activeTab = project ? getActiveModelTab() : null;
+    const ebnfMetamodelId = activeTab && !activeTab.isModel ? activeTab.id : null;
+    const ebnfBlocker = ebnfMetamodelId === null ? 'Open a metamodel first'
+        : ebnfImportEntryBlocker((store.getState() as any).idlookup ?? {}, ebnfMetamodelId);
+    const importEbnfEntry: MenuEntry | null = !(CODEGEN_BUILD && codegenEnabled) ? null : {id: 'tools_import_ebnf', name: 'Import from EBNF…',
+        icon: <i className="bi bi-box-arrow-in-down" />, disabled: ebnfBlocker !== null,
+        title: ebnfBlocker ?? 'Build this empty metamodel from an EBNF grammar',
+        function: ebnfBlocker !== null || ebnfMetamodelId === null ? undefined : () => {
+            const id = ebnfMetamodelId;
+            if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openEbnfImportDialog(id));
+        }};
+
     // Tools › «Run refactoring on <name>…» (R-JJD-17): the artifact of the active tab and the Refactorings
     // the tab's right-click menu lists for it, run by the same request function.
     const activeArtifactId = project ? getActiveModelTab()?.id : undefined;
@@ -1736,6 +1760,7 @@ function NavbarComponent(props: AllProps) {
                         },
                         icon: <i className="bi bi-grid-3x3-gap" />
                     },
+                    ...(importEbnfEntry ? [{name: 'divisor'}, importEbnfEntry] : []),
                 ])
             ]
         },
