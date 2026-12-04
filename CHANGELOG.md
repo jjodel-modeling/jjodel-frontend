@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-04
+
+Patch of 3.2.0 on the branch `release/3.2.1-patch`, cut from the tag `3.2.0`.
+
+### Fixed
+- `frontend/package.json` declares `3.2.1`. The 3.2.0 build declared `3.2.0-beta`, so the sign-in page showed a beta version.
+- Welcome screen: the side-by-side card describes editor groups (Split Right), as shipped in 3.2.0.
+
 ## [3.2.0] - 2026-12-04
 
 Release of 3.2.0, tag `3.2.0` (merge of PR #232 from `staging`), live at app.jjodel.io. It contains 3.2.0-beta, the trunk `alfonso-frontend-jjtl` up to `734dbfcd9` (2026-12-01) and two editor fixes by Riccardo Belliato. The entries below are the changes after the beta. Project save format 2.231. Release notes: GitHub release `3.2.0`; user-facing summary: https://jjodel.io/whats-new/.
