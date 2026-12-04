@@ -227,3 +227,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Over five files, all under codegen/textual plus decisions.md, as the report's file list. Two committed tests changed expectation: R-TXT-29 inline keyword now printed; ebnfInverse A2 seeds 13, 44 leave L9; A1 holds. Gates green except check:docs B, D on docs/claude-code-log.md entries this lane did not touch. Refuse vs escape: R-TXT-70. Report: docs/discovery/discovery_2026-12-05_textual_syncrtl_fixes.md.
 **Prompt document name**: 2026-12-05 00:18
+
+## 2026-12-05 — fix: merge textual-syncrtl-fixes into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-05-0044, direct merge of the SyncRTL read-back fixes and EBNF forward guards (P-2026-12-05-0018)
+**Files touched**: frontend/src/codegen/textual/ (concreteGrammar, printer, styleCheck, syntaxRecord, four tests), docs (merge cb124f6dd)
+**Outcome**: ✅ completed
+**Corregge**: R-HWF-8, R-TXT-64
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and two dcnToEsm timeouts, check:docs B and D (another chat's log entry) and E (prompt P-2026-12-04-1755 without a Front line, commit 529c4e4f7). Closed by the chat. R-TXT-70 provisional.
+**Prompt document name**: 2026-12-05 00:44
