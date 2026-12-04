@@ -97,3 +97,8 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
 **Notes**: Rollback tag `pre-ol-dcn-3b` on `0910327b8` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1802/result.json`.
 **Prompt document name**: 2026-12-04 18:02
+
+## 2026-12-04 — ticket: 3a mutants caught only at load in fromDcnRun tests
+**Ticket**: Slice 3a (P-2026-12-04-1605): two mutants of fromDcnRun.ts (wrong initial value, no written slot) are caught only because the test file fails at load, not by an assertion. Rewrite those tests so the mutation fails on an assertion, as 3b does for its rules.
+**Priority**: low
+**Found in**: P-2026-12-04-1605

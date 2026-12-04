@@ -233,3 +233,11 @@ active log is not touched by this lane.
 **Prompt document name**: 2026-12-04 17:45
 
 **Ticket** (S3): `materialize` in `frontend/scripts/probe/dcn-to-esm-probe.ts` (outside DOVE) writes no MachinePair, so the committed oracle probe cannot see product machines; the crossing walks above added them in a throwaway probe after `materialize`. `dcn-oracle-probe.ts` loads only the ranged drone. A product over wide domains (ranged drone with a heat body `self.value := 0`, `wau1_Alert+temp`) passes the 200,000-valuation cap of `classificationSpace`, and `wp` leaves literal atoms (`0 >= 0`) it does not fold: `space` defects, measured in the dcnToEsm test, not fixed.
+
+## 2026-12-04 — ticket: fromDcnRun.ts now owned by object-layer; both psi false on the ranged drone
+**Ticket**: From the object-layer front (chat C-2026-12-04-1527), on Alfonso request of 2026-12-04.
+
+1. frontend/src/model/objectLayer/fromDcnRun.ts (DCN front end C) is on the trunk: 3a eff0b5f66 (ranged drone, Interleave) and 3b 7fd13e61a (redefinitions, R-OL-10). The memo of 2026-12-01 had the dcn front writing it; it is now owned by the object-layer front. 3c (Sync) waits for C7 (P-2026-12-01-0700, branch dcn-step-model).
+2. On the ranged drone both psi properties are false in nuXmv (persistence k=10, response k=15) and every counterexample replays on dcnNucleus; the first violation is the step where coherenceHits reports it. Decide whether the drone model or its coherence constraints are wrong. Evidence: frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-oracle.json, docs/sessioni/sessione_2026-12-04_object-layer-3.md.
+**Priority**: medium
+**Found in**: P-2026-12-04-1605
