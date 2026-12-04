@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-0058
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane full · 77abfa893
 Lane: full (codegen/textual printer and its tests; no critical zone)
 Depends: b0d8c7ae6 (spec and R-TXT-60..63 on the trunk)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 00:54: «fallo adesso e procedi in /lane auto»)
