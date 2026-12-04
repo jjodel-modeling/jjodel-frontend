@@ -86,7 +86,8 @@ export function mergeEdgeAnchorChange(
 /**
  * The edge an incremental-sync patch leaves in React Flow's state: the
  * transformer's `incoming` edge, with what only the canvas knows carried over from
- * `current` (handles, local routing, the DReference id, a non-association kind).
+ * `current` (handles, local routing, the DReference id). The reference kind is
+ * never carried over: it comes from the DReference flags.
  * The merge is the one `useJjomSync`'s edge patch did inline, moved verbatim; the
  * canvas selection flag is not carried, EditorV2's `setEdges` wrapper re-applies
  * it. When the merged edge equals `current` in content, `current` itself is
@@ -119,14 +120,8 @@ export function mergeSyncedEdge(current: Edge, incoming: Edge): Edge {
     if (existingJjomRefId && !(merged.data as any)?.jjomRefId) {
         (merged.data as any).jjomRefId = existingJjomRefId;
     }
-    const existingRef = (e.data as any)?.reference;
-    const newRef = (merged.data as any)?.reference;
-    if (existingRef && newRef && newRef.kind === 'association' && existingRef.kind !== 'association') {
-        (merged.data as any).reference = {
-            ...newRef,
-            kind: existingRef.kind,
-            containment: existingRef.containment,
-        };
-    }
+    // The reference kind is the transformer's, read from the DReference flags: an
+    // older guard kept a current composition or aggregation over an incoming
+    // association, so turning the flag off never repainted the edge.
     return samePlainData(merged, current) ? current : merged;
 }
