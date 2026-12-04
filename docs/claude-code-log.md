@@ -2,6 +2,16 @@
 
 Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right under this line. Never append at the bottom.
 
+## 2026-12-04 — fix: compact NumberInput in column hosts, Visibility under the Symbol section
+**Prompt**: direct request from the project chat (Alfonso, 2026-12-04 23:30: the border width stepper in the Symbol editor modal is malformed; Visibility belongs to the first entry, Symbol), done from the chat without a lane
+**Files touched**: `frontend/src/components/ui/NumberInput/NumberInput.module.css` (`flex: 0 0 96px` became `flex: none`, since in the column flex of ConditionalEditor the basis sized the height and the stepper was 96px tall; `.value` became `.wrapper .value`, so it outranks the global `input[type=text]` rule of `_form-system.scss` that drew a 36px bordered, padded box inside the 32px frame), `frontend/src/components/editor-v2/viewpoint/authoring/VertexAuthoringPanel.tsx` (the Visibility FormSection moved from the Sizing wrapper into `ir-symbol-section`, after Shape), `__tests__/panelSections.test.ts` (inline snapshots of the vertex section order), this entry
+**Outcome**: ✅ completed
+**Regressions**: no. tsc --noEmit exit 0; vitest on `viewpoint/authoring/__tests__/` 479/479 after the snapshot update. Stepper measured in the page inside a column host with the modal classes: 96x32 frame, input 30px tall, no border, no padding. NumberInput is shared: in row hosts `flex: none` with `width: 96px` gives the same box as before; every host loses the stray inner border
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: pending, Alfonso on localhost:3001
+**Prompt document name**: 2026-12-04 23:30
+
 ## 2026-12-04 — fix: no left selection bar on the selected viewpoint menu item
 **Prompt**: direct request from the project chat (Alfonso, 2026-12-04 19:27, «togli il bordo sinistro»), done from the chat without a lane; the prompt P-2026-12-04-1927 was drafted but not run
 **Files touched**: `frontend/src/components/editor-v2/EditorV2.scss` (the inset 3px bar dropped from `.toolbar-viewpoint-menu__option[aria-selected='true']` and from its highlighted variant, which keeps the focus ring), this entry

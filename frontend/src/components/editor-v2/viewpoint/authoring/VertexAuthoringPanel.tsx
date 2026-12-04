@@ -800,6 +800,23 @@ export const VertexAuthoringPanel: React.FC<VertexAuthoringPanelProps> = ({ view
                     </div>
                 )}
             </FormSection>
+            {/* Visibility (P-2026-10-03-1304 Q7, R-VP-54): the graphVertex panel's control. On
+                drops the key (absent = drawn); a Conditional decides per object. */}
+            <FormSection title="Visibility" divider={false}>
+                <div className="jj-field" data-testid="vertex-visible">
+                    <ConditionalEditor<boolean>
+                        value={draft.visible}
+                        onChange={(next) => patch(withVertexVisible(draft, next))}
+                        renderValue={(v, onCh) => <Toggle checked={v} onChange={onCh} label="Drawn" size="xs" />}
+                        defaultValue={true}
+                        features={features}
+                        featuresHint={FEATURES_HINT}
+                        classNames={classNames}
+                        allowConditional={advanced}
+                    />
+                    <HelpText icon={false}>Off hides the object on the canvas; it stays in the model and in the tree.</HelpText>
+                </div>
+            </FormSection>
             </div>
 
             {/* Fill */}
@@ -1014,23 +1031,6 @@ export const VertexAuthoringPanel: React.FC<VertexAuthoringPanelProps> = ({ view
                 </div>
             </FormSection>
 
-            {/* Visibility (P-2026-10-03-1304 Q7, R-VP-54): the graphVertex panel's control. On
-                drops the key (absent = drawn); a Conditional decides per object. */}
-            <FormSection title="Visibility" divider={false}>
-                <div className="jj-field" data-testid="vertex-visible">
-                    <ConditionalEditor<boolean>
-                        value={draft.visible}
-                        onChange={(next) => patch(withVertexVisible(draft, next))}
-                        renderValue={(v, onCh) => <Toggle checked={v} onChange={onCh} label="Drawn" size="xs" />}
-                        defaultValue={true}
-                        features={features}
-                        featuresHint={FEATURES_HINT}
-                        classNames={classNames}
-                        allowConditional={advanced}
-                    />
-                    <HelpText icon={false}>Off hides the object on the canvas; it stays in the model and in the tree.</HelpText>
-                </div>
-            </FormSection>
             </div>
 
             {/* Badges — same round-trip guarantee as the compartments. */}

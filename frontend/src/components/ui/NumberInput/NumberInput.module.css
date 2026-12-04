@@ -7,7 +7,9 @@
   background: #ffffff;
   height: 32px;
   width: 96px;   /* 28 + 40 + 28 — input leggibile */
-  flex: 0 0 96px; /* non cresce, non si restringe */     
+  /* Never grows or shrinks. Not `0 0 96px`: in a column flex host (ConditionalEditor)
+     the basis sizes the HEIGHT, and the stepper became a 96px tall box. */
+  flex: none;     
 
 }
 
@@ -47,7 +49,9 @@
     cursor: not-allowed;
 }
 
-.value {
+/* Two classes, so this outranks the global input[type="text"] rule of _form-system.scss
+   (0,1,1), which otherwise drew a 36px bordered, padded box inside the 32px frame. */
+.wrapper .value {
 
 
     border: none;
