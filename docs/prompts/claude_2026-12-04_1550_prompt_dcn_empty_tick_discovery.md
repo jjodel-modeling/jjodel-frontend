@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-04-1550
 Chat: C-2026-11-30-2155
 Front: dcn
 Lane: discovery (read-only; one report; no source change)
-Status: da eseguire
+Status: eseguito 2026-12-04 · discovery · 6e3b07ad9 · questions 1-5 open for Alfonso (flip by the chat, session at its context ceiling)
 Request: Alfonso, chat C-2026-11-30-2155, 2026-12-04 15:39: «pianifica le lane, partendo da una discovery su come il passo DCN tratta oggi il tick a vuoto»
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
