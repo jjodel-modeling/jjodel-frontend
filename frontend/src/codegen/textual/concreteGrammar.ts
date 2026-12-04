@@ -1023,11 +1023,69 @@ export interface EbnfLiteral {
     readonly src?: LiteralSrc;
 }
 
+/** What the EBNF text cannot carry (R-TXT-64, R-TXT-60 §2), located on its element as an annotation issue is. */
+export interface EbnfRefusal {
+    readonly where: string;
+    readonly message: string;
+}
+
+/** The element a literal of the EBNF text comes from, as an issue locates it. */
+function literalWhere(s: LiteralSrc | undefined): string {
+    if (!s) return 'grammar';
+    switch (s.k) {
+        case 'class': case 'nameKeyword': case 'operatorSymbol': case 'operatorCall': case 'classBlock': case 'classPrefix': return `class ${s.cls}`;
+        case 'feature': case 'itemKeyword': case 'featureBlock': return s.feature;
+        case 'subset': case 'literal': return `enumeration ${s.enumName}`;
+        case 'style': return `style.${s.param}`;
+        case 'fixed': return 'style';
+    }
+}
+
+/** Where a rule of the grammar is declared: its class, its enumeration, or the rule itself. */
+const ruleWhere = (r: ConcreteRule): string => (r.t === 'object' ? `class ${r.cls}` : r.t === 'enum' ? `enumeration ${r.name}` : `rule ${r.name}`);
+
 /**
- * The concrete grammar as EBNF with the span and the origin of every quoted literal, in text order (R-TXT-49 D1); the
- * comments hold none. `text` is what `concreteGrammarEbnf` prints.
+ * R-TXT-64, R-TXT-60 §2: what makes the EBNF text of `g` unreadable as the grammar, so the forward printer refuses it
+ * rather than print a text whose inverse is another grammar (A1). Two rules of one name (a class named `Model`, a class
+ * `X_` beside an abstract `X`, a class and an enumeration of one name); a quoted literal that is empty or holds a quote
+ * or a line break, which the dialect has no escape for; a name pattern that closes its comment.
  */
-export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: string; readonly literals: readonly EbnfLiteral[] } {
+export function ebnfRefusals(g: ConcreteGrammar): EbnfRefusal[] {
+    return refusalsOf(g, ebnfChunks(g));
+}
+
+function refusalsOf(g: ConcreteGrammar, chunks: readonly Chunk[]): EbnfRefusal[] {
+    const out: EbnfRefusal[] = [];
+    const byName = new Map<string, ConcreteRule[]>();
+    for (const r of g.rules) byName.set(r.name, [...(byName.get(r.name) ?? []), r]);
+    for (const [name, rs] of byName) {
+        if (rs.length < 2) continue;
+        const others = (r: ConcreteRule): string => rs.filter(x => x !== r).map(ruleWhere).join(', ');
+        for (const r of rs.filter(x => x.t !== 'model')) out.push({ where: ruleWhere(r), message: `the EBNF would have two rules named ${name}, with ${others(r)}: not printed (R-TXT-64)` });
+    }
+    const seen = new Set<string>();
+    for (const c of chunks) {
+        if (typeof c === 'string') continue;
+        const why = c.lit === '' ? 'is empty' : c.lit.includes('"') ? 'holds a quote' : /[\r\n]/.test(c.lit) ? 'holds a line break' : undefined;
+        if (!why) continue;
+        const where = literalWhere(c.src);
+        const message = `the literal ${JSON.stringify(c.lit)} ${why}, which the EBNF cannot quote: not printed (R-TXT-60)`;
+        if (seen.has(`${where}|${message}`)) continue;
+        seen.add(`${where}|${message}`);
+        out.push({ where, message });
+    }
+    const patterns = (n: GrammarNode, at: string): void => {
+        if (n.t === 'opt' && n.derive?.source.includes('*)')) out.push({ where: at, message: `the name pattern ${JSON.stringify(n.derive.source)} holds "*)", which closes its EBNF comment: not printed (R-TXT-60)` });
+        if (n.t === 'seq' || n.t === 'block') n.items.forEach(x => patterns(x, at));
+        else if (n.t === 'alt') n.alts.forEach(x => patterns(x, at));
+        else if (n.t === 'opt' || n.t === 'star' || n.t === 'assign' || n.t === 'list') patterns(n.item, at);
+    };
+    for (const r of g.rules) patterns(r.body, ruleWhere(r));
+    return out;
+}
+
+/** The EBNF text as chunks, a quoted literal as its own chunk. */
+function ebnfChunks(g: ConcreteGrammar): Chunk[] {
     const width = Math.max(...g.rules.map(r => r.name.length));
     const lines = g.rules.map((r): Chunk[] => {
         const head = `${r.name.padEnd(width)} ::= `;
@@ -1042,9 +1100,21 @@ export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: s
         const at = g.rules.findIndex(r => r.t !== 'model' && r.t !== 'object');
         lines.splice(at < 0 ? lines.length : at, 0, ...g.abstracts.map(a => [abstractLineText(a)]));
     }
+    return joined(lines, '\n');
+}
+
+/**
+ * The concrete grammar as EBNF with the span and the origin of every quoted literal, in text order (R-TXT-49 D1); the
+ * comments hold none. `text` is what `concreteGrammarEbnf` prints. A grammar the EBNF cannot carry prints no text: its
+ * refusals say why (R-TXT-64).
+ */
+export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: string; readonly literals: readonly EbnfLiteral[]; readonly refused?: readonly EbnfRefusal[] } {
+    const chunks = ebnfChunks(g);
+    const refused = refusalsOf(g, chunks);
+    if (refused.length) return { text: '', literals: [], refused };
     let text = '';
     const literals: EbnfLiteral[] = [];
-    for (const c of joined(lines, '\n')) {
+    for (const c of chunks) {
         if (typeof c === 'string') { text += c; continue; }
         const start = text.length + 1;
         text += `"${c.lit}"`;

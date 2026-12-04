@@ -25,7 +25,7 @@ import { TEXTUAL_SYNTAX_KEY } from '../../components/editor-v2/dataManagerOption
 import { LIST_TOKEN_KEYS, resolveAnnotations, STYLE_TOKEN_KEYS, withStyleOptions } from './annotations';
 import type { AnnotationIssue, ElementIds, SyntaxAnnotations } from './annotations';
 import { deriveBaseGrammar } from './baseGrammar';
-import { deriveConcreteGrammar } from './concreteGrammar';
+import { deriveConcreteGrammar, ebnfRefusals } from './concreteGrammar';
 import type { ConcreteGrammar } from './concreteGrammar';
 import type { TextMetamodel } from './metamodel';
 import { CLIKE_STYLE, isStyleBase, styleOf } from './style';
@@ -207,15 +207,20 @@ export function textualNotation(mm: TextMetamodel, decoded: DecodedSyntax, ids: 
     const base = deriveBaseGrammar(mm);
     if (!decoded.record) {
         const grammar = deriveConcreteGrammar(base, CLIKE_STYLE);
-        return { grammar, issues: [...decoded.issues, ...noticesOf(grammar)] };
+        return { grammar, issues: [...decoded.issues, ...noticesOf(grammar), ...refusalsOf(grammar)] };
     }
     const resolved = resolveAnnotations(decoded.record, ids, mm);
     const grammar = deriveConcreteGrammar(base, withStyleOptions(styleOf(resolved.style.base), resolved), resolved);
     return {
         grammar,
         ...(resolved.language !== undefined ? { language: resolved.language } : {}),
-        issues: [...decoded.issues, ...noticesOf(grammar), ...(grammar.annotationIssues ?? [])],
+        issues: [...decoded.issues, ...noticesOf(grammar), ...(grammar.annotationIssues ?? []), ...refusalsOf(grammar)],
     };
+}
+
+/** R-TXT-64: what the EBNF view refuses to print, as errors located on their elements. */
+function refusalsOf(grammar: ConcreteGrammar): AnnotationIssue[] {
+    return ebnfRefusals(grammar).map(r => ({ level: 'error', where: r.where, message: r.message }));
 }
 
 /** The style a picker shows for the decoded record: its base, C-like when it has none or one the catalog does not hold. */
