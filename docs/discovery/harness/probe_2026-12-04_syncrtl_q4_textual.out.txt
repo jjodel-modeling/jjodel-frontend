@@ -1,0 +1,442 @@
+metamodel: 38 classes, 1 enumerations, 71 features
+## Unannotated (no record)
+issues (0):
+EBNF:
+  Model        ::= {Module | Bool | Word | Array | Port | Register | Wire | Property | Ref | Const | Neg | Conj | Disj | Eq | Implies | Ite | Add | Le | Sub | BitAnd | BitOr | BitXor | Shl | Shr | Sra | Slice | Concat | Extend | Case | Arm | Index | Update | Prev | Next | Globally} ;
+  Module       ::= "Module" [name=NAME] "{" ["origin" origin=STRING] ["inputs" "{" {inputs+=Port} "}"] ["outputs" "{" {outputs+=Port} "}"] ["regs" "{" {regs+=Register} "}"] ["wires" "{" {wires+=Wire} "}"] ["properties" "{" {properties+=Property} "}"] "}" ; (* extends Named *)
+  Bool         ::= "Bool" "{" "}" ; (* extends Type *)
+  Word         ::= "Word" "{" ["width" width=INT] "}" ; (* extends Type *)
+  Array        ::= "Array" "{" ["size" size=INT] ["elem" "{" elem=Type_ "}"] "}" ; (* extends Type *)
+  Port         ::= "Port" [name=NAME] "{" ["origin" origin=STRING] ["type" "{" type=Type_ "}"] ["driver" "{" driver=Expr_ "}"] "}" ; (* extends Named *)
+  Register     ::= "Register" [name=NAME] "{" ["origin" origin=STRING] ["monitor" monitor=BOOL] ["type" "{" type=Type_ "}"] ["reset" "{" reset=Const "}"] ["next" "{" next=Expr_ "}"] "}" ; (* extends Named *)
+  Wire         ::= "Wire" [name=NAME] "{" ["origin" origin=STRING] ["monitor" monitor=BOOL] ["type" "{" type=Type_ "}"] ["expr" "{" expr=Expr_ "}"] "}" ; (* extends Named *)
+  Property     ::= "Property" [name=NAME] "{" ["origin" origin=STRING] ["kind" kind=PropertyKind] ["expr" "{" expr=Expr_ "}"] "}" ; (* extends Named *)
+  Ref          ::= "Ref" [name=NAME] "{" "}" ; (* extends Expr *)
+  Const        ::= "Const" "{" ["value" value=INT] ["type" "{" type=Type_ "}"] "}" ; (* extends Expr *)
+  Neg          ::= "Neg" "{" ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  Conj         ::= "Conj" "{" ["ops" "{" {ops+=Expr_} "}"] "}" ; (* extends Expr *)
+  Disj         ::= "Disj" "{" ["ops" "{" {ops+=Expr_} "}"] "}" ; (* extends Expr *)
+  Eq           ::= "Eq" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Implies      ::= "Implies" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Ite          ::= "Ite" "{" ["cond" "{" cond=Expr_ "}"] ["ifTrue" "{" ifTrue=Expr_ "}"] ["ifFalse" "{" ifFalse=Expr_ "}"] "}" ; (* extends Expr *)
+  Add          ::= "Add" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Le           ::= "Le" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Sub          ::= "Sub" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  BitAnd       ::= "BitAnd" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  BitOr        ::= "BitOr" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  BitXor       ::= "BitXor" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Shl          ::= "Shl" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Shr          ::= "Shr" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Sra          ::= "Sra" "{" ["left" "{" left=Expr_ "}"] ["right" "{" right=Expr_ "}"] "}" ; (* extends Expr *)
+  Slice        ::= "Slice" "{" ["hi" hi=INT] ["lo" lo=INT] ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  Concat       ::= "Concat" "{" ["ops" "{" {ops+=Expr_} "}"] "}" ; (* extends Expr *)
+  Extend       ::= "Extend" "{" ["width" width=INT] ["sign" sign=BOOL] ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  Case         ::= "Case" "{" ["arms" "{" {arms+=Arm} "}"] ["otherwise" "{" otherwise=Expr_ "}"] "}" ; (* extends Expr *)
+  Arm          ::= "Arm" "{" ["cond" "{" cond=Expr_ "}"] ["value" "{" value=Expr_ "}"] "}" ;
+  Index        ::= "Index" "{" ["array" "{" array=Expr_ "}"] ["index" "{" index=Expr_ "}"] "}" ; (* extends Expr *)
+  Update       ::= "Update" "{" ["array" "{" array=Expr_ "}"] ["index" "{" index=Expr_ "}"] ["value" "{" value=Expr_ "}"] "}" ; (* extends Expr *)
+  Prev         ::= "Prev" "{" ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  Next         ::= "Next" "{" ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  Globally     ::= "Globally" "{" ["op" "{" op=Expr_ "}"] "}" ; (* extends Expr *)
+  (* abstract Named : name origin *)
+  Type_        ::= Bool | Word | Array ;
+  Expr_        ::= Ref | Const | Neg | Conj | Disj | Eq | Implies | Ite | Add | Le | Sub | BitAnd | BitOr | BitXor | Shl | Shr | Sra | Slice | Concat | Extend | Case | Index | Update | Prev | Next | Globally ;
+  PropertyKind ::= "INVAR" | "LTL" | "ASSUME" ;
+### arb3_rr: 240 objects, print 19286 chars, 874 lines, unprinted 0
+  | Module arb3_rr {
+  |   origin "Arbiter:arb3_rr"
+  |   inputs {
+  |     Port req_cpu {
+  |       origin "Requester:cpu"
+  |       type {
+  |         Bool {}
+  |       }
+  |     }
+  |     Port req_dma {
+  |       origin "Requester:dma"
+  |       type {
+  |         Bool {}
+  |       }
+  |     }
+  |     Port req_io {
+  |       origin "Requester:io"
+  |       type {
+  |         Bool {}
+  |       }
+  |     }
+  |   }
+  |   outputs {
+  |     Port grant_cpu {
+  |       origin "Requester:cpu"
+  |       type {
+  |         Bool {}
+  |       }
+  |       driver {
+  |         Ref grant_cpu_r {}
+  |       }
+  |     }
+  |     Port grant_dma {
+  |       origin "Requester:dma"
+  |       type {
+  |         Bool {}
+  |       }
+  |       driver {
+  |         Ref grant_dma_r {}
+  |       }
+parse: applicable=true objects=240 errors=0 recovered=0
+class counts that differ, model -> parse of its print: []
+reprint of the parse equals the print: true
+
+## Best record
+issues (3):
+  notice Case.otherwise: inline: the keyword is not printed
+  error Update.index: the keyword "," is a list token of the style c-like; not applied
+  error Update.value: the keyword "," is a list token of the style c-like; not applied
+EBNF:
+  Model        ::= {Module} ;
+  Module       ::= "module" [name=NAME] "{" ["origin" origin=STRING] {"input" inputs+=Port} {"output" outputs+=Port} {"reg" regs+=Register} {"wire" wires+=Wire} {"property" properties+=Property} "}" ; (* extends Named *)
+  Bool         ::= "bool" ; (* extends Type *)
+  Word         ::= "word" "(" width=INT ")" ; (* extends Type *)
+  Array        ::= "array" ["size" size=INT] ["of" elem=Type_] ; (* extends Type *)
+  Port         ::= [name=NAME] ["origin" origin=STRING] ":" type=Type_ ["=" driver=Expr_] ; (* extends Named *)
+  Register     ::= [name=NAME] ["origin" origin=STRING] ["monitor" monitor=BOOL] ":" type=Type_ ["reset" reset=Const] "next" next=Expr_ ; (* extends Named *)
+  Wire         ::= [name=NAME] ["origin" origin=STRING] ["monitor" monitor=BOOL] ":" type=Type_ "=" expr=Expr_ ; (* extends Named *)
+  Property     ::= [name=NAME] ["origin" origin=STRING] [kind=PropertyKind] "=" expr=Expr_ ; (* extends Named *)
+  Ref          ::= name=NAME | "{" "}" ; (* extends Expr *)
+  Const        ::= [value=INT] [":" type=Type_] ; (* extends Expr *)
+  Ite          ::= "ite" [cond=Expr_] ["?" ifTrue=Expr_] [":" ifFalse=Expr_] ; (* extends Expr *)
+  Slice        ::= "slice" ["hi" hi=INT] ["lo" lo=INT] [op=Expr_] ; (* extends Expr *)
+  Extend       ::= "ext" ["width" width=INT] ["sign" sign=BOOL] [op=Expr_] ; (* extends Expr *)
+  Case         ::= "case" "{" {arms+=Arm} [otherwise=Expr_] "}" ; (* extends Expr *)
+  Arm          ::= [cond=Expr_] [":" value=Expr_] ;
+  Update       ::= "update" [array=Expr_] ["index" index=Expr_] ["value" value=Expr_] ; (* extends Expr *)
+  (* abstract Named : name origin *)
+  Type_        ::= Bool | Word | Array ;
+  Expr_        ::= ops+=Expr_ "," ops+=Expr_ {"," ops+=Expr_} (* Concat, n-ary, precedence 0 *)
+                 | left=Expr_ "->" right=Expr_ (* Implies, binary, right, precedence 1 *)
+                 | ops+=Expr_ "|" ops+=Expr_ {"|" ops+=Expr_} (* Disj, n-ary, precedence 2 *)
+                 | ops+=Expr_ "&" ops+=Expr_ {"&" ops+=Expr_} (* Conj, n-ary, precedence 3 *)
+                 | left=Expr_ "==" right=Expr_ (* Eq, binary, left, precedence 4 *)
+                 | left=Expr_ "<=" right=Expr_ (* Le, binary, left, precedence 4 *)
+                 | left=Expr_ "+" right=Expr_ (* Add, binary, left, precedence 5 *)
+                 | left=Expr_ "-" right=Expr_ (* Sub, binary, left, precedence 5 *)
+                 | left=Expr_ "bitand" right=Expr_ (* BitAnd, binary, left, precedence 5 *)
+                 | left=Expr_ "bitor" right=Expr_ (* BitOr, binary, left, precedence 5 *)
+                 | left=Expr_ "bitxor" right=Expr_ (* BitXor, binary, left, precedence 5 *)
+                 | left=Expr_ "shl" right=Expr_ (* Shl, binary, left, precedence 5 *)
+                 | left=Expr_ "shr" right=Expr_ (* Shr, binary, left, precedence 5 *)
+                 | left=Expr_ "sra" right=Expr_ (* Sra, binary, left, precedence 5 *)
+                 | "!" op=Expr_ (* Neg, prefix, precedence 6 *)
+                 | "Y" op=Expr_ (* Prev, prefix, precedence 6 *)
+                 | "X" op=Expr_ (* Next, prefix, precedence 6 *)
+                 | "G" op=Expr_ (* Globally, prefix, precedence 6 *)
+                 | array=Expr_ "at" index=Expr_ (* Index, binary, left, precedence 7 *)
+                 | "concat" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Concat, call form *)
+                 | "or" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Disj, call form *)
+                 | "and" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Conj, call form *)
+                 | Ref
+                 | Const
+                 | Ite
+                 | Slice
+                 | Extend
+                 | Case
+                 | Update
+                 | "(" Expr_ ")" ;
+  PropertyKind ::= "INVAR" | "LTL" | "ASSUME" ;
+### arb3_rr: 240 objects, print 2576 chars, 30 lines, unprinted 0
+  | module arb3_rr {
+  |   origin "Arbiter:arb3_rr"
+  |   input req_cpu origin "Requester:cpu" : bool
+  |   input req_dma origin "Requester:dma" : bool
+  |   input req_io origin "Requester:io" : bool
+  |   output grant_cpu origin "Requester:cpu" : bool = grant_cpu_r
+  |   output grant_dma origin "Requester:dma" : bool = grant_dma_r
+  |   output grant_io origin "Requester:io" : bool = grant_io_r
+  |   reg grant_cpu_r origin "Requester:cpu" monitor false : bool reset 0 : bool next sel_cpu
+  |   reg grant_dma_r origin "Requester:dma" monitor false : bool reset 0 : bool next sel_dma
+  |   reg grant_io_r origin "Requester:io" monitor false : bool reset 0 : bool next sel_io
+  |   reg last origin "Arbiter.policy:ROUND_ROBIN" monitor false : word(2) reset 2 : word(2) next case {
+  |     sel_cpu : 0 : word(2)
+  |     sel_dma : 1 : word(2)
+  |     sel_io : 2 : word(2)
+  |     last
+  |   }
+  |   reg wait_cpu origin "Requirement:bounded_wait_cpu" monitor true : word(4) reset 0 : word(4) next ite req_cpu & !grant_cpu ? wait_cpu + 1 : word(4) : 0 : word(4)
+  |   reg wait_dma origin "Requirement:bounded_wait_dma" monitor true : word(4) reset 0 : word(4) next ite req_dma & !grant_dma ? wait_dma + 1 : word(4) : 0 : word(4)
+  |   reg wait_io origin "Requirement:bounded_wait_io" monitor true : word(4) reset 0 : word(4) next ite req_io & !grant_io ? wait_io + 1 : word(4) : 0 : word(4)
+  |   wire sel_cpu origin "Requester:cpu" monitor false : bool = req_cpu & !(req_dma & or(last == 0 : word(2))) & !(req_io & (last == 0 : word(2) | last == 1 : word(2)))
+  |   wire sel_dma origin "Requester:dma" monitor false : bool = req_dma & !(req_cpu & (last == 1 : word(2) | last == 2 : word(2))) & !(req_io & or(last == 1 : word(2)))
+  |   wire sel_io origin "Requester:io" monitor false : bool = req_io & !(req_cpu & or(last == 2 : word(2))) & !(req_dma & (last == 0 : word(2) | last == 2 : word(2)))
+  |   property mutex origin "Requirement:mutex" INVAR = (!(grant_cpu & grant_dma) & !(grant_cpu & grant_io)) & and(!(grant_dma & grant_io)) & and()
+  |   property no_spurious_grant origin "Requirement:no_spurious_grant" LTL = G ((grant_cpu -> Y req_cpu) & (grant_dma -> Y req_dma) & (grant_io -> Y req_io))
+  |   property priority origin "Requirement:priority" LTL = G (((req_cpu & req_dma -> X !grant_dma) & (req_cpu & req_io -> X !grant_io)) & and(req_dma & req_io -> X !grant_io) & and())
+  |   property bounded_wait_cpu origin "Requirement:bounded_wait_cpu" INVAR = wait_cpu <= 3 : word(4)
+  |   property bounded_wait_dma origin "Requirement:bounded_wait_dma" INVAR = wait_dma <= 3 : word(4)
+  |   property bounded_wait_io origin "Requirement:bounded_wait_io" INVAR = wait_io <= 3 : word(4)
+  | }
+parse: applicable=true objects=241 errors=0 recovered=0
+class counts that differ, model -> parse of its print: ["Arm 3 -> 4"]
+reprint of the parse equals the print: true
+### battery-alu: 119 objects, print 1512 chars, 24 lines, unprinted 0
+  | module alu {
+  |   origin "Battery:words"
+  |   input a origin "Battery:words" : word(4)
+  |   input b origin "Battery:words" : word(4)
+  |   input op origin "Battery:words" : word(2)
+  |   input imm origin "Battery:words" : word(6)
+  |   output res origin "Battery:ALU result" : word(4) = alu_out
+  |   reg acc origin "Battery:accumulator" : word(4) reset 0 : word(4) next acc - immx
+  |   wire alu_out origin "Battery:ALU" : word(4) = case {
+  |     op == 0 : word(2) : a + b
+  |     op == 1 : word(2) : a - b
+  |     op == 2 : word(2) : a bitand b
+  |     a bitxor (a bitor b)
+  |   }
+  |   wire immx origin "Battery:sign-extended immediate" : word(4) = ext width 4 sign true slice hi 2 lo 0 imm
+  |   wire immz origin "Battery:zero-extended immediate" monitor true : word(8) = ext width 8 imm
+  |   wire cat origin "Battery:assembled field" monitor true : word(5) = slice hi 1 lo 0 imm, slice hi 1 lo 0 a, 0 : word(1)
+  |   property sub_add origin "Requirement:(a - b) + b = a" INVAR = a - b + b == a
+  |   property xor_self origin "Requirement:a xor a = 0" INVAR = a bitxor a == 0 : word(4)
+  |   property sext_sign origin "Requirement:the sign is copied" INVAR = slice hi 3 lo 3 immx == slice hi 2 lo 2 imm
+  |   property zext_top origin "Requirement:zero extension" INVAR = slice hi 7 lo 6 immz == 0 : word(2)
+  |   property concat_parts origin "Requirement:fields in place" INVAR = slice hi 4 lo 3 cat == slice hi 1 lo 0 imm & slice hi 2 lo 1 cat == slice hi 1 lo 0 a & slice hi 0 lo 0 cat == 0 : word(1)
+  |   property and_is_a origin "Requirement:false on purpose" INVAR = a bitand b == a
+  | }
+parse: applicable=true objects=122 errors=0 recovered=0
+class counts that differ, model -> parse of its print: ["Arm 3 -> 4","Concat 1 -> 2","Conj 1 -> 2"]
+reprint of the parse equals the print: true
+### battery-regfile: 89 objects, print 1294 chars, 17 lines, unprinted 0
+  | module regfile {
+  |   origin "Battery:arrays"
+  |   input we origin "Battery:arrays" : bool
+  |   input waddr origin "Battery:arrays" : word(2)
+  |   input wdata origin "Battery:arrays" : word(4)
+  |   input raddr origin "Battery:arrays" : word(2)
+  |   output rdata origin "Battery:read port" : word(4) = rf at raddr
+  |   reg rf origin "Battery:register file" : array size 4 of word(4) reset 0 : array size 4 of word(4) next ite wr ? update rf index waddr value wdata : rf
+  |   reg last_wr origin "Battery:write monitor" monitor true : bool reset 0 : bool next wr
+  |   reg last_addr origin "Battery:write monitor" monitor true : word(2) reset 0 : word(2) next waddr
+  |   reg last_data origin "Battery:write monitor" monitor true : word(4) reset 0 : word(4) next wdata
+  |   wire wr origin "Battery:write enable, x0 excluded" : bool = we & !(waddr == 0 : word(2))
+  |   property x0_zero origin "Requirement:x0 reads as zero" INVAR = rf at 0 : word(2) == 0 : word(4)
+  |   property write_lands origin "Requirement:a write is visible the next cycle" INVAR = last_wr -> rf at last_addr == last_data
+  |   property x1_never_written origin "Requirement:false on purpose" INVAR = rf at 1 : word(2) == 0 : word(4)
+  |   property read_port origin "Requirement:a written value is read back" LTL = G (wr & raddr == waddr -> X (rf at last_addr == last_data))
+  | }
+parse: applicable=true objects=89 errors=0 recovered=0
+class counts that differ, model -> parse of its print: []
+reprint of the parse equals the print: true
+
+## Best record, bracketed variant (trailing-expression classes as blocks in parentheses, else as a keyword)
+issues (10):
+  notice Ite.cond: inline: the keyword is not printed
+  notice Ite.ifTrue: inline: the keyword is not printed
+  notice Ite.ifFalse: inline: the keyword is not printed
+  notice Slice.op: inline: the keyword is not printed
+  notice Extend.op: inline: the keyword is not printed
+  notice Update.array: inline: the keyword is not printed
+  error Update.index: the keyword "," is a list token of the style c-like; not applied
+  notice Update.index: inline: the keyword is not printed
+  error Update.value: the keyword "," is a list token of the style c-like; not applied
+  notice Update.value: inline: the keyword is not printed
+EBNF:
+  Model        ::= {Module} ;
+  Module       ::= "module" [name=NAME] "{" ["origin" origin=STRING] {"input" inputs+=Port} {"output" outputs+=Port} {"reg" regs+=Register} {"wire" wires+=Wire} {"property" properties+=Property} "}" ; (* extends Named *)
+  Bool         ::= "bool" ; (* extends Type *)
+  Word         ::= "word" "(" width=INT ")" ; (* extends Type *)
+  Array        ::= "array" ["size" size=INT] ["of" elem=Type_] ; (* extends Type *)
+  Port         ::= [name=NAME] ["origin" origin=STRING] ":" type=Type_ ["=" driver=Expr_] ; (* extends Named *)
+  Register     ::= [name=NAME] ["origin" origin=STRING] ["monitor" monitor=BOOL] ":" type=Type_ ["reset" reset=Const] "next" next=Expr_ ; (* extends Named *)
+  Wire         ::= [name=NAME] ["origin" origin=STRING] ["monitor" monitor=BOOL] ":" type=Type_ "=" expr=Expr_ ; (* extends Named *)
+  Property     ::= [name=NAME] ["origin" origin=STRING] [kind=PropertyKind] "=" expr=Expr_ ; (* extends Named *)
+  Ref          ::= name=NAME | "{" "}" ; (* extends Expr *)
+  Const        ::= [value=INT] [":" type=Type_] ; (* extends Expr *)
+  Ite          ::= "ite" "(" [cond=Expr_] [ifTrue=Expr_] [ifFalse=Expr_] ")" ; (* extends Expr *)
+  Slice        ::= "slice" "(" ["hi" hi=INT] ["lo" lo=INT] [op=Expr_] ")" ; (* extends Expr *)
+  Extend       ::= "ext" "(" ["width" width=INT] ["sign" sign=BOOL] [op=Expr_] ")" ; (* extends Expr *)
+  Case         ::= "case" "{" {arms+=Arm} ["else" "{" otherwise=Expr_ "}"] "}" ; (* extends Expr *)
+  Arm          ::= [cond=Expr_] [":" value=Expr_] ;
+  Update       ::= "update" "(" [array=Expr_] [index=Expr_] [value=Expr_] ")" ; (* extends Expr *)
+  (* abstract Named : name origin *)
+  Type_        ::= Bool | Word | Array ;
+  Expr_        ::= ops+=Expr_ "," ops+=Expr_ {"," ops+=Expr_} (* Concat, n-ary, precedence 0 *)
+                 | left=Expr_ "->" right=Expr_ (* Implies, binary, right, precedence 1 *)
+                 | ops+=Expr_ "|" ops+=Expr_ {"|" ops+=Expr_} (* Disj, n-ary, precedence 2 *)
+                 | ops+=Expr_ "&" ops+=Expr_ {"&" ops+=Expr_} (* Conj, n-ary, precedence 3 *)
+                 | left=Expr_ "==" right=Expr_ (* Eq, binary, left, precedence 4 *)
+                 | left=Expr_ "<=" right=Expr_ (* Le, binary, left, precedence 4 *)
+                 | left=Expr_ "+" right=Expr_ (* Add, binary, left, precedence 5 *)
+                 | left=Expr_ "-" right=Expr_ (* Sub, binary, left, precedence 5 *)
+                 | left=Expr_ "bitand" right=Expr_ (* BitAnd, binary, left, precedence 5 *)
+                 | left=Expr_ "bitor" right=Expr_ (* BitOr, binary, left, precedence 5 *)
+                 | left=Expr_ "bitxor" right=Expr_ (* BitXor, binary, left, precedence 5 *)
+                 | left=Expr_ "shl" right=Expr_ (* Shl, binary, left, precedence 5 *)
+                 | left=Expr_ "shr" right=Expr_ (* Shr, binary, left, precedence 5 *)
+                 | left=Expr_ "sra" right=Expr_ (* Sra, binary, left, precedence 5 *)
+                 | "!" op=Expr_ (* Neg, prefix, precedence 6 *)
+                 | "Y" op=Expr_ (* Prev, prefix, precedence 6 *)
+                 | "X" op=Expr_ (* Next, prefix, precedence 6 *)
+                 | "G" op=Expr_ (* Globally, prefix, precedence 6 *)
+                 | array=Expr_ "at" index=Expr_ (* Index, binary, left, precedence 7 *)
+                 | "concat" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Concat, call form *)
+                 | "or" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Disj, call form *)
+                 | "and" "(" [ops+=Expr_ {"," ops+=Expr_}] ")" (* Conj, call form *)
+                 | Ref
+                 | Const
+                 | Ite
+                 | Slice
+                 | Extend
+                 | Case
+                 | Update
+                 | "(" Expr_ ")" ;
+  PropertyKind ::= "INVAR" | "LTL" | "ASSUME" ;
+### arb3_rr: 240 objects, print 2637 chars, 44 lines, unprinted 0
+  | module arb3_rr {
+  |   origin "Arbiter:arb3_rr"
+  |   input req_cpu origin "Requester:cpu" : bool
+  |   input req_dma origin "Requester:dma" : bool
+  |   input req_io origin "Requester:io" : bool
+  |   output grant_cpu origin "Requester:cpu" : bool = grant_cpu_r
+  |   output grant_dma origin "Requester:dma" : bool = grant_dma_r
+  |   output grant_io origin "Requester:io" : bool = grant_io_r
+  |   reg grant_cpu_r origin "Requester:cpu" monitor false : bool reset 0 : bool next sel_cpu
+  |   reg grant_dma_r origin "Requester:dma" monitor false : bool reset 0 : bool next sel_dma
+  |   reg grant_io_r origin "Requester:io" monitor false : bool reset 0 : bool next sel_io
+  |   reg last origin "Arbiter.policy:ROUND_ROBIN" monitor false : word(2) reset 2 : word(2) next case {
+  |     sel_cpu : 0 : word(2)
+  |     sel_dma : 1 : word(2)
+  |     sel_io : 2 : word(2)
+  |     else {
+  |       last
+  |     }
+  |   }
+  |   reg wait_cpu origin "Requirement:bounded_wait_cpu" monitor true : word(4) reset 0 : word(4) next ite (
+  |     req_cpu & !grant_cpu
+  |     wait_cpu + 1 : word(4)
+  |     0 : word(4)
+  |   )
+  |   reg wait_dma origin "Requirement:bounded_wait_dma" monitor true : word(4) reset 0 : word(4) next ite (
+  |     req_dma & !grant_dma
+  |     wait_dma + 1 : word(4)
+  |     0 : word(4)
+  |   )
+  |   reg wait_io origin "Requirement:bounded_wait_io" monitor true : word(4) reset 0 : word(4) next ite (
+  |     req_io & !grant_io
+  |     wait_io + 1 : word(4)
+  |     0 : word(4)
+  |   )
+  |   wire sel_cpu origin "Requester:cpu" monitor false : bool = req_cpu & !(req_dma & or(last == 0 : word(2))) & !(req_io & (last == 0 : word(2) | last == 1 : word(2)))
+  |   wire sel_dma origin "Requester:dma" monitor false : bool = req_dma & !(req_cpu & (last == 1 : word(2) | last == 2 : word(2))) & !(req_io & or(last == 1 : word(2)))
+  |   wire sel_io origin "Requester:io" monitor false : bool = req_io & !(req_cpu & or(last == 2 : word(2))) & !(req_dma & (last == 0 : word(2) | last == 2 : word(2)))
+  |   property mutex origin "Requirement:mutex" INVAR = (!(grant_cpu & grant_dma) & !(grant_cpu & grant_io)) & and(!(grant_dma & grant_io)) & and()
+  |   property no_spurious_grant origin "Requirement:no_spurious_grant" LTL = G ((grant_cpu -> Y req_cpu) & (grant_dma -> Y req_dma) & (grant_io -> Y req_io))
+  |   property priority origin "Requirement:priority" LTL = G (((req_cpu & req_dma -> X !grant_dma) & (req_cpu & req_io -> X !grant_io)) & and(req_dma & req_io -> X !grant_io) & and())
+parse: applicable=false objects=54 errors=2 recovered=1
+  error: {"line":17,"col":7,"start":828,"end":832,"message":"expected \"}\" to close the \"{\" at 16:10; found name \"last\""}
+  error: {"line":20,"col":3,"start":845,"end":848,"message":"expected \"module\"; found name \"reg\""}
+class counts that differ, model -> parse of its print: ["Bool 15 -> 12","Ref 61 -> 12","Register 7 -> 4","Const 28 -> 7","Word 29 -> 5","Arm 3 -> 6","Ite 3 -> 0","Conj 27 -> 0","Neg 15 -> 0","Add 3 -> 0","Wire 3 -> 0","Disj 6 -> 0","Eq 9 -> 0","Property 6 -> 0","Globally 2 -> 0","Implies 6 -> 0","Prev 3 -> 0","Next 3 -> 0","Le 3 -> 0"]
+### battery-alu: 119 objects, print 1769 chars, 77 lines, unprinted 0
+  | module alu {
+  |   origin "Battery:words"
+  |   input a origin "Battery:words" : word(4)
+  |   input b origin "Battery:words" : word(4)
+  |   input op origin "Battery:words" : word(2)
+  |   input imm origin "Battery:words" : word(6)
+  |   output res origin "Battery:ALU result" : word(4) = alu_out
+  |   reg acc origin "Battery:accumulator" : word(4) reset 0 : word(4) next acc - immx
+  |   wire alu_out origin "Battery:ALU" : word(4) = case {
+  |     op == 0 : word(2) : a + b
+  |     op == 1 : word(2) : a - b
+  |     op == 2 : word(2) : a bitand b
+  |     else {
+  |       a bitxor (a bitor b)
+  |     }
+  |   }
+  |   wire immx origin "Battery:sign-extended immediate" : word(4) = ext (
+  |     width 4
+  |     sign true
+  |     slice (
+  |       hi 2
+  |       lo 0
+  |       imm
+  |     )
+  |   )
+  |   wire immz origin "Battery:zero-extended immediate" monitor true : word(8) = ext (
+  |     width 8
+  |     imm
+  |   )
+  |   wire cat origin "Battery:assembled field" monitor true : word(5) = slice (
+  |     hi 1
+  |     lo 0
+  |     imm
+  |   ), slice (
+  |     hi 1
+  |     lo 0
+  |     a
+  |   ), 0 : word(1)
+  |   property sub_add origin "Requirement:(a - b) + b = a" INVAR = a - b + b == a
+  |   property xor_self origin "Requirement:a xor a = 0" INVAR = a bitxor a == 0 : word(4)
+parse: applicable=false objects=56 errors=2 recovered=1
+  error: {"line":14,"col":7,"start":524,"end":525,"message":"expected \"}\" to close the \"{\" at 13:10; found name \"a\""}
+  error: {"line":17,"col":3,"start":557,"end":561,"message":"expected \"module\"; found name \"wire\""}
+class counts that differ, model -> parse of its print: ["Word 18 -> 11","Ref 36 -> 17","Const 8 -> 4","Sub 3 -> 2","Wire 4 -> 1","Arm 3 -> 6","Eq 11 -> 3","Add 2 -> 1","BitAnd 2 -> 1","BitXor 2 -> 1","Extend 2 -> 0","Slice 11 -> 0","Concat 1 -> 0","Property 6 -> 0","Conj 1 -> 0"]
+### battery-regfile: 89 objects, print 1322 chars, 25 lines, unprinted 0
+  | module regfile {
+  |   origin "Battery:arrays"
+  |   input we origin "Battery:arrays" : bool
+  |   input waddr origin "Battery:arrays" : word(2)
+  |   input wdata origin "Battery:arrays" : word(4)
+  |   input raddr origin "Battery:arrays" : word(2)
+  |   output rdata origin "Battery:read port" : word(4) = rf at raddr
+  |   reg rf origin "Battery:register file" : array size 4 of word(4) reset 0 : array size 4 of word(4) next ite (
+  |     wr
+  |     update (
+  |       rf
+  |       waddr
+  |       wdata
+  |     )
+  |     rf
+  |   )
+  |   reg last_wr origin "Battery:write monitor" monitor true : bool reset 0 : bool next wr
+  |   reg last_addr origin "Battery:write monitor" monitor true : word(2) reset 0 : word(2) next waddr
+  |   reg last_data origin "Battery:write monitor" monitor true : word(4) reset 0 : word(4) next wdata
+  |   wire wr origin "Battery:write enable, x0 excluded" : bool = we & !(waddr == 0 : word(2))
+  |   property x0_zero origin "Requirement:x0 reads as zero" INVAR = rf at 0 : word(2) == 0 : word(4)
+  |   property write_lands origin "Requirement:a write is visible the next cycle" INVAR = last_wr -> rf at last_addr == last_data
+  |   property x1_never_written origin "Requirement:false on purpose" INVAR = rf at 1 : word(2) == 0 : word(4)
+  |   property read_port origin "Requirement:a written value is read back" LTL = G (wr & raddr == waddr -> X (rf at last_addr == last_data))
+  | }
+parse: applicable=true objects=89 errors=0 recovered=0
+class counts that differ, model -> parse of its print: []
+reprint of the parse equals the print: true
+
+expected text (micron-proto out/arb3_rr.rtl), first 40 lines:
+  | // arb3_rr: SyncRTL model, textual view generated by Jjodel.
+  | module arb3_rr @"Arbiter:arb3_rr" {
+  |   input req_cpu : bool @"Requester:cpu"
+  |   input req_dma : bool @"Requester:dma"
+  |   input req_io : bool @"Requester:io"
+  |   output grant_cpu : bool = grant_cpu_r @"Requester:cpu"
+  |   output grant_dma : bool = grant_dma_r @"Requester:dma"
+  |   output grant_io : bool = grant_io_r @"Requester:io"
+  | 
+  |   reg grant_cpu_r : bool reset false next sel_cpu @"Requester:cpu"
+  |   reg grant_dma_r : bool reset false next sel_dma @"Requester:dma"
+  |   reg grant_io_r : bool reset false next sel_io @"Requester:io"
+  |   reg last : word<2> reset 2 next case { sel_cpu: 0; sel_dma: 1; sel_io: 2; else: last } @"Arbiter.policy:ROUND_ROBIN"
+  |   monitor reg wait_cpu : word<4> reset 0 next req_cpu & !grant_cpu ? wait_cpu + 1 : 0 @"Requirement:bounded_wait_cpu"
+  |   monitor reg wait_dma : word<4> reset 0 next req_dma & !grant_dma ? wait_dma + 1 : 0 @"Requirement:bounded_wait_dma"
+  |   monitor reg wait_io : word<4> reset 0 next req_io & !grant_io ? wait_io + 1 : 0 @"Requirement:bounded_wait_io"
+  | 
+  |   wire sel_cpu : bool = req_cpu & !(req_dma & or(last == 0)) & !(req_io & (last == 0 | last == 1)) @"Requester:cpu"
+  |   wire sel_dma : bool = req_dma & !(req_cpu & (last == 1 | last == 2)) & !(req_io & or(last == 1)) @"Requester:dma"
+  |   wire sel_io : bool = req_io & !(req_cpu & or(last == 2)) & !(req_dma & (last == 0 | last == 2)) @"Requester:io"
+  | 
+  |   invar mutex = (!(grant_cpu & grant_dma) & !(grant_cpu & grant_io)) & and(!(grant_dma & grant_io)) & and() @"Requirement:mutex"
+  |   ltl no_spurious_grant = G((grant_cpu -> Y(req_cpu)) & (grant_dma -> Y(req_dma)) & (grant_io -> Y(req_io))) @"Requirement:no_spurious_grant"
+  |   ltl priority = G(((req_cpu & req_dma -> X(!grant_dma)) & (req_cpu & req_io -> X(!grant_io))) & and(req_dma & req_io -> X(!grant_io)) & and()) @"Requirement:priority"
+  |   invar bounded_wait_cpu = wait_cpu <= 3 @"Requirement:bounded_wait_cpu"
+  |   invar bounded_wait_dma = wait_dma <= 3 @"Requirement:bounded_wait_dma"
+  |   invar bounded_wait_io = wait_io <= 3 @"Requirement:bounded_wait_io"
+  | }
+  | 

@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1748
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-04 · lane discovery · 3861707de · discovery only, report docs/discovery/discovery_2026-12-04_syncrtl_in_jjodel.md
 Lane: discovery (read-only on product code; one report and probe files)
 Depends: none
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-04 17:32 «vorrei avere verilog dentro jjodel», 17:43 «tutto il materiale in micron-proto è aperto»)

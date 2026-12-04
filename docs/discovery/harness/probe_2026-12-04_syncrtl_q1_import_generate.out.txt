@@ -1,0 +1,137 @@
+## Ecore import: success=true errors=[] warnings=[]
+metamodel SyncRTL nsURI http://jjodel.io/hw/syncrtl: 38 classes (3 abstract), 1 enums, 13 attributes, 58 references (58 containment)
+features with an unresolved eType: []
+attribute types: EString, EInt, EBoolean, ELong
+
+## Generator import: 1 generator(s), problems: []
+resolved: id=g_syncrtl name=syncrtl root=smv target=none files=[{"path":"design.smv","entry":"smv"},{"path":"design.sv","entry":"sv"},{"path":"design.sva.sv","entry":"sva"},{"path":"design.rtl","entry":"rtl"}] templates=40 defects=[]
+
+## arb3 (XMI import): success=true pattern=single-root objects=108 errors=[] warnings=[]
+  design.smv: byte-identical (1482 bytes)
+  design.sv: byte-identical (1331 bytes)
+  design.sva.sv: byte-identical (2152 bytes)
+  design.rtl: byte-identical (1198 bytes)
+
+## arb3_fixed (XMI import): success=true pattern=single-root objects=168 errors=[] warnings=[]
+  design.smv: byte-identical (2261 bytes)
+  design.sv: byte-identical (1349 bytes)
+  design.sva.sv: byte-identical (3320 bytes)
+  design.rtl: byte-identical (1781 bytes)
+
+## arb3_rr (XMI import): success=true pattern=single-root objects=240 errors=[] warnings=[]
+  design.smv: byte-identical (2656 bytes)
+  design.sv: byte-identical (1701 bytes)
+  design.sva.sv: byte-identical (3301 bytes)
+  design.rtl: byte-identical (2055 bytes)
+
+## battery-alu (XMI import): success=true pattern=single-root objects=119 errors=[] warnings=[]
+  design.smv: byte-identical (1463 bytes)
+  design.sv: byte-identical (1043 bytes)
+  design.sva.sv: byte-identical (1960 bytes)
+  design.rtl: byte-identical (1189 bytes)
+
+## battery-regfile (XMI import): success=true pattern=single-root objects=89 errors=[] warnings=[]
+  design.smv: byte-identical (2137 bytes)
+  design.sv: byte-identical (1213 bytes)
+  design.sva.sv: byte-identical (1926 bytes)
+  design.rtl: byte-identical (1079 bytes)
+
+## JSON object graphs (the prototype probes' path, no importer)
+- arb3
+  design.smv: byte-identical (1482 bytes)
+    same as the XMI path: true
+  design.sv: byte-identical (1331 bytes)
+    same as the XMI path: true
+  design.sva.sv: byte-identical (2152 bytes)
+    same as the XMI path: true
+  design.rtl: byte-identical (1198 bytes)
+    same as the XMI path: true
+- arb3_fixed
+  design.smv: byte-identical (2261 bytes)
+    same as the XMI path: true
+  design.sv: byte-identical (1349 bytes)
+    same as the XMI path: true
+  design.sva.sv: byte-identical (3320 bytes)
+    same as the XMI path: true
+  design.rtl: byte-identical (1781 bytes)
+    same as the XMI path: true
+- arb3_rr
+  design.smv: byte-identical (2656 bytes)
+    same as the XMI path: true
+  design.sv: byte-identical (1701 bytes)
+    same as the XMI path: true
+  design.sva.sv: byte-identical (3301 bytes)
+    same as the XMI path: true
+  design.rtl: byte-identical (2055 bytes)
+    same as the XMI path: true
+- battery-alu
+  design.smv: byte-identical (1463 bytes)
+    same as the XMI path: true
+  design.sv: byte-identical (1043 bytes)
+    same as the XMI path: true
+  design.sva.sv: byte-identical (1960 bytes)
+    same as the XMI path: true
+  design.rtl: byte-identical (1189 bytes)
+    same as the XMI path: true
+- battery-assume
+  design.smv: byte-identical (1597 bytes)
+  design.sv: byte-identical (945 bytes)
+  design.sva.sv: byte-identical (2452 bytes)
+  design.rtl: byte-identical (1232 bytes)
+- battery-regfile
+  design.smv: byte-identical (2137 bytes)
+    same as the XMI path: true
+  design.sv: byte-identical (1213 bytes)
+    same as the XMI path: true
+  design.sva.sv: byte-identical (1926 bytes)
+    same as the XMI path: true
+  design.rtl: byte-identical (1079 bytes)
+    same as the XMI path: true
+- battery-shift
+  design.smv: byte-identical (1804 bytes)
+  design.sv: byte-identical (924 bytes)
+  design.sva.sv: byte-identical (2796 bytes)
+  design.rtl: byte-identical (1360 bytes)
+- battery-good
+  design.smv: DIFFERS, expected 895 bytes / 32 lines, got 915 / 32; 10 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
+- battery-bad_name
+  design.smv: DIFFERS, expected 443 bytes / 19 lines, got 447 / 19; 2 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv errors: [{"template":"svModule","offset":484,"line":9,"column":5,"message":"Cannot access property 'type' of null"}]
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
+- battery-bad_temporal
+  design.smv: DIFFERS, expected 651 bytes / 27 lines, got 671 / 27; 10 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
+- battery-bad_type
+  design.smv: DIFFERS, expected 651 bytes / 27 lines, got 671 / 27; 10 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
+- battery-ivar_in_invar
+  design.smv: DIFFERS, expected 656 bytes / 27 lines, got 676 / 27; 10 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
+- battery-output_in_invar
+  design.smv: DIFFERS, expected 662 bytes / 27 lines, got 682 / 27; 10 line positions differ; first at 7:
+    exp: "b : boolean;"
+    got: "  b : boolean;"
+  design.sv: no expected file
+  design.sva.sv: no expected file
+  design.rtl: no expected file
