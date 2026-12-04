@@ -1,0 +1,54 @@
+== arb3_rr
+Brief (read from the XMI): requesters cpu:0 dma:1 io:2; requirements mutex/MUTEX no_spurious_grant/NO_SPURIOUS_GRANT priority/PRIORITY bounded_wait_cpu/BOUNDED_WAIT bounded_wait_dma/BOUNDED_WAIT bounded_wait_io/BOUNDED_WAIT; bounds cpu=3 dma=3 io=3; template ROUND_ROBIN
+-- policy round_robin: classes 2, objects 4, operations 4, operation instances 6, state variables 8, inputs 0, properties 4
+olToSmv: ok, 119 lines, 5440 bytes
+   nuXmv 100 ms, log /tmp/tlm_probe_2026-12-04/arb3_rr_tlm_round_robin.log
+   The transition relation is total: No deadlock state exists
+   -- invariant !halted  is true
+   -- invariant cpu_waited <= 2  is true
+   -- invariant dma_waited <= 2  is true
+   -- invariant io_waited <= 2  is true
+   -- invariant !arb_prio_violated  is false
+       sel = cpu_request
+       sel = arb_grant_cpu
+-- policy fixed: classes 2, objects 4, operations 4, operation instances 6, state variables 8, inputs 0, properties 4
+olToSmv: ok, 119 lines, 5214 bytes
+   nuXmv 56 ms, log /tmp/tlm_probe_2026-12-04/arb3_rr_tlm_fixed.log
+   The transition relation is total: No deadlock state exists
+   -- invariant !halted  is false
+       sel = cpu_request
+       sel = dma_request
+   -- invariant cpu_waited <= 2  is true
+   -- invariant dma_waited <= 2  is false
+   -- invariant io_waited <= 2  is false
+   -- invariant !arb_prio_violated  is true
+-- policy free: classes 2, objects 4, operations 4, operation instances 6, state variables 8, inputs 0, properties 4
+olToSmv: ok, 119 lines, 5162 bytes
+   nuXmv 69 ms, log /tmp/tlm_probe_2026-12-04/arb3_rr_tlm_free.log
+   The transition relation is total: No deadlock state exists
+   -- invariant !halted  is false
+       sel = cpu_request
+       sel = dma_request
+   -- invariant cpu_waited <= 2  is false
+   -- invariant dma_waited <= 2  is false
+   -- invariant io_waited <= 2  is false
+   -- invariant !arb_prio_violated  is false
+
+== rv_pf4
+Brief (read from the XMI): params {"xlen":4,"nregs":4}; picks 32; requirements isa_conformance/ISA_CONFORMANCE no_hazard/NO_HAZARD in_order_retire/IN_ORDER_RETIRE; template PIPE3_FORWARD
+Library: items with mask and match 32; sets writers(24) uses_rs1(28) uses_rs2(17) branches(6) jumps(2)
+Library item slots: {"mem":32,"result":24,"cond":6}
+Free names read by the item slots (not parameters): {"dmem_we":32,"{im}i":6,"dmem_addr":2,"a":2,"r_imm_i":1,"dmem_rdata":1,"r_imm_s":1,"dmem_wdata":1,"b":4,"ir":3,"{im}lui":1,"{im}auipc":1}
+Template registers: pc ex_v ir ex_pc a b wb_v wb_rd wb_data rf
+Operations whose decode comes from the Brief's mask and match: 32 of 32
+Operations whose effect was written by hand (result, branch condition or store): 31
+-- classes 3, objects 5, operations 32, operation instances 32, state variables 7, inputs 2, properties 2
+olToSmv: ok, 420 lines, 59937 bytes
+   VAR lines 11; DEFINE en_ lines 32
+   nuXmv 9115 ms, log /tmp/tlm_probe_2026-12-04/rv_pf4_tlm.log
+   The transition relation is total: No deadlock state exists
+   -- invariant !halted  is true
+   -- invariant hart_pc[1 : 0] = 0ud2_0  is false
+       sel = hart_jal
+       input_instr = 0ud32_2097391
+   -- invariant ((dm_kind = store | dm_kind = load) | dm_kind = none)  is true
