@@ -214,3 +214,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: chat: probe 0 errors, A.2 import and one Undo from the tree entry; crops of tree item, Tools item, disabled state accepted RC-23; 8 of 8 gates green (17428 tests)
 **Notes**: Rollback tag `pre-ebnf-import-entry-points` on `e9eb18b76` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1710/result.json`.
 **Prompt document name**: 2026-12-04 17:10
+
+## 2026-12-05 — fix: SyncRTL read-back defects and EBNF forward guards
+**Prompt**: P-2026-12-05-0018: fix the two SyncRTL read-back defects of R-HWF-8 at their root, detect them in the grammar check, add the forward guards of R-TXT-64 / R-TXT-60 §2, q4 regression tests.
+**Files touched**: `f29f4f816` concreteGrammar.ts, printer.ts, tests syncrtlRoundTrip (new), syntaxRecord, ebnfInverse; `65cbeff00` styleCheck.ts, syncrtlRoundTrip test; `28f5b5668` concreteGrammar.ts, syntaxRecord.ts, ebnfRefusals test (new); docs/decisions.md R-TXT-70; this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Over five files, all under codegen/textual plus decisions.md, as the report's file list. Two committed tests changed expectation: R-TXT-29 inline keyword now printed; ebnfInverse A2 seeds 13, 44 leave L9; A1 holds. Gates green except check:docs B, D on docs/claude-code-log.md entries this lane did not touch. Refuse vs escape: R-TXT-70. Report: docs/discovery/discovery_2026-12-05_textual_syncrtl_fixes.md.
+**Prompt document name**: 2026-12-05 00:18
