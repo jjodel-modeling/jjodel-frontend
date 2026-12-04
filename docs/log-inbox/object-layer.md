@@ -102,3 +102,8 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: Slice 3a (P-2026-12-04-1605): two mutants of fromDcnRun.ts (wrong initial value, no written slot) are caught only because the test file fails at load, not by an assertion. Rewrite those tests so the mutation fails on an assertion, as 3b does for its rules.
 **Priority**: low
 **Found in**: P-2026-12-04-1605
+
+## 2026-12-04 — ticket: Back end under Sync keeps the first writer on a double write
+**Ticket**: Found by slice 3c (P-2026-12-04-1858, report docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md): under Sync, when two operations of one step write the same target, olToSmv.ts fires both and keeps the first writer value instead of treating the double write as a defect (R-OL-2: a target written twice is a defect). On the pipe fixture the nucleus halts double-assignment (60 states, 4 halting) while the Sync .smv reached 64 states and proved !halted. The DCN front end C now guards this with haltWhen; other front ends (A, B, Petri under Sync) still inherit the gap. Fix in the back end: emit a halt (or a well-formedness refusal) for same-target writers of one Sync step, with existing goldens byte-identical.
+**Priority**: medium
+**Found in**: P-2026-12-04-1858
