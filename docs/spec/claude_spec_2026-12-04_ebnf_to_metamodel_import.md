@@ -79,6 +79,7 @@ Measured on the trunk (`concreteGrammar.ts`, `baseGrammar.ts`), 2026-12-04.
 | L12 | Owner and position of `name`, always printed in the head. | `baseGrammar.ts` | accepted |
 | L13 | Order of `roots`, and `uncontained` against an equal explicit list. | annotations | accepted, A2 normalizer |
 | L14 | Order of abstract classes in the metamodel (choices print in order of first use). | `concreteGrammar.ts` | accepted |
+| L15 | Position of operator classes among the classes of the metamodel: the expression rule prints them by precedence. | `concreteGrammar.ts` | accepted, R-TXT-69 |
 
 ## 5. Prerequisites: two changes to the forward EBNF text
 
@@ -102,6 +103,9 @@ highlighting of the EBNF view already treats `(* *)` as comments.
   after its `;`. An abstract class with no choice rule in the text gets a comment-only line
   `(* abstract C extends S : f1 f2 *)` with its supertypes and its own features. With P3 the inverse rebuilds the
   hierarchy from the comments, and §6.4 only places features that the comments leave undecided.
+
+- **P2 on operands (R-TXT-69).** The operator comment of an expression alternative names every operand whose declared
+  bounds differ from those its form implies: `(* And, binary, left, precedence 2, lhs 0..1 *)`.
 
 ## 6. The inverse, step by step
 
