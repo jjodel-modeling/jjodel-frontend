@@ -1,0 +1,25 @@
+{
+  "comment": "nuXmv verdicts of micron-proto on the SyncRTL of the five arbiter Briefs, by requirement name. The first three are read from the copies of out/<name>.nuxmv.md beside this file (the test checks the transcription); the two _a1 Briefs from micron-proto out/assume/<name>_a1.nuxmv.log, whose six requirement lines are all 'is true' (out/assume/run_nuxmv.sh line 3: every property true on arb3_fixed_a1 and arb3_rr_a1). ONE_AT_A_TIME is an assumption, not a verdict.",
+  "briefs": {
+    "arbiter3": {
+      "source": "arb3.nuxmv.md",
+      "verdicts": { "mutex": "holds", "no_spurious_grant": "holds", "priority": "holds" }
+    },
+    "arb3_fixed": {
+      "source": "arb3_fixed.nuxmv.md",
+      "verdicts": { "mutex": "holds", "no_spurious_grant": "holds", "priority": "holds", "bounded_wait_cpu": "holds", "bounded_wait_dma": "fails", "bounded_wait_io": "fails" }
+    },
+    "arb3_rr": {
+      "source": "arb3_rr.nuxmv.md",
+      "verdicts": { "mutex": "holds", "no_spurious_grant": "holds", "priority": "fails", "bounded_wait_cpu": "holds", "bounded_wait_dma": "holds", "bounded_wait_io": "holds" }
+    },
+    "arb3_fixed_a1": {
+      "source": "micron-proto out/assume/arb3_fixed_a1.nuxmv.log",
+      "verdicts": { "mutex": "holds", "no_spurious_grant": "holds", "priority": "holds", "bounded_wait_cpu": "holds", "bounded_wait_dma": "holds", "bounded_wait_io": "holds" }
+    },
+    "arb3_rr_a1": {
+      "source": "micron-proto out/assume/arb3_rr_a1.nuxmv.log",
+      "verdicts": { "mutex": "holds", "no_spurious_grant": "holds", "priority": "holds", "bounded_wait_cpu": "holds", "bounded_wait_dma": "holds", "bounded_wait_io": "holds" }
+    }
+  }
+}

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="TLM" nsURI="http://jjodel.io/hw/tlm" nsPrefix="tlm">
+  <!-- Transaction-Level Modeling (R-HWF-1, R-HWF-12): the untimed, functional layer between a Brief and SyncRTL. A run is
+       a sequence of operations, one per step, no clock. The concepts are those of section 3 of
+       docs/discovery/discovery_2026-12-04_tlm.md: OL-Core's program, component class and object, typed state, frozen
+       parameter, reference, operation with guard and parallel assignment, operation parameter, environment input,
+       property and halt, plus three markers (transaction with its initiator, decode with mask and match, port role)
+       and an origin on every named element. Expressions are JjEL text, as OL-Core's are JjEL; the bridge
+       frontend/src/model/objectLayer/fromTlm.ts parses them into an OlProgram. Indexed state is not here (R-HWF-13):
+       a register file is a set of objects of one class. A withdrawn request is an ordinary operation (R-HWF-14). -->
+
+  <eClassifiers xsi:type="ecore:EClass" name="Named" abstract="true">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <!-- The Brief element it comes from, as Requirement:bounded_wait_cpu or Item:ADD (gap G6). -->
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EEnum" name="TypeKind">
+    <eLiterals name="boolean"/>
+    <eLiterals name="enum" value="1"/>
+    <eLiterals name="range" value="2"/>
+    <eLiterals name="word" value="3"/>
+  </eClassifiers>
+
+  <!-- A typed element: boolean, enum (literals separated by spaces), integer range lo..hi, word of a width. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Typed" abstract="true" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="type" eType="#//TypeKind"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="literals" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="lo" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="hi" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="width" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="signed" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+  </eClassifiers>
+
+  <!-- The system: its component classes and objects, the environment's inputs, the properties. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Program" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="classes" upperBound="-1" eType="#//ComponentClass" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="objects" upperBound="-1" eType="#//ComponentObject" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//Input" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="properties" upperBound="-1" eType="#//Property" containment="true"/>
+  </eClassifiers>
+
+  <!-- A component class. `role` is the port marker: empty for a plain component, else the role it plays (dataMemory). -->
+  <eClassifiers xsi:type="ecore:EClass" name="ComponentClass" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="role" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="states" upperBound="-1" eType="#//State" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="params" upperBound="-1" eType="#//Param" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="refs" upperBound="-1" eType="#//Reference" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="operations" upperBound="-1" eType="#//Operation" containment="true"/>
+  </eClassifiers>
+
+  <!-- Architectural state, with its initial value (JjEL). -->
+  <eClassifiers xsi:type="ecore:EClass" name="State" eSuperTypes="#//Typed">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="init" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <!-- A frozen parameter: fixed by each object's values, never written by an operation. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Param" eSuperTypes="#//Typed"/>
+
+  <!-- A link to an object of another class, by class name; always frozen. upper -1 is unbounded. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Reference" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="target" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="lower" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="upper" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+
+  <!-- An operation: enabled when its guard (and its decode, if any) holds; its assignments form one parallel assignment.
+       `halt` halts every firing, `haltWhen` the firings from a pre-state where it holds. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Operation" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="guard" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="halt" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="haltWhen" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="params" upperBound="-1" eType="#//OpParam" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="body" upperBound="-1" eType="#//Assign" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="transaction" eType="#//Transaction" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="decode" eType="#//Decode" containment="true"/>
+  </eClassifiers>
+
+  <!-- An operation parameter: chosen by the environment at each firing. -->
+  <eClassifiers xsi:type="ecore:EClass" name="OpParam" eSuperTypes="#//Typed"/>
+
+  <!-- `target := value`, both JjEL: the target a state access such as self.[pc] or self.cpu.[pending]. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Assign">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="target" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <!-- Transaction marker: the operation is one atomic exchange between its component (the target) and the initiator, a
+       reference of the target named here. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Transaction">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="initiator" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <!-- Decode marker: the operation is enabled only when (input and mask) equals match, input an environment input. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Decode">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="input" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="mask" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="match" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
+  </eClassifiers>
+
+  <!-- An object of a class (`type`, the class name), with the values of its parameters (`expr`) and references
+       (`objects`, object names separated by spaces), and initial state that differs from the class's. -->
+  <eClassifiers xsi:type="ecore:EClass" name="ComponentObject" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="type" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="values" upperBound="-1" eType="#//Value" containment="true"/>
+  </eClassifiers>
+
+  <eClassifiers xsi:type="ecore:EClass" name="Value">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="feature" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="expr" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="objects" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+
+  <!-- An environment input, read as input.<name>, a fresh value at every step. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Input" eSuperTypes="#//Typed"/>
+
+  <eClassifiers xsi:type="ecore:EEnum" name="PropertyKind">
+    <eLiterals name="invar"/>
+    <eLiterals name="ltl" value="1"/>
+    <eLiterals name="ctl" value="2"/>
+  </eClassifiers>
+
+  <!-- A property over object names (JjEL). `halted` names the halt flag; G, F, X, U and the CTL operators are written
+       as calls, G(p). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Property" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="#//PropertyKind"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="formula" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+</ecore:EPackage>
