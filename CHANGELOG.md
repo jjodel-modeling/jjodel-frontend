@@ -8,6 +8,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-04
+
+Patch of 3.2.0 on the branch `release/3.2.1-patch`, cut from the tag `3.2.0`.
+
+### Fixed
+- `frontend/package.json` declares `3.2.1`. The 3.2.0 build declared `3.2.0-beta`, so the sign-in page showed a beta version.
+- Welcome screen: the side-by-side card describes editor groups (Split Right), as shipped in 3.2.0.
+
+## [3.2.0] - 2026-12-04
+
+Release of 3.2.0, tag `3.2.0` (merge of PR #232 from `staging`), live at app.jjodel.io. It contains 3.2.0-beta, the trunk `alfonso-frontend-jjtl` up to `734dbfcd9` (2026-12-01) and two editor fixes by Riccardo Belliato. The entries below are the changes after the beta. Project save format 2.231. Release notes: GitHub release `3.2.0`; user-facing summary: https://jjodel.io/whats-new/.
+
+### Added
+
+#### Editor
+- Editor groups: Split Right, one tab strip per group, metamodels and models in two tabs at once, groups persisted per user and project (R-MT-29..34).
+- Shared editor bar with a Diagram | Text switch and a syntax chip that gathers viewpoint, notation, textual syntax and Data manager; syntax and colors also in the View menu; bar overflow (R-MT-39, R-MT-40).
+- Project dashboard full screen over the editor groups.
+- One abstract syntax notation, `uml`, labelled «Abstract syntax», with retired notation ids mapped (R-MT-43, R-MT-50).
+- Three node styles with their color sets, View › Style, custom palettes as color sets derived from a seed (R-MT-44..49).
+- View › Show members, a per-tab view preference.
+- Hide relation on M2 references and Hide inheritance in the M2 context menu (#225); save format 2.230 → 2.231.
+
+#### JjScript
+- Array literals as set values, vector forms on M1 attributes (#211).
+- M1 cross-model reference links via `Model::instance`, recording the target model as a dependency (#213).
+
+#### Simulation
+- Simulation variables as model objects; the State page lists them read-only.
+- Halting role and late-role fill-in.
+
+#### Research work in the build, not announced
+- Dynamic Classification Notation (`dcn_to_esm`, DCN class diagram viewpoint), the UML class and object editors on one metamodel, and the object layer on nuXmv. They are not listed in the What's new pages.
+
+### Fixed
+- Validate reads the instances of the model's own metamodel (#220).
+- Extends bar always shown, multi-select chips stay in the box (#222).
+- Editor-v2 arrow geometry preserved (#223).
+- Jjodie JjEL console reads the active model's metamodel (#192).
+- `create attribute` honors the multiplicity clause (#214); a single owner for the attribute row context menu (#216).
+- JjTL: lexical scope for helper bodies, `parent` as a property of source objects, unique rules register their target before bindings.
+- Metamodel layout ignores a model tab's viewpoint; unchecking composition or aggregation repaints the edge.
+
+### Known issues
+- `frontend/package.json` in the `3.2.0` tag still declares `3.2.0-beta`, so the version shown by the app reads as a beta.
+- The in-app What's new and welcome screen still carry the beta text of 2026-11-18.
+
 ## [3.2.0-beta] - 2026-11-18
 
 Beta of 3.2.0: the trunk `alfonso-frontend-jjtl` on 2026-11-18, handed over for the merge into `staging`. It covers the work after the beta of 2026-10-18 (`staging` at `3da1d6348`), which became 3.1.0.
