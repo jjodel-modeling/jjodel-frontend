@@ -19,6 +19,11 @@
  * `Initial` for the planner's initial state, `State` otherwise. Its `classes` are the class
  * names joined by `_` (the GeneratedESM fixture's `State.classes`), `''` for none.
  *
+ * A product machine (R-DCN-72) adds `pairs` to its record, one `{ object, objectId, viewpoint }`
+ * per (object, viewpoint) it owns, and `parts` to each of its states' records, the state seen from
+ * each pair: `{ object, objectId, viewpoint, state, classes, halting }`, `classes` joined as above.
+ * A single machine's records carry neither field: they are those of the plan before R-DCN-72.
+ *
  * `subjectId` is the DCN element the generated element is traced back to, the first argument
  * of the rule that creates it: for a transition, the operation or monitor of its DCN entry
  * (`options.entryElements`, from `compileDcn`'s entries), else the machine's object; for an
@@ -65,10 +70,20 @@ export function dcnToEsmBuiltins(
 
     const machineRecord = (m: EsmPlanMachine): JjelValue => ({
         name: m.name, object: m.object, objectId: m.objectId, viewpoint: m.viewpoint, initial: m.initial,
+        ...(m.pairs ? { pairs: m.pairs.map(p => ({ object: p.object, objectId: p.objectId, viewpoint: p.viewpoint })) } : {}),
     });
+    /** The objectId of a part of a product state: that of the machine's pair with its object and viewpoint. */
+    const partObjectId = (m: EsmPlanMachine, object: string, viewpoint: string | null): string =>
+        m.pairs?.find(p => p.object === object && p.viewpoint === viewpoint)?.objectId ?? m.objectId;
     const stateRecord = (m: EsmPlanMachine, s: EsmPlanState): JjelValue => ({
         machine: m.name, name: s.name, classes: s.classes.join('_'), halting: s.halting,
         kind: s.halting !== null ? 'Halting' : s.name === m.initial ? 'Initial' : 'State',
+        ...(s.parts ? {
+            parts: s.parts.map(x => ({
+                object: x.object, objectId: partObjectId(m, x.object, x.viewpoint), viewpoint: x.viewpoint,
+                state: x.state, classes: x.classes.join('_'), halting: x.halting,
+            })),
+        } : {}),
     });
     const elementOf = (t: EsmPlanTransition): string | null => options.entryElements?.get(t.entry) ?? null;
     const transitionRecord = (m: EsmPlanMachine, t: EsmPlanTransition): JjelValue => ({
