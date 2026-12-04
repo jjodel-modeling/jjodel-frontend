@@ -134,6 +134,7 @@ import { SimCanvasLayer } from './SimCanvasLayer';
 import { continueFrom, SimTimeline } from './SimTimeline';
 import { SimBoard } from './simBoardDevices';
 import { autoClocks, createClocks } from './simBoardClock';
+import { dcnBoardInputs } from './simBoard';
 import type { Clocks } from './simBoardClock';
 import { planPress } from './simBoardFace';
 import './simulation-panel.scss';
@@ -1467,7 +1468,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                 modelName={modelName}
                 configModelId={configModelId}
                 boardRaw={modelBoardRaw}
-                inputs={{ status, eventsOn: view.inputs.events, noCandidate: view.noCandidate, asks: view.asks }}
+                // R-DCN-69: on a DCN run a Button is off where the panel's input is, an empty tick among them.
+                inputs={{ status, ...(dcnEngine ? dcnBoardInputs(view.inputs.events, view.noCandidate, view.dcnOff) : { eventsOn: view.inputs.events, noCandidate: view.noCandidate }), asks: view.asks }}
                 statusLine={line}
                 contextKey={eventSig}
                 fire={fire}

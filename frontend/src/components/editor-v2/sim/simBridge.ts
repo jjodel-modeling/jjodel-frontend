@@ -133,10 +133,10 @@ import type { DcnCoherenceConstraint } from '../../../model/simulation/dcn/dcnRo
 import { coherenceHits, compileDcnCoherence } from '../../../model/simulation/dcn/dcnCoherence';
 import type { DcnCompiledCoherence } from '../../../model/simulation/dcn/dcnCoherence';
 import { compileDcn, DCN_TICK_EVENT } from '../../../model/simulation/dcn/dcnCompile';
-import type { DcnCompileInput } from '../../../model/simulation/dcn/dcnCompile';
+import type { DcnCompileInput, DcnCompiled } from '../../../model/simulation/dcn/dcnCompile';
 import { readDcnModel } from '../../../model/simulation/dcn/dcnHandles';
 import { dcnNucleus, readDcnStep } from '../../../model/simulation/dcn/dcnStep';
-import type { DcnClassification } from '../../../model/simulation/dcn/dcnStep';
+import type { DcnClassification, DcnStepModel } from '../../../model/simulation/dcn/dcnStep';
 import { dcnCandidateLabel, dcnDefectsLine, dcnInputOffWords, dcnLastStepText, dcnMarkingChips, dcnMarkingLine } from '../../../model/simulation/dcn/dcnPanelText';
 // A cycle at module level, used inside functions on both sides only (report F2, P-2026-11-08-0248).
 import { dcnInputOf } from '../problems/dcnToProblems';
@@ -844,6 +844,33 @@ function upperFeatureOf(lookup: Lookup, metamodelId: string | null): string | un
     return found.get('MultiplicityElement') ?? found.get('Property');
 }
 
+/** The inputs of a DCN run: the tick when some monitor contributes, then the invocations a press can name (R-DCN-22). */
+function dcnAlphabet(compiled: DcnCompiled, stepModel: DcnStepModel): string[] {
+    const entries = [...compiled.entries.values()];
+    const invocations = entries.filter(e => e.kind === 'invocation' && !stepModel.redefines.has(e.id)).map(e => e.id);
+    return [...(entries.some(e => e.kind === 'tick') ? [DCN_TICK_EVENT] : []), ...invocations];
+}
+
+/**
+ * What the I/O board of a DCN model binds to before Reset (R-SIM-151, R-DCN-69): the net and the inputs `startDcnRun`
+ * would give, each labelled as the panel's inputs row labels it, the tick «Tick» first. `null` when the dcn roles make
+ * no run. Ported from 369249219 (P-2026-11-27-1905), the roots of R-DCN-63 added.
+ */
+export function dcnBoardEvents(
+    lookup: Lookup, modelId: string, configModelId: string | null,
+): { net: CompiledNet; events: { id: string; label: string }[] } | null {
+    const raw = configModelId ? lookup[configModelId]?._state : undefined;
+    if (!dcnStcFromRoles(raw ? runBag(raw, lookup) : undefined)) return null;
+    const found = dcnInputOf(lookup, modelId);
+    if (found === null) return null;
+    const input: DcnCompileInput = { modelId, stc: found.stc, binding: found.binding, view: found.view, features: found.features };
+    const compiled = compileDcn(input);
+    const roots = found.view.objects().filter(id => lookup[id]?.father === modelId);
+    const stepModel = readDcnStep(input, readDcnModel(input, compiled, { upper: upperFeatureOf(lookup, configModelId) }), roots);
+    const nameOf = (id: string): string => elementName(lookup, id);
+    return { net: compiled.net, events: dcnAlphabet(compiled, stepModel).map(id => ({ id, label: dcnCandidateLabel(stepModel, id, nameOf, null) })) };
+}
+
 /**
  * The run of a model whose metamodel binds the dcn roles (R-DCN-8): the DCN
  * nucleus over the placeless net of `compileDcn`, its oracles, the alphabet of
@@ -881,7 +908,6 @@ function startDcnRun(
         coherence: dcnRunCoherence(coherence.constraints, compiledCoherence, { state: nucleus.initial, event: null }, lookup),
     });
     const entries = [...compiled.entries.values()];
-    const invocations = entries.filter(e => e.kind === 'invocation' && !stepModel.redefines.has(e.id)).map(e => e.id);
     const inputs = new Map(entries.filter(e => e.inputs.length > 0).map(e => [e.id, e.inputs] as const));
     return {
         kind: 'started',
@@ -893,7 +919,7 @@ function startDcnRun(
             guards: nucleus.guards,
             actions: nucleus.actions,
             derived: undefined,
-            alphabet: [...(entries.some(e => e.kind === 'tick') ? [DCN_TICK_EVENT] : []), ...invocations],
+            alphabet: dcnAlphabet(compiled, stepModel),
             signature: runSignature(lookup, modelId, configModelId),
             ...(inputs.size > 0 ? { inputs } : {}),
             seed,
