@@ -7,3 +7,18 @@ empties this file. The active log is not touched by this lane.
 ---
 
 
+
+## 2026-12-04 — feat(codegen): EBNF comments for reference types and bounds (P-2026-12-04-0058)
+**Prompt**: `claude_2026-12-04_0058_prompt_ebnf_forward_comments.md`, lane a of the EBNF import (R-TXT-60): print the declared type after every `REF` (R-TXT-61, P1) and the bounds of a feature whose bounds differ from its printed form (R-TXT-62, P2) as `(* *)` comments of the EBNF text; amend the §A.2 fixture; parser, model printer and model texts unchanged.
+**Files touched**: 7d76d2be4: `docs/discovery/discovery_2026-12-04_ebnf_forward_comments.md`; 77abfa893: `frontend/src/codegen/textual/metamodel.ts`, `baseGrammar.ts`, `concreteGrammar.ts`, `__tests__/textual.test.ts`, `__tests__/annotations.test.ts`, `__tests__/blockTokens.test.ts`; closure: this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Load 5-9. typecheck exit 0, typecheck:scripts exit 0, build exit 0; vitest codegen/textual 1392 passed, 3 skipped, 36 files; vitest jjtl 982/982, 53 files; check:scripts, check:addonly exit 0. Existing parser and printer suites unchanged and green.
+**Out-of-scope changes**: yes. `baseGrammar.ts` not named by the prompt: an optional `nameBounds` on the base object rule, since `name` is filtered out of the features. Eight files in all, listed above (RC-11).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Bounds come from `TextAttribute`/`TextReference` `lower`/`upper`, which `textInputOf` already reads off the D-layer for the hover; `ElementIds` holds the lower bound only. Without a lookup no bounds print. Expression operands (`exprAlternatives`) carry no bounds comment. Mutation bench: bounds printed whenever declared is killed by one named test. Status flip left to `/status-flip`, not invocable by the model.
+**Prompt document name**: 2026-12-04 00:58
+
+**Ticket** (the new §A.2 fixture and the comment forms, per the prompt): the fixture's three changed lines, `Sys ::= ... ["main" main=REF (* Part *)] "}" ;`, `Part ::= ... ["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part *)] "}" ;`, `Link ::= "Link" "{" ["weight" weight=INT] ["from" from=REF (* Part *)] ["to" to=REF (* Link *)] "}" ;`, the other lines as before. Forms: type `from=REF (* Part *)`; list `("[" [peers+=REF {"," peers+=REF}] "]") (* Part 0..3 *)`; bounds `["doc" doc=STRING (* 1 *)]`, `{parts+=Part (* 1..* *)}`; both `["main" main=REF (* Part 1 *)]`; name `[name=NAME (* 1 *)]`.
