@@ -7,6 +7,19 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 ---
 
 
+## 2026-12-04 — discovery: Transaction-Level Modeling between Brief and SyncRTL, lane L3
+**Prompt**: P-2026-12-04-1906, discovery read-only: TLM vocabulary as an OL-Core profile, arb3_rr and rv_pf4 measured as TLM models, split of Brief2SyncRTL.jjtl, checks of R-HWF-2 per link, plan for L4 and L5
+**Files touched**: docs/discovery/discovery_2026-12-04_tlm.md (f3427473c, 2c69566ca, 75818f408); docs/discovery/harness/probe_2026-12-04_tlm_q2_cases.test.ts and .out.txt, probe_2026-12-04_tlm_q4_refinement.test.ts and .out.txt (f3427473c); docs/log-inbox/hw-notation.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: TLM = OL-Core interleave plus profile plus arrays and origin; nuXmv verdicts on TLM equal SyncRTL for arb3_rr and arb3_fixed; policy is functional, not microarchitecture; arb3_rr refinement 24 of 24, control 18 of 24. Resumed after a context ceiling: five questions in three commits. Untracked docs/discovery/harness/node_modules/ (vitest cache) not committed.
+**Prompt document name**: 2026-12-04 19:06
+
 ## 2026-12-04 — discovery: SyncRTL in Jjodel, prototype chain measured on the trunk
 **Prompt**: P-2026-12-04-1748, discovery read-only: does the micron-proto SyncRTL chain (Ecore, generator, XMI, Brief2SyncRTL.jjtl) run on the trunk, SV lint, packaging as an example, textual notation, Phase 2 plan
 **Files touched**: docs/discovery/discovery_2026-12-04_syncrtl_in_jjodel.md (680aac822, 666e11bd8, faf358422, 3861707de); docs/discovery/harness/probe_2026-12-04_syncrtl_q1_import_generate.test.ts and .out.txt (680aac822); ..._q3_save_reload.test.ts and .out.txt (666e11bd8); ..._q4_textual.test.ts and .out.txt (faf358422); ..._q5_jjtl.test.ts and .out.txt (3861707de); docs/log-inbox/hw-notation.md
