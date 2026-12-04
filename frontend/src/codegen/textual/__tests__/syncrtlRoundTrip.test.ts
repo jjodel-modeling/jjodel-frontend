@@ -12,6 +12,7 @@ import type { TextMetamodel, TextObject } from '../metamodel';
 import { textualNotation } from '../syntaxRecord';
 import { printTextModel } from '../printer';
 import { parseText, isApplicableParse } from '../parser';
+import { checkStyle } from '../styleCheck';
 
 const PUBLIC = (path: string) => new URL(`../../../../public/examples/syncrtl/${path}`, import.meta.url);
 
@@ -182,5 +183,21 @@ describe('SyncRTL read-back with the best record (R-HWF-8)', () => {
         expect(parsed.errors).toEqual([]);
         expect(isApplicableParse(parsed)).toBe(true);
         expect(canonical(parsed.objects)).toEqual(canonical(objects));
+    });
+});
+
+describe('SyncRTL grammar check (R-HWF-8)', () => {
+    const { mm, ids } = syncRtl();
+    const g = textualNotation(mm, { record: RECORD, issues: [] } as any, ids).grammar;
+
+    it('the case\'s arms and its else start apart: no first/follow conflict on the case (mutant: the inline keyword dropped, two conflicts on Case.arms)', () => {
+        // The third error on Case.arms, "the repeated part can be empty", is the record's: every feature of Arm is optional.
+        expect(checkStyle(g).filter(f => f.level === 'error' && /\bCase\b/.test(f.where) && f.message.includes('can both start'))).toEqual([]);
+    });
+
+    it('a primary ending in an expression is a notice located on its class (mutant: no detection)', () => {
+        const found = checkStyle(g).filter(f => f.level === 'notice' && f.rule === 'operator-follow').map(f => f.where);
+        expect(found).toEqual(expect.arrayContaining(['class Slice', 'class Extend']));
+        expect(found).not.toContain('class Const');
     });
 });
