@@ -57,6 +57,11 @@
       "version": 1, "versions": [{ "n": 1, "file": "library/gallery/petri-producer-consumer/1.jjodel", "published": "2026-10-18", "sha256": "9cffa7bdc320355ea1d412d29a2402b439e2c3c6dfe9c40dfe00e9ff45bdab22", "notes": "First version: frontend/public/examples/codegen/petri-producer-consumer.jjodel with its hand-written viewpoint, Petri net." }],
       "description": "A Petri net of a producer and a consumer, two models of one metamodel, with its code generation templates.",
       "level": "advanced", "concepts": ["code-generation", "references", "simulation"], "preview": "petri-producer-consumer/1.preview.png",
-      "source": ["frontend/public/examples/codegen/petri-producer-consumer.jjodel", "frontend/scripts/examples/build-codegen-examples.ts"], "notes": "The codegen example of P-2026-10-11-1415, with its ids, its templates and its scenario, and a hand-written viewpoint active on open (P-2026-10-19-0300)." }
+      "source": ["frontend/public/examples/codegen/petri-producer-consumer.jjodel", "frontend/scripts/examples/build-codegen-examples.ts"], "notes": "The codegen example of P-2026-10-11-1415, with its ids, its templates and its scenario, and a hand-written viewpoint active on open (P-2026-10-19-0300)." },
+    { "id": "syncrtl-sv", "kind": "galleryProject", "tier": "example", "label": "SyncRTL to SystemVerilog", "status": "available", "publisher": "jjodel",
+      "version": 1, "versions": [{ "n": 1, "file": "library/gallery/syncrtl-sv/1.jjodel", "published": "2026-12-04", "sha256": "ad788f03b120bc32b321234aead929223ff2274d2d7a58b82203cbb7acde82c8", "notes": "First version: frontend/public/examples/syncrtl/syncrtl-sv.jjodel with its hand-written viewpoint, SyncRTL module." }],
+      "description": "Two synchronous hardware modules in SyncRTL, an arbiter and a small ALU, with a generator that writes their SystemVerilog, assertions, nuXmv model and text.",
+      "level": "advanced", "concepts": ["code-generation", "containment"], "preview": "syncrtl-sv/1.preview.png",
+      "source": ["frontend/public/examples/syncrtl/syncrtl-sv.jjodel", "frontend/scripts/examples/build-syncrtl-example.ts"], "notes": "The micron-proto sources of the Jjodel and Micron collaboration (R-HWF-5), built by the app's importers (P-2026-12-04-1905); expressions folded into text by the metamodel's binding (R-EXP-4)." }
   ]
 }

@@ -61,7 +61,8 @@ const SOURCES: Record<string, { ecore: string[]; xmi: string[] }> = {
 // ── The template viewpoints (R-LIB-9): one per metamodel, hand-written with the IR ────────────────────────────────
 
 type View = [string, Record<string, unknown>];
-interface Viewpoint { metamodel: string; name: string; views: View[] }
+/** `state`: the viewpoint's `_state`, written by `DViewPoint.newVP`'s callback (`exprFold`, R-EXP-4, P-2026-12-04-1905). */
+interface Viewpoint { metamodel: string; name: string; views: View[]; state?: Record<string, unknown> }
 
 const I = (prop: string) => ({ from: 'intrinsic', prop });
 const P = (expr: string) => ({ from: 'path', expr });
@@ -102,6 +103,13 @@ const arc = { source: '$src.value', target: '$tgt.value', line: { width: 1.5 }, 
 const tokensAre = (op: string, n: number, path = '$tokens.value') => ({ op, left: path, right: { kind: 'number', value: n } });
 /** No run on the place's model (P-2026-10-19-0930): `simActive` is true from Reset to Stop, whatever the run marks. */
 const NOT_SIM_ACTIVE = { op: 'not', arg: { op: 'simActive' } };
+/** A slot's subtree as the text of the metamodel's expression binding, captioned with the slot (R-EXP-2). */
+const xlabel = (slot: string) => ({ position: 'inside', source: { from: 'expression', slot, caption: slot } });
+/** A SyncRTL member: its name on top, then one expression label per slot, as the fold viewpoint draws one
+ *  (exprFoldViews.ts), at a width that keeps the line of a slot whole. */
+const rtl = (c: string, form: string, size: [number, number], slots: string[], label = c): View =>
+    [c, { kind: 'vertex', metaclasses: [c], label, defaultSize: { width: size[0], height: size[1] },
+        shape: { form, fill: '#ffffff', border: { width: 1 }, labels: [{ position: 'top', source: I('name') }, ...slots.map(xlabel)] } }];
 
 const VIEWPOINTS: Record<string, Viewpoint[]> = {
     graph: [{ metamodel: 'Graph', name: 'Graph', views: [
@@ -201,6 +209,17 @@ const VIEWPOINTS: Record<string, Viewpoint[]> = {
             edge: { ...arc, terminations: arrow, labels: { center: P('$weight.value') } } }],
         ['InhibitorArc', { kind: 'edge', metaclasses: ['InhibitorArc'], label: 'InhibitorArc', edge: { ...arc, terminations: { sourceEnd: 'none', targetEnd: 'hollowCircle' } } }],
     ] }],
+    // SyncRTL (P-2026-12-04-1905): the module a frame of its ports, registers, wires and properties; every expression and
+    // type subtree folded into the text the metamodel's binding prints (R-EXP-4), not one node per subexpression.
+    'syncrtl-sv': [{ metamodel: 'SyncRTL', name: 'SyncRTL module', state: { exprFold: true }, views: [
+        frame('Module', I('name'), 'Named'),
+        // One Port view: an input port has no driver, and an empty expression label draws nothing (IRNodeContent.tsx).
+        rtl('Port', 'rounded', [170, 110], ['type', 'driver']),
+        rtl('Register', 'rect', [210, 140], ['type', 'reset', 'next']),
+        rtl('Wire', 'rect', [320, 140], ['type', 'expr']),
+        ['Property', { ...rtl('Property', 'rect', [470, 150], ['expr'])[1], shape: { form: 'rect', fill: '#ffffff', border: { width: 1, style: 'dashed' },
+            labels: [{ position: 'top', source: I('name') }, { position: 'inside', source: P('$kind.value'), style: { fontSize: 11, fontStyle: 'italic' } }, xlabel('expr')] } }],
+    ] }],
 };
 
 /**
@@ -246,6 +265,24 @@ const PLACES: Record<string, Record<string, { viewpoint?: string; at: Record<str
         producerConsumer: { at: {
             ready: [0, 88], deliver: [105, 10], produced: [176, 88], produce: [105, 170], buffer: [238, 8],
             busy: [300, 88], take: [405, 10], idle: [476, 88], consume: [405, 170],
+        } },
+    },
+    // SyncRTL, by member name: inputs, wires, registers and outputs in columns, the signal flowing left to right; the
+    // properties in rows below.
+    'syncrtl-sv': {
+        arb3: { at: {
+            req_cpu: [0, 0], req_dma: [0, 160], req_io: [0, 320],
+            sel_cpu: [200, 0], sel_dma: [200, 160], sel_io: [200, 320],
+            grant_cpu_r: [550, 0], grant_dma_r: [550, 160], grant_io_r: [550, 320],
+            grant_cpu: [790, 0], grant_dma: [790, 160], grant_io: [790, 320],
+            mutex: [0, 490], priority: [490, 490], no_spurious_grant: [0, 660],
+        } },
+        'battery-alu': { at: {
+            a: [0, 0], b: [0, 160], op: [0, 320], imm: [0, 480],
+            alu_out: [200, 0], immx: [200, 160], immz: [200, 320], cat: [200, 480],
+            acc: [550, 0], res: [790, 0],
+            sub_add: [0, 650], zext_top: [490, 650], xor_self: [0, 820], concat_parts: [490, 820],
+            sext_sign: [0, 990], and_is_a: [490, 990],
         } },
     },
 };
@@ -316,7 +353,7 @@ const BUILD_VIEWPOINT = (vp: Viewpoint) => String.raw`(async () => {
   const mm = window.LProject.getProject().metamodels.find((m) => m.name === vp.metamodel);
   if (!mm) return { error: 'no metamodel ' + vp.metamodel };
   const classes = mm.packages.flatMap((k) => k.classes);
-  const vpId = window.DViewPoint.newVP(vp.name, undefined, true).id;
+  const vpId = window.DViewPoint.newVP(vp.name, vp.state ? (d) => { d._state = vp.state; } : undefined, true).id;
   await sleep(600);
   const made = [];
   for (const [cls, ir] of vp.views) {

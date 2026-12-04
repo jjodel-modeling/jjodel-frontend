@@ -44,6 +44,7 @@ const DIAGRAM: Record<string, string> = {
     'families-persons': 'Families',
     turnstile: 'demoESM',
     'petri-producer-consumer': 'producerConsumer',
+    'syncrtl-sv': 'arb3',
 };
 
 /** The card's preview box (handoff §3: 136 px high, about 2.2:1). */
