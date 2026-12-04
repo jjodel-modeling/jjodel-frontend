@@ -84,3 +84,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: nuXmv 2.2.0 reachable sets equal the nucleus BFS: bench 6392, pre 2208, double 6508. Witnesses replayed: both contributions in one step; static guard false with the redefinition alone; double write halting `double-assignment dji.speed` on the nucleus and through `haltWhen`. Mutation bench 9/9 killed on assertions; M3 survived the text tests at first (the printer folds `TRUE ? v : x`), killed by reading `op.body`. Detail in the commit body of `595167628`.
 **Prompt document name**: 2026-12-04 17:37
+
+## 2026-12-04 — merge: ol-dcn-3b into alfonso-frontend-jjtl (P-2026-12-04-1802)
+**Prompt**: `claude_2026-12-04_1802_prompt_merge_ol-dcn-3b.md`, a direct merge by `lane-run merge --direct`, no session: `ol-dcn-3b` at `3e9e96a74` into `alfonso-frontend-jjtl`, merge base `24850c096`, 5 commits on the branch side.
+**Files touched**: merge `7fd13e61a`: 12 files from the branch side (`docs/discovery/discovery_2026-12-04_object_layer_dcn_3b.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-04_1737_prompt_object_layer_dcn_3b.md`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/benchDcn.ts`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench_double.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/bench_pre.smv`, `frontend/src/model/objectLayer/__tests__/fixtures/dcn/dcn-bench-oracle.json`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7fd13e61a` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17487 tests in 680 files, 0 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file; all gates green
+**Notes**: Rollback tag `pre-ol-dcn-3b` on `0910327b8` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1802/result.json`.
+**Prompt document name**: 2026-12-04 18:02
