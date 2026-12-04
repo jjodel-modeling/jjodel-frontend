@@ -31,6 +31,12 @@ export interface OlProgram {
     /** R-OL-3: the events of the `ev` input; empty means the alphabet is {ε}. */
     readonly events?: readonly OlEvent[];
     readonly properties?: readonly OlSpec[];
+    /**
+     * A2 (R-OL-11): predicates over object names, checked on the post-state of
+     * every fired step; the step halts (and keeps every variable) when one is
+     * false. A stutter or an idle step is never checked.
+     */
+    readonly haltUnless?: readonly JjelExpression[];
 }
 
 export interface OlClass {
@@ -86,6 +92,12 @@ export interface OlOperation {
      * instance takes its guard from, not on an extending contribution.
      */
     readonly halt?: boolean;
+    /**
+     * A1 (R-OL-11): a condition on the pre-state; a firing for which it holds
+     * halts and keeps every variable. `halt: true` is `haltWhen: true`. Same
+     * placement rule as `halt`.
+     */
+    readonly haltWhen?: JjelExpression;
 }
 
 /** `<target> := <value>` or, R-OL-4, `<target> += <value>`. The target is a `StateAccess`. */
