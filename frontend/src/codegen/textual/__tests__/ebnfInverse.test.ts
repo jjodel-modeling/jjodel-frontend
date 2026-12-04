@@ -2,7 +2,7 @@
  * The EBNF inverse, lane c2 (P-2026-12-04-0925; spec docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md §3):
  * A1 `spaces(forward(inverse(g))) === spaces(g)` on every metamodel fixture of this folder, with and without its record,
  * under the three catalog styles; A2 `normalize(inverse(forward(M, R))) === normalize(M, R)` with a normalizer that
- * applies exactly the declared losses L1..L14; both again over seeded random metamodels; one negative test per refusal.
+ * applies exactly the declared losses L1..L15; both again over seeded random metamodels; one negative test per refusal.
  *
  * The fixtures are lifted to coherent bounds first (docs/discovery/discovery_2026-12-04_ebnf_inverse.md §1): where the
  * ids give a lower bound of 1 or more that the metamodel does not declare, the metamodel declares it, as in the app.
@@ -333,15 +333,8 @@ describe('EBNF inverse: A1 on the fixtures', () => {
 // ---- A2 -------------------------------------------------------------------------------------------------------------------
 
 /** The declared losses the normalizer applies, each one switchable (docs/discovery/discovery_2026-12-04_ebnf_inverse.md §4); L1 needs none. */
-const DECLARED = ['L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L12', 'L13', 'L14'] as const;
-/**
- * Two differences A2 shows that no declared loss covers (discovery §5, watched): U1 the declared lower bound of an
- * expression operand (an operator alternative prints no P2 comment), U2 the order of the operator classes among the
- * others (their rules give way to the expression's alternatives, printed by precedence). Applied so that the rest is
- * checked; every case needing them is listed below, and they are the open question of the lane.
- */
-const UNDECLARED = ['U1', 'U2'] as const;
-const LOSSES = [...DECLARED, ...UNDECLARED] as const;
+const DECLARED = ['L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L12', 'L13', 'L14', 'L15'] as const;
+const LOSSES = DECLARED;
 type Loss = (typeof LOSSES)[number];
 
 const FOLD: Record<string, string> = { EInt: 'EInt', EShort: 'EInt', ELong: 'EInt', EByte: 'EInt', EBigInteger: 'EInt', EFloat: 'EFloat', EDouble: 'EFloat', EBigDecimal: 'EFloat', EBoolean: 'EBoolean' };
@@ -416,12 +409,11 @@ function normalize(mm: TextMetamodel, record: SyntaxAnnotations | null, losses: 
         return { name: c.name, ...(c.isAbstract ? { abstract: true } : {}), supers, features: own.map(feature), ...(on('L5') ? {} : { doc: c.doc }) };
     };
     const operatorClasses = new Set(Object.entries<any>(rec.classes ?? {}).flatMap(([c, a]) => (a?.operator ? [c] : [])));
-    const operand = (c: Record<string, unknown>): Record<string, unknown> => (on('U1') && operatorClasses.has(c.name as string)
-        ? { ...c, features: (c.features as Record<string, unknown>[]).map(({ lower: _l, ...f }) => f) } : c);
-    const ordered = on('U2') ? [...concrete.filter(c => !operatorClasses.has(c.name)), ...concrete.filter(c => operatorClasses.has(c.name)).sort((a, b) => a.name.localeCompare(b.name))] : concrete;
+    // L15: the operator classes after the others (the expression rule prints them by precedence), by name.
+    const ordered = on('L15') ? [...concrete.filter(c => !operatorClasses.has(c.name)), ...concrete.filter(c => operatorClasses.has(c.name)).sort((a, b) => a.name.localeCompare(b.name))] : concrete;
     const classes = on('L14')
-        ? [...ordered.map(classOut).map(operand), ...mm.classes.filter(c => c.isAbstract).map(classOut).sort((a, b) => canon(a).localeCompare(canon(b)))]
-        : mm.classes.map(classOut).map(operand);
+        ? [...ordered.map(classOut), ...mm.classes.filter(c => c.isAbstract).map(classOut).sort((a, b) => canon(a).localeCompare(canon(b)))]
+        : mm.classes.map(classOut);
     // L4: the literals as printed when literalCase lower applies (no fallback, R-TXT-21 (10)).
     const lowerLits = on('L4') && rec.style?.literalCase === 'lower'
         && mm.enumerations.every(e => new Set(e.literals.map(l => l.toLowerCase())).size === e.literals.length);
@@ -503,10 +495,10 @@ const FIXTURE_LOSSES: Record<string, readonly Loss[]> = {
     'annotations CORE / CORE_ANNOTATIONS': ['L4'],
     'blockTokens AMM / none': ['L14'],
     'blockTokens emm / none': ['L14'],
-    'boolCorpus ARITH / ARITH_CLIKE': ['L5', 'L14', 'U1', 'U2'],
+    'boolCorpus ARITH / ARITH_CLIKE': ['L5', 'L14', 'L15'],
     'boolCorpus ARITH / none': ['L5', 'L14'],
-    'boolCorpus BOOL / BOOL_CLIKE': ['L5', 'L14', 'U1', 'U2'],
-    'boolCorpus BOOL / BOOL_PASCAL': ['L5', 'L14', 'U1', 'U2'],
+    'boolCorpus BOOL / BOOL_CLIKE': ['L5', 'L14', 'L15'],
+    'boolCorpus BOOL / BOOL_PASCAL': ['L5', 'L14', 'L15'],
     'boolCorpus BOOL / none': ['L5', 'L14'],
     'completion ISLAND_MM / none': ['L7'],
     'corpus DIAMOND / none': ['L14'],
@@ -514,8 +506,8 @@ const FIXTURE_LOSSES: Record<string, readonly Loss[]> = {
     'corpus NON_DIAMOND / none': ['L14'],
     'jjelIslands Base/Step / none': ['L7'],
     'jjelIslands NAMES_MM / none': ['L7'],
-    'portCorpus PORT / PORT_CLIKE': ['L5', 'L14', 'U2'],
-    'portCorpus PORT / PORT_PASCAL': ['L5', 'L14', 'U2'],
+    'portCorpus PORT / PORT_CLIKE': ['L5', 'L14', 'L15'],
+    'portCorpus PORT / PORT_PASCAL': ['L5', 'L14', 'L15'],
     'portCorpus PORT / none': ['L5', 'L14'],
     'spec FIXTURE / none': ['L14'],
     'styleCheck REDECLARED / none': ['L14'],
@@ -540,6 +532,49 @@ describe('EBNF inverse: A2 on the fixtures', () => {
     });
 });
 
+// ---- Operand bounds (R-TXT-69) ------------------------------------------------------------------------------------------
+
+describe('EBNF operator comment: operand bounds (R-TXT-69)', () => {
+    /** The coherent BOOL metamodel with the bounds of one operand replaced. */
+    const withBounds = (cls: string, feat: string, b: { lower: number; upper?: number }): TextMetamodel => {
+        const mm = coherent(BOOL_MM, BOOL_IDS);
+        return { ...mm, classes: mm.classes.map(c => (c.name !== cls ? c : { ...c, references: c.references!.map(f => (f.name === feat ? { ...f, ...b } : f)) })) };
+    };
+    const record = byNames(BOOL_CLIKE, BOOL_IDS);
+    const operatorLine = (text: string, cls: string): string => text.split('\n').find(l => l.includes(`(* ${cls},`) && !l.includes('call form')) ?? '';
+    const inverseOperand = (text: string, cls: string, feat: string) => {
+        const f = inverseEbnf(text).metamodel.classes.find(c => c.name === cls)?.references?.find(x => x.name === feat);
+        return { lower: f?.lower, upper: f?.upper };
+    };
+
+    it('binary: an optional operand is named with its bounds, read back by the parser and the inverse', () => {
+        const text = forwardEbnf(withBounds('Imp', 'left', { lower: 0 }), record);
+        expect(operatorLine(text, 'Imp')).toContain('(* Imp, binary, right, precedence 1, left 0..1 *)');
+        const att = parseEbnf(text).rules.flatMap(r => [r.body, ...(r.body.t === 'alt' ? r.body.alts : [])]).flatMap(n => (n.comments ?? []).map(c => c.attachment)).find(a => a.k === 'operator' && a.cls === 'Imp');
+        expect(att).toEqual({ k: 'operator', cls: 'Imp', fixity: 'binary', assoc: 'right', precedence: 1, operands: [{ name: 'left', bounds: { lower: 0, upper: 1 } }] });
+        expect(inverseOperand(text, 'Imp', 'left')).toEqual({ lower: 0, upper: undefined });
+        expect(inverseOperand(text, 'Imp', 'right')).toEqual({ lower: 1, upper: undefined });
+    });
+
+    it('prefix: an optional operand is named with its bounds', () => {
+        const text = forwardEbnf(withBounds('Not', 'op', { lower: 0 }), record);
+        expect(operatorLine(text, 'Not')).toContain('(* Not, prefix, precedence 4, op 0..1 *)');
+        expect(inverseOperand(text, 'Not', 'op')).toEqual({ lower: 0, upper: undefined });
+    });
+
+    it('n-ary: a required operand is named with its bounds, the default repetition is not', () => {
+        const text = forwardEbnf(withBounds('And', 'ops', { lower: 2, upper: 5 }), record);
+        expect(operatorLine(text, 'And')).toContain('(* And, n-ary, precedence 3, ops 2..5 *)');
+        expect(operatorLine(text, 'Or')).toContain('(* Or, n-ary, precedence 2 *)');
+        expect(inverseOperand(text, 'And', 'ops')).toEqual({ lower: 2, upper: 5 });
+    });
+
+    it('the bounds the form implies print no entry, and a metamodel with no bounds prints none', () => {
+        expect(operatorLine(forwardEbnf(coherent(BOOL_MM, BOOL_IDS), record), 'Imp')).toContain('(* Imp, binary, right, precedence 1 *)');
+        expect(forwardEbnf(BOOL_MM, record)).not.toMatch(/precedence \d+, /);
+    });
+});
+
 // ---- Seeded metamodels -------------------------------------------------------------------------------------------------
 
 /** mulberry32, as codegen/target/js/__tests__/printer.differential.test.ts. */
@@ -560,7 +595,10 @@ const LITERAL_POOL = ['RED', 'GREEN', 'BLUE', 'ON', 'OFF', 'LOW', 'HIGH'];
 const ENUM_POOL = ['Color', 'Mode'];
 const BASES: readonly StyleBase[] = ['clike', 'pascal', 'indent'];
 
-/** A metamodel and a record keyed by names (or none) from a seed: inheritance, enumerations, the three feature kinds, bounds. */
+/**
+ * A metamodel and a record keyed by names (or none) from a seed: inheritance, enumerations, the three feature kinds,
+ * bounds; with a record, sometimes an expression (`operators`).
+ */
 function generated(seed: number): { mm: TextMetamodel; record: SyntaxAnnotations | null } {
     const r = rng(seed);
     const int = (n: number): number => Math.floor(r() * n);
@@ -620,14 +658,51 @@ function generated(seed: number): { mm: TextMetamodel; record: SyntaxAnnotations
             if (Object.keys(a).length) recFeatures[`${f.owner}.${f.name}`] = a;
         }
     });
+    const roots = chance(0.3);
+    const expr = chance(0.4) ? operators(r) : undefined;
+    Object.assign(recClasses, expr?.classes);
     const record: SyntaxAnnotations = {
         v: 1,
         ...(Object.keys(style).length ? { style } : {}),
-        ...(chance(0.3) ? { roots: 'uncontained' as const } : {}),
+        ...(roots ? { roots: 'uncontained' as const } : {}),
         ...(Object.keys(recClasses).length ? { classes: recClasses } : {}),
         ...(Object.keys(recFeatures).length ? { features: recFeatures } : {}),
     };
-    return { mm, record };
+    return { mm: expr ? { ...mm, classes: [...mm.classes, ...expr.mm] } : mm, record };
+}
+
+/**
+ * An expression over `Term`, held by `Holder.expr`: the primary `Atom` and one to three operator classes, binary,
+ * prefix and n-ary, each operand required or optional. The operands declare their bounds, as the app's metamodel
+ * does (`ui/TextualTab.tsx` reads both off the D-layer); an undeclared one is the no-lookup case (discovery
+ * docs/discovery/discovery_2026-12-04_ebnf_operand_bounds.md §2), which the inverse reads as its form's bounds.
+ */
+function operators(r: () => number): { mm: TextMetamodel['classes']; classes: Record<string, ClassAnnotation> } {
+    const chance = (p: number): boolean => r() < p;
+    const term = (name: string, lower: number, many = false, upper?: number) => ({ name, type: 'Term', containment: true, lower, ...(many ? { many } : {}), ...(upper !== undefined ? { upper } : {}) });
+    const mm: TextMetamodel['classes'][number][] = [
+        { name: 'Holder', references: [{ name: 'expr', type: 'Term', containment: true }] },
+        { name: 'Term', isAbstract: true },
+        { name: 'Atom', supers: ['Term'], attributes: [{ name: 'value', type: 'EInt', ...(chance(0.5) ? { lower: 1 } : {}) }] },
+    ];
+    const classes: Record<string, ClassAnnotation> = {};
+    const prec = (): number => 1 + Math.floor(r() * 4);
+    const lower = (): number => (chance(0.5) ? 1 : 0);
+    const kinds = [chance(0.6), chance(0.6), chance(0.6)];
+    if (!kinds.some(Boolean)) kinds[Math.floor(r() * 3)] = true;
+    if (kinds[0]) {
+        mm.push({ name: 'Bin', supers: ['Term'], references: [term('left', lower()), term('right', lower())] });
+        classes.Bin = { operator: { symbol: '+', precedence: prec(), ...(chance(0.3) ? { assoc: 'right' as const } : {}) } };
+    }
+    if (kinds[1]) {
+        mm.push({ name: 'Pre', supers: ['Term'], references: [term('arg', lower())] });
+        classes.Pre = { operator: { symbol: '!', precedence: prec() } };
+    }
+    if (kinds[2]) {
+        mm.push({ name: 'Nar', supers: ['Term'], references: [term('ops', Math.floor(r() * 3), true, chance(0.2) ? 4 : undefined)] });
+        classes.Nar = { operator: { symbol: '&', precedence: prec(), ...(chance(0.5) ? { call: 'all' } : {}) } };
+    }
+    return { mm, classes };
 }
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
@@ -661,10 +736,12 @@ describe('EBNF inverse: seeded metamodels', () => {
 });
 
 /**
- * The seeds that need each loss, by leave-one-out (every other loss applied): measured, listed, never skipped. The
- * generator draws no operator, so U1 and U2 never appear here; they are listed on the fixtures.
+ * The seeds that need each loss, by leave-one-out (every other loss applied): measured, listed, never skipped.
  */
 const SEED_LOSSES: Partial<Record<Loss, number[]>> = {
+    L2: [
+        26, 33, 37, 51, 77, 101, 106, 108, 110, 121, 144, 164, 172
+    ],
     L3: [
         4, 8, 9, 11, 12, 14, 18, 19, 20, 25, 26, 27, 28, 29, 32, 35, 36, 39, 40, 43, 44, 45, 46, 47, 50, 54, 56, 59,
         62, 64, 69, 72, 74, 76, 80, 82, 86, 87, 88, 89, 92, 96, 97, 98, 106, 107, 108, 109, 110, 113, 115, 117, 118,
@@ -677,16 +754,19 @@ const SEED_LOSSES: Partial<Record<Loss, number[]>> = {
         117, 121, 123, 124, 127, 129, 131, 132, 134, 137, 141, 144, 145, 148, 149, 152, 153, 155, 157, 159, 161,
         162, 165, 168, 172, 174, 175, 179, 180, 181, 184, 185, 186, 189, 190, 200
     ],
-    L10: [76, 185],
     L12: [
         1, 5, 13, 16, 17, 18, 21, 24, 25, 31, 32, 33, 34, 37, 42, 46, 47, 48, 53, 55, 57, 67, 73, 78, 85, 87, 92,
         95, 99, 102, 103, 105, 107, 117, 123, 124, 125, 130, 135, 136, 150, 153, 154, 157, 160, 163, 164, 167, 171,
         173, 175, 177, 179, 182, 192
     ],
     L14: [
-        4, 5, 8, 9, 11, 13, 14, 17, 18, 25, 27, 28, 32, 34, 35, 38, 39, 43, 45, 46, 50, 53, 54, 59, 62, 74, 79, 80,
-        82, 85, 86, 88, 89, 101, 103, 106, 107, 108, 109, 110, 115, 117, 121, 122, 124, 126, 127, 130, 131, 132,
-        135, 138, 142, 144, 152, 157, 163, 164, 168, 173, 181, 184, 187, 191, 193, 199
+        1, 4, 5, 8, 9, 11, 13, 14, 17, 18, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 37, 38, 39, 43, 45, 46, 50, 51, 53,
+        54, 56, 57, 59, 62, 69, 70, 74, 76, 77, 79, 80, 82, 85, 86, 88, 89, 90, 93, 97, 99, 101, 103, 106, 107, 108,
+        109, 110, 115, 117, 121, 122, 124, 126, 127, 130, 131, 132, 133, 135, 138, 142, 143, 144, 145, 147, 151, 152,
+        154, 155, 157, 161, 163, 164, 168, 170, 172, 173, 174, 181, 184, 185, 187, 191, 193, 197, 199
+    ],
+    L15: [
+        1, 9, 29, 31, 37, 51, 56, 57, 69, 77, 85, 99, 106, 109, 135, 155, 161, 185, 199
     ],
 };
 

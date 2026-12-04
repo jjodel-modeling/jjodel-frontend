@@ -342,8 +342,23 @@ export function inverseEbnf(text: string): EbnfInverse {
             }
             if (att.k !== 'operator') continue;
             operators.push({ cls: att.cls, fixity: att.fixity, ...(att.assoc ? { assoc: att.assoc } : {}), precedence: att.precedence, symbol: quotedTexts[0] ?? '', operands: feats });
-            if (!fullOf.has(att.cls)) {
-                fullOf.set(att.cls, feats.map(f => ({ name: f, kind: 'containment', type, many: att.fixity === 'nary' })));
+            // R-TXT-69: an operand the comment names has its bounds, declared even at 0 so that the comment prints
+            // again (its form implies other bounds); another those its form implies, or its class's rule states.
+            const many = att.fixity === 'nary';
+            const namedBounds = (f: string): { lower?: number; upper?: number } | undefined => {
+                const b = att.operands?.find(x => x.name === f)?.bounds;
+                return b ? { lower: b.lower, ...boundsFields(b, many) } : undefined;
+            };
+            const own = fullOf.get(att.cls);
+            if (!own) {
+                fullOf.set(att.cls, feats.map(f => ({ name: f, kind: 'containment', type, many, ...(namedBounds(f) ?? boundsFields(many ? IMPLIED.many : IMPLIED.one, many)) })));
+            } else if (att.operands?.length) {
+                fullOf.set(att.cls, own.map(o => {
+                    const b = namedBounds(o.name);
+                    if (!b) return o;
+                    const { lower: _l, upper: _u, ...f } = o;
+                    return { ...f, ...b };
+                }));
             }
         }
         exprPrimaries.set(r.name, prim);

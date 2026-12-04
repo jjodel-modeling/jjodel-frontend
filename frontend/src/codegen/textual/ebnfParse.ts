@@ -26,12 +26,19 @@ export interface EbnfSpan {
  */
 export type EbnfAttachment =
     | { readonly k: 'feature'; readonly type?: string; readonly bounds?: FeatureBounds }
-    | { readonly k: 'operator'; readonly cls: string; readonly fixity: OperatorFixity; readonly assoc?: 'left' | 'right'; readonly precedence: number }
+    /** `operands`: R-TXT-69, the operands whose bounds the comment names, in its order; set only when it names some. */
+    | { readonly k: 'operator'; readonly cls: string; readonly fixity: OperatorFixity; readonly assoc?: 'left' | 'right'; readonly precedence: number; readonly operands?: readonly EbnfOperandBounds[] }
     | { readonly k: 'call'; readonly cls: string }
     | { readonly k: 'elseName'; readonly pattern: string }
     | { readonly k: 'extends'; readonly supers: readonly string[] }
     | { readonly k: 'abstract'; readonly cls: string; readonly supers: readonly string[]; readonly own: readonly string[] }
     | { readonly k: 'text' };
+
+/** An operand entry of an operator comment, `, lhs 0..1` (R-TXT-69). */
+export interface EbnfOperandBounds {
+    readonly name: string;
+    readonly bounds: FeatureBounds;
+}
 
 /** A comment `(*text*)`: `text` is its payload verbatim, spaces included; `span` covers the delimiters. */
 export interface EbnfComment {
@@ -115,8 +122,10 @@ const ID = '[\\p{L}_][\\p{L}\\p{N}_]*';
 const BOUNDS = /^(\d+)(?:\.\.(\d+|\*))?$/;
 const IDENT = new RegExp(`^${ID}$`, 'u');
 const CALL = new RegExp(`^(${ID}), call form$`, 'u');
-const BINARY = new RegExp(`^(${ID}), binary, (left|right), precedence (-?\\d+)$`, 'u');
-const UNARY_NARY = new RegExp(`^(${ID}), (n-ary|prefix), precedence (-?\\d+)$`, 'u');
+/** R-TXT-69: the operand entries after the precedence, `, lhs 0..1`, none or more. */
+const OPERANDS = `((?:, ${ID} \\d+(?:\\.\\.(?:\\d+|\\*))?)*)`;
+const BINARY = new RegExp(`^(${ID}), binary, (left|right), precedence (-?\\d+)${OPERANDS}$`, 'u');
+const UNARY_NARY = new RegExp(`^(${ID}), (n-ary|prefix), precedence (-?\\d+)${OPERANDS}$`, 'u');
 const ELSE_NAME = /^else name = (.+)$/s;
 const IDS = `${ID}(?:, ${ID})*`;
 const EXTENDS = new RegExp(`^extends (${IDS})$`, 'u');
@@ -129,6 +138,15 @@ function boundsOf(s: string): FeatureBounds | undefined {
     return { lower, upper: m[2] === undefined ? lower : m[2] === '*' ? -1 : Number(m[2]) };
 }
 
+/** The operand entries of an operator comment, `{ operands }` when there are some (R-TXT-69). */
+function operandsOf(s: string): { operands?: readonly EbnfOperandBounds[] } {
+    const operands = s.split(', ').slice(1).map(e => {
+        const [name, b] = e.split(' ');
+        return { name, bounds: boundsOf(b)! };
+    });
+    return operands.length ? { operands } : {};
+}
+
 /** The attachment of a payload as the printer writes it, ` X ` with one space each side; anything else is text. */
 export function ebnfAttachment(payload: string): EbnfAttachment {
     const inner = /^ (.*) $/s.exec(payload)?.[1];
@@ -138,9 +156,9 @@ export function ebnfAttachment(payload: string): EbnfAttachment {
     const call = CALL.exec(inner);
     if (call) return { k: 'call', cls: call[1] };
     const binary = BINARY.exec(inner);
-    if (binary) return { k: 'operator', cls: binary[1], fixity: 'binary', assoc: binary[2] as 'left' | 'right', precedence: Number(binary[3]) };
+    if (binary) return { k: 'operator', cls: binary[1], fixity: 'binary', assoc: binary[2] as 'left' | 'right', precedence: Number(binary[3]), ...operandsOf(binary[4]) };
     const other = UNARY_NARY.exec(inner);
-    if (other) return { k: 'operator', cls: other[1], fixity: other[2] === 'n-ary' ? 'nary' : 'prefix', precedence: Number(other[3]) };
+    if (other) return { k: 'operator', cls: other[1], fixity: other[2] === 'n-ary' ? 'nary' : 'prefix', precedence: Number(other[3]), ...operandsOf(other[4]) };
     const parts = inner.split(' ');
     if (parts.length === 2 && IDENT.test(parts[0])) {
         const bounds = boundsOf(parts[1]);

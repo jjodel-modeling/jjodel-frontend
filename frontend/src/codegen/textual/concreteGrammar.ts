@@ -36,6 +36,8 @@ export interface ExprOperator {
     readonly operands: readonly string[];
     /** The word of the call form, n-ary operators only. */
     readonly call?: string;
+    /** The declared bounds of the operands that declare them, by operand; read by the EBNF text only (R-TXT-69). */
+    readonly operandBounds?: Readonly<Record<string, FeatureBounds>>;
 }
 
 /** A style parameter a token comes from, as the record's `style` will name it (R-TXT-48 step 2). */
@@ -447,7 +449,15 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         let call: string | undefined;
         if (fx.fixity === 'nary') call = op.call ?? (shapes.get(cls)?.keyword || applyCase(cls, classCase));
         else if (op.call !== undefined) refuse(where, `the call word "${op.call}" is not applied: a call form is for n-ary operators, and ${cls} is ${fx.fixity}`);
-        operators.set(cls, { cls, symbol: op.symbol, precedence: op.precedence, assoc: op.assoc ?? 'left', fixity: fx.fixity, operands: fx.operands, ...(call !== undefined ? { call } : {}) });
+        const operandBounds = Object.fromEntries(fx.operands.flatMap(n => {
+            const f = r.features.find(x => x.feature.name === n);
+            const b = f ? boundsOf(f.feature) : undefined;
+            return b ? [[n, b] as const] : [];
+        }));
+        operators.set(cls, {
+            cls, symbol: op.symbol, precedence: op.precedence, assoc: op.assoc ?? 'left', fixity: fx.fixity, operands: fx.operands,
+            ...(call !== undefined ? { call } : {}), ...(Object.keys(operandBounds).length ? { operandBounds } : {}),
+        });
     }
 
     // The classes that stand as primaries of an expression: a positional one has its mandatory single values required.
@@ -922,6 +932,18 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
 
 const FIXITY_TEXT: Readonly<Record<OperatorFixity, string>> = { nary: 'n-ary', binary: 'binary', prefix: 'prefix' };
 
+/**
+ * R-TXT-69: `, <operand> <bounds>` in operand order for every operand whose declared bounds differ from those its form
+ * implies, a required single value (1..1) in a binary or prefix alternative, a repetition (0..*) in an n-ary one.
+ */
+function operandBoundsText(o: ExprOperator): string {
+    const i = IMPLIED[o.fixity === 'nary' ? 'many' : 'one'];
+    return o.operands.flatMap(n => {
+        const b = o.operandBounds?.[n];
+        return b && (b.lower !== i.lower || (b.upper < 0 ? -1 : b.upper) !== i.upper) ? [`, ${n} ${boundsText(b)}`] : [];
+    }).join('');
+}
+
 /** The alternatives of an expression as EBNF, each operator's with a comment on its class, fixity and precedence. */
 function exprAlternatives(n: Extract<GrammarNode, { t: 'expr' }>): Chunk[][] {
     const R = n.rule;
@@ -934,7 +956,7 @@ function exprAlternatives(n: Extract<GrammarNode, { t: 'expr' }>): Chunk[][] {
         const text: Chunk[] = o.fixity === 'binary' ? [`${a}=${R} `, s, ` ${b}=${R}`]
             : o.fixity === 'nary' ? [`${a}+=${R} `, s, ` ${a}+=${R} {`, s, ` ${a}+=${R}}`]
                 : [s, ` ${a}=${R}`];
-        out.push([...text, ` (* ${o.cls}, ${FIXITY_TEXT[o.fixity]}${o.fixity === 'binary' ? `, ${o.assoc}` : ''}, precedence ${o.precedence} *)`]);
+        out.push([...text, ` (* ${o.cls}, ${FIXITY_TEXT[o.fixity]}${o.fixity === 'binary' ? `, ${o.assoc}` : ''}, precedence ${o.precedence}${operandBoundsText(o)} *)`]);
     }
     for (const o of n.operators) {
         if (o.call === undefined) continue;
