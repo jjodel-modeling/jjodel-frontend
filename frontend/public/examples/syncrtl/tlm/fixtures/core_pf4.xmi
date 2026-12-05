@@ -1,0 +1,3244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A kernel Brief (decision 36): the design, its library and its realization template. Written by kernel/kxmi.py. -->
+<Brief xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://jjodel.io/hw/brief/kernel" xmi:id="brief1" name="core_pf4">
+  <params xsi:type="Param" xmi:id="param2" name="xlen" value="4"/>
+  <params xsi:type="Param" xmi:id="param3" name="nregs" value="4"/>
+  <picks xsi:type="Pick" xmi:id="pick4" name="ADD"/>
+  <picks xsi:type="Pick" xmi:id="pick5" name="SUB"/>
+  <picks xsi:type="Pick" xmi:id="pick6" name="AND"/>
+  <picks xsi:type="Pick" xmi:id="pick7" name="OR"/>
+  <picks xsi:type="Pick" xmi:id="pick8" name="XOR"/>
+  <picks xsi:type="Pick" xmi:id="pick9" name="ADDI"/>
+  <picks xsi:type="Pick" xmi:id="pick10" name="LW"/>
+  <picks xsi:type="Pick" xmi:id="pick11" name="SW"/>
+  <picks xsi:type="Pick" xmi:id="pick12" name="BEQ"/>
+  <picks xsi:type="Pick" xmi:id="pick13" name="BNE"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement14" name="isa_conformance" kind="ISA_CONFORMANCE"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement15" name="no_hazard" kind="NO_HAZARD"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement16" name="in_order_retire" kind="IN_ORDER_RETIRE"/>
+  <lib xsi:type="Library" xmi:id="library17" name="rv32i">
+    <items xsi:type="Item" xmi:id="item18" name="ADD">
+      <props xsi:type="Prop" xmi:id="prop19" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop20" key="match" value="51"/>
+      <slots xsi:type="Macro" xmi:id="macro21" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg22">
+          <op xsi:type="Ref" xmi:id="ref23" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro24" name="result" params="x y pcx im">
+        <body xsi:type="Add" xmi:id="add25">
+          <left xsi:type="Arg" xmi:id="arg26" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg27" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item28" name="SUB">
+      <props xsi:type="Prop" xmi:id="prop29" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop30" key="match" value="1073741875"/>
+      <slots xsi:type="Macro" xmi:id="macro31" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg32">
+          <op xsi:type="Ref" xmi:id="ref33" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro34" name="result" params="x y pcx im">
+        <body xsi:type="Sub" xmi:id="sub35">
+          <left xsi:type="Arg" xmi:id="arg36" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg37" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item38" name="XOR">
+      <props xsi:type="Prop" xmi:id="prop39" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop40" key="match" value="16435"/>
+      <slots xsi:type="Macro" xmi:id="macro41" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg42">
+          <op xsi:type="Ref" xmi:id="ref43" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro44" name="result" params="x y pcx im">
+        <body xsi:type="BitXor" xmi:id="bitxor45">
+          <left xsi:type="Arg" xmi:id="arg46" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg47" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item48" name="OR">
+      <props xsi:type="Prop" xmi:id="prop49" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop50" key="match" value="24627"/>
+      <slots xsi:type="Macro" xmi:id="macro51" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg52">
+          <op xsi:type="Ref" xmi:id="ref53" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro54" name="result" params="x y pcx im">
+        <body xsi:type="BitOr" xmi:id="bitor55">
+          <left xsi:type="Arg" xmi:id="arg56" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg57" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item58" name="AND">
+      <props xsi:type="Prop" xmi:id="prop59" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop60" key="match" value="28723"/>
+      <slots xsi:type="Macro" xmi:id="macro61" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg62">
+          <op xsi:type="Ref" xmi:id="ref63" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro64" name="result" params="x y pcx im">
+        <body xsi:type="BitAnd" xmi:id="bitand65">
+          <left xsi:type="Arg" xmi:id="arg66" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg67" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item68" name="ADDI">
+      <props xsi:type="Prop" xmi:id="prop69" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop70" key="match" value="19"/>
+      <slots xsi:type="Macro" xmi:id="macro71" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg72">
+          <op xsi:type="Ref" xmi:id="ref73" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro74" name="result" params="x y pcx im">
+        <body xsi:type="Add" xmi:id="add75">
+          <left xsi:type="Arg" xmi:id="arg76" name="x"/>
+          <right xsi:type="Ref" xmi:id="ref77" name="{im}i"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item78" name="LW">
+      <props xsi:type="Prop" xmi:id="prop79" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop80" key="match" value="8195"/>
+      <slots xsi:type="Macro" xmi:id="macro81" name="mem" params="">
+        <body xsi:type="Conj" xmi:id="conj82">
+          <ops xsi:type="Neg" xmi:id="neg83">
+            <op xsi:type="Ref" xmi:id="ref84" name="dmem_we"/>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq85">
+            <left xsi:type="Ref" xmi:id="ref86" name="dmem_addr"/>
+            <right xsi:type="Add" xmi:id="add87">
+              <left xsi:type="Ref" xmi:id="ref88" name="a"/>
+              <right xsi:type="Ref" xmi:id="ref89" name="r_imm_i"/>
+            </right>
+          </ops>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro90" name="result" params="x y pcx im">
+        <body xsi:type="Ref" xmi:id="ref91" name="dmem_rdata"/>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item92" name="SW">
+      <props xsi:type="Prop" xmi:id="prop93" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop94" key="match" value="8227"/>
+      <slots xsi:type="Macro" xmi:id="macro95" name="mem" params="">
+        <body xsi:type="Conj" xmi:id="conj96">
+          <ops xsi:type="Ref" xmi:id="ref97" name="dmem_we"/>
+          <ops xsi:type="Eq" xmi:id="eq98">
+            <left xsi:type="Ref" xmi:id="ref99" name="dmem_addr"/>
+            <right xsi:type="Add" xmi:id="add100">
+              <left xsi:type="Ref" xmi:id="ref101" name="a"/>
+              <right xsi:type="Ref" xmi:id="ref102" name="r_imm_s"/>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq103">
+            <left xsi:type="Ref" xmi:id="ref104" name="dmem_wdata"/>
+            <right xsi:type="Ref" xmi:id="ref105" name="b"/>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item106" name="BEQ">
+      <props xsi:type="Prop" xmi:id="prop107" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop108" key="match" value="99"/>
+      <slots xsi:type="Macro" xmi:id="macro109" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg110">
+          <op xsi:type="Ref" xmi:id="ref111" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro112" name="cond" params="x y">
+        <body xsi:type="Eq" xmi:id="eq113">
+          <left xsi:type="Arg" xmi:id="arg114" name="x"/>
+          <right xsi:type="Arg" xmi:id="arg115" name="y"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item116" name="BNE">
+      <props xsi:type="Prop" xmi:id="prop117" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop118" key="match" value="4195"/>
+      <slots xsi:type="Macro" xmi:id="macro119" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg120">
+          <op xsi:type="Ref" xmi:id="ref121" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro122" name="cond" params="x y">
+        <body xsi:type="Neg" xmi:id="neg123">
+          <op xsi:type="Eq" xmi:id="eq124">
+            <left xsi:type="Arg" xmi:id="arg125" name="x"/>
+            <right xsi:type="Arg" xmi:id="arg126" name="y"/>
+          </op>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item127" name="ANDI">
+      <props xsi:type="Prop" xmi:id="prop128" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop129" key="match" value="28691"/>
+      <slots xsi:type="Macro" xmi:id="macro130" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg131">
+          <op xsi:type="Ref" xmi:id="ref132" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro133" name="result" params="x y pcx im">
+        <body xsi:type="BitAnd" xmi:id="bitand134">
+          <left xsi:type="Arg" xmi:id="arg135" name="x"/>
+          <right xsi:type="Ref" xmi:id="ref136" name="{im}i"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item137" name="ORI">
+      <props xsi:type="Prop" xmi:id="prop138" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop139" key="match" value="24595"/>
+      <slots xsi:type="Macro" xmi:id="macro140" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg141">
+          <op xsi:type="Ref" xmi:id="ref142" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro143" name="result" params="x y pcx im">
+        <body xsi:type="BitOr" xmi:id="bitor144">
+          <left xsi:type="Arg" xmi:id="arg145" name="x"/>
+          <right xsi:type="Ref" xmi:id="ref146" name="{im}i"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item147" name="XORI">
+      <props xsi:type="Prop" xmi:id="prop148" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop149" key="match" value="16403"/>
+      <slots xsi:type="Macro" xmi:id="macro150" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg151">
+          <op xsi:type="Ref" xmi:id="ref152" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro153" name="result" params="x y pcx im">
+        <body xsi:type="BitXor" xmi:id="bitxor154">
+          <left xsi:type="Arg" xmi:id="arg155" name="x"/>
+          <right xsi:type="Ref" xmi:id="ref156" name="{im}i"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item157" name="SLTI">
+      <props xsi:type="Prop" xmi:id="prop158" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop159" key="match" value="8211"/>
+      <slots xsi:type="Macro" xmi:id="macro160" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg161">
+          <op xsi:type="Ref" xmi:id="ref162" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro163" name="result" params="x y pcx im">
+        <body xsi:type="Ite" xmi:id="ite164">
+          <cond xsi:type="Neg" xmi:id="neg165">
+            <op xsi:type="Le" xmi:id="le166">
+              <left xsi:type="BitXor" xmi:id="bitxor167">
+                <left xsi:type="Ref" xmi:id="ref168" name="{im}i"/>
+                <right xsi:type="Concat" xmi:id="concat169">
+                  <ops xsi:type="Const" xmi:id="const170">
+                    <value xsi:type="IntLit" xmi:id="intlit171" value="1"/>
+                    <type xsi:type="Word" xmi:id="word172">
+                      <width xsi:type="IntLit" xmi:id="intlit173" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const174">
+                    <value xsi:type="IntLit" xmi:id="intlit175" value="0"/>
+                    <type xsi:type="Word" xmi:id="word176">
+                      <width xsi:type="IntSub" xmi:id="intsub177">
+                        <left xsi:type="IntParam" xmi:id="intparam178" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit179" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </left>
+              <right xsi:type="BitXor" xmi:id="bitxor180">
+                <left xsi:type="Arg" xmi:id="arg181" name="x"/>
+                <right xsi:type="Concat" xmi:id="concat182">
+                  <ops xsi:type="Const" xmi:id="const183">
+                    <value xsi:type="IntLit" xmi:id="intlit184" value="1"/>
+                    <type xsi:type="Word" xmi:id="word185">
+                      <width xsi:type="IntLit" xmi:id="intlit186" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const187">
+                    <value xsi:type="IntLit" xmi:id="intlit188" value="0"/>
+                    <type xsi:type="Word" xmi:id="word189">
+                      <width xsi:type="IntSub" xmi:id="intsub190">
+                        <left xsi:type="IntParam" xmi:id="intparam191" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit192" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </right>
+            </op>
+          </cond>
+          <ifTrue xsi:type="Const" xmi:id="const193">
+            <value xsi:type="IntLit" xmi:id="intlit194" value="1"/>
+            <type xsi:type="Word" xmi:id="word195">
+              <width xsi:type="IntParam" xmi:id="intparam196" name="xlen"/>
+            </type>
+          </ifTrue>
+          <ifFalse xsi:type="Const" xmi:id="const197">
+            <value xsi:type="IntLit" xmi:id="intlit198" value="0"/>
+            <type xsi:type="Word" xmi:id="word199">
+              <width xsi:type="IntParam" xmi:id="intparam200" name="xlen"/>
+            </type>
+          </ifFalse>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item201" name="SLTIU">
+      <props xsi:type="Prop" xmi:id="prop202" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop203" key="match" value="12307"/>
+      <slots xsi:type="Macro" xmi:id="macro204" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg205">
+          <op xsi:type="Ref" xmi:id="ref206" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro207" name="result" params="x y pcx im">
+        <body xsi:type="Ite" xmi:id="ite208">
+          <cond xsi:type="Neg" xmi:id="neg209">
+            <op xsi:type="Le" xmi:id="le210">
+              <left xsi:type="Ref" xmi:id="ref211" name="{im}i"/>
+              <right xsi:type="Arg" xmi:id="arg212" name="x"/>
+            </op>
+          </cond>
+          <ifTrue xsi:type="Const" xmi:id="const213">
+            <value xsi:type="IntLit" xmi:id="intlit214" value="1"/>
+            <type xsi:type="Word" xmi:id="word215">
+              <width xsi:type="IntParam" xmi:id="intparam216" name="xlen"/>
+            </type>
+          </ifTrue>
+          <ifFalse xsi:type="Const" xmi:id="const217">
+            <value xsi:type="IntLit" xmi:id="intlit218" value="0"/>
+            <type xsi:type="Word" xmi:id="word219">
+              <width xsi:type="IntParam" xmi:id="intparam220" name="xlen"/>
+            </type>
+          </ifFalse>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item221" name="SLT">
+      <props xsi:type="Prop" xmi:id="prop222" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop223" key="match" value="8243"/>
+      <slots xsi:type="Macro" xmi:id="macro224" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg225">
+          <op xsi:type="Ref" xmi:id="ref226" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro227" name="result" params="x y pcx im">
+        <body xsi:type="Ite" xmi:id="ite228">
+          <cond xsi:type="Neg" xmi:id="neg229">
+            <op xsi:type="Le" xmi:id="le230">
+              <left xsi:type="BitXor" xmi:id="bitxor231">
+                <left xsi:type="Arg" xmi:id="arg232" name="y"/>
+                <right xsi:type="Concat" xmi:id="concat233">
+                  <ops xsi:type="Const" xmi:id="const234">
+                    <value xsi:type="IntLit" xmi:id="intlit235" value="1"/>
+                    <type xsi:type="Word" xmi:id="word236">
+                      <width xsi:type="IntLit" xmi:id="intlit237" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const238">
+                    <value xsi:type="IntLit" xmi:id="intlit239" value="0"/>
+                    <type xsi:type="Word" xmi:id="word240">
+                      <width xsi:type="IntSub" xmi:id="intsub241">
+                        <left xsi:type="IntParam" xmi:id="intparam242" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit243" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </left>
+              <right xsi:type="BitXor" xmi:id="bitxor244">
+                <left xsi:type="Arg" xmi:id="arg245" name="x"/>
+                <right xsi:type="Concat" xmi:id="concat246">
+                  <ops xsi:type="Const" xmi:id="const247">
+                    <value xsi:type="IntLit" xmi:id="intlit248" value="1"/>
+                    <type xsi:type="Word" xmi:id="word249">
+                      <width xsi:type="IntLit" xmi:id="intlit250" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const251">
+                    <value xsi:type="IntLit" xmi:id="intlit252" value="0"/>
+                    <type xsi:type="Word" xmi:id="word253">
+                      <width xsi:type="IntSub" xmi:id="intsub254">
+                        <left xsi:type="IntParam" xmi:id="intparam255" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit256" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </right>
+            </op>
+          </cond>
+          <ifTrue xsi:type="Const" xmi:id="const257">
+            <value xsi:type="IntLit" xmi:id="intlit258" value="1"/>
+            <type xsi:type="Word" xmi:id="word259">
+              <width xsi:type="IntParam" xmi:id="intparam260" name="xlen"/>
+            </type>
+          </ifTrue>
+          <ifFalse xsi:type="Const" xmi:id="const261">
+            <value xsi:type="IntLit" xmi:id="intlit262" value="0"/>
+            <type xsi:type="Word" xmi:id="word263">
+              <width xsi:type="IntParam" xmi:id="intparam264" name="xlen"/>
+            </type>
+          </ifFalse>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item265" name="SLTU">
+      <props xsi:type="Prop" xmi:id="prop266" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop267" key="match" value="12339"/>
+      <slots xsi:type="Macro" xmi:id="macro268" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg269">
+          <op xsi:type="Ref" xmi:id="ref270" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro271" name="result" params="x y pcx im">
+        <body xsi:type="Ite" xmi:id="ite272">
+          <cond xsi:type="Neg" xmi:id="neg273">
+            <op xsi:type="Le" xmi:id="le274">
+              <left xsi:type="Arg" xmi:id="arg275" name="y"/>
+              <right xsi:type="Arg" xmi:id="arg276" name="x"/>
+            </op>
+          </cond>
+          <ifTrue xsi:type="Const" xmi:id="const277">
+            <value xsi:type="IntLit" xmi:id="intlit278" value="1"/>
+            <type xsi:type="Word" xmi:id="word279">
+              <width xsi:type="IntParam" xmi:id="intparam280" name="xlen"/>
+            </type>
+          </ifTrue>
+          <ifFalse xsi:type="Const" xmi:id="const281">
+            <value xsi:type="IntLit" xmi:id="intlit282" value="0"/>
+            <type xsi:type="Word" xmi:id="word283">
+              <width xsi:type="IntParam" xmi:id="intparam284" name="xlen"/>
+            </type>
+          </ifFalse>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item285" name="SLL">
+      <props xsi:type="Prop" xmi:id="prop286" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop287" key="match" value="4147"/>
+      <slots xsi:type="Macro" xmi:id="macro288" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg289">
+          <op xsi:type="Ref" xmi:id="ref290" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro291" name="result" params="x y pcx im">
+        <body xsi:type="Shl" xmi:id="shl292">
+          <left xsi:type="Arg" xmi:id="arg293" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice294">
+            <hi xsi:type="IntSub" xmi:id="intsub295">
+              <left xsi:type="IntLog2" xmi:id="intlog2296">
+                <op xsi:type="IntParam" xmi:id="intparam297" name="xlen"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit298" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit299" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref300" name="b"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item301" name="SRL">
+      <props xsi:type="Prop" xmi:id="prop302" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop303" key="match" value="20531"/>
+      <slots xsi:type="Macro" xmi:id="macro304" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg305">
+          <op xsi:type="Ref" xmi:id="ref306" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro307" name="result" params="x y pcx im">
+        <body xsi:type="Shr" xmi:id="shr308">
+          <left xsi:type="Arg" xmi:id="arg309" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice310">
+            <hi xsi:type="IntSub" xmi:id="intsub311">
+              <left xsi:type="IntLog2" xmi:id="intlog2312">
+                <op xsi:type="IntParam" xmi:id="intparam313" name="xlen"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit314" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit315" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref316" name="b"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item317" name="SRA">
+      <props xsi:type="Prop" xmi:id="prop318" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop319" key="match" value="1073762355"/>
+      <slots xsi:type="Macro" xmi:id="macro320" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg321">
+          <op xsi:type="Ref" xmi:id="ref322" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro323" name="result" params="x y pcx im">
+        <body xsi:type="Sra" xmi:id="sra324">
+          <left xsi:type="Arg" xmi:id="arg325" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice326">
+            <hi xsi:type="IntSub" xmi:id="intsub327">
+              <left xsi:type="IntLog2" xmi:id="intlog2328">
+                <op xsi:type="IntParam" xmi:id="intparam329" name="xlen"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit330" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit331" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref332" name="b"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item333" name="SLLI">
+      <props xsi:type="Prop" xmi:id="prop334" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop335" key="match" value="4115"/>
+      <slots xsi:type="Macro" xmi:id="macro336" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg337">
+          <op xsi:type="Ref" xmi:id="ref338" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro339" name="result" params="x y pcx im">
+        <body xsi:type="Shl" xmi:id="shl340">
+          <left xsi:type="Arg" xmi:id="arg341" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice342">
+            <hi xsi:type="IntAdd" xmi:id="intadd343">
+              <left xsi:type="IntLit" xmi:id="intlit344" value="20"/>
+              <right xsi:type="IntSub" xmi:id="intsub345">
+                <left xsi:type="IntLog2" xmi:id="intlog2346">
+                  <op xsi:type="IntParam" xmi:id="intparam347" name="xlen"/>
+                </left>
+                <right xsi:type="IntLit" xmi:id="intlit348" value="1"/>
+              </right>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit349" value="20"/>
+            <op xsi:type="Ref" xmi:id="ref350" name="ir"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item351" name="SRLI">
+      <props xsi:type="Prop" xmi:id="prop352" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop353" key="match" value="20499"/>
+      <slots xsi:type="Macro" xmi:id="macro354" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg355">
+          <op xsi:type="Ref" xmi:id="ref356" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro357" name="result" params="x y pcx im">
+        <body xsi:type="Shr" xmi:id="shr358">
+          <left xsi:type="Arg" xmi:id="arg359" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice360">
+            <hi xsi:type="IntAdd" xmi:id="intadd361">
+              <left xsi:type="IntLit" xmi:id="intlit362" value="20"/>
+              <right xsi:type="IntSub" xmi:id="intsub363">
+                <left xsi:type="IntLog2" xmi:id="intlog2364">
+                  <op xsi:type="IntParam" xmi:id="intparam365" name="xlen"/>
+                </left>
+                <right xsi:type="IntLit" xmi:id="intlit366" value="1"/>
+              </right>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit367" value="20"/>
+            <op xsi:type="Ref" xmi:id="ref368" name="ir"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item369" name="SRAI">
+      <props xsi:type="Prop" xmi:id="prop370" key="mask" value="4261441663"/>
+      <props xsi:type="Prop" xmi:id="prop371" key="match" value="1073762323"/>
+      <slots xsi:type="Macro" xmi:id="macro372" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg373">
+          <op xsi:type="Ref" xmi:id="ref374" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro375" name="result" params="x y pcx im">
+        <body xsi:type="Sra" xmi:id="sra376">
+          <left xsi:type="Arg" xmi:id="arg377" name="x"/>
+          <right xsi:type="Slice" xmi:id="slice378">
+            <hi xsi:type="IntAdd" xmi:id="intadd379">
+              <left xsi:type="IntLit" xmi:id="intlit380" value="20"/>
+              <right xsi:type="IntSub" xmi:id="intsub381">
+                <left xsi:type="IntLog2" xmi:id="intlog2382">
+                  <op xsi:type="IntParam" xmi:id="intparam383" name="xlen"/>
+                </left>
+                <right xsi:type="IntLit" xmi:id="intlit384" value="1"/>
+              </right>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit385" value="20"/>
+            <op xsi:type="Ref" xmi:id="ref386" name="ir"/>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item387" name="LUI">
+      <props xsi:type="Prop" xmi:id="prop388" key="mask" value="127"/>
+      <props xsi:type="Prop" xmi:id="prop389" key="match" value="55"/>
+      <slots xsi:type="Macro" xmi:id="macro390" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg391">
+          <op xsi:type="Ref" xmi:id="ref392" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro393" name="result" params="x y pcx im">
+        <body xsi:type="Ref" xmi:id="ref394" name="{im}lui"/>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item395" name="AUIPC">
+      <props xsi:type="Prop" xmi:id="prop396" key="mask" value="127"/>
+      <props xsi:type="Prop" xmi:id="prop397" key="match" value="23"/>
+      <slots xsi:type="Macro" xmi:id="macro398" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg399">
+          <op xsi:type="Ref" xmi:id="ref400" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro401" name="result" params="x y pcx im">
+        <body xsi:type="Add" xmi:id="add402">
+          <left xsi:type="Arg" xmi:id="arg403" name="pcx"/>
+          <right xsi:type="Ref" xmi:id="ref404" name="{im}auipc"/>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item405" name="JAL">
+      <props xsi:type="Prop" xmi:id="prop406" key="mask" value="127"/>
+      <props xsi:type="Prop" xmi:id="prop407" key="match" value="111"/>
+      <slots xsi:type="Macro" xmi:id="macro408" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg409">
+          <op xsi:type="Ref" xmi:id="ref410" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro411" name="result" params="x y pcx im">
+        <body xsi:type="Add" xmi:id="add412">
+          <left xsi:type="Arg" xmi:id="arg413" name="pcx"/>
+          <right xsi:type="Const" xmi:id="const414">
+            <value xsi:type="IntLit" xmi:id="intlit415" value="4"/>
+            <type xsi:type="Word" xmi:id="word416">
+              <width xsi:type="IntParam" xmi:id="intparam417" name="xlen"/>
+            </type>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item418" name="JALR">
+      <props xsi:type="Prop" xmi:id="prop419" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop420" key="match" value="103"/>
+      <slots xsi:type="Macro" xmi:id="macro421" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg422">
+          <op xsi:type="Ref" xmi:id="ref423" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro424" name="result" params="x y pcx im">
+        <body xsi:type="Add" xmi:id="add425">
+          <left xsi:type="Arg" xmi:id="arg426" name="pcx"/>
+          <right xsi:type="Const" xmi:id="const427">
+            <value xsi:type="IntLit" xmi:id="intlit428" value="4"/>
+            <type xsi:type="Word" xmi:id="word429">
+              <width xsi:type="IntParam" xmi:id="intparam430" name="xlen"/>
+            </type>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item431" name="BLT">
+      <props xsi:type="Prop" xmi:id="prop432" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop433" key="match" value="16483"/>
+      <slots xsi:type="Macro" xmi:id="macro434" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg435">
+          <op xsi:type="Ref" xmi:id="ref436" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro437" name="cond" params="x y">
+        <body xsi:type="Neg" xmi:id="neg438">
+          <op xsi:type="Le" xmi:id="le439">
+            <left xsi:type="BitXor" xmi:id="bitxor440">
+              <left xsi:type="Arg" xmi:id="arg441" name="y"/>
+              <right xsi:type="Concat" xmi:id="concat442">
+                <ops xsi:type="Const" xmi:id="const443">
+                  <value xsi:type="IntLit" xmi:id="intlit444" value="1"/>
+                  <type xsi:type="Word" xmi:id="word445">
+                    <width xsi:type="IntLit" xmi:id="intlit446" value="1"/>
+                  </type>
+                </ops>
+                <ops xsi:type="Const" xmi:id="const447">
+                  <value xsi:type="IntLit" xmi:id="intlit448" value="0"/>
+                  <type xsi:type="Word" xmi:id="word449">
+                    <width xsi:type="IntSub" xmi:id="intsub450">
+                      <left xsi:type="IntParam" xmi:id="intparam451" name="xlen"/>
+                      <right xsi:type="IntLit" xmi:id="intlit452" value="1"/>
+                    </width>
+                  </type>
+                </ops>
+              </right>
+            </left>
+            <right xsi:type="BitXor" xmi:id="bitxor453">
+              <left xsi:type="Arg" xmi:id="arg454" name="x"/>
+              <right xsi:type="Concat" xmi:id="concat455">
+                <ops xsi:type="Const" xmi:id="const456">
+                  <value xsi:type="IntLit" xmi:id="intlit457" value="1"/>
+                  <type xsi:type="Word" xmi:id="word458">
+                    <width xsi:type="IntLit" xmi:id="intlit459" value="1"/>
+                  </type>
+                </ops>
+                <ops xsi:type="Const" xmi:id="const460">
+                  <value xsi:type="IntLit" xmi:id="intlit461" value="0"/>
+                  <type xsi:type="Word" xmi:id="word462">
+                    <width xsi:type="IntSub" xmi:id="intsub463">
+                      <left xsi:type="IntParam" xmi:id="intparam464" name="xlen"/>
+                      <right xsi:type="IntLit" xmi:id="intlit465" value="1"/>
+                    </width>
+                  </type>
+                </ops>
+              </right>
+            </right>
+          </op>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item466" name="BGE">
+      <props xsi:type="Prop" xmi:id="prop467" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop468" key="match" value="20579"/>
+      <slots xsi:type="Macro" xmi:id="macro469" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg470">
+          <op xsi:type="Ref" xmi:id="ref471" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro472" name="cond" params="x y">
+        <body xsi:type="Neg" xmi:id="neg473">
+          <op xsi:type="Neg" xmi:id="neg474">
+            <op xsi:type="Le" xmi:id="le475">
+              <left xsi:type="BitXor" xmi:id="bitxor476">
+                <left xsi:type="Arg" xmi:id="arg477" name="y"/>
+                <right xsi:type="Concat" xmi:id="concat478">
+                  <ops xsi:type="Const" xmi:id="const479">
+                    <value xsi:type="IntLit" xmi:id="intlit480" value="1"/>
+                    <type xsi:type="Word" xmi:id="word481">
+                      <width xsi:type="IntLit" xmi:id="intlit482" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const483">
+                    <value xsi:type="IntLit" xmi:id="intlit484" value="0"/>
+                    <type xsi:type="Word" xmi:id="word485">
+                      <width xsi:type="IntSub" xmi:id="intsub486">
+                        <left xsi:type="IntParam" xmi:id="intparam487" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit488" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </left>
+              <right xsi:type="BitXor" xmi:id="bitxor489">
+                <left xsi:type="Arg" xmi:id="arg490" name="x"/>
+                <right xsi:type="Concat" xmi:id="concat491">
+                  <ops xsi:type="Const" xmi:id="const492">
+                    <value xsi:type="IntLit" xmi:id="intlit493" value="1"/>
+                    <type xsi:type="Word" xmi:id="word494">
+                      <width xsi:type="IntLit" xmi:id="intlit495" value="1"/>
+                    </type>
+                  </ops>
+                  <ops xsi:type="Const" xmi:id="const496">
+                    <value xsi:type="IntLit" xmi:id="intlit497" value="0"/>
+                    <type xsi:type="Word" xmi:id="word498">
+                      <width xsi:type="IntSub" xmi:id="intsub499">
+                        <left xsi:type="IntParam" xmi:id="intparam500" name="xlen"/>
+                        <right xsi:type="IntLit" xmi:id="intlit501" value="1"/>
+                      </width>
+                    </type>
+                  </ops>
+                </right>
+              </right>
+            </op>
+          </op>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item502" name="BLTU">
+      <props xsi:type="Prop" xmi:id="prop503" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop504" key="match" value="24675"/>
+      <slots xsi:type="Macro" xmi:id="macro505" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg506">
+          <op xsi:type="Ref" xmi:id="ref507" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro508" name="cond" params="x y">
+        <body xsi:type="Neg" xmi:id="neg509">
+          <op xsi:type="Le" xmi:id="le510">
+            <left xsi:type="Arg" xmi:id="arg511" name="y"/>
+            <right xsi:type="Arg" xmi:id="arg512" name="x"/>
+          </op>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item513" name="BGEU">
+      <props xsi:type="Prop" xmi:id="prop514" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop515" key="match" value="28771"/>
+      <slots xsi:type="Macro" xmi:id="macro516" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg517">
+          <op xsi:type="Ref" xmi:id="ref518" name="dmem_we"/>
+        </body>
+      </slots>
+      <slots xsi:type="Macro" xmi:id="macro519" name="cond" params="x y">
+        <body xsi:type="Neg" xmi:id="neg520">
+          <op xsi:type="Neg" xmi:id="neg521">
+            <op xsi:type="Le" xmi:id="le522">
+              <left xsi:type="Arg" xmi:id="arg523" name="y"/>
+              <right xsi:type="Arg" xmi:id="arg524" name="x"/>
+            </op>
+          </op>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item525" name="FENCE">
+      <props xsi:type="Prop" xmi:id="prop526" key="mask" value="28799"/>
+      <props xsi:type="Prop" xmi:id="prop527" key="match" value="15"/>
+      <slots xsi:type="Macro" xmi:id="macro528" name="mem" params="">
+        <body xsi:type="Neg" xmi:id="neg529">
+          <op xsi:type="Ref" xmi:id="ref530" name="dmem_we"/>
+        </body>
+      </slots>
+    </items>
+    <sets xsi:type="ItemSet" xmi:id="itemset531" name="writers" names="ADD SUB XOR OR AND ADDI LW ANDI ORI XORI SLTI SLTIU SLT SLTU SLL SRL SRA SLLI SRLI SRAI LUI AUIPC JAL JALR"/>
+    <sets xsi:type="ItemSet" xmi:id="itemset532" name="uses_rs1" names="ADD SUB XOR OR AND ADDI LW SW BEQ BNE ANDI ORI XORI SLTI SLTIU SLT SLTU SLL SRL SRA SLLI SRLI SRAI JALR BLT BGE BLTU BGEU"/>
+    <sets xsi:type="ItemSet" xmi:id="itemset533" name="uses_rs2" names="ADD SUB XOR OR AND SLT SLTU SLL SRL SRA SW BEQ BNE BLT BGE BLTU BGEU"/>
+    <sets xsi:type="ItemSet" xmi:id="itemset534" name="branches" names="BEQ BNE BLT BGE BLTU BGEU"/>
+    <sets xsi:type="ItemSet" xmi:id="itemset535" name="jumps" names="JAL JALR"/>
+    <macros xsi:type="Macro" xmi:id="macro536" name="wdata" params="x y pcx d im">
+      <body xsi:type="Case" xmi:id="case537">
+        <arms xsi:type="ForEach" xmi:id="foreach538" v="op" set="writers" names="" skip="">
+          <body xsi:type="Arm" xmi:id="arm539">
+            <cond xsi:type="Ref" xmi:id="ref540" name="{d}{op.lower}"/>
+            <value xsi:type="Use" xmi:id="use541" name="result" item="op">
+              <args xsi:type="Actual" xmi:id="actual542" name="x">
+                <expr xsi:type="Arg" xmi:id="arg543" name="x"/>
+              </args>
+              <args xsi:type="Actual" xmi:id="actual544" name="y">
+                <expr xsi:type="Arg" xmi:id="arg545" name="y"/>
+              </args>
+              <args xsi:type="Actual" xmi:id="actual546" name="pcx">
+                <expr xsi:type="Arg" xmi:id="arg547" name="pcx"/>
+              </args>
+              <args xsi:type="Actual" xmi:id="actual548" name="im" text="{im}"/>
+            </value>
+          </body>
+        </arms>
+        <otherwise xsi:type="Const" xmi:id="const549">
+          <value xsi:type="IntLit" xmi:id="intlit550" value="0"/>
+          <type xsi:type="Word" xmi:id="word551">
+            <width xsi:type="IntParam" xmi:id="intparam552" name="xlen"/>
+          </type>
+        </otherwise>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro553" name="next_pc" params="pcv x y d im jp">
+      <body xsi:type="Case" xmi:id="case554">
+        <arms xsi:type="Arm" xmi:id="arm555">
+          <cond xsi:type="Disj" xmi:id="disj556">
+            <ops xsi:type="ForEach" xmi:id="foreach557" v="op" set="branches" names="" skip="">
+              <body xsi:type="Conj" xmi:id="conj558">
+                <ops xsi:type="Ref" xmi:id="ref559" name="{d}{op.lower}"/>
+                <ops xsi:type="Use" xmi:id="use560" name="cond" item="op">
+                  <args xsi:type="Actual" xmi:id="actual561" name="x">
+                    <expr xsi:type="Arg" xmi:id="arg562" name="x"/>
+                  </args>
+                  <args xsi:type="Actual" xmi:id="actual563" name="y">
+                    <expr xsi:type="Arg" xmi:id="arg564" name="y"/>
+                  </args>
+                </ops>
+              </body>
+            </ops>
+          </cond>
+          <value xsi:type="Add" xmi:id="add565">
+            <left xsi:type="Arg" xmi:id="arg566" name="pcv"/>
+            <right xsi:type="Ref" xmi:id="ref567" name="{im}b"/>
+          </value>
+        </arms>
+        <arms xsi:type="ForEach" xmi:id="foreach568" v="op" names="JAL" skip="">
+          <body xsi:type="Arm" xmi:id="arm569">
+            <cond xsi:type="Ref" xmi:id="ref570" name="{d}jal"/>
+            <value xsi:type="Add" xmi:id="add571">
+              <left xsi:type="Arg" xmi:id="arg572" name="pcv"/>
+              <right xsi:type="Ref" xmi:id="ref573" name="{im}j"/>
+            </value>
+          </body>
+        </arms>
+        <arms xsi:type="ForEach" xmi:id="foreach574" v="op" names="JALR" skip="">
+          <body xsi:type="Arm" xmi:id="arm575">
+            <cond xsi:type="Ref" xmi:id="ref576" name="{d}jalr"/>
+            <value xsi:type="Concat" xmi:id="concat577">
+              <ops xsi:type="Slice" xmi:id="slice578">
+                <hi xsi:type="IntSub" xmi:id="intsub579">
+                  <left xsi:type="IntParam" xmi:id="intparam580" name="xlen"/>
+                  <right xsi:type="IntLit" xmi:id="intlit581" value="1"/>
+                </hi>
+                <lo xsi:type="IntLit" xmi:id="intlit582" value="1"/>
+                <op xsi:type="Ref" xmi:id="ref583" name="{jp}jalr_t"/>
+              </ops>
+              <ops xsi:type="Const" xmi:id="const584">
+                <value xsi:type="IntLit" xmi:id="intlit585" value="0"/>
+                <type xsi:type="Word" xmi:id="word586">
+                  <width xsi:type="IntLit" xmi:id="intlit587" value="1"/>
+                </type>
+              </ops>
+            </value>
+          </body>
+        </arms>
+        <otherwise xsi:type="Add" xmi:id="add588">
+          <left xsi:type="Arg" xmi:id="arg589" name="pcv"/>
+          <right xsi:type="Const" xmi:id="const590">
+            <value xsi:type="IntLit" xmi:id="intlit591" value="4"/>
+            <type xsi:type="Word" xmi:id="word592">
+              <width xsi:type="IntParam" xmi:id="intparam593" name="xlen"/>
+            </type>
+          </right>
+        </otherwise>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro594" name="reference" params="pcx">
+      <body xsi:type="ForEach" xmi:id="foreach595" v="op" names="" skip="">
+        <body xsi:type="Wire" xmi:id="wire596" name="r_is_{op.lower}" origin="Reference model (riscv-opcodes):{op}" monitor="true">
+          <type xsi:type="Bool" xmi:id="bool597"/>
+          <expr xsi:type="Eq" xmi:id="eq598">
+            <left xsi:type="BitAnd" xmi:id="bitand599">
+              <left xsi:type="Ref" xmi:id="ref600" name="ir"/>
+              <right xsi:type="Const" xmi:id="const601">
+                <value xsi:type="IntProp" xmi:id="intprop602" item="op" key="mask"/>
+                <type xsi:type="Word" xmi:id="word603">
+                  <width xsi:type="IntLit" xmi:id="intlit604" value="32"/>
+                </type>
+              </right>
+            </left>
+            <right xsi:type="Const" xmi:id="const605">
+              <value xsi:type="IntProp" xmi:id="intprop606" item="op" key="match"/>
+              <type xsi:type="Word" xmi:id="word607">
+                <width xsi:type="IntLit" xmi:id="intlit608" value="32"/>
+              </type>
+            </right>
+          </expr>
+        </body>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire609" name="r_imm12_i" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word610">
+          <width xsi:type="IntLit" xmi:id="intlit611" value="12"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice612">
+          <hi xsi:type="IntLit" xmi:id="intlit613" value="31"/>
+          <lo xsi:type="IntLit" xmi:id="intlit614" value="20"/>
+          <op xsi:type="Ref" xmi:id="ref615" name="ir"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire616" name="r_immw_i" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word617">
+          <width xsi:type="IntMax" xmi:id="intmax618">
+            <left xsi:type="IntParam" xmi:id="intparam619" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit620" value="12"/>
+          </width>
+        </type>
+        <expr xsi:type="Extend" xmi:id="extend621" sign="true">
+          <width xsi:type="IntMax" xmi:id="intmax622">
+            <left xsi:type="IntParam" xmi:id="intparam623" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit624" value="12"/>
+          </width>
+          <op xsi:type="Ref" xmi:id="ref625" name="r_imm12_i"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire626" name="r_imm_i" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word627">
+          <width xsi:type="IntParam" xmi:id="intparam628" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice629">
+          <hi xsi:type="IntSub" xmi:id="intsub630">
+            <left xsi:type="IntParam" xmi:id="intparam631" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit632" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit633" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref634" name="r_immw_i"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire635" name="r_imm12_s" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word636">
+          <width xsi:type="IntLit" xmi:id="intlit637" value="12"/>
+        </type>
+        <expr xsi:type="Concat" xmi:id="concat638">
+          <ops xsi:type="Slice" xmi:id="slice639">
+            <hi xsi:type="IntLit" xmi:id="intlit640" value="31"/>
+            <lo xsi:type="IntLit" xmi:id="intlit641" value="25"/>
+            <op xsi:type="Ref" xmi:id="ref642" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice643">
+            <hi xsi:type="IntLit" xmi:id="intlit644" value="11"/>
+            <lo xsi:type="IntLit" xmi:id="intlit645" value="7"/>
+            <op xsi:type="Ref" xmi:id="ref646" name="ir"/>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire647" name="r_immw_s" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word648">
+          <width xsi:type="IntMax" xmi:id="intmax649">
+            <left xsi:type="IntParam" xmi:id="intparam650" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit651" value="12"/>
+          </width>
+        </type>
+        <expr xsi:type="Extend" xmi:id="extend652" sign="true">
+          <width xsi:type="IntMax" xmi:id="intmax653">
+            <left xsi:type="IntParam" xmi:id="intparam654" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit655" value="12"/>
+          </width>
+          <op xsi:type="Ref" xmi:id="ref656" name="r_imm12_s"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire657" name="r_imm_s" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word658">
+          <width xsi:type="IntParam" xmi:id="intparam659" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice660">
+          <hi xsi:type="IntSub" xmi:id="intsub661">
+            <left xsi:type="IntParam" xmi:id="intparam662" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit663" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit664" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref665" name="r_immw_s"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire666" name="r_imm13_b" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word667">
+          <width xsi:type="IntLit" xmi:id="intlit668" value="13"/>
+        </type>
+        <expr xsi:type="Concat" xmi:id="concat669">
+          <ops xsi:type="Slice" xmi:id="slice670">
+            <hi xsi:type="IntLit" xmi:id="intlit671" value="31"/>
+            <lo xsi:type="IntLit" xmi:id="intlit672" value="31"/>
+            <op xsi:type="Ref" xmi:id="ref673" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice674">
+            <hi xsi:type="IntLit" xmi:id="intlit675" value="7"/>
+            <lo xsi:type="IntLit" xmi:id="intlit676" value="7"/>
+            <op xsi:type="Ref" xmi:id="ref677" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice678">
+            <hi xsi:type="IntLit" xmi:id="intlit679" value="30"/>
+            <lo xsi:type="IntLit" xmi:id="intlit680" value="25"/>
+            <op xsi:type="Ref" xmi:id="ref681" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice682">
+            <hi xsi:type="IntLit" xmi:id="intlit683" value="11"/>
+            <lo xsi:type="IntLit" xmi:id="intlit684" value="8"/>
+            <op xsi:type="Ref" xmi:id="ref685" name="ir"/>
+          </ops>
+          <ops xsi:type="Const" xmi:id="const686">
+            <value xsi:type="IntLit" xmi:id="intlit687" value="0"/>
+            <type xsi:type="Word" xmi:id="word688">
+              <width xsi:type="IntLit" xmi:id="intlit689" value="1"/>
+            </type>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire690" name="r_immw_b" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word691">
+          <width xsi:type="IntMax" xmi:id="intmax692">
+            <left xsi:type="IntParam" xmi:id="intparam693" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit694" value="13"/>
+          </width>
+        </type>
+        <expr xsi:type="Extend" xmi:id="extend695" sign="true">
+          <width xsi:type="IntMax" xmi:id="intmax696">
+            <left xsi:type="IntParam" xmi:id="intparam697" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit698" value="13"/>
+          </width>
+          <op xsi:type="Ref" xmi:id="ref699" name="r_imm13_b"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire700" name="r_imm_b" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word701">
+          <width xsi:type="IntParam" xmi:id="intparam702" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice703">
+          <hi xsi:type="IntSub" xmi:id="intsub704">
+            <left xsi:type="IntParam" xmi:id="intparam705" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit706" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit707" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref708" name="r_immw_b"/>
+        </expr>
+      </body>
+      <body xsi:type="ForEach" xmi:id="foreach709" v="op" names="LUI" skip="">
+        <body xsi:type="Wire" xmi:id="wire710" name="r_imm32_lui" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word711">
+            <width xsi:type="IntLit" xmi:id="intlit712" value="32"/>
+          </type>
+          <expr xsi:type="Concat" xmi:id="concat713">
+            <ops xsi:type="Slice" xmi:id="slice714">
+              <hi xsi:type="IntLit" xmi:id="intlit715" value="31"/>
+              <lo xsi:type="IntLit" xmi:id="intlit716" value="12"/>
+              <op xsi:type="Ref" xmi:id="ref717" name="ir"/>
+            </ops>
+            <ops xsi:type="Const" xmi:id="const718">
+              <value xsi:type="IntLit" xmi:id="intlit719" value="0"/>
+              <type xsi:type="Word" xmi:id="word720">
+                <width xsi:type="IntLit" xmi:id="intlit721" value="12"/>
+              </type>
+            </ops>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire722" name="r_immw_lui" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word723">
+            <width xsi:type="IntMax" xmi:id="intmax724">
+              <left xsi:type="IntParam" xmi:id="intparam725" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit726" value="32"/>
+            </width>
+          </type>
+          <expr xsi:type="Extend" xmi:id="extend727" sign="true">
+            <width xsi:type="IntMax" xmi:id="intmax728">
+              <left xsi:type="IntParam" xmi:id="intparam729" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit730" value="32"/>
+            </width>
+            <op xsi:type="Ref" xmi:id="ref731" name="r_imm32_lui"/>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire732" name="r_imm_lui" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word733">
+            <width xsi:type="IntParam" xmi:id="intparam734" name="xlen"/>
+          </type>
+          <expr xsi:type="Slice" xmi:id="slice735">
+            <hi xsi:type="IntSub" xmi:id="intsub736">
+              <left xsi:type="IntParam" xmi:id="intparam737" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit738" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit739" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref740" name="r_immw_lui"/>
+          </expr>
+        </body>
+      </body>
+      <body xsi:type="ForEach" xmi:id="foreach741" v="op" names="AUIPC" skip="">
+        <body xsi:type="Wire" xmi:id="wire742" name="r_imm32_auipc" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word743">
+            <width xsi:type="IntLit" xmi:id="intlit744" value="32"/>
+          </type>
+          <expr xsi:type="Concat" xmi:id="concat745">
+            <ops xsi:type="Slice" xmi:id="slice746">
+              <hi xsi:type="IntLit" xmi:id="intlit747" value="31"/>
+              <lo xsi:type="IntLit" xmi:id="intlit748" value="12"/>
+              <op xsi:type="Ref" xmi:id="ref749" name="ir"/>
+            </ops>
+            <ops xsi:type="Const" xmi:id="const750">
+              <value xsi:type="IntLit" xmi:id="intlit751" value="0"/>
+              <type xsi:type="Word" xmi:id="word752">
+                <width xsi:type="IntLit" xmi:id="intlit753" value="12"/>
+              </type>
+            </ops>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire754" name="r_immw_auipc" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word755">
+            <width xsi:type="IntMax" xmi:id="intmax756">
+              <left xsi:type="IntParam" xmi:id="intparam757" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit758" value="32"/>
+            </width>
+          </type>
+          <expr xsi:type="Extend" xmi:id="extend759" sign="true">
+            <width xsi:type="IntMax" xmi:id="intmax760">
+              <left xsi:type="IntParam" xmi:id="intparam761" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit762" value="32"/>
+            </width>
+            <op xsi:type="Ref" xmi:id="ref763" name="r_imm32_auipc"/>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire764" name="r_imm_auipc" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word765">
+            <width xsi:type="IntParam" xmi:id="intparam766" name="xlen"/>
+          </type>
+          <expr xsi:type="Slice" xmi:id="slice767">
+            <hi xsi:type="IntSub" xmi:id="intsub768">
+              <left xsi:type="IntParam" xmi:id="intparam769" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit770" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit771" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref772" name="r_immw_auipc"/>
+          </expr>
+        </body>
+      </body>
+      <body xsi:type="ForEach" xmi:id="foreach773" v="op" names="JAL" skip="">
+        <body xsi:type="Wire" xmi:id="wire774" name="r_imm21_j" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word775">
+            <width xsi:type="IntLit" xmi:id="intlit776" value="21"/>
+          </type>
+          <expr xsi:type="Concat" xmi:id="concat777">
+            <ops xsi:type="Slice" xmi:id="slice778">
+              <hi xsi:type="IntLit" xmi:id="intlit779" value="31"/>
+              <lo xsi:type="IntLit" xmi:id="intlit780" value="31"/>
+              <op xsi:type="Ref" xmi:id="ref781" name="ir"/>
+            </ops>
+            <ops xsi:type="Slice" xmi:id="slice782">
+              <hi xsi:type="IntLit" xmi:id="intlit783" value="19"/>
+              <lo xsi:type="IntLit" xmi:id="intlit784" value="12"/>
+              <op xsi:type="Ref" xmi:id="ref785" name="ir"/>
+            </ops>
+            <ops xsi:type="Slice" xmi:id="slice786">
+              <hi xsi:type="IntLit" xmi:id="intlit787" value="20"/>
+              <lo xsi:type="IntLit" xmi:id="intlit788" value="20"/>
+              <op xsi:type="Ref" xmi:id="ref789" name="ir"/>
+            </ops>
+            <ops xsi:type="Slice" xmi:id="slice790">
+              <hi xsi:type="IntLit" xmi:id="intlit791" value="30"/>
+              <lo xsi:type="IntLit" xmi:id="intlit792" value="21"/>
+              <op xsi:type="Ref" xmi:id="ref793" name="ir"/>
+            </ops>
+            <ops xsi:type="Const" xmi:id="const794">
+              <value xsi:type="IntLit" xmi:id="intlit795" value="0"/>
+              <type xsi:type="Word" xmi:id="word796">
+                <width xsi:type="IntLit" xmi:id="intlit797" value="1"/>
+              </type>
+            </ops>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire798" name="r_immw_j" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word799">
+            <width xsi:type="IntMax" xmi:id="intmax800">
+              <left xsi:type="IntParam" xmi:id="intparam801" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit802" value="21"/>
+            </width>
+          </type>
+          <expr xsi:type="Extend" xmi:id="extend803" sign="true">
+            <width xsi:type="IntMax" xmi:id="intmax804">
+              <left xsi:type="IntParam" xmi:id="intparam805" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit806" value="21"/>
+            </width>
+            <op xsi:type="Ref" xmi:id="ref807" name="r_imm21_j"/>
+          </expr>
+        </body>
+        <body xsi:type="Wire" xmi:id="wire808" name="r_imm_j" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word809">
+            <width xsi:type="IntParam" xmi:id="intparam810" name="xlen"/>
+          </type>
+          <expr xsi:type="Slice" xmi:id="slice811">
+            <hi xsi:type="IntSub" xmi:id="intsub812">
+              <left xsi:type="IntParam" xmi:id="intparam813" name="xlen"/>
+              <right xsi:type="IntLit" xmi:id="intlit814" value="1"/>
+            </hi>
+            <lo xsi:type="IntLit" xmi:id="intlit815" value="0"/>
+            <op xsi:type="Ref" xmi:id="ref816" name="r_immw_j"/>
+          </expr>
+        </body>
+      </body>
+      <body xsi:type="ForEach" xmi:id="foreach817" v="op" names="JALR" skip="">
+        <body xsi:type="Wire" xmi:id="wire818" name="r_jalr_t" origin="Reference model (RISC-V specification)" monitor="true">
+          <type xsi:type="Word" xmi:id="word819">
+            <width xsi:type="IntParam" xmi:id="intparam820" name="xlen"/>
+          </type>
+          <expr xsi:type="Add" xmi:id="add821">
+            <left xsi:type="Ref" xmi:id="ref822" name="a"/>
+            <right xsi:type="Ref" xmi:id="ref823" name="r_imm_i"/>
+          </expr>
+        </body>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire824" name="r_rd" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word825">
+          <width xsi:type="IntLog2" xmi:id="intlog2826">
+            <op xsi:type="IntParam" xmi:id="intparam827" name="nregs"/>
+          </width>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice828">
+          <hi xsi:type="IntAdd" xmi:id="intadd829">
+            <left xsi:type="IntLit" xmi:id="intlit830" value="7"/>
+            <right xsi:type="IntSub" xmi:id="intsub831">
+              <left xsi:type="IntLog2" xmi:id="intlog2832">
+                <op xsi:type="IntParam" xmi:id="intparam833" name="nregs"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit834" value="1"/>
+            </right>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit835" value="7"/>
+          <op xsi:type="Ref" xmi:id="ref836" name="ir"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire837" name="rs1" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word838">
+          <width xsi:type="IntLog2" xmi:id="intlog2839">
+            <op xsi:type="IntParam" xmi:id="intparam840" name="nregs"/>
+          </width>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice841">
+          <hi xsi:type="IntAdd" xmi:id="intadd842">
+            <left xsi:type="IntLit" xmi:id="intlit843" value="15"/>
+            <right xsi:type="IntSub" xmi:id="intsub844">
+              <left xsi:type="IntLog2" xmi:id="intlog2845">
+                <op xsi:type="IntParam" xmi:id="intparam846" name="nregs"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit847" value="1"/>
+            </right>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit848" value="15"/>
+          <op xsi:type="Ref" xmi:id="ref849" name="ir"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire850" name="rs2" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word851">
+          <width xsi:type="IntLog2" xmi:id="intlog2852">
+            <op xsi:type="IntParam" xmi:id="intparam853" name="nregs"/>
+          </width>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice854">
+          <hi xsi:type="IntAdd" xmi:id="intadd855">
+            <left xsi:type="IntLit" xmi:id="intlit856" value="20"/>
+            <right xsi:type="IntSub" xmi:id="intsub857">
+              <left xsi:type="IntLog2" xmi:id="intlog2858">
+                <op xsi:type="IntParam" xmi:id="intparam859" name="nregs"/>
+              </left>
+              <right xsi:type="IntLit" xmi:id="intlit860" value="1"/>
+            </right>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit861" value="20"/>
+          <op xsi:type="Ref" xmi:id="ref862" name="ir"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire863" name="s_wen" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Bool" xmi:id="bool864"/>
+        <expr xsi:type="Conj" xmi:id="conj865">
+          <ops xsi:type="Disj" xmi:id="disj866">
+            <ops xsi:type="ForEach" xmi:id="foreach867" v="op" set="writers" names="" skip="">
+              <body xsi:type="Ref" xmi:id="ref868" name="r_is_{op.lower}"/>
+            </ops>
+          </ops>
+          <ops xsi:type="Neg" xmi:id="neg869">
+            <op xsi:type="Eq" xmi:id="eq870">
+              <left xsi:type="Ref" xmi:id="ref871" name="r_rd"/>
+              <right xsi:type="Const" xmi:id="const872">
+                <value xsi:type="IntLit" xmi:id="intlit873" value="0"/>
+                <type xsi:type="Word" xmi:id="word874">
+                  <width xsi:type="IntLog2" xmi:id="intlog2875">
+                    <op xsi:type="IntParam" xmi:id="intparam876" name="nregs"/>
+                  </width>
+                </type>
+              </right>
+            </op>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire877" name="s_wdata" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word878">
+          <width xsi:type="IntParam" xmi:id="intparam879" name="xlen"/>
+        </type>
+        <expr xsi:type="Use" xmi:id="use880" name="wdata">
+          <args xsi:type="Actual" xmi:id="actual881" name="x">
+            <expr xsi:type="Ref" xmi:id="ref882" name="a"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual883" name="y">
+            <expr xsi:type="Ref" xmi:id="ref884" name="b"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual885" name="pcx">
+            <expr xsi:type="Arg" xmi:id="arg886" name="pcx"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual887" name="d" text="r_is_"/>
+          <args xsi:type="Actual" xmi:id="actual888" name="im" text="r_imm_"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire889" name="s_next" origin="Reference model (RISC-V specification)" monitor="true">
+        <type xsi:type="Word" xmi:id="word890">
+          <width xsi:type="IntParam" xmi:id="intparam891" name="xlen"/>
+        </type>
+        <expr xsi:type="Use" xmi:id="use892" name="next_pc">
+          <args xsi:type="Actual" xmi:id="actual893" name="pcv">
+            <expr xsi:type="Arg" xmi:id="arg894" name="pcx"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual895" name="x">
+            <expr xsi:type="Ref" xmi:id="ref896" name="a"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual897" name="y">
+            <expr xsi:type="Ref" xmi:id="ref898" name="b"/>
+          </args>
+          <args xsi:type="Actual" xmi:id="actual899" name="d" text="r_is_"/>
+          <args xsi:type="Actual" xmi:id="actual900" name="im" text="r_imm_"/>
+          <args xsi:type="Actual" xmi:id="actual901" name="jp" text="r_"/>
+        </expr>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro902" name="shadow" params="ex">
+      <body xsi:type="Register" xmi:id="register903" name="sh_val" origin="Requirement:no_hazard (any register)" monitor="true">
+        <type xsi:type="Word" xmi:id="word904">
+          <width xsi:type="IntParam" xmi:id="intparam905" name="xlen"/>
+        </type>
+        <reset xsi:type="Const" xmi:id="const906">
+          <value xsi:type="IntLit" xmi:id="intlit907" value="0"/>
+          <type xsi:type="Word" xmi:id="word908">
+            <width xsi:type="IntParam" xmi:id="intparam909" name="xlen"/>
+          </type>
+        </reset>
+        <next xsi:type="Ite" xmi:id="ite910">
+          <cond xsi:type="Conj" xmi:id="conj911">
+            <ops xsi:type="Arg" xmi:id="arg912" name="ex"/>
+            <ops xsi:type="Ref" xmi:id="ref913" name="wen"/>
+            <ops xsi:type="Eq" xmi:id="eq914">
+              <left xsi:type="Ref" xmi:id="ref915" name="rd"/>
+              <right xsi:type="Ref" xmi:id="ref916" name="chk"/>
+            </ops>
+          </cond>
+          <ifTrue xsi:type="Ref" xmi:id="ref917" name="wdata"/>
+          <ifFalse xsi:type="Ref" xmi:id="ref918" name="sh_val"/>
+        </next>
+      </body>
+      <body xsi:type="Register" xmi:id="register919" name="sh_pc" origin="Requirement:isa_conformance (pc)" monitor="true">
+        <type xsi:type="Word" xmi:id="word920">
+          <width xsi:type="IntParam" xmi:id="intparam921" name="xlen"/>
+        </type>
+        <reset xsi:type="Const" xmi:id="const922">
+          <value xsi:type="IntLit" xmi:id="intlit923" value="0"/>
+          <type xsi:type="Word" xmi:id="word924">
+            <width xsi:type="IntParam" xmi:id="intparam925" name="xlen"/>
+          </type>
+        </reset>
+        <next xsi:type="Ite" xmi:id="ite926">
+          <cond xsi:type="Arg" xmi:id="arg927" name="ex"/>
+          <ifTrue xsi:type="Ref" xmi:id="ref928" name="s_next"/>
+          <ifFalse xsi:type="Ref" xmi:id="ref929" name="sh_pc"/>
+        </next>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro930" name="chk" params="">
+      <body xsi:type="Register" xmi:id="register931" name="chk" origin="Requirement:isa_conformance (any register)" monitor="true">
+        <type xsi:type="Word" xmi:id="word932">
+          <width xsi:type="IntLog2" xmi:id="intlog2933">
+            <op xsi:type="IntParam" xmi:id="intparam934" name="nregs"/>
+          </width>
+        </type>
+        <next xsi:type="Ref" xmi:id="ref935" name="chk"/>
+      </body>
+    </macros>
+    <patterns xsi:type="Pattern" xmi:id="pattern936" kinds="ISA_CONFORMANCE NO_HAZARD">
+      <regs xsi:type="Use" xmi:id="use937" name="chk"/>
+      <regs xsi:type="Use" xmi:id="use938" name="shadow">
+        <args xsi:type="Actual" xmi:id="actual939" name="ex">
+          <expr xsi:type="Arg" xmi:id="arg940" name="ex"/>
+        </args>
+      </regs>
+      <wires xsi:type="Use" xmi:id="use941" name="reference">
+        <args xsi:type="Actual" xmi:id="actual942" name="pcx">
+          <expr xsi:type="Arg" xmi:id="arg943" name="pcx"/>
+        </args>
+      </wires>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern944" kind="ISA_CONFORMANCE">
+      <properties xsi:type="ForEach" xmi:id="foreach945" v="op" names="" skip="">
+        <body xsi:type="Property" xmi:id="property946" name="isa_conformance_{op.lower}" origin="Requirement:isa_conformance, Instruction:{op}" kind="INVAR">
+          <expr xsi:type="Implies" xmi:id="implies947">
+            <left xsi:type="Conj" xmi:id="conj948">
+              <ops xsi:type="Arg" xmi:id="arg949" name="ex"/>
+              <ops xsi:type="Ref" xmi:id="ref950" name="r_is_{op.lower}"/>
+            </left>
+            <right xsi:type="Conj" xmi:id="conj951">
+              <ops xsi:type="Conj" xmi:id="conj952">
+                <ops xsi:type="Implies" xmi:id="implies953">
+                  <left xsi:type="Ref" xmi:id="ref954" name="wen"/>
+                  <right xsi:type="Ref" xmi:id="ref955" name="s_wen"/>
+                </ops>
+                <ops xsi:type="Implies" xmi:id="implies956">
+                  <left xsi:type="Ref" xmi:id="ref957" name="s_wen"/>
+                  <right xsi:type="Ref" xmi:id="ref958" name="wen"/>
+                </ops>
+              </ops>
+              <ops xsi:type="Implies" xmi:id="implies959">
+                <left xsi:type="Ref" xmi:id="ref960" name="wen"/>
+                <right xsi:type="Conj" xmi:id="conj961">
+                  <ops xsi:type="Eq" xmi:id="eq962">
+                    <left xsi:type="Ref" xmi:id="ref963" name="rd"/>
+                    <right xsi:type="Ref" xmi:id="ref964" name="r_rd"/>
+                  </ops>
+                  <ops xsi:type="Eq" xmi:id="eq965">
+                    <left xsi:type="Ref" xmi:id="ref966" name="wdata"/>
+                    <right xsi:type="Ref" xmi:id="ref967" name="s_wdata"/>
+                  </ops>
+                </right>
+              </ops>
+              <ops xsi:type="Use" xmi:id="use968" name="mem" item="op"/>
+            </right>
+          </expr>
+        </body>
+      </properties>
+      <properties xsi:type="Property" xmi:id="property969" name="{req}_undecoded" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Implies" xmi:id="implies970">
+          <left xsi:type="Conj" xmi:id="conj971">
+            <ops xsi:type="Arg" xmi:id="arg972" name="ex"/>
+            <ops xsi:type="Neg" xmi:id="neg973">
+              <op xsi:type="Disj" xmi:id="disj974">
+                <ops xsi:type="ForEach" xmi:id="foreach975" v="op" names="" skip="">
+                  <body xsi:type="Ref" xmi:id="ref976" name="r_is_{op.lower}"/>
+                </ops>
+              </op>
+            </ops>
+          </left>
+          <right xsi:type="Conj" xmi:id="conj977">
+            <ops xsi:type="Neg" xmi:id="neg978">
+              <op xsi:type="Ref" xmi:id="ref979" name="wen"/>
+            </ops>
+            <ops xsi:type="Neg" xmi:id="neg980">
+              <op xsi:type="Ref" xmi:id="ref981" name="dmem_we"/>
+            </ops>
+          </right>
+        </expr>
+      </properties>
+      <properties xsi:type="Property" xmi:id="property982" name="{req}_pc" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Conj" xmi:id="conj983">
+          <ops xsi:type="Implies" xmi:id="implies984">
+            <left xsi:type="Arg" xmi:id="arg985" name="ex"/>
+            <right xsi:type="Eq" xmi:id="eq986">
+              <left xsi:type="Arg" xmi:id="arg987" name="pcx"/>
+              <right xsi:type="Ref" xmi:id="ref988" name="sh_pc"/>
+            </right>
+          </ops>
+          <ops xsi:type="Implies" xmi:id="implies989">
+            <left xsi:type="Ref" xmi:id="ref990" name="dmem_we"/>
+            <right xsi:type="Arg" xmi:id="arg991" name="ex"/>
+          </ops>
+          <ops xsi:type="Arg" xmi:id="arg992" name="fetch"/>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern993" kind="NO_HAZARD">
+      <properties xsi:type="Property" xmi:id="property994" name="{req}" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Conj" xmi:id="conj995">
+          <ops xsi:type="Eq" xmi:id="eq996">
+            <left xsi:type="Arg" xmi:id="arg997" name="arch"/>
+            <right xsi:type="Ref" xmi:id="ref998" name="sh_val"/>
+          </ops>
+          <ops xsi:type="Implies" xmi:id="implies999">
+            <left xsi:type="Conj" xmi:id="conj1000">
+              <ops xsi:type="Arg" xmi:id="arg1001" name="ex"/>
+              <ops xsi:type="Disj" xmi:id="disj1002">
+                <ops xsi:type="ForEach" xmi:id="foreach1003" v="op" set="uses_rs1" names="" skip="">
+                  <body xsi:type="Ref" xmi:id="ref1004" name="r_is_{op.lower}"/>
+                </ops>
+              </ops>
+              <ops xsi:type="Eq" xmi:id="eq1005">
+                <left xsi:type="Ref" xmi:id="ref1006" name="rs1"/>
+                <right xsi:type="Ref" xmi:id="ref1007" name="chk"/>
+              </ops>
+            </left>
+            <right xsi:type="Eq" xmi:id="eq1008">
+              <left xsi:type="Ref" xmi:id="ref1009" name="a"/>
+              <right xsi:type="Ref" xmi:id="ref1010" name="sh_val"/>
+            </right>
+          </ops>
+          <ops xsi:type="Implies" xmi:id="implies1011">
+            <left xsi:type="Conj" xmi:id="conj1012">
+              <ops xsi:type="Arg" xmi:id="arg1013" name="ex"/>
+              <ops xsi:type="Disj" xmi:id="disj1014">
+                <ops xsi:type="ForEach" xmi:id="foreach1015" v="op" set="uses_rs2" names="" skip="">
+                  <body xsi:type="Ref" xmi:id="ref1016" name="r_is_{op.lower}"/>
+                </ops>
+              </ops>
+              <ops xsi:type="Eq" xmi:id="eq1017">
+                <left xsi:type="Ref" xmi:id="ref1018" name="rs2"/>
+                <right xsi:type="Ref" xmi:id="ref1019" name="chk"/>
+              </ops>
+            </left>
+            <right xsi:type="Eq" xmi:id="eq1020">
+              <left xsi:type="Ref" xmi:id="ref1021" name="b"/>
+              <right xsi:type="Ref" xmi:id="ref1022" name="sh_val"/>
+            </right>
+          </ops>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern1023" kind="IN_ORDER_RETIRE">
+      <regs xsi:type="Register" xmi:id="register1024" name="prev_accept" origin="Requirement:{req}" monitor="true">
+        <type xsi:type="Bool" xmi:id="bool1025"/>
+        <reset xsi:type="Const" xmi:id="const1026">
+          <value xsi:type="IntLit" xmi:id="intlit1027" value="0"/>
+          <type xsi:type="Bool" xmi:id="bool1028"/>
+        </reset>
+        <next xsi:type="Arg" xmi:id="arg1029" name="accept"/>
+      </regs>
+      <properties xsi:type="Property" xmi:id="property1030" name="{req}" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Eq" xmi:id="eq1031">
+          <left xsi:type="Arg" xmi:id="arg1032" name="retire"/>
+          <right xsi:type="Ref" xmi:id="ref1033" name="prev_accept"/>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern1034" kind="PROGRESS">
+      <regs xsi:type="Register" xmi:id="register1035" name="{req}_idle" origin="Requirement:{req}" monitor="true">
+        <type xsi:type="Word" xmi:id="word1036">
+          <width xsi:type="IntLit" xmi:id="intlit1037" value="4"/>
+        </type>
+        <reset xsi:type="Const" xmi:id="const1038">
+          <value xsi:type="IntLit" xmi:id="intlit1039" value="0"/>
+          <type xsi:type="Word" xmi:id="word1040">
+            <width xsi:type="IntLit" xmi:id="intlit1041" value="4"/>
+          </type>
+        </reset>
+        <next xsi:type="Ite" xmi:id="ite1042">
+          <cond xsi:type="Arg" xmi:id="arg1043" name="accept"/>
+          <ifTrue xsi:type="Const" xmi:id="const1044">
+            <value xsi:type="IntLit" xmi:id="intlit1045" value="0"/>
+            <type xsi:type="Word" xmi:id="word1046">
+              <width xsi:type="IntLit" xmi:id="intlit1047" value="4"/>
+            </type>
+          </ifTrue>
+          <ifFalse xsi:type="Add" xmi:id="add1048">
+            <left xsi:type="Ref" xmi:id="ref1049" name="{req}_idle"/>
+            <right xsi:type="Const" xmi:id="const1050">
+              <value xsi:type="IntLit" xmi:id="intlit1051" value="1"/>
+              <type xsi:type="Word" xmi:id="word1052">
+                <width xsi:type="IntLit" xmi:id="intlit1053" value="4"/>
+              </type>
+            </right>
+          </ifFalse>
+        </next>
+      </regs>
+      <properties xsi:type="Property" xmi:id="property1054" name="{req}" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Le" xmi:id="le1055">
+          <left xsi:type="Ref" xmi:id="ref1056" name="{req}_idle"/>
+          <right xsi:type="Const" xmi:id="const1057">
+            <value xsi:type="IntProp" xmi:id="intprop1058" item="req" key="bound"/>
+            <type xsi:type="Word" xmi:id="word1059">
+              <width xsi:type="IntLit" xmi:id="intlit1060" value="4"/>
+            </type>
+          </right>
+        </expr>
+      </properties>
+    </patterns>
+  </lib>
+  <realization xsi:type="Template" xmi:id="template1061" name="PIPE3_FORWARD" origin="Core:{name}">
+    <exposes xsi:type="Actual" xmi:id="actual1062" name="accept">
+      <expr xsi:type="Ref" xmi:id="ref1063" name="accept"/>
+    </exposes>
+    <exposes xsi:type="Actual" xmi:id="actual1064" name="ex">
+      <expr xsi:type="Ref" xmi:id="ref1065" name="ex_v"/>
+    </exposes>
+    <exposes xsi:type="Actual" xmi:id="actual1066" name="pcx">
+      <expr xsi:type="Ref" xmi:id="ref1067" name="ex_pc"/>
+    </exposes>
+    <exposes xsi:type="Actual" xmi:id="actual1068" name="retire">
+      <expr xsi:type="Ref" xmi:id="ref1069" name="retire"/>
+    </exposes>
+    <exposes xsi:type="Actual" xmi:id="actual1070" name="fetch">
+      <expr xsi:type="Ite" xmi:id="ite1071">
+        <cond xsi:type="Ref" xmi:id="ref1072" name="ex_v"/>
+        <ifTrue xsi:type="Implies" xmi:id="implies1073">
+          <left xsi:type="Neg" xmi:id="neg1074">
+            <op xsi:type="Ref" xmi:id="ref1075" name="taken"/>
+          </left>
+          <right xsi:type="Eq" xmi:id="eq1076">
+            <left xsi:type="Ref" xmi:id="ref1077" name="pc"/>
+            <right xsi:type="Add" xmi:id="add1078">
+              <left xsi:type="Ref" xmi:id="ref1079" name="ex_pc"/>
+              <right xsi:type="Const" xmi:id="const1080">
+                <value xsi:type="IntLit" xmi:id="intlit1081" value="4"/>
+                <type xsi:type="Word" xmi:id="word1082">
+                  <width xsi:type="IntParam" xmi:id="intparam1083" name="xlen"/>
+                </type>
+              </right>
+            </right>
+          </right>
+        </ifTrue>
+        <ifFalse xsi:type="Eq" xmi:id="eq1084">
+          <left xsi:type="Ref" xmi:id="ref1085" name="pc"/>
+          <right xsi:type="Ref" xmi:id="ref1086" name="sh_pc"/>
+        </ifFalse>
+      </expr>
+    </exposes>
+    <exposes xsi:type="Actual" xmi:id="actual1087" name="arch">
+      <expr xsi:type="Ite" xmi:id="ite1088">
+        <cond xsi:type="Conj" xmi:id="conj1089">
+          <ops xsi:type="Ref" xmi:id="ref1090" name="wb_v"/>
+          <ops xsi:type="Eq" xmi:id="eq1091">
+            <left xsi:type="Ref" xmi:id="ref1092" name="wb_rd"/>
+            <right xsi:type="Ref" xmi:id="ref1093" name="chk"/>
+          </ops>
+        </cond>
+        <ifTrue xsi:type="Ref" xmi:id="ref1094" name="wb_data"/>
+        <ifFalse xsi:type="Index" xmi:id="index1095">
+          <array xsi:type="Ref" xmi:id="ref1096" name="rf"/>
+          <index xsi:type="Ref" xmi:id="ref1097" name="chk"/>
+        </ifFalse>
+      </expr>
+    </exposes>
+    <items xsi:type="Item" xmi:id="item1098" name="ADD">
+      <slots xsi:type="Macro" xmi:id="macro1099" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1100">
+          <ops xsi:type="Eq" xmi:id="eq1101">
+            <left xsi:type="Ref" xmi:id="ref1102" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1103">
+              <value xsi:type="IntLit" xmi:id="intlit1104" value="51"/>
+              <type xsi:type="Word" xmi:id="word1105">
+                <width xsi:type="IntLit" xmi:id="intlit1106" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1107">
+            <left xsi:type="Ref" xmi:id="ref1108" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1109">
+              <value xsi:type="IntLit" xmi:id="intlit1110" value="0"/>
+              <type xsi:type="Word" xmi:id="word1111">
+                <width xsi:type="IntLit" xmi:id="intlit1112" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1113">
+            <left xsi:type="Ref" xmi:id="ref1114" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1115">
+              <value xsi:type="IntLit" xmi:id="intlit1116" value="0"/>
+              <type xsi:type="Word" xmi:id="word1117">
+                <width xsi:type="IntLit" xmi:id="intlit1118" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1119" name="SUB">
+      <slots xsi:type="Macro" xmi:id="macro1120" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1121">
+          <ops xsi:type="Eq" xmi:id="eq1122">
+            <left xsi:type="Ref" xmi:id="ref1123" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1124">
+              <value xsi:type="IntLit" xmi:id="intlit1125" value="51"/>
+              <type xsi:type="Word" xmi:id="word1126">
+                <width xsi:type="IntLit" xmi:id="intlit1127" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1128">
+            <left xsi:type="Ref" xmi:id="ref1129" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1130">
+              <value xsi:type="IntLit" xmi:id="intlit1131" value="0"/>
+              <type xsi:type="Word" xmi:id="word1132">
+                <width xsi:type="IntLit" xmi:id="intlit1133" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1134">
+            <left xsi:type="Ref" xmi:id="ref1135" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1136">
+              <value xsi:type="IntLit" xmi:id="intlit1137" value="32"/>
+              <type xsi:type="Word" xmi:id="word1138">
+                <width xsi:type="IntLit" xmi:id="intlit1139" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1140" name="XOR">
+      <slots xsi:type="Macro" xmi:id="macro1141" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1142">
+          <ops xsi:type="Eq" xmi:id="eq1143">
+            <left xsi:type="Ref" xmi:id="ref1144" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1145">
+              <value xsi:type="IntLit" xmi:id="intlit1146" value="51"/>
+              <type xsi:type="Word" xmi:id="word1147">
+                <width xsi:type="IntLit" xmi:id="intlit1148" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1149">
+            <left xsi:type="Ref" xmi:id="ref1150" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1151">
+              <value xsi:type="IntLit" xmi:id="intlit1152" value="4"/>
+              <type xsi:type="Word" xmi:id="word1153">
+                <width xsi:type="IntLit" xmi:id="intlit1154" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1155">
+            <left xsi:type="Ref" xmi:id="ref1156" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1157">
+              <value xsi:type="IntLit" xmi:id="intlit1158" value="0"/>
+              <type xsi:type="Word" xmi:id="word1159">
+                <width xsi:type="IntLit" xmi:id="intlit1160" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1161" name="OR">
+      <slots xsi:type="Macro" xmi:id="macro1162" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1163">
+          <ops xsi:type="Eq" xmi:id="eq1164">
+            <left xsi:type="Ref" xmi:id="ref1165" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1166">
+              <value xsi:type="IntLit" xmi:id="intlit1167" value="51"/>
+              <type xsi:type="Word" xmi:id="word1168">
+                <width xsi:type="IntLit" xmi:id="intlit1169" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1170">
+            <left xsi:type="Ref" xmi:id="ref1171" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1172">
+              <value xsi:type="IntLit" xmi:id="intlit1173" value="6"/>
+              <type xsi:type="Word" xmi:id="word1174">
+                <width xsi:type="IntLit" xmi:id="intlit1175" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1176">
+            <left xsi:type="Ref" xmi:id="ref1177" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1178">
+              <value xsi:type="IntLit" xmi:id="intlit1179" value="0"/>
+              <type xsi:type="Word" xmi:id="word1180">
+                <width xsi:type="IntLit" xmi:id="intlit1181" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1182" name="AND">
+      <slots xsi:type="Macro" xmi:id="macro1183" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1184">
+          <ops xsi:type="Eq" xmi:id="eq1185">
+            <left xsi:type="Ref" xmi:id="ref1186" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1187">
+              <value xsi:type="IntLit" xmi:id="intlit1188" value="51"/>
+              <type xsi:type="Word" xmi:id="word1189">
+                <width xsi:type="IntLit" xmi:id="intlit1190" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1191">
+            <left xsi:type="Ref" xmi:id="ref1192" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1193">
+              <value xsi:type="IntLit" xmi:id="intlit1194" value="7"/>
+              <type xsi:type="Word" xmi:id="word1195">
+                <width xsi:type="IntLit" xmi:id="intlit1196" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1197">
+            <left xsi:type="Ref" xmi:id="ref1198" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1199">
+              <value xsi:type="IntLit" xmi:id="intlit1200" value="0"/>
+              <type xsi:type="Word" xmi:id="word1201">
+                <width xsi:type="IntLit" xmi:id="intlit1202" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1203" name="ADDI">
+      <slots xsi:type="Macro" xmi:id="macro1204" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1205">
+          <ops xsi:type="Eq" xmi:id="eq1206">
+            <left xsi:type="Ref" xmi:id="ref1207" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1208">
+              <value xsi:type="IntLit" xmi:id="intlit1209" value="19"/>
+              <type xsi:type="Word" xmi:id="word1210">
+                <width xsi:type="IntLit" xmi:id="intlit1211" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1212">
+            <left xsi:type="Ref" xmi:id="ref1213" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1214">
+              <value xsi:type="IntLit" xmi:id="intlit1215" value="0"/>
+              <type xsi:type="Word" xmi:id="word1216">
+                <width xsi:type="IntLit" xmi:id="intlit1217" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1218" name="LW">
+      <slots xsi:type="Macro" xmi:id="macro1219" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1220">
+          <ops xsi:type="Eq" xmi:id="eq1221">
+            <left xsi:type="Ref" xmi:id="ref1222" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1223">
+              <value xsi:type="IntLit" xmi:id="intlit1224" value="3"/>
+              <type xsi:type="Word" xmi:id="word1225">
+                <width xsi:type="IntLit" xmi:id="intlit1226" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1227">
+            <left xsi:type="Ref" xmi:id="ref1228" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1229">
+              <value xsi:type="IntLit" xmi:id="intlit1230" value="2"/>
+              <type xsi:type="Word" xmi:id="word1231">
+                <width xsi:type="IntLit" xmi:id="intlit1232" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1233" name="SW">
+      <slots xsi:type="Macro" xmi:id="macro1234" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1235">
+          <ops xsi:type="Eq" xmi:id="eq1236">
+            <left xsi:type="Ref" xmi:id="ref1237" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1238">
+              <value xsi:type="IntLit" xmi:id="intlit1239" value="35"/>
+              <type xsi:type="Word" xmi:id="word1240">
+                <width xsi:type="IntLit" xmi:id="intlit1241" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1242">
+            <left xsi:type="Ref" xmi:id="ref1243" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1244">
+              <value xsi:type="IntLit" xmi:id="intlit1245" value="2"/>
+              <type xsi:type="Word" xmi:id="word1246">
+                <width xsi:type="IntLit" xmi:id="intlit1247" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1248" name="BEQ">
+      <slots xsi:type="Macro" xmi:id="macro1249" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1250">
+          <ops xsi:type="Eq" xmi:id="eq1251">
+            <left xsi:type="Ref" xmi:id="ref1252" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1253">
+              <value xsi:type="IntLit" xmi:id="intlit1254" value="99"/>
+              <type xsi:type="Word" xmi:id="word1255">
+                <width xsi:type="IntLit" xmi:id="intlit1256" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1257">
+            <left xsi:type="Ref" xmi:id="ref1258" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1259">
+              <value xsi:type="IntLit" xmi:id="intlit1260" value="0"/>
+              <type xsi:type="Word" xmi:id="word1261">
+                <width xsi:type="IntLit" xmi:id="intlit1262" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1263" name="BNE">
+      <slots xsi:type="Macro" xmi:id="macro1264" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1265">
+          <ops xsi:type="Eq" xmi:id="eq1266">
+            <left xsi:type="Ref" xmi:id="ref1267" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1268">
+              <value xsi:type="IntLit" xmi:id="intlit1269" value="99"/>
+              <type xsi:type="Word" xmi:id="word1270">
+                <width xsi:type="IntLit" xmi:id="intlit1271" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1272">
+            <left xsi:type="Ref" xmi:id="ref1273" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1274">
+              <value xsi:type="IntLit" xmi:id="intlit1275" value="1"/>
+              <type xsi:type="Word" xmi:id="word1276">
+                <width xsi:type="IntLit" xmi:id="intlit1277" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1278" name="ANDI">
+      <slots xsi:type="Macro" xmi:id="macro1279" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1280">
+          <ops xsi:type="Eq" xmi:id="eq1281">
+            <left xsi:type="Ref" xmi:id="ref1282" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1283">
+              <value xsi:type="IntLit" xmi:id="intlit1284" value="19"/>
+              <type xsi:type="Word" xmi:id="word1285">
+                <width xsi:type="IntLit" xmi:id="intlit1286" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1287">
+            <left xsi:type="Ref" xmi:id="ref1288" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1289">
+              <value xsi:type="IntLit" xmi:id="intlit1290" value="7"/>
+              <type xsi:type="Word" xmi:id="word1291">
+                <width xsi:type="IntLit" xmi:id="intlit1292" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1293" name="ORI">
+      <slots xsi:type="Macro" xmi:id="macro1294" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1295">
+          <ops xsi:type="Eq" xmi:id="eq1296">
+            <left xsi:type="Ref" xmi:id="ref1297" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1298">
+              <value xsi:type="IntLit" xmi:id="intlit1299" value="19"/>
+              <type xsi:type="Word" xmi:id="word1300">
+                <width xsi:type="IntLit" xmi:id="intlit1301" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1302">
+            <left xsi:type="Ref" xmi:id="ref1303" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1304">
+              <value xsi:type="IntLit" xmi:id="intlit1305" value="6"/>
+              <type xsi:type="Word" xmi:id="word1306">
+                <width xsi:type="IntLit" xmi:id="intlit1307" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1308" name="XORI">
+      <slots xsi:type="Macro" xmi:id="macro1309" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1310">
+          <ops xsi:type="Eq" xmi:id="eq1311">
+            <left xsi:type="Ref" xmi:id="ref1312" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1313">
+              <value xsi:type="IntLit" xmi:id="intlit1314" value="19"/>
+              <type xsi:type="Word" xmi:id="word1315">
+                <width xsi:type="IntLit" xmi:id="intlit1316" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1317">
+            <left xsi:type="Ref" xmi:id="ref1318" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1319">
+              <value xsi:type="IntLit" xmi:id="intlit1320" value="4"/>
+              <type xsi:type="Word" xmi:id="word1321">
+                <width xsi:type="IntLit" xmi:id="intlit1322" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1323" name="SLTI">
+      <slots xsi:type="Macro" xmi:id="macro1324" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1325">
+          <ops xsi:type="Eq" xmi:id="eq1326">
+            <left xsi:type="Ref" xmi:id="ref1327" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1328">
+              <value xsi:type="IntLit" xmi:id="intlit1329" value="19"/>
+              <type xsi:type="Word" xmi:id="word1330">
+                <width xsi:type="IntLit" xmi:id="intlit1331" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1332">
+            <left xsi:type="Ref" xmi:id="ref1333" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1334">
+              <value xsi:type="IntLit" xmi:id="intlit1335" value="2"/>
+              <type xsi:type="Word" xmi:id="word1336">
+                <width xsi:type="IntLit" xmi:id="intlit1337" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1338" name="SLTIU">
+      <slots xsi:type="Macro" xmi:id="macro1339" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1340">
+          <ops xsi:type="Eq" xmi:id="eq1341">
+            <left xsi:type="Ref" xmi:id="ref1342" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1343">
+              <value xsi:type="IntLit" xmi:id="intlit1344" value="19"/>
+              <type xsi:type="Word" xmi:id="word1345">
+                <width xsi:type="IntLit" xmi:id="intlit1346" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1347">
+            <left xsi:type="Ref" xmi:id="ref1348" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1349">
+              <value xsi:type="IntLit" xmi:id="intlit1350" value="3"/>
+              <type xsi:type="Word" xmi:id="word1351">
+                <width xsi:type="IntLit" xmi:id="intlit1352" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1353" name="SLT">
+      <slots xsi:type="Macro" xmi:id="macro1354" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1355">
+          <ops xsi:type="Eq" xmi:id="eq1356">
+            <left xsi:type="Ref" xmi:id="ref1357" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1358">
+              <value xsi:type="IntLit" xmi:id="intlit1359" value="51"/>
+              <type xsi:type="Word" xmi:id="word1360">
+                <width xsi:type="IntLit" xmi:id="intlit1361" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1362">
+            <left xsi:type="Ref" xmi:id="ref1363" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1364">
+              <value xsi:type="IntLit" xmi:id="intlit1365" value="2"/>
+              <type xsi:type="Word" xmi:id="word1366">
+                <width xsi:type="IntLit" xmi:id="intlit1367" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1368">
+            <left xsi:type="Ref" xmi:id="ref1369" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1370">
+              <value xsi:type="IntLit" xmi:id="intlit1371" value="0"/>
+              <type xsi:type="Word" xmi:id="word1372">
+                <width xsi:type="IntLit" xmi:id="intlit1373" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1374" name="SLTU">
+      <slots xsi:type="Macro" xmi:id="macro1375" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1376">
+          <ops xsi:type="Eq" xmi:id="eq1377">
+            <left xsi:type="Ref" xmi:id="ref1378" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1379">
+              <value xsi:type="IntLit" xmi:id="intlit1380" value="51"/>
+              <type xsi:type="Word" xmi:id="word1381">
+                <width xsi:type="IntLit" xmi:id="intlit1382" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1383">
+            <left xsi:type="Ref" xmi:id="ref1384" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1385">
+              <value xsi:type="IntLit" xmi:id="intlit1386" value="3"/>
+              <type xsi:type="Word" xmi:id="word1387">
+                <width xsi:type="IntLit" xmi:id="intlit1388" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1389">
+            <left xsi:type="Ref" xmi:id="ref1390" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1391">
+              <value xsi:type="IntLit" xmi:id="intlit1392" value="0"/>
+              <type xsi:type="Word" xmi:id="word1393">
+                <width xsi:type="IntLit" xmi:id="intlit1394" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1395" name="SLL">
+      <slots xsi:type="Macro" xmi:id="macro1396" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1397">
+          <ops xsi:type="Eq" xmi:id="eq1398">
+            <left xsi:type="Ref" xmi:id="ref1399" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1400">
+              <value xsi:type="IntLit" xmi:id="intlit1401" value="51"/>
+              <type xsi:type="Word" xmi:id="word1402">
+                <width xsi:type="IntLit" xmi:id="intlit1403" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1404">
+            <left xsi:type="Ref" xmi:id="ref1405" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1406">
+              <value xsi:type="IntLit" xmi:id="intlit1407" value="1"/>
+              <type xsi:type="Word" xmi:id="word1408">
+                <width xsi:type="IntLit" xmi:id="intlit1409" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1410">
+            <left xsi:type="Ref" xmi:id="ref1411" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1412">
+              <value xsi:type="IntLit" xmi:id="intlit1413" value="0"/>
+              <type xsi:type="Word" xmi:id="word1414">
+                <width xsi:type="IntLit" xmi:id="intlit1415" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1416" name="SRL">
+      <slots xsi:type="Macro" xmi:id="macro1417" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1418">
+          <ops xsi:type="Eq" xmi:id="eq1419">
+            <left xsi:type="Ref" xmi:id="ref1420" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1421">
+              <value xsi:type="IntLit" xmi:id="intlit1422" value="51"/>
+              <type xsi:type="Word" xmi:id="word1423">
+                <width xsi:type="IntLit" xmi:id="intlit1424" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1425">
+            <left xsi:type="Ref" xmi:id="ref1426" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1427">
+              <value xsi:type="IntLit" xmi:id="intlit1428" value="5"/>
+              <type xsi:type="Word" xmi:id="word1429">
+                <width xsi:type="IntLit" xmi:id="intlit1430" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1431">
+            <left xsi:type="Ref" xmi:id="ref1432" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1433">
+              <value xsi:type="IntLit" xmi:id="intlit1434" value="0"/>
+              <type xsi:type="Word" xmi:id="word1435">
+                <width xsi:type="IntLit" xmi:id="intlit1436" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1437" name="SRA">
+      <slots xsi:type="Macro" xmi:id="macro1438" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1439">
+          <ops xsi:type="Eq" xmi:id="eq1440">
+            <left xsi:type="Ref" xmi:id="ref1441" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1442">
+              <value xsi:type="IntLit" xmi:id="intlit1443" value="51"/>
+              <type xsi:type="Word" xmi:id="word1444">
+                <width xsi:type="IntLit" xmi:id="intlit1445" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1446">
+            <left xsi:type="Ref" xmi:id="ref1447" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1448">
+              <value xsi:type="IntLit" xmi:id="intlit1449" value="5"/>
+              <type xsi:type="Word" xmi:id="word1450">
+                <width xsi:type="IntLit" xmi:id="intlit1451" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1452">
+            <left xsi:type="Ref" xmi:id="ref1453" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1454">
+              <value xsi:type="IntLit" xmi:id="intlit1455" value="32"/>
+              <type xsi:type="Word" xmi:id="word1456">
+                <width xsi:type="IntLit" xmi:id="intlit1457" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1458" name="SLLI">
+      <slots xsi:type="Macro" xmi:id="macro1459" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1460">
+          <ops xsi:type="Eq" xmi:id="eq1461">
+            <left xsi:type="Ref" xmi:id="ref1462" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1463">
+              <value xsi:type="IntLit" xmi:id="intlit1464" value="19"/>
+              <type xsi:type="Word" xmi:id="word1465">
+                <width xsi:type="IntLit" xmi:id="intlit1466" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1467">
+            <left xsi:type="Ref" xmi:id="ref1468" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1469">
+              <value xsi:type="IntLit" xmi:id="intlit1470" value="1"/>
+              <type xsi:type="Word" xmi:id="word1471">
+                <width xsi:type="IntLit" xmi:id="intlit1472" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1473">
+            <left xsi:type="Ref" xmi:id="ref1474" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1475">
+              <value xsi:type="IntLit" xmi:id="intlit1476" value="0"/>
+              <type xsi:type="Word" xmi:id="word1477">
+                <width xsi:type="IntLit" xmi:id="intlit1478" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1479" name="SRLI">
+      <slots xsi:type="Macro" xmi:id="macro1480" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1481">
+          <ops xsi:type="Eq" xmi:id="eq1482">
+            <left xsi:type="Ref" xmi:id="ref1483" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1484">
+              <value xsi:type="IntLit" xmi:id="intlit1485" value="19"/>
+              <type xsi:type="Word" xmi:id="word1486">
+                <width xsi:type="IntLit" xmi:id="intlit1487" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1488">
+            <left xsi:type="Ref" xmi:id="ref1489" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1490">
+              <value xsi:type="IntLit" xmi:id="intlit1491" value="5"/>
+              <type xsi:type="Word" xmi:id="word1492">
+                <width xsi:type="IntLit" xmi:id="intlit1493" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1494">
+            <left xsi:type="Ref" xmi:id="ref1495" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1496">
+              <value xsi:type="IntLit" xmi:id="intlit1497" value="0"/>
+              <type xsi:type="Word" xmi:id="word1498">
+                <width xsi:type="IntLit" xmi:id="intlit1499" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1500" name="SRAI">
+      <slots xsi:type="Macro" xmi:id="macro1501" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1502">
+          <ops xsi:type="Eq" xmi:id="eq1503">
+            <left xsi:type="Ref" xmi:id="ref1504" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1505">
+              <value xsi:type="IntLit" xmi:id="intlit1506" value="19"/>
+              <type xsi:type="Word" xmi:id="word1507">
+                <width xsi:type="IntLit" xmi:id="intlit1508" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1509">
+            <left xsi:type="Ref" xmi:id="ref1510" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1511">
+              <value xsi:type="IntLit" xmi:id="intlit1512" value="5"/>
+              <type xsi:type="Word" xmi:id="word1513">
+                <width xsi:type="IntLit" xmi:id="intlit1514" value="3"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1515">
+            <left xsi:type="Ref" xmi:id="ref1516" name="f7"/>
+            <right xsi:type="Const" xmi:id="const1517">
+              <value xsi:type="IntLit" xmi:id="intlit1518" value="32"/>
+              <type xsi:type="Word" xmi:id="word1519">
+                <width xsi:type="IntLit" xmi:id="intlit1520" value="7"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1521" name="LUI">
+      <slots xsi:type="Macro" xmi:id="macro1522" name="decode" params="">
+        <body xsi:type="Eq" xmi:id="eq1523">
+          <left xsi:type="Ref" xmi:id="ref1524" name="opc"/>
+          <right xsi:type="Const" xmi:id="const1525">
+            <value xsi:type="IntLit" xmi:id="intlit1526" value="55"/>
+            <type xsi:type="Word" xmi:id="word1527">
+              <width xsi:type="IntLit" xmi:id="intlit1528" value="7"/>
+            </type>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1529" name="AUIPC">
+      <slots xsi:type="Macro" xmi:id="macro1530" name="decode" params="">
+        <body xsi:type="Eq" xmi:id="eq1531">
+          <left xsi:type="Ref" xmi:id="ref1532" name="opc"/>
+          <right xsi:type="Const" xmi:id="const1533">
+            <value xsi:type="IntLit" xmi:id="intlit1534" value="23"/>
+            <type xsi:type="Word" xmi:id="word1535">
+              <width xsi:type="IntLit" xmi:id="intlit1536" value="7"/>
+            </type>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1537" name="JAL">
+      <slots xsi:type="Macro" xmi:id="macro1538" name="decode" params="">
+        <body xsi:type="Eq" xmi:id="eq1539">
+          <left xsi:type="Ref" xmi:id="ref1540" name="opc"/>
+          <right xsi:type="Const" xmi:id="const1541">
+            <value xsi:type="IntLit" xmi:id="intlit1542" value="111"/>
+            <type xsi:type="Word" xmi:id="word1543">
+              <width xsi:type="IntLit" xmi:id="intlit1544" value="7"/>
+            </type>
+          </right>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1545" name="JALR">
+      <slots xsi:type="Macro" xmi:id="macro1546" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1547">
+          <ops xsi:type="Eq" xmi:id="eq1548">
+            <left xsi:type="Ref" xmi:id="ref1549" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1550">
+              <value xsi:type="IntLit" xmi:id="intlit1551" value="103"/>
+              <type xsi:type="Word" xmi:id="word1552">
+                <width xsi:type="IntLit" xmi:id="intlit1553" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1554">
+            <left xsi:type="Ref" xmi:id="ref1555" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1556">
+              <value xsi:type="IntLit" xmi:id="intlit1557" value="0"/>
+              <type xsi:type="Word" xmi:id="word1558">
+                <width xsi:type="IntLit" xmi:id="intlit1559" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1560" name="BLT">
+      <slots xsi:type="Macro" xmi:id="macro1561" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1562">
+          <ops xsi:type="Eq" xmi:id="eq1563">
+            <left xsi:type="Ref" xmi:id="ref1564" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1565">
+              <value xsi:type="IntLit" xmi:id="intlit1566" value="99"/>
+              <type xsi:type="Word" xmi:id="word1567">
+                <width xsi:type="IntLit" xmi:id="intlit1568" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1569">
+            <left xsi:type="Ref" xmi:id="ref1570" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1571">
+              <value xsi:type="IntLit" xmi:id="intlit1572" value="4"/>
+              <type xsi:type="Word" xmi:id="word1573">
+                <width xsi:type="IntLit" xmi:id="intlit1574" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1575" name="BGE">
+      <slots xsi:type="Macro" xmi:id="macro1576" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1577">
+          <ops xsi:type="Eq" xmi:id="eq1578">
+            <left xsi:type="Ref" xmi:id="ref1579" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1580">
+              <value xsi:type="IntLit" xmi:id="intlit1581" value="99"/>
+              <type xsi:type="Word" xmi:id="word1582">
+                <width xsi:type="IntLit" xmi:id="intlit1583" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1584">
+            <left xsi:type="Ref" xmi:id="ref1585" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1586">
+              <value xsi:type="IntLit" xmi:id="intlit1587" value="5"/>
+              <type xsi:type="Word" xmi:id="word1588">
+                <width xsi:type="IntLit" xmi:id="intlit1589" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1590" name="BLTU">
+      <slots xsi:type="Macro" xmi:id="macro1591" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1592">
+          <ops xsi:type="Eq" xmi:id="eq1593">
+            <left xsi:type="Ref" xmi:id="ref1594" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1595">
+              <value xsi:type="IntLit" xmi:id="intlit1596" value="99"/>
+              <type xsi:type="Word" xmi:id="word1597">
+                <width xsi:type="IntLit" xmi:id="intlit1598" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1599">
+            <left xsi:type="Ref" xmi:id="ref1600" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1601">
+              <value xsi:type="IntLit" xmi:id="intlit1602" value="6"/>
+              <type xsi:type="Word" xmi:id="word1603">
+                <width xsi:type="IntLit" xmi:id="intlit1604" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <items xsi:type="Item" xmi:id="item1605" name="BGEU">
+      <slots xsi:type="Macro" xmi:id="macro1606" name="decode" params="">
+        <body xsi:type="Conj" xmi:id="conj1607">
+          <ops xsi:type="Eq" xmi:id="eq1608">
+            <left xsi:type="Ref" xmi:id="ref1609" name="opc"/>
+            <right xsi:type="Const" xmi:id="const1610">
+              <value xsi:type="IntLit" xmi:id="intlit1611" value="99"/>
+              <type xsi:type="Word" xmi:id="word1612">
+                <width xsi:type="IntLit" xmi:id="intlit1613" value="7"/>
+              </type>
+            </right>
+          </ops>
+          <ops xsi:type="Eq" xmi:id="eq1614">
+            <left xsi:type="Ref" xmi:id="ref1615" name="f3"/>
+            <right xsi:type="Const" xmi:id="const1616">
+              <value xsi:type="IntLit" xmi:id="intlit1617" value="7"/>
+              <type xsi:type="Word" xmi:id="word1618">
+                <width xsi:type="IntLit" xmi:id="intlit1619" value="3"/>
+              </type>
+            </right>
+          </ops>
+        </body>
+      </slots>
+    </items>
+    <inputs xsi:type="Port" xmi:id="port1620" name="instr" origin="Core:instruction port">
+      <type xsi:type="Word" xmi:id="word1621">
+        <width xsi:type="IntLit" xmi:id="intlit1622" value="32"/>
+      </type>
+    </inputs>
+    <inputs xsi:type="Port" xmi:id="port1623" name="dmem_rdata" origin="Core:memory port">
+      <type xsi:type="Word" xmi:id="word1624">
+        <width xsi:type="IntParam" xmi:id="intparam1625" name="xlen"/>
+      </type>
+    </inputs>
+    <outputs xsi:type="Port" xmi:id="port1626" name="retire" origin="Core.microarch:{realization}">
+      <type xsi:type="Bool" xmi:id="bool1627"/>
+      <driver xsi:type="Ref" xmi:id="ref1628" name="ex_v"/>
+    </outputs>
+    <outputs xsi:type="Port" xmi:id="port1629" name="instr_ready" origin="Core.microarch:{realization}">
+      <type xsi:type="Bool" xmi:id="bool1630"/>
+      <driver xsi:type="Ref" xmi:id="ref1631" name="accept"/>
+    </outputs>
+    <outputs xsi:type="Port" xmi:id="port1632" name="dmem_we" origin="Core:memory port">
+      <type xsi:type="Bool" xmi:id="bool1633"/>
+      <driver xsi:type="Conj" xmi:id="conj1634">
+        <ops xsi:type="Ref" xmi:id="ref1635" name="ex_v"/>
+        <ops xsi:type="Disj" xmi:id="disj1636">
+          <ops xsi:type="ForEach" xmi:id="foreach1637" v="op" names="SW" skip="">
+            <body xsi:type="Ref" xmi:id="ref1638" name="is_sw"/>
+          </ops>
+        </ops>
+      </driver>
+    </outputs>
+    <outputs xsi:type="Port" xmi:id="port1639" name="dmem_addr" origin="Core:memory port">
+      <type xsi:type="Word" xmi:id="word1640">
+        <width xsi:type="IntParam" xmi:id="intparam1641" name="xlen"/>
+      </type>
+      <driver xsi:type="Ref" xmi:id="ref1642" name="mem_addr"/>
+    </outputs>
+    <outputs xsi:type="Port" xmi:id="port1643" name="dmem_wdata" origin="Core:memory port">
+      <type xsi:type="Word" xmi:id="word1644">
+        <width xsi:type="IntParam" xmi:id="intparam1645" name="xlen"/>
+      </type>
+      <driver xsi:type="Ref" xmi:id="ref1646" name="b"/>
+    </outputs>
+    <regs xsi:type="Register" xmi:id="register1647" name="pc" origin="Core:{name}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1648">
+        <width xsi:type="IntParam" xmi:id="intparam1649" name="xlen"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1650">
+        <value xsi:type="IntLit" xmi:id="intlit1651" value="0"/>
+        <type xsi:type="Word" xmi:id="word1652">
+          <width xsi:type="IntParam" xmi:id="intparam1653" name="xlen"/>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1654">
+        <cond xsi:type="Ref" xmi:id="ref1655" name="taken"/>
+        <ifTrue xsi:type="Ref" xmi:id="ref1656" name="target"/>
+        <ifFalse xsi:type="Ite" xmi:id="ite1657">
+          <cond xsi:type="Ref" xmi:id="ref1658" name="accept"/>
+          <ifTrue xsi:type="Add" xmi:id="add1659">
+            <left xsi:type="Ref" xmi:id="ref1660" name="pc"/>
+            <right xsi:type="Const" xmi:id="const1661">
+              <value xsi:type="IntLit" xmi:id="intlit1662" value="4"/>
+              <type xsi:type="Word" xmi:id="word1663">
+                <width xsi:type="IntParam" xmi:id="intparam1664" name="xlen"/>
+              </type>
+            </right>
+          </ifTrue>
+          <ifFalse xsi:type="Ref" xmi:id="ref1665" name="pc"/>
+        </ifFalse>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1666" name="ex_v" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Bool" xmi:id="bool1667"/>
+      <reset xsi:type="Const" xmi:id="const1668">
+        <value xsi:type="IntLit" xmi:id="intlit1669" value="0"/>
+        <type xsi:type="Bool" xmi:id="bool1670"/>
+      </reset>
+      <next xsi:type="Ref" xmi:id="ref1671" name="accept"/>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1672" name="ir" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1673">
+        <width xsi:type="IntLit" xmi:id="intlit1674" value="32"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1675">
+        <value xsi:type="IntLit" xmi:id="intlit1676" value="0"/>
+        <type xsi:type="Word" xmi:id="word1677">
+          <width xsi:type="IntLit" xmi:id="intlit1678" value="32"/>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1679">
+        <cond xsi:type="Ref" xmi:id="ref1680" name="accept"/>
+        <ifTrue xsi:type="Ref" xmi:id="ref1681" name="instr"/>
+        <ifFalse xsi:type="Ref" xmi:id="ref1682" name="ir"/>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1683" name="ex_pc" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1684">
+        <width xsi:type="IntParam" xmi:id="intparam1685" name="xlen"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1686">
+        <value xsi:type="IntLit" xmi:id="intlit1687" value="0"/>
+        <type xsi:type="Word" xmi:id="word1688">
+          <width xsi:type="IntParam" xmi:id="intparam1689" name="xlen"/>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1690">
+        <cond xsi:type="Ref" xmi:id="ref1691" name="accept"/>
+        <ifTrue xsi:type="Ref" xmi:id="ref1692" name="pc"/>
+        <ifFalse xsi:type="Ref" xmi:id="ref1693" name="ex_pc"/>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1694" name="a" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1695">
+        <width xsi:type="IntParam" xmi:id="intparam1696" name="xlen"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1697">
+        <value xsi:type="IntLit" xmi:id="intlit1698" value="0"/>
+        <type xsi:type="Word" xmi:id="word1699">
+          <width xsi:type="IntParam" xmi:id="intparam1700" name="xlen"/>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1701">
+        <cond xsi:type="Ref" xmi:id="ref1702" name="accept"/>
+        <ifTrue xsi:type="Ref" xmi:id="ref1703" name="d_a"/>
+        <ifFalse xsi:type="Ref" xmi:id="ref1704" name="a"/>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1705" name="b" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1706">
+        <width xsi:type="IntParam" xmi:id="intparam1707" name="xlen"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1708">
+        <value xsi:type="IntLit" xmi:id="intlit1709" value="0"/>
+        <type xsi:type="Word" xmi:id="word1710">
+          <width xsi:type="IntParam" xmi:id="intparam1711" name="xlen"/>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1712">
+        <cond xsi:type="Ref" xmi:id="ref1713" name="accept"/>
+        <ifTrue xsi:type="Ref" xmi:id="ref1714" name="d_b"/>
+        <ifFalse xsi:type="Ref" xmi:id="ref1715" name="b"/>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1716" name="wb_v" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Bool" xmi:id="bool1717"/>
+      <reset xsi:type="Const" xmi:id="const1718">
+        <value xsi:type="IntLit" xmi:id="intlit1719" value="0"/>
+        <type xsi:type="Bool" xmi:id="bool1720"/>
+      </reset>
+      <next xsi:type="Conj" xmi:id="conj1721">
+        <ops xsi:type="Ref" xmi:id="ref1722" name="ex_v"/>
+        <ops xsi:type="Ref" xmi:id="ref1723" name="wen"/>
+      </next>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1724" name="wb_rd" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1725">
+        <width xsi:type="IntLog2" xmi:id="intlog21726">
+          <op xsi:type="IntParam" xmi:id="intparam1727" name="nregs"/>
+        </width>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1728">
+        <value xsi:type="IntLit" xmi:id="intlit1729" value="0"/>
+        <type xsi:type="Word" xmi:id="word1730">
+          <width xsi:type="IntLog2" xmi:id="intlog21731">
+            <op xsi:type="IntParam" xmi:id="intparam1732" name="nregs"/>
+          </width>
+        </type>
+      </reset>
+      <next xsi:type="Ref" xmi:id="ref1733" name="rd"/>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1734" name="wb_data" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1735">
+        <width xsi:type="IntParam" xmi:id="intparam1736" name="xlen"/>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1737">
+        <value xsi:type="IntLit" xmi:id="intlit1738" value="0"/>
+        <type xsi:type="Word" xmi:id="word1739">
+          <width xsi:type="IntParam" xmi:id="intparam1740" name="xlen"/>
+        </type>
+      </reset>
+      <next xsi:type="Ref" xmi:id="ref1741" name="wdata"/>
+    </regs>
+    <regs xsi:type="Register" xmi:id="register1742" name="rf" origin="Core:{name}" monitor="false">
+      <type xsi:type="Array" xmi:id="array1743">
+        <size xsi:type="IntParam" xmi:id="intparam1744" name="nregs"/>
+        <elem xsi:type="Word" xmi:id="word1745">
+          <width xsi:type="IntParam" xmi:id="intparam1746" name="xlen"/>
+        </elem>
+      </type>
+      <reset xsi:type="Const" xmi:id="const1747">
+        <value xsi:type="IntLit" xmi:id="intlit1748" value="0"/>
+        <type xsi:type="Array" xmi:id="array1749">
+          <size xsi:type="IntParam" xmi:id="intparam1750" name="nregs"/>
+          <elem xsi:type="Word" xmi:id="word1751">
+            <width xsi:type="IntParam" xmi:id="intparam1752" name="xlen"/>
+          </elem>
+        </type>
+      </reset>
+      <next xsi:type="Ite" xmi:id="ite1753">
+        <cond xsi:type="Ref" xmi:id="ref1754" name="wb_v"/>
+        <ifTrue xsi:type="Update" xmi:id="update1755">
+          <array xsi:type="Ref" xmi:id="ref1756" name="rf"/>
+          <index xsi:type="Ref" xmi:id="ref1757" name="wb_rd"/>
+          <value xsi:type="Ref" xmi:id="ref1758" name="wb_data"/>
+        </ifTrue>
+        <ifFalse xsi:type="Ref" xmi:id="ref1759" name="rf"/>
+      </next>
+    </regs>
+    <wires xsi:type="Wire" xmi:id="wire1760" name="rs1_in" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1761">
+        <width xsi:type="IntLog2" xmi:id="intlog21762">
+          <op xsi:type="IntParam" xmi:id="intparam1763" name="nregs"/>
+        </width>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1764">
+        <hi xsi:type="IntAdd" xmi:id="intadd1765">
+          <left xsi:type="IntLit" xmi:id="intlit1766" value="15"/>
+          <right xsi:type="IntSub" xmi:id="intsub1767">
+            <left xsi:type="IntLog2" xmi:id="intlog21768">
+              <op xsi:type="IntParam" xmi:id="intparam1769" name="nregs"/>
+            </left>
+            <right xsi:type="IntLit" xmi:id="intlit1770" value="1"/>
+          </right>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1771" value="15"/>
+        <op xsi:type="Ref" xmi:id="ref1772" name="instr"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1773" name="rs2_in" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word1774">
+        <width xsi:type="IntLog2" xmi:id="intlog21775">
+          <op xsi:type="IntParam" xmi:id="intparam1776" name="nregs"/>
+        </width>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1777">
+        <hi xsi:type="IntAdd" xmi:id="intadd1778">
+          <left xsi:type="IntLit" xmi:id="intlit1779" value="20"/>
+          <right xsi:type="IntSub" xmi:id="intsub1780">
+            <left xsi:type="IntLog2" xmi:id="intlog21781">
+              <op xsi:type="IntParam" xmi:id="intparam1782" name="nregs"/>
+            </left>
+            <right xsi:type="IntLit" xmi:id="intlit1783" value="1"/>
+          </right>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1784" value="20"/>
+        <op xsi:type="Ref" xmi:id="ref1785" name="instr"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1786" name="opc" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1787">
+        <width xsi:type="IntLit" xmi:id="intlit1788" value="7"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1789">
+        <hi xsi:type="IntLit" xmi:id="intlit1790" value="6"/>
+        <lo xsi:type="IntLit" xmi:id="intlit1791" value="0"/>
+        <op xsi:type="Ref" xmi:id="ref1792" name="ir"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1793" name="f3" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1794">
+        <width xsi:type="IntLit" xmi:id="intlit1795" value="3"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1796">
+        <hi xsi:type="IntLit" xmi:id="intlit1797" value="14"/>
+        <lo xsi:type="IntLit" xmi:id="intlit1798" value="12"/>
+        <op xsi:type="Ref" xmi:id="ref1799" name="ir"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1800" name="f7" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1801">
+        <width xsi:type="IntLit" xmi:id="intlit1802" value="7"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1803">
+        <hi xsi:type="IntLit" xmi:id="intlit1804" value="31"/>
+        <lo xsi:type="IntLit" xmi:id="intlit1805" value="25"/>
+        <op xsi:type="Ref" xmi:id="ref1806" name="ir"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1807" name="rd" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1808">
+        <width xsi:type="IntLog2" xmi:id="intlog21809">
+          <op xsi:type="IntParam" xmi:id="intparam1810" name="nregs"/>
+        </width>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1811">
+        <hi xsi:type="IntAdd" xmi:id="intadd1812">
+          <left xsi:type="IntLit" xmi:id="intlit1813" value="7"/>
+          <right xsi:type="IntSub" xmi:id="intsub1814">
+            <left xsi:type="IntLog2" xmi:id="intlog21815">
+              <op xsi:type="IntParam" xmi:id="intparam1816" name="nregs"/>
+            </left>
+            <right xsi:type="IntLit" xmi:id="intlit1817" value="1"/>
+          </right>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1818" value="7"/>
+        <op xsi:type="Ref" xmi:id="ref1819" name="ir"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1820" name="imm_i12" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1821">
+        <width xsi:type="IntLit" xmi:id="intlit1822" value="12"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1823">
+        <hi xsi:type="IntLit" xmi:id="intlit1824" value="31"/>
+        <lo xsi:type="IntLit" xmi:id="intlit1825" value="20"/>
+        <op xsi:type="Ref" xmi:id="ref1826" name="ir"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1827" name="imm_iw" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1828">
+        <width xsi:type="IntMax" xmi:id="intmax1829">
+          <left xsi:type="IntParam" xmi:id="intparam1830" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1831" value="12"/>
+        </width>
+      </type>
+      <expr xsi:type="Extend" xmi:id="extend1832" sign="true">
+        <width xsi:type="IntMax" xmi:id="intmax1833">
+          <left xsi:type="IntParam" xmi:id="intparam1834" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1835" value="12"/>
+        </width>
+        <op xsi:type="Ref" xmi:id="ref1836" name="imm_i12"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1837" name="imm_i" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1838">
+        <width xsi:type="IntParam" xmi:id="intparam1839" name="xlen"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1840">
+        <hi xsi:type="IntSub" xmi:id="intsub1841">
+          <left xsi:type="IntParam" xmi:id="intparam1842" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1843" value="1"/>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1844" value="0"/>
+        <op xsi:type="Ref" xmi:id="ref1845" name="imm_iw"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1846" name="imm_s12" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1847">
+        <width xsi:type="IntLit" xmi:id="intlit1848" value="12"/>
+      </type>
+      <expr xsi:type="Concat" xmi:id="concat1849">
+        <ops xsi:type="Slice" xmi:id="slice1850">
+          <hi xsi:type="IntLit" xmi:id="intlit1851" value="31"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1852" value="25"/>
+          <op xsi:type="Ref" xmi:id="ref1853" name="ir"/>
+        </ops>
+        <ops xsi:type="Slice" xmi:id="slice1854">
+          <hi xsi:type="IntLit" xmi:id="intlit1855" value="11"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1856" value="7"/>
+          <op xsi:type="Ref" xmi:id="ref1857" name="ir"/>
+        </ops>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1858" name="imm_sw" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1859">
+        <width xsi:type="IntMax" xmi:id="intmax1860">
+          <left xsi:type="IntParam" xmi:id="intparam1861" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1862" value="12"/>
+        </width>
+      </type>
+      <expr xsi:type="Extend" xmi:id="extend1863" sign="true">
+        <width xsi:type="IntMax" xmi:id="intmax1864">
+          <left xsi:type="IntParam" xmi:id="intparam1865" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1866" value="12"/>
+        </width>
+        <op xsi:type="Ref" xmi:id="ref1867" name="imm_s12"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1868" name="imm_s" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1869">
+        <width xsi:type="IntParam" xmi:id="intparam1870" name="xlen"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1871">
+        <hi xsi:type="IntSub" xmi:id="intsub1872">
+          <left xsi:type="IntParam" xmi:id="intparam1873" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1874" value="1"/>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1875" value="0"/>
+        <op xsi:type="Ref" xmi:id="ref1876" name="imm_sw"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1877" name="imm_b13" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1878">
+        <width xsi:type="IntLit" xmi:id="intlit1879" value="13"/>
+      </type>
+      <expr xsi:type="Concat" xmi:id="concat1880">
+        <ops xsi:type="Slice" xmi:id="slice1881">
+          <hi xsi:type="IntLit" xmi:id="intlit1882" value="31"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1883" value="31"/>
+          <op xsi:type="Ref" xmi:id="ref1884" name="ir"/>
+        </ops>
+        <ops xsi:type="Slice" xmi:id="slice1885">
+          <hi xsi:type="IntLit" xmi:id="intlit1886" value="7"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1887" value="7"/>
+          <op xsi:type="Ref" xmi:id="ref1888" name="ir"/>
+        </ops>
+        <ops xsi:type="Slice" xmi:id="slice1889">
+          <hi xsi:type="IntLit" xmi:id="intlit1890" value="30"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1891" value="25"/>
+          <op xsi:type="Ref" xmi:id="ref1892" name="ir"/>
+        </ops>
+        <ops xsi:type="Slice" xmi:id="slice1893">
+          <hi xsi:type="IntLit" xmi:id="intlit1894" value="11"/>
+          <lo xsi:type="IntLit" xmi:id="intlit1895" value="8"/>
+          <op xsi:type="Ref" xmi:id="ref1896" name="ir"/>
+        </ops>
+        <ops xsi:type="Const" xmi:id="const1897">
+          <value xsi:type="IntLit" xmi:id="intlit1898" value="0"/>
+          <type xsi:type="Word" xmi:id="word1899">
+            <width xsi:type="IntLit" xmi:id="intlit1900" value="1"/>
+          </type>
+        </ops>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1901" name="imm_bw" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1902">
+        <width xsi:type="IntMax" xmi:id="intmax1903">
+          <left xsi:type="IntParam" xmi:id="intparam1904" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1905" value="13"/>
+        </width>
+      </type>
+      <expr xsi:type="Extend" xmi:id="extend1906" sign="true">
+        <width xsi:type="IntMax" xmi:id="intmax1907">
+          <left xsi:type="IntParam" xmi:id="intparam1908" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1909" value="13"/>
+        </width>
+        <op xsi:type="Ref" xmi:id="ref1910" name="imm_b13"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire1911" name="imm_b" origin="Core.instructions" monitor="false">
+      <type xsi:type="Word" xmi:id="word1912">
+        <width xsi:type="IntParam" xmi:id="intparam1913" name="xlen"/>
+      </type>
+      <expr xsi:type="Slice" xmi:id="slice1914">
+        <hi xsi:type="IntSub" xmi:id="intsub1915">
+          <left xsi:type="IntParam" xmi:id="intparam1916" name="xlen"/>
+          <right xsi:type="IntLit" xmi:id="intlit1917" value="1"/>
+        </hi>
+        <lo xsi:type="IntLit" xmi:id="intlit1918" value="0"/>
+        <op xsi:type="Ref" xmi:id="ref1919" name="imm_bw"/>
+      </expr>
+    </wires>
+    <wires xsi:type="ForEach" xmi:id="foreach1920" v="op" names="LUI" skip="">
+      <body xsi:type="Wire" xmi:id="wire1921" name="imm_lui32" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1922">
+          <width xsi:type="IntLit" xmi:id="intlit1923" value="32"/>
+        </type>
+        <expr xsi:type="Concat" xmi:id="concat1924">
+          <ops xsi:type="Slice" xmi:id="slice1925">
+            <hi xsi:type="IntLit" xmi:id="intlit1926" value="31"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1927" value="12"/>
+            <op xsi:type="Ref" xmi:id="ref1928" name="ir"/>
+          </ops>
+          <ops xsi:type="Const" xmi:id="const1929">
+            <value xsi:type="IntLit" xmi:id="intlit1930" value="0"/>
+            <type xsi:type="Word" xmi:id="word1931">
+              <width xsi:type="IntLit" xmi:id="intlit1932" value="12"/>
+            </type>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire1933" name="imm_lui" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1934">
+          <width xsi:type="IntParam" xmi:id="intparam1935" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice1936">
+          <hi xsi:type="IntSub" xmi:id="intsub1937">
+            <left xsi:type="IntParam" xmi:id="intparam1938" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit1939" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit1940" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref1941" name="imm_lui32"/>
+        </expr>
+      </body>
+    </wires>
+    <wires xsi:type="ForEach" xmi:id="foreach1942" v="op" names="AUIPC" skip="">
+      <body xsi:type="Wire" xmi:id="wire1943" name="imm_auipc32" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1944">
+          <width xsi:type="IntLit" xmi:id="intlit1945" value="32"/>
+        </type>
+        <expr xsi:type="Concat" xmi:id="concat1946">
+          <ops xsi:type="Slice" xmi:id="slice1947">
+            <hi xsi:type="IntLit" xmi:id="intlit1948" value="31"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1949" value="12"/>
+            <op xsi:type="Ref" xmi:id="ref1950" name="ir"/>
+          </ops>
+          <ops xsi:type="Const" xmi:id="const1951">
+            <value xsi:type="IntLit" xmi:id="intlit1952" value="0"/>
+            <type xsi:type="Word" xmi:id="word1953">
+              <width xsi:type="IntLit" xmi:id="intlit1954" value="12"/>
+            </type>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire1955" name="imm_auipc" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1956">
+          <width xsi:type="IntParam" xmi:id="intparam1957" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice1958">
+          <hi xsi:type="IntSub" xmi:id="intsub1959">
+            <left xsi:type="IntParam" xmi:id="intparam1960" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit1961" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit1962" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref1963" name="imm_auipc32"/>
+        </expr>
+      </body>
+    </wires>
+    <wires xsi:type="ForEach" xmi:id="foreach1964" v="op" names="JAL" skip="">
+      <body xsi:type="Wire" xmi:id="wire1965" name="imm_j21" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1966">
+          <width xsi:type="IntLit" xmi:id="intlit1967" value="21"/>
+        </type>
+        <expr xsi:type="Concat" xmi:id="concat1968">
+          <ops xsi:type="Slice" xmi:id="slice1969">
+            <hi xsi:type="IntLit" xmi:id="intlit1970" value="31"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1971" value="31"/>
+            <op xsi:type="Ref" xmi:id="ref1972" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice1973">
+            <hi xsi:type="IntLit" xmi:id="intlit1974" value="19"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1975" value="12"/>
+            <op xsi:type="Ref" xmi:id="ref1976" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice1977">
+            <hi xsi:type="IntLit" xmi:id="intlit1978" value="20"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1979" value="20"/>
+            <op xsi:type="Ref" xmi:id="ref1980" name="ir"/>
+          </ops>
+          <ops xsi:type="Slice" xmi:id="slice1981">
+            <hi xsi:type="IntLit" xmi:id="intlit1982" value="30"/>
+            <lo xsi:type="IntLit" xmi:id="intlit1983" value="21"/>
+            <op xsi:type="Ref" xmi:id="ref1984" name="ir"/>
+          </ops>
+          <ops xsi:type="Const" xmi:id="const1985">
+            <value xsi:type="IntLit" xmi:id="intlit1986" value="0"/>
+            <type xsi:type="Word" xmi:id="word1987">
+              <width xsi:type="IntLit" xmi:id="intlit1988" value="1"/>
+            </type>
+          </ops>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire1989" name="imm_jw" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word1990">
+          <width xsi:type="IntMax" xmi:id="intmax1991">
+            <left xsi:type="IntParam" xmi:id="intparam1992" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit1993" value="21"/>
+          </width>
+        </type>
+        <expr xsi:type="Extend" xmi:id="extend1994" sign="true">
+          <width xsi:type="IntMax" xmi:id="intmax1995">
+            <left xsi:type="IntParam" xmi:id="intparam1996" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit1997" value="21"/>
+          </width>
+          <op xsi:type="Ref" xmi:id="ref1998" name="imm_j21"/>
+        </expr>
+      </body>
+      <body xsi:type="Wire" xmi:id="wire1999" name="imm_j" origin="Core.instructions" monitor="false">
+        <type xsi:type="Word" xmi:id="word2000">
+          <width xsi:type="IntParam" xmi:id="intparam2001" name="xlen"/>
+        </type>
+        <expr xsi:type="Slice" xmi:id="slice2002">
+          <hi xsi:type="IntSub" xmi:id="intsub2003">
+            <left xsi:type="IntParam" xmi:id="intparam2004" name="xlen"/>
+            <right xsi:type="IntLit" xmi:id="intlit2005" value="1"/>
+          </hi>
+          <lo xsi:type="IntLit" xmi:id="intlit2006" value="0"/>
+          <op xsi:type="Ref" xmi:id="ref2007" name="imm_jw"/>
+        </expr>
+      </body>
+    </wires>
+    <wires xsi:type="ForEach" xmi:id="foreach2008" v="op" names="" skip="FENCE">
+      <body xsi:type="Wire" xmi:id="wire2009" name="is_{op.lower}" origin="Instruction:{op}" monitor="false">
+        <type xsi:type="Bool" xmi:id="bool2010"/>
+        <expr xsi:type="Use" xmi:id="use2011" name="decode" item="op"/>
+      </body>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2012" name="wen" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Bool" xmi:id="bool2013"/>
+      <expr xsi:type="Conj" xmi:id="conj2014">
+        <ops xsi:type="Disj" xmi:id="disj2015">
+          <ops xsi:type="ForEach" xmi:id="foreach2016" v="op" set="writers" names="" skip="">
+            <body xsi:type="Ref" xmi:id="ref2017" name="is_{op.lower}"/>
+          </ops>
+        </ops>
+        <ops xsi:type="Neg" xmi:id="neg2018">
+          <op xsi:type="Eq" xmi:id="eq2019">
+            <left xsi:type="Ref" xmi:id="ref2020" name="rd"/>
+            <right xsi:type="Const" xmi:id="const2021">
+              <value xsi:type="IntLit" xmi:id="intlit2022" value="0"/>
+              <type xsi:type="Word" xmi:id="word2023">
+                <width xsi:type="IntLog2" xmi:id="intlog22024">
+                  <op xsi:type="IntParam" xmi:id="intparam2025" name="nregs"/>
+                </width>
+              </type>
+            </right>
+          </op>
+        </ops>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2026" name="wdata" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word2027">
+        <width xsi:type="IntParam" xmi:id="intparam2028" name="xlen"/>
+      </type>
+      <expr xsi:type="Use" xmi:id="use2029" name="wdata">
+        <args xsi:type="Actual" xmi:id="actual2030" name="x">
+          <expr xsi:type="Ref" xmi:id="ref2031" name="a"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2032" name="y">
+          <expr xsi:type="Ref" xmi:id="ref2033" name="b"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2034" name="pcx">
+          <expr xsi:type="Ref" xmi:id="ref2035" name="ex_pc"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2036" name="d" text="is_"/>
+        <args xsi:type="Actual" xmi:id="actual2037" name="im" text="imm_"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2038" name="mem_addr" origin="Core:memory port" monitor="false">
+      <type xsi:type="Word" xmi:id="word2039">
+        <width xsi:type="IntParam" xmi:id="intparam2040" name="xlen"/>
+      </type>
+      <expr xsi:type="Case" xmi:id="case2041">
+        <arms xsi:type="ForEach" xmi:id="foreach2042" v="op" names="SW" skip="">
+          <body xsi:type="Arm" xmi:id="arm2043">
+            <cond xsi:type="Ref" xmi:id="ref2044" name="is_sw"/>
+            <value xsi:type="Add" xmi:id="add2045">
+              <left xsi:type="Ref" xmi:id="ref2046" name="a"/>
+              <right xsi:type="Ref" xmi:id="ref2047" name="imm_s"/>
+            </value>
+          </body>
+        </arms>
+        <otherwise xsi:type="Add" xmi:id="add2048">
+          <left xsi:type="Ref" xmi:id="ref2049" name="a"/>
+          <right xsi:type="Ref" xmi:id="ref2050" name="imm_i"/>
+        </otherwise>
+      </expr>
+    </wires>
+    <wires xsi:type="ForEach" xmi:id="foreach2051" v="op" names="JALR" skip="">
+      <body xsi:type="Wire" xmi:id="wire2052" name="jalr_t" origin="Core.microarch:{realization}" monitor="false">
+        <type xsi:type="Word" xmi:id="word2053">
+          <width xsi:type="IntParam" xmi:id="intparam2054" name="xlen"/>
+        </type>
+        <expr xsi:type="Add" xmi:id="add2055">
+          <left xsi:type="Ref" xmi:id="ref2056" name="a"/>
+          <right xsi:type="Ref" xmi:id="ref2057" name="imm_i"/>
+        </expr>
+      </body>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2058" name="taken" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Bool" xmi:id="bool2059"/>
+      <expr xsi:type="Conj" xmi:id="conj2060">
+        <ops xsi:type="Ref" xmi:id="ref2061" name="ex_v"/>
+        <ops xsi:type="Disj" xmi:id="disj2062">
+          <ops xsi:type="ForEach" xmi:id="foreach2063" v="op" set="branches" names="" skip="">
+            <body xsi:type="Conj" xmi:id="conj2064">
+              <ops xsi:type="Ref" xmi:id="ref2065" name="is_{op.lower}"/>
+              <ops xsi:type="Use" xmi:id="use2066" name="cond" item="op">
+                <args xsi:type="Actual" xmi:id="actual2067" name="x">
+                  <expr xsi:type="Ref" xmi:id="ref2068" name="a"/>
+                </args>
+                <args xsi:type="Actual" xmi:id="actual2069" name="y">
+                  <expr xsi:type="Ref" xmi:id="ref2070" name="b"/>
+                </args>
+              </ops>
+            </body>
+          </ops>
+          <ops xsi:type="ForEach" xmi:id="foreach2071" v="op" set="jumps" names="" skip="">
+            <body xsi:type="Ref" xmi:id="ref2072" name="is_{op.lower}"/>
+          </ops>
+        </ops>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2073" name="target" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word2074">
+        <width xsi:type="IntParam" xmi:id="intparam2075" name="xlen"/>
+      </type>
+      <expr xsi:type="Use" xmi:id="use2076" name="next_pc">
+        <args xsi:type="Actual" xmi:id="actual2077" name="pcv">
+          <expr xsi:type="Ref" xmi:id="ref2078" name="ex_pc"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2079" name="x">
+          <expr xsi:type="Ref" xmi:id="ref2080" name="a"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2081" name="y">
+          <expr xsi:type="Ref" xmi:id="ref2082" name="b"/>
+        </args>
+        <args xsi:type="Actual" xmi:id="actual2083" name="d" text="is_"/>
+        <args xsi:type="Actual" xmi:id="actual2084" name="im" text="imm_"/>
+        <args xsi:type="Actual" xmi:id="actual2085" name="jp" text=""/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2086" name="accept" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Bool" xmi:id="bool2087"/>
+      <expr xsi:type="Neg" xmi:id="neg2088">
+        <op xsi:type="Ref" xmi:id="ref2089" name="taken"/>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2090" name="d_a" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word2091">
+        <width xsi:type="IntParam" xmi:id="intparam2092" name="xlen"/>
+      </type>
+      <expr xsi:type="Ite" xmi:id="ite2093">
+        <cond xsi:type="Conj" xmi:id="conj2094">
+          <ops xsi:type="Ref" xmi:id="ref2095" name="ex_v"/>
+          <ops xsi:type="Ref" xmi:id="ref2096" name="wen"/>
+          <ops xsi:type="Eq" xmi:id="eq2097">
+            <left xsi:type="Ref" xmi:id="ref2098" name="rd"/>
+            <right xsi:type="Ref" xmi:id="ref2099" name="rs1_in"/>
+          </ops>
+        </cond>
+        <ifTrue xsi:type="Ref" xmi:id="ref2100" name="wdata"/>
+        <ifFalse xsi:type="Ite" xmi:id="ite2101">
+          <cond xsi:type="Conj" xmi:id="conj2102">
+            <ops xsi:type="Ref" xmi:id="ref2103" name="wb_v"/>
+            <ops xsi:type="Eq" xmi:id="eq2104">
+              <left xsi:type="Ref" xmi:id="ref2105" name="wb_rd"/>
+              <right xsi:type="Ref" xmi:id="ref2106" name="rs1_in"/>
+            </ops>
+          </cond>
+          <ifTrue xsi:type="Ref" xmi:id="ref2107" name="wb_data"/>
+          <ifFalse xsi:type="Index" xmi:id="index2108">
+            <array xsi:type="Ref" xmi:id="ref2109" name="rf"/>
+            <index xsi:type="Ref" xmi:id="ref2110" name="rs1_in"/>
+          </ifFalse>
+        </ifFalse>
+      </expr>
+    </wires>
+    <wires xsi:type="Wire" xmi:id="wire2111" name="d_b" origin="Core.microarch:{realization}" monitor="false">
+      <type xsi:type="Word" xmi:id="word2112">
+        <width xsi:type="IntParam" xmi:id="intparam2113" name="xlen"/>
+      </type>
+      <expr xsi:type="Ite" xmi:id="ite2114">
+        <cond xsi:type="Conj" xmi:id="conj2115">
+          <ops xsi:type="Ref" xmi:id="ref2116" name="ex_v"/>
+          <ops xsi:type="Ref" xmi:id="ref2117" name="wen"/>
+          <ops xsi:type="Eq" xmi:id="eq2118">
+            <left xsi:type="Ref" xmi:id="ref2119" name="rd"/>
+            <right xsi:type="Ref" xmi:id="ref2120" name="rs2_in"/>
+          </ops>
+        </cond>
+        <ifTrue xsi:type="Ref" xmi:id="ref2121" name="wdata"/>
+        <ifFalse xsi:type="Ite" xmi:id="ite2122">
+          <cond xsi:type="Conj" xmi:id="conj2123">
+            <ops xsi:type="Ref" xmi:id="ref2124" name="wb_v"/>
+            <ops xsi:type="Eq" xmi:id="eq2125">
+              <left xsi:type="Ref" xmi:id="ref2126" name="wb_rd"/>
+              <right xsi:type="Ref" xmi:id="ref2127" name="rs2_in"/>
+            </ops>
+          </cond>
+          <ifTrue xsi:type="Ref" xmi:id="ref2128" name="wb_data"/>
+          <ifFalse xsi:type="Index" xmi:id="index2129">
+            <array xsi:type="Ref" xmi:id="ref2130" name="rf"/>
+            <index xsi:type="Ref" xmi:id="ref2131" name="rs2_in"/>
+          </ifFalse>
+        </ifFalse>
+      </expr>
+    </wires>
+  </realization>
+</Brief>

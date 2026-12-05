@@ -1,0 +1,289 @@
+{
+ "comment": "nuXmv verdicts on the SMV of Brief2TLM -> fromTlm -> olToSmv, written by fromTlm.test.ts with TLM_WRITE_ORACLE=1 (commands go, check_invar; 60 s each at most). Verdicts in property order.",
+ "nuxmv": "This is nuXmv 2.2.0 (compiled on Fri May 29 13:28:37 2026)",
+ "briefs": {
+  "arb3_fixed": {
+   "sha256": "12318bad50b97dbbd74b4d9599abed07240c8ecf942af598670531b22f34a43b",
+   "verdicts": [
+    {
+     "name": "mutex",
+     "holds": true
+    },
+    {
+     "name": "no_spurious_grant",
+     "holds": true
+    },
+    {
+     "name": "priority",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_cpu",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_dma",
+     "holds": false
+    },
+    {
+     "name": "bounded_wait_io",
+     "holds": false
+    },
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 438
+  },
+  "arb3_fixed_a1": {
+   "sha256": "4f26150fa7dcb5ffb13e483c25bcba23b654d715d26af10e70b6dc3285d98352",
+   "verdicts": [
+    {
+     "name": "mutex",
+     "holds": true
+    },
+    {
+     "name": "no_spurious_grant",
+     "holds": true
+    },
+    {
+     "name": "priority",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_cpu",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_dma",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_io",
+     "holds": true
+    },
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 143
+  },
+  "arb3_rr": {
+   "sha256": "de3d3fa5c5ac43c0b713262b81a7a04752e73febcb9b562458995f0c8c2ba381",
+   "verdicts": [
+    {
+     "name": "mutex",
+     "holds": true
+    },
+    {
+     "name": "no_spurious_grant",
+     "holds": true
+    },
+    {
+     "name": "priority",
+     "holds": false
+    },
+    {
+     "name": "bounded_wait_cpu",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_dma",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_io",
+     "holds": true
+    },
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 156
+  },
+  "arb3_rr_a1": {
+   "sha256": "00af2b1b793c096cf25c4869388a64f663f86637c296ce024fdb6ae5278a98de",
+   "verdicts": [
+    {
+     "name": "mutex",
+     "holds": true
+    },
+    {
+     "name": "no_spurious_grant",
+     "holds": true
+    },
+    {
+     "name": "priority",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_cpu",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_dma",
+     "holds": true
+    },
+    {
+     "name": "bounded_wait_io",
+     "holds": true
+    },
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 131
+  },
+  "arbiter3": {
+   "sha256": "8fb5261dcc88f5ee02870487529986416baf467e52840f0827e35f08c773157a",
+   "verdicts": [
+    {
+     "name": "mutex",
+     "holds": true
+    },
+    {
+     "name": "no_spurious_grant",
+     "holds": true
+    },
+    {
+     "name": "priority",
+     "holds": true
+    },
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 108
+  },
+  "core_mc": {
+   "sha256": "255ebd9e009cfc41f0b39673576d40237ffa811f60b0c7589d0f1cb8c8fc6361",
+   "skipped": "over 60 s",
+   "ms": 60053
+  },
+  "core_mc4": {
+   "sha256": "0543d08438e0b5289b3dd54782102540045fdd170b411151bb8e2a1e8cf747de",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 31057
+  },
+  "core_pf4": {
+   "sha256": "cbfb2d109511f2ae71112db9c3b205ef12e165703be8a78dd5e00eda8e7c565f",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 19508
+  },
+  "core_ps4": {
+   "sha256": "ca075e6398b598577333aa4863cc6e9f5ee0a805584f8c417217a04aa8145eb4",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 24408
+  },
+  "rv_mc32": {
+   "sha256": "1772c13046e935fd557ad4e06ebb81f6fc4ab919e7760c8cf0617898c8e4cd5b",
+   "skipped": "over 60 s",
+   "ms": 60013
+  },
+  "rv_mc32_p1": {
+   "sha256": "1772c13046e935fd557ad4e06ebb81f6fc4ab919e7760c8cf0617898c8e4cd5b",
+   "skipped": "over 60 s",
+   "ms": 60055
+  },
+  "rv_mc4": {
+   "sha256": "7dfc6c7c643539ccdd0427f800996b1b0c53109ce0e0fee75a068b68359d1542",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 46125
+  },
+  "rv_mc8": {
+   "sha256": "0846d01373578d2425e9dca43ee9752aaf8e16e0f496bd61f4dea9fe0d78172a",
+   "skipped": "over 60 s",
+   "ms": 60064
+  },
+  "rv_pf32": {
+   "sha256": "f7587c24a6a0e0112ffa6e5ac0f8dd5cf3f275195c0aa329c14376b679a2bbdc",
+   "skipped": "over 60 s",
+   "ms": 60013
+  },
+  "rv_pf32_p1": {
+   "sha256": "f7587c24a6a0e0112ffa6e5ac0f8dd5cf3f275195c0aa329c14376b679a2bbdc",
+   "skipped": "over 60 s",
+   "ms": 60007
+  },
+  "rv_pf4": {
+   "sha256": "852b8e55486d384835b9cb1afa02f5fa27b1e073b8bcbc660a205f2ad96dd115",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 49374
+  },
+  "rv_pf4_p1": {
+   "sha256": "852b8e55486d384835b9cb1afa02f5fa27b1e073b8bcbc660a205f2ad96dd115",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 33566
+  },
+  "rv_pf8": {
+   "sha256": "49b8f13b71eed16341317bec848eddba2b782e397c0b8fe27da316ad16a4697a",
+   "skipped": "over 60 s",
+   "ms": 60165
+  },
+  "rv_ps4": {
+   "sha256": "b827b91ac1c7df234b9c186167f6786e2f03fb5d58142f1fdfacc2c7322d6768",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 27951
+  },
+  "rv_ps4_p1": {
+   "sha256": "b827b91ac1c7df234b9c186167f6786e2f03fb5d58142f1fdfacc2c7322d6768",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 25812
+  },
+  "rv_ps4_p2": {
+   "sha256": "b827b91ac1c7df234b9c186167f6786e2f03fb5d58142f1fdfacc2c7322d6768",
+   "verdicts": [
+    {
+     "name": "no_halt",
+     "holds": true
+    }
+   ],
+   "ms": 45204
+  }
+ }
+}

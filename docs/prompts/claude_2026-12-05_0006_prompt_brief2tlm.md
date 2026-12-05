@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0006
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · 9417a3896 · 21 kernel Briefs, 5 arbiter verdicts equal micron-proto, 7 cores skipped over 60 s · hard-stop reviewed by the chat
 Lane: full (example sources, one bridge file and its test; no critical zone)
 Depends: P-2026-12-04-1906 (TLM discovery, merged by P-2026-12-04-1954), P-2026-12-04-1905 (SyncRTL example, merged by P-2026-12-04-2039)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-05 00:04 «ok alle raccomandazioni» on questions A to F of the TLM discovery)

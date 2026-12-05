@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="Brief" nsURI="http://jjodel.io/hw/brief/kernel" nsPrefix="brief">
+  <!-- The kernel Brief (decision 36, 2026-11-05): one Brief language for every domain, lowered to SyncRTL by one
+       transformation (transformation/Brief2SyncRTL.jjtl) that knows no domain. What is domain specific is in the
+       library and the realization template a Brief contains: items with properties and expression slots, sets,
+       macros, requirement patterns by kind, and parametric SyncRTL with four template constructs (ForEach, Use,
+       Arg, integer expressions). Names and origins are patterns: {v} is the value bound to v, {v.lower} the same
+       in lower case, {v.key} the text property key of the element bound to v. Written by build_ecore.py. -->
+  <!-- A design: its parameters, the items it picks from its library, items of its own, its requirements, the library and the realization template it uses (contained: JjTL has no multi-model source yet). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Brief">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="params" upperBound="-1" eType="#//Param" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="picks" upperBound="-1" eType="#//Pick" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="items" upperBound="-1" eType="#//Item" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="requirements" upperBound="-1" eType="#//Requirement" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="lib" eType="#//Library" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="realization" eType="#//Template" containment="true"/>
+  </eClassifiers>
+  <!-- A parameter of the design (xlen, nregs). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Param">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+  </eClassifiers>
+  <!-- An item of the library the design uses, by name. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Pick">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- An element of a domain (an instruction, a requester): integer properties and named expression slots (semantics in the library, the design's decoder in the template), the generic form of decision 36 option A1. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Item">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="props" upperBound="-1" eType="#//Prop" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="texts" upperBound="-1" eType="#//Text" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="slots" upperBound="-1" eType="#//Macro" containment="true"/>
+  </eClassifiers>
+  <!-- An integer property (ELong: encodings above 2^31-1). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Prop">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="key" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
+  </eClassifiers>
+  <!-- A string property. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Text">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="key" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- A requirement of the design: its kind selects the patterns that lower it. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Requirement">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="props" upperBound="-1" eType="#//Prop" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="texts" upperBound="-1" eType="#//Text" containment="true"/>
+  </eClassifiers>
+  <!-- What a standard or a domain provides once: items, named sets of items, macros (shared fragments, the specification) and requirement patterns by kind. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Library">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="items" upperBound="-1" eType="#//Item" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="sets" upperBound="-1" eType="#//ItemSet" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="macros" upperBound="-1" eType="#//Macro" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="patterns" upperBound="-1" eType="#//Pattern" containment="true"/>
+  </eClassifiers>
+  <!-- An ordered list of item names, separated by spaces. -->
+  <eClassifiers xsi:type="ecore:EClass" name="ItemSet">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="names" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- A named fragment with parameters (names separated by spaces); a slot of an item is one. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Macro">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="params" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="body" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <!-- The specification side: monitors, assumptions and properties over the observables the realization exposes. With `kind`, appended for each requirement of that kind, the requirement bound as `req`; with `kinds` instead (names separated by spaces), an observer shared by those kinds, appended once when the Brief has a requirement of one of them (the reference model and shadow state several requirements read). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Pattern">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kinds" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="regs" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="wires" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="properties" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <!-- A realization, the design side only: the structure of a module as parametric SyncRTL (no monitor, no property: everything for verification comes from the library's patterns), its own data for the library's items (`items`, matched by name: the design's decoder of an instruction), and the observables it exposes to the patterns (the observation contract). -->
+  <eClassifiers xsi:type="ecore:EClass" name="Template">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="exposes" upperBound="-1" eType="#//Actual" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="items" upperBound="-1" eType="#//Item" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="outputs" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="regs" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="wires" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <!-- Anything that may appear where a SyncRTL element or expression is expected. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Node" abstract="true"/>
+  <!-- Its body once per item the Brief picks (in the order of `names`, of the set `set`, or of the library, less `skip`), or per item of the Brief (`own`), or per requirement of `kind`, or per integer from `start` (0 when absent) up to `stop` excluded (when `stop` is given); `v` binds the name or the integer; `where` filters. -->
+  <eClassifiers xsi:type="ecore:EClass" name="ForEach" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="v" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="set" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="names" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="skip" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="own" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="where" eType="#//Cond" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="body" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="start" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="stop" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <!-- The expansion of a macro of the library, or of the slot `name` of the item bound to `item`. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Use" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="item" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="args" upperBound="-1" eType="#//Actual" containment="true"/>
+  </eClassifiers>
+  <!-- An argument: an expression (a closure over the call site) or a string pattern. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Actual">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="text" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="expr" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <!-- The expression bound to a parameter. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Arg" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- A condition on bound items. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Cond" abstract="true"/>
+  <eClassifiers xsi:type="ecore:EClass" name="CondLt" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="CondLe" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="CondEq" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <!-- Two names bound to the same item. -->
+  <eClassifiers xsi:type="ecore:EClass" name="CondSame" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="left" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="right" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="CondNot" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Cond" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="CondAnd" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Cond" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="CondOr" eSuperTypes="#//Cond">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Cond" containment="true"/>
+  </eClassifiers>
+  <!-- An integer computed at lowering time. -->
+  <eClassifiers xsi:type="ecore:EClass" name="IntExpr" abstract="true"/>
+  <eClassifiers xsi:type="ecore:EClass" name="IntLit" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="IntParam" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- The property `key` of the item bound to `item`. -->
+  <eClassifiers xsi:type="ecore:EClass" name="IntProp" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="item" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="key" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <!-- The number of the Brief's own items. -->
+  <eClassifiers xsi:type="ecore:EClass" name="IntCount" eSuperTypes="#//IntExpr"/>
+  <eClassifiers xsi:type="ecore:EClass" name="IntAdd" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="IntSub" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="IntMax" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="IntLog2" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="IntMul" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <!-- Integer division of non-negative integers, rounded down, or up when `ceil` (datasheet times to cycles: ceil(t_ps / tCK_ps)). -->
+  <eClassifiers xsi:type="ecore:EClass" name="IntDiv" eSuperTypes="#//IntExpr">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="ceil" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Ref" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Const" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="value" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Bool" eSuperTypes="#//Node"/>
+  <eClassifiers xsi:type="ecore:EClass" name="Word" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="width" eType="#//IntExpr" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Array" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="size" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="elem" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Neg" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Conj" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Disj" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Concat" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ops" upperBound="-1" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Ite" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="cond" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ifTrue" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="ifFalse" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Case" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="arms" upperBound="-1" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="otherwise" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Arm" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="cond" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="value" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Slice" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="hi" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="lo" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Extend" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="width" eType="#//IntExpr" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="sign" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Index" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="array" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="index" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Update" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="array" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="index" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="value" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Eq" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Implies" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Le" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Add" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Sub" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitAnd" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitOr" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BitXor" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Shl" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Shr" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Sra" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="left" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="right" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Globally" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Next" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Prev" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="op" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Port" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="driver" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Register" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="monitor" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="reset" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="next" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Wire" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="monitor" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="type" eType="#//Node" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="expr" eType="#//Node" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="Property" eSuperTypes="#//Node">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="origin" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="expr" eType="#//Node" containment="true"/>
+  </eClassifiers>
+</ecore:EPackage>

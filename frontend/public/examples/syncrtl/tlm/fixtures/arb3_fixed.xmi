@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A kernel Brief (decision 36): the design, its library and its realization template. Written by kernel/kxmi.py. -->
+<Brief xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://jjodel.io/hw/brief/kernel" xmi:id="brief1" name="arb3_fixed">
+  <items xsi:type="Item" xmi:id="item2" name="cpu">
+    <props xsi:type="Prop" xmi:id="prop3" key="priority" value="0"/>
+  </items>
+  <items xsi:type="Item" xmi:id="item4" name="dma">
+    <props xsi:type="Prop" xmi:id="prop5" key="priority" value="1"/>
+  </items>
+  <items xsi:type="Item" xmi:id="item6" name="io">
+    <props xsi:type="Prop" xmi:id="prop7" key="priority" value="2"/>
+  </items>
+  <requirements xsi:type="Requirement" xmi:id="requirement8" name="mutex" kind="MUTEX"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement9" name="no_spurious_grant" kind="NO_SPURIOUS_GRANT"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement10" name="priority" kind="PRIORITY"/>
+  <requirements xsi:type="Requirement" xmi:id="requirement11" name="bounded_wait_cpu" kind="BOUNDED_WAIT">
+    <props xsi:type="Prop" xmi:id="prop12" key="bound" value="3"/>
+    <texts xsi:type="Text" xmi:id="text13" key="requester" value="cpu"/>
+  </requirements>
+  <requirements xsi:type="Requirement" xmi:id="requirement14" name="bounded_wait_dma" kind="BOUNDED_WAIT">
+    <props xsi:type="Prop" xmi:id="prop15" key="bound" value="3"/>
+    <texts xsi:type="Text" xmi:id="text16" key="requester" value="dma"/>
+  </requirements>
+  <requirements xsi:type="Requirement" xmi:id="requirement17" name="bounded_wait_io" kind="BOUNDED_WAIT">
+    <props xsi:type="Prop" xmi:id="prop18" key="bound" value="3"/>
+    <texts xsi:type="Text" xmi:id="text19" key="requester" value="io"/>
+  </requirements>
+  <lib xsi:type="Library" xmi:id="library20" name="arbitration">
+    <macros xsi:type="Macro" xmi:id="macro21" name="inputs" params="">
+      <body xsi:type="ForEach" xmi:id="foreach22" v="q" names="" skip="" own="true">
+        <body xsi:type="Port" xmi:id="port23" name="req_{q}" origin="Requester:{q}">
+          <type xsi:type="Bool" xmi:id="bool24"/>
+        </body>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro25" name="outputs" params="">
+      <body xsi:type="ForEach" xmi:id="foreach26" v="q" names="" skip="" own="true">
+        <body xsi:type="Port" xmi:id="port27" name="grant_{q}" origin="Requester:{q}">
+          <type xsi:type="Bool" xmi:id="bool28"/>
+          <driver xsi:type="Ref" xmi:id="ref29" name="grant_{q}_r"/>
+        </body>
+      </body>
+    </macros>
+    <macros xsi:type="Macro" xmi:id="macro30" name="grants" params="">
+      <body xsi:type="ForEach" xmi:id="foreach31" v="q" names="" skip="" own="true">
+        <body xsi:type="Register" xmi:id="register32" name="grant_{q}_r" origin="Requester:{q}" monitor="false">
+          <type xsi:type="Bool" xmi:id="bool33"/>
+          <reset xsi:type="Const" xmi:id="const34">
+            <value xsi:type="IntLit" xmi:id="intlit35" value="0"/>
+            <type xsi:type="Bool" xmi:id="bool36"/>
+          </reset>
+          <next xsi:type="Ref" xmi:id="ref37" name="sel_{q}"/>
+        </body>
+      </body>
+    </macros>
+    <patterns xsi:type="Pattern" xmi:id="pattern38" kind="MUTEX">
+      <properties xsi:type="Property" xmi:id="property39" name="{req}" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Conj" xmi:id="conj40">
+          <ops xsi:type="ForEach" xmi:id="foreach41" v="q" names="" skip="" own="true">
+            <body xsi:type="Conj" xmi:id="conj42">
+              <ops xsi:type="ForEach" xmi:id="foreach43" v="r" names="" skip="" own="true">
+                <where xsi:type="CondLt" xmi:id="condlt44">
+                  <left xsi:type="IntProp" xmi:id="intprop45" item="q" key="priority"/>
+                  <right xsi:type="IntProp" xmi:id="intprop46" item="r" key="priority"/>
+                </where>
+                <body xsi:type="Neg" xmi:id="neg47">
+                  <op xsi:type="Conj" xmi:id="conj48">
+                    <ops xsi:type="ForEach" xmi:id="foreach49" v="s" names="" skip="" own="true">
+                      <where xsi:type="CondOr" xmi:id="condor50">
+                        <ops xsi:type="CondSame" xmi:id="condsame51" left="s" right="q"/>
+                        <ops xsi:type="CondSame" xmi:id="condsame52" left="s" right="r"/>
+                      </where>
+                      <body xsi:type="Ref" xmi:id="ref53" name="grant_{s}"/>
+                    </ops>
+                  </op>
+                </body>
+              </ops>
+            </body>
+          </ops>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern54" kind="NO_SPURIOUS_GRANT">
+      <properties xsi:type="Property" xmi:id="property55" name="{req}" origin="Requirement:{req}" kind="LTL">
+        <expr xsi:type="Globally" xmi:id="globally56">
+          <op xsi:type="Conj" xmi:id="conj57">
+            <ops xsi:type="ForEach" xmi:id="foreach58" v="q" names="" skip="" own="true">
+              <body xsi:type="Implies" xmi:id="implies59">
+                <left xsi:type="Ref" xmi:id="ref60" name="grant_{q}"/>
+                <right xsi:type="Prev" xmi:id="prev61">
+                  <op xsi:type="Ref" xmi:id="ref62" name="req_{q}"/>
+                </right>
+              </body>
+            </ops>
+          </op>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern63" kind="PRIORITY">
+      <properties xsi:type="Property" xmi:id="property64" name="{req}" origin="Requirement:{req}" kind="LTL">
+        <expr xsi:type="Globally" xmi:id="globally65">
+          <op xsi:type="Conj" xmi:id="conj66">
+            <ops xsi:type="ForEach" xmi:id="foreach67" v="q" names="" skip="" own="true">
+              <body xsi:type="Conj" xmi:id="conj68">
+                <ops xsi:type="ForEach" xmi:id="foreach69" v="r" names="" skip="" own="true">
+                  <where xsi:type="CondLt" xmi:id="condlt70">
+                    <left xsi:type="IntProp" xmi:id="intprop71" item="q" key="priority"/>
+                    <right xsi:type="IntProp" xmi:id="intprop72" item="r" key="priority"/>
+                  </where>
+                  <body xsi:type="Implies" xmi:id="implies73">
+                    <left xsi:type="Conj" xmi:id="conj74">
+                      <ops xsi:type="ForEach" xmi:id="foreach75" v="s" names="" skip="" own="true">
+                        <where xsi:type="CondOr" xmi:id="condor76">
+                          <ops xsi:type="CondSame" xmi:id="condsame77" left="s" right="q"/>
+                          <ops xsi:type="CondSame" xmi:id="condsame78" left="s" right="r"/>
+                        </where>
+                        <body xsi:type="Ref" xmi:id="ref79" name="req_{s}"/>
+                      </ops>
+                    </left>
+                    <right xsi:type="Next" xmi:id="next80">
+                      <op xsi:type="Neg" xmi:id="neg81">
+                        <op xsi:type="Ref" xmi:id="ref82" name="grant_{r}"/>
+                      </op>
+                    </right>
+                  </body>
+                </ops>
+              </body>
+            </ops>
+          </op>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern83" kind="BOUNDED_WAIT">
+      <regs xsi:type="Register" xmi:id="register84" name="wait_{req.requester}" origin="Requirement:{req}" monitor="true">
+        <type xsi:type="Word" xmi:id="word85">
+          <width xsi:type="IntLit" xmi:id="intlit86" value="4"/>
+        </type>
+        <reset xsi:type="Const" xmi:id="const87">
+          <value xsi:type="IntLit" xmi:id="intlit88" value="0"/>
+          <type xsi:type="Word" xmi:id="word89">
+            <width xsi:type="IntLit" xmi:id="intlit90" value="4"/>
+          </type>
+        </reset>
+        <next xsi:type="Ite" xmi:id="ite91">
+          <cond xsi:type="Conj" xmi:id="conj92">
+            <ops xsi:type="Ref" xmi:id="ref93" name="req_{req.requester}"/>
+            <ops xsi:type="Neg" xmi:id="neg94">
+              <op xsi:type="Ref" xmi:id="ref95" name="grant_{req.requester}"/>
+            </ops>
+          </cond>
+          <ifTrue xsi:type="Add" xmi:id="add96">
+            <left xsi:type="Ref" xmi:id="ref97" name="wait_{req.requester}"/>
+            <right xsi:type="Const" xmi:id="const98">
+              <value xsi:type="IntLit" xmi:id="intlit99" value="1"/>
+              <type xsi:type="Word" xmi:id="word100">
+                <width xsi:type="IntLit" xmi:id="intlit101" value="4"/>
+              </type>
+            </right>
+          </ifTrue>
+          <ifFalse xsi:type="Const" xmi:id="const102">
+            <value xsi:type="IntLit" xmi:id="intlit103" value="0"/>
+            <type xsi:type="Word" xmi:id="word104">
+              <width xsi:type="IntLit" xmi:id="intlit105" value="4"/>
+            </type>
+          </ifFalse>
+        </next>
+      </regs>
+      <properties xsi:type="Property" xmi:id="property106" name="{req}" origin="Requirement:{req}" kind="INVAR">
+        <expr xsi:type="Le" xmi:id="le107">
+          <left xsi:type="Ref" xmi:id="ref108" name="wait_{req.requester}"/>
+          <right xsi:type="Const" xmi:id="const109">
+            <value xsi:type="IntProp" xmi:id="intprop110" item="req" key="bound"/>
+            <type xsi:type="Word" xmi:id="word111">
+              <width xsi:type="IntLit" xmi:id="intlit112" value="4"/>
+            </type>
+          </right>
+        </expr>
+      </properties>
+    </patterns>
+    <patterns xsi:type="Pattern" xmi:id="pattern113" kind="ONE_AT_A_TIME">
+      <properties xsi:type="Property" xmi:id="property114" name="{req}" origin="Assumption:{req}" kind="ASSUME">
+        <expr xsi:type="Conj" xmi:id="conj115">
+          <ops xsi:type="ForEach" xmi:id="foreach116" v="q" names="" skip="" own="true">
+            <body xsi:type="Conj" xmi:id="conj117">
+              <ops xsi:type="ForEach" xmi:id="foreach118" v="r" names="" skip="" own="true">
+                <where xsi:type="CondLt" xmi:id="condlt119">
+                  <left xsi:type="IntProp" xmi:id="intprop120" item="q" key="priority"/>
+                  <right xsi:type="IntProp" xmi:id="intprop121" item="r" key="priority"/>
+                </where>
+                <body xsi:type="Neg" xmi:id="neg122">
+                  <op xsi:type="Conj" xmi:id="conj123">
+                    <ops xsi:type="ForEach" xmi:id="foreach124" v="s" names="" skip="" own="true">
+                      <where xsi:type="CondOr" xmi:id="condor125">
+                        <ops xsi:type="CondSame" xmi:id="condsame126" left="s" right="q"/>
+                        <ops xsi:type="CondSame" xmi:id="condsame127" left="s" right="r"/>
+                      </where>
+                      <body xsi:type="Ref" xmi:id="ref128" name="req_{s}"/>
+                    </ops>
+                  </op>
+                </body>
+              </ops>
+            </body>
+          </ops>
+        </expr>
+      </properties>
+    </patterns>
+  </lib>
+  <realization xsi:type="Template" xmi:id="template129" name="FIXED" origin="Arbiter:{name}">
+    <inputs xsi:type="Use" xmi:id="use130" name="inputs"/>
+    <outputs xsi:type="Use" xmi:id="use131" name="outputs"/>
+    <regs xsi:type="Use" xmi:id="use132" name="grants"/>
+    <wires xsi:type="ForEach" xmi:id="foreach133" v="q" names="" skip="" own="true">
+      <body xsi:type="Wire" xmi:id="wire134" name="sel_{q}" origin="Requester:{q}" monitor="false">
+        <type xsi:type="Bool" xmi:id="bool135"/>
+        <expr xsi:type="Conj" xmi:id="conj136">
+          <ops xsi:type="Ref" xmi:id="ref137" name="req_{q}"/>
+          <ops xsi:type="ForEach" xmi:id="foreach138" v="r" names="" skip="" own="true">
+            <where xsi:type="CondLt" xmi:id="condlt139">
+              <left xsi:type="IntProp" xmi:id="intprop140" item="r" key="priority"/>
+              <right xsi:type="IntProp" xmi:id="intprop141" item="q" key="priority"/>
+            </where>
+            <body xsi:type="Neg" xmi:id="neg142">
+              <op xsi:type="Ref" xmi:id="ref143" name="req_{r}"/>
+            </body>
+          </ops>
+        </expr>
+      </body>
+    </wires>
+  </realization>
+</Brief>

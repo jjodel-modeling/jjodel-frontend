@@ -1,0 +1,334 @@
+transformation Brief2TLM
+from Brief
+to TLM
+
+-- A kernel Brief lowered to Transaction-Level Modeling (lane L4, P-2026-12-05-0006): the "what" of the Brief, with no
+-- realization template. Two families, told apart by the picks.
+--
+--   arbiter  the Brief's items are the requesters (prop priority); one request, one withdraw (R-HWF-14) and one grant
+--            transaction per requester, the arbitration policy (the realization's name, FIXED or ROUND_ROBIN) in the
+--            guard of the grant (R-HWF-9), one property per requirement, bounds read in grants to others (R-HWF-10).
+--            ONE_AT_A_TIME is an assumption: it becomes a guard of the request, since OL-Core has no ASSUME (gap G5).
+--   core     the Brief's picks from rv32i: one operation per pick, enabled by its decode (mask and match of the
+--            library item), its effect from the template-free slots of the library "<lib>.tlm" (R-HWF-11), handed in
+--            the same source as a second root. Registers are objects x1..x(nregs-1) of one class (R-HWF-13); a
+--            register read is a chain over the index field. The operands and the result are operation parameters fixed
+--            by the guard, so that the text stays linear in nregs. Core requirements speak of the realization (hazards,
+--            retirement order, conformance to this very ISA): no property at this level.
+--
+-- Every program gets the property no_halt. Expressions are JjEL text; the bridge fromTlm.ts parses them. A conjunction
+-- or disjunction is never empty and a single operand is never wrapped (conj, disj).
+
+-- ------------------------------------------------------------------ text
+helper prop(i: Any, key: String) -> Int { (forall p in i.props such that p.key == key : p.value).first() }
+helper text(i: Any, key: String) -> String { (forall p in i.texts such that p.key == key : p.value).first() }
+helper param(b: Any, key: String) -> Int { (forall p in b.params such that p.name == key : p.value).first() }
+helper present(xs: Any) -> Any { xs.filter(x => x != null and x != "") }
+helper conj(xs: Any) -> String {
+    if present(xs).size() == 0 then "true"
+    else if present(xs).size() == 1 then present(xs).first()
+    else present(xs).map(x => "(" + x + ")").join(" and ")
+}
+helper disj(xs: Any) -> String {
+    if present(xs).size() == 0 then "false"
+    else if present(xs).size() == 1 then present(xs).first()
+    else present(xs).map(x => "(" + x + ")").join(" or ")
+}
+helper val(cx: Any, k: String) -> Any { (forall p in cx such that p.k == k : p.v).first() }
+helper subst(cx: Any, s: String) -> String {
+    if s == null then null
+    else (forall p in s.split("{") : if p.contains("}") then val(cx, p.split("}").first()) + p.split("}").last() else p).join("")
+}
+
+-- ------------------------------------------------------------------ records to TLM elements
+helper bool(n: String, init: String) -> Any { { name: n, type: "boolean", lo: null, hi: null, width: null, literals: null, init: init } }
+helper rng(n: String, lo: Int, hi: Int, init: String) -> Any { { name: n, type: "range", lo: lo, hi: hi, width: null, literals: null, init: init } }
+helper wrd(n: String, w: Int, init: String) -> Any { { name: n, type: "word", lo: null, hi: null, width: w, literals: null, init: init } }
+helper enm(n: String, lits: String, init: String) -> Any { { name: n, type: "enum", lo: null, hi: null, width: null, literals: lits, init: init } }
+helper set(t: String, v: String) -> Any { { t: t, v: v } }
+helper op(n: String, origin: String, guard: String, params: Any, body: Any, tx: Any, dec: Any) -> Any {
+    { name: n, origin: origin, guard: guard, params: params, body: body, tx: tx, dec: dec }
+}
+helper cls(n: String, origin: String, role: String, states: Any, params: Any, refs: Any, ops: Any) -> Any {
+    { name: n, origin: origin, role: role, states: states, params: params, refs: refs, ops: ops }
+}
+helper obj(n: String, c: String, values: Any) -> Any { { name: n, cls: c, values: values } }
+helper prp(n: String, origin: String, f: String) -> Any { { name: n, origin: origin, f: f } }
+
+rule mkState(x) -> State {
+    name := x.name
+    type := x.type
+    lo := x.lo
+    hi := x.hi
+    width := x.width
+    literals := x.literals
+    init := x.init
+}
+rule mkParam(x) -> Param {
+    name := x.name
+    type := x.type
+    lo := x.lo
+    hi := x.hi
+    width := x.width
+    literals := x.literals
+}
+rule mkOpParam(x) -> OpParam {
+    name := x.name
+    type := x.type
+    lo := x.lo
+    hi := x.hi
+    width := x.width
+    literals := x.literals
+}
+rule mkInput(x) -> EnvInput {
+    name := x.name
+    type := x.type
+    width := x.width
+}
+rule mkRef(x) -> Reference {
+    name := x.name
+    target := x.target
+    lower := 1
+    upper := 1
+}
+rule mkAssign(x) -> Assign {
+    target := x.t
+    value := x.v
+}
+rule mkTx(x) -> Transaction { initiator := x.initiator }
+rule mkDecode(x) -> Decode {
+    inputName := "instr"
+    mask := x.mask
+    match := x.match
+}
+rule mkOp(x) -> Operation {
+    name := x.name
+    origin := x.origin
+    guard := x.guard
+    params := forall p in x.params : mkOpParam(p)
+    body := forall a in x.body : mkAssign(a)
+    transaction := if x.tx == null then null else mkTx(x.tx)
+    decode := if x.dec == null then null else mkDecode(x.dec)
+}
+rule mkClass(x) -> ComponentClass {
+    name := x.name
+    origin := x.origin
+    role := x.role
+    states := forall s in x.states : mkState(s)
+    params := forall p in x.params : mkParam(p)
+    refs := forall r in x.refs : mkRef(r)
+    operations := forall o in x.ops : mkOp(o)
+}
+rule mkValue(x) -> Value {
+    feature := x.f
+    expr := x.e
+    objects := x.o
+}
+rule mkObject(x) -> ComponentObject {
+    name := x.name
+    type := x.cls
+    values := forall v in x.values : mkValue(v)
+}
+rule mkProperty(x) -> Property {
+    name := x.name
+    origin := x.origin
+    kind := "invar"
+    formula := x.f
+}
+
+-- ------------------------------------------------------------------ arbiter
+helper has(b: Any, kind: String) -> Boolean { b.requirements.filter(r => r.kind == kind).size() > 0 }
+helper pri(q: Any) -> Int { prop(q, "priority") }
+helper others(b: Any, q: Any) -> Any { b.items.filter(r => r.name != q.name) }
+helper pending(q: Any) -> String { "self." + q.name + ".[pending]" }
+-- The largest bound of the Brief, plus one: the saturation value of a requester's wait counter.
+helper topWait(b: Any) -> Int {
+    (forall r in b.requirements such that r.kind == "BOUNDED_WAIT" : prop(r, "bound")).max() + 1
+}
+-- Round robin: the order starts after `last`; q beats r when it comes first in ti.
+helper rrd(p: Int, last: Int, size: Int) -> Int { (p - last - 1 + size) % size }
+helper beats(q: Any, r: Any, size: Int) -> Any { range(0, size).filter(l => rrd(pri(q), l, size) < rrd(pri(r), l, size)) }
+-- R-HWF-9: what the policy asks of another requester r for q to be granted; null when it asks nothing.
+helper policy(b: Any, q: Any, r: Any) -> String {
+    if b.realization.name == "ROUND_ROBIN" then
+        (if beats(q, r, b.items.size()).size() == b.items.size() then null
+         else disj([["not " + pending(r)], beats(q, r, b.items.size()).map(l => "self.[last] == " + l)].flatten()))
+    else (if pri(r) < pri(q) then "not " + pending(r) else null)
+}
+helper request(b: Any, q: Any) -> Any {
+    op("request_" + q.name, "Item:" + q.name,
+       conj([["not " + pending(q)], if has(b, "ONE_AT_A_TIME") then others(b, q).map(r => "not " + pending(r)) else []].flatten()),
+       [], [set(pending(q), "true")], { initiator: q.name }, null)
+}
+-- R-HWF-14: a request taken back before its grant.
+helper withdraw(b: Any, q: Any) -> Any {
+    op("withdraw_" + q.name, "Item:" + q.name, pending(q), [],
+       present([set(pending(q), "false"), if has(b, "BOUNDED_WAIT") then set("self." + q.name + ".[waited]", "0") else null]),
+       { initiator: q.name }, null)
+}
+helper waits(b: Any, r: Any) -> Any {
+    set("self." + r.name + ".[waited]",
+        "if " + pending(r) + " and self." + r.name + ".[waited] < " + topWait(b) + " then self." + r.name + ".[waited] + 1 else self." + r.name + ".[waited]")
+}
+helper grant(b: Any, q: Any) -> Any {
+    op("grant_" + q.name, "Item:" + q.name,
+       conj([[pending(q)], others(b, q).map(r => policy(b, q, r))].flatten()),
+       [],
+       present([
+           [set(pending(q), "false")],
+           if has(b, "BOUNDED_WAIT") then [[set("self." + q.name + ".[waited]", "0")], others(b, q).map(r => waits(b, r))].flatten() else [],
+           if b.realization.name == "ROUND_ROBIN" then [set("self.[last]", pri(q) + "")] else [],
+           if has(b, "PRIORITY") and b.items.filter(r => pri(r) < pri(q)).size() > 0
+               then [set("self.[prio_violated]", disj([["self.[prio_violated]"], b.items.filter(r => pri(r) < pri(q)).map(r => pending(r))].flatten()))]
+               else [],
+           if has(b, "MUTEX") then [[set("self." + q.name + ".[granted]", "true")], others(b, q).map(r => set("self." + r.name + ".[granted]", "false"))].flatten() else [],
+           if has(b, "NO_SPURIOUS_GRANT") then [set("self.[spurious]", "self.[spurious] or not " + pending(q))] else []
+       ].flatten()),
+       { initiator: q.name }, null)
+}
+helper arbClasses(b: Any) -> Any {
+    [cls("Requester", "Brief:" + b.name + ".items", null,
+         present([bool("pending", "false"),
+                  if has(b, "BOUNDED_WAIT") then rng("waited", 0, topWait(b), "0") else null,
+                  if has(b, "MUTEX") then bool("granted", "false") else null]),
+         [rng("priority", 0, b.items.size() - 1, null)], [], []),
+     cls("Arbiter", "Template:" + b.realization.name, null,
+         present([if b.realization.name == "ROUND_ROBIN" then rng("last", 0, b.items.size() - 1, (b.items.size() - 1) + "") else null,
+                  if has(b, "PRIORITY") then bool("prio_violated", "false") else null,
+                  if has(b, "NO_SPURIOUS_GRANT") then bool("spurious", "false") else null]),
+         [],
+         forall q in b.items : { name: q.name, target: "Requester" },
+         [forall q in b.items : request(b, q), forall q in b.items : withdraw(b, q), forall q in b.items : grant(b, q)].flatten())]
+}
+helper arbObjects(b: Any) -> Any {
+    [forall q in b.items : obj(q.name, "Requester", [{ f: "priority", e: pri(q) + "", o: null }]),
+     [obj("arb", "Arbiter", forall q in b.items : { f: q.name, e: null, o: q.name })]].flatten()
+}
+-- One property per requirement of a kind the TLM can state; ONE_AT_A_TIME is a guard, not a property.
+helper arbProperty(b: Any, r: Any) -> Any {
+    if r.kind == "MUTEX" then
+        prp(r.name, "Requirement:" + r.name,
+            conj(forall q in b.items, s in b.items such that pri(q) < pri(s) : "not (" + q.name + ".[granted] and " + s.name + ".[granted])"))
+    else if r.kind == "NO_SPURIOUS_GRANT" then prp(r.name, "Requirement:" + r.name, "not arb.[spurious]")
+    else if r.kind == "PRIORITY" then prp(r.name, "Requirement:" + r.name, "not arb.[prio_violated]")
+    else if r.kind == "BOUNDED_WAIT" then prp(r.name, "Requirement:" + r.name, text(r, "requester") + ".[waited] <= " + prop(r, "bound"))
+    else null
+}
+
+-- ------------------------------------------------------------------ core
+-- The TLM library of the Brief's library: a second root of the source, named after it plus ".tlm". `data` holds the
+-- flat records, whose children are references, so the library is rebuilt from the containers (_containerId) in
+-- three scans: its items, then the props and texts of those items.
+helper tlmLib(b: Any) -> Any { libOf(data, data.filter(l => l.className == "Library" and l.name == b.lib.name + ".tlm").first()) }
+helper libOf(d: Any, l: Any) -> Any {
+    libItems(d.filter(x => x.className == "Item" and x._containerId == l.id), d)
+}
+helper libItems(items: Any, d: Any) -> Any {
+    libTexts(items, d.filter(x => x.className == "Prop" and items.map(i => i.id).contains(x._containerId)),
+             d.filter(x => x.className == "Text" and items.map(i => i.id).contains(x._containerId)))
+}
+helper libTexts(items: Any, props: Any, texts: Any) -> Any {
+    { items: items.map(i => { name: i.name,
+                              props: props.filter(p => p._containerId == i.id).map(p => { key: p.key, value: p.value }),
+                              texts: texts.filter(t => t._containerId == i.id).map(t => { key: t.key, value: t.value }) }) }
+}
+helper operands(tl: Any) -> Any { tl.items.filter(i => i.name == "@operands").first() }
+helper width(w: Int, xlen: Int) -> Int { if w == -1 then xlen else w }
+-- An immediate or a field brought to w2 bits: sign-extended when narrower, its low bits when wider.
+helper fit(t: String, w: Int, w2: Int) -> String {
+    if w == w2 then t else if w < w2 then "(" + t + ").sext(" + w2 + ")" else "(" + t + ").trunc(" + w2 + ")"
+}
+helper base(xlen: Int) -> Any {
+    [{ k: "instr", v: "input.instr" }, { k: "ldata", v: "input.ldata" }, { k: "pc", v: "self.[pc]" },
+     { k: "xlen", v: xlen + "" }, { k: "xlen1", v: (xlen - 1) + "" }]
+}
+-- The names of @operands: reg.* are the operation parameters of the same name, imm.* fitted to xlen, the rest as written.
+helper operand(ops: Any, t: Any, xlen: Int) -> Any {
+    if t.key.startsWith("reg.") then { k: t.key.split(".").last(), v: t.key.split(".").last() }
+    else if t.key.startsWith("imm.") then { k: t.key.split(".").last(), v: fit(subst(base(xlen), t.value), prop(ops, "width." + t.key.split(".").last()), xlen) }
+    else if t.key.startsWith("default.") then null
+    else { k: t.key.split(".").last(), v: subst(base(xlen), t.value) }
+}
+helper ctx(ops: Any, xlen: Int) -> Any { [base(xlen), present(forall t in ops.texts : operand(ops, t, xlen))].flatten() }
+-- The index field of an operand, cut to log2(nregs) bits.
+helper field(ops: Any, key: String, nregs: Int) -> String { fit(subst(base(32), text(ops, key)), 5, nregs.log2()) }
+-- R-HWF-13: a register read as a chain over the index field; x0 reads zero.
+helper readReg(f: String, xlen: Int, nregs: Int) -> String {
+    "(" + range(1, nregs).map(k => "if " + f + " == bits(" + nregs.log2() + ", " + k + ") then self.x" + k + ".[val]").join(" else ") + " else bits(" + xlen + ", 0))"
+}
+helper shifted(a: String, o: String, s: Int) -> String { if s == 0 then a else "(" + a + ")." + o + "(" + s + ")" }
+-- A shift by a variable amount, unrolled over the amount (bvToSmv takes literal amounts only, gap G2).
+helper shift(o: String, a: String, amt: String, xlen: Int) -> String {
+    "(" + range(0, xlen - 1).map(s => "if " + amt + " == bits(" + xlen.log2() + ", " + s + ") then " + shifted(a, o, s)).join(" else ") + " else " + shifted(a, o, xlen - 1) + ")"
+}
+-- A bitwise operator, bit by bit (word and/or are refused by bvToSmv and .and() does not parse, gap G3).
+helper bit(o: String, a: String, b: String, k: Int) -> String {
+    "(if " + (if o == "xor" then "(" + a + ").slice(" + k + ", " + k + ") != (" + b + ").slice(" + k + ", " + k + ")"
+              else "(" + a + ").slice(" + k + ", " + k + ") == bits(1, 1) " + o + " (" + b + ").slice(" + k + ", " + k + ") == bits(1, 1)")
+    + " then bits(1, 1) else bits(1, 0))"
+}
+helper bitwise(o: String, a: String, b: String, xlen: Int) -> String {
+    range(0, xlen).reverse().map(k => bit(o, a, b, k)).first() + ".concat(" + range(0, xlen - 1).reverse().map(k => bit(o, a, b, k)).join(", ") + ")"
+}
+helper opWidth(ops: Any, t: String, xlen: Int) -> Int {
+    if t == "{rs1}" or t == "{rs2}" then xlen else width(prop(ops, "width." + t.replaceAll("{", "").replaceAll("}", "")), xlen)
+}
+helper result(ops: Any, ti: Any, cx: Any, xlen: Int) -> String {
+    if text(ti, "tlm.result.op") == null then subst(cx, text(ti, "tlm.result"))
+    else if text(ti, "tlm.result.op") == "and" or text(ti, "tlm.result.op") == "or" or text(ti, "tlm.result.op") == "xor"
+        then bitwise(text(ti, "tlm.result.op"), subst(cx, text(ti, "tlm.result.a")), subst(cx, text(ti, "tlm.result.b")), xlen)
+    else shift(text(ti, "tlm.result.op"), subst(cx, text(ti, "tlm.result.a")),
+               fit(subst(cx, text(ti, "tlm.result.b")), opWidth(ops, text(ti, "tlm.result.b"), xlen), xlen.log2()), xlen)
+}
+helper slotText(ti: Any) -> String { (forall t in ti.texts : t.value).join(" ") }
+helper coreOp(b: Any, tl: Any, pick: String) -> Any {
+    coreOpOf(b, operands(tl), tl.items.filter(i => i.name == pick).first(), b.lib.items.filter(i => i.name == pick).first(),
+             param(b, "xlen"), param(b, "nregs"))
+}
+helper coreOpOf(b: Any, ops: Any, ti: Any, li: Any, xlen: Int, nregs: Int) -> Any {
+    op(ti.name.toLower(), "Item:" + ti.name,
+       conj([if slotText(ti).contains("{rs1}") then "rs1 == " + readReg(field(ops, "reg.rs1", nregs), xlen, nregs) else null,
+             if slotText(ti).contains("{rs2}") then "rs2 == " + readReg(field(ops, "reg.rs2", nregs), xlen, nregs) else null,
+             if result(ops, ti, ctx(ops, xlen), xlen) == null then null else "res == (" + result(ops, ti, ctx(ops, xlen), xlen) + ")"]),
+       present([if slotText(ti).contains("{rs1}") then wrd("rs1", xlen, null) else null,
+                if slotText(ti).contains("{rs2}") then wrd("rs2", xlen, null) else null,
+                if result(ops, ti, ctx(ops, xlen), xlen) == null then null else wrd("res", xlen, null)]),
+       [[set("self.[pc]", if text(ti, "tlm.next_pc") == null then subst(ctx(ops, xlen), text(ops, "default.next_pc"))
+                          else subst(ctx(ops, xlen), text(ti, "tlm.next_pc")))],
+        if result(ops, ti, ctx(ops, xlen), xlen) == null then []
+        else range(1, nregs).map(k => set("self.x" + k + ".[val]",
+                 "if " + field(ops, "dest.rd", nregs) + " == bits(" + nregs.log2() + ", " + k + ") then res else self.x" + k + ".[val]")),
+        if text(ti, "tlm.mem") == null then [set("self.dm.[kind]", "'none'")]
+        else [[set("self.dm.[kind]", "'" + text(ti, "tlm.mem") + "'"), set("self.dm.[addr]", subst(ctx(ops, xlen), text(ti, "tlm.addr")))],
+              if text(ti, "tlm.data") == null then [] else [set("self.dm.[data]", subst(ctx(ops, xlen), text(ti, "tlm.data")))]].flatten()
+       ].flatten(),
+       null, { mask: prop(li, "mask"), match: prop(li, "match") })
+}
+helper coreClasses(b: Any, tl: Any) -> Any {
+    [cls("Reg", "Brief:" + b.name + ".params.nregs", null, [wrd("val", param(b, "xlen"), "bits(" + param(b, "xlen") + ", 0)")], [], [], []),
+     cls("DataPort", "Library:" + b.lib.name, "dataMemory",
+         [enm("kind", "none load store", "'none'"), wrd("addr", param(b, "xlen"), "bits(" + param(b, "xlen") + ", 0)"),
+          wrd("data", param(b, "xlen"), "bits(" + param(b, "xlen") + ", 0)")], [], [], []),
+     cls("Hart", "Brief:" + b.name, null, [wrd("pc", param(b, "xlen"), "bits(" + param(b, "xlen") + ", 0)")], [],
+         [range(1, param(b, "nregs")).map(k => { name: "x" + k, target: "Reg" }), [{ name: "dm", target: "DataPort" }]].flatten(),
+         forall p in b.picks : coreOp(b, tl, p.name))]
+}
+helper coreObjects(b: Any) -> Any {
+    [range(1, param(b, "nregs")).map(k => obj("x" + k, "Reg", [])), [obj("dm", "DataPort", [])],
+     [obj("hart", "Hart", [range(1, param(b, "nregs")).map(k => { f: "x" + k, e: null, o: "x" + k }), [{ f: "dm", e: null, o: "dm" }]].flatten())]].flatten()
+}
+helper coreInputs(b: Any, tl: Any) -> Any {
+    forall p in operands(tl).props such that p.key.startsWith("input.") : wrd(p.key.split(".").last(), width(p.value, param(b, "xlen")), null)
+}
+
+-- ------------------------------------------------------------------ the entry rule
+helper isCore(b: Any) -> Boolean { b.picks.size() > 0 }
+Brief b -> Program {
+    name := b.name
+    origin := "Brief:" + b.name
+    classes := forall c in (if isCore(b) then coreClasses(b, tlmLib(b)) else arbClasses(b)) : mkClass(c)
+    objects := forall o in (if isCore(b) then coreObjects(b) else arbObjects(b)) : mkObject(o)
+    inputs := forall i in (if isCore(b) then coreInputs(b, tlmLib(b)) else []) : mkInput(i)
+    properties := forall p in present([if isCore(b) then [] else (forall r in b.requirements : arbProperty(b, r)),
+                                       [prp("no_halt", "Convention:no_halt", "not halted")]].flatten()) : mkProperty(p)
+}
