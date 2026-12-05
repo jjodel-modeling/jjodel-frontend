@@ -42,3 +42,7 @@ Commit after each step that changes files. `git add <specific files>`, never `gi
 - `docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md` part B
 - `docs/decisions.md`: R-DCN-2, R-DCN-7, R-DCN-69..71, R-SIM-151
 - Lane P-2026-12-04-1945 (`dcn-tick-clock`): how the board learns it is on a DCN run
+
+## Amendment (2026-12-05 00:48, chat C-2026-12-01-2232, RC-21)
+
+Approved as the lane recommended after the discovery: `frontend/src/components/editor-v2/sim/simBoardFace.ts` joins DOVE, `readExpr` only, binding through `bindDcn` as `dcnCoherence.ts` does; Petri runs unchanged (a test shows it). No marker in the stored binding: the editor recognises text of the form `<o>.in(<V>::<D>)` and reopens the picker; `boardCodec.ts` stays untouched.
