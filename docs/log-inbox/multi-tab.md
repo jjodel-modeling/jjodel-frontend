@@ -139,3 +139,16 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: No slice touches the overlay lane's lines: it changes refreshCanvasSplit and canvasSplit.ts, this lane splitRightOf, the predicate, open and openTransformation in the same DockManager.tsx. S1 rebases on its merge and needs its railPane for a canvas beside a text tab. Read, not measured: the rail column covers a text tab in the last group (question 6). The previous entry's probes and report stand (7bc188d78).
 **Prompt document name**: 2026-12-04 18:09
+
+## 2026-12-05 — merge: split-right-all-tabs into alfonso-frontend-jjtl (P-2026-12-05-0137)
+**Prompt**: `claude_2026-12-05_0137_prompt_merge_split-right-all-tabs.md`: one `--no-ff` merge of `split-right-all-tabs` at `035f453c6` into `alfonso-frontend-jjtl`, merge base `9481b346d`, 4 commits on the branch side; first parent `9ef689027`, a docs-only commit another chat added during the session (the led-dynamic-class Status flip), accepted as trunk.
+**Files touched**: merge `0ef402b52`: 5 files from the branch side (the Split Right discovery, two harness probes under `docs/discovery/harness/`, this inbox, the prompt of P-2026-12-04-1809); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. On `0ef402b52`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17574 tests in 687 files, the expected total (the branch adds no test the include globs reach), 2 red both on the tip (dataManagerPicker; one dcnToEsm timeout under load, 26/26 alone); hooks 990; build exit 0; check:agents, check:scripts, check:addonly PASS; check:docs 2/5, B, D, E in files byte-identical to 9ef689027.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile — docs-only merge, no product code; GO from chat C-2026-12-04-2354, unattended.
+**Notes**: One conflict, this inbox, resolved by union: the trunk's file whole, a blank line, the branch's two entries verbatim (byte-checked). Probes on the staged tree 01e89ecbb each once, control R-HWF-15 absent. The reds and check:docs B, D, E were accepted by the chat as predating this merge. Lane board not restarted: no file under frontend/scripts/lane-board/ changed. 3001 up, not restarted.
+**Prompt document name**: 2026-12-05 01:37
