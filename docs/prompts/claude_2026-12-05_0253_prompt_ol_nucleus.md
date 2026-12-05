@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0253
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · 0ef3fb7cc (discovery), e8eff90e1 (code) · gates green, bench 15/15 in the commit · log entry in docs/log-inbox/object-layer.md
 Lane: full (new pure module, no critical zone)
 Depends: R-OL-22 (ratified 2026-12-05 01:52); P-2026-12-05-0228 (R-OL-20 optional initial, R-OL-21 terminatedWhen; this worktree is cut from its branch `ol-initial-terminated`); report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.2, §4 L1, §5 R2-R3, §8 (on the trunk since 072e5a7e5)
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi

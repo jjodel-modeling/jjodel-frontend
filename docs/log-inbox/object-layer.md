@@ -146,3 +146,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gates: typecheck 0, build 0, vitest objectLayer 206/206, no fixture touched. nuXmv 2.2.0, both modes: free c_n takes 0..3 in one-state traces; INVARSPEC !terminated refuted at c_n = 3. Bench 9/9. R-OL-23 puts #1111 first; Alfonso suspended the ordering 02:07, C-2026-12-05-0140 scheduled this. Prompt subject 105 chars, shortened for the 72-char gate. `OlStateVar.initial` required to optional, asked by the prompt (rule 11).
 **Prompt document name**: 2026-12-05 02:28
+
+## 2026-12-05 — feat: the OL nucleus, a SimNucleus over OlFlatProgram (P-2026-12-05-0253)
+**Prompt**: P-2026-12-05-0253 (R-OL-22, lane L1): `olNucleus`, a pure `SimNucleus` running the step `olToSmv` prints (Interleave/Sync, domain halt, haltWhen/haltUnless, idle, terminatedWhen, σ0 from initial or a chooser), a placeless `CompiledNet` with ids `ol:<object>.<operation>`; the `smvOracle` helper `olStep` routed through it; Phase 1 report then Phase 2.
+**Files touched**: `0ef3fb7cc` discovery report (new); `e8eff90e1` `olNucleus.ts` (new), `__tests__/olNucleus.test.ts` (new), `__tests__/smvOracle.test.ts`, `simulation/netTypes.ts`, `editor-v2/sim/simBridge.ts`; docs commit: this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of scope: one `case 'ol-halt'` line in `simBridge.ts` haltMessage (exhaustive switch), GO in chat 03:04. Gates: typecheck 0, build 0, vitest 82 files 2267 tests. smvOracle 22/22 on the nucleus; DCN pipe and bench x3 reachable sets equal nuXmv hashes; reduced drone not run. Bench 15/15 in the commit body. check:docs red on the tip from pre-existing log debt, not fixed.
+**Prompt document name**: 2026-12-05 02:53
