@@ -19,6 +19,7 @@ import type { ModelRun } from '../../../codegen/target/js/access';
 import { loadExample, recordOf } from '../../../codegen/oracle/__tests__/exampleFixture';
 import type { ScenarioStep } from '../../simulation/scenarioCodec';
 import type { ActionOracle, GuardOracle, SimState, SimStateAccess, SimValue } from '../../simulation/netTypes';
+import { traceSteps } from '../counterexample';
 import { compiledNetToSmv } from '../fromCompiledNet';
 import { smvInputName, smvParamName, smvStateName } from '../olExprToSmv';
 import { OL_SYNC_SELECTOR, olNucleus } from '../olNucleus';
@@ -204,19 +205,9 @@ function scenarioSpecs(name: ExampleName): { spec: string; control: string } {
     return { spec: replaySpec(states, inputs), control: replaySpec([...states.slice(0, -1), last], inputs) };
 }
 
-/** A counterexample as a scenario: the steps up to the first halted state; later steps stutter. */
+/** A counterexample as a scenario: the steps up to the first halted state; later steps stutter (the port, `counterexample.ts`). */
 function stepsOf(ex: Example, t: Trace): ScenarioStep[] {
-    const steps: ScenarioStep[] = [];
-    for (let i = 0; i < t.inputs.length; i++) {
-        if (t.states[i].halted === 'TRUE') break;
-        const selector = selectorOf(ex, t.inputs[i].sel);
-        const event = eventOf(ex, t.inputs[i].ev);
-        const kind: ScenarioStep['kind'] = selector === null
-            ? (event === null ? 'quiescence' : 'discard')
-            : t.states[i + 1].halted === 'TRUE' ? 'halted' : 'fired';
-        steps.push({ event, selector, kind });
-    }
-    return steps;
+    return traceSteps(t, { selectorOf: sel => selectorOf(ex, sel), eventOf: ev => eventOf(ex, ev) });
 }
 
 /** Breadth-first search of the simulator core: every (event, transition), halted states included. */
