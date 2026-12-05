@@ -321,6 +321,16 @@ helper coreInputs(b: Any, tl: Any) -> Any {
     forall p in operands(tl).props such that p.key.startsWith("input.") : wrd(p.key.split(".").last(), width(p.value, param(b, "xlen")), null)
 }
 
+-- Every requirement of the Brief, core ones included, as an obligation (P-2026-12-05-0302): what the realization
+-- must keep. The bound and the subject are copied as the Brief states them.
+rule mkObligation(r) -> Obligation {
+    name := r.name
+    origin := "Requirement:" + r.name
+    kind := r.kind
+    bound := prop(r, "bound")
+    subject := text(r, "requester")
+}
+
 -- ------------------------------------------------------------------ the entry rule
 helper isCore(b: Any) -> Boolean { b.picks.size() > 0 }
 Brief b -> Program {
@@ -331,4 +341,5 @@ Brief b -> Program {
     inputs := forall i in (if isCore(b) then coreInputs(b, tlmLib(b)) else []) : mkInput(i)
     properties := forall p in present([if isCore(b) then [] else (forall r in b.requirements : arbProperty(b, r)),
                                        [prp("no_halt", "Convention:no_halt", "not halted")]].flatten()) : mkProperty(p)
+    obligations := forall r in b.requirements : mkObligation(r)
 }
