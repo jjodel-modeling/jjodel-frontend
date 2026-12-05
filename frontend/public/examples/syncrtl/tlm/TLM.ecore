@@ -39,6 +39,17 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="objects" upperBound="-1" eType="#//ComponentObject" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//EnvInput" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="properties" upperBound="-1" eType="#//Property" containment="true"/>
+    <!-- The Brief's requirements, every one, as the contract the realization must keep (P-2026-12-05-0302, R-HWF-2).
+         Additive: the bridge fromTlm.ts does not read them. -->
+    <eStructuralFeatures xsi:type="ecore:EReference" name="obligations" upperBound="-1" eType="#//Obligation" containment="true"/>
+  </eClassifiers>
+
+  <!-- A requirement of the Brief carried as data: its kind, its bound when it has one (in transactions, R-HWF-10),
+       and the element it speaks of (subject, a requester's name) when it has one. origin is Requirement:<name>. -->
+  <eClassifiers xsi:type="ecore:EClass" name="Obligation" eSuperTypes="#//Named">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="kind" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="bound" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="subject" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
 
   <!-- A component class. `role` is the port marker: empty for a plain component, else the role it plays (dataMemory). -->

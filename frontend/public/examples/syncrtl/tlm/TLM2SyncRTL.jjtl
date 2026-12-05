@@ -1,0 +1,332 @@
+transformation TLM2SyncRTL
+from TLM
+to SyncRTL
+
+-- TLM to SyncRTL (lane L5, P-2026-12-05-0302): the "how" of R-HWF-1. A TLM Program (the "what": requesters and their
+-- priorities, picked operations and their decode, architectural widths, the obligations) and a realization, its
+-- parameter, handed in the same source as a second root: a Brief of Brief.ecore holding only a Template (a
+-- microarchitecture: inputs, outputs, registers, wires, exposes) and the Library of SyncRTL building blocks the
+-- template uses (macros, sets, items with their encodings and datapath slots). The library's requirement patterns are not read: the verification part of the
+-- module is generated from the TLM model by the refinement observers (objectLayer/tlmObservers.ts; their sha256 in tlm/fixtures/tlm2syncrtl-oracle.json).
+--
+-- The expander below, from `bind` to `mkProperty`, is the one of Brief2SyncRTL.jjtl, verbatim: it knows no domain.
+-- What changes is the context it starts from: the Brief it reads is rebuilt from the TLM model.
+
+-- ------------------------------------------------------------------ context
+helper bind(cx: Any, k: String, v: Any) -> Any { [[{ k: k, v: v }], cx].flatten() }
+helper val(cx: Any, k: String) -> Any { (forall p in cx such that p.k == k : p.v).first() }
+helper look(cx: Any, k: String) -> String {
+    if k.endsWith(".lower") then val(cx, k.substring(0, k.length() - 6)).toLower()
+    else if k.contains(".") then text(item(cx, k.split(".").first()), k.split(".").last())
+    else val(cx, k) + ""
+}
+helper subst(cx: Any, s: String) -> String {
+    if s == null then null
+    else (forall p in s.split("{") : if p.contains("}") then look(cx, p.split("}").first()) + p.split("}").last() else p).join("")
+}
+
+-- ------------------------------------------------------------------ integers
+helper ev(cx: Any, e: Any) -> Int {
+    if e.className == "IntLit" then e.value
+    else if e.className == "IntParam" then val(cx, e.name)
+    else if e.className == "IntProp" then prop(item(cx, e.item), e.key)
+    else if e.className == "IntAdd" then ev(cx, e.left) + ev(cx, e.right)
+    else if e.className == "IntSub" then ev(cx, e.left) - ev(cx, e.right)
+    else if e.className == "IntLog2" then ev(cx, e.op).log2()
+    else if e.className == "IntCount" then brief(cx).items.size()
+    else if e.className == "IntMax" then (if ev(cx, e.left) > ev(cx, e.right) then ev(cx, e.left) else ev(cx, e.right))
+    else if e.className == "IntMul" then ev(cx, e.left) * ev(cx, e.right)
+    else if e.className == "IntDiv" then idiv(ev(cx, e.left), ev(cx, e.right), e.ceil)
+    else null
+}
+-- Exact integer division of non-negative integers (JjEL's / is a float division): rounded down, or up when `ceil`.
+helper idiv(a: Int, b: Int, ceil: Boolean) -> Int {
+    if ceil and a % b > 0 then (a - a % b) / b + 1 else (a - a % b) / b
+}
+helper evo(cx: Any, e: Any) -> Int { if e == null then null else ev(cx, e) }
+
+-- ------------------------------------------------------------------ the library and the Brief
+helper lib(cx: Any) -> Any { val(cx, "__library") }
+helper brief(cx: Any) -> Any { val(cx, "__brief") }
+-- An element bound in the context, by name: an item of the library, an item of the Brief, or a requirement.
+helper item(cx: Any, v: String) -> Any {
+    ([lib(cx).items, brief(cx).items, brief(cx).requirements].flatten().filter(i => i.name == val(cx, v))).first()
+}
+helper prop(i: Any, key: String) -> Int { (forall p in i.props such that p.key == key : p.value).first() }
+helper text(i: Any, key: String) -> String { (forall p in i.texts such that p.key == key : p.value).first() }
+
+-- Conditions of a ForEach (`where`), tested with the candidate bound.
+helper test(cx: Any, c: Any) -> Boolean {
+    if c == null then true
+    else if c.className == "CondLt" then ev(cx, c.left) < ev(cx, c.right)
+    else if c.className == "CondLe" then ev(cx, c.left) <= ev(cx, c.right)
+    else if c.className == "CondEq" then ev(cx, c.left) == ev(cx, c.right)
+    else if c.className == "CondSame" then val(cx, c.left) == val(cx, c.right)
+    else if c.className == "CondNot" then not test(cx, c.op)
+    else if c.className == "CondAnd" then (forall o in c.ops such that test(cx, o) : o).size() == c.ops.size()
+    else if c.className == "CondOr" then (forall o in c.ops such that test(cx, o) : o).size() > 0
+    else false
+}
+helper picked(cx: Any, n: String) -> Boolean { (forall p in brief(cx).picks such that p.name == n : p).size() > 0 }
+-- Lists of names are one string, the names separated by spaces (no many-valued attributes in the kernel).
+helper words(s: String) -> Any { if s == null or s == "" then [] else s.split(" ") }
+helper order(cx: Any, f: Any) -> Any {
+    if words(f.names).size() > 0 then words(f.names)
+    else if f.set != null then words((forall s in lib(cx).sets such that s.name == f.set : s.names).first())
+    else (forall i in lib(cx).items : i.name)
+}
+-- What a ForEach iterates over: the items the Brief picks, in the order of a list, a set or the library; or the Brief's
+-- own items, in its order; or its requirements of a kind; or the integers from `start` (0 when absent) to `stop`
+-- excluded, bound as integers (an IntParam reads them, `{v}` prints them). Then the `where` condition.
+helper candidates(cx: Any, f: Any) -> Any {
+    if f.stop != null then (if f.start == null then range(0, ev(cx, f.stop)) else range(ev(cx, f.start), ev(cx, f.stop)))
+    else if f.kind != null then (forall r in brief(cx).requirements such that r.kind == f.kind : r.name)
+    else if f.own then (forall i in brief(cx).items : i.name)
+    else (forall n in order(cx, f) such that picked(cx, n) and not words(f.skip).contains(n) : n)
+}
+helper chosen(cx: Any, f: Any) -> Any { forall n in candidates(cx, f) such that test(bind(cx, f.v, n), f.where) : n }
+-- The slot `name` of the item bound to `item`: the library's item (the specification: semantics, encodings), or the
+-- realization's item of the same name (the design's own data for it: its decoder).
+helper slots(cx: Any, v: String) -> Any {
+    [item(cx, v).slots, (forall t in brief(cx).realization.items such that t.name == val(cx, v) : t.slots).flatten()].flatten()
+}
+helper macro(cx: Any, u: Any) -> Any {
+    if u.item != null then (forall s in slots(cx, u.item) such that s.name == u.name : s).first()
+    else (forall m in lib(cx).macros such that m.name == u.name : m).first()
+}
+helper withArgs(cx: Any, u: Any, cxm: Any) -> Any {
+    [(forall a in u.args : if a.expr != null then { k: a.name, v: { e: a.expr, cx: cx } } else { k: a.name, v: subst(cx, a.text) }), cxm].flatten()
+}
+
+-- ------------------------------------------------------------------ lowering: lists and single nodes
+helper lows(cx: Any, xs: Any) -> Any {
+    (forall x in xs :
+        if x.className == "ForEach" then
+            (forall n in chosen(cx, x) : lows(bind(cx, x.v, n), x.body)).flatten()
+        else if x.className == "Use" then lows(withArgs(cx, x, cx), macro(cx, x).body)
+        else if x.className == "Arg" then [lowArg(cx, x)]
+        else [low(cx, x)]).flatten()
+}
+helper lowArg(cx: Any, x: Any) -> Any { low(val(cx, x.name).cx, val(cx, x.name).e) }
+helper one(cx: Any, x: Any) -> Any {
+    if x == null then null
+    else if x.className == "Use" then lows(withArgs(cx, x, cx), macro(cx, x).body).first()
+    else if x.className == "Arg" then lowArg(cx, x)
+    else low(cx, x)
+}
+
+helper low(cx: Any, x: Any) -> Any {
+    if x.className == "Use" or x.className == "Arg" then one(cx, x)
+    else if x.className == "Ref" then mkRef(cx, x)
+    else if x.className == "Const" then mkConst(cx, x)
+    else if x.className == "Bool" then mkBool(cx, x)
+    else if x.className == "Word" then mkWord(cx, x)
+    else if x.className == "Array" then mkArray(cx, x)
+    else if x.className == "Neg" then mkNeg(cx, x)
+    else if x.className == "Conj" then mkConj(cx, x)
+    else if x.className == "Disj" then mkDisj(cx, x)
+    else if x.className == "Concat" then mkConcat(cx, x)
+    else if x.className == "Ite" then mkIte(cx, x)
+    else if x.className == "Case" then mkCase(cx, x)
+    else if x.className == "Arm" then mkArm(cx, x)
+    else if x.className == "Slice" then mkSlice(cx, x)
+    else if x.className == "Extend" then mkExtend(cx, x)
+    else if x.className == "Index" then mkIndex(cx, x)
+    else if x.className == "Update" then mkUpdate(cx, x)
+    else if x.className == "Eq" then mkEq(cx, x)
+    else if x.className == "Implies" then mkImplies(cx, x)
+    else if x.className == "Le" then mkLe(cx, x)
+    else if x.className == "Add" then mkAdd(cx, x)
+    else if x.className == "Sub" then mkSub(cx, x)
+    else if x.className == "BitAnd" then mkBitAnd(cx, x)
+    else if x.className == "BitOr" then mkBitOr(cx, x)
+    else if x.className == "BitXor" then mkBitXor(cx, x)
+    else if x.className == "Shl" then mkShl(cx, x)
+    else if x.className == "Shr" then mkShr(cx, x)
+    else if x.className == "Sra" then mkSra(cx, x)
+    else if x.className == "Globally" then mkGlobally(cx, x)
+    else if x.className == "Next" then mkNext(cx, x)
+    else if x.className == "Prev" then mkPrev(cx, x)
+    else if x.className == "Port" then mkPort(cx, x)
+    else if x.className == "Register" then mkRegister(cx, x)
+    else if x.className == "Wire" then mkWire(cx, x)
+    else if x.className == "Property" then mkProperty(cx, x)
+    else null
+}
+
+-- ------------------------------------------------------------------ one rule per SyncRTL class
+rule mkRef(cx, x) -> Ref { name := subst(cx, x.name) }
+rule mkConst(cx, x) -> Const {
+    value := ev(cx, x.value)
+    type := one(cx, x.type)
+}
+rule mkBool(cx, x) -> Bool { }
+rule mkWord(cx, x) -> Word { width := ev(cx, x.width) }
+rule mkArray(cx, x) -> Array {
+    size := ev(cx, x.size)
+    elem := one(cx, x.elem)
+}
+rule mkNeg(cx, x) -> Neg { op := one(cx, x.op) }
+rule mkGlobally(cx, x) -> Globally { op := one(cx, x.op) }
+rule mkNext(cx, x) -> Next { op := one(cx, x.op) }
+rule mkPrev(cx, x) -> Prev { op := one(cx, x.op) }
+rule mkConj(cx, x) -> Conj { ops := lows(cx, x.ops) }
+rule mkDisj(cx, x) -> Disj { ops := lows(cx, x.ops) }
+rule mkConcat(cx, x) -> Concat { ops := lows(cx, x.ops) }
+rule mkIte(cx, x) -> Ite {
+    cond := one(cx, x.cond)
+    ifTrue := one(cx, x.ifTrue)
+    ifFalse := one(cx, x.ifFalse)
+}
+rule mkCase(cx, x) -> Case {
+    arms := lows(cx, x.arms)
+    otherwise := one(cx, x.otherwise)
+}
+rule mkArm(cx, x) -> Arm {
+    cond := one(cx, x.cond)
+    value := one(cx, x.value)
+}
+rule mkSlice(cx, x) -> Slice {
+    hi := ev(cx, x.hi)
+    lo := ev(cx, x.lo)
+    op := one(cx, x.op)
+}
+rule mkExtend(cx, x) -> Extend {
+    width := ev(cx, x.width)
+    sign := x.sign
+    op := one(cx, x.op)
+}
+rule mkIndex(cx, x) -> Index {
+    array := one(cx, x.array)
+    index := one(cx, x.index)
+}
+rule mkUpdate(cx, x) -> Update {
+    array := one(cx, x.array)
+    index := one(cx, x.index)
+    value := one(cx, x.value)
+}
+rule mkEq(cx, x) -> Eq {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkImplies(cx, x) -> Implies {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkLe(cx, x) -> Le {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkAdd(cx, x) -> Add {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkSub(cx, x) -> Sub {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkBitAnd(cx, x) -> BitAnd {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkBitOr(cx, x) -> BitOr {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkBitXor(cx, x) -> BitXor {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkShl(cx, x) -> Shl {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkShr(cx, x) -> Shr {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkSra(cx, x) -> Sra {
+    left := one(cx, x.left)
+    right := one(cx, x.right)
+}
+rule mkPort(cx, x) -> Port {
+    name := subst(cx, x.name)
+    origin := subst(cx, x.origin)
+    type := one(cx, x.type)
+    driver := one(cx, x.driver)
+}
+rule mkRegister(cx, x) -> Register {
+    name := subst(cx, x.name)
+    origin := subst(cx, x.origin)
+    monitor := x.monitor
+    type := one(cx, x.type)
+    reset := one(cx, x.reset)
+    next := one(cx, x.next)
+}
+rule mkWire(cx, x) -> Wire {
+    name := subst(cx, x.name)
+    origin := subst(cx, x.origin)
+    monitor := x.monitor
+    type := one(cx, x.type)
+    expr := one(cx, x.expr)
+}
+rule mkProperty(cx, x) -> Property {
+    name := subst(cx, x.name)
+    origin := subst(cx, x.origin)
+    kind := x.kind
+    expr := one(cx, x.expr)
+}
+
+-- ------------------------------------------------------------------ the Brief the template reads, from the TLM model
+-- JjEL does not dereference the `{ __ref }` children of a record reached through `data`, so the TLM model, a root
+-- of the source that no rule binds, is read from its flat records: every fact the template needs is a scalar, and
+-- a child is found by its container (`_containerId`), as Brief2TLM.jjtl's libOf does.
+helper ofClass(d: Any, cn: String) -> Any { d.filter(x => x.className == cn) }
+helper kids(d: Any, p: Any, cn: String) -> Any { d.filter(x => x.className == cn and x._containerId == p.id) }
+helper ints(s: String) -> Int { s.toInt() }
+-- The requesters: the objects of the class that stands for the Brief's own items; their values are their props.
+helper ownClass(d: Any, cn: String) -> Boolean {
+    (forall c in ofClass(d, "ComponentClass") such that c.name == cn and c.origin != null and c.origin.endsWith(".items") : c).size() > 0
+}
+helper ownItems(d: Any) -> Any {
+    (forall o in ofClass(d, "ComponentObject") such that ownClass(d, o.type) :
+        { name: o.name, props: (forall v in kids(d, o, "Value") such that v.expr != null : { key: v.feature, value: ints(v.expr) }), texts: [], slots: [] })
+}
+-- The picks: the operations with a decode marker, by the library item they come from (origin Item:<name>).
+helper picksOf(d: Any) -> Any {
+    (forall o in ofClass(d, "Operation") such that o.decode != null : { name: o.origin.split(":").last() })
+}
+helper widthOf(d: Any, s: String) -> Int { (forall x in ofClass(d, "State") such that x.name == s : x.width).first() }
+helper countOf(d: Any, cn: String) -> Int { (forall o in ofClass(d, "ComponentObject") such that o.type == cn : o).size() }
+-- The architectural parameters: xlen is the width of pc, nregs the register objects plus x0.
+helper paramsOf(d: Any) -> Any {
+    if picksOf(d).size() == 0 then []
+    else [{ name: "xlen", value: widthOf(d, "pc") }, { name: "nregs", value: countOf(d, "Reg") + 1 }]
+}
+helper reqOf(o: Any) -> Any {
+    { name: o.name, kind: o.kind,
+      props: if o.bound == null then [] else [{ key: "bound", value: o.bound }],
+      texts: if o.subject == null then [] else [{ key: "requester", value: o.subject }] }
+}
+helper briefOf(d: Any, r: Any) -> Any {
+    { name: ofClass(d, "Program").first().name, items: ownItems(d), picks: picksOf(d), params: paramsOf(d),
+      requirements: forall o in ofClass(d, "Obligation") : reqOf(o), realization: r.realization }
+}
+helper topOf(d: Any, r: Any) -> Any {
+    [[{ k: "__brief", v: briefOf(d, r) }, { k: "__library", v: r.lib }, { k: "name", v: ofClass(d, "Program").first().name },
+      { k: "realization", v: r.realization.name }],
+     (forall p in paramsOf(d) : { k: p.name, v: p.value })].flatten()
+}
+
+-- ------------------------------------------------------------------ the entry rule
+-- The realization is the rule's element: a Brief of Brief.ecore that holds a template and its library and nothing
+-- else (no items, picks, parameters or requirements: those are the TLM model's). The design only: the template
+-- expanded. Monitors and properties are the refinement observers', added after (objectLayer/tlmObservers.ts).
+Brief r -> Module {
+    name := ofClass(data, "Program").first().name
+    origin := subst(topOf(data, r), r.realization.origin)
+    inputs := lows(topOf(data, r), r.realization.inputs)
+    outputs := lows(topOf(data, r), r.realization.outputs)
+    regs := lows(topOf(data, r), r.realization.regs)
+    wires := lows(topOf(data, r), r.realization.wires)
+}
