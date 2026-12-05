@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0522
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane sim-opsem-text · f84869ac3
 Lane: full (textual tab and sim readers, no critical zone)
 Depends: the OL run in the panel (lane L2, P-2026-12-05-0426, `simOlRuns.ts`, `startOlRun`; this worktree is cut from its branch `sim-opsem-panel`, being merged into the trunk now), the Semantics mode (P-2026-12-05-0343). Report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.4, §3.6 item 6, §4 L5.
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
