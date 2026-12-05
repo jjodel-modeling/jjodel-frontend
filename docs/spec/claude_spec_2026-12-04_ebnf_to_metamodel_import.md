@@ -6,6 +6,8 @@ criterion), R-TXT-61 (P1), R-TXT-62 (P2) and R-TXT-63 (the questions of §7, as 
 `docs/discovery/discovery_2026-12-04_ebnf_import.md` (provisional, unattended), and by R-TXT-68 (P3, ratified
 2026-12-04 09:00). Dialect parser merged (`70aa49703`). Import not implemented.
 
+Amended by docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md (R-TXT-72..79, draft): EBNF text as master; R-TXT-16 and R-TXT-17 superseded for metamodels defined through EBNF; the metamodel stays the semantic source of truth.
+
 **Front**: textual (R-TXT). **Reads**: `frontend/src/codegen/textual/concreteGrammar.ts` (the printer of the EBNF,
 `concreteGrammarEbnfSpans`), `baseGrammar.ts`, `annotations.ts`, `syntaxRecord.ts`, `style.ts`; the fixture of the
 addendum §A.2 in `__tests__/textual.test.ts`; R-TXT-1, R-TXT-4, R-TXT-5, R-TXT-16, R-TXT-17, R-TXT-21 (10).

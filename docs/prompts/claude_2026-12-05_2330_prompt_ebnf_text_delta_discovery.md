@@ -10,7 +10,7 @@ Request: none (Alfonso's words kept locally by lane-run)
 
 ## COSA
 
-Read-only discovery for R-TXT-75 of the text-as-master amendment: an edit to the EBNF text re-derives the metamodel incrementally and preserves the identity of the elements it maps to. No code, no tests, no edits outside the discovery report.
+Read-only discovery for R-TXT-77 of the text-as-master amendment: an edit to the EBNF text re-derives the metamodel incrementally and preserves the identity of the elements it maps to. No code, no tests, no edits outside the discovery report.
 
 Alfonso clarified on 2026-12-05 (23:26) how the amendment must be read, and the discovery works under this reading. The metamodel is the semantic source of truth: element identity, conformance of M1 models, viewpoint references, the semantics profile and JjSem text (module `model/opsem`) all point at it. The EBNF text is master of its own form only: layout, comments, rule order, alias nonterminals, so that a standard grammar can stay identical to its original. An edit to the text is therefore an operation on the metamodel, computed as a delta and applied as operations.
 
@@ -46,4 +46,4 @@ Discipline: no subagents, no background tasks; read-only except the report; comm
 
 ## RIFERIMENTI
 
-`docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md` (R-TXT-72..79, R-TXT-75 above all), `docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md` (A1..A3, losses L1..L14), `docs/discovery/discovery_2026-12-04_ebnf_import.md`, `docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md`.
+`docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md` (R-TXT-72..79, R-TXT-77 above all), `docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md` (A1..A3, losses L1..L14), `docs/discovery/discovery_2026-12-04_ebnf_import.md`, `docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md`.

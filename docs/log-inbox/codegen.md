@@ -290,3 +290,16 @@ empties this file. The active log is not touched by this lane.
 **Ticket**: Inverse EBNF: an inline containment introduced by a word keyword, inside a class laid out as a block, round-trips wrong. The printer prints it inline, but the reader parses it back as `layout: line`, so the A1 round trip (print, read, compare the syntax record) fails. Repro: the Tiny grammar variant with an inline keyword containment inside a block class (docs/sessioni/sessione_2026-12-05_opsem.md, question 8). Non-blocking: the Tiny grammar in use does not have that shape.
 **Priority**: medium
 **Found in**: P-2026-12-05-1500
+
+## 2026-12-05 — docs: EBNF text-as-master amendment spec (R-TXT-72..79, draft)
+**Prompt**: P-2026-12-05-1420, add the amendment spec and link it from the 2026-12-04 EBNF import spec; executed by the project chat C-2026-12-05-2244 with Alfonso's clarification of 23:26 on the reading of «master»
+**Files touched**: docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md (new), docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md, docs/prompts/claude_2026-12-05_2330_prompt_ebnf_text_delta_discovery.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: R-TXT-72..79 checked free before writing. One paragraph added at the end of §1: the metamodel is the semantic source of truth, the text is master of its own form only. The 2330 discovery prompt now points at R-TXT-77 (text edits back into the metamodel) instead of R-TXT-75 (old numbering).
+**Prompt document name**: 2026-12-05 14:20
