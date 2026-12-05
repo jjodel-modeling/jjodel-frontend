@@ -1,4 +1,11 @@
-# Prompt-ID: P-2026-12-04-1755
+# EBNF import diagnostics: layout-insensitive A1 and hints for postfix operators
+
+Prompt-ID: P-2026-12-04-1755
+Chat: C-2026-12-04-0035
+Status: da eseguire
+Lane: discovery then full (hard stop after Phase 1)
+Request: Alfonso, written 2026-12-04, launch approved 2026-12-05 01:10 («si»)
+Front: codegen
 
 ## Title
 EBNF import: layout-insensitive round-trip check (A1) and hints for postfix repetition operators
@@ -33,7 +40,7 @@ To be confirmed by the discovery. Expected: the EBNF import parser module, the A
 - Add tests for: (1) Tiny version A produces the three postfix hints at 1:38 and 6:22; (2) a grammar that differs from the forward output only in layout produces no A1; (3) a grammar with one alternative reordered produces A1 anchored at the reordered token.
 - `npm run build` and the relevant test suite must pass.
 - Commit with `git add <specific files>` only, never `git add .`. Conventional commit message in English, one line. Do not push.
-- Update `docs/claude-code-log.md` at the end of the task.
+- Write the log entry in `docs/log-inbox/codegen.md` at the end of the task (P9; the active log is not touched by a lane).
 
 ## Coordination
 This lane touches the same code as the EBNF-import lane started on 2026-12-04 in /lane auto. Launch it only after that lane is closed and committed, or tell Alfonso if the discovery finds uncommitted work on those files.
