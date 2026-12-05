@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-05-0357
 Chat: —
 Request: none (rendered by lane-run, no chat URL known for no --chat)
 Lane: full (merge of the trunk into the branch; 1 conflict: `docs/log-inbox/object-layer.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-05 · merge 0f4197b4f · resolved by chat C-2026-12-05-0140 (check:addonly red from trunk commit 441b28217)
 
 Worktree: `/Users/alfonso/jjodel-w-olnuc`, branch `ol-nucleus`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-olnuc`, branch `ol-nucleus`, `git log -1` is the commit that adds this file (its parent `53b66d3de`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-05-0357 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
