@@ -37,6 +37,11 @@ export interface OlProgram {
      * false. A stutter or an idle step is never checked.
      */
     readonly haltUnless?: readonly JjelExpression[];
+    /**
+     * R-OL-21: a predicate over object names that tells termination from
+     * deadlock, printed as `DEFINE terminated`; `halted` stays the defect flag.
+     */
+    readonly terminatedWhen?: JjelExpression;
 }
 
 export interface OlClass {

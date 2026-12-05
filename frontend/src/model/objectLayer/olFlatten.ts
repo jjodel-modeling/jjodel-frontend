@@ -50,8 +50,8 @@ export interface OlStateVar {
     readonly object: string;
     readonly attribute: string;
     readonly type: OlType;
-    /** The resolved initial value. */
-    readonly initial: JjelExpression;
+    /** The resolved initial value; absent, the variable starts unconstrained (R-OL-20, D3a). */
+    readonly initial?: JjelExpression;
 }
 
 /**
@@ -110,6 +110,8 @@ export interface OlFlatProgram {
     readonly properties: readonly OlFlatSpec[];
     /** A2: the resolved `haltUnless` predicates, absent when the program has none. */
     readonly haltUnless?: readonly JjelExpression[];
+    /** R-OL-21: the resolved `terminatedWhen`, absent when the program has none. */
+    readonly terminatedWhen?: JjelExpression;
 }
 
 export type OlFlattenResult =
@@ -530,7 +532,8 @@ export function olFlatten(program: OlProgram): OlFlattenResult {
                 }
             } else if (!f.isFrozen) {
                 const init = valueOf(w, o.name, f.name)?.expr ?? f.defaultValue;
-                if (!init) { defects.push({ code: 'no-initial', message: `${o.name}.${f.name} has no initial value` }); continue; }
+                // R-OL-20: no initial value, an unconstrained variable.
+                if (!init) { stateVars.push({ object: o.name, attribute: f.name, type: f.type }); continue; }
                 const env: Env = { self: o.name, vars: new Map(), params: new Map(), operation: null, objectsByName: false };
                 const r = guard(defects, () => resolve(w, env, init));
                 if (r) stateVars.push({ object: o.name, attribute: f.name, type: f.type, initial: r });
@@ -595,7 +598,15 @@ export function olFlatten(program: OlProgram): OlFlattenResult {
         if (r) haltUnless.push(r);
     }
 
+    // R-OL-21: the termination predicate, over object names like A2.
+    let terminatedWhen: JjelExpression | undefined;
+    if (program.terminatedWhen) {
+        const env: Env = { self: null, vars: new Map(), params: new Map(), operation: null, objectsByName: true };
+        terminatedWhen = guard(defects, () => resolve(w, env, program.terminatedWhen!));
+    }
+
     if (defects.length > 0) return { ok: false, defects };
     const a2 = program.haltUnless && program.haltUnless.length > 0 ? { haltUnless } : {};
-    return { ok: true, program: { name: program.name, stepMode, stateVars, inputs: inputsList, events, operations, obligations, properties, ...a2 } };
+    const term = terminatedWhen ? { terminatedWhen } : {};
+    return { ok: true, program: { name: program.name, stepMode, stateVars, inputs: inputsList, events, operations, obligations, properties, ...a2, ...term } };
 }

@@ -111,6 +111,7 @@ export function olPrint(p: OlProgram): string {
     for (const c of p.classes) out.push(...classLines(c));
     for (const o of p.objects) out.push(objectText(o));
     for (const e of p.haltUnless ?? []) out.push(`halt unless ${olPrintExpression(e)}`);
+    if (p.terminatedWhen) out.push(`terminated when ${olPrintExpression(p.terminatedWhen)}`);
     for (const s of p.properties ?? []) out.push(`${s.kind} ${olPrintFormula(s.formula)}`);
     return `${out.join('\n')}\n`;
 }
