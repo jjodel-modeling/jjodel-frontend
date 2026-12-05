@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0216
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane discovery · 1baf47e22 · report docs/discovery/discovery_2026-12-05_opsem_simulator.md, questions 1-8 with Recommended
 Lane: discovery (read-only, report only)
 Depends: memo `docs/ratifiche/claude_2026-12-05_memo_textual_languages_olcore.md` (D2, D4 ratified 2026-12-05 00:31); runs in parallel with P-2026-12-05-0215 (the operational semantics rules compiled to `OlProgram`)
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
