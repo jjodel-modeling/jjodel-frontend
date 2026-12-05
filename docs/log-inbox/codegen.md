@@ -285,3 +285,8 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: Navbar.tsx is outside DOVE: the eager listener of jjodel:open-semantics (the textual chunk is lazy, R-GEN-2), accepted by the chat. Provisional decision: key textSemantics in the metamodel's _state (OPS-10 names none), accepted by the chat. Typecheck 1 error in tiny.oracle.test.ts:148, fixed on the trunk by 222971379. Crops first showed the canvas: probe timing, the event fired before createModelFromText opened the canvas; no code change.
 **Prompt document name**: 2026-12-05 03:43
+
+## 2026-12-05 — ticket: Inverse EBNF: inline containment with a word keyword inside a block class reads back as `layout: line`
+**Ticket**: Inverse EBNF: an inline containment introduced by a word keyword, inside a class laid out as a block, round-trips wrong. The printer prints it inline, but the reader parses it back as `layout: line`, so the A1 round trip (print, read, compare the syntax record) fails. Repro: the Tiny grammar variant with an inline keyword containment inside a block class (docs/sessioni/sessione_2026-12-05_opsem.md, question 8). Non-blocking: the Tiny grammar in use does not have that shape.
+**Priority**: medium
+**Found in**: P-2026-12-05-1500

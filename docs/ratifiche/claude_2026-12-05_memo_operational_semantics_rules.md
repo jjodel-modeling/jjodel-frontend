@@ -3,6 +3,7 @@
 Date: 2026-12-05 02:40
 Status: PROPOSED, every decision provisional (section 13), taken by the lane under Alfonso's suspension of the stops
 of 2026-12-05 02:03. Rows R-OPS-1 to R-OPS-12 in `docs/decisions.md`.
+Ratified by Alfonso 2026-12-05 14:58 «ok alle raccomandazioni» (P-2026-12-05-1500).
 Origin: prompt P-2026-12-05-0215 (chat C-2026-12-05-0140); discovery
 `docs/discovery/discovery_2026-12-05_operational_semantics_rules.md`.
 Builds on: `docs/ratifiche/claude_2026-12-05_memo_textual_languages_olcore.md` (D1 to D5, ratified 00:31) and
