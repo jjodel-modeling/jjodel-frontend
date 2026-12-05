@@ -33,3 +33,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: owed: Alfonso on 3001 (hard refresh, Reset a DCN run, the Clock offers Tick in Fires event)
 **Notes**: A worker that resets the trunk on a red gate can drop commits other sessions push meanwhile; ticket for the harness. R-SIM-136 precision (DCN only, guard-aware) still to register by the simulator chat.
 **Prompt document name**: 2026-12-04 23:51
+
+## 2026-12-05 — feat: an LED of a DCN board can be bound to a dynamic class (P-2026-12-05-0035)
+**Prompt**: front simulator, R-DCN-70: a third LED binding «A dynamic class» on a DCN model, picker object then `V::D`, stored as an `expr` binding `o.in(V::D)` evaluated by the existing path, caption `ns · Aspect::Green`, `(missing)` when stale, nuXmv column the DEFINE
+**Files touched**: `docs/discovery/discovery_2026-12-05_led_dynamic_class_binding.md` (`5f5500371`); `SimBoardEditor.tsx`, `simBoard.ts`, `simBoardFace.ts`, `simBridge.ts` under `frontend/src/components/editor-v2/sim/` (`9939e273c`); `__tests__/simBridge.test.ts` (`bc6dd632d`); the prompt's Status and this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: owed: Alfonso's visual GO; live probe on 3191 passed 11/11 (crossing: ns · Aspect::Green dark at Reset, lit after ns.switch, picker reopens; drone ranged: dji · Mode::Charging lit, classification never left Charging in 8 presses)
+**Notes**: simBoardFace.ts (`readExpr` only, `bindDcn` on a DCN run) approved by Alfonso at 00:48 (RC-21); no marker, the editor recognises `<o>.in(<V>::<D>)`, boardCodec.ts untouched; Petri path unchanged. Gates: typecheck 0, sim 966/966, build 0. Bench: readExpr without bindDcn kills 2 of 7 tests. Crops in `~/.jjodel-lanes/P-2026-12-05-0035/crops/`; a floating «Code» chip overlaps the board footer in crop 2 (not this lane).
+**Prompt document name**: 2026-12-05 00:35

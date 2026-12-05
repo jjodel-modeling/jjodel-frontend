@@ -3,7 +3,7 @@
 Prompt-ID: P-2026-12-05-0035
 Chat: C-2026-12-01-2232
 Request: https://claude.ai/code/session_01DQt9R4MnKEBfh2e5hR1RMG (Alfonso, 2026-12-05 00:30: «oltre agli stati o alle espressioni, devo poter selezionare anche una sottoclasse dinamica che corrisponde al suo invariante»)
-Status: da eseguire
+Status: eseguito (2026-12-05, branch led-dynamic-class, visual GO owed)
 Lane: full (two-phase in one lane: short discovery with a report, then the implementation; hard stop only if a step leaves DOVE)
 Depends: R-DCN-70 and R-DCN-71 (ratified 2026-12-04 15:39), R-SIM-151; `dcn-tick-clock` on the trunk (`9481b346d`)
 Front: simulator
