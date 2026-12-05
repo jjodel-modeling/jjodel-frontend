@@ -113,6 +113,9 @@ export const JjodelEvents = {
   // open, reveals and highlights the line of the element (its feature's item when there is one) without moving the
   // caret. detail: { modelId: string; elementId: string; featureName?: string }.
   TEXTUAL_REVEAL: 'jjodel:textual-reveal',
+  // P-2026-12-05-0229 (R-SIM-152, provisional). «Edit semantics…» of the «Simulation roles» dialog with the profile
+  // Operational semantics: open the Semantics mode of the metamodel. detail: { metamodelId: string }. No listener yet.
+  OPEN_SEMANTICS: 'jjodel:open-semantics',
 } as const;
 
 // ─── JjScript ───────────────────────────────────────────────────

@@ -9,6 +9,7 @@
 import { tokenize } from '../../jjscript/parser/lexer';
 import { JJSCRIPT_PRIMITIVE_TYPE_NAMES } from '../../jjscript/types';
 import type { ElementIds, SyntaxAnnotations } from './annotations';
+import { ebnfTokens } from './ebnfParse';
 import type { TextMetamodel } from './metamodel';
 
 /** A name the script cannot spell, found before anything runs. */
@@ -143,30 +144,21 @@ export interface EbnfImportResult {
     readonly ms: number;
     /** The EBNF the Text tab derives from the built metamodel and its stored record; null when it cannot be derived. */
     readonly ebnf: string | null;
-    /** Where `ebnf` first differs from the input up to runs of spaces; null when equal. */
+    /** Where `ebnf` first differs from the input, their token sequences compared, layout ignored; null when equal. */
     readonly difference: { line: number; column: number } | null;
 }
 
-/** The first place two texts differ once runs of white space are one space, as line and column of `a`; null when equal. */
+/**
+ * The first place the token sequences of two texts differ, layout ignored as A1 ignores it (P-2026-12-04-1755): the line
+ * and column of `a`'s first divergent token, or of its end when `a` ends first; null when the sequences are equal.
+ */
 export function firstDifference(a: string, b: string): { line: number; column: number } | null {
-    const norm = (s: string): { text: string; at: number[] } => {
-        let text = '';
-        const at: number[] = [];
-        let space = false;
-        for (let i = 0; i < s.length; i++) {
-            if (/\s/.test(s[i])) { space = text.length > 0; continue; }
-            if (space) { text += ' '; at.push(i); space = false; }
-            text += s[i];
-            at.push(i);
-        }
-        return { text, at };
-    };
-    const x = norm(a);
-    const y = norm(b);
-    if (x.text === y.text) return null;
+    const x = ebnfTokens(a);
+    const y = ebnfTokens(b);
     let i = 0;
-    while (i < x.text.length && i < y.text.length && x.text[i] === y.text[i]) i++;
-    const offset = i < x.at.length ? x.at[i] : a.length;
+    while (i < x.length && i < y.length && x[i].text === y[i].text) i++;
+    if (i === x.length && i === y.length) return null;
+    const offset = i < x.length ? x[i].start : a.length;
     const before = a.slice(0, offset);
     const line = before.split('\n').length;
     return { line, column: offset - before.lastIndexOf('\n') };

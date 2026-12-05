@@ -1,0 +1,25 @@
+Model     ::= {Program} ;
+Program   ::= "program" [name=NAME (* 1 *)] "{" {vars+=Var} {body+=Stmt_} "}" ;
+Var       ::= "var" name=NAME [":" type=VType_ (* 1 *)] ;
+BoolType  ::= "bool" ["=" init=BOOL] ; (* extends VType *)
+RangeType ::= [lo=INT (* 1 *)] [".." hi=INT (* 1 *)] ["=" init=INT] ; (* extends VType *)
+If        ::= "if" "{" ["{" cond=Expr_ (* 1 *) "}"] ["then" "{" {then+=Stmt_} "}"] ["else" "{" {else+=Stmt_} "}"] "}" ; (* extends Stmt *)
+While     ::= "while" "{" ["{" cond=Expr_ (* 1 *) "}"] ["do" "{" {body+=Stmt_} "}"] "}" ; (* extends Stmt *)
+Skip      ::= "skip" ; (* extends Stmt *)
+Assign    ::= "set" [target=REF (* Var 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)
+IntLit    ::= value=INT ; (* extends Expr *)
+VarRef    ::= var=REF (* Var *) ; (* extends Expr *)
+Stmt_     ::= If | While | Skip | Assign ;
+VType_    ::= BoolType | RangeType ;
+Expr_     ::= left=Expr_ "||" right=Expr_ (* Or, binary, left, precedence 1 *)
+            | left=Expr_ "&&" right=Expr_ (* And, binary, left, precedence 2 *)
+            | left=Expr_ "==" right=Expr_ (* Eq, binary, left, precedence 3 *)
+            | left=Expr_ "<" right=Expr_ (* Lt, binary, left, precedence 3 *)
+            | left=Expr_ "+" right=Expr_ (* Add, binary, left, precedence 4 *)
+            | left=Expr_ "-" right=Expr_ (* Sub, binary, left, precedence 4 *)
+            | left=Expr_ "*" right=Expr_ (* Mul, binary, left, precedence 5 *)
+            | "!" operand=Expr_ (* Not, prefix, precedence 6 *)
+            | "-" operand=Expr_ (* Neg, prefix, precedence 6 *)
+            | IntLit
+            | VarRef
+            | "(" Expr_ ")" ;

@@ -1,0 +1,225 @@
+{
+ "nuxmv": "2.2.0",
+ "memo7Verbatim": "cannot assign value -8 to variable a",
+ "models": {
+  "gcd.tiny": {
+   "sha256": "338b4408ebb9bef54c39c05471b935bd28fa4a5f03983932ec4feae265a27057",
+   "reachable": {
+    "count": 16,
+    "sha256": "0908b58de7fbe22319701592aae3dd266f1eb71afcd70fbaaaf0a64c7ef61b61"
+   },
+   "verdicts": [
+    {
+     "property": "!halted",
+     "holds": true
+    },
+    {
+     "property": "F (gcd_pc = done & gcd_a = gcd_b)",
+     "holds": true
+    }
+   ]
+  },
+  "gcd_free.tiny": {
+   "sha256": "e39a6cc8ce7412c3f7a63ea8b965c9870a0bf70571e3b702d3a59e459c7d11f1",
+   "reachable": {
+    "count": 1504,
+    "sha256": "06391fb41b2406d5b94f6d42741eb9e9d502d397b3b7fcc5ed57c151f1f2c8a3"
+   },
+   "verdicts": [
+    {
+     "property": "!halted",
+     "holds": true
+    },
+    {
+     "property": "F (gcd_pc = done & gcd_a = gcd_b)",
+     "holds": false,
+     "counterexample": {
+      "loop": 0,
+      "states": [
+       {
+        "gcd_pc": "s_t8",
+        "gcd_a": "1",
+        "gcd_b": "0",
+        "gcd_even": "FALSE",
+        "halted": "FALSE"
+       },
+       {
+        "gcd_pc": "s_t13",
+        "gcd_a": "1",
+        "gcd_b": "0",
+        "gcd_even": "FALSE",
+        "halted": "FALSE"
+       },
+       {
+        "gcd_pc": "s_t17",
+        "gcd_a": "1",
+        "gcd_b": "0",
+        "gcd_even": "FALSE",
+        "halted": "FALSE"
+       },
+       {
+        "gcd_pc": "s_t8",
+        "gcd_a": "1",
+        "gcd_b": "0",
+        "gcd_even": "FALSE",
+        "halted": "FALSE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "gcd_r2_t8"
+       },
+       {
+        "sel": "gcd_r4_t13"
+       },
+       {
+        "sel": "gcd_r1_t17"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "overflow.tiny": {
+   "sha256": "6dae39e9bcbbcd25bac9f2423cffca34c5c758e5e8daf03f3809c4a769ffbb14",
+   "reachable": {
+    "count": 9,
+    "sha256": "53984d5f4425aeaa00cfbfc09879ec67e0fc163d74515a72e6bb1c05d33fa5ae"
+   },
+   "verdicts": [
+    {
+     "property": "!halted",
+     "holds": false,
+     "counterexample": {
+      "loop": null,
+      "states": [
+       {
+        "overflow_pc": "s_t4",
+        "overflow_n": "0",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t8",
+        "overflow_n": "0",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t4",
+        "overflow_n": "1",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t8",
+        "overflow_n": "1",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t4",
+        "overflow_n": "2",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t8",
+        "overflow_n": "2",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t4",
+        "overflow_n": "3",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t8",
+        "overflow_n": "3",
+        "halted": "FALSE"
+       },
+       {
+        "overflow_pc": "s_t8",
+        "overflow_n": "3",
+        "halted": "TRUE"
+       }
+      ],
+      "inputs": [
+       {
+        "sel": "overflow_r2_t4"
+       },
+       {
+        "sel": "overflow_r1_t8"
+       },
+       {
+        "sel": "overflow_r2_t4"
+       },
+       {
+        "sel": "overflow_r1_t8"
+       },
+       {
+        "sel": "overflow_r2_t4"
+       },
+       {
+        "sel": "overflow_r1_t8"
+       },
+       {
+        "sel": "overflow_r2_t4"
+       },
+       {
+        "sel": "overflow_r1_t8"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "memo7.smv": {
+   "sha256": "ca0a04435a4cc041c338ef3ba9fbdbd9e43ede855d4ad11a49c38c89f3d8adb3",
+   "reachable": {
+    "count": 8,
+    "sha256": "ac5e1565fae2585fe821be155df422f7cc81cab40f5d1c44d4206a3c8e98a490"
+   },
+   "verdicts": [
+    {
+     "property": "F (pc = done & a = b)",
+     "holds": true
+    }
+   ]
+  },
+  "memo7_free.smv": {
+   "sha256": "23b46afe8660f464e9c9bafd65a4d4fb05ba1cdf9353f5c31ff91ca69960af92",
+   "reachable": {
+    "count": 752,
+    "sha256": "a6ddbdd8b34298c050b6f6701affcb525850dc6fbec769861dbf3dbf8ca1c063"
+   },
+   "verdicts": [
+    {
+     "property": "F (pc = done & a = b)",
+     "holds": false,
+     "counterexample": {
+      "loop": 0,
+      "states": [
+       {
+        "pc": "s1",
+        "a": "1",
+        "b": "0"
+       },
+       {
+        "pc": "s2",
+        "a": "1",
+        "b": "0"
+       },
+       {
+        "pc": "s3",
+        "a": "1",
+        "b": "0"
+       },
+       {
+        "pc": "s1",
+        "a": "1",
+        "b": "0"
+       }
+      ],
+      "inputs": []
+     }
+    }
+   ]
+  }
+ }
+}

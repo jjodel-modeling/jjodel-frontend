@@ -1266,6 +1266,25 @@
         }
     }
 
+    // -- Operational semantics: no role table (R-SIM-152, provisional) ---------
+    &__opsem {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 0;
+        font-size: 12px;
+        color: var(--color-text-secondary);
+
+        > .bi {
+            color: var(--color-text-tertiary);
+        }
+    }
+
+    &__opsem-text {
+        flex: 1;
+        min-width: 0;
+    }
+
     // -- the model kind picker (4a) ----------------------------------------------
     &__kinds {
         display: grid;

@@ -2751,6 +2751,13 @@ Evidence: the memo `docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_cloc
 - **R-SIM-151** (2026-12-04, ratified by Alfonso 15:39 «sì a Q1, Q2 e Q3 come raccomandate» on docs/ratifiche/claude_2026-12-04_memo_proposta_dcn_tick_clock_class_predicates.md, evidence: read, verified: none, reversible: trunk).
   **`dcn-tick` is among the events a Clock device can press, and LED bindings gain a classification source.** On a DCN model the Clock's event list offers `dcn-tick`, an ordinary event under R-SIM-122; the empty-tick rule of R-DCN-69 is the rule of R-SIM-136, a tick that enables nothing is not a step. LED bindings gain a third source beside state and expression, an object plus a dynamic class (`o.D` or `o.V::D`, R-DCN-71), chosen in the board editor with a picker, object then dynamic class (R-DCN-70). Registered by the `dcn` front on Alfonso's ratification; the simulator front owns its implementation and may amend the details of the board UI.
 
+### Decisions 2026-12-05: the profile Operational semantics (R-SIM-152, provisional)
+
+Evidence: `docs/discovery/discovery_2026-12-05_opsem_profile.md` (P-2026-12-05-0229) on `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.3, §3.6 item 1, §4 lane L3. The owner rule of the simulator front was suspended by Alfonso for the night of 2026-12-05 (02:07), with the UI choices delegated; the chat C-2026-12-05-0140 adopted every `Recommended:` of the report.
+
+- **R-SIM-152** (2026-12-05, decided by the chat C-2026-12-05-0140 on Alfonso's delegation 2026-12-05 02:07, evidence: measured, verified: none, reversible: branch).
+  **A fourth profile shape `opsem`, with one system profile «Operational semantics» that binds no role. Provisional until the owner chat confirms it.** Every role of the other shapes is `off` with the reason «Defined by the operational semantics», as `DCN_OFF` does for `dcn`; the closure is empty. The choice is explicit, by the stored profile (`operationalSemantics`), never inferred from the presence of a semantics text. The «Simulation roles» modal shows a fourth card and, with it selected, no role table but one line and «Edit semantics…», which dispatches `jjodel:open-semantics` (`JjodelEvents.OPEN_SEMANTICS`) with the metamodel id until the Semantics mode lands. Until `startOlRun` (lane L2) a run refuses with «Operational semantics runs are not available yet.», which the model panel shows in place of the missing-roles line. Like the `dcn` group, the shape is outside the STC paper count of the freeze above (32 roles, 2 shapes, 8 system profiles). Existing profiles and their stored records decode unchanged.
+
 ## Serie R-J — JjEL come linguaggio delle espressioni dell'IR (ratifiche 2026-08-18)
 
 Base di evidenza: `docs/discovery/discovery_2026-08-14_jjel_come_linguaggio_espressioni_ir.md`
@@ -8782,6 +8789,35 @@ Evidence: the project chat C-2026-12-04-0035 (Alfonso 2026-12-04 18:14 «quindi 
 - **R-HWF-12** (2026-12-05, ratified by Alfonso 00:04 «ok alle raccomandazioni» on §9 of docs/discovery/discovery_2026-12-04_tlm.md, evidence: measured, verified: none, reversible: trunk). **TLM has a small metamodel of its own, bridged to `OlProgram` (question D).** A TypeScript bridge beside `fromCompiledNet.ts`, so lane L4 does not wait for R-OL-9; TLM becomes a profile of OL-Core when R-OL-9 lands on the trunk.
 - **R-HWF-13** (2026-12-05, ratified by Alfonso 00:04 «ok alle raccomandazioni» on §9 of docs/discovery/discovery_2026-12-04_tlm.md, evidence: measured, verified: none, reversible: trunk). **Indexed state belongs to OL-Core (question E).** An indexed state type unrolled by `olToSmv`, built by a lane of the OL front (gap G1 of the discovery); TLM uses it. Until then L4 works around it as the probes did.
 - **R-HWF-14** (2026-12-05, ratified by Alfonso 00:04 «ok alle raccomandazioni» on §9 of docs/discovery/discovery_2026-12-04_tlm.md, evidence: measured, verified: none, reversible: trunk). **A request withdrawn without a grant is a TLM `withdraw` operation (question F).** No new SyncRTL construct; the bounded wait is stated over requests still pending.
+
+## R-OPS: operational semantics rules compiled to OL-Core (decisions 2026-12-05)
+
+Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step meta-language instead of one JjTL transformation per language; design choices taken unattended and marked provisional); the memo `docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md`; the discovery `docs/discovery/discovery_2026-12-05_operational_semantics_rules.md`.
+
+- **R-OPS-1** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A small-step meta-language with three levels and one restriction.** Static control as attributes (`entry`, `next`) on the fixed M1 model, `eval` as a structural function unrolled at compile time, dynamics as guarded rules per statement class; the continuation is always a position (an M1 instance of the `control` class, or `done`), so every specification compiles to a finite guarded-command program. Memo §2.
+- **R-OPS-2** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Concrete syntax of memo §4.** `block C b` for a block parameter, `state C x .[v]` naming the state variable, `--` comments; a `case` picks the first arm in text order whose class the subject conforms to. Memo §4.
+- **R-OPS-3** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Overloaded attribute equations dispatched on the argument.** A block, or an object by its most specific class; `eval` dispatches the same way. Memo §4.
+- **R-OPS-4** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Navigation primitives `first`, `following`, `owner`, `block` over ordered containment.** A primitive wins over a homonymous feature, with the warning `shadowed-primitive`; `.f` on `null` is `null`; misuse is the error `navigation`. Memo §4.1.
+- **R-OPS-5** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A `start` declaration with exactly one instance of its class.** It gives the initial position and names the OL object. Memo §4, §6.
+- **R-OPS-6** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The static checks of memo §5.** Errors for unknown names, cycles, a guard without `pc`, double writes, missing equations, positions, domains, types and navigation; overlapping guards on one object are the warning `nondeterminism`, decided by enumeration up to 65536 valuations. Memo §5.
+- **R-OPS-7** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The flat case of memo D1: one OL class `Machine`, one object, Interleave.** `pc` an enum of positions `s_<i>` listed in preorder plus `done`, one state attribute per (declaration, instance), operations `r<k>_<i>`; `<i>` is the injective M1 id name `opsemIdName`, so names do not move when an element is added (simulator report §8 A3). Memo §6.
+- **R-OPS-8** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **`eval` unrolls at compile time into fully parenthesised JjEL parsed by `parseExpressionStrict`.** Constants fold, unary minus prints as `(0 - x)`. Memo §7.
+- **R-OPS-9** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Until R-OL-20 is built, a free variable gets a placeholder initial value and `opsemToSmv` drops its `INIT` conjunct.** Isolated in `dropFreeInitials` (`opsemSmv.ts`), deleted when R-OL-20 lands. Adopted by the chat GO of 02:26 (C-2026-12-05-0140). Memo §6.
+- **R-OPS-10** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The semantics text is stored as an annotation of the metamodel beside the syntax record, keyed like it.** Proposed, not built. Memo §8.
+- **R-OPS-11** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **JjTL as a second output of the compiler, deferred to the OL-Core metamodel of R-OL-9.** Memo §9.
+- **R-OPS-12** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The module is `frontend/src/model/opsem/`, pure, beside the object layer.** No React, store or DOM; read-only imports from `model/objectLayer/`, `codegen/textual/` and `jjel/`. Code `334268772`. Memo §13.
 
 ## Superate
 

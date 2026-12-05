@@ -147,6 +147,32 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Notes**: Gates: typecheck 0, build 0, vitest objectLayer 206/206, no fixture touched. nuXmv 2.2.0, both modes: free c_n takes 0..3 in one-state traces; INVARSPEC !terminated refuted at c_n = 3. Bench 9/9. R-OL-23 puts #1111 first; Alfonso suspended the ordering 02:07, C-2026-12-05-0140 scheduled this. Prompt subject 105 chars, shortened for the 72-char gate. `OlStateVar.initial` required to optional, asked by the prompt (rule 11).
 **Prompt document name**: 2026-12-05 02:28
 
+## 2026-12-05 — feat: operational semantics rules compiled to OL-Core, Tiny gcd (P-2026-12-05-0215)
+**Prompt**: `claude_2026-12-05_0215_prompt_operational_semantics_rules.md`: memo and pure module for a small-step meta-language (attributes, eval, guarded rules) compiled to `OlProgram`, Tiny `gcd` as acceptance with nuXmv oracles.
+**Files touched**: report `648a53386`; memo `db17ea893`, amended in this commit; code `334268772`, 18 new files under `frontend/src/model/opsem/` (opsemTypes, opsemParse, opsemModel, opsemCheck, opsemCompile, opsemSmv, five test files, seven Tiny fixtures); R-OPS-1..12 in `docs/decisions.md`; this inbox; Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/opsem` `src/model/objectLayer` `src/codegen/textual` 59 files, 1732 passed, 3 skipped; no existing file outside `docs/` touched.
+**Out-of-scope changes**: no. 18 code files and four docs, above five: all in the declared scope (new module folder, memo, R-OPS, inbox, Status), listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0: gcd 16 reachable, nucleus hash equal, LTL true; free 1504, false, counterexample replayed; overflow halts. Mutation bench 47/47 killed, table in `334268772`, whose body wrongly lists opsemModel among the mutated files (only opsemCheck, opsemCompile, opsemSmv). Names now id-based (A3), memo amended. Memo §7 model of D1..D5 refused by nuXmv verbatim: memo §12.
+**Prompt document name**: 2026-12-05 02:15
+
+## 2026-12-05 — fix: opsem free initials through R-OL-20, OPS-9 placeholder removed (P-2026-12-05-0326)
+**Prompt**: `claude_2026-12-05_0326_prompt_opsem_free_initials.md`: clear the trunk TS2345 at `tiny.oracle.test.ts:148` left by the R-OL-20 and opsem merges, remove the OPS-9 placeholder and `dropFreeInitials`, use `terminatedWhen` for `pc = done`, keep every oracle green, one line on OPS-9 in the memo.
+**Files touched**: code `a7d7e7853`: `opsemCompile.ts`, `opsemSmv.ts`, `__tests__/opsemCompile.test.ts`, `__tests__/tiny.oracle.test.ts`, `__tests__/fixtures/tiny/opsem-oracle.json`; docs: the memo OPS-9 line, the prompt's `Status:`, this inbox.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-05 03:15
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: yes. Eight files, above five, all in DOVE (opsem module and tests, memo, inbox, Status): listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck exit 0 (whole project), build exit 0, vitest opsem+objectLayer 18 files 271 passed. nuXmv 2.2.0 oracle rewritten: only three .smv sha256 changed (the new DEFINE terminated); gcd 16 true, free 1504 false with counterexample replayed, overflow halts, all unchanged. Causa (c): the 0315 merge was not typechecked against R-OL-20. check:docs and three vitest reds (NAV2, two R-DCN-72) pre-existing on the tip per the prompt, not run here.
+**Prompt document name**: 2026-12-05 03:26
+
 ## 2026-12-05 — feat: the OL nucleus, a SimNucleus over OlFlatProgram (P-2026-12-05-0253)
 **Prompt**: P-2026-12-05-0253 (R-OL-22, lane L1): `olNucleus`, a pure `SimNucleus` running the step `olToSmv` prints (Interleave/Sync, domain halt, haltWhen/haltUnless, idle, terminatedWhen, σ0 from initial or a chooser), a placeless `CompiledNet` with ids `ol:<object>.<operation>`; the `smvOracle` helper `olStep` routed through it; Phase 1 report then Phase 2.
 **Files touched**: `0ef3fb7cc` discovery report (new); `e8eff90e1` `olNucleus.ts` (new), `__tests__/olNucleus.test.ts` (new), `__tests__/smvOracle.test.ts`, `simulation/netTypes.ts`, `editor-v2/sim/simBridge.ts`; docs commit: this inbox, the prompt's `Status:`.

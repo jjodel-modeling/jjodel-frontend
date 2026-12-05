@@ -76,6 +76,7 @@ import type { RoleId } from '../../../model/simulation/roleCatalog';
 import type { ProfileShape, SimProfile, SystemProfileId } from '../../../model/simulation/simProfiles';
 import type { StateAttributeRecord } from '../../../model/simulation/stateAttributesCodec';
 import type { RoleOverlap } from '../../../model/simulation/stcFromRoles';
+import { JjodelEvents } from '../../../events/registry';
 import './SimRolesModal.scss';
 
 /** An option of a role select: a class or a feature, `Class.feature` for a feature. */
@@ -123,16 +124,22 @@ const KINDS: ReadonlyArray<{ shape: ProfileShape; title: string; icon: string; d
         shape: 'dcn', title: 'Dynamic classification', icon: 'bi-layers',
         description: 'Objects classified by invariants, in viewpoints.', presets: ['dynamicClassification'],
     },
+    // R-SIM-152 (provisional): no role, the semantics is the text of the Semantics mode.
+    {
+        shape: 'opsem', title: 'Operational semantics', icon: 'bi-code-square',
+        description: "Rules over the language's constructs, written as text.", presets: ['operationalSemantics'],
+    },
 ];
 
 const SHAPE_LABEL: Record<ProfileShape, { icon: string; label: string }> = {
     controlFlow: { icon: 'bi-diagram-2', label: 'Control flow' },
     petri: { icon: 'bi-bezier2', label: 'Petri net' },
     dcn: { icon: 'bi-layers', label: 'Dynamic classification' },
+    opsem: { icon: 'bi-code-square', label: 'Operational semantics' },
 };
 
-/** The header's presets: the panel's, and Dynamic classification, which the panel's select does not offer yet. */
-const HEADER_PROFILE_IDS: readonly SystemProfileId[] = [...PANEL_PROFILE_IDS, 'dynamicClassification'];
+/** The header's presets: the panel's, and Dynamic classification and Operational semantics, which the panel's select does not offer yet. */
+const HEADER_PROFILE_IDS: readonly SystemProfileId[] = [...PANEL_PROFILE_IDS, 'dynamicClassification', 'operationalSemantics'];
 
 const label = (r: RoleId) => roleDescriptor(r).label;
 
@@ -972,6 +979,65 @@ export function SimRolesModal(props: SimRolesModalProps): ReactElement {
         </>
     );
 
+    const footer = (
+        <div className="sim-roles-modal__footer">
+            {error ? (
+                <span className="sim-roles-modal__message sim-roles-modal__message--error" title={error}>
+                    <i className="bi bi-exclamation-circle-fill" />{error}
+                </span>
+            ) : (
+                <div className="sim-roles-modal__actions">
+                    <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--ghost" disabled={pristine} onClick={reset}
+                        title="Discard the changes made in this dialog">
+                        <i className="bi bi-arrow-counterclockwise" />Reset
+                    </button>
+                    <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--ghost" disabled={!bindings || !matchOff}
+                        onClick={() => setMatchOff(false)} title="Propose the roles matched from the metamodel again">
+                        <i className="bi bi-magic" />Match
+                    </button>
+                </div>
+            )}
+            <div className="sim-roles-modal__actions sim-roles-modal__actions--end">
+                {defects.length > 0 && (
+                    <span className="sim-roles-modal__message sim-roles-modal__message--error" title={defects.map(d => d.message).join('\n')}>
+                        <i className="bi bi-exclamation-circle-fill" />{`${defects.length} ${defects.length === 1 ? 'problem' : 'problems'}`}
+                    </span>
+                )}
+                <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--secondary" onClick={onClose}>Cancel</button>
+                <button
+                    type="button"
+                    className="sim-roles-modal__btn sim-roles-modal__btn--primary"
+                    disabled={!pending || defects.length > 0}
+                    title={pending ? 'Write the roles in one step; one undo reverts it. A run on a model of this metamodel is interrupted.' : 'Nothing to write'}
+                    onClick={apply}
+                >
+                    Apply
+                </button>
+            </div>
+        </div>
+    );
+
+    // R-SIM-152 (provisional): the profile binds no role, so no table; the Semantics mode (a later lane) holds its text.
+    const opsem = (
+        <>
+            <div className="sim-roles-modal__body">
+                <div className="sim-roles-modal__opsem">
+                    <i className="bi bi-code-square" />
+                    <span className="sim-roles-modal__opsem-text">This profile binds no roles: the semantics is the text of the Semantics mode.</span>
+                    <button
+                        type="button"
+                        className="sim-roles-modal__btn sim-roles-modal__btn--outline"
+                        onClick={() => window.dispatchEvent(new CustomEvent(JjodelEvents.OPEN_SEMANTICS, { detail: { metamodelId: configModelId } }))}
+                    >
+                        <i className="bi bi-pencil-square" />
+                        Edit semantics…
+                    </button>
+                </div>
+            </div>
+            {footer}
+        </>
+    );
+
     const roles = (
         <>
             <div className="sim-roles-modal__match">
@@ -1122,41 +1188,7 @@ export function SimRolesModal(props: SimRolesModalProps): ReactElement {
                     )}
                 </div>
             </div>
-            <div className="sim-roles-modal__footer">
-                {error ? (
-                    <span className="sim-roles-modal__message sim-roles-modal__message--error" title={error}>
-                        <i className="bi bi-exclamation-circle-fill" />{error}
-                    </span>
-                ) : (
-                    <div className="sim-roles-modal__actions">
-                        <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--ghost" disabled={pristine} onClick={reset}
-                            title="Discard the changes made in this dialog">
-                            <i className="bi bi-arrow-counterclockwise" />Reset
-                        </button>
-                        <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--ghost" disabled={!bindings || !matchOff}
-                            onClick={() => setMatchOff(false)} title="Propose the roles matched from the metamodel again">
-                            <i className="bi bi-magic" />Match
-                        </button>
-                    </div>
-                )}
-                <div className="sim-roles-modal__actions sim-roles-modal__actions--end">
-                    {defects.length > 0 && (
-                        <span className="sim-roles-modal__message sim-roles-modal__message--error" title={defects.map(d => d.message).join('\n')}>
-                            <i className="bi bi-exclamation-circle-fill" />{`${defects.length} ${defects.length === 1 ? 'problem' : 'problems'}`}
-                        </span>
-                    )}
-                    <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--secondary" onClick={onClose}>Cancel</button>
-                    <button
-                        type="button"
-                        className="sim-roles-modal__btn sim-roles-modal__btn--primary"
-                        disabled={!pending || defects.length > 0}
-                        title={pending ? 'Write the roles in one step; one undo reverts it. A run on a model of this metamodel is interrupted.' : 'Nothing to write'}
-                        onClick={apply}
-                    >
-                        Apply
-                    </button>
-                </div>
-            </div>
+            {footer}
         </>
     );
 
@@ -1169,7 +1201,7 @@ export function SimRolesModal(props: SimRolesModalProps): ReactElement {
         >
             <div className="sim-roles-modal sim-roles-modal--wide" role="dialog" aria-modal="true" aria-labelledby="sim-roles-modal-title" tabIndex={-1} ref={dialogRef}>
                 {header}
-                {firstOpen ? picker : roles}
+                {firstOpen ? picker : profile.shape === 'opsem' ? opsem : roles}
             </div>
         </div>,
         document.body,

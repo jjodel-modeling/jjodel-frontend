@@ -325,7 +325,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const {
         modelid, isModelMode, configModelId, configModelName, roleSig, optionSig, eventSig, eventClassName, staleEventWarningText, stateAttributesRaw, profileBagSig, sketchSig,
         modelName, modelStateAttributesRaw, modelDataOff, modelProfileName, modelStateHeading, modelBoardRaw, modelWatchesRaw, modelScenariosRaw,
-        modelEngine,
+        modelEngine, modelOpsem,
     } = props;
     const [open, setOpen] = useState(false);
     // Reasons shown when a role write (M2 face) or a run start (M1 face) is refused,
@@ -1122,7 +1122,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                     </>
                 ) : !rolesComplete ? (
                     <div className="sim-panel__hint">
-                        {configModelId
+                        {modelOpsem
+                            ? 'Operational semantics runs are not available yet.'
+                            : configModelId
                             ? incompleteConfigurationMessage(configModelName, [...missingRoles, ...invalidRoles])
                             : 'No metamodel to configure.'}
                     </div>
@@ -1592,6 +1594,8 @@ interface StateProps {
     modelStateAttributesRaw: string | null;
     /** The metamodel's profile turns the declarations off (R-SIM-78): the run reads no Data, the M1 face offers none. */
     modelDataOff: boolean;
+    /** The metamodel's profile has shape `opsem` (R-SIM-152, provisional): no role, no run until startOlRun. */
+    modelOpsem?: boolean;
     /** The name of that profile, for the hint a run under it shows; '' on the M2 face. */
     modelProfileName: string;
     /** The heading of the run's marked places under that profile: `Marking` for Petri, `Configuration` for control flow. */
@@ -1645,6 +1649,7 @@ function mapStateToProps(state: DState, ownProps: OwnProps): StateProps {
             ? dModel._state[STATE_ATTRIBUTES_SPEC.key]
             : null,
         modelDataOff: ownProps.isModelMode && storedProfile(rawState).profile.modes.stateAttributes.mode === 'off',
+        modelOpsem: ownProps.isModelMode && storedProfile(rawState).profile.shape === 'opsem',
         modelProfileName: ownProps.isModelMode ? storedProfile(rawState).profile.name : '',
         modelStateHeading: ownProps.isModelMode ? stateHeading(storedProfile(rawState).profile) : 'Marking',
         modelBoardRaw: ownProps.isModelMode && typeof dModel?._state?.[IO_BOARD_KEY] === 'string' ? dModel._state[IO_BOARD_KEY] : null,

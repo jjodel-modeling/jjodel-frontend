@@ -16,7 +16,7 @@
 import { ROLE_IDS, roleDescriptor } from './roleCatalog';
 import type { RoleGroup, RoleId } from './roleCatalog';
 
-export type ProfileShape = 'controlFlow' | 'petri' | 'dcn';
+export type ProfileShape = 'controlFlow' | 'petri' | 'dcn' | 'opsem';
 
 export type ProfileConstraint = 'noEpsilon' | 'deterministic' | 'singleToken';
 
@@ -34,7 +34,7 @@ export interface ProfileParams {
 
 export const SYSTEM_PROFILE_IDS = [
     'petri', 'flowchart', 'stateMachine', 'extendedStateMachine', 'dfa', 'nfa', 'moore', 'mealy',
-    'dynamicClassification',
+    'dynamicClassification', 'operationalSemantics',
 ] as const;
 
 export type SystemProfileId = typeof SYSTEM_PROFILE_IDS[number];
@@ -63,12 +63,14 @@ export type RequiredItem = RoleId | EitherRequirement;
  * The runnability closure of each shape (R-SIM-48): not negotiable. The shape
  * is not the genre (R-SIM-56): control flow starts from Initial or from
  * Initial marking. The dcn shape (R-DCN-8) needs a static class, its
- * viewpoints, their dynamic classes and an invariant to classify by.
+ * viewpoints, their dynamic classes and an invariant to classify by. The opsem
+ * shape (R-SIM-152, provisional) binds no role: its semantics is a text.
  */
 const CLOSURE: { readonly [S in ProfileShape]: readonly RequiredItem[] } = {
     controlFlow: ['node', 'transition', 'nextState', { anyOf: ['initial', 'initialMarking'] }, { anyOf: ['source', 'ownedTransitions'] }],
     petri: ['node', 'transition', 'arc', 'arcSource', 'arcTarget', 'initialMarking'],
     dcn: ['staticClass', 'viewpoints', 'dynamicClasses', 'invariant'],
+    opsem: [],
 };
 
 /**
@@ -81,6 +83,7 @@ export const OTHER_SHAPE_GROUP: { readonly [S in ProfileShape]: readonly RoleGro
     controlFlow: ['petri', 'dcn'],
     petri: ['controlFlow', 'dcn'],
     dcn: ['controlFlow', 'petri'],
+    opsem: ['controlFlow', 'petri', 'dcn'],
 };
 
 /** The shape in a defect message. */
@@ -88,6 +91,7 @@ const SHAPE_NAME: { readonly [S in ProfileShape]: string } = {
     controlFlow: 'control-flow',
     petri: 'Petri',
     dcn: 'dynamic-classification',
+    opsem: 'operational-semantics',
 };
 
 /** A hidden group in a defect message. */
@@ -134,6 +138,9 @@ export const EVENT_FROM_TRIGGER: RoleMode = { mode: 'derived', from: 'trigger', 
  */
 export const DCN_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Used by the dynamic-classification shape' };
 
+/** Every role of «Operational semantics» (R-SIM-152, provisional): the profile binds none, the semantics is a text. */
+export const OPSEM_OFF: Extract<RoleMode, { mode: 'off' }> = { mode: 'off', reason: 'Defined by the operational semantics' };
+
 interface SystemRow {
     id: SystemProfileId;
     name: string;
@@ -147,7 +154,8 @@ function systemProfileOf(row: SystemRow): SimProfile {
     const on = new Set<RoleId>([...closureRoles(row.shape), ...row.active]);
     const modes = {} as Record<RoleId, RoleMode>;
     for (const r of ROLE_IDS) {
-        if (row.shape === 'controlFlow' && CONTROL_FLOW_DERIVED[r]) modes[r] = CONTROL_FLOW_DERIVED[r] as RoleMode;
+        if (row.shape === 'opsem') modes[r] = OPSEM_OFF;
+        else if (row.shape === 'controlFlow' && CONTROL_FLOW_DERIVED[r]) modes[r] = CONTROL_FLOW_DERIVED[r] as RoleMode;
         else if (on.has(r)) modes[r] = EDIT;
         else if (r === 'event' && on.has('trigger')) modes[r] = EVENT_FROM_TRIGGER;
         else if (row.shape === 'controlFlow' && roleDescriptor(r).group === 'petri') modes[r] = { mode: 'off', reason: 'Compiled from control flow' };
@@ -211,9 +219,10 @@ const SYSTEM_ROWS: readonly SystemRow[] = [
         addedRequired: ['trigger', 'transitionOutput'], constraints: ['singleToken', 'noEpsilon', 'deterministic'],
     },
     { id: 'dynamicClassification', name: 'Dynamic classification', shape: 'dcn', active: DCN_ROLES },
+    { id: 'operationalSemantics', name: 'Operational semantics', shape: 'opsem', active: [] },
 ];
 
-/** The eight system profiles of R-SIM-54 and «Dynamic classification» (R-DCN-8), read-only (R-SIM-47). */
+/** The eight system profiles of R-SIM-54, «Dynamic classification» (R-DCN-8) and «Operational semantics» (R-SIM-152), read-only (R-SIM-47). */
 export const SYSTEM_PROFILES: readonly SimProfile[] = SYSTEM_ROWS.map(systemProfileOf);
 
 export function isSystemProfileId(id: string): id is SystemProfileId {

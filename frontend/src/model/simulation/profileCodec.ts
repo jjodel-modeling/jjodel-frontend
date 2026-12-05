@@ -29,7 +29,7 @@ import {
 } from './simProfiles';
 import type { ProfileConstraint, ProfileShape, RoleMode, SimProfile } from './simProfiles';
 
-const SHAPES: readonly string[] = ['controlFlow', 'petri', 'dcn'] satisfies ProfileShape[];
+const SHAPES: readonly string[] = ['controlFlow', 'petri', 'dcn', 'opsem'] satisfies ProfileShape[];
 const CONSTRAINTS: readonly string[] = ['noEpsilon', 'deterministic', 'singleToken'] satisfies ProfileConstraint[];
 
 const COHERENCE_ROLES: ReadonlySet<RoleId> = new Set<RoleId>([

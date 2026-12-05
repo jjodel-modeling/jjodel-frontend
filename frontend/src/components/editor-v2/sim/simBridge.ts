@@ -747,6 +747,8 @@ export function startRun(
     seed: number = freshSeed(),
 ): RunStart {
     const raw = configModelId ? lookup[configModelId]?._state : undefined;
+    // R-SIM-152 (provisional): an opsem profile binds no role; its run (startOlRun) is a later lane.
+    if (raw && storedProfile(raw).profile.shape === 'opsem') return { kind: 'refused', reason: 'Operational semantics runs are not available yet.' };
     // The keys of the roles the profile turns off are not read (R-SIM-78); the event class is
     // the Trigger's type, derived here and never read from the bag (R-SIM-38).
     const bag = raw ? runBag(raw, lookup) : undefined;
