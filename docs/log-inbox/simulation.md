@@ -21,3 +21,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato
 **Notes**: Outside DOVE, accepted by the chat: events/registry.ts, viewpointDerivation.ts, notations.ts, SimulationPanel.tsx (the panel showed the missing-roles line, so Reset was never reachable; it now shows the refusal reason). Probe port 3086 ALL GREEN. Gates: typecheck 0, build 0, vitest 72 files / 2363 tests. The modal badge reads «Checkable» for a zero-role profile. Owner rule suspended by Alfonso 02:07.
 **Prompt document name**: 2026-12-05 02:29
+
+## 2026-12-05 — feat: run an operational-semantics language in the panel
+**Prompt**: P-2026-12-05-0426 (lane L2): with the profile «Operational semantics», Reset compiles the semantics and starts an OL nucleus run; At chip, Watch of the variables, OlRunText registry, «Initial values» under Ask and seeded draws under Random; tests, probe crops, provisional R-SIM row.
+**Files touched**: `4e216ee55` docs/discovery/discovery_2026-12-05_opsem_panel.md; `ece5bc5b0` simBridge.ts, simOlRuns.ts (new), SimulationPanel.tsx, SimInputDialog.tsx, simOlRun.test.ts (new), simBridge.test.ts; `14715b436` docs/decisions.md (R-SIM-153), four crops `docs/discovery/crops/opsem_panel_*.png`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Six code files, listed in the Phase 1 report §7; simBridge.test.ts outside DOVE (refusal text pinned by R-SIM-152, change accepted in chat). Gates: typecheck 0, build 0, vitest 87 files / 2346 tests, check:codegen-lazy green. Mutation bench: 6 mutants, all killed. Probe port 3147 ALL GREEN, 0 page errors: gcd Terminated at step 7, a = b = 4, At «done».
+**Prompt document name**: 2026-12-05 04:26
