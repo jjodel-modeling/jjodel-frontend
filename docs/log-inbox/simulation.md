@@ -21,3 +21,22 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato
 **Notes**: Outside DOVE, accepted by the chat: events/registry.ts, viewpointDerivation.ts, notations.ts, SimulationPanel.tsx (the panel showed the missing-roles line, so Reset was never reachable; it now shows the refusal reason). Probe port 3086 ALL GREEN. Gates: typecheck 0, build 0, vitest 72 files / 2363 tests. The modal badge reads «Checkable» for a zero-role profile. Owner rule suspended by Alfonso 02:07.
 **Prompt document name**: 2026-12-05 02:29
+
+## 2026-12-05 — feat: nuXmv counterexamples as scenarios, pure part (D4)
+**Prompt**: P-2026-12-05-0450: port `parseTrace`/`stepsOf` into a pure `counterexample.ts`, `exportOlSmv` with the OL-name header, optional `initial` and `loop` on `ScenarioRecord`, route `smvOracle.test.ts` and `smv-nuxmv.mjs` through the port; no UI (lane L2 owns it); provisional R-SIM row.
+**Files touched**: `f7ca42c12` docs/discovery/discovery_2026-12-05_opsem_counterexample.md; `295401f65` counterexample.ts, olSmvExport.ts, counterexample.test.ts, fixtures/counterexample/gcd_free.cex.txt, scenarioCodec.ts, scenarioCodec.d4.test.ts, smvOracle.test.ts, scripts/oracle/smv-nuxmv.mjs, frontend/package.json; `d78f47109` docs/decisions.md (R-SIM-154)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Outside DOVE: frontend/package.json (`oracle:smv` gains `--experimental-strip-types`, needed on Node 23.3.0, measured ERR_UNKNOWN_FILE_EXTENSION without it); 9 code files, above Rule 19's five, listed in Phase 1. `oracle:smv` regenerates smv-oracle.json byte-identical. Gates: typecheck 0, build 0, vitest 88 files / 2354 tests, check:scripts 0. Mutation bench 14/14 killed. R-SIM-153 left to L2.
+**Prompt document name**: 2026-12-05 04:50
+
+## 2026-12-05 — ticket: three more nuXmv trace parsers not routed through counterexample.ts
+**Ticket**: `tiny.oracle.test.ts:270` and the `fromDcnRun{,.pipe,.bench}.oracle.test.ts` copies keep their own `parseTrace`; P-2026-12-05-0450 routed only `smvOracle.test.ts` and `smv-nuxmv.mjs` through `parseSmvTrace`. Route them in a lane of their own, with a byte-identical oracle regeneration as the bench.
+**Priority**: low
+**Found in**: P-2026-12-05-0450
+**Detail**: docs/discovery/discovery_2026-12-05_opsem_counterexample.md
