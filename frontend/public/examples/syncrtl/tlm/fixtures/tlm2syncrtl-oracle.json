@@ -1,0 +1,167 @@
+{
+ "arb3_rr.one": {
+  "sha256": "21ff2e85d7df75ff654015a7085d059bd3a8594c670e080a860fe4cddec89ac7",
+  "verdicts": {
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": false,
+   "bounded_wait_cpu": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_io": true
+  },
+  "ms": 84
+ },
+ "arb3_rr.two": {
+  "sha256": "8112dfe4c561b62ed693428a46d0583e40e8a3f20735ffd2a8d293c5ac886643",
+  "verdicts": {
+   "refines_grant_cpu": true,
+   "refines_grant_dma": true,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": false,
+   "bounded_wait_cpu": true,
+   "bounded_wait_cpu_cycles": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_dma_cycles": true,
+   "bounded_wait_io": true,
+   "bounded_wait_io_cycles": true
+  },
+  "ms": 102
+ },
+ "arb3_fixed.one": {
+  "sha256": "a225af66a47cf4356276059045c73a0550538a831e5d558201b7ad199557f3be",
+  "verdicts": {
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_dma": false,
+   "bounded_wait_io": false
+  },
+  "ms": 88
+ },
+ "arb3_fixed.two": {
+  "sha256": "c37acde2cfd096020634248bd38fb3081715f116920e45747d8af4724453f136",
+  "verdicts": {
+   "refines_grant_cpu": true,
+   "refines_grant_dma": true,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_cpu_cycles": true,
+   "bounded_wait_dma": false,
+   "bounded_wait_dma_cycles": false,
+   "bounded_wait_io": false,
+   "bounded_wait_io_cycles": false
+  },
+  "ms": 107
+ },
+ "arb3_fixed_a1.one": {
+  "sha256": "17b9cf08394a85fa9dc35ad50714d9ff4007c5a41418f0182bba6ead96b0ea9a",
+  "verdicts": {
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_io": true
+  },
+  "ms": 101
+ },
+ "arb3_fixed_a1.two": {
+  "sha256": "3ff8b1cecafb7c8ed586ea13f989d706cdd7c559a094c4789d40b622f4f66e7a",
+  "verdicts": {
+   "refines_grant_cpu": true,
+   "refines_grant_dma": true,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_cpu_cycles": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_dma_cycles": true,
+   "bounded_wait_io": true,
+   "bounded_wait_io_cycles": true
+  },
+  "ms": 88
+ },
+ "arb3_rr_a1.one": {
+  "sha256": "8fdd897a7c2d2d9c6e78c292dbe0caabd0d091e6f4a5849238966305226c7a54",
+  "verdicts": {
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_io": true
+  },
+  "ms": 115
+ },
+ "arb3_rr_a1.two": {
+  "sha256": "0604ab923f7388907aa568bd327fafe85faabc1b5d5f99303a9f4c5c67b4e4d4",
+  "verdicts": {
+   "refines_grant_cpu": true,
+   "refines_grant_dma": true,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_cpu_cycles": true,
+   "bounded_wait_dma": true,
+   "bounded_wait_dma_cycles": true,
+   "bounded_wait_io": true,
+   "bounded_wait_io_cycles": true
+  },
+  "ms": 102
+ },
+ "arbiter3.one": {
+  "sha256": "3098d3aac611b67da43a63698d2d55e8abaf8416c91536a7b408bb832b80666c",
+  "verdicts": {
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true
+  },
+  "ms": 76
+ },
+ "arbiter3.two": {
+  "sha256": "443eeea77532790b390136cc65987579ad000e7b0a2f43d4c547417403a3cb11",
+  "verdicts": {
+   "refines_grant_cpu": true,
+   "refines_grant_dma": true,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true
+  },
+  "ms": 80
+ },
+ "control.rr_over_fixed": {
+  "sha256": "f5a18dc1f1b8a996c07e9df07fc652bcdd948e67d13c13209fd59d89d6c3cd9a",
+  "verdicts": {
+   "refines_grant_cpu": false,
+   "refines_grant_dma": false,
+   "refines_grant_io": true,
+   "refines_one_Arbiter": true,
+   "mutex": true,
+   "no_spurious_grant": true,
+   "priority": true,
+   "bounded_wait_cpu": true,
+   "bounded_wait_cpu_cycles": true,
+   "bounded_wait_dma": false,
+   "bounded_wait_dma_cycles": false,
+   "bounded_wait_io": false,
+   "bounded_wait_io_cycles": false
+  },
+  "ms": 110
+ }
+}

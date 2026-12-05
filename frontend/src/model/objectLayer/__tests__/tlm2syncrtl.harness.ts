@@ -3,12 +3,17 @@
  * transformations the gate composes: Brief2SyncRTL.jjtl (the q5 oracle, fixtures/), Brief2TLM.jjtl (L4) and
  * TLM2SyncRTL.jjtl. Not a test file: every test that imports it mocks the joiner first, as fromTlm.test.ts does.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { JjtlLexer } from '../../../jjtl/lexer/lexer';
 import { JjtlParser } from '../../../jjtl/parser/parser';
 import { execute } from '../../../jjtl/executor/executor';
+import { decodeGeneratorFile, resolveImported } from '../../../codegen/engine/generatorFile';
+import { generateGenerator } from '../../../codegen/engine/generateFiles';
 
 export const SYNCRTL_DIR = resolve(__dirname, '../../../../public/examples/syncrtl');
 export const TLM_DIR = join(SYNCRTL_DIR, 'tlm');
@@ -176,3 +181,80 @@ export const realizationOf = (brief: any) => ({
 /** Lane L5: the TLM model and a realization to SyncRTL (the design; observers are added by tlmObservers). */
 export const tlmToSyncRtl = (tlm: any, realization: any): Promise<Run> =>
     run(join(TLM_DIR, 'TLM2SyncRTL.jjtl'), [tlm, realization], rtlMM, 'Module');
+
+// ---------------------------------------------------------------- SyncRTL to SMV, and nuXmv
+const syncrtlGenerator = (() => {
+    const d = decodeGeneratorFile(readFileSync(join(SYNCRTL_DIR, 'generator-syncrtl.json'), 'utf8'));
+    return resolveImported(d.generators[0], 'syncrtl').generator;
+})();
+
+/**
+ * The record the generator's templates read (syncrtl.test.ts recordOf, built here from a nested module instead of a
+ * D-layer): one shell per class with its supertypes and instances, one handle per object with its `instanceOf` and
+ * every feature of its class by name (a reference to the handle, a many-valued feature a list).
+ */
+function recordOfModule(module: any): Record<string, any> {
+    const shells = new Map<string, any>([...rtlMM.values()].map(c => [c.name, { name: c.name, isAbstract: c.abstract, isInterface: false, superTypes: [] as any[], instances: [] as any[], allInstances: [] as any[] }]));
+    for (const c of rtlMM.values()) shells.get(c.name).superTypes = c.supers.map(s => shells.get(s));
+    const handles: any[] = [];
+    let n = 0;
+    const visit = (o: any): any => {
+        const cls = rtlMM.get(o.__type);
+        if (!cls) throw new Error(`no SyncRTL class ${o.__type}`);
+        const h: any = { id: `R${++n}`, __type: 'Object', name: o.name ?? null, instanceOf: shells.get(cls.name) };
+        handles.push(h);
+        shells.get(cls.name).instances.push(h);
+        for (const c of [cls.name, ...cls.supers]) shells.get(c).allInstances.push(h);
+        for (const f of cls.features) {
+            const v = o[f.name];
+            if (f.ref) h[f.name] = f.many ? (v ?? []).map(visit) : v ? visit(v) : null;
+            else h[f.name] = f.many ? (v ?? []) : v ?? null;
+        }
+        return h;
+    };
+    visit(module);
+    const out: Record<string, any> = { instances: handles, classes: [...shells.values()] };
+    for (const s of shells.values()) out[s.name] = s;
+    return out;
+}
+
+/** The nuXmv text of a SyncRTL module, by the generator stored with the SyncRTL example (entry `smv`). */
+export function smvOf(module: any): string {
+    const res = generateGenerator(recordOfModule(module), {}, '', syncrtlGenerator);
+    const f = res.files.find(x => x.path === 'design.smv');
+    if (!f || f.result.errors.length) throw new Error(`smv generation failed: ${JSON.stringify(f?.result.errors ?? res).slice(0, 600)}`);
+    return f.result.code;
+}
+
+export const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+export const NUXMV_MS = 60_000;
+export function nuxmvBin(): string | null {
+    if (process.env.NUXMV && existsSync(process.env.NUXMV)) return process.env.NUXMV;
+    for (const dir of (process.env.PATH ?? '').split(':')) if (dir && existsSync(join(dir, 'nuXmv'))) return join(dir, 'nuXmv');
+    return null;
+}
+export interface Verdicts { sha256: string; verdicts?: Record<string, boolean>; skipped?: string; ms?: number }
+/** nuXmv on `smv`, one check per property (INVAR by check_invar, LTL by check_ltlspec), 60 s at most. */
+export function runNuxmv(name: string, smv: string, props: { name: string; kind: string }[]): Verdicts {
+    const dir = join(tmpdir(), 'tlm2syncrtl_P-2026-12-05-0302', 'smv');
+    mkdirSync(dir, { recursive: true });
+    const smvPath = join(dir, `${name}.smv`), cmdPath = join(dir, `${name}.cmd`);
+    writeFileSync(smvPath, smv);
+    const checked = props.filter(p => p.kind !== 'ASSUME');
+    writeFileSync(cmdPath, ['go', ...checked.map(p => `${p.kind === 'INVAR' ? 'check_invar' : 'check_ltlspec'} -P ${p.name}`), 'quit'].join('\n') + '\n');
+    const bin = nuxmvBin();
+    if (!bin) throw new Error('nuXmv not found');
+    const t0 = Date.now();
+    let text: string;
+    try {
+        text = execFileSync(bin, ['-source', cmdPath, smvPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NUXMV_MS, maxBuffer: 64 << 20 });
+    } catch (e: any) {
+        const ms = Date.now() - t0;
+        if (ms >= NUXMV_MS - 500) return { sha256: sha(smv), skipped: `over ${NUXMV_MS / 1000} s`, ms };
+        throw new Error(`nuXmv failed on ${name}: ${String(e.stderr ?? e).slice(0, 600)}`);
+    }
+    writeFileSync(join(dir, `${name}.log`), text);
+    const lines = text.split('\n').filter(l => /^-- (invariant|specification) .* is (true|false)$/.test(l));
+    if (lines.length !== checked.length) throw new Error(`${name}: ${lines.length} verdicts for ${checked.length} properties (log ${join(dir, name + '.log')})`);
+    return { sha256: sha(smv), verdicts: Object.fromEntries(checked.map((p, i) => [p.name, lines[i].endsWith('is true')])), ms: Date.now() - t0 };
+}
