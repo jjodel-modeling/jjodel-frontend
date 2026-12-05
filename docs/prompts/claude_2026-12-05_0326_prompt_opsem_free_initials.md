@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0326
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane opsem-free-initials · a7d7e7853 · typecheck exit 0 · OPS-9 placeholder removed
 Lane: fast (module `model/opsem/` only)
 Depends: merges P-2026-12-05-0305 (R-OL-20/21, `cb6787fc2`) and P-2026-12-05-0315 (opsem, `a8d2eab04`)
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
