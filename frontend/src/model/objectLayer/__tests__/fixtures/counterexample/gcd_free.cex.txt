@@ -1,0 +1,39 @@
+-- specification  F (gcd_pc = done & gcd_a = gcd_b)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: LTL Counterexample 
+Trace Type: Counterexample 
+  -- Loop starts here
+  -> State: 1.1 <-
+    gcd_pc = s_t8
+    gcd_a = 1
+    gcd_b = 0
+    gcd_even = FALSE
+    halted = FALSE
+    terminated = FALSE
+    halt_gcd_r1_t21 = TRUE
+    halt_gcd_r1_t17 = FALSE
+    any_enabled = TRUE
+    en_gcd_r5_t13 = FALSE
+    en_gcd_r4_t13 = FALSE
+    en_gcd_r3_t8 = FALSE
+    en_gcd_r2_t8 = TRUE
+    en_gcd_r1_t21 = FALSE
+    en_gcd_r1_t17 = FALSE
+  -> Input: 1.2 <-
+    sel = gcd_r2_t8
+  -> State: 1.2 <-
+    gcd_pc = s_t13
+    en_gcd_r4_t13 = TRUE
+    en_gcd_r2_t8 = FALSE
+  -> Input: 1.3 <-
+    sel = gcd_r4_t13
+  -> State: 1.3 <-
+    gcd_pc = s_t17
+    en_gcd_r4_t13 = FALSE
+    en_gcd_r1_t17 = TRUE
+  -> Input: 1.4 <-
+    sel = gcd_r1_t17
+  -> State: 1.4 <-
+    gcd_pc = s_t8
+    en_gcd_r2_t8 = TRUE
+    en_gcd_r1_t17 = FALSE

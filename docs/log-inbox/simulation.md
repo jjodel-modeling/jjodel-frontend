@@ -35,6 +35,25 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Notes**: Six code files, listed in the Phase 1 report §7; simBridge.test.ts outside DOVE (refusal text pinned by R-SIM-152, change accepted in chat). Gates: typecheck 0, build 0, vitest 87 files / 2346 tests, check:codegen-lazy green. Mutation bench: 6 mutants, all killed. Probe port 3147 ALL GREEN, 0 page errors: gcd Terminated at step 7, a = b = 4, At «done».
 **Prompt document name**: 2026-12-05 04:26
 
+## 2026-12-05 — feat: nuXmv counterexamples as scenarios, pure part (D4)
+**Prompt**: P-2026-12-05-0450: port `parseTrace`/`stepsOf` into a pure `counterexample.ts`, `exportOlSmv` with the OL-name header, optional `initial` and `loop` on `ScenarioRecord`, route `smvOracle.test.ts` and `smv-nuxmv.mjs` through the port; no UI (lane L2 owns it); provisional R-SIM row.
+**Files touched**: `f7ca42c12` docs/discovery/discovery_2026-12-05_opsem_counterexample.md; `295401f65` counterexample.ts, olSmvExport.ts, counterexample.test.ts, fixtures/counterexample/gcd_free.cex.txt, scenarioCodec.ts, scenarioCodec.d4.test.ts, smvOracle.test.ts, scripts/oracle/smv-nuxmv.mjs, frontend/package.json; `d78f47109` docs/decisions.md (R-SIM-154)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Outside DOVE: frontend/package.json (`oracle:smv` gains `--experimental-strip-types`, needed on Node 23.3.0, measured ERR_UNKNOWN_FILE_EXTENSION without it); 9 code files, above Rule 19's five, listed in Phase 1. `oracle:smv` regenerates smv-oracle.json byte-identical. Gates: typecheck 0, build 0, vitest 88 files / 2354 tests, check:scripts 0. Mutation bench 14/14 killed. R-SIM-153 left to L2.
+**Prompt document name**: 2026-12-05 04:50
+
+## 2026-12-05 — ticket: three more nuXmv trace parsers not routed through counterexample.ts
+**Ticket**: `tiny.oracle.test.ts:270` and the `fromDcnRun{,.pipe,.bench}.oracle.test.ts` copies keep their own `parseTrace`; P-2026-12-05-0450 routed only `smvOracle.test.ts` and `smv-nuxmv.mjs` through `parseSmvTrace`. Route them in a lane of their own, with a byte-identical oracle regeneration as the bench.
+**Priority**: low
+**Found in**: P-2026-12-05-0450
+**Detail**: docs/discovery/discovery_2026-12-05_opsem_counterexample.md
+
 ## 2026-12-05 — feat: an OL run on the text and the canvas
 **Prompt**: P-2026-12-05-0522 (lane L5): while a model has an OL run, its Text tab shows it read-only (current statement line and arrow, `= value` after each declaration, emphasized when the shown step wrote it), following slider and step back; the canvas node of the current statement gets a ring; the Text tab opens beside the canvas for `jjodel:open-semantics` and for a run.
 **Files touched**: `44280a24c` docs/discovery/discovery_2026-12-05_opsem_text_run.md; `fbe730a7d` merge of trunk ae79599ec (P-2026-12-05-0343); `f84869ac3` TextualTab.tsx, TextualTab.scss, openTextualTab.tsx, simRunState.ts, simOlRuns.ts, SimNodeRunState.tsx, simNodeRunState.scss, SimulationPanel.tsx, simOlRun.test.ts, simRunText.test.ts (new), openTextualTab.test.ts; `7d1d3a5e3` docs/discovery/crops/opsem_text_run_{reset,mid,terminated}.png

@@ -36,6 +36,12 @@
  * decode. Unknown fields are ignored. No VersionFixer step: a project saved before
  * the key has none.
  *
+ * Two optional fields, additive (D4, P-2026-12-05-0450): `initial`, the values of
+ * the variables without an initial value at Reset, inputs by (element, attribute);
+ * `loop`, the configuration `0..steps.length` where a nuXmv lasso starts. Written
+ * after `expect`, so a record without them encodes as before; one that is not a list
+ * of inputs, or a loop outside the configurations, is a defect of its scenario.
+ *
  * Pure: no import.
  */
 
@@ -70,6 +76,13 @@ export interface ScenarioRecord {
     readonly name: string;
     readonly steps: readonly ScenarioStep[];
     readonly expect?: string;
+    /**
+     * The values of the variables without an initial value at Reset (D3a), by (element, attribute): replay gives
+     * them to the Reset chooser instead of asking or drawing. A nuXmv counterexample's first state (D4).
+     */
+    readonly initial?: readonly ScenarioInput[];
+    /** The configuration where a nuXmv lasso starts, `0..steps.length` (D4): the timeline marks it, replay ignores it. */
+    readonly loop?: number;
 }
 
 /** Why a stored scenario, or the key, was not read: `index` is the scenario's, `null` for the key. */
@@ -97,7 +110,13 @@ const stepOut = (s: ScenarioStep): ScenarioStep => ({
 export function encodeScenarios(scenarios: readonly ScenarioRecord[]): string {
     return JSON.stringify({
         v: 1,
-        scenarios: scenarios.map(s => ({ name: s.name, steps: s.steps.map(stepOut), ...(s.expect !== undefined ? { expect: s.expect } : {}) })),
+        scenarios: scenarios.map(s => ({
+            name: s.name,
+            steps: s.steps.map(stepOut),
+            ...(s.expect !== undefined ? { expect: s.expect } : {}),
+            ...(s.initial !== undefined ? { initial: s.initial.map(inputOut) } : {}),
+            ...(s.loop !== undefined ? { loop: s.loop } : {}),
+        })),
     });
 }
 
@@ -153,8 +172,26 @@ export function decodeScenarios(raw: string | null | undefined): DecodedScenario
             if (typeof step === 'string') return defect(`${name}: step ${i + 1}: ${step}.`);
             steps.push(step);
         }
+        let initial: ScenarioInput[] | undefined;
+        if (r.initial !== undefined) {
+            if (!Array.isArray(r.initial)) return defect(`${name}: the initial values are not a list.`);
+            initial = [];
+            for (const i of r.initial) {
+                if (!isRecord(i) || typeof i.element !== 'string' || typeof i.attr !== 'string' || !isValue(i.value)) return defect(`${name}: an initial value is not an element, a name and a value.`);
+                initial.push({ element: i.element, attr: i.attr, value: i.value });
+            }
+        }
+        if (r.loop !== undefined && !(typeof r.loop === 'number' && Number.isInteger(r.loop) && r.loop >= 0 && r.loop <= steps.length)) {
+            return defect(`${name}: the loop is not a configuration of the scenario.`);
+        }
         names.add(name);
-        scenarios.push({ name, steps, ...(typeof r.expect === 'string' ? { expect: r.expect } : {}) });
+        scenarios.push({
+            name,
+            steps,
+            ...(typeof r.expect === 'string' ? { expect: r.expect } : {}),
+            ...(initial !== undefined ? { initial } : {}),
+            ...(typeof r.loop === 'number' ? { loop: r.loop } : {}),
+        });
     });
     return { scenarios, defects, readable: true };
 }
