@@ -252,6 +252,47 @@
             background: var(--color-canvas-accent-subtle);
         }
 
+        // Lane L5 (P-2026-12-05-0522): an operational-semantics run on the text. The line of the statement the run is
+        // at, in the σ tags' tint, with an arrow drawn in the decorations lane (the glyph margin is off, see
+        // TEXT_EDITOR_OPTIONS); each variable's value after its declaration, solid cyan for the step that wrote it.
+        .textual-tab__sim-current {
+            background: var(--color-sim-sigma-bg);
+            box-shadow: inset 2px 0 0 var(--color-sim-token-bg);
+        }
+
+        .textual-tab__sim-current-glyph {
+            position: relative;
+
+            &::before {
+                content: '';
+                position: absolute;
+                top: 50%;
+                left: 3px;
+                transform: translateY(-50%);
+                border-style: solid;
+                border-width: 5px 0 5px 7px;
+                border-color: transparent transparent transparent var(--color-sim-token-bg);
+            }
+        }
+
+        .textual-tab__sim-value {
+            margin-left: 8px;
+            padding: 0 4px;
+            border: 1px solid var(--color-sim-sigma-border);
+            border-radius: 3px;
+            background: var(--color-sim-sigma-bg);
+            color: var(--color-sim-sigma-fg);
+            font-style: italic;
+        }
+
+        .textual-tab__sim-value--changed {
+            border-color: var(--color-sim-token-bg);
+            background: var(--color-sim-token-bg);
+            color: var(--color-sim-token-fg);
+            font-style: normal;
+            font-weight: 600;
+        }
+
         // Step B2 (P-2026-11-04-0146): the global `.monaco-scrollable-element { left: 30px !important }` of
         // skeleton.scss shifted the hover's content 30 px inside a box sized to it, so the last 30 px were clipped.
         // Monaco already fits the box to its content up to its own max width; the code spans take the editor's font.

@@ -53,3 +53,29 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Priority**: low
 **Found in**: P-2026-12-05-0450
 **Detail**: docs/discovery/discovery_2026-12-05_opsem_counterexample.md
+
+## 2026-12-05 — feat: an OL run on the text and the canvas
+**Prompt**: P-2026-12-05-0522 (lane L5): while a model has an OL run, its Text tab shows it read-only (current statement line and arrow, `= value` after each declaration, emphasized when the shown step wrote it), following slider and step back; the canvas node of the current statement gets a ring; the Text tab opens beside the canvas for `jjodel:open-semantics` and for a run.
+**Files touched**: `44280a24c` docs/discovery/discovery_2026-12-05_opsem_text_run.md; `fbe730a7d` merge of trunk ae79599ec (P-2026-12-05-0343); `f84869ac3` TextualTab.tsx, TextualTab.scss, openTextualTab.tsx, simRunState.ts, simOlRuns.ts, SimNodeRunState.tsx, simNodeRunState.scss, SimulationPanel.tsx, simOlRun.test.ts, simRunText.test.ts (new), openTextualTab.test.ts; `7d1d3a5e3` docs/discovery/crops/opsem_text_run_{reset,mid,terminated}.png
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 11 code files (above five, listed in the Phase 1 report §7); SimulationPanel.tsx outside DOVE (5 lines, accepted in chat); the trunk merge of the 0343 Depends. Bench 12/12 mutants killed. Gates: typecheck 0, build 0, vitest 77 files / 2491 passed, check:codegen-lazy green. Probe port 3149, Tiny gcd, all green; gcd's canvas has no statement nodes, so the ring is not seen there (report R5).
+**Prompt document name**: 2026-12-05 05:22
+
+## 2026-12-05 — merge: sim-opsem-text takes alfonso-frontend-jjtl
+**Prompt**: P-2026-12-05-0552: merge the trunk at 8392cbdf6 into sim-opsem-text, one --no-ff merge commit (RC-14), union of the conflicting log inbox, gates on the merge commit; resumed in chat with a test-only fix in the same lane and no visual hard-stop.
+**Files touched**: `970756a49` merge (docs/log-inbox/simulation.md resolved by union, trunk first); `8db5ec9b7` frontend/src/components/editor-v2/viewpoint/ir/__tests__/irActivityRender.test.ts; this commit: the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-05 05:22
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: f84869ac3 made SimNodeRunState call isSimOlCurrent; the simRunState mock in irActivityRender.test.ts lacked it (4 red, found by the full vitest of the merge; L5 ran 77 files). Fix in the test, asked in chat. Gates: typecheck 0, typecheck:scripts 0, vitest 700 files / 17741, 3 red as the trunk tip (dataManagerPicker, dcnToEsm x2 timeouts), hooks 990, build 0, check:scripts and check:addonly PASS. check:docs 3/5: B and D inherited from the trunk (claude-code-log.md unchanged since the base).
+**Prompt document name**: 2026-12-05 05:52

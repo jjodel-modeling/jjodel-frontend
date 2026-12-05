@@ -11,7 +11,7 @@ import { olNucleus } from '../../../../model/objectLayer/olNucleus';
 import { tiny, tinyFile } from '../../../../model/opsem/__tests__/tinyFixture';
 import { candidateLabel, olFreeInitials, pressStep, runSignature, runStatus, startRun } from '../simBridge';
 import type { OlRunDeps, RunStart } from '../simBridge';
-import { getSimRun, simClear, simReset, simStepBack } from '../simRunState';
+import { getSimOlText, getSimRun, getSimShown, isSimOlCurrent, simClear, simReset, simSetView, simStepBack } from '../simRunState';
 import type { SimRun } from '../simRunState';
 import { olAtChips, olInitialRows, olRunOf, olWatchRows, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
 
@@ -142,5 +142,66 @@ describe('Reset on an Operational semantics model (startOlRun)', () => {
             return runSignature(l, 'M', 'MM');
         };
         expect(petri(SEMANTICS)).toBe(petri(`${SEMANTICS}\n`));
+    });
+});
+
+describe('lane L5 (P-2026-12-05-0522): the OL run on the text and on the canvas', () => {
+    const begin = () => {
+        const lookup = lookupOf(SEMANTICS);
+        const run = started(startRun(lookup, 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) }));
+        simReset('M', run);
+        return { lookup, text: olRunOf(run.net)! };
+    };
+    const vals = () => getSimOlText('M')!.values.map(v => `${v.attr}=${String(v.value)}${v.changed ? '*' : ''}`).slice(0, 2);
+
+    it('at Reset: the first while, a = 12 and b = 8 unchanged; the canvas lights that object only (mutant: current read as the pc literal)', () => {
+        const { text } = begin();
+        const marks = getSimOlText('M')!;
+        expect(marks.current).not.toBeNull();
+        expect(text.classOf.get(marks.current!)?.toLowerCase()).toBe('while');
+        expect(vals()).toEqual(['a=12', 'b=8']);
+        // The variables are named by their declarations' M1 objects, as the text's spans are.
+        expect(marks.values.map(v => v.id)).toEqual([...text.trace.vars.values()].map(v => v.id));
+        expect(isSimOlCurrent(marks.current!)).toBe(true);
+        expect(isSimOlCurrent(marks.values[0].id)).toBe(false);
+    });
+
+    it('a step that writes a marks it changed, the next one does not; step back brings both marks back (mutants: changed against σ0; the cache kept per run)', () => {
+        const { lookup } = begin();
+        for (let i = 0; i < 3; i++) pressStep('M', lookup);
+        const at3 = getSimOlText('M')!.current;
+        expect(vals()).toEqual(['a=4*', 'b=8']);
+        pressStep('M', lookup);
+        expect(vals()).toEqual(['a=4', 'b=8']);
+        expect(getSimOlText('M')!.current).not.toBe(at3);
+        expect(simStepBack('M')).toBe(true);
+        expect(getSimOlText('M')!.current).toBe(at3);
+        expect(vals()).toEqual(['a=4*', 'b=8']);
+        expect(isSimOlCurrent(at3!)).toBe(true);
+    });
+
+    it('the slider: a viewed step shows its marks while the run stays live (mutant: getSimOlText reads the live run)', () => {
+        const { lookup } = begin();
+        const reset = getSimOlText('M')!.current;
+        for (let i = 0; i < 3; i++) pressStep('M', lookup);
+        simSetView('M', 0);
+        expect(getSimShown('M')!.record).not.toBe(getSimRun('M'));
+        expect(getSimShown('M')!.before).toBeNull();
+        expect(getSimOlText('M')!.current).toBe(reset);
+        expect(vals()).toEqual(['a=12', 'b=8']);
+        simSetView('M', null);
+        expect(getSimShown('M')!.record).toBe(getSimRun('M'));
+        expect(vals()).toEqual(['a=4*', 'b=8']);
+    });
+
+    it('at done no statement is current and no node is lit; without a run there are no marks', () => {
+        const { lookup, text } = begin();
+        let steps = 0;
+        while (runStatus(getSimRun('M')!) === 'Running' && steps++ < 100) pressStep('M', lookup);
+        expect(getSimOlText('M')!.current).toBeNull();
+        for (const id of text.trace.positions.values()) if (id !== null) expect(isSimOlCurrent(id)).toBe(false);
+        simClear('M');
+        expect(getSimOlText('M')).toBeNull();
+        expect(getSimShown('M')).toBeNull();
     });
 });

@@ -38,6 +38,7 @@ vi.mock('../../../sim/simRunState', () => ({
     useSimChoiceVersion: () => 0,
     getSimRun: () => undefined,
     getSimDcnNode: () => null,
+    isSimOlCurrent: () => false,
 }));
 vi.mock('@xyflow/react', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@xyflow/react')>();

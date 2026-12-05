@@ -720,6 +720,11 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         const warnings = [...(verdict ? [overlapMessage(lookup, verdict.overlap)] : []), ...(started.runWarnings ?? [])];
         setRunWarning(warnings.length > 0 ? warnings.join(' ') : null);
         simReset(modelid, started.run);
+        // Lane L5 (P-2026-12-05-0522): an OL run shows on its model's text, so the Text tab comes beside the canvas
+        // (a lazy import, R-GEN-2; the flag is true whenever an OL run started, `loadOlDeps`).
+        if (CODEGEN_BUILD && olRunOf(started.run.net)) {
+            void import('../../../codegen/textual/ui/openTextualTab').then(t => { t.openTextualTabBeside(modelid); });
+        }
         // One line for the net's defects and the guards' (R-SIM-61), every defect in full in its title.
         const line = defectsLine(started.run.net, lookup, started.compileDefects);
         setDefects(line === null ? null : { line, title: defectsTitle(started.run.net, lookup, started.compileDefects) ?? line });

@@ -29,6 +29,16 @@
     box-shadow: 0 0 0 3px var(--color-warning-muted);
 }
 
+// The statement an operational-semantics run is at (lane L5, P-2026-12-05-0522): solid, in the run's cyan, as the
+// sim-active outline reads, with the halo of the σ tags.
+.sim-node-run__ol-current {
+    position: absolute;
+    inset: -5px;
+    border: 2px solid var(--color-sim-token-bg);
+    border-radius: 11px;
+    box-shadow: 0 0 0 4px var(--color-sim-sigma-border);
+}
+
 // The count of a place, on the top-left corner (the problem dot owns top-right).
 .sim-node-run__tokens {
     position: absolute;

@@ -59,6 +59,8 @@ import { isMarked, presentationOf } from '../../../model/simulation/netStep';
 import { nucleusOf } from './simNucleus';
 import { choiceElements, nodeStateOf, type SimNodeState } from './simCanvasState';
 import { dcnRunOf } from './simDcnRuns';
+import { olRunOf, olTextMarks } from './simOlRuns';
+import type { OlTextMarks } from './simOlRuns';
 import { dcnNodeStateOf } from '../../../model/simulation/dcn/dcnCanvasState';
 import type { DcnNodeState } from '../../../model/simulation/dcn/dcnCanvasState';
 import type {
@@ -299,6 +301,52 @@ export function getSimDcnNode(objectId: string): DcnNodeState | null {
         if (node) return node;
     }
     return null;
+}
+
+/** The configuration a model's run shows (R-SIM-106): the record the canvas readers read, and σ before its step. */
+export interface SimShown {
+    readonly record: SimRun;
+    /** σ before the shown step, `null` at step 0. */
+    readonly before: SimState | null;
+}
+
+/**
+ * Lane L5 (P-2026-12-05-0522): what the run of `modelId` shows, the viewed step's record while the slider or the
+ * inspector shows one, the live run otherwise, as every canvas reader of this module reads it. `null` without a run.
+ */
+export function getSimShown(modelId: string): SimShown | null {
+    const run = runs.get(modelId);
+    return run ? { record: shown(modelId, run), before: shownBefore(modelId, run) } : null;
+}
+
+/** Per shown record, as `dcnNodeCache`. */
+const olTextCache = new WeakMap<SimRun, OlTextMarks>();
+
+/**
+ * Lane L5: the marks the Text tab of `modelId` paints for its OL run, on the step the run shows: the current statement
+ * and the variables. `null` when the model has no run or its run is not OL. Read on the `'mark'` version.
+ */
+export function getSimOlText(modelId: string): OlTextMarks | null {
+    const run = runs.get(modelId);
+    if (!run) return null;
+    const record = shown(modelId, run);
+    const ol = olRunOf(record.net);
+    if (!ol) return null;
+    let marks = olTextCache.get(record);
+    if (marks === undefined) {
+        marks = olTextMarks(ol, record.config.state, shownBefore(modelId, run));
+        olTextCache.set(record, marks);
+    }
+    return marks;
+}
+
+/**
+ * Lane L5, the twin of `getSimDcnNode`: true when an OL run, on the step it shows, is at the statement whose M1 object
+ * is `objectId`. Read on the `'mark'` version.
+ */
+export function isSimOlCurrent(objectId: string): boolean {
+    for (const modelId of runs.keys()) if (getSimOlText(modelId)?.current === objectId) return true;
+    return false;
 }
 
 /**

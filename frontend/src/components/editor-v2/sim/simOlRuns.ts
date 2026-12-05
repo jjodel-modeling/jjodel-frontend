@@ -124,6 +124,37 @@ export function olAtTitle(text: OlRunText, state: SimState): string | null {
     return pc === null ? null : `At ${olPositionLabel(text, pc)} (${pc})`;
 }
 
+/** One variable as the Text tab shows it after its declaration (lane L5, P-2026-12-05-0522). */
+export interface OlTextValue {
+    /** The M1 id of the variable's declaration. */
+    readonly id: string;
+    readonly attr: string;
+    readonly value: SimValue | null;
+    /** The step that led to `state` wrote a different value; false at step 0. */
+    readonly changed: boolean;
+}
+
+/** What an OL run shows on the text of its model: the statement `pc` names, and the variables. */
+export interface OlTextMarks {
+    /** The M1 id of the current statement; `null` at `done` or without a `pc`. */
+    readonly current: string | null;
+    readonly values: readonly OlTextValue[];
+}
+
+/** The marks of an OL run on `state`, after the step from `prev` (`null` at step 0): every variable, never `pc`. */
+export function olTextMarks(text: OlRunText, state: SimState, prev: SimState | null): OlTextMarks {
+    const pc = pcOf(text, state);
+    const current = pc === null ? null : text.trace.positions.get(pc) ?? null;
+    const object = text.trace.object.name;
+    const values: OlTextValue[] = [];
+    for (const [attr, v] of text.trace.vars) {
+        const value = state.attrs.get(object)?.get(attr) ?? null;
+        const old = prev === null ? value : prev.attrs.get(object)?.get(attr) ?? null;
+        values.push({ id: v.id, attr, value, changed: old !== value });
+    }
+    return { current, values };
+}
+
 /**
  * The Watch rows of an OL run on `state`, after the step from `prev` (`null` at step 0): the variables of the
  * semantics, never `pc` (the At chip shows it). The pins that name a variable choose and order them; with none, every

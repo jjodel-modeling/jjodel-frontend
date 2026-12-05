@@ -44,9 +44,13 @@
  * a run card under the node, in the tags' column so the two never overlap, and no
  * dashed ring (nearly every instance would be lit). Nodes of any other run render
  * as before, the column included: it exists only around a card.
+ *
+ * P-2026-12-05-0522 (lane L5): the node of the statement an operational-semantics
+ * run is at, on the step it shows, gets a solid ring in the run's cyan
+ * (`isSimOlCurrent`, the twin of the DCN card's reader). No other node changes.
  */
 
-import { getSimDcnNode, getSimNodeState, getSimRun, isSimPending, useSimChoiceVersion, useSimVersion } from './simRunState';
+import { getSimDcnNode, getSimNodeState, getSimRun, isSimOlCurrent, isSimPending, useSimChoiceVersion, useSimVersion } from './simRunState';
 import type { SimNodeState, SimSigmaRow } from './simCanvasState';
 import type { DcnNodeState } from '../../../model/simulation/dcn/dcnCanvasState';
 import { getSimViewerPrefs, useSimViewerPrefsVersion } from './simViewerPrefs';
@@ -115,7 +119,9 @@ export function SimNodeRunState({ objectId, placement }: SimNodeRunStateProps) {
     const cov = known && getSimViewerPrefs(known.modelId).coverage === true ? known : null;
     // R-DCN-29: the run card; `null` on every node a DCN run does not know as an instance.
     const dcn = getSimDcnNode(objectId);
-    if (!found && !pending && !cov && !dcn) return null;
+    // Lane L5: the current statement of an OL run.
+    const olCurrent = isSimOlCurrent(objectId);
+    if (!found && !pending && !cov && !dcn && !olCurrent) return null;
     // A candidate of the open list is always enabled; the fallback only keeps the ring if that ever fails.
     const s: Pick<SimNodeState, 'tokens' | 'sigma' | 'enabled'> = found ?? { tokens: null, sigma: [], enabled: false };
     const tokensTitle = s.tokens === null ? '' : `${s.tokens} ${s.tokens === 1 ? 'token' : 'tokens'} in the run`;
@@ -162,7 +168,9 @@ export function SimNodeRunState({ objectId, placement }: SimNodeRunStateProps) {
             data-sim-enabled={s.enabled ? 'true' : undefined}
             data-sim-pending={pending ? 'true' : undefined}
             data-sim-cov={cov ? cov.count : undefined}
+            data-sim-ol-current={olCurrent ? 'true' : undefined}
         >
+            {olCurrent && <div className="sim-node-run__ol-current" title="The statement the run is at" />}
             {cov && cov.count === 0 && (
                 <div
                     className="sim-node-run__cov-veil"
