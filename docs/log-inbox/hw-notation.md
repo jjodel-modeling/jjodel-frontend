@@ -125,3 +125,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Design 21/21. Arbiters 5/5 equal, rr-over-fixed control fails refines_grant_*. Cores 16/16 recorded: 23 reqs equal, 30 skipped over 60 s. Gates green (check:docs: see discovery §6). 9585cbe13 says rv_*32 not run but holds their reference verdicts. An orphan run of 0302 overlapped a check run at 05:32; 2a510782d took this lane's staged deletions; the 0720 session started while this one was alive and waited.
 **Prompt document name**: 2026-12-05 03:02
+
+## 2026-12-05 — chore: L5 second continuation, verification of the 0532 closure
+**Prompt**: P-2026-12-05-0720: commit the uncommitted A+B diff of 0532, record the remaining cores (rv_*32), gates, closure covering the three sessions
+**Files touched**: docs/log-inbox/hw-notation.md; docs/prompts/claude_2026-12-05_0720_prompt_tlm2syncrtl_continued2.md (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The 0532 session was still alive past its limit and did COSA 1-4 itself (7452761d9, f501a19d3); this session waited for it (P13), then verified on f501a19d3: refinement test 22/22 check-only, vitest objectLayer 239/239, typecheck, build, check:scripts, check:addonly exit 0; check:docs B, D red on the trunk log and dcn inbox only. The lane-run starter's bare git commit (2a510782d) took 0532's staged refinement/ removal.
+**Prompt document name**: 2026-12-05 07:20
