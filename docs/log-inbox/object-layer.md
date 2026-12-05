@@ -159,3 +159,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: nuXmv 2.2.0: gcd 16 reachable, nucleus hash equal, LTL true; free 1504, false, counterexample replayed; overflow halts. Mutation bench 47/47 killed, table in `334268772`, whose body wrongly lists opsemModel among the mutated files (only opsemCheck, opsemCompile, opsemSmv). Names now id-based (A3), memo amended. Memo §7 model of D1..D5 refused by nuXmv verbatim: memo §12.
 **Prompt document name**: 2026-12-05 02:15
+
+## 2026-12-05 — fix: opsem free initials through R-OL-20, OPS-9 placeholder removed (P-2026-12-05-0326)
+**Prompt**: `claude_2026-12-05_0326_prompt_opsem_free_initials.md`: clear the trunk TS2345 at `tiny.oracle.test.ts:148` left by the R-OL-20 and opsem merges, remove the OPS-9 placeholder and `dropFreeInitials`, use `terminatedWhen` for `pc = done`, keep every oracle green, one line on OPS-9 in the memo.
+**Files touched**: code `a7d7e7853`: `opsemCompile.ts`, `opsemSmv.ts`, `__tests__/opsemCompile.test.ts`, `__tests__/tiny.oracle.test.ts`, `__tests__/fixtures/tiny/opsem-oracle.json`; docs: the memo OPS-9 line, the prompt's `Status:`, this inbox.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-05 03:15
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: yes. Eight files, above five, all in DOVE (opsem module and tests, memo, inbox, Status): listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck exit 0 (whole project), build exit 0, vitest opsem+objectLayer 18 files 271 passed. nuXmv 2.2.0 oracle rewritten: only three .smv sha256 changed (the new DEFINE terminated); gcd 16 true, free 1504 false with counterexample replayed, overflow halts, all unchanged. Causa (c): the 0315 merge was not typechecked against R-OL-20. check:docs and three vitest reds (NAV2, two R-DCN-72) pre-existing on the tip per the prompt, not run here.
+**Prompt document name**: 2026-12-05 03:26
