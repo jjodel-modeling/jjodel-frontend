@@ -423,7 +423,7 @@ export function SimInspector({
         : recording.kind === 'refused' ? recording.why : null;
     const saveScenario = (): void => {
         if (recording.kind !== 'ok' || !stored.readable) return;
-        writeScenarios([...stored.scenarios, { name: newScenarioName(stored.scenarios.map(x => x.name)), steps: recording.steps }]);
+        writeScenarios([...stored.scenarios, { name: newScenarioName(stored.scenarios.map(x => x.name)), steps: recording.steps, ...(recording.initial ? { initial: recording.initial } : {}) }]);
     };
     const steps = [{ i: 0, text: 'Reset' }, ...trace.map((t, k) => ({ i: k + 1, text: stepText(t) }))].reverse();
     // R-SIM-137: each invariant and breakpoint on the step shown, and the steps of the trace that hit.

@@ -33,20 +33,28 @@ import { structuralInputs } from '../../../model/simulation/netStep';
 import { compileWatch, evaluateWatch } from '../../../model/simulation/watchEvaluator';
 import type { WatchReading } from '../../../model/simulation/watchEvaluator';
 import { encodeScenarios, SCENARIO_MAX_STEPS } from '../../../model/simulation/scenarioCodec';
-import type { ScenarioRecord, ScenarioStep, ScenarioStepKind } from '../../../model/simulation/scenarioCodec';
+import type { ScenarioInput, ScenarioRecord, ScenarioStep, ScenarioStepKind } from '../../../model/simulation/scenarioCodec';
+import { olCounterexampleScenario, parseCounterexample } from '../../../model/objectLayer/counterexample';
+import type { OlSmvName } from '../../../model/objectLayer/olToSmv';
 import { candidateLabel, inputAsks, inputLabel, panelInputs, pressInput, runCandidates, runStatus } from './simBridge';
 import type { InputLabel, InputPress } from './simBridge';
 import { getSimRun, withInputs } from './simRunState';
 import type { SimRun } from './simRunState';
+import { olRunOf } from './simOlRuns';
+import type { OlRunText } from './simOlRuns';
 
 type Lookup = Record<string, any>;
 
 /** A recording: the steps of the trace, or why there is none to save. */
 export type ScenarioRecording =
-    | { readonly kind: 'ok'; readonly steps: ScenarioStep[] }
+    | { readonly kind: 'ok'; readonly steps: ScenarioStep[]; readonly initial?: ScenarioInput[] }
     | { readonly kind: 'refused'; readonly why: string };
 
-/** The trace of a run projected to its inputs (C1); refused without a run, on an empty trace and past the cap. */
+/**
+ * The trace of a run projected to its inputs (C1); refused without a run, on an empty trace and past the cap. An OL
+ * run's values of its variables without an initial value go in `initial` (D4, P-2026-12-05-0615), so the replay
+ * starts where the run did instead of drawing them again.
+ */
 export function recordScenario(run: SimRun | undefined): ScenarioRecording {
     if (!run) return { kind: 'refused', why: 'No run: Reset, then step, then save.' };
     const trace = run.trace ?? [];
@@ -54,8 +62,10 @@ export function recordScenario(run: SimRun | undefined): ScenarioRecording {
     if (trace.length > SCENARIO_MAX_STEPS) {
         return { kind: 'refused', why: `The trace has ${trace.length} steps; a scenario keeps ${SCENARIO_MAX_STEPS} at most.` };
     }
+    const initial = (run.net ? olRunOf(run.net)?.initial ?? [] : []).map(i => ({ element: i.element, attr: i.attr, value: i.value as boolean | number | string }));
     return {
         kind: 'ok',
+        ...(initial.length > 0 ? { initial } : {}),
         steps: trace.map(t => ({
             event: t.event, selector: t.selector, kind: t.kind,
             // An input is never a word (R-BV-8): its value is a boolean, a number or a string.
@@ -70,6 +80,50 @@ export function newScenarioName(taken: readonly string[]): string {
     let n = 1;
     while (used.has(`Scenario ${n}`)) n++;
     return `Scenario ${n}`;
+}
+
+/**
+ * The name of a scenario loaded from a nuXmv counterexample (D4, P-2026-12-05-0615): the refuted property as nuXmv
+ * prints it, `F (gcd_pc = done & gcd_a = gcd_b)`, then ` 2`, ` 3` while the model holds it; without one, the first
+ * `Counterexample n` the model does not hold.
+ */
+export function counterexampleScenarioName(property: string | null, taken: readonly string[]): string {
+    const used = new Set(taken);
+    if (property !== null && property.trim() !== '') {
+        const base = property.trim();
+        if (!used.has(base)) return base;
+        let k = 2;
+        while (used.has(`${base} ${k}`)) k++;
+        return `${base} ${k}`;
+    }
+    let n = 1;
+    while (used.has(`Counterexample ${n}`)) n++;
+    return `Counterexample ${n}`;
+}
+
+/** A pasted counterexample as a scenario, or the message the load dialog shows. */
+export type CounterexampleLoad =
+    | { readonly ok: true; readonly scenario: ScenarioRecord }
+    | { readonly ok: false; readonly message: string };
+
+/**
+ * nuXmv's text trace of the OL run `ol` of model `modelId` as a scenario (D4, R-SIM-154): parsed, then resolved
+ * through the run's nucleus (its instances, its flat program) and the name table of the run's `.smv` (`names`,
+ * `exportOlSmv`). Every failure is a message, never a throw: an empty paste, a text with no trace, a name the run does
+ * not know, a Sync program.
+ */
+export function scenarioFromCounterexample(
+    text: string, ol: OlRunText, modelId: string, names: ReadonlyMap<string, OlSmvName>, taken: readonly string[],
+): CounterexampleLoad {
+    if (text.trim() === '') return { ok: false, message: 'Paste nuXmv\'s counterexample, or choose its file.' };
+    try {
+        const parsed = parseCounterexample(text);
+        if (!parsed.ok) return parsed;
+        const target = { program: ol.nucleus.program, instances: ol.nucleus.instances, net: { modelId } };
+        return olCounterexampleScenario(counterexampleScenarioName(parsed.property, taken), parsed.trace, target, names);
+    } catch (e) {
+        return { ok: false, message: `The counterexample does not read: ${e instanceof Error ? e.message : String(e)}.` };
+    }
 }
 
 /** Why the run cannot take the step as the scenario recorded it, `null` when it can: the five checks of §4. */
@@ -117,13 +171,14 @@ function finalReading(run: SimRun, text: string, lookup: Lookup): WatchReading {
 
 /**
  * Replays a scenario on a model (C2): `reset` first (the panel's Reset; `null` when the run started, the reason
- * otherwise), then each step checked and pressed through `pressInput`, synchronously; the first divergence stops
+ * otherwise), handed the scenario's `initial` so the Reset chooser takes them instead of drawing (D4), then each step checked and pressed through `pressInput`, synchronously; the first divergence stops
  * it there. Then the final condition, when the scenario has one.
  */
 export function replayScenario(
-    modelId: string, scenario: ScenarioRecord, lookup: Lookup, label: InputLabel, reset: () => string | null,
+    modelId: string, scenario: ScenarioRecord, lookup: Lookup, label: InputLabel,
+    reset: (initial?: readonly ScenarioInput[]) => string | null,
 ): ScenarioReplay {
-    const refused = reset();
+    const refused = reset(scenario.initial);
     if (refused !== null) return { outcome: { kind: 'diverged', at: 0, why: refused }, last: null };
     let last: InputPress | null = null;
     for (let i = 0; i < scenario.steps.length; i++) {

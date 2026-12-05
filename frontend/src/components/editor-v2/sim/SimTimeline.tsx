@@ -14,6 +14,9 @@
  * later steps; the panel does the rest as for Step back. The button keeps its
  * box at live, hidden, so nothing in the row shifts when the thumb leaves it.
  * Viewing only, never a model write: the run-state is outside Redux (R-SIM-1).
+ *
+ * A replayed nuXmv counterexample (D4, P-2026-12-05-0615) marks the step where its lasso starts (`loop`) with a
+ * glyph over the track, at that step's thumb stop; the range is wrapped only then, so the row is as it was otherwise.
  */
 
 import { ReactElement } from 'react';
@@ -68,6 +71,8 @@ export interface SimTimelineProps {
     onGrab: () => void;
     /** «Continue from here», with the step the thumb shows. */
     onContinue: (step: number) => void;
+    /** The step where a replayed counterexample's lasso starts (D4); marked while it is within 0..live. */
+    loop?: number | null;
 }
 
 export interface SimTimelineRowProps extends SimTimelineProps {
@@ -84,8 +89,13 @@ export function SimTimeline(props: SimTimelineProps): ReactElement | null {
     return <SimTimelineRow {...props} live={live} viewed={getSimView(props.modelId)} />;
 }
 
+/** The left of the loop marker over the range: the thumb stop of `loop`, from half a thumb (6 px) to the width less half a thumb. */
+export function timelineLoopLeft(loop: number, live: number): string {
+    return `calc(6px + (100% - 12px) * ${loop / live})`;
+}
+
 /** The row itself, without hooks: the range and «Continue from here»; nothing at step 0. */
-export function SimTimelineRow({ modelId, live, viewed, onGrab, onContinue }: SimTimelineRowProps): ReactElement | null {
+export function SimTimelineRow({ modelId, live, viewed, onGrab, onContinue, loop }: SimTimelineRowProps): ReactElement | null {
     if (live <= 0) return null;
     const value = timelineValue(live, viewed);
     const atLive = value === live;
@@ -94,29 +104,46 @@ export function SimTimelineRow({ modelId, live, viewed, onGrab, onContinue }: Si
         simSetView(modelId, timelineStep(n, live));
     };
     const notched = live <= TIMELINE_MAX_NOTCHES;
+    const marked = loop !== undefined && loop !== null && Number.isInteger(loop) && loop >= 0 && loop <= live;
+    const range = (
+        <input
+            type="range"
+            className={`sim-timeline__range${notched ? ' sim-timeline__range--notched' : ''}`}
+            min={0}
+            max={live}
+            step={1}
+            value={value}
+            aria-label="Timeline"
+            aria-valuetext={atLive ? `Step ${live}, live` : `Step ${value} of ${live}`}
+            title={atLive ? `Step ${live}, live. Drag to view a past step.` : `Viewing step ${value}. The run is still at step ${live}.`}
+            // One 1 px notch per step, centred under the thumb's stops (the scss places the box).
+            style={notched ? { backgroundImage: `repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px calc((100% - 1px) / ${live}))` } : undefined}
+            onPointerDown={() => onGrab()}
+            onKeyDown={ev => {
+                const to = timelineKeyStep(ev.key, value, live);
+                if (to === undefined) return;
+                ev.preventDefault();
+                show(to);
+            }}
+            onChange={ev => show(Number(ev.currentTarget.value))}
+        />
+    );
     return (
         <div className="sim-timeline">
-            <input
-                type="range"
-                className={`sim-timeline__range${notched ? ' sim-timeline__range--notched' : ''}`}
-                min={0}
-                max={live}
-                step={1}
-                value={value}
-                aria-label="Timeline"
-                aria-valuetext={atLive ? `Step ${live}, live` : `Step ${value} of ${live}`}
-                title={atLive ? `Step ${live}, live. Drag to view a past step.` : `Viewing step ${value}. The run is still at step ${live}.`}
-                // One 1 px notch per step, centred under the thumb's stops (the scss places the box).
-                style={notched ? { backgroundImage: `repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px calc((100% - 1px) / ${live}))` } : undefined}
-                onPointerDown={() => onGrab()}
-                onKeyDown={ev => {
-                    const to = timelineKeyStep(ev.key, value, live);
-                    if (to === undefined) return;
-                    ev.preventDefault();
-                    show(to);
-                }}
-                onChange={ev => show(Number(ev.currentTarget.value))}
-            />
+            {marked ? (
+                <span className="sim-timeline__track">
+                    {range}
+                    <span
+                        className="sim-timeline__loop"
+                        style={{ left: timelineLoopLeft(loop!, live) }}
+                        role="img"
+                        aria-label={`Loop starts at step ${loop}`}
+                        title={`Loop starts here: the counterexample repeats from step ${loop}`}
+                    >
+                        <i className="bi bi-arrow-repeat" />
+                    </span>
+                </span>
+            ) : range}
             <button
                 type="button"
                 className={`sim-timeline__continue${atLive ? ' sim-timeline__continue--live' : ''}`}
