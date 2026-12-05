@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0532
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · 7452761d9 · log entry in docs/log-inbox/hw-notation.md
 Lane: full, continuation of P-2026-12-05-0302 on the same branch (that session hit the 90-minute limit)
 Depends: P-2026-12-05-0302
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-05 03:00 «lancia L5 in /lane auto»; continuation decided by the chat under /lane auto)

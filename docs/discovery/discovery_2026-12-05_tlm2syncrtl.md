@@ -144,3 +144,9 @@ transactions travelling through the TLM; B blurs the split the chain exists for.
   `chk == k & rd == k -> res`, 24 x (N - 1) arms (72, 168, 744 for N = 4, 8, 32), 383 KB at N = 32; then the per-bit
   `Concat` of bitwise results (`tlm_and_res` 4.4 KB at 8 bits), 213 KB of wires at N = 32. Both mirror the TLM body,
   which assigns every `x_k.val` by `if rd == k then res else ...`.
+- **Size, after the chat's answer (A and B, commit `7452761d9`).** A: an operation's register-file arms are generalised
+  over `chk` (the read of k becomes `sh_val`, the constant k becomes `chk`), kept only when instantiating back gives
+  every arm exactly; `sh_val` is then 14 KB of wires at 4, 8 and 32 registers, and the SMV crash on rv_mc32 and rv_pf32
+  is gone. What still grows with the register count is the operand reads (wires 61, 85, 225 KB at N = 4, 8, 32). B:
+  observers are no longer stored under `public/`; the oracle keeps `<brief>.observers` {sha256, bytes} (1.9 MB
+  generated over the 16 cores, none stored). All 16 cores recorded: 23 requirements compared, all equal; 30 skipped.

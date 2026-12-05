@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0302
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · 7452761d9 · log entry in docs/log-inbox/hw-notation.md
 Lane: full (example sources and tests; no critical zone, no product code outside `frontend/src/model/objectLayer/`)
 Depends: P-2026-12-05-0006 (Brief to TLM, merged by P-2026-12-05-0112), P-2026-12-04-1906 (TLM discovery, §7 lane L5)
 Request: https://claude.ai/code/session_01DQt9R6bNgxESrt5CABFbLY (Alfonso, 2026-12-05 03:00 «lancia L5 in /lane auto»)

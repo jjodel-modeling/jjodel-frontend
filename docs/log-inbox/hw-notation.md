@@ -112,3 +112,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato (chat: 21 kernel Briefs, 5 arbiter verdicts equal micron-proto, fromTlm 6/6)
 **Notes**: Zero conflicts, probes once each. Gates on b328a9b4c: typecheck, check:addonly, agents, scripts PASS; check:docs 2/5 red on the trunk before it (B, D, E). The led-dynamic-class merge (c7a9b2ce4) landed during the vitest run: vitest, hooks, build measured on c7a9b2ce4: 3 reds of the trunk (dataManagerPicker, 2 dcnToEsm timeouts), hooks 990, build exit 0.
 **Prompt document name**: 2026-12-05 01:12
+
+## 2026-12-05 — feat: TLM to SyncRTL with refinement observers, lane L5
+**Prompt**: P-2026-12-05-0302 and its continuation P-2026-12-05-0532: TLM2SyncRTL.jjtl (design part), TLM obligations, refinement observers (tlmObservers.ts) whose nuXmv verdicts must equal Brief2SyncRTL's patterns on the 21 kernel Briefs; chat answers 03:15 (option A) and 05:47 (A: sh_val independent of the register count; B: no generated observers under public/)
+**Files touched**: TLM.ecore, Brief2TLM.jjtl (65d2fe63b); tlm/TLM2SyncRTL.jjtl, tlm/fixtures/*, objectLayer/tlmObservers.ts, objectLayer/__tests__/tlm2syncrtl.{harness.ts,design.test.ts,refinement.test.ts} (403e82bb1, 114ddf54a, d41bd4753, 9585cbe13, 7452761d9); tlm/refinement/ removed (2a510782d); docs/discovery/discovery_2026-12-05_tlm2syncrtl.md (6ad2a54b2 and this commit); docs/log-inbox/hw-notation.md
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Design 21/21. Arbiters 5/5 equal, rr-over-fixed control fails refines_grant_*. Cores 16/16 recorded: 23 reqs equal, 30 skipped over 60 s. Gates green (check:docs: see discovery §6). 9585cbe13 says rv_*32 not run but holds their reference verdicts. An orphan run of 0302 overlapped a check run at 05:32; 2a510782d took this lane's staged deletions; the 0720 session started while this one was alive and waited.
+**Prompt document name**: 2026-12-05 03:02
