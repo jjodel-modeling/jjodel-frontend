@@ -138,3 +138,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: The 0532 session was still alive past its limit and did COSA 1-4 itself (7452761d9, f501a19d3); this session waited for it (P13), then verified on f501a19d3: refinement test 22/22 check-only, vitest objectLayer 239/239, typecheck, build, check:scripts, check:addonly exit 0; check:docs B, D red on the trunk log and dcn inbox only. The lane-run starter's bare git commit (2a510782d) took 0532's staged refinement/ removal.
 **Prompt document name**: 2026-12-05 07:20
+
+## 2026-12-05 — feat: merge tlm2syncrtl into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-05-0742, direct merge of lane L5, TLM to SyncRTL and refinement (P-2026-12-05-0302, 0532, 0720)
+**Files touched**: frontend/public/examples/syncrtl/tlm/ (TLM2SyncRTL.jjtl, TLM.ecore obligations, Brief2TLM.jjtl, oracle), frontend/src/model/objectLayer/ (translator, observers, tests), docs (merge 3197571cb)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and the intermittent dcnToEsm timeout, check:docs B and D. Closed by the chat. 21 Briefs composed, 5 arbiters equal, 16 cores 23 equal 30 skipped, refinement/ 0 bytes.
+**Prompt document name**: 2026-12-05 07:42
