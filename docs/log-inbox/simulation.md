@@ -34,3 +34,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato
 **Notes**: Six code files, listed in the Phase 1 report §7; simBridge.test.ts outside DOVE (refusal text pinned by R-SIM-152, change accepted in chat). Gates: typecheck 0, build 0, vitest 87 files / 2346 tests, check:codegen-lazy green. Mutation bench: 6 mutants, all killed. Probe port 3147 ALL GREEN, 0 page errors: gcd Terminated at step 7, a = b = 4, At «done».
 **Prompt document name**: 2026-12-05 04:26
+
+## 2026-12-05 — feat: an OL run on the text and the canvas
+**Prompt**: P-2026-12-05-0522 (lane L5): while a model has an OL run, its Text tab shows it read-only (current statement line and arrow, `= value` after each declaration, emphasized when the shown step wrote it), following slider and step back; the canvas node of the current statement gets a ring; the Text tab opens beside the canvas for `jjodel:open-semantics` and for a run.
+**Files touched**: `44280a24c` docs/discovery/discovery_2026-12-05_opsem_text_run.md; `fbe730a7d` merge of trunk ae79599ec (P-2026-12-05-0343); `f84869ac3` TextualTab.tsx, TextualTab.scss, openTextualTab.tsx, simRunState.ts, simOlRuns.ts, SimNodeRunState.tsx, simNodeRunState.scss, SimulationPanel.tsx, simOlRun.test.ts, simRunText.test.ts (new), openTextualTab.test.ts; `7d1d3a5e3` docs/discovery/crops/opsem_text_run_{reset,mid,terminated}.png
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 11 code files (above five, listed in the Phase 1 report §7); SimulationPanel.tsx outside DOVE (5 lines, accepted in chat); the trunk merge of the 0343 Depends. Bench 12/12 mutants killed. Gates: typecheck 0, build 0, vitest 77 files / 2491 passed, check:codegen-lazy green. Probe port 3149, Tiny gcd, all green; gcd's canvas has no statement nodes, so the ring is not seen there (report R5).
+**Prompt document name**: 2026-12-05 05:22
