@@ -172,3 +172,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gates: typecheck exit 0 (whole project), build exit 0, vitest opsem+objectLayer 18 files 271 passed. nuXmv 2.2.0 oracle rewritten: only three .smv sha256 changed (the new DEFINE terminated); gcd 16 true, free 1504 false with counterexample replayed, overflow halts, all unchanged. Causa (c): the 0315 merge was not typechecked against R-OL-20. check:docs and three vitest reds (NAV2, two R-DCN-72) pre-existing on the tip per the prompt, not run here.
 **Prompt document name**: 2026-12-05 03:26
+
+## 2026-12-05 — feat: the OL nucleus, a SimNucleus over OlFlatProgram (P-2026-12-05-0253)
+**Prompt**: P-2026-12-05-0253 (R-OL-22, lane L1): `olNucleus`, a pure `SimNucleus` running the step `olToSmv` prints (Interleave/Sync, domain halt, haltWhen/haltUnless, idle, terminatedWhen, σ0 from initial or a chooser), a placeless `CompiledNet` with ids `ol:<object>.<operation>`; the `smvOracle` helper `olStep` routed through it; Phase 1 report then Phase 2.
+**Files touched**: `0ef3fb7cc` discovery report (new); `e8eff90e1` `olNucleus.ts` (new), `__tests__/olNucleus.test.ts` (new), `__tests__/smvOracle.test.ts`, `simulation/netTypes.ts`, `editor-v2/sim/simBridge.ts`; docs commit: this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of scope: one `case 'ol-halt'` line in `simBridge.ts` haltMessage (exhaustive switch), GO in chat 03:04. Gates: typecheck 0, build 0, vitest 82 files 2267 tests. smvOracle 22/22 on the nucleus; DCN pipe and bench x3 reachable sets equal nuXmv hashes; reduced drone not run. Bench 15/15 in the commit body. check:docs red on the tip from pre-existing log debt, not fixed.
+**Prompt document name**: 2026-12-05 02:53

@@ -386,7 +386,12 @@ export type HaltReason =
     /** DCN (spec §6): after the step `element` falls in every class of `classes`, two or more, of the non-overlapping `viewpoint`. */
     | { readonly kind: 'ambiguous'; readonly element: string; readonly viewpoint: string; readonly classes: readonly string[] }
     /** R-SIM-149: the step's post-marking marks `place`, a halting place; σ and the marking are kept as before the step. */
-    | { readonly kind: 'halting'; readonly place: string };
+    | { readonly kind: 'halting'; readonly place: string }
+    /**
+     * OL-Core (`olNucleus.ts`, R-OL-11, R-OL-22): the instance `transition` is a `halt` operation, or its
+     * `haltWhen` held on σ; or (`transition` null) the post-state broke the `haltUnless` predicate `index`.
+     */
+    | { readonly kind: 'ol-halt'; readonly cause: 'halt' | 'haltWhen' | 'haltUnless'; readonly transition: string | null; readonly index?: number };
 
 /**
  * The outcome of a step. `halted` leaves σ as it was and consumes the event;

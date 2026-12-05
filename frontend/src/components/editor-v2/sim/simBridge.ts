@@ -1092,6 +1092,7 @@ export function haltMessage(reason: HaltReason, lookup: Lookup, features?: Actio
         case 'unclassified': return `Halted: ${elementName(lookup, reason.element)} falls in no class of ${reason.viewpoint}.`;
         case 'ambiguous': return `Halted: ${elementName(lookup, reason.element)} is in ${reason.classes.join(' and ')} of the non-overlapping ${reason.viewpoint}.`;
         case 'halting': return `Halted: ${elementName(lookup, reason.place)} is a halting state.`;
+        case 'ol-halt': return reason.cause === 'haltUnless' ? `Halted: the step breaks haltUnless ${(reason.index ?? 0) + 1}.` : `Halted: ${reason.transition} ${reason.cause === 'halt' ? 'halts' : 'meets its haltWhen'}.`;
     }
 }
 
