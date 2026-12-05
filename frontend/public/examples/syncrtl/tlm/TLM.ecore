@@ -37,7 +37,7 @@
   <eClassifiers xsi:type="ecore:EClass" name="Program" eSuperTypes="#//Named">
     <eStructuralFeatures xsi:type="ecore:EReference" name="classes" upperBound="-1" eType="#//ComponentClass" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="objects" upperBound="-1" eType="#//ComponentObject" containment="true"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//Input" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//EnvInput" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="properties" upperBound="-1" eType="#//Property" containment="true"/>
   </eClassifiers>
 
@@ -92,9 +92,9 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="initiator" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
 
-  <!-- Decode marker: the operation is enabled only when (input and mask) equals match, input an environment input. -->
+  <!-- Decode marker: the operation is enabled only when (input and mask) equals match, inputName naming an environment input. -->
   <eClassifiers xsi:type="ecore:EClass" name="Decode">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="input" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="inputName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="mask" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="match" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//ELong"/>
   </eClassifiers>
@@ -112,8 +112,8 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="objects" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
 
-  <!-- An environment input, read as input.<name>, a fresh value at every step. -->
-  <eClassifiers xsi:type="ecore:EClass" name="Input" eSuperTypes="#//Typed"/>
+  <!-- An environment input, read as input.<name>, a fresh value at every step. EnvInput, not Input: input is a JjTL keyword. -->
+  <eClassifiers xsi:type="ecore:EClass" name="EnvInput" eSuperTypes="#//Typed"/>
 
   <eClassifiers xsi:type="ecore:EEnum" name="PropertyKind">
     <eLiterals name="invar"/>
