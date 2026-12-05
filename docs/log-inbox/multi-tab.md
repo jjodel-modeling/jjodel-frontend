@@ -4,6 +4,49 @@ Entries written by the multi-tab lanes (P9, parallel lanes). Whoever closes the 
 into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and empties this file. The
 active log is not touched by this lane.
 
+## 2026-12-05 — fix: canvas overlays anchored to their own pane in a split (P-2026-12-02-0953)
+**Prompt**: P-2026-12-02-0953 Phase 2, GO of chat C-2026-12-04-2354 (Q1 to Q5 as recommended): items 1 to 3 of report §4 plus Q2, switch and MiniMap off the rail inset in panes not under the rail, pills 16 px in in panes that do not host the palette
+**Files touched**: 200fbf19f: `EditorV2.tsx`, `abstract/DockManager.tsx`, `utils/canvasSplit.ts`, `styles/tokens/_layout.scss`, `sim/simulation-panel.scss`, new `utils/__tests__/canvasSplitRail.test.ts`; 8f1cb1f5a: probe, `.after.out.txt`, four `canvas_overlays_after_*` crops; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0, 0 errors; build exit 0; canvasSplit tests 34/34; vitest editor-v2 + abstract 5498/5499, the red is `dataManagerPicker.test.ts:398`, a source read of `EditorV2.scss`, a file this lane does not touch (ticket below); probe 52/52
+**Out-of-scope changes**: no. Six files in 200fbf19f, all named by the GO (five source plus the test it asked for)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat C-2026-12-04-2354, RC-23 on `canvas_overlays_after_1`, `_3`, `_4`, `_6`: two groups at 90%, the switch 16 px from its own pane edge in both panes, pills 280 px in the first pane and 16 px in the second, zoom moves nothing. Known, not blocking: (a) a first pane about 375 px wide still has the pills over the MiniMap box, left to the narrow-pane ladder (Q2); (b) the three-group crop has a first pane under 280 px, outside the supported range, ticket below)
+**Notes**: Q5: the `// TODO: cleanup` over `EditorV2.scss:4651-4653` is not added, the file is outside the GO's list; owed. Mutation bench on the new helpers: 3 of 3 killed. Status flipped in the closure commit (P13). check:docs red only on `docs/claude-code-log.md` of the tip (B at :5 and :15, D 42 > 40), none from the inbox
+**Prompt document name**: 2026-12-02 09:53
+
+## 2026-12-05 — ticket: PreviewBar off-centre in split panes not under the rail
+**Ticket**: `.jj-preview-bar` (`preview/PreviewBar.scss:9`, `left: calc(50% - var(--jj-rail-width)/2)`) subtracts the rail in every pane. Measured on 200fbf19f, three groups, preview of `create instance of Package`: pane 200 px bar left -161, centre 80 px left of the pane centre; pane 436 px bar left -143, centre -180, spilling out of the pane; last pane 796 px centre -180, as designed. Q3 kept it out of this lane
+**Priority**: low
+**Found in**: P-2026-12-02-0953
+**Detail**: docs/discovery/harness/probe_2026-12-02_canvas_overlays_split.after.out.txt
+
+## 2026-12-05 — ticket: Jodie covers the second pane's Simulation pill when the first pane is narrow
+**Ticket**: Jodie is fixed at window x 216..264. With the pills at 16 px in panes other than the first (200fbf19f), a first pane under about 280 px puts Jodie over the second pane's pill: three groups made by the probe gave a first pane of 200 px (under the 280 px minimum of R-MT) and the middle pill read «mulation» under Jodie. Two-group widths of 338 px and up are clear
+**Priority**: medium
+**Found in**: P-2026-12-02-0953
+**Detail**: docs/discovery/harness/shots/canvas_overlays_after_6-three_window.png
+
+## 2026-12-05 — ticket: dataManagerPicker selection-token test red on the tip
+**Ticket**: `editor-v2/__tests__/dataManagerPicker.test.ts:398` fails: it still expects `box-shadow: inset 3px 0 0 var(--color-selection-bar);` in the `.toolbar-viewpoint-menu__option[aria-selected='true']` block of `EditorV2.scss`, which the 2026-12-04 chat fix «no left selection bar on the selected viewpoint menu item» dropped on purpose without updating the test. The test reads only `EditorV2.scss`, untouched by this lane, so it is red on the tip; the test needs the new expectation
+**Priority**: medium
+**Found in**: P-2026-12-02-0953
+
+## 2026-12-05 — discovery: canvas overlays drift in split view (P-2026-12-02-0953)
+**Prompt**: P-2026-12-02-0953, lane canvas-overlays-split, discovery read-only: why «Inspect node.[x]» and the Simulation and Code pills move in the left pane of a split; inventory, reproduction, root cause, fix design, tests
+**Files touched**: 8be9ec157: `docs/discovery/discovery_2026-12-02_canvas_overlays_split_view.md`, probe `docs/discovery/harness/probe_2026-12-02_canvas_overlays_split.test.ts` and its `.out.txt`, six crops in `docs/discovery/harness/shots/`; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code touched. check:docs red on 5 errors, all in `docs/claude-code-log.md` on HEAD (B: the 2026-12-04 entry at :5 lacks Corregge and Causa; D: 42 entries over 40, rotation owed in an exclusive lane); this inbox entry raises none
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Measured on 5df3120b1, 24 pass, 6 fail (the defect). The switch reads the page-wide `--jj-canvas-right-inset` (368 px), true only under the rail: left pane right 384 instead of 16, x = -18 at 1440. The MiniMap was patched for `:first-child` only, so the middle pane of 3 groups is wrong too. Zoom moves nothing. The pills keep the 280 px palette+Jodie reservation in every pane. Override 0px on the pane: 16 px (OV-C). Five questions in the report.
+**Prompt document name**: 2026-12-02 09:53
+
 ## 2026-12-01 — feat: syntax popover drops lone headings, «Show members» reads in full
 **Prompt**: P-2026-12-01-2223, lane as-polish: no heading over a single-option section of the syntax popover, «Show members» readable at the popover's width, no long dash in editor-v2 user strings; split by chat C-2026-12-01-1207 (RC-21): this lane outside `sim/` and `viewpoint/`, the empty-value dash followed by a note left as is
 **Files touched**: discovery `docs/discovery/discovery_2026-12-01_as_popover_polish.md` (f1cb967df); 8dc9dc9fd, eleven files: `canvasViewChoices.ts` (`syntaxChipChoices`), `CanvasViewControls.scss` (desc wraps, label before a desc does not shrink), `__tests__/canvasViewChoices.test.ts` (one test), probe `as-notation-probe.ts` (heading and fit checks, two popover crops), and seven strings: `components/ColorSchemeSelector.tsx:217` «The active viewpoint defines the colors. Switch to Abstract syntax to change them.»; `EditorV2.tsx:3806, 4084, 4219` «Create row view (no viewpoint available)», «Create View (no viewpoint available)», «Create edge view (no viewpoint available)»; `nodes/RendererInspector.tsx:196, 227` « (winning rule)», `:228` « (not evaluated)»; `nodes/RowValue.tsx:225` «Required by cardinality: no value»; `nodes/ObjectNode.tsx:1359` «${row.name}. Alt+click the value: why this renderer»; `nodes/DisplayAnnotations.tsx:263` «Instances may resolve differently by value. Inspect a row on the canvas for the full ladder.»; `problems/ValidationResultsModal.tsx:161` «Validation: {result.modelName}». Closure: this entry, the Status line, `docs/decisions.md` R-MT-51

@@ -56,6 +56,13 @@
     bottom: 16px;
     z-index: 850;
 
+    // A split pane that does not host the palette (it shows in the first pane's slot, at the window's left edge, and
+    // Jodie sits there too) keeps no room for either: the pill sits 16px in from its own pane (P-2026-12-02-0953, Q2).
+    // The Code pill follows this box (EditorV2.tsx CodegenSlot).
+    .editor-v2--off-palette > & {
+        left: 16px;
+    }
+
     // The closed chip (32px) on Jodie's centre line: 24px up puts both centres 40px
     // above the editor's bottom edge (P-2026-09-29-1106, R-SIM-97, D1). The open
     // panel keeps bottom 16px.

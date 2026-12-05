@@ -136,7 +136,7 @@ import { LPointerTargetable, store, DState, SetRootFieldAction, DVertex, GraphSi
 import { beginUndoGroup, endUndoGroup } from '../../redux/reducer/reducer';
 import { jjomVertexToRFNode } from './utils/jjomTransformers';
 import { getDraggedMetaclassId } from './utils/dragState';
-import { paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, type PaneActivation } from './utils/canvasSplit';
+import { paneAcceptsPaletteDrop, paneEventVerdict, paneIsInactive, paneIsUnderRail, type PaneActivation } from './utils/canvasSplit';
 import { useCanvasSplit } from './hooks/useCanvasSplit';
 import { PolymetricView } from '../polymetric';
 import { POLYMETRIC_MIN_METACLASSES, countPolymetricMetaclasses } from '../polymetric/polymetricMetrics';
@@ -476,7 +476,7 @@ const SIM_SLOT_LEFT = 'calc(200px + 16px + 48px + 16px)';
  * open panel, followed as it opens, closes and grows; in the Simulation pill's slot when there is none. The chip is
  * the Simulation chip's (`sim-panel__chip`), so the two read as a pair; the place is inline, no stylesheet loads here.
  */
-function CodegenSlot({ modelid, isMetamodel }: { modelid: string; isMetamodel: boolean }) {
+function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: string; isMetamodel: boolean; offPalette?: boolean }) {
     const anchor = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const [left, setLeft] = useState<number | null>(null);
@@ -498,8 +498,10 @@ function CodegenSlot({ modelid, isMetamodel }: { modelid: string; isMetamodel: b
         children.observe(host, { childList: true });
         place();
         return () => { children.disconnect(); resize.disconnect(); };
-    }, []);
-    const place = left === null ? SIM_SLOT_LEFT : `${left}px`;
+        // offPalette moves the Simulation pill with no resize and no child change: place again (P-2026-12-02-0953).
+    }, [offPalette]);
+    // A split pane that does not host the palette keeps no room for it: the pill's slot is 16px in (simulation-panel.scss).
+    const place = left === null ? (offPalette ? '16px' : SIM_SLOT_LEFT) : `${left}px`;
     return (
         <div ref={anchor} style={{ display: 'contents' }}>
             {open && CodePanel ? (
@@ -617,7 +619,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     const paneAcceptsDropRef = useRef(true);
     paneAcceptsDropRef.current = paneEl === null || paneAcceptsPaletteDrop(canvasSplit, paneEl);
     // The rail covers only the last pane of a split (P-2026-11-08-1729): any other canvas reserves nothing for it (D6).
-    const paneUnderRail = !inCanvasSplit || canvasSplit.panes[canvasSplit.panes.length - 1] === paneEl;
+    // The last dock row's canvas, not the last canvas: a textual last group leaves no pane under the rail (P-2026-12-02-0953).
+    const paneUnderRail = paneEl === null || paneIsUnderRail(canvasSplit, paneEl);
+    // The palette shows in the first pane's slot (below); any other pane keeps no room for it (P-2026-12-02-0953, Q2).
+    const paneOffPalette = inCanvasSplit && canvasSplit.panes[0] !== paneEl;
     const paneUnderRailRef = useRef(paneUnderRail);
     paneUnderRailRef.current = paneUnderRail;
     const paneRightInset = () => paneUnderRailRef.current ? getCanvasRightInset() : 0;
@@ -5644,7 +5649,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
     return (
         <EditorContext.Provider value={editorContextValue}>
-            <div ref={setPaneEl} className={`editor-v2 theme-light notation-${notation}${colorScheme !== 'default' ? ` scheme-${colorScheme}` : ''}${abstractSyntaxLookClasses(colorScheme, nodeStyle, colorSet)}${showEdgeLabels ? ' show-edge-labels' : ''}${showBackground ? '' : ' hide-background'}${highlightModeActive ? ' highlight-mode' : ''}${inCanvasSplit ? ' editor-v2--split-pane' : ''}${inCanvasSplit && canvasSplit.active === paneEl ? ' editor-v2--active-pane' : ''}`} tabIndex={0} onKeyDown={onKeyDown} {...paneGuardProps}>
+            <div ref={setPaneEl} className={`editor-v2 theme-light notation-${notation}${colorScheme !== 'default' ? ` scheme-${colorScheme}` : ''}${abstractSyntaxLookClasses(colorScheme, nodeStyle, colorSet)}${showEdgeLabels ? ' show-edge-labels' : ''}${showBackground ? '' : ' hide-background'}${highlightModeActive ? ' highlight-mode' : ''}${inCanvasSplit ? ' editor-v2--split-pane' : ''}${inCanvasSplit && canvasSplit.active === paneEl ? ' editor-v2--active-pane' : ''}${paneUnderRail ? '' : ' editor-v2--off-rail'}${paneOffPalette ? ' editor-v2--off-palette' : ''}`} tabIndex={0} onKeyDown={onKeyDown} {...paneGuardProps}>
                 <UniquenessProblemSync modelid={modelid} />
                 <ConformanceProblemSync modelid={modelid} graphId={graphId} />
                 <InstantiationProblemSync modelid={modelid} graphId={graphId} />
@@ -5800,7 +5805,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 {/* Gated (R-SIM-97, R-SIM-99): unmounting clears the run of this model (SimulationPanel's cleanup). */}
                 {modelid && simPill && <SimulationPanel modelid={modelid} isModelMode={isModelMode} />}
                 {/* R-GEN-23: no Code pill in consumer mode, decided here so codegen/setting.ts imports nothing. */}
-                {CODEGEN_BUILD && modelid && codePill && !isConsumerMode() && <CodegenSlot modelid={modelid} isMetamodel={!isModelMode} />}
+                {CODEGEN_BUILD && modelid && codePill && !isConsumerMode() && <CodegenSlot modelid={modelid} isMetamodel={!isModelMode} offPalette={paneOffPalette} />}
 
             </div>
         </EditorContext.Provider>
