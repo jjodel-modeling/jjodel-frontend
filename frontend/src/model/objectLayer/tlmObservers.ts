@@ -439,6 +439,25 @@ export function coreObservers(tlm: Any, design: Any, exposes: Any[]): Observers 
         if (!reads.has(k)) reads.set(k, wire(`tlm_read_x${k}`, word(types.get(key) as number), ite(eq(ref('chk'), constW(k, cw)), ref('sh_val'), subst(arch, k)), `State:${key}`));
         return reads.get(k)!;
     };
+    /**
+     * The value of sh_val after an operation that assigns registers 1..max, one expression whatever the register
+     * count: the arm of register k with the read of k replaced by sh_val and the constant k (width of chk) by chk.
+     * Taken only when it gives back every arm exactly once chk is k again and sh_val the read of k (sh_val is that
+     * read when chk is k); otherwise, and for chk outside 1..max, the Case over chk the arms are.
+     */
+    const fileValue = (arms: { k: number; e: RtlExpr }[]): RtlExpr => {
+        const map = (e: Any, f: (n: Any) => Any | undefined): Any => (Array.isArray(e) ? e.map(y => map(y, f)) : !e || typeof e !== 'object' ? e
+            : f(e) ?? Object.fromEntries(Object.entries(e).map(([p, v]) => [p, map(v, f)])));
+        const isK = (n: Any, k: number) => n.__type === 'Const' && n.type?.__type === 'Word' && n.type.width === cw && n.value === k;
+        const caseOf = (): RtlExpr => ({ __type: 'Case', arms: arms.map(a => ({ __type: 'Arm', cond: eq(ref('chk'), constW(a.k, cw)), value: a.e })), otherwise: ref('sh_val') });
+        const ks = arms.map(a => a.k).sort((p, q) => p - q), max = ks[ks.length - 1];
+        if (ks.some((k, i) => k !== i + 1)) return caseOf();
+        const g = map(arms[0].e, n => (n.__type === 'Ref' && n.name === `tlm_read_x${arms[0].k}` ? ref('sh_val') : isK(n, arms[0].k) ? ref('chk') : undefined));
+        const back = (k: number) => map(g, n => (n.__type === 'Ref' && n.name === 'sh_val' ? ref(`tlm_read_x${k}`) : n.__type === 'Ref' && n.name === 'chk' ? constW(k, cw) : undefined));
+        if (!arms.every(a => JSON.stringify(back(a.k)) === JSON.stringify(a.e))) return caseOf();
+        const inRange = conj([neg(eq(ref('chk'), constW(0, cw))), ...(max < 2 ** cw - 1 ? [le(ref('chk'), constW(max, cw))] : [])]);
+        return ite(inRange, g, ref('sh_val'));
+    };
     let named = 0;
     /** A wire for `expr`, shared by every equal expression (the same register read decoded by many operations). */
     const shared = new Map<string, RtlExpr>();
@@ -484,6 +503,9 @@ export function coreObservers(tlm: Any, design: Any, exposes: Any[]): Observers 
         }
         const sc = scopeOf(params);
         const mem: Record<string, Any> = {};
+        // One arm per operation for sh_val, its value a monitor wire: one expression over operations times registers
+        // (744 arms on rv_mc32) overflows the stack of the SMV generator.
+        const fileArms: { k: number; e: RtlExpr }[] = [];
         for (const a of op.body ?? []) {
             const target = parse(a.target);
             const obj = objectOf(target.object, sc);
@@ -492,8 +514,10 @@ export function coreObservers(tlm: Any, design: Any, exposes: Any[]): Observers 
             const [v] = unify(translate(parse(a.value), sc), { e: shadow(key), t: types.get(key)! });
             const k = indexOf.get(key);
             if (k === undefined) nexts.get(key)!.push({ __type: 'Arm', cond: fire, value: v.e });
-            else valArms.push({ __type: 'Arm', cond: conj([fire, eq(ref('chk'), constW(k, cw))]), value: v.e });
+            else fileArms.push({ k, e: v.e });
         }
+        if (fileArms.length > 0) valArms.push({ __type: 'Arm', cond: fire,
+            value: wire(`tlm_${op.name}_sh_val`, word(types.get(file[0].k) as number), fileValue(fileArms), origin) });
         // The memory access of the cycle the instruction executes.
         if (we) {
             const kind = mem.kind?.value ?? 'none';

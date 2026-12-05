@@ -18,7 +18,6 @@ import { generateGenerator } from '../../../codegen/engine/generateFiles';
 export const SYNCRTL_DIR = resolve(__dirname, '../../../../public/examples/syncrtl');
 export const TLM_DIR = join(SYNCRTL_DIR, 'tlm');
 export const FIX = join(TLM_DIR, 'fixtures');
-export const REFINEMENT = join(TLM_DIR, 'refinement');
 
 // ---------------------------------------------------------------- XML and Ecore (fromTlm.test.ts lines 40-138)
 type El = { tag: string; attrs: Record<string, string>; children: El[] };

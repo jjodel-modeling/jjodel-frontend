@@ -7,7 +7,7 @@ to SyncRTL
 -- parameter, handed in the same source as a second root: a Brief of Brief.ecore holding only a Template (a
 -- microarchitecture: inputs, outputs, registers, wires, exposes) and the Library of SyncRTL building blocks the
 -- template uses (macros, sets, items with their encodings and datapath slots). The library's requirement patterns are not read: the verification part of the
--- module is generated from the TLM model by the refinement observers (tlm/refinement/, objectLayer/tlmObservers.ts).
+-- module is generated from the TLM model by the refinement observers (objectLayer/tlmObservers.ts; their sha256 in tlm/fixtures/tlm2syncrtl-oracle.json).
 --
 -- The expander below, from `bind` to `mkProperty`, is the one of Brief2SyncRTL.jjtl, verbatim: it knows no domain.
 -- What changes is the context it starts from: the Brief it reads is rebuilt from the TLM model.

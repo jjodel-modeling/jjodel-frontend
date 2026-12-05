@@ -19,8 +19,9 @@ vi.mock('../../../joiner', () => new Proxy({}, {
 }));
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BRIEFS, FIX, REFINEMENT, briefToSyncRtl, briefToTlm, readBrief, realizationOf, runNuxmv, sha, smvOf, tlmToSyncRtl } from './tlm2syncrtl.harness';
+import { BRIEFS, FIX, briefToSyncRtl, briefToTlm, readBrief, realizationOf, runNuxmv, sha, smvOf, tlmToSyncRtl } from './tlm2syncrtl.harness';
 import type { Verdicts } from './tlm2syncrtl.harness';
 import { tlmObservers, withObservers } from '../tlmObservers';
 
@@ -34,7 +35,8 @@ const oracle: Record<string, Verdicts> = existsSync(ORACLE) ? JSON.parse(readFil
 function verdicts(key: string, module: any, engine: 'bdd' | 'ic3' = 'bdd'): Verdicts {
     const smv = smvOf(module);
     const props = (module.properties ?? []).map((p: any) => ({ name: p.name, kind: p.kind }));
-    if (WRITE) {
+    // A .smv already recorded with the same sha256 keeps its verdicts: nuXmv runs again only on what changed.
+    if (WRITE && oracle[key]?.sha256 !== sha(smv)) {
         oracle[key] = runNuxmv(key, smv, props, engine);
         writeFileSync(ORACLE, JSON.stringify(oracle, null, 1) + '\n');
     }
@@ -44,16 +46,23 @@ function verdicts(key: string, module: any, engine: 'bdd' | 'ic3' = 'bdd'): Verd
     return rec;
 }
 
+/** DUMP=1 writes the observers of every Brief to the temporary directory, for inspection. */
+const DUMP = process.env.DUMP === '1' ? join(tmpdir(), 'tlm2syncrtl_P-2026-12-05-0532') : null;
+
 /**
- * The observers generated for a Brief, kept in tlm/refinement/<brief>.observers.json: written with
- * TLM_WRITE_ORACLE=1, otherwise the generated ones must equal the file.
+ * The observers generated for a Brief are not kept (they would ship with the build under public/): the oracle keeps
+ * their sha256 under `<brief>.observers`, written with TLM_WRITE_ORACLE=1, otherwise the generated ones must match it.
  */
 function observersFile(b: string, obs: any): void {
-    const path = join(REFINEMENT, `${b}.observers.json`);
     const text = JSON.stringify(obs) + '\n';
-    if (WRITE) { mkdirSync(REFINEMENT, { recursive: true }); writeFileSync(path, text); }
-    expect(existsSync(path), `${path} missing (run with TLM_WRITE_ORACLE=1)`).toBe(true);
-    expect(text, `${b}: the generated observers differ from ${path}`).toBe(readFileSync(path, 'utf8'));
+    if (DUMP) { mkdirSync(DUMP, { recursive: true }); writeFileSync(join(DUMP, `${b}.observers.json`), text); }
+    const key = `${b}.observers`;
+    if (WRITE) {
+        oracle[key] = { sha256: sha(text), bytes: text.length } as Verdicts;
+        writeFileSync(ORACLE, JSON.stringify(oracle, null, 1) + '\n');
+    }
+    expect(oracle[key], `${key}: no recorded sha256 (run with TLM_WRITE_ORACLE=1)`).toBeTruthy();
+    expect(sha(text), `${b}: the generated observers changed since they were recorded`).toBe(oracle[key].sha256);
 }
 
 async function compose(brief: any, designOf: any = null) {
@@ -128,6 +137,6 @@ describe('TLM2SyncRTL with refinement observers, cores: same verdicts as Brief2S
                 const each = Object.fromEntries(ps.map(n => [n, got.verdicts![n]]));
                 expect(refines && ps.every(n => got.verdicts![n]), `${b}.${req}: oracle ${v}, observers ${JSON.stringify(each)}`).toBe(v);
             }
-        }, 300_000);
+        }, WRITE ? 3_600_000 : 300_000); // nuXmv runs synchronously: 60 s for each of 30 to 40 properties
     }
 });
