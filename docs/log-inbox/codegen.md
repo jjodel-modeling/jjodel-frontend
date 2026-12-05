@@ -272,3 +272,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and a dcnToEsm timeout (same before and after), check:docs B and D on other entries. Closed by the chat.
 **Prompt document name**: 2026-12-05 02:45
+
+## 2026-12-05 — feat: the Semantics mode of the Text tab (lane L4)
+**Prompt**: P-2026-12-05-0343, a fourth Text tab mode «Semantics»: Monaco with opsem tokens, lintOpsem markers and a problems list, Save as one set_state to the metamodel's semantics key, jjodel:open-semantics opens it
+**Files touched**: frontend/src/codegen/textual/ui/TextualTab.tsx, TextualTab.scss, openTextualTab.tsx, opsemMonaco.ts (new), __tests__/semanticsLint.test.ts, __tests__/semanticsWrite.test.ts, frontend/src/pages/components/Navbar.tsx (088f69d9d); docs/discovery/discovery_2026-12-05_semantics_mode.md (6e451d242); docs/discovery/crops/semantics_mode_clean.png, semantics_mode_error.png (4e9022ae6)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Navbar.tsx is outside DOVE: the eager listener of jjodel:open-semantics (the textual chunk is lazy, R-GEN-2), accepted by the chat. Provisional decision: key textSemantics in the metamodel's _state (OPS-10 names none), accepted by the chat. Typecheck 1 error in tiny.oracle.test.ts:148, fixed on the trunk by 222971379. Crops first showed the canvas: probe timing, the event fired before createModelFromText opened the canvas; no code change.
+**Prompt document name**: 2026-12-05 03:43
