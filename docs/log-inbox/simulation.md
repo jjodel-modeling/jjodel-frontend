@@ -79,3 +79,18 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: non applicabile
 **Notes**: f84869ac3 made SimNodeRunState call isSimOlCurrent; the simRunState mock in irActivityRender.test.ts lacked it (4 red, found by the full vitest of the merge; L5 ran 77 files). Fix in the test, asked in chat. Gates: typecheck 0, typecheck:scripts 0, vitest 700 files / 17741, 3 red as the trunk tip (dataManagerPicker, dcnToEsm x2 timeouts), hooks 990, build 0, check:scripts and check:addonly PASS. check:docs 3/5: B and D inherited from the trunk (claude-code-log.md unchanged since the base).
 **Prompt document name**: 2026-12-05 05:52
+
+## 2026-12-05 — feat: D4 in the panel, export to nuXmv and load counterexamples
+**Prompt**: P-2026-12-05-0615 (lane L6b): M1 face menu of an OL run, «Export to nuXmv…» (`<model>.smv` from olSmvExport) and «Load counterexample…» (dialog, counterexample.ts against the live run, saved as a scenario); replay hands `initial` to the Reset chooser; `loop` marked on the timeline. Resumed after a context ceiling.
+**Files touched**: `e57fa90cf` docs/discovery/discovery_2026-12-05_opsem_d4_panel.md; `5d7bf57ac` sim/ SimCounterexampleDialog.tsx, SimCounterexampleDialog.scss, SimulationPanel.tsx, SimTimeline.tsx, SimInspector.tsx, simBridge.ts, simScenarios.ts, simulation-panel.scss, __tests__/simCounterexample.test.ts; this commit: docs/discovery/crops/opsem_d4_panel_{menu,load,loop}.png, the prompt's Status, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 9 code files, above five (listed in the Phase 1 report §5); SimInspector.tsx and simulation-panel.scss outside DOVE, accepted in chat. Bench 7/7 killed. Gates: typecheck 0, build 0, vitest 86 files / 2309. Probe port 3157 ALL GREEN; fixture names renamed through the exported .smv (test ids vs Pointer ids). Commit subject reads `, D4 (P-…)`: the hook refused the prompt's 88-char form.
+**Prompt document name**: 2026-12-05 06:15
+
+**Ticket** (seen in the loop crop, not D4's): the inspector shows the OL pc as the raw literal `s_Pointer…__USER__191`; the floating «Code» button covers the inspector's Scenarios rows; at 1600 px the Text tab beside the canvas clips the sim panel header (expand, collapse and `⋮` hidden).

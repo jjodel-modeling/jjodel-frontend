@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0615
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane sim-opsem-d4 · 5d7bf57ac
 Lane: full (panel menu and scenario replay, no critical zone)
 Depends (this worktree is cut from `sim-opsem-text`, which already holds the trunk and L5; it is being merged into the trunk now): the OL run in the panel (P-2026-12-05-0426, R-SIM-153), the pure D4 part (P-2026-12-05-0450, `frontend/src/model/objectLayer/counterexample.ts`, `olSmvExport.ts`, `ScenarioRecord.initial` and `.loop`, R-SIM-154), the text run (P-2026-12-05-0522). Memo D4; report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.5, §3.6 item 5.
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
