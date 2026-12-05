@@ -11,7 +11,9 @@
  * LTLSPEC to a scratch copy of the golden.
  *
  * The scenarios are inputs written by the suite (`OL_WRITE_ORACLE=1`,
- * smvOracle.test.ts): this script reads only text and imports no TypeScript.
+ * smvOracle.test.ts): this script reads only text; its one TypeScript import is
+ * the trace parser, `src/model/objectLayer/counterexample.ts`, which imports
+ * nothing at run time (run under `--experimental-strip-types`).
  * `smvOracle.test.ts` replays the fixture without nuXmv.
  *
  * The binary is `$NUXMV`, else `nuXmv` on the PATH. Scratch files live in
@@ -26,6 +28,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Node's type stripping (`--experimental-strip-types`, the `oracle:smv` script): the port imports nothing at run time.
+import { parseSmvTrace } from '../../src/model/objectLayer/counterexample.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = resolve(HERE, '../../src/model/objectLayer/__tests__/fixtures');
@@ -89,36 +93,9 @@ function declarations(text) {
 
 // ---------------------------------------------------------------- THE OUTPUT
 
-/** The blocks of one counterexample, from the line after `as demonstrated`. */
+/** The blocks of one counterexample, from the line after `as demonstrated`: the port in `src/` (P-2026-12-05-0450). */
 function parseTrace(lines, start, vars, ivars) {
-    const states = [];
-    const inputs = [];
-    let loop = null;
-    let pendingLoop = false;
-    let current = null;
-    let i = start;
-    for (; i < lines.length; i++) {
-        const line = lines[i];
-        if (/^-- (invariant|specification)\b/.test(line) || /^#{5,}/.test(line)) break;
-        if (/^\s*-- Loop starts here/.test(line)) { pendingLoop = true; continue; }
-        const st = /^\s*-> State: \d+\.\d+ <-/.exec(line);
-        if (st) {
-            current = {};
-            if (pendingLoop) { loop = states.length; pendingLoop = false; }
-            states.push(current);
-            continue;
-        }
-        if (/^\s*-> Input: \d+\.\d+ <-/.test(line)) { current = {}; inputs.push(current); continue; }
-        const kv = /^\s+([A-Za-z][A-Za-z0-9_]*) = (.*?)\s*$/.exec(line);
-        if (kv && current) current[kv[1]] = kv[2];
-    }
-    const pick = (o, names) => Object.fromEntries(names.filter(n => n in o).map(n => [n, o[n]]));
-    // An input after the last state leads nowhere: keep inputs[i] as the step states[i] -> states[i + 1].
-    const steps = inputs.slice(0, Math.max(0, states.length - 1));
-    return {
-        next: i,
-        trace: { loop, states: states.map(s => pick(s, vars)), inputs: steps.map(s => pick(s, ivars)) },
-    };
+    return parseSmvTrace(lines, start, { vars, ivars });
 }
 
 /** `check_fsm`, then one verdict per property, in the file order of each kind. */
