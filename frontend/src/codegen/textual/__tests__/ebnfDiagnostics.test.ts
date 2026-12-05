@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { firstDifference } from '../ebnfImport';
 import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
 import { ebnfTokens, parseEbnf } from '../ebnfParse';
 import type { TextMetamodel } from '../metamodel';
@@ -122,5 +123,15 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
     it('an assigned name no rule defines is reported once, as the feature\'s', () => {
         const shapes = inverseEbnf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" ["x" x=Nowhere] "}" ;\n').issues.filter(i => i.code === 'shape');
         expect(shapes.map(i => i.message)).toEqual(['x: the rule Nowhere is not defined']);
+    });
+});
+
+describe('Import from EBNF: the post-build verdict compares tokens as A1 does', () => {
+    it('is null on a layout-only difference', () => {
+        expect(firstDifference('A ::= "a" [name=NAME] ;', 'A::="a"\n  [ name = NAME ] ;')).toBeNull();
+    });
+    it('locates the first divergent token of the metamodel\'s EBNF, or its end when it ends first', () => {
+        expect(firstDifference('A ::= B | C ;', 'A::= C|B ;')).toEqual({ line: 1, column: 7 });
+        expect(firstDifference('A ::= B ;', 'A ::= B ;\nB ::= "b" ;')).toEqual({ line: 1, column: 10 });
     });
 });
