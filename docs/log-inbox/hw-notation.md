@@ -99,3 +99,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Over five files, all named by the prompt. TLM.ecore: Input renamed EnvInput, Decode.input renamed inputName, since input and to are JjTL keywords. Arbiter verdicts equal micron-proto on 5 of 5. Cores: decode on every pick, !halted holds on 9 (20 to 49 s); 7 over 60 s recorded as skipped: core_mc, rv_mc8, rv_mc32, rv_mc32_p1, rv_pf8, rv_pf32, rv_pf32_p1. Library slots as XMI. One build ran at load 65.
 **Prompt document name**: 2026-12-05 00:06
+
+## 2026-12-05 — feat: merge brief2tlm into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-05-0112, merge of brief2tlm at eb6ef6606 (Brief to TLM, lane L4, P-2026-12-05-0006) into the trunk, --no-ff of the explicit sha
+**Files touched**: merge b328a9b4c (35 files of the branch: tlm/ metamodels, fixtures and library, Brief2TLM.jjtl, objectLayer/fromTlm.ts and its test, discovery, log entry, prompt Status); no union resolution
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat: 21 kernel Briefs, 5 arbiter verdicts equal micron-proto, fromTlm 6/6)
+**Notes**: Zero conflicts, probes once each. Gates on b328a9b4c: typecheck, check:addonly, agents, scripts PASS; check:docs 2/5 red on the trunk before it (B, D, E). The led-dynamic-class merge (c7a9b2ce4) landed during the vitest run: vitest, hooks, build measured on c7a9b2ce4: 3 reds of the trunk (dataManagerPicker, 2 dcnToEsm timeouts), hooks 990, build exit 0.
+**Prompt document name**: 2026-12-05 01:12
