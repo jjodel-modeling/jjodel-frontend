@@ -190,6 +190,9 @@ interface Token {
     readonly end: number;
 }
 
+/** The dialect's form of each postfix repetition users bring from other notations (P-2026-12-04-1755). */
+const POSTFIX_HINT: Readonly<Record<string, string>> = { '*': '`{ X }` for `X*`', '+': '`X { X }` for `X+`', '?': '`[ X ]` for `X?`' };
+
 function lineStartsOf(text: string): number[] {
     const starts = [0];
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
@@ -286,7 +289,11 @@ function tokenize(text: string, at: Located): Token[] {
             i += p.length;
             continue;
         }
-        at.issue('syntax', i, text.startsWith('?=', i) ? 'the assignment `?=` is not part of the dialect: the printer never writes it (R-TXT-65)' : `unexpected character \`${c}\``);
+        // P-2026-12-04-1755: a postfix repetition after an element is refused as before, with the dialect's form named.
+        const prev = out[out.length - 1];
+        const afterElement = !!prev && (prev.k === 'ident' || prev.k === 'quoted' || (prev.k === 'punct' && (prev.text === ']' || prev.text === '}' || prev.text === ')')));
+        const hint = afterElement && POSTFIX_HINT[c] ? `: the dialect has no postfix \`${c}\`, write ${POSTFIX_HINT[c]}` : '';
+        at.issue('syntax', i, text.startsWith('?=', i) ? 'the assignment `?=` is not part of the dialect: the printer never writes it (R-TXT-65)' : `unexpected character \`${c}\`${hint}`);
         i = skipLine(i + 1, i);
     }
     out.push({ k: 'eof', text: '', start: text.length, end: text.length });
@@ -501,6 +508,22 @@ export function parseEbnf(text: string): EbnfParse {
     }
     const issues = [...at.issues].sort((a, b) => a.offset - b.offset);
     return { rules, issues, items };
+}
+
+/** A token of the text as the parser reads it: `text` its source verbatim, a literal with its quotes, a comment with its delimiters. */
+export interface EbnfToken {
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+}
+
+/**
+ * The tokens of a text as the parser's lexer reads them, white space dropped: two texts that differ only in layout have
+ * the same sequence (A1, P-2026-12-04-1755). A comment is one token, its payload verbatim: it carries structure (R-TXT-61,
+ * R-TXT-68). After a lexical error the rest of the line is one token, as the parser skips it.
+ */
+export function ebnfTokens(text: string): EbnfToken[] {
+    return tokenize(text, new Located(text)).filter(t => t.k !== 'eof').map(t => ({ text: text.slice(t.start, t.end), start: t.start, end: t.end }));
 }
 
 // ---- Back to text ------------------------------------------------------------------------------------------------
