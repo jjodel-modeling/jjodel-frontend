@@ -232,13 +232,13 @@ empties this file. The active log is not touched by this lane.
 **Prompt**: P-2026-12-05-0044, direct merge of the SyncRTL read-back fixes and EBNF forward guards (P-2026-12-05-0018)
 **Files touched**: frontend/src/codegen/textual/ (concreteGrammar, printer, styleCheck, syntaxRecord, four tests), docs (merge cb124f6dd)
 **Outcome**: ✅ completed
-**Corregge**: R-HWF-8, R-TXT-64
+**Corregge**: —
 **Causa**: —
 **Regressions**: no
 **Out-of-scope changes**: no
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
-**Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and two dcnToEsm timeouts, check:docs B and D (another chat's log entry) and E (prompt P-2026-12-04-1755 without a Front line, commit 529c4e4f7). Closed by the chat. R-TXT-70 provisional.
+**Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and two dcnToEsm timeouts, check:docs B and D (another chat's log entry) and E (prompt P-2026-12-04-1755 without a Front line, commit 529c4e4f7). Closed by the chat. R-TXT-70 provisional. Fixes the defects of R-HWF-8 and the guard of R-TXT-64 (no earlier lane commit to correct).
 **Prompt document name**: 2026-12-05 00:44
 
 ## 2026-12-05 — feat(codegen): EBNF import diagnostics, layout-blind A1 and postfix hints
@@ -259,3 +259,16 @@ empties this file. The active log is not touched by this lane.
 **Priority**: medium
 **Found in**: P-2026-12-04-1755
 **Detail**: docs/discovery/discovery_2026-12-04_ebnf_import_diagnostics.md
+
+## 2026-12-05 — feat: merge ebnf-import-diagnostics into alfonso-frontend-jjtl
+**Prompt**: P-2026-12-05-0245, direct merge of the EBNF import diagnostics (P-2026-12-04-1755)
+**Files touched**: frontend/src/codegen/textual/ebnfParse.ts, ebnfInverse.ts, ebnfImport.ts, __tests__/ebnfDiagnostics.test.ts, docs (merge c99ec4b06)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Blocked only by reds predating the merge: vitest dataManagerPicker and a dcnToEsm timeout (same before and after), check:docs B and D on other entries. Closed by the chat.
+**Prompt document name**: 2026-12-05 02:45

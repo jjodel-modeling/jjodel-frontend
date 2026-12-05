@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-04-1755
 Chat: C-2026-12-04-0035
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane discovery then full · 2d6dc7b1a, 361cd5300 · merged by P-2026-12-05-0245 (c99ec4b06)
 Lane: discovery then full (hard stop after Phase 1)
 Request: Alfonso, written 2026-12-04, launch approved 2026-12-05 01:10 («si»)
 Front: codegen
