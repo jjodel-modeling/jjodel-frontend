@@ -142,3 +142,16 @@ Seen twice on 2026-12-04/05 (P-2026-12-04-1809, P-2026-12-02-0953): both session
 Fix options: accept an optional parenthesised suffix in the regex, or make the handoff template say the headings must be exact.
 **Priority**: low
 **Found in**: P-2026-12-04-1809
+
+## 2026-12-05 — feat: lane board search field for Prompt-ID and chat ID (P-2026-12-05-2208)
+**Prompt**: `claude_2026-12-05_2208_prompt_board_search.md`: a search field on the Lanes page of the 4700 board finding lanes by Prompt-ID (P-) and chat ID (C-) over all lanes, results in the 24 h table, `/` and Esc, Enter marks a single match, refresh-safe; short discovery then implementation in one lane. Explicit exception to R-TACK-2 (board frozen, bug fixes only) for this feature only, granted by Alfonso on 2026-12-05 22:07; R-TACK-2 not amended.
+**Files touched**: 7 files, all in DOVE. `cc920913f`: `frontend/scripts/lane-board/lane-board.mjs`, `frontend/scripts/hooks/__tests__/laneBoardSearch.test.ts` (new). Docs commit: `docs/discovery/discovery_2026-12-05_board_search.md`, `docs/discovery/discovery_2026-12-05_board_search_P.png`, `docs/discovery/discovery_2026-12-05_board_search_C.png`, this inbox, the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Board tests 7 files, 179 of 179 passed (laneBoardSearch 10 new); typecheck:scripts exit 0; check:scripts PASS; check:docs run after this entry. Mutation bench 9 of 9 killed.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — own instance on 4790, Playwright: P- and C- queries rendered, refresh kept query, focus and caret, Esc restored the page; two screenshots in docs/discovery. The chat's check after the merge replaces P8.
+**Notes**: No server path: /api already serves all 1891 lanes, so the search is client-side and /api is untouched. The prompt's "/api accepts ?days" is wrong: /api?days=7 serves the page HTML (report, hypothesis 3). /api warm 12-16 ms; search 0.6-57 ms by hit count. Unattended decisions: chat ID matched on the first C- token; a strip/KPI filter empties the field.
+**Prompt document name**: 2026-12-05 22:08

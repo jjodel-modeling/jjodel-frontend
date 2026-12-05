@@ -1844,6 +1844,17 @@ export function tokenGroups(lanes, by) {
     });
 }
 
+/** The Lanes page's search (P-2026-12-05-2208): null below 3 characters (nothing filters); otherwise the rows whose
+ *  Prompt-ID or chat ID contains the query, case-insensitive, newest first. The chat ID is the first C- token of the
+ *  Chat: line, as the snapshot's chatKey reads it. Injected in the page by toString(), so it uses nothing outside it. */
+export function searchLanes(rows, q) {
+    const s = String(q || '').trim().toLowerCase();
+    if (s.length < 3) return null;
+    const chatId = (r) => (String(r.chat || '').match(/C-\d{4}-\d{2}-\d{2}-\d{4}/) || [])[0] || '';
+    return rows.filter((r) => String(r.id || '').toLowerCase().includes(s) || chatId(r).toLowerCase().includes(s))
+        .sort((a, b) => (b.t || 0) - (a.t || 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}
+
 export function stripCounts(rows) {
     const n = Object.fromEntries(STRIP.map(([k]) => [k, 0]));
     for (const r of rows) {
@@ -2011,6 +2022,7 @@ nav.tabs>button[data-tab=table]::after{content:var(--lanes-n,'');color:var(--t-l
 main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--t-content)}
 .vh{height:52px;flex:none;position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:0 20px 0 24px;border-bottom:1px solid var(--t-line);background:var(--t-content)}
 .vh h1{margin:0;font-size:14px;font-weight:600}.live{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t-text2)}
+.vh .q{margin-left:auto;flex:none;width:220px;height:28px;box-sizing:border-box;padding:0 10px;border:1px solid var(--t-line2);border-radius:7px;background:var(--t-panel);color:var(--t-text);font:12px ${MONO};outline:none}.vh .q::placeholder{color:var(--t-muted)}.vh .q:focus{border-color:var(--t-accent)}.vh .q.off{visibility:hidden}.vh .q~.live{margin-left:0}.sq{margin:24px 0 10px;font-size:12.5px;color:var(--t-muted)}
 .pulse{width:7px;height:7px;flex:none;border-radius:50%;background:var(--t-accent);animation:pulse 2s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--t-accent) 55%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
@@ -2087,13 +2099,14 @@ tr.mark>td{background:color-mix(in srgb,var(--run) 12%,transparent)}tr.mark>td:f
 </div>
 </aside>
 <main>
-<header class="vh"><h1 id="vt">Lanes</h1><span class="spin" id="spin" role="status" aria-label="Loading" hidden></span><span class="live" id="meta"><span class="pulse" aria-hidden="true"></span>Live · every ${REFRESH_S} s</span></header>
+<header class="vh"><h1 id="vt">Lanes</h1><span class="spin" id="spin" role="status" aria-label="Loading" hidden></span><input class="q" id="q" type="search" placeholder="Search P- or C-…" aria-label="Search lanes by Prompt-ID or chat ID (/ to focus, Esc to clear)" title="Prompt-ID or chat ID, 3 characters at least; / focuses, Esc clears, Enter marks a single match" spellcheck="false" autocomplete="off"><span class="live" id="meta"><span class="pulse" aria-hidden="true"></span>Live · every ${REFRESH_S} s</span></header>
 <div class="view">
 <div class="err" id="err"></div>
 <div class="meta" id="lanenote" hidden></div>
 <section id="tab-table">
 <div class="kpis" id="kpis" aria-label="Summary"></div>
 <div class="banner" id="banner" role="status" hidden></div>
+<div id="lanes-search" hidden></div>
 <div id="lanes-filt" hidden></div>
 <div id="lanes-all">
 <h2>Running<span class="h2n" id="n-live"></span></h2><div class="cards" id="live"><div class="empty">Loading lanes…</div></div>
@@ -2109,6 +2122,7 @@ tr.mark>td{background:color-mix(in srgb,var(--run) 12%,transparent)}tr.mark>td:f
 </main></div><script src="/timeline.js"></script><script src="/insights.js"></script><script src="/requirements.js"></script><script>
 const REFRESH=${REFRESH_S}*1000;
 const stripKey=${stripKey.toString()};
+const searchLanes=${searchLanes.toString()};
 const abbr=${abbr.toString()};
 const tokenGroups=${tokenGroups.toString()};
 const STRIP=${JSON.stringify(STRIP)};
@@ -2162,8 +2176,18 @@ function renderAttn(){
 }
 async function attnTick(){try{attn=await (await fetch('/api/attention',{cache:'no-store'})).json();renderKpis(lastRows);renderAttn();if(laneFilter==='waiting'||laneFilter==='blockednow'){renderLanes(lastRows);markLane()}}catch(e){}}
 // A pill shows its lanes alone, through the same table(): the running ones first, then the exited.
+// The search (P-2026-12-05-2208): from 3 characters, its matches over every lane of /api, in the "Last 24 hours"
+// table, in place of the Running block and the tables; the header's input is never redrawn, so a refresh keeps it.
+let laneQuery='';
 function renderLanes(rows){
-  const f=document.getElementById('lanes-filt'),all=document.getElementById('lanes-all');
+  const f=document.getElementById('lanes-filt'),all=document.getElementById('lanes-all'),s=document.getElementById('lanes-search');
+  const hits=searchLanes(rows,laneQuery);
+  s.hidden=!hits;
+  if(hits){
+    f.hidden=true;all.hidden=true;
+    s.innerHTML=hits.length?'<h2>Search: '+plural(hits.length,'lane')+'</h2><div class="wrap">'+compact(hits)+'</div>':'<div class="sq">No lane matches '+esc(laneQuery.trim())+'.</div>';
+    return;
+  }
   f.hidden=!laneFilter;all.hidden=!!laneFilter;
   if(laneFilter){
     const label=(STRIP.find(s=>s[0]===laneFilter)||[,FILTERS[laneFilter]||laneFilter])[1];
@@ -2183,7 +2207,8 @@ function renderLanes(rows){
   renderOlder(rows.filter(r=>!r.live&&!r.recent));
 }
 // A second click on the pill of the filter, or "show all lanes", clears it.
-function setFilter(k){laneFilter=k;renderStrip(lastRows);renderLanes(lastRows)}
+// A filter is never hidden behind a search: choosing one, or clearing it, empties the search field.
+function setFilter(k){laneFilter=k;laneQuery='';document.getElementById('q').value='';renderStrip(lastRows);renderLanes(lastRows)}
 document.getElementById('strip').addEventListener('click',e=>{const a=e.target.closest('[data-k]');if(!a)return;e.preventDefault();showTab('table');setFilter(laneFilter===a.dataset.k?'':a.dataset.k)});
 // The KPI cells, Needs attention and the banner's link filter alike; a second click clears.
 ['kpis','attn','banner'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{const a=e.target.closest('[data-f]');if(!a)return;e.preventDefault();showTab('table');setFilter(laneFilter===a.dataset.f?'':a.dataset.f)}));
@@ -2380,7 +2405,7 @@ let openDays=new Set();
 try{openDays=new Set(JSON.parse(localStorage.getItem('laneBoardOpenDays')||'[]'))}catch(e){}
 function saveOpen(){try{localStorage.setItem('laneBoardOpenDays',JSON.stringify([...openDays]))}catch(e){}}
 const VIEWS={table:'Lanes',timeline:'Timeline',insights:'Insights',requirements:'Requirements'};
-function showTab(t){if(!document.getElementById('tab-'+t))t='table';document.getElementById('vt').textContent=VIEWS[t];document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelector('main').classList.toggle('wide',t==='table');['table','timeline','insights','requirements'].forEach(k=>{document.getElementById('tab-'+k).hidden=t!==k});try{localStorage.setItem('laneBoardTab',t)}catch(e){}if(t==='timeline'&&window.TL)TL.refresh();if(t==='insights'&&window.INS)INS.refresh();if(t==='requirements'&&window.REQ)REQ.refresh()}
+function showTab(t){if(!document.getElementById('tab-'+t))t='table';document.getElementById('vt').textContent=VIEWS[t];document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelector('main').classList.toggle('wide',t==='table');['table','timeline','insights','requirements'].forEach(k=>{document.getElementById('tab-'+k).hidden=t!==k});document.getElementById('q').classList.toggle('off',t!=='table');try{localStorage.setItem('laneBoardTab',t)}catch(e){}if(t==='timeline'&&window.TL)TL.refresh();if(t==='insights'&&window.INS)INS.refresh();if(t==='requirements'&&window.REQ)REQ.refresh()}
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 let tab0='table';try{tab0=localStorage.getItem('laneBoardTab')||'table'}catch(e){}
 // #lane=<id> (P-2026-10-18-2320, the /l/<id> fallback): the Lanes tab, no filter, the row scrolled to and marked
@@ -2402,6 +2427,21 @@ function markLane(){
 function toLane(){laneMark=laneHash();if(!laneMark)return;laneScroll=true;showTab('table');setFilter('');markLane()}
 window.onhashchange=toLane;
 document.body.addEventListener('click',()=>{if(!laneMark)return;laneMark='';document.querySelectorAll('tr.mark').forEach(t=>t.classList.remove('mark'));document.querySelectorAll('article.mark').forEach(t=>t.classList.remove('mark'));markLane();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}});
+// The search field (P-2026-12-05-2208): typing filters at once; Esc clears and restores the page; Enter with one match
+// marks it as #lane= does; / focuses the field from anywhere but another input. Shown on the Lanes tab only, kept in place.
+const qIn=document.getElementById('q');
+function setQuery(v){laneQuery=v;renderLanes(lastRows);markLane()}
+qIn.addEventListener('input',()=>setQuery(qIn.value));
+qIn.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();qIn.value='';setQuery('');return}
+  if(e.key==='Enter'){const hits=searchLanes(lastRows,laneQuery);if(hits&&hits.length===1){e.preventDefault();laneMark=hits[0].id;laneScroll=true;markLane()}}
+});
+document.body.addEventListener('keydown',e=>{
+  if(e.key!=='/'||e.metaKey||e.ctrlKey||e.altKey)return;
+  const a=document.activeElement,tag=a&&a.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(a&&a.isContentEditable))return;
+  e.preventDefault();showTab('table');qIn.focus();
+});
 showTab(tab0);
 toLane();
 let ticks=0;
