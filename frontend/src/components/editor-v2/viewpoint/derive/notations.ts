@@ -202,6 +202,8 @@ const PROFILE_NOTATION: Readonly<Record<SystemProfileId, DerivedNotationId>> = {
     dfa: 'stateMachine', nfa: 'stateMachine', moore: 'stateMachine', mealy: 'stateMachine',
     // Dynamic classification has no notation of its own yet (R-DCN-8, P-2026-11-07-0941).
     dynamicClassification: 'generic',
+    // Operational semantics binds no role (R-SIM-152, provisional).
+    operationalSemantics: 'generic',
 };
 
 /** The notation a stored binding matches: its system profile, or the one a user profile is based on; «Custom» by shape and Trigger. */
