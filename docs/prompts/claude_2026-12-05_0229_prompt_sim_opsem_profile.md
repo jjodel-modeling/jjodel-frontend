@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0229
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane sim-opsem-profile · 28aa5136d
 Lane: full (simulation catalog and roles modal, no critical zone)
 Depends: report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` (branch `opsem-sim-discovery`, commit `1baf47e22`) §3.3, §3.6 item 1, §4 lane L3
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
