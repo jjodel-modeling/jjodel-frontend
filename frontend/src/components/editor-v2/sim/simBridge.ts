@@ -123,6 +123,11 @@ import type { SimOrigin, SimPolicy, SimRun } from './simRunState';
 import { nucleusOf, petriNucleus } from './simNucleus';
 import { dcnRunOf, registerDcnRun } from './simDcnRuns';
 import type { DcnCoherenceAt, DcnRunCoherence, DcnRunText } from './simDcnRuns';
+import { drawInitial, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
+import type { OlFreeVariable, OlNucleusOptions, OlNucleusResult } from '../../../model/objectLayer/olNucleus';
+import type { OlProgram } from '../../../model/objectLayer/olTypes';
+import type { OpsemCompileResult } from '../../../model/opsem/opsemCompile';
+import type { TextMetamodel, TextObject } from '../../../codegen/textual/metamodel';
 import { storedProfile } from './simRoleStatus';
 import { stateKindOf, stateValueOf } from './simCanvasState';
 import type { SimStateKind } from './simCanvasState';
@@ -744,11 +749,16 @@ function freshSeed(): number {
  */
 export function startRun(
     lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder,
-    seed: number = freshSeed(),
+    seed: number = freshSeed(), ol?: OlStart,
 ): RunStart {
     const raw = configModelId ? lookup[configModelId]?._state : undefined;
-    // R-SIM-152 (provisional): an opsem profile binds no role; its run (startOlRun) is a later lane.
-    if (raw && storedProfile(raw).profile.shape === 'opsem') return { kind: 'refused', reason: 'Operational semantics runs are not available yet.' };
+    // R-SIM-152 (provisional): an opsem profile binds no role; its run is the OL nucleus over the compiled semantics
+    // (lane L2, P-2026-12-05-0426), whose modules the panel hands in (`ol`): without them the build has no compiler.
+    if (raw && storedProfile(raw).profile.shape === 'opsem') {
+        return ol
+            ? startOlRun(lookup, modelId, configModelId, projectId, build, seed, ol)
+            : { kind: 'refused', reason: 'Operational semantics runs need the code generation build.' };
+    }
     // The keys of the roles the profile turns off are not read (R-SIM-78); the event class is
     // the Trigger's type, derived here and never read from the bag (R-SIM-38).
     const bag = raw ? runBag(raw, lookup) : undefined;
@@ -818,6 +828,115 @@ export function startRun(
             // The compiler's indices are the merged list's, which is the net's.
             ...declarationDefectsOf(net.declarationDefects ?? [], lookup, net.attributes),
         ],
+    };
+}
+
+// ---------------------------------------------------------------------------
+// The operational-semantics run (lane L2, P-2026-12-05-0426; R-SIM-152, R-OL-20, R-OL-21)
+// ---------------------------------------------------------------------------
+
+/**
+ * The modules an OL run is made with, handed in by the panel: they load behind the codegen build flag (R-GEN-2), so
+ * the bridge imports their types only and a test hands in the real ones directly.
+ */
+export interface OlRunDeps {
+    /** `compileOpsem` (model/opsem/opsemCompile.ts). */
+    readonly compile: (text: string, mm: TextMetamodel, objects: readonly TextObject[]) => OpsemCompileResult;
+    /** The metamodel and the M1 objects as the textual path reads them (`textInputOf`, TextualTab.tsx). */
+    readonly textInput: (globals: Readonly<Record<string, any>>, lookup: Lookup) => { readonly metamodel: TextMetamodel; readonly objects: readonly TextObject[] };
+    /** `olNucleus` (model/objectLayer/olNucleus.ts). */
+    readonly nucleus: (program: OlProgram, options: OlNucleusOptions) => OlNucleusResult;
+}
+
+/** What Reset gives an OL run: the modules, and the values the user chose for the variables without one (D3a). */
+export interface OlStart {
+    readonly deps: OlRunDeps;
+    /** By OL object and attribute; a free variable not among them is drawn with the run's seed. */
+    readonly initials?: readonly InputValue[];
+}
+
+type OlCompiled =
+    | { readonly ok: true; readonly result: OpsemCompileResult; readonly classOf: ReadonlyMap<string, string>; readonly warnings: string[] }
+    | { readonly ok: false; readonly reason: string };
+
+/** The semantics of the model's metamodel compiled on the model's objects, or why Reset refuses. */
+function compileOl(lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, deps: OlRunDeps): OlCompiled {
+    const text = configModelId ? lookup[configModelId]?._state?.[TEXTUAL_SEMANTICS_KEY] : undefined;
+    if (typeof text !== 'string' || text.trim() === '') return { ok: false, reason: 'The metamodel has no semantics: open the Semantics mode.' };
+    let input: { readonly metamodel: TextMetamodel; readonly objects: readonly TextObject[] };
+    try {
+        input = deps.textInput(build(evalContextFor(lookup, modelId, projectId), { extentModelId: modelId }), lookup);
+    } catch (e) {
+        return { ok: false, reason: `The model cannot be read: ${e instanceof Error ? e.message : String(e)}.` };
+    }
+    const result = deps.compile(text, input.metamodel, input.objects);
+    const errors = result.diagnostics.filter(d => d.severity === 'error').length;
+    if (!result.ok || !result.program || !result.trace) {
+        const n = Math.max(errors, 1);
+        return { ok: false, reason: `The semantics has ${n} error${n === 1 ? '' : 's'}: open the Semantics mode.` };
+    }
+    const warnings = result.diagnostics.filter(d => d.severity !== 'error').map(d => `Semantics ${d.line}:${d.col}: ${d.message}`);
+    return { ok: true, result, classOf: new Map(input.objects.map(o => [o.id, o.cls])), warnings };
+}
+
+/**
+ * The variables without an initial value (R-OL-20) of the run Reset would start, in the order the nucleus asks them,
+ * so the panel can ask them first under Ask (D3a). `[]` when there is none or when Reset would refuse: the refusal
+ * then comes from `startRun`.
+ */
+export function olFreeInitials(
+    lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, deps: OlRunDeps,
+): OlFreeVariable[] {
+    const c = compileOl(lookup, modelId, configModelId, projectId, build, deps);
+    if (!c.ok) return [];
+    const free: OlFreeVariable[] = [];
+    deps.nucleus(c.result.program!, { modelId, choose: v => { free.push(v); return drawInitial(v.domain, 0, 0); } });
+    return free;
+}
+
+/**
+ * The run of a model whose metamodel stores the profile «Operational semantics» (R-SIM-152): the semantics text
+ * (R-OPS-10) compiled on the model's objects, then the OL nucleus. A free variable takes the value `ol.initials`
+ * gives it, else draw i of the seed, the run's draws starting after them; the values are kept with the run (step 0).
+ * Static errors refuse, warnings go to the run warning line.
+ */
+function startOlRun(
+    lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, seed: number, ol: OlStart,
+): RunStart {
+    const c = compileOl(lookup, modelId, configModelId, projectId, build, ol.deps);
+    if (!c.ok) return { kind: 'refused', reason: c.reason };
+    const given = ol.initials ?? [];
+    const initial: InputValue[] = [];
+    let draws = 0;
+    const choose = (v: OlFreeVariable): SimValue => {
+        const chosen = given.find(x => x.element === v.object && x.attr === v.attribute);
+        const value = chosen ? chosen.value : drawInitial(v.domain, seed, draws++);
+        initial.push({ element: v.object, attr: v.attribute, value });
+        return value;
+    };
+    const made = ol.deps.nucleus(c.result.program!, { modelId, choose });
+    if (!made.ok) return { kind: 'refused', reason: `The semantics makes no run: ${made.defects.map(d => d.message).join('; ')}.` };
+    const nucleus = made.nucleus;
+    const net = nucleus.net;
+    registerOlRun(net, { nucleus, trace: c.result.trace!, classOf: c.classOf, initial });
+    return {
+        kind: 'started',
+        run: {
+            net,
+            nucleus,
+            config: { state: nucleus.initial, event: null },
+            halt: null,
+            guards: nucleus.guards,
+            actions: nucleus.actions,
+            derived: undefined,
+            alphabet: [...nucleus.program.events],
+            signature: runSignature(lookup, modelId, configModelId),
+            ...(nucleus.inputs.size > 0 ? { inputs: nucleus.inputs } : {}),
+            seed,
+            draws,
+            trace: [],
+        },
+        ...(c.warnings.length > 0 ? { runWarnings: c.warnings } : {}),
     };
 }
 
@@ -945,7 +1064,9 @@ function startDcnRun(
  */
 export function runCandidates(run: SimRun, cfg: NetConfiguration, guards: GuardOracle): CandidateSet {
     const d = dcnRunOf(run.net);
-    return d ? d.nucleus.candidates(cfg, guards) : candidates(run.net, cfg, guards);
+    if (d) return d.nucleus.candidates(cfg, guards);
+    const ol = olRunOf(run.net);
+    return ol ? ol.nucleus.candidates(cfg, guards) : candidates(run.net, cfg, guards);
 }
 
 /**
@@ -987,6 +1108,8 @@ export function runSignature(lookup: Lookup, modelId: string, configModelId: str
         // The bag the run reads: the keys of off roles dropped (R-SIM-78), `simEvent` derived from the Trigger, a stale one ignored (R-SIM-38).
         const bag = runBag(raw, lookup);
         for (const key of Object.keys(bag).filter(k => k.startsWith('sim')).sort()) sig += `${key}=${JSON.stringify(bag[key])};`;
+        // An OL run reads the semantics text (R-OPS-10): an edit of it withdraws the run; other profiles never read it.
+        if (storedProfile(raw).profile.shape === 'opsem') sig += `${TEXTUAL_SEMANTICS_KEY}=${JSON.stringify(raw[TEXTUAL_SEMANTICS_KEY] ?? null)};`;
     }
     // The model's own keys (R-SIM-94), as the run reads them: its declarations dropped when the profile turns them off.
     const own = modelRunBag(lookup, modelId, raw && typeof raw === 'object' ? raw : undefined);
@@ -1119,6 +1242,8 @@ function arcsText(arcs: readonly Arc[], lookup: Lookup): string {
 export function candidateLabel(net: CompiledNet, transitionId: string, lookup: Lookup): string {
     const d = dcnRunOf(net);
     if (d) return dcnCandidateLabel(d.model, transitionId, id => elementName(lookup, id), liveClassification(net, d));
+    const ol = olRunOf(net);
+    if (ol) return olCandidateLabel(ol, transitionId);
     const t = net.transitions.find(x => x.id === transitionId);
     const own = elementName(lookup, transitionId.split('#')[0]);
     if (!t) return own;
@@ -1622,6 +1747,16 @@ export function inputLabel(read: { readonly element: string; readonly attr: stri
  * waiting for an input may fire once it is answered (R-SIM-88).
  */
 export function runStatus(run: SimRun): NetRunStatus {
+    // An OL run (R-OL-21): Terminated is the nucleus's, since its net has no final places; netStep is not asked.
+    const ol = olRunOf(run.net);
+    if (ol) {
+        if (run.halt !== null) return 'Halted';
+        if (ol.nucleus.terminated(run.config.state)) return 'Terminated';
+        for (const event of [null, ...run.alphabet]) {
+            if (ol.nucleus.candidates({ state: run.config.state, event }, run.guards).candidates.length > 0) return 'Running';
+        }
+        return [null, ...run.alphabet].some(e => inputAsks(run, e).length > 0) ? 'Running' : 'Deadlock';
+    }
     const status = netRunStatus(run.net, run.config, run.alphabet, run.guards, run.halt);
     if (status !== 'Deadlock') return status;
     return [null, ...run.alphabet].some(e => inputAsks(run, e).length > 0) ? 'Running' : status;

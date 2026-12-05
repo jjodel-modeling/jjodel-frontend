@@ -175,10 +175,10 @@ describe('startRun (R-SIM-37): the context of the model\'s own metamodel, frozen
         expect(startRun(buildLookup(ROLES, TURNSTILE), 'M', 'MM', 'P', spy.build).kind).toBe('started');
     });
 
-    it('refuses an Operational semantics profile with its own reason, the builder not called (R-SIM-152; mutant: the check dropped reads «roles are incomplete»)', () => {
+    it('refuses an Operational semantics profile without the compiler with its own reason, the builder not called (R-SIM-152, P-2026-12-05-0426; mutant: the check dropped reads «roles are incomplete»)', () => {
         const spy = spyBuilder();
         const r = startRun(buildLookup({ ...ROLES, simProfile: 'operationalSemantics' }, TURNSTILE), 'M', 'MM', 'P', spy.build);
-        expect(r).toEqual({ kind: 'refused', reason: 'Operational semantics runs are not available yet.' });
+        expect(r).toEqual({ kind: 'refused', reason: 'Operational semantics runs need the code generation build.' });
         expect(spy.calls).toHaveLength(0);
         // control: the same roles under the State machine profile start
         expect(startRun(buildLookup({ ...ROLES, simProfile: 'stateMachine' }, TURNSTILE), 'M', 'MM', 'P', spy.build).kind).toBe('started');

@@ -1,0 +1,152 @@
+/**
+ * simOlRuns — the registry of the operational-semantics runs, by their net (lane L2, P-2026-12-05-0426; report
+ * docs/discovery/discovery_2026-12-05_opsem_panel.md), the twin of `simDcnRuns.ts`.
+ *
+ * Set by `startOlRun` (simBridge.ts) and read by the bridge's readers (`runStatus`, `runCandidates`,
+ * `candidateLabel`) and by the panel's At chip and Watch rows. Module singleton, weak on the net: a run dropped
+ * takes its entry. Types only from the opsem core and the OL nucleus: both load behind the codegen build flag
+ * (R-GEN-2), the panel hands them to the bridge.
+ */
+
+import type { OlFreeVariable, OlNucleus } from '../../../model/objectLayer/olNucleus';
+import type { OpsemTrace } from '../../../model/opsem/opsemCompile';
+import type { Domain, SimState, SimValue } from '../../../model/simulation/netTypes';
+import { uniform } from '../../../model/simulation/simRandom';
+import type { InputValue, SimMarkingChip, SimWatchRow } from './simBridge';
+import type { InputRow } from './simInputs';
+
+/** The key of the metamodel's `_state` that holds the semantics text (R-OPS-10, keyed like `textSyntax`). */
+export const TEXTUAL_SEMANTICS_KEY = 'textSemantics';
+
+/** At most this many Watch rows, as the face's pins (MAX_SIM_PINS). */
+const OL_WATCH_ROWS = 4;
+
+/** What the readers of an OL run need beyond its net. */
+export interface OlRunText {
+    readonly nucleus: OlNucleus;
+    /** Where the OL names come from: positions, variables and operations to their M1 objects. */
+    readonly trace: OpsemTrace;
+    /** M1 id to the name of its class, for the objects the semantics was compiled on. */
+    readonly classOf: ReadonlyMap<string, string>;
+    /** The values the variables without an initial value took at Reset, in the nucleus's order (step 0 inputs). */
+    readonly initial: readonly InputValue[];
+}
+
+const olRuns = new WeakMap<object, OlRunText>();
+
+/** Records the OL part of the run of `net`. */
+export function registerOlRun(net: object, run: OlRunText): void {
+    olRuns.set(net, run);
+}
+
+/** The OL part of the run of `net`, `undefined` for a Petri or a DCN run. */
+export function olRunOf(net: object): OlRunText | undefined {
+    return olRuns.get(net);
+}
+
+/** A value of `domain` for the draw `r` in [0, 1): what Random gives a variable without an initial value. */
+export function drawDomainValue(domain: Domain, r: number): SimValue {
+    switch (domain.kind) {
+        case 'boolean': return r < 0.5;
+        case 'range': return domain.min + Math.floor(r * (domain.max - domain.min + 1));
+        case 'enum': return domain.literals[Math.floor(r * domain.literals.length)];
+        case 'word': return 0;
+    }
+}
+
+/** The value of draw `i` of the run seeded `seed` in `domain`. */
+export function drawInitial(domain: Domain, seed: number, i: number): SimValue {
+    return drawDomainValue(domain, uniform(seed, i));
+}
+
+/** The rows of the «Initial values» dialog: one per free variable, named by its attribute. */
+export function olInitialRows(free: readonly OlFreeVariable[]): InputRow[] {
+    return free.map(v => ({ key: `${v.object}:${v.attribute}`, element: v.object, attr: v.attribute, label: v.attribute, domain: v.domain }));
+}
+
+/** The initial values as the Reset line's title lists them: `a = 3, even = true`. */
+export function initialText(values: readonly InputValue[]): string {
+    return values.map(v => `${v.attr} = ${String(v.value)}`).join(', ');
+}
+
+/** The value of `pc` of the run's object in `state`, `null` when the program has none. */
+function pcOf(text: OlRunText, state: SimState): string | null {
+    const v = state.attrs.get(text.trace.object.name)?.get('pc');
+    return typeof v === 'string' ? v : null;
+}
+
+/**
+ * A position as the panel names it: the class of its M1 object, lower case, and its index among the positions of that
+ * class in preorder (`while #1`); `done` at the end; the literal itself when the trace does not know it.
+ */
+export function olPositionLabel(text: OlRunText, literal: string): string {
+    if (!text.trace.positions.has(literal)) return literal;
+    const id = text.trace.positions.get(literal);
+    if (id === null || id === undefined) return 'done';
+    const cls = text.classOf.get(id);
+    if (!cls) return literal;
+    let index = 0;
+    for (const other of text.trace.positions.values()) {
+        if (other !== null && text.classOf.get(other) === cls) index++;
+        if (other === id) break;
+    }
+    return `${cls.toLowerCase()} #${index}`;
+}
+
+/** The label of the position of M1 object `id`, as `olPositionLabel`. */
+function labelOfId(text: OlRunText, id: string): string {
+    for (const [literal, pos] of text.trace.positions) if (pos === id) return olPositionLabel(text, literal);
+    const cls = text.classOf.get(id);
+    return cls ? cls.toLowerCase() : id;
+}
+
+/** A transition of an OL run as the choice list and «Last step» name it: its position, then its rule (`while #1: rule 2`). */
+export function olCandidateLabel(text: OlRunText, transitionId: string): string {
+    const instance = text.nucleus.instances.get(transitionId);
+    if (!instance) return transitionId === 'ol-sync' ? 'step' : transitionId;
+    const op = text.trace.operations.get(instance.operation);
+    if (!op) return instance.operation;
+    return `${labelOfId(text, op.id)}: rule ${op.rule}`;
+}
+
+/** The At chip: the position `pc` names in `state`, one chip; none when the program has no `pc`. */
+export function olAtChips(text: OlRunText, state: SimState): SimMarkingChip[] {
+    const pc = pcOf(text, state);
+    if (pc === null) return [];
+    const label = olPositionLabel(text, pc);
+    const id = text.trace.positions.get(pc);
+    return [{ place: id ?? pc, name: label, tokens: 1, text: label }];
+}
+
+/** The At line, the chip's title: the label, then the literal it stands for. */
+export function olAtTitle(text: OlRunText, state: SimState): string | null {
+    const pc = pcOf(text, state);
+    return pc === null ? null : `At ${olPositionLabel(text, pc)} (${pc})`;
+}
+
+/**
+ * The Watch rows of an OL run on `state`, after the step from `prev` (`null` at step 0): the variables of the
+ * semantics, never `pc` (the At chip shows it). The pins that name a variable choose and order them; with none, every
+ * variable in the trace's order. Four rows at most.
+ */
+export function olWatchRows(
+    text: OlRunText, state: SimState, prev: SimState | null, pins: readonly { readonly name: string }[] | null,
+): SimWatchRow[] {
+    const object = text.trace.object.name;
+    // The OL attribute is the variable's name (`a`); the trace's `state` is the semantic field it stands for (`value`).
+    const vars = [...text.trace.vars.keys()];
+    const pinned = (pins ?? []).map(p => vars.find(attr => attr === p.name)).filter((v): v is string => v !== undefined);
+    const chosen = pinned.length > 0 ? pinned : vars;
+    const out: SimWatchRow[] = [];
+    for (const attr of chosen.slice(0, OL_WATCH_ROWS)) {
+        const name = attr;
+        const decl = text.nucleus.net.declared.get(object)?.get(attr);
+        const value = state.attrs.get(object)?.get(attr) ?? null;
+        const old = prev === null ? value : prev.attrs.get(object)?.get(attr) ?? null;
+        out.push({
+            element: object, attr, name, space: 'semantic', kind: 'VAR', domain: decl?.domain ?? null, value,
+            before: old === value ? null : old, changed: old !== value,
+        });
+    }
+    return out;
+}

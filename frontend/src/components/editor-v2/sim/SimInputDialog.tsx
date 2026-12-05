@@ -33,12 +33,14 @@ export interface SimInputDialogProps {
     rows: readonly InputRow[];
     onCancel: () => void;
     onConfirm: (values: InputValue[]) => void;
+    /** The heading, `Input`/`Inputs` by default; «Initial values» at an OL run's Reset (P-2026-12-05-0426). */
+    title?: string;
 }
 
 /** Stops a React event at the dialog: the portal still bubbles through the editor's React tree. */
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
-export function SimInputDialog({ press, action, rows, onCancel, onConfirm }: SimInputDialogProps): ReactElement {
+export function SimInputDialog({ press, action, rows, onCancel, onConfirm, title }: SimInputDialogProps): ReactElement {
     const [draft, setDraft] = useState<InputDraft>({});
     const dialogRef = useRef<HTMLDivElement>(null);
     const values = inputValues(rows, draft);
@@ -115,7 +117,7 @@ export function SimInputDialog({ press, action, rows, onCancel, onConfirm }: Sim
             <div className="sim-roles-modal sim-input-dialog" role="dialog" aria-modal="true" aria-labelledby="sim-input-dialog-title" tabIndex={-1} ref={dialogRef}>
                 <div className="sim-roles-modal__header">
                     <div className="sim-roles-modal__title-row">
-                        <h2 className="sim-roles-modal__title" id="sim-input-dialog-title">{rows.length === 1 ? 'Input' : 'Inputs'}</h2>
+                        <h2 className="sim-roles-modal__title" id="sim-input-dialog-title">{title ?? (rows.length === 1 ? 'Input' : 'Inputs')}</h2>
                         <button type="button" className="sim-roles-modal__close" title="Cancel" aria-label="Cancel" onClick={onCancel}>
                             <i className="bi bi-x-lg" />
                         </button>
