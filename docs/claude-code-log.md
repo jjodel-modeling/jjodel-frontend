@@ -2,6 +2,19 @@
 
 Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right under this line. Never append at the bottom.
 
+## 2026-12-05 — docs: opsem night ratified, 441b28217 exempt, log rotated, four tickets (P-2026-12-05-1500)
+**Prompt**: `claude_2026-12-05_1500_prompt_opsem_ratification.md`: register Alfonso's 14:58 «ok alle raccomandazioni» on the opsem session questions, exempt 441b28217 in KNOWN_REPAIRS, rotate the log, open four tickets.
+**Files touched**: `docs/decisions.md`, the opsem memo, `docs/sessioni/sessione_2026-12-05_opsem.md`, `docs/log-inbox/codegen.md`, `docs/log-inbox/simulation.md` (`12855ee96`); `frontend/scripts/gates/check-addonly.ts`, its test (`548ad3ae3`); `docs/claude-code-log.md`, `docs/claude-code-log-archive.md`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. `check-addonly.test.ts` (pinned the list at one entry) and the two inboxes `lane-run ticket` writes.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Tickets #1136..#1139. Headers use «registered by P-...»: the parser closes at the first `)`. R-OPS-9 not ratified, its placeholder gone. Rotation keep=39, 3 entries moved, so this entry makes 40. check:docs: D green, B red on two 2026-12-04 entries without Corregge/Causa, pre-existing, add-only. Gates: check:addonly, gate tests 24/24, decisions tests 85/85, typecheck exit 0.
+**Prompt document name**: 2026-12-05 15:00
+
 ## 2026-12-04 — fix: compact NumberInput in column hosts, Visibility under the Symbol section
 **Prompt**: direct request from the project chat (Alfonso, 2026-12-04 23:30: the border width stepper in the Symbol editor modal is malformed; Visibility belongs to the first entry, Symbol), done from the chat without a lane
 **Files touched**: `frontend/src/components/ui/NumberInput/NumberInput.module.css` (`flex: 0 0 96px` became `flex: none`, since in the column flex of ConditionalEditor the basis sized the height and the stepper was 96px tall; `.value` became `.wrapper .value`, so it outranks the global `input[type=text]` rule of `_form-system.scss` that drew a 36px bordered, padded box inside the 32px frame), `frontend/src/components/editor-v2/viewpoint/authoring/VertexAuthoringPanel.tsx` (the Visibility FormSection moved from the Sizing wrapper into `ir-symbol-section`, after Shape), `__tests__/panelSections.test.ts` (inline snapshots of the vertex section order), this entry
@@ -448,43 +461,4 @@ Newest-first per day (R-RAIL-45, docs/HARNESS-DOCS.md): a new entry goes right u
 **Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; as-style probe 89/89 on the branch; Alfonso's visual GO on edges-before.png and edges-default.png, 2026-11-30 14:04; no browser smoke on 3001 by the chat
 **Notes**: Rollback tag `pre-as-edge` on `baebff868` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/multi-tab.md`. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1422/result.json`.
 **Prompt document name**: 2026-11-30 14:22
-
-## 2026-11-30 — feat: generalizations lighter than references in the three node styles (P-2026-11-30-1338)
-**Prompt**: `claude_2026-11-30_1338_prompt_as_edge_ink.md`, Phase 2 of P-2026-11-29-1405, memo point 4: in `nodestyle-bar`, `-ink` and `-solid` the generalization line, trunk, junction and triangle outline read two new variables set to neutral-500; references, IR and instance edges keep `--edge-color` and `--edge-marker-stroke`. Probe extended with an edge baseline taken before the SCSS.
-**Files touched**: 619d17413 (`EditorV2.scss`, `_node-styles.scss`, `edges/__tests__/inheritanceStyle.test.ts`); ea128e753 (`frontend/scripts/probe/as-style-probe.ts`); uncommitted per RC-17: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-46.
-**Outcome**: ✅ completed
-**Corregge**: —
-**Causa**: —
-**Regressions**: no. typecheck exit 0; build exit 0; check:scripts exit 0; vitest `src/components/editor-v2` 221 files, 4831 tests: two full runs each had 2 different reds under load (`irSelectionRing` hook timeout, then `instantiate` timing), both files 73/73 in isolation; probe baseline 8/8 before the SCSS, 89/89 after, 0 page errors, 0 console errors.
-**Out-of-scope changes**: yes. `inheritanceStyle.test.ts` was not named: it pinned by source text the generalization ink to `var(--edge-color)`, the wiring this lane replaces; it now pins the fallback chain. Four files, three of source.
-**Layer Impact Report**: not-required
-**Smoke visivo**: passato (Alfonso's visual GO 2026-11-30 14:04 on `~/.jjodel-lanes/P-2026-11-30-1338/shots/edges-before.png` and `edges-default.png`)
-**Notes**: Rules changed in `EditorV2.scss`: `.inheritance-edge` stroke (3041), `.inheritance-junction` fill (3055), `.inheritance-marker` stroke (3105), new `marker[id^='ir-triangle-hollow-'] > .inheritance-marker` (3117) so the IR hollow-triangle termination keeps `--edge-marker-stroke`. IR edge views decorate only `instanceRef` and `composition` edges (`irEdgeViews.ts:235`), so no IR edge carries `.inheritance-edge`. Contrast 4.34:1 on #f1f5f9.
-**Prompt document name**: 2026-11-30 13:38
-
-## 2026-11-30 — merge: as-look into alfonso-frontend-jjtl (P-2026-11-30-1409)
-**Prompt**: `claude_2026-11-30_1409_prompt_merge_as-look.md`, a direct merge by `lane-run merge --direct`, no session: `as-look` at `6ac43e59c` into `alfonso-frontend-jjtl`, merge base `0fe6c9032`, 2 commits on the branch side.
-**Files touched**: merge `4a6a6c2f5`: 10 files from the branch side (`docs/decisions.md`, `docs/log-inbox/multi-tab.md`, `docs/prompts/claude_2026-11-30_1343_prompt_as_look_pref.md`, `frontend/src/components/abstract/DockManager.tsx`, `frontend/src/components/abstract/tabs/__tests__/groupPersistence.test.ts`, `frontend/src/components/abstract/tabs/groupPersistence.ts`, `frontend/src/components/editor-v2/EditorV2.tsx`, `frontend/src/components/editor-v2/Toolbar.tsx`, and 2 more); this commit: this entry and the Status of the prompt file.
-**Outcome**: ✅ completed
-**Corregge**: —
-**Causa**: —
-**Regressions**: no. Gates on `4a6a6c2f5` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 17090 tests in 658 files, 3 red at import, hooks 990; build exit 0; check:docs exit 0; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
-**Out-of-scope changes**: no
-**Layer Impact Report**: not-required
-**Smoke visivo**: passato — chat, unattended: merge gates green per result.json, eight of eight; the lane's unit tests green on the branch; no visible change, no browser smoke by the chat
-**Notes**: Rollback tag `pre-as-look` on `5dfa3bb8a` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-11-30-1409/result.json`.
-**Prompt document name**: 2026-11-30 14:09
-
-## 2026-11-30 — feat: node style and color set as per-tab view prefs, no UI (P-2026-11-30-1343)
-**Prompt**: `claude_2026-11-30_1343_prompt_as_look_pref.md`, first half of lane 5 of P-2026-11-29-1405: `nodeStyle` and `colorSet` per tab in the editor groups record, opening value tab then global key then default, published in the canvas view, no menu entry.
-**Files touched**: bf3fdfa3a (`groupPersistence.ts`, `EditorV2.tsx`, `canvasViewChoices.ts`, `Toolbar.tsx`, `DockManager.tsx`, `groupPersistence.test.ts`, `canvasViewChoices.test.ts`); closure: this inbox, the Status of the prompt file, `docs/decisions.md` R-MT-45.
-**Outcome**: ✅ completed
-**Corregge**: —
-**Causa**: —
-**Regressions**: no. groupPersistence 32/32 (6 new, 5 red before the code), canvasViewChoices 45/45 (4 new, red before the code); vitest `src/components/abstract` + `src/components/editor-v2` 243 files, 5397 passed; typecheck exit 0; build exit 0; check:scripts exit 0.
-**Out-of-scope changes**: yes. `Toolbar.tsx` (publishes the canvas view) and `DockManager.tsx` (seeds the pair on restore) were not named by the prompt; added after a hard stop on six source files, ratified in chat C-2026-11-29-1405 (RC-21), with `EditorContext.tsx` left out.
-**Layer Impact Report**: not-required
-**Smoke visivo**: non applicabile (no probe: no entry sets the pair, so the look does not change)
-**Notes**: the editor context does not carry the pair, unlike `showMembers`: no node reads it, the look is the root classes of R-MT-44. An unknown tab value counts as absent, as for the notation, so it falls to the global key before the default; the readers bound every read. The global keys are the ones R-MT-44 read at mount, now also written by a choice.
-**Prompt document name**: 2026-11-30 13:43
 

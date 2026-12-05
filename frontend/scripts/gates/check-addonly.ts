@@ -285,6 +285,11 @@ export const KNOWN_REPAIRS: readonly KnownRepair[] = [
         repairs: '447e4239bbc4b044bf42421bd4a0a718f84ed3b8',
         reason: 'restores the two entries the staging merge 447e4239b spliced, made before the Log-Repair trailer existed',
     },
+    {
+        commit: '441b28217816b331978980402d6c4c2952f8f53b',
+        repairs: 'e234433ab7cfde93230f6b0cce8118d72d0e9d98',
+        reason: "another chat's commit, closing merge P-2026-12-05-0245: fixes the 0044 codegen entry e234433ab wrote with decision ids in Corregge, moving them to Notes, without the Log-Repair trailer",
+    },
 ];
 
 /** The entry of `known` for the commit `rev` resolves to, or null. */

@@ -94,3 +94,18 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Prompt document name**: 2026-12-05 06:15
 
 **Ticket** (seen in the loop crop, not D4's): the inspector shows the OL pc as the raw literal `s_Pointer…__USER__191`; the floating «Code» button covers the inspector's Scenarios rows; at 1600 px the Text tab beside the canvas clips the sim panel header (expand, collapse and `⋮` hidden).
+
+## 2026-12-05 — ticket: Inspector shows the raw `s_…` pc name instead of the statement label
+**Ticket**: Simulation inspector, operational-semantics run: the program counter shows the raw OL position name (`s_<id>`) instead of the statement label the «At» chip uses (kind and index, e.g. `while #1`, or `done`). Noted by lane L6b (P-2026-12-05-0615), docs/sessioni/sessione_2026-12-05_opsem.md question 10.
+**Priority**: medium
+**Found in**: P-2026-12-05-1500
+
+## 2026-12-05 — ticket: The Code button covers Scenarios in the simulation panel
+**Ticket**: Simulation panel: the floating «Code» button covers the inspector's Scenarios rows, so they are partly hidden and hard to click. Noted by lane L6b (P-2026-12-05-0615) in the loop crop, docs/sessioni/sessione_2026-12-05_opsem.md question 10.
+**Priority**: medium
+**Found in**: P-2026-12-05-1500
+
+## 2026-12-05 — ticket: Simulation panel header clipped at 1600 px when the Text tab is beside it
+**Ticket**: Simulation panel: at a 1600 px wide window, with the Text tab opened beside the canvas, the panel header is clipped. Noted by lane L6b (P-2026-12-05-0615), docs/sessioni/sessione_2026-12-05_opsem.md question 10.
+**Priority**: medium
+**Found in**: P-2026-12-05-1500

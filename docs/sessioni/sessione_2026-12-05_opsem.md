@@ -35,6 +35,21 @@ Session https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi. Fronts `object-
 11. Log rotation (`docs/claude-code-log.md` at 42 entries) [an exclusive docs lane].
 12. Push of the trunk [after your visual check on 3001].
 
+### Answers
+
+Alfonso 2026-12-05 14:58 «ok alle raccomandazioni» (chat C-2026-12-04-0035), registered by P-2026-12-05-1500; questions 9 and 12 stay with him.
+
+- 1. Ratified 2026-12-05 14:58: R-OPS-1..8 and R-OPS-10..12 carry the ratified header in `docs/decisions.md`; R-OPS-9 is left as written, not ratified and not renumbered, its placeholder already removed by P-2026-12-05-0326.
+- 2. Ratified 2026-12-05 14:58: R-SIM-152, R-SIM-153, R-SIM-154; the simulator owner chat is to be informed.
+- 3. Key `textSemantics`: accepted 2026-12-05 14:58.
+- 4. Listener of `jjodel:open-semantics` in `Navbar.tsx`: accepted 2026-12-05 14:58.
+- 5. Files outside DOVE in L2, L5, L6b: accepted 2026-12-05 14:58.
+- 6. `441b28217` exempted in `KNOWN_REPAIRS` of `frontend/scripts/gates/check-addonly.ts`, as a known repair of `e234433ab`: see the `chore:` commit of P-2026-12-05-1500.
+- 7. Merge 0315: accepted 2026-12-05 14:58 (acknowledged).
+- 8. Ticket on the codegen front: issue #1136, `docs/log-inbox/codegen.md`.
+- 10. Three tickets on the simulator front: issues #1137 (raw `s_…` pc name), #1138 (Code button over Scenarios), #1139 (header clipped at 1600 px), `docs/log-inbox/simulation.md`.
+- 11. Log rotated by P-2026-12-05-1500: three oldest entries moved to `docs/claude-code-log-archive.md`.
+
 ## Prompts generated
 
 P-2026-12-05-0215 (opsem rules, done), 0216 (simulator discovery, done), 0228 (R-OL-20/21, done), 0229 (profile, done), 0253 (OL nucleus, done), 0326 (OPS-9 removal, done), 0343 (Semantics mode, done), 0426 (panel, done), 0450 (D4 pure, done), 0522 (text run, done), 0615 (D4 panel, done); merges 0227, 0305, 0315, 0324, 0341, 0357 (take trunk), 0417, 0425, 0521, 0531, 0552 (take trunk), 0614, 0652.
