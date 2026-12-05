@@ -189,7 +189,7 @@ describe('checkCommit / checkRevision — real history', () => {
     test('kills "the known repair not exempt", "the repaired commit not named", "the reason not named": e2448cf61 is exempt through the known-repairs list, as if it carried Log-Repair: 447e4239b, and the result names the reason', () => {
         // RC-34's open ticket (P-2026-09-28-2211): e2448cf61 predates the
         // trailer, and its message cannot carry one without a history rewrite.
-        expect(KNOWN_REPAIRS).toHaveLength(1);
+        expect(KNOWN_REPAIRS).toHaveLength(2);
         const [known] = KNOWN_REPAIRS;
         expect(known.reason).toMatch(/^[^\n]+$/);
         const { commit, violations, exempt, knownRepair } = checkRevision('e2448cf61');
@@ -197,6 +197,19 @@ describe('checkCommit / checkRevision — real history', () => {
         expect(violations).toEqual([]);
         expect(exempt).toBe('447e4239bbc4b044bf42421bd4a0a718f84ed3b8');
         expect(knownRepair).toBe(known.reason);
+    });
+
+    test('kills "the second known repair not exempt", "its repaired commit not named": 441b28217 is exempt through the known-repairs list, as if it carried Log-Repair: e234433ab', () => {
+        // P-2026-12-05-1500: another chat's commit fixed the 0044 codegen entry
+        // without the trailer; without the list entry it reports one rewrite.
+        const known = KNOWN_REPAIRS[1];
+        expect(known.reason).toMatch(/^[^\n]+$/);
+        const { commit, violations, exempt, knownRepair } = checkRevision('441b28217');
+        expect(commit).toBe('441b28217816b331978980402d6c4c2952f8f53b');
+        expect(violations).toEqual([]);
+        expect(exempt).toBe('e234433ab7cfde93230f6b0cce8118d72d0e9d98');
+        expect(knownRepair).toBe(known.reason);
+        expect(checkCommit('441b28217', undefined, [KNOWN_REPAIRS[0]]).violations).toHaveLength(1);
     });
 
     test('kills "a non-touching commit diffs the whole tree": a commit that does not change any in-scope file returns clean without reading the log or archive content', () => {
