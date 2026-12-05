@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-2208
 Chat: C-2026-12-05-2204
-Front: harness (board)
+Front: harness
 Lane: phase2 (small feature on the 4700 board, explicit exception to R-TACK-2 granted by Alfonso)
 Depends: none
 Status: da eseguire
