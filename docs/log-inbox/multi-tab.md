@@ -113,3 +113,29 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat C-2026-12-04-2354, unattended, 01:24 on 3001: app loads, the off-rail and off-palette rules are served, no console errors; the split behaviour verified per pixel by the branch probe (52/52) and RC-23 on its crops.
 **Notes**: Zero conflicts at ff3cc2ae3 and again at e234433ab; no union resolution; probes on the staged tree 61c334967 each once, control R-HWF-15 absent. The reds and check:docs B, D, E were accepted by the chat as predating this merge. Lane board not restarted: no file under frontend/scripts/lane-board/ changed.
 **Prompt document name**: 2026-12-05 00:56
+
+## 2026-12-04 — discovery: Split Right on every tab kind, textual tabs included
+**Prompt**: P-2026-12-04-1809, lane split-right-all-tabs (read-only): tab kinds an editor group hosts and whether Split Right is offered; text ownership per textual kind; a shared document layer (one ITextModel per document, ref-counted); non-splittable kinds; plan in slices
+**Files touched**: `docs/discovery/discovery_2026-12-04_split_right_all_tabs.md`, `docs/discovery/harness/probe_2026-12-04_split_all_tab_ids.test.ts`, `docs/discovery/harness/probe_2026-12-04_split_all_monaco_models.test.ts`, this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code; probes 6/6 and 3/3, each with a mutation bench that turns it red; check:docs exit 1 on the tip, not on this lane: B, two entries of docs/claude-code-log.md (:5, :15) without Corregge and Causa; D, 42 active entries over 40 (rotation is an exclusive lane). This entry passes B and C
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Split is gated only by makeModelTab and the DModel active-group predicate; id scheme and move veto are kind-agnostic (probe). No textual editor shares a Monaco model; @monaco-editor/react disposes a shared model on the first unmount unless keepCurrentModel (probe). Five slices, no critical-zone file, possible overlap with P-2026-12-02-0953 on DockManager.tsx. Five questions for Alfonso in the report. Continued after a context ceiling (session 183fb60c).
+**Prompt document name**: 2026-12-04 18:09
+
+## 2026-12-05 — discovery: Split Right on every tab kind, coordination with the overlay lane
+**Prompt**: P-2026-12-04-1809 resumed unattended from C-2026-12-04-2354 (/lane auto) after a context ceiling: add to the report a section on P-2026-12-02-0953 (its `railPane` on `CanvasSplit`, `railPaneOf(rows)`, `refreshCanvasSplit`), restate the non-splittable list against Alfonso's preference with a reason per added kind, gates, commit, Status flip
+**Files touched**: `docs/discovery/discovery_2026-12-04_split_right_all_tabs.md` (section 6 new, section 4 rewritten, brief, files read, question 6), this entry, Status line of `docs/prompts/claude_2026-12-04_1809_prompt_split_right_all_tabs_discovery.md`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code. check:docs exit 1 on the tip, not on this lane: B on docs/claude-code-log.md:5 and :15 (Corregge, Causa absent), D 42 active entries over 40; this entry passes B and C
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No slice touches the overlay lane's lines: it changes refreshCanvasSplit and canvasSplit.ts, this lane splitRightOf, the predicate, open and openTransformation in the same DockManager.tsx. S1 rebases on its merge and needs its railPane for a canvas beside a text tab. Read, not measured: the rail column covers a text tab in the last group (question 6). The previous entry's probes and report stand (7bc188d78).
+**Prompt document name**: 2026-12-04 18:09
