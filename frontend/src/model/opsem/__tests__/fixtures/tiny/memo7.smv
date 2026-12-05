@@ -1,0 +1,21 @@
+-- docs/ratifiche/claude_2026-12-05_memo_textual_languages_olcore.md section 7, verbatim (the oracle of P-2026-12-05-0215).
+MODULE main
+VAR
+  pc : {s1, s2, s3, s4, done};
+  a  : 0..15;
+  b  : 0..15;
+ASSIGN
+  init(pc) := s1;
+  init(a)  := 12;
+  init(b)  := 8;
+  next(pc) := case
+    pc = s1 & a != b  : s2;
+    pc = s1           : done;
+    pc = s2 & a > b   : s3;
+    pc = s2           : s4;
+    pc = s3 | pc = s4 : s1;
+    TRUE              : done;
+  esac;
+  next(a) := case pc = s3 : a - b; TRUE : a; esac;
+  next(b) := case pc = s4 : b - a; TRUE : b; esac;
+LTLSPEC F (pc = done & a = b)

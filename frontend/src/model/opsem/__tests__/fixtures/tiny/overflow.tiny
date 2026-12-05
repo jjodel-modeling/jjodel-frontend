@@ -1,0 +1,7 @@
+program overflow {
+  var n : 0..3 = 0
+  while {
+    { 0 < 1 }
+    do { set n := n + 1 }
+  }
+}

@@ -1,0 +1,24 @@
+-- Tiny: operational semantics rules (memo §4, P-2026-12-05-0215).
+control Stmt
+start Program p = entry(p.body)
+
+state Var v .[value] : domain(v.type) init v.type.init
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+
+attr entry(block Stmt b) = b.first ?? next(b)
+attr next(block Stmt b)  = case b.owner of Program: done ; While w: w ; If i: next(i)
+attr next(Stmt s)        = s.following ?? next(s.block)
+
+eval Add = eval(left) + eval(right)     eval Sub = eval(left) - eval(right)
+eval Mul = eval(left) * eval(right)     eval Neg = - eval(operand)
+eval Lt  = eval(left) < eval(right)     eval Eq  = eval(left) = eval(right)
+eval And = eval(left) & eval(right)     eval Or  = eval(left) | eval(right)
+eval Not = ! eval(operand)
+eval VarRef = var.[value]               eval IntLit = value
+
+rule Assign a: pc = a                  -> pc := next(a), a.target.[value] := eval(a.value)
+rule While w:  pc = w &  eval(w.cond)  -> pc := entry(w.body)
+rule While w:  pc = w & !eval(w.cond)  -> pc := next(w)
+rule If i:     pc = i &  eval(i.cond)  -> pc := entry(i.then)
+rule If i:     pc = i & !eval(i.cond)  -> pc := entry(i.else)
+rule Skip k:   pc = k                  -> pc := next(k)
