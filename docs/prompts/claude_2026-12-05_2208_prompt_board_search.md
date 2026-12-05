@@ -5,7 +5,7 @@ Chat: C-2026-12-05-2204
 Front: harness
 Lane: phase2 (small feature on the 4700 board, explicit exception to R-TACK-2 granted by Alfonso)
 Depends: none
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane phase2 · cc920913f · log entry in docs/log-inbox/harness.md
 Corregge: none
 Request: Alfonso, 2026-12-05 22:04, in the project chat: «puoi aggiungere un campo di ricerca per trovare le P- e le C- ?»; 22:07: «vai con la prima in /lane auto» (option 1: add it to the 4700 board as an explicit, search-only exception to the freeze)
 Protocollo: docs/PROTOCOL.md, clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
