@@ -98,8 +98,12 @@ import {
     acceptingMark, candidateLabel, choiceHead, collectModelObjectIds, dcnInputOff, defectsLine, defectsTitle, haltMessage, haltTitle, inputAsks, inputLabel, inputOffTitle,
     inputPressTitle, inputReason, makeNetModelView, markingChips, markingLine, outputLine, panelInputs, playPress, playStopLine, pressInput, pressRandom, pressStep,
     runBag, runSignature, runStatus, shownChipsState, startRun, statusLine, stopReason, undeclaredGlobals, watchHitLine, watchResults, watchRows,
+    olFreeInitials,
 } from './simBridge';
 import type { CompileDefect, InputLabel, InputPress, InputValue, SimMarkingChip, SimWatchRow, StopReason } from './simBridge';
+import type { OlRunDeps } from './simBridge';
+import { initialText, olAtChips, olAtTitle, olInitialRows, olRunOf, olWatchRows } from './simOlRuns';
+import type { InputRow } from './simInputs';
 import { inputRows } from './simInputs';
 import { dcnRunOf } from './simDcnRuns';
 import { headedStateLine, stateHeading } from './simLabels';
@@ -154,6 +158,27 @@ const APPLY_NOTE = 'Apply writes the proposed bindings and the profile in one st
 
 /** Play's pace (R-SIM-101, A1): one ε step every 500 ms. */
 const PLAY_INTERVAL_MS = 500;
+
+// The opsem compiler and the textual reader are codegen modules, reached by a dynamic import only (R-GEN-2,
+// scripts/gates/check-codegen-lazy.ts), under the build flag as Toolbar's `CODEGEN_BUILD` (P-2026-12-05-0426). The bare
+// text `import.meta.env.X` is the form Vite replaces; tsconfig has no vite/client types, hence the ts-ignore.
+// @ts-ignore
+const CODEGEN_BUILD: boolean = import.meta.env.VITE_CODEGEN === 'true';
+
+/** The modules of an OL run, loaded once; `null` in a build without code generation. */
+let olDepsLoaded: Promise<OlRunDeps | null> | null = null;
+function loadOlDeps(): Promise<OlRunDeps | null> {
+    if (!olDepsLoaded) {
+        olDepsLoaded = CODEGEN_BUILD
+            ? Promise.all([
+                import('../../../model/opsem/opsemCompile'),
+                import('../../../codegen/textual/ui/TextualTab'),
+                import('../../../model/objectLayer/olNucleus'),
+            ]).then(([c, t, n]) => ({ compile: c.compileOpsem, textInput: (globals, lookup) => t.textInputOf(globals, lookup), nucleus: n.olNucleus }))
+            : Promise.resolve(null);
+    }
+    return olDepsLoaded;
+}
 
 interface MetaOption { id: string; name: string }
 interface MetaOptions {
@@ -340,6 +365,16 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const [tick, setTick] = useState(0);
     const [pending, setPending] = useState<PendingChoice | null>(null);
     const [asking, setAsking] = useState<AskingInputs | null>(null);
+    // An OL run's Reset under Ask with variables without an initial value (D3a): the rows of «Initial values».
+    const [askingInitials, setAskingInitials] = useState<readonly InputRow[] | null>(null);
+    // The modules of an OL run, preloaded while the model's metamodel stores the opsem profile.
+    const olDeps = useRef<OlRunDeps | null>(null);
+    useEffect(() => {
+        if (!modelOpsem) return;
+        let live = true;
+        void loadOlDeps().then(d => { if (live) olDeps.current = d; });
+        return () => { live = false; };
+    }, [modelOpsem]);
     // «Last step» and its title, which lists the assignments of the step (R-SIM-71).
     const [lastStep, setLastStep] = useState<{ text: string; title: string } | null>(null);
     const [defects, setDefects] = useState<{ line: string; title: string } | null>(null);
@@ -451,7 +486,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const missingRoles = missingEngineRoles(roles);
     const invalidRoles = invalidEngineRoles(roles);
     // The run controls show when startRun would start a nucleus: the Petri roles, else the dcn ones (runEngine).
-    const rolesComplete = modelEngine !== null;
+    // An opsem profile binds no role: its run is the semantics' (R-SIM-152, P-2026-12-05-0426).
+    const rolesComplete = modelEngine !== null || !!modelOpsem;
     /** A DCN run: its inputs row, its chips and its heading «Classification» (P-2026-11-08-0315). */
     const dcnEngine = modelEngine === 'dcn';
     /**
@@ -592,9 +628,13 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         const step = r.trace?.length ?? 0;
         const prev = step > 0 ? configAt(r, step - 1)?.state ?? null : null;
         const output = outputLine(r.config.state, r.net, lookup);
+        // An OL run (P-2026-12-05-0426): the variables of the semantics, the pinned ones when some pin names one; At for pc.
+        const ol = olRunOf(r.net);
         // Four rows at most, Moore's output among them: the globals by default, an instance's attribute once pinned.
-        const watch = watchRows(r.net, r.config.state, prev, facePins(getSimViewerPrefs(modelid).pins, r.net.attributes), lookup,
-            step > 0 ? r.trace?.[step - 1]?.inputs ?? [] : []).slice(0, MAX_SIM_PINS - (output ? 1 : 0));
+        const watch = ol
+            ? olWatchRows(ol, r.config.state, prev, getSimViewerPrefs(modelid).pins)
+            : watchRows(r.net, r.config.state, prev, facePins(getSimViewerPrefs(modelid).pins, r.net.attributes), lookup,
+                step > 0 ? r.trace?.[step - 1]?.inputs ?? [] : []).slice(0, MAX_SIM_PINS - (output ? 1 : 0));
         return {
             status,
             inputs,
@@ -606,8 +646,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
             // The run's σ for the audience, from Reset to Stop; a halt keeps the σ it halted on (R-SIM-82, G3), as rows
             // and chips (R-SIM-104); the marking line stays the title of the chips, so its readers change a selector only.
             watch,
-            chips: markingChips(r.config.state, lookup, r.net),
-            markingTitle: markingLine(r.config.state, r.net, lookup).title,
+            chips: ol ? olAtChips(ol, r.config.state) : markingChips(r.config.state, lookup, r.net),
+            markingTitle: ol ? olAtTitle(ol, r.config.state) : markingLine(r.config.state, r.net, lookup).title,
             // R-SIM-91, R-SIM-92: the accepting mark of the status row, and Moore's output, a Watch row from Reset to Stop or never.
             accepting: acceptingMark(r.net, r.config.state),
             output,
@@ -620,13 +660,18 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         // an edit of the invariants and breakpoints, which interrupts nothing, reads them again.
     }, [isModelMode, rolesComplete, dcnEngine, modelid, tick, prefsVersion, events, roles.simGuard, roles.simAction, roles.simEntry, roles.simExit, modelWatchesRaw]);
 
-    /** Reset; `null` when the run started, the line's reason when it was refused (a scenario's replay reads it). */
-    const resetRun = useCallback((): string | null => {
+    /**
+     * Reset; `null` when the run started, the line's reason when it was refused (a scenario's replay reads it). An OL
+     * run (P-2026-12-05-0426) takes `initials`: `'ask'` opens «Initial values» under Ask when some variable has none
+     * (the Reset button), values the dialog gave, or nothing, so a free variable is drawn (replay, never blocking).
+     */
+    const resetRun = useCallback((initials?: 'ask' | readonly InputValue[]): string | null => {
         const lookup: any = (store.getState() as any).idlookup ?? {};
         setPlaying(null);
         setPlayNote(null);
         setPending(null);
         setAsking(null);
+        setAskingInitials(null);
         simSetPending(modelid, null);
         setLastStep(null);
         setDefects(null);
@@ -651,7 +696,17 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         }
         // The bridge (simBridge.ts): the net, and the model frozen once with the
         // model's own metamodel as the context's target (R-SIM-37).
-        const started = startRun(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext);
+        const deps = modelOpsem ? olDeps.current : null;
+        if (deps && initials === 'ask' && getSimPolicy(modelid).choices === 'ask') {
+            const free = olFreeInitials(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
+            if (free.length > 0) {
+                setAskingInitials(olInitialRows(free));
+                setTick(t => t + 1);
+                return null;
+            }
+        }
+        const started = startRun(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext, undefined,
+            deps ? { deps, ...(Array.isArray(initials) ? { initials } : {}) } : undefined);
         if (started.kind === 'refused') {
             const refused = `Run not started. ${started.reason}`;
             simClear(modelid);
@@ -673,12 +728,14 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         // ... and then the hint says why there is nothing to declare them in, and where to get it (P-2026-10-03-1420).
         setStateHint(modelDataOff ? stateAccessHint(modelProfileName, started.compileDefects ?? []) : null);
         // The run's seed in the Reset line's title only (R-SIM-100): no visible line.
-        setLastStep({ text: 'Reset', title: `Reset\nseed ${started.run.seed}` });
+        // An OL run's step 0 inputs, the values of its free variables, in the same title (P-2026-12-05-0426, D3a).
+        const olInitial = olRunOf(started.run.net)?.initial ?? [];
+        setLastStep({ text: 'Reset', title: `Reset\nseed ${started.run.seed}${olInitial.length > 0 ? `\ninitial ${initialText(olInitial)}` : ''}` });
         setTick(t => t + 1);
         return null;
-    }, [modelid, roles, configModelId, modelDataOff, modelProfileName]);
+    }, [modelid, roles, configModelId, modelDataOff, modelProfileName, modelOpsem]);
 
-    const onReset = useCallback((): void => { resetRun(); }, [resetRun]);
+    const onReset = useCallback((): void => { resetRun('ask'); }, [resetRun]);
 
     /**
      * Step back (R-SIM-138, S3): the run one step earlier (simRunState.ts `simStepBack`), at Running whatever the
@@ -1247,6 +1304,17 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 onConfirm={values => { const a = asking; setAsking(null); fire(a.event, undefined, a.given ? [...a.given, ...values] : values); }}
                             />
                         )}
+                        {/* Reset of an OL run under Ask (D3a): one row per variable without an initial value, portaled too. */}
+                        {askingInitials && (
+                            <SimInputDialog
+                                title="Initial values"
+                                press="Reset"
+                                action="Reset"
+                                rows={askingInitials}
+                                onCancel={() => setAskingInitials(null)}
+                                onConfirm={values => { setAskingInitials(null); resetRun(values); }}
+                            />
+                        )}
                         {runWarning && <div className="sim-panel__hint sim-panel__hint--warning sim-panel__hint--line" title={runWarning}>{runWarning}</div>}
                         {defects && (
                             <div className="sim-panel__hint sim-panel__hint--warning sim-panel__hint--line" title={defects.title}>{defects.line}</div>
@@ -1282,7 +1350,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                         {/* R-SIM-104: one chip per marked place, `×n` from two tokens; the marking line is the title. */}
                         {run && view && (
                             <>
-                                <div className="sim-panel__section">{dcnEngine ? DCN_PANEL_HEADING : modelStateHeading}</div>
+                                <div className="sim-panel__section">{modelOpsem ? 'At' : dcnEngine ? DCN_PANEL_HEADING : modelStateHeading}</div>
                                 <MarkingChips modelId={modelid} chips={view.chips} markingTitle={view.markingTitle} heading={modelStateHeading} />
                             </>
                         )}
