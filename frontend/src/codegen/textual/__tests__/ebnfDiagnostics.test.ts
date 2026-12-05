@@ -4,7 +4,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
 import { ebnfTokens, parseEbnf } from '../ebnfParse';
+import type { TextMetamodel } from '../metamodel';
+import { fixtures, underStyles } from './ebnfFixtures';
 
 /** The Tiny grammar as Alfonso typed it (version A): postfix `*`. */
 const TINY_A = `Program  ::= "program" ID "{" VarDecl* Block "}" ;
@@ -58,5 +61,66 @@ describe('EBNF import: the tokens of a text', () => {
     it('carry the offsets of the source', () => {
         const text = 'Ab ::= "x" ;';
         expect(ebnfTokens(text).map(t => text.slice(t.start, t.end))).toEqual(['Ab', '::=', '"x"', ';']);
+    });
+});
+
+/**
+ * The same grammar in another layout, line breaks kept (an expression rule is one alternative per line): one space
+ * between every two tokens, none around `::=`. Under the white-space-run comparison A1 had before, `name = NAME`,
+ * `[ x ]` and `A::=` all differed from the forward text.
+ */
+const relaid = (text: string): string => text.split('\n').map(line => ebnfTokens(line).map(t => t.text).join(' ').replace(' ::= ', '::=')).join('\n');
+
+const SHAPES: TextMetamodel = { classes: [
+    { name: 'Scene', attributes: [{ name: 'name', type: 'EString' }], references: [{ name: 'shapes', type: 'Shape', containment: true, many: true }] },
+    { name: 'Circle', supers: ['Shape'], attributes: [{ name: 'r', type: 'EInt' }] },
+    { name: 'Square', supers: ['Shape'], attributes: [{ name: 'side', type: 'EInt' }] },
+    { name: 'Shape', isAbstract: true, attributes: [{ name: 'name', type: 'EString' }] },
+], enumerations: [] };
+
+const roundtrips = (text: string): string[] => inverseEbnf(text).issues.filter(i => i.code === 'roundtrip').map(i => `${i.line}:${i.column} ${i.message}`);
+
+describe('EBNF import: A1 compares token sequences, blind to layout', () => {
+    it('a forward text in another layout raises no A1', () => {
+        const text = forwardEbnf(SHAPES, null);
+        expect(relaid(text)).not.toBe(text);
+        expect(relaid(text)).toContain('[ name = NAME ]');
+        expect(inverseEbnf(relaid(text)).issues).toEqual([]);
+    });
+    it('every fixture, under every record and style, relaid: no A1 and the record of the forward text', { timeout: 300_000 }, async () => {
+        const misses: string[] = [];
+        for (const f of await fixtures()) {
+            for (const [rn, r] of [['none', null] as const, ...f.records]) {
+                for (const [sn, rec] of underStyles(r)) {
+                    const text = forwardEbnf(f.mm, rec);
+                    const plain = inverseEbnf(text);
+                    if (plain.issues.some(i => i.code === 'roundtrip')) continue;
+                    const other = inverseEbnf(relaid(text));
+                    const rt = other.issues.filter(i => i.code === 'roundtrip');
+                    if (rt.length || JSON.stringify(other.record) !== JSON.stringify(plain.record)) misses.push(`${f.name} / ${rn} / ${sn}: ${JSON.stringify(rt)}`);
+                }
+            }
+        }
+        expect(misses).toEqual([]);
+    });
+    it('one alternative reordered: A1 at the reordered token, naming what the forward text has there', () => {
+        const text = forwardEbnf(SHAPES, null).replace('{Scene | Circle | Square}', '{Scene | Square | Circle}');
+        expect(text.split('\n')[0]).toBe('Model  ::= {Scene | Square | Circle} ;');
+        expect(roundtrips(text)).toEqual(['1:21 no record of the catalog styles prints this text; the forward text has `Circle` here instead (A1)']);
+    });
+    it('Tiny version B: ID and EXPR named once each where they first stand, A1 at the missing Model rule', () => {
+        expect(inverseEbnf(TINY_B).issues.map(i => `${i.code}@${i.line}:${i.column} ${i.message}`)).toEqual([
+            'shape@1:24 ID is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
+            'shape@8:32 EXPR is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
+            'roundtrip@1:1 no record of the catalog styles prints this text; the forward text has `Model` here instead (A1)',
+        ]);
+    });
+    it('Tiny version A: a rule the parser refused still defines its name', () => {
+        const shapes = inverseEbnf(TINY_A).issues.filter(i => i.code === 'shape').map(i => i.message.split(' ')[0]);
+        expect(shapes).toEqual(['ID', 'EXPR']);
+    });
+    it('an assigned name no rule defines is reported once, as the feature\'s', () => {
+        const shapes = inverseEbnf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" ["x" x=Nowhere] "}" ;\n').issues.filter(i => i.code === 'shape');
+        expect(shapes.map(i => i.message)).toEqual(['x: the rule Nowhere is not defined']);
     });
 });
