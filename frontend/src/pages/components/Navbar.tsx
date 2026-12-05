@@ -766,6 +766,16 @@ function NavbarComponent(props: AllProps) {
         };
     }, []);
 
+    // «Edit semantics…» of «Simulation roles» (R-SIM-152): the Text tab's Semantics mode, a lazy import (R-GEN-2, P-2026-12-05-0343).
+    useEffect(() => {
+        const onOpenSemantics = (e: Event) => {
+            const metamodelId = (e as CustomEvent<{ metamodelId?: string }>).detail?.metamodelId;
+            if (CODEGEN_BUILD && metamodelId) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openSemantics(metamodelId));
+        };
+        window.addEventListener(JjodelEvents.OPEN_SEMANTICS, onOpenSemantics);
+        return () => window.removeEventListener(JjodelEvents.OPEN_SEMANTICS, onOpenSemantics);
+    }, []);
+
     // The code generation setting, for Tools › «Import from EBNF» (P-2026-12-04-1640).
     const codegenEnabled = useCodegenEnabled();
 
