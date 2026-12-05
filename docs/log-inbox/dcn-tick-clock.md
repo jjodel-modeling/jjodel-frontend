@@ -46,3 +46,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: owed: Alfonso's visual GO; live probe on 3191 passed 11/11 (crossing: ns · Aspect::Green dark at Reset, lit after ns.switch, picker reopens; drone ranged: dji · Mode::Charging lit, classification never left Charging in 8 presses)
 **Notes**: simBoardFace.ts (`readExpr` only, `bindDcn` on a DCN run) approved by Alfonso at 00:48 (RC-21); no marker, the editor recognises `<o>.in(<V>::<D>)`, boardCodec.ts untouched; Petri path unchanged. Gates: typecheck 0, sim 966/966, build 0. Bench: readExpr without bindDcn kills 2 of 7 tests. Crops in `~/.jjodel-lanes/P-2026-12-05-0035/crops/`; a floating «Code» chip overlaps the board footer in crop 2 (not this lane).
 **Prompt document name**: 2026-12-05 00:35
+
+## 2026-12-05 — merge: led-dynamic-class into alfonso-frontend-jjtl (P-2026-12-05-0115)
+**Prompt**: `claude_2026-12-05_0115_prompt_merge_led-dynamic-class.md`: one `--no-ff` merge of `led-dynamic-class` at `96e35877a` into `alfonso-frontend-jjtl`, merge base `529c4e4f7`, 6 commits on the branch side; first parent `02bd8ec2a`: another chat merged `brief2tlm` (`b328a9b4c`, with code) and flipped 0056 during the session, accepted as trunk and every measure retaken.
+**Files touched**: merge `c7a9b2ce4`: 8 files from the branch side (`SimBoardEditor.tsx`, `simBoard.ts`, `simBoardFace.ts`, `simBridge.ts`, `simBridge.test.ts`, the discovery, this inbox, the prompt of P-2026-12-05-0035); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. On `c7a9b2ce4`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17574 tests in 687 files, the expected total (17561 + 6 fromTlm + 7 simBridge), 3 red all on the tip (dataManagerPicker; two dcnToEsm timeouts under load, 26/26 alone); hooks 990; build 0 error TS; check:agents, check:scripts, check:addonly PASS; check:docs 2/5, B, D, E on trunk files only.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-01-2232, unattended: live check by the lane (crossing ns · Aspect::Green dark at Reset, lit after ns.switch; picker reopens); 3001 answers 200; Alfonso's visual check owed.
+**Notes**: Zero conflicts at 7581a9f85 and again at 02bd8ec2a; no union resolution; probes on the staged tree d4de2730b each once, control R-TXT-71 absent. Trunk-tip hooks run had 29 bashGuard reds under load, 160/160 alone, 990/990 on the merge. Lane board not restarted: no file under frontend/scripts/lane-board/ changed.
+**Prompt document name**: 2026-12-05 01:15
