@@ -293,6 +293,7 @@ changes no reachable transition. The compiled `.smv` of `gcd` is accepted by nuX
 8. **OPS-8** `eval` unrolls at compile time into fully parenthesised JjEL parsed by `parseExpressionStrict`.
 9. **OPS-9** Until R-OL-20 is built: placeholder initial values and an `INIT` post-pass in `opsemToSmv`, deleted when
    it lands.
+   Removed in P-2026-12-05-0326 (`a7d7e7853`): a free variable has no value in the program, `dropFreeInitials` is gone.
 10. **OPS-10** The semantics text is stored as an annotation of the metamodel beside the syntax record, keyed like it.
 11. **OPS-11** JjTL as a second output of the compiler, deferred to the OL-Core metamodel of R-OL-9.
 12. **OPS-12** The module is `frontend/src/model/opsem/`, pure, beside the object layer.

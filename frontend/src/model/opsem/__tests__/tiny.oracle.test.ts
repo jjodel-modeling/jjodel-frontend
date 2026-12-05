@@ -145,7 +145,9 @@ function nucleusInitial(c: Case): Vals[] {
     let states: Vals[] = [{ halted: 'FALSE' }];
     for (const v of c.flat.stateVars) {
         const name = smvStateName(v.object, v.attribute);
-        const values = c.compiled.free.includes(v.attribute) ? domainOf(v.type) : [toText(olEval(v.initial, {}))];
+        // R-OL-20: no initial value is a free variable, and the compiler lists exactly those.
+        expect(v.initial === undefined).toBe(c.compiled.free.includes(v.attribute));
+        const values = v.initial === undefined ? domainOf(v.type) : [toText(olEval(v.initial, {}))];
         states = states.flatMap(s => values.map(x => ({ ...s, [name]: x })));
     }
     return states;

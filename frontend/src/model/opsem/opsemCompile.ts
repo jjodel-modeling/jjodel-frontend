@@ -107,10 +107,7 @@ export interface OpsemCompileResult {
     /** Present when `ok`. */
     readonly program?: OlProgram;
     readonly trace?: OpsemTrace;
-    /**
-     * The state attributes with no initial value (memo D3a). Until R-OL-20 is built they carry a placeholder in the
-     * program (R-OPS-9) and `opsemToSmv` drops it from the `INIT` line.
-     */
+    /** The state attributes with no initial value (memo D3a): the program gives them no value (R-OL-20). */
     readonly free: readonly string[];
     /** Every diagnostic, the parser's, the checker's and the compiler's, sorted by place. */
     readonly diagnostics: readonly OpsemDiagnostic[];
@@ -542,10 +539,9 @@ class Compiler {
             if (!type) continue;
             const init = d.init ? this.guarded(() => this.ev(d.init!, { dynamic: false, binders })) : NULL;
             if (init === undefined) continue;
-            let initText: string;
+            let initText: string | undefined;
             if (init.k === 'null') {
-                free.push(attr);
-                initText = type.kind === 'range' ? String(type.lo) : 'false'; // R-OPS-9 placeholder
+                free.push(attr); // R-OL-20: no value, the variable starts unconstrained
             } else if (type.kind === 'boolean' && init.k === 'bool') {
                 initText = String(init.v);
             } else if (type.kind === 'range' && init.k === 'int' && init.v >= type.lo && init.v <= type.hi) {
@@ -558,7 +554,7 @@ class Compiler {
             this.varOf.set(`${id}|${d.name}`, { attr, type });
             vars.set(attr, { id, state: d.name });
             features.push({ kind: 'attribute', name: attr, type, isFrozen: false });
-            values.push({ feature: attr, expr: jjel(initText) });
+            if (initText !== undefined) values.push({ feature: attr, expr: jjel(initText) });
         }
 
         // The start position.
@@ -615,6 +611,8 @@ class Compiler {
                 values: [{ feature: OPSEM_PC, expr: jjel(`'${startPc}'`) }, ...values],
                 comments,
             }],
+            // R-OL-21: reaching done is termination, not deadlock.
+            terminatedWhen: jjel(`${objectName}.[${OPSEM_PC}] == '${OPSEM_DONE}'`),
         };
         const positions = new Map<string, string | null>([...[...this.positions].map(([id, lit]) => [lit, id] as [string, string | null]), [OPSEM_DONE, null]]);
         return {
