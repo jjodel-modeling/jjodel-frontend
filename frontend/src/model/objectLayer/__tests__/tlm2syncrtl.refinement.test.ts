@@ -20,7 +20,7 @@ vi.mock('../../../joiner', () => new Proxy({}, {
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIX, REFINEMENT, briefToSyncRtl, briefToTlm, readBrief, realizationOf, runNuxmv, sha, smvOf, tlmToSyncRtl } from './tlm2syncrtl.harness';
+import { BRIEFS, FIX, REFINEMENT, briefToSyncRtl, briefToTlm, readBrief, realizationOf, runNuxmv, sha, smvOf, tlmToSyncRtl } from './tlm2syncrtl.harness';
 import type { Verdicts } from './tlm2syncrtl.harness';
 import { tlmObservers, withObservers } from '../tlmObservers';
 
@@ -28,13 +28,14 @@ const ORACLE = join(FIX, 'tlm2syncrtl-oracle.json');
 const WRITE = process.env.TLM_WRITE_ORACLE === '1';
 const ONLY = process.env.MODELS ? new Set(process.env.MODELS.split(',')) : null;
 const ARBITERS = ['arb3_fixed', 'arb3_fixed_a1', 'arb3_rr', 'arb3_rr_a1', 'arbiter3'];
+const CORES = BRIEFS.filter(b => /^(core|rv)_/.test(b));
 
 const oracle: Record<string, Verdicts> = existsSync(ORACLE) ? JSON.parse(readFileSync(ORACLE, 'utf8')) : {};
-function verdicts(key: string, module: any): Verdicts {
+function verdicts(key: string, module: any, engine: 'bdd' | 'ic3' = 'bdd'): Verdicts {
     const smv = smvOf(module);
     const props = (module.properties ?? []).map((p: any) => ({ name: p.name, kind: p.kind }));
     if (WRITE) {
-        oracle[key] = runNuxmv(key, smv, props);
+        oracle[key] = runNuxmv(key, smv, props, engine);
         writeFileSync(ORACLE, JSON.stringify(oracle, null, 1) + '\n');
     }
     const rec = oracle[key];
@@ -60,7 +61,7 @@ async function compose(brief: any, designOf: any = null) {
     expect(tlm.errors).toEqual([]);
     const two = await tlmToSyncRtl(tlm.root, realizationOf(designOf ?? brief));
     expect(two.errors).toEqual([]);
-    const obs = tlmObservers(tlm.root, two.root);
+    const obs = tlmObservers(tlm.root, two.root, (designOf ?? brief).realization?.exposes ?? []);
     return { tlm: tlm.root, module: withObservers(two.root, obs), obs };
 }
 
@@ -95,4 +96,38 @@ describe('TLM2SyncRTL with refinement observers, arbiters: same verdicts as Brie
         if (got.skipped) return;
         expect(obs.refinement.filter(n => !got.verdicts![n]).length).toBeGreaterThan(0);
     }, 300_000);
+});
+
+/**
+ * Cores: the oracle's requirement verdict is the conjunction of its properties (origin `Requirement:<name>...`, one
+ * per instruction for isa_conformance); nuXmv by IC3 over SMT (go_msat), the words being too wide for BDDs in 60 s.
+ */
+describe('TLM2SyncRTL with refinement observers, cores: same verdicts as Brief2SyncRTL', () => {
+    for (const b of CORES.filter(x => !ONLY || ONLY.has(x))) {
+        it(b, async () => {
+            const brief = readBrief(b);
+            const one = await briefToSyncRtl(brief);
+            const want = verdicts(`${b}.one`, one.root, 'ic3');
+            const { module, obs } = await compose(brief);
+            observersFile(b, obs);
+            const got = verdicts(`${b}.two`, module, 'ic3');
+            if (want.skipped || got.skipped) return;
+            const reqs = new Map<string, boolean>();
+            for (const p of one.root.properties ?? []) {
+                const req = /^Requirement:([A-Za-z0-9_]+)/.exec(String(p.origin))?.[1];
+                if (req && p.kind !== 'ASSUME') reqs.set(req, (reqs.get(req) ?? true) && want.verdicts![p.name]);
+            }
+            // A requirement whose oracle or observer property ran over 60 s has no comparison (recorded as skipped).
+            const skipped = new Set([...(want.skippedProps ?? []), ...(got.skippedProps ?? [])]);
+            const refines = obs.refinement.every(n => got.verdicts![n]);
+            for (const [req, v] of reqs) {
+                const ps = obs.checks[req] ?? [];
+                expect(ps.length, `${b}.${req}: no observers`).toBeGreaterThan(0);
+                const oracleProps = (one.root.properties ?? []).filter((p: any) => String(p.origin).startsWith(`Requirement:${req}`)).map((p: any) => p.name);
+                if ([...ps, ...obs.refinement, ...oracleProps].some(n => skipped.has(n))) continue;
+                const each = Object.fromEntries(ps.map(n => [n, got.verdicts![n]]));
+                expect(refines && ps.every(n => got.verdicts![n]), `${b}.${req}: oracle ${v}, observers ${JSON.stringify(each)}`).toBe(v);
+            }
+        }, 300_000);
+    }
 });

@@ -233,15 +233,29 @@ export function nuxmvBin(): string | null {
     for (const dir of (process.env.PATH ?? '').split(':')) if (dir && existsSync(join(dir, 'nuXmv'))) return join(dir, 'nuXmv');
     return null;
 }
-export interface Verdicts { sha256: string; verdicts?: Record<string, boolean>; skipped?: string; ms?: number }
+export interface Verdicts { sha256: string; verdicts?: Record<string, boolean>; skipped?: string; ms?: number; skippedProps?: string[] }
 /** nuXmv on `smv`, one check per property (INVAR by check_invar, LTL by check_ltlspec), 60 s at most. */
-export function runNuxmv(name: string, smv: string, props: { name: string; kind: string }[]): Verdicts {
+export function runNuxmv(name: string, smv: string, props: { name: string; kind: string }[], engine: 'bdd' | 'ic3' = 'bdd'): Verdicts {
+    if (engine === 'ic3') {
+        // IC3 runs one property at a time, 60 s each: a property over the cap is recorded as skipped, the others keep
+        // their verdicts.
+        const verdicts: Record<string, boolean> = {}, skippedProps: string[] = [];
+        const t0 = Date.now();
+        for (const p of props.filter(q => q.kind !== 'ASSUME')) {
+            const v = runNuxmv(`${name}.${p.name}`, smv, [p, ...props.filter(q => q.kind === 'ASSUME')], 'ic3-one' as any);
+            if (v.skipped) skippedProps.push(p.name);
+            else verdicts[p.name] = v.verdicts![p.name];
+        }
+        return { sha256: sha(smv), verdicts, ...(skippedProps.length ? { skippedProps } : {}), ms: Date.now() - t0 };
+    }
     const dir = join(tmpdir(), 'tlm2syncrtl_P-2026-12-05-0302', 'smv');
     mkdirSync(dir, { recursive: true });
     const smvPath = join(dir, `${name}.smv`), cmdPath = join(dir, `${name}.cmd`);
     writeFileSync(smvPath, smv);
     const checked = props.filter(p => p.kind !== 'ASSUME');
-    writeFileSync(cmdPath, ['go', ...checked.map(p => `${p.kind === 'INVAR' ? 'check_invar' : 'check_ltlspec'} -P ${p.name}`), 'quit'].join('\n') + '\n');
+    const check = (p: { name: string; kind: string }) => ((engine as string) === 'ic3-one' ? (p.kind === 'INVAR' ? 'check_invar_ic3' : 'check_ltlspec_ic3')
+        : p.kind === 'INVAR' ? 'check_invar' : 'check_ltlspec');
+    writeFileSync(cmdPath, [(engine as string) === 'ic3-one' ? 'go_msat' : 'go', ...checked.map(p => `${check(p)} -P ${p.name}`), 'quit'].join('\n') + '\n');
     const bin = nuxmvBin();
     if (!bin) throw new Error('nuXmv not found');
     const t0 = Date.now();
@@ -254,7 +268,8 @@ export function runNuxmv(name: string, smv: string, props: { name: string; kind:
         throw new Error(`nuXmv failed on ${name}: ${String(e.stderr ?? e).slice(0, 600)}`);
     }
     writeFileSync(join(dir, `${name}.log`), text);
-    const lines = text.split('\n').filter(l => /^-- (invariant|specification) .* is (true|false)$/.test(l));
+    // A property may print over several lines (an SMV case): one verdict per `-- invariant ... is <v>` block.
+    const lines = [...text.matchAll(/^-- (?:invariant|specification) [\s\S]*? is (true|false)\s*$/gm)].map(m => m[1]);
     if (lines.length !== checked.length) throw new Error(`${name}: ${lines.length} verdicts for ${checked.length} properties (log ${join(dir, name + '.log')})`);
-    return { sha256: sha(smv), verdicts: Object.fromEntries(checked.map((p, i) => [p.name, lines[i].endsWith('is true')])), ms: Date.now() - t0 };
+    return { sha256: sha(smv), verdicts: Object.fromEntries(checked.map((p, i) => [p.name, lines[i] === 'true'])), ms: Date.now() - t0 };
 }

@@ -163,5 +163,173 @@
    "bounded_wait_io_cycles": false
   },
   "ms": 110
+ },
+ "core_mc.one": {
+  "sha256": "2ffd60759ba6957c87277c5b6075641a69e96435c8c5f199ea71097bd8998db7",
+  "verdicts": {
+   "isa_conformance_add": true,
+   "isa_conformance_sub": true,
+   "isa_conformance_xor": true,
+   "isa_conformance_or": true,
+   "isa_conformance_and": true,
+   "isa_conformance_addi": true,
+   "isa_conformance_lw": true,
+   "isa_conformance_sw": true,
+   "isa_conformance_beq": true,
+   "isa_conformance_bne": true,
+   "isa_conformance_undecoded": true,
+   "isa_conformance_pc": true,
+   "no_hazard": true,
+   "in_order_retire": true
+  },
+  "ms": 1084
+ },
+ "core_mc.two": {
+  "sha256": "149d940cdfd44f0d575e22d7fad797fcbc4ff49371de3d9e9fa4918881dfa351",
+  "verdicts": {
+   "tlm_mem_add": true,
+   "tlm_mem_sub": true,
+   "tlm_mem_and": true,
+   "tlm_mem_or": true,
+   "tlm_mem_xor": true,
+   "tlm_mem_addi": true,
+   "tlm_mem_beq": true,
+   "tlm_mem_bne": true,
+   "tlm_latch": true,
+   "tlm_arch": true,
+   "tlm_retire": true
+  },
+  "skippedProps": [
+   "tlm_mem_lw",
+   "tlm_mem_sw",
+   "tlm_pc"
+  ],
+  "ms": 230887
+ },
+ "core_mc4.one": {
+  "sha256": "7b0bdd227e51c655b192ae8742c7ecb806ba4e4fb3036cb3d13b4db85dd43f48",
+  "verdicts": {
+   "isa_conformance_add": true,
+   "isa_conformance_sub": true,
+   "isa_conformance_xor": true,
+   "isa_conformance_or": true,
+   "isa_conformance_and": true,
+   "isa_conformance_addi": true,
+   "isa_conformance_lw": true,
+   "isa_conformance_sw": true,
+   "isa_conformance_beq": true,
+   "isa_conformance_bne": true,
+   "isa_conformance_undecoded": true,
+   "isa_conformance_pc": true,
+   "no_hazard": true,
+   "in_order_retire": true
+  },
+  "ms": 720
+ },
+ "core_mc4.two": {
+  "sha256": "fcd4b9a63d8fe8d6bcba89a2bca98d3ed16aa5308c76edd9c242c9c73c3fa414",
+  "verdicts": {
+   "tlm_mem_add": true,
+   "tlm_mem_sub": true,
+   "tlm_mem_and": true,
+   "tlm_mem_or": true,
+   "tlm_mem_xor": true,
+   "tlm_mem_addi": true,
+   "tlm_mem_lw": true,
+   "tlm_mem_beq": true,
+   "tlm_mem_bne": true,
+   "tlm_latch": true,
+   "tlm_retire": true
+  },
+  "skippedProps": [
+   "tlm_mem_sw",
+   "tlm_arch",
+   "tlm_pc"
+  ],
+  "ms": 191712
+ },
+ "core_pf4.one": {
+  "sha256": "bb8d9f1c44ee7b35dd446c3678feb25a4e1c476a9e81f4dd57ea4c769afa5345",
+  "verdicts": {
+   "isa_conformance_add": true,
+   "isa_conformance_sub": true,
+   "isa_conformance_xor": true,
+   "isa_conformance_or": true,
+   "isa_conformance_and": true,
+   "isa_conformance_addi": true,
+   "isa_conformance_lw": true,
+   "isa_conformance_sw": true,
+   "isa_conformance_beq": true,
+   "isa_conformance_bne": true,
+   "isa_conformance_undecoded": true,
+   "isa_conformance_pc": true,
+   "no_hazard": true,
+   "in_order_retire": true
+  },
+  "ms": 743
+ },
+ "core_ps4.one": {
+  "sha256": "c3f102276b0aed9df93c94a8f8c8b871a714eb953fcbe77ac13aa4b0d41ed5d6",
+  "verdicts": {
+   "isa_conformance_add": true,
+   "isa_conformance_sub": true,
+   "isa_conformance_xor": true,
+   "isa_conformance_or": true,
+   "isa_conformance_and": true,
+   "isa_conformance_addi": true,
+   "isa_conformance_lw": true,
+   "isa_conformance_sw": true,
+   "isa_conformance_beq": true,
+   "isa_conformance_bne": true,
+   "isa_conformance_undecoded": true,
+   "isa_conformance_pc": true,
+   "no_hazard": true,
+   "in_order_retire": true
+  },
+  "ms": 737
+ },
+ "core_pf4.two": {
+  "sha256": "3cc05eed51c1549803830abad69c16e28e474415d3e698029cd3904241d979b2",
+  "verdicts": {
+   "tlm_mem_add": true,
+   "tlm_mem_sub": true,
+   "tlm_mem_and": true,
+   "tlm_mem_or": true,
+   "tlm_mem_xor": true,
+   "tlm_mem_addi": true,
+   "tlm_mem_beq": true,
+   "tlm_mem_bne": true,
+   "tlm_latch": true,
+   "tlm_arch": true,
+   "tlm_retire": true
+  },
+  "skippedProps": [
+   "tlm_mem_lw",
+   "tlm_mem_sw",
+   "tlm_pc"
+  ],
+  "ms": 190200
+ },
+ "core_ps4.two": {
+  "sha256": "92d9b127eafd86bdd439b1ad571cb690c9b8a62ebc9b83e801497f7a042c3ac5",
+  "verdicts": {
+   "tlm_mem_add": true,
+   "tlm_mem_sub": true,
+   "tlm_mem_and": true,
+   "tlm_mem_or": true,
+   "tlm_mem_xor": true,
+   "tlm_mem_addi": true,
+   "tlm_mem_beq": true,
+   "tlm_mem_bne": true,
+   "tlm_latch": true,
+   "tlm_retire": true
+  },
+  "skippedProps": [
+   "tlm_mem_lw",
+   "tlm_mem_sw",
+   "tlm_arch",
+   "tlm_pc"
+  ],
+  "ms": 240714
  }
 }

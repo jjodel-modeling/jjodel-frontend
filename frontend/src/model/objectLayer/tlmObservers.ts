@@ -56,6 +56,12 @@ export interface Scope {
     link: (self: string, feature: string) => string | null;
     /** The current value of `<object>.<state>` and its type. */
     state: (object: string, attribute: string) => Typed;
+    /** An operation parameter bound by its guard (cores). */
+    param?: (name: string) => Typed | null;
+    /** `input.<name>`: an input of the TLM environment (cores). */
+    input?: (name: string) => Typed | null;
+    /** A monitor wire holding `e` (a word of width `w`), so that it can be sliced: SMV slices only names. */
+    named?: (e: RtlExpr, w: number) => RtlExpr;
 }
 
 const unify = (a: Typed, b: Typed): [Typed, Typed] => {
@@ -86,6 +92,23 @@ export function translate(n: Any, s: Scope): Typed {
             if (typeof n.value === 'number') return { e: constW(n.value, 0), t: 'int' };
             throw new ObserverDefect(`literal ${JSON.stringify(n.value)}`);
         case 'StateAccess': return s.state(objectOf(n.object, s), n.attribute);
+        case 'Identifier': {
+            const p = s.param?.(n.name);
+            if (!p) throw new ObserverDefect(`identifier ${n.name}`);
+            return p;
+        }
+        case 'MemberAccess': {
+            const i = n.object?.type === 'Identifier' && n.object.name === 'input' ? s.input?.(n.property) : null;
+            if (!i) throw new ObserverDefect(`member ${n.property}`);
+            return i;
+        }
+        case 'FunctionCall':
+            if (n.name === 'bits' && n.args.length === 2) {
+                const w = Number(n.args[0].value), v = Number(n.args[1].value);
+                return { e: constW(v, w), t: w };
+            }
+            throw new ObserverDefect(`function ${n.name}`);
+        case 'MethodCall': return method(n, s);
         case 'Unary':
             if (n.operator === 'not' || n.operator === '!') return { e: neg(asBool(translate(n.operand, s))), t: 'bool' };
             throw new ObserverDefect(`unary ${n.operator}`);
@@ -106,6 +129,7 @@ export function translate(n: Any, s: Scope): Typed {
             const [a, b] = unify(translate(n.left, s), translate(n.right, s));
             const w = typeof a.t === 'number' ? a.t : b.t;
             if (op === '+') return { e: add(a.e, b.e), t: w };
+            if (op === '-') return { e: { __type: 'Sub', left: a.e, right: b.e }, t: w };
             if (op === '==') return { e: eq(a.e, b.e), t: 'bool' };
             if (op === '!=') return { e: neg(eq(a.e, b.e)), t: 'bool' };
             if (op === '<=') return { e: le(a.e, b.e), t: 'bool' };
@@ -114,7 +138,49 @@ export function translate(n: Any, s: Scope): Typed {
             if (op === '>') return { e: neg(le(a.e, b.e)), t: 'bool' };
             throw new ObserverDefect(`operator ${op}`);
         }
-        default: throw new ObserverDefect(`${n.type} has no SyncRTL counterpart`);
+        default:
+            if (n.expression && typeof n.expression === 'object') return translate(n.expression, s);
+            throw new ObserverDefect(`${n.type} has no SyncRTL counterpart`);
+    }
+}
+
+const widthOf = (x: Typed, what: string): number => {
+    if (typeof x.t !== 'number') throw new ObserverDefect(`${what} of a ${x.t}`);
+    return x.t;
+};
+/** The word methods of the TLM bodies of a core: slice, trunc, sext, concat, shl, shr, ashr, asSigned. */
+function method(n: Any, s: Scope): Typed {
+    const x = translate(n.object, s);
+    const k = (i: number) => Number(n.args[i]?.value);
+    const sliced = (hi: number, lo: number): Typed => {
+        const w = widthOf(x, n.method);
+        const op = x.e.__type === 'Ref' ? x.e : s.named ? s.named(x.e, w) : null;
+        if (!op) throw new ObserverDefect(`slice of an unnamed expression`);
+        return { e: { __type: 'Slice', op, hi, lo }, t: hi - lo + 1 };
+    };
+    switch (n.method) {
+        case 'slice': return sliced(k(0), k(1));
+        case 'trunc':
+        case 'sext': {
+            const w = widthOf(x, n.method), to = k(0);
+            if (w === to) return x;
+            if (w > to) return sliced(to - 1, 0);
+            return { e: { __type: 'Extend', op: x.e, width: to, sign: n.method === 'sext' }, t: to };
+        }
+        case 'concat': {
+            const ops = [x, ...n.args.map((a: Any) => translate(a, s))];
+            return { e: { __type: 'Concat', ops: ops.map(o => o.e) }, t: ops.reduce((t, o) => t + widthOf(o, 'concat'), 0) };
+        }
+        case 'shl': case 'shr': case 'ashr': {
+            const w = widthOf(x, n.method);
+            return { e: { __type: n.method === 'shl' ? 'Shl' : n.method === 'shr' ? 'Shr' : 'Sra', left: x.e, right: constW(k(0), w) }, t: w };
+        }
+        // Signed order as unsigned order with the sign bit flipped; asSigned only ever feeds a comparison.
+        case 'asSigned': {
+            const w = widthOf(x, n.method);
+            return { e: { __type: 'BitXor', left: x.e, right: constW(2 ** (w - 1), w) }, t: w };
+        }
+        default: throw new ObserverDefect(`method ${n.method}`);
     }
 }
 export const parse = (text: string): Any => {
@@ -140,7 +206,8 @@ const literalsIn = (n: Any): number[] => !n || typeof n !== 'object' ? []
     : Object.values(n).flatMap(literalsIn);
 
 /** The observers of `tlm` (a TLM Program) for `design` (the SyncRTL module TLM2SyncRTL made of it). */
-export function tlmObservers(tlm: Any, design: Any): Observers {
+export function tlmObservers(tlm: Any, design: Any, exposes: Any[] = []): Observers {
+    if ((tlm.classes ?? []).some((c: Any) => (c.operations ?? []).some((op: Any) => op.decode))) return coreObservers(tlm, design, exposes);
     const classes = new Map<string, Any>((tlm.classes ?? []).map((c: Any) => [c.name, c]));
     const objects: Any[] = tlm.objects ?? [];
     const links = new Map<string, string>();
@@ -271,6 +338,199 @@ export function tlmObservers(tlm: Any, design: Any): Observers {
         }
     }
     return { regs, wires, properties, checks, refinement, latency };
+}
+
+// ---------------------------------------------------------------- cores
+/**
+ * The observers of a core: TLM operations with a decode are instructions. The decoded input (`Decode.inputName`) is
+ * latched when the template's `accept` expose is high, and the instruction executes, one TLM operation, when its
+ * `ex` expose is high and the latched word matches the operation's decode; `tlm_latch` checks that `ex` is `accept`
+ * one cycle late, which is what makes one latch enough. Guards bind the parameters (`p == expr`, in order), bodies
+ * update the shadow of every word state; DataPort states are not shadowed: their assignment is the memory access of
+ * that cycle, checked against the design's `<p>_we`, `<p>_addr`, `<p>_wdata` outputs. The template's exposes read
+ * the observers by the names `sh_pc` (the shadow program counter) and `chk` (a free register index).
+ *
+ * The register file has the reference, shadow, chk shape: only the register at the free index `chk` is shadowed
+ * (`sh_val`); a TLM read of register k is `sh_val` when k is `chk`, otherwise the design's architectural value of k
+ * (the `arch` expose with `chk` replaced by k). `tlm_arch` checks `arch == sh_val` for every `chk`, which is what
+ * makes the reads of the other registers exact; a shadow of the whole file is out of reach of nuXmv in 60 s
+ * (measured on core_mc: over 150 s, BDD and IC3 alike).
+ */
+export function coreObservers(tlm: Any, design: Any, exposes: Any[]): Observers {
+    // The template is parametric: integers are IntLit or IntParam, the parameters derived as TLM2SyncRTL derives
+    // them (xlen the width of pc, nregs the Reg objects plus x0).
+    const nregs = (tlm.objects ?? []).filter((o: Any) => o.type === 'Reg').length + 1;
+    const xlen = (tlm.classes ?? []).flatMap((c: Any) => c.states ?? []).find((st: Any) => st.name === 'pc')?.width;
+    const ints: Record<string, number> = { xlen, nregs };
+    const resolve = (e: Any): Any => (Array.isArray(e) ? e.map(resolve) : !e || typeof e !== 'object' ? e
+        : e.__type === 'IntLit' ? e.value
+        : e.__type === 'IntParam' ? (e.name in ints ? ints[e.name] : (() => { throw new ObserverDefect(`template parameter ${e.name}`); })())
+        : Object.fromEntries(Object.entries(e).map(([f, v]) => [f, resolve(v)])));
+    const x = new Map<string, RtlExpr>(exposes.map((e: Any) => [e.name, resolve(e.expr)]));
+    const need = (k: string): RtlExpr => {
+        const e = x.get(k);
+        if (!e) throw new ObserverDefect(`the realization does not expose ${k}`);
+        return e;
+    };
+    const accept = need('accept'), ex = need('ex'), pcx = need('pcx'), fetch = need('fetch'), arch = need('arch'), retire = need('retire');
+    const classes = new Map<string, Any>((tlm.classes ?? []).map((c: Any) => [c.name, c]));
+    const objects: Any[] = tlm.objects ?? [];
+    const links = new Map<string, string>();
+    for (const o of objects) for (const v of o.values ?? []) if (v.objects) links.set(`${o.name}.${v.feature}`, String(v.objects).split(/\s+/)[0]);
+    const hart = objects.find(o => (classes.get(o.type)?.operations ?? []).some((op: Any) => op.decode));
+    const ops: Any[] = classes.get(hart.type).operations;
+    const inputs: Any[] = design.inputs ?? [], outputs: Any[] = design.outputs ?? [];
+    const regs: RtlExpr[] = [], wires: RtlExpr[] = [], properties: RtlExpr[] = [];
+    const wire = (name: string, type: RtlExpr, expr: RtlExpr, origin: string): RtlExpr => {
+        wires.push({ __type: 'Wire', name, origin, monitor: true, type, expr });
+        return ref(name);
+    };
+    const prop = (name: string, origin: string, expr: RtlExpr, kind = 'INVAR') => properties.push({ __type: 'Property', name, origin, kind, expr });
+
+    // The environment: the decoded input latched at accept, every other one read in the cycle the operation fires.
+    const decoded = ops[0].decode.inputName as string;
+    const envInputs: Any[] = tlm.inputs ?? [];
+    const portOf = (name: string): Any => {
+        const same = inputs.find(p => p.name === name);
+        if (same) return same;
+        const free = inputs.filter(p => !envInputs.some(e => e.name === p.name));
+        if (free.length !== 1) throw new ObserverDefect(`no design input for input.${name}`);
+        return free[0];
+    };
+    const envType = new Map<string, number>(envInputs.map(e => [e.name, e.width]));
+    const latch = `tlm_${decoded}`, dw = envType.get(decoded)!;
+    regs.push({ __type: 'Register', name: latch, origin: `EnvInput:${decoded}`, monitor: true, type: word(dw), reset: constW(0, dw),
+        next: ite(accept, ref(portOf(decoded).name), ref(latch)) });
+    regs.push({ __type: 'Register', name: 'tlm_accepted', origin: 'Expose:accept', monitor: true, type: bool(), reset: constB(false), next: accept });
+    const input = (name: string): Typed | null => (!envType.has(name) ? null
+        : { e: name === decoded ? ref(latch) : ref(portOf(name).name), t: envType.get(name)! });
+
+    // Shadow states (words and booleans), and the register file index `chk`.
+    const types = new Map<string, Typed['t']>(), shadowKeys: string[] = [];
+    // A DataPort (a class with an enum state) is not shadowed: its assignments are the memory access of the cycle.
+    const isPort = (o: Any) => (classes.get(o.type)?.states ?? []).some((st: Any) => st.type === 'enum');
+    for (const o of objects.filter(ob => !isPort(ob))) for (const st of classes.get(o.type)?.states ?? []) {
+        const key = `${o.name}.${st.name}`;
+        types.set(key, st.type === 'bool' ? 'bool' : st.width);
+        shadowKeys.push(key);
+    }
+    const shadow = (k: string) => ref(`tlm_${k.replace('.', '_')}`);
+    const file = shadowKeys.filter(k => /^x\d+\.val$/.test(k)).map(k => ({ k, i: Number(k.slice(1, k.indexOf('.'))) }));
+    const cw = bitsFor(Math.max(...file.map(f => f.i)));
+    const indexOf = new Map(file.map(f => [f.k, f.i]));
+    const subst = (e: Any, k: number): Any => (Array.isArray(e) ? e.map(y => subst(y, k)) : !e || typeof e !== 'object' ? e
+        : e.__type === 'Ref' && e.name === 'chk' ? constW(k, cw) : Object.fromEntries(Object.entries(e).map(([f, v]) => [f, subst(v, k)])));
+    const reads = new Map<number, RtlExpr>();
+    const read = (key: string): RtlExpr => {
+        const k = indexOf.get(key);
+        if (k === undefined) return shadow(key);
+        if (!reads.has(k)) reads.set(k, wire(`tlm_read_x${k}`, word(types.get(key) as number), ite(eq(ref('chk'), constW(k, cw)), ref('sh_val'), subst(arch, k)), `State:${key}`));
+        return reads.get(k)!;
+    };
+    let named = 0;
+    /** A wire for `expr`, shared by every equal expression (the same register read decoded by many operations). */
+    const shared = new Map<string, RtlExpr>();
+    const share = (name: () => string, type: RtlExpr, expr: RtlExpr, origin: string): RtlExpr => {
+        const k = JSON.stringify([type, expr]);
+        if (!shared.has(k)) shared.set(k, wire(name(), type, expr, origin));
+        return shared.get(k)!;
+    };
+    const scopeOf = (params: Map<string, Typed>): Scope => ({
+        self: hart.name,
+        link: (o, f) => links.get(`${o}.${f}`) ?? null,
+        state: (o, a) => {
+            const key = `${o}.${a}`;
+            if (!types.has(key)) throw new ObserverDefect(`no shadow for ${key}`);
+            return { e: read(key), t: types.get(key)! };
+        },
+        param: name => params.get(name) ?? null,
+        input,
+        named: (e, w) => share(() => `tlm_n${named++}`, word(w), e, 'Slice'),
+    });
+
+    const nexts = new Map<string, Any[]>(shadowKeys.map(k => [k, []]));
+    const decs: RtlExpr[] = [];
+    const memOut = (suffix: string) => outputs.find(p => p.name.endsWith(`_${suffix}`));
+    const we = memOut('we'), addr = memOut('addr'), wdata = memOut('wdata');
+    const isaChecks: string[] = [];
+    const valArms: Any[] = [];
+    for (const op of ops) {
+        const origin = `Operation:${op.name}`;
+        const dec = wire(`tlm_dec_${op.name}`, bool(), eq({ __type: 'BitAnd', left: ref(latch), right: constW(op.decode.mask, dw) }, constW(op.decode.match, dw)), origin);
+        decs.push(dec);
+        const fire = wire(`tlm_fire_${op.name}`, bool(), conj([ex, dec]), origin);
+        // Parameters, in the order the guard binds them.
+        const params = new Map<string, Typed>();
+        const flat = (g: Any): Any[] => (g.type === 'Binary' && (g.operator === 'and' || g.operator === '&&') ? [...flat(g.left), ...flat(g.right)] : [g]);
+        for (const c of flat(parse(op.guard ?? 'true'))) {
+            const g = c.type === 'Binary' || c.type === 'Literal' ? c : c.expression ?? c;
+            if (g.type === 'Literal' && g.value === true) continue;
+            if (g.type !== 'Binary' || g.operator !== '==' || g.left.type !== 'Identifier') throw new ObserverDefect(`${op.name}: a guard conjunct that binds no parameter`);
+            const pw = (op.params ?? []).find((p: Any) => p.name === g.left.name)?.width;
+            const [v] = unify(translate(g.right, scopeOf(params)), { e: constW(0, pw), t: pw });
+            params.set(g.left.name, { e: share(() => `tlm_${op.name}_${g.left.name}`, word(pw), v.e, origin), t: pw });
+        }
+        const sc = scopeOf(params);
+        const mem: Record<string, Any> = {};
+        for (const a of op.body ?? []) {
+            const target = parse(a.target);
+            const obj = objectOf(target.object, sc);
+            const key = `${obj}.${target.attribute}`;
+            if (!types.has(key)) { mem[target.attribute] = parse(a.value); continue; }
+            const [v] = unify(translate(parse(a.value), sc), { e: shadow(key), t: types.get(key)! });
+            const k = indexOf.get(key);
+            if (k === undefined) nexts.get(key)!.push({ __type: 'Arm', cond: fire, value: v.e });
+            else valArms.push({ __type: 'Arm', cond: conj([fire, eq(ref('chk'), constW(k, cw))]), value: v.e });
+        }
+        // The memory access of the cycle the instruction executes.
+        if (we) {
+            const kind = mem.kind?.value ?? 'none';
+            const at = (k: string, port: Any): RtlExpr[] => (mem[k] && port ? [eq(ref(port.name), translate(mem[k], sc).e)] : []);
+            const effect = kind === 'store' ? conj([ref(we.name), ...at('addr', addr), ...at('data', wdata)])
+                : kind === 'load' ? conj([neg(ref(we.name)), ...at('addr', addr)]) : neg(ref(we.name));
+            prop(`tlm_mem_${op.name}`, origin, implies(fire, effect));
+            isaChecks.push(`tlm_mem_${op.name}`);
+        }
+    }
+    for (const k of shadowKeys.filter(key => !indexOf.has(key))) {
+        const o = objects.find(ob => k.startsWith(`${ob.name}.`));
+        const st = classes.get(o.type).states.find((s: Any) => `${o.name}.${s.name}` === k);
+        const t = types.get(k)!;
+        const arms = nexts.get(k)!;
+        regs.push({ __type: 'Register', name: `tlm_${k.replace('.', '_')}`, origin: `State:${k}`, monitor: true,
+            type: t === 'bool' ? bool() : word(t as number), reset: t === 'bool' ? constB(st.init === 'true') : constW(0, t as number),
+            next: arms.length === 0 ? shadow(k) : { __type: 'Case', arms, otherwise: shadow(k) } });
+    }
+    const pcKey = `${hart.name}.pc`;
+    wire('sh_pc', word(types.get(pcKey) as number), shadow(pcKey), `State:${pcKey}`);
+    const vw = types.get(file[0].k) as number;
+    regs.push({ __type: 'Register', name: 'chk', origin: 'Observer:chk', monitor: true, type: word(cw), reset: null, next: ref('chk') });
+    regs.push({ __type: 'Register', name: 'sh_val', origin: 'Observer:shadow', monitor: true, type: word(vw), reset: constW(0, vw),
+        next: valArms.length === 0 ? ref('sh_val') : { __type: 'Case', arms: valArms, otherwise: ref('sh_val') } });
+    // Register 0 reads 0 and is never written: the TLM model has no state for it.
+    const archOf = ite(eq(ref('chk'), constW(0, cw)), constW(0, vw), ref('sh_val'));
+
+    // An instruction that decodes as none of the operations has no TLM step (the model halts): outside the check.
+    prop('env_decoded', 'Convention:no_halt', implies(ex, disj(decs)), 'ASSUME');
+    prop('tlm_latch', 'Expose:ex', eq(ex, ref('tlm_accepted')));
+    prop('tlm_arch', 'Expose:arch', eq(arch, archOf));
+    prop('tlm_pc', 'Expose:fetch', conj([implies(ex, eq(pcx, ref('sh_pc'))), fetch, ...(we ? [implies(ref(we.name), ex)] : [])]));
+    prop('tlm_retire', 'Expose:retire', eq(retire, ex));
+    const checks: Record<string, string[]> = {};
+    for (const ob of tlm.obligations ?? []) {
+        if (ob.kind === 'ISA_CONFORMANCE') checks[ob.name] = ['tlm_arch', 'tlm_pc', ...isaChecks];
+        else if (ob.kind === 'NO_HAZARD') checks[ob.name] = ['tlm_arch'];
+        else if (ob.kind === 'IN_ORDER_RETIRE') checks[ob.name] = ['tlm_retire'];
+        else if (ob.kind === 'PROGRESS' && typeof ob.bound === 'number') {
+            // A bound in transactions, in cycles: at most bound + 1 cycles (the accept to ex lag) without one.
+            const max = ob.bound + 1, w = bitsFor(max + 1), r = 'tlm_idle';
+            regs.push({ __type: 'Register', name: r, origin: `Obligation:${ob.name}`, monitor: true, type: word(w), reset: constW(0, w),
+                next: ite(ex, constW(0, w), ite(le(constW(max + 1, w), ref(r)), ref(r), add(ref(r), constW(1, w)))) });
+            prop(ob.name, `Obligation:${ob.name}`, le(ref(r), constW(max, w)));
+            checks[ob.name] = [ob.name];
+        } else checks[ob.name] = [];
+    }
+    return { regs, wires, properties, checks, refinement: ['tlm_latch'], latency: 1 };
 }
 
 /** The module with its observers: the design's registers and wires first, then the observers'. */
