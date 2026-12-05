@@ -44,6 +44,7 @@ import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
+import type { TextualSemanticsAccess } from './TextualTab';
 import EbnfImportDialog from './EbnfImportDialog';
 
 /** The prefix of a Text tab's id. */
@@ -72,6 +73,82 @@ export function writeTextualSyntax(metamodelId: string, record: SyntaxAnnotation
     const patch = syntaxPatch(storedSyntax(lookup, metamodelId), record);
     if (patch) (LPointerTargetable.fromPointer(metamodelId as any) as any).state = patch;
     return true;
+}
+
+/**
+ * The key of a metamodel's operational semantics text (OPS-10, memo §8): an annotation beside the syntax record, keyed
+ * like it, one string. Lane L4 (P-2026-12-05-0343) stores the text as typed; the names-to-ids resolution of §8 is not built.
+ */
+export const TEXTUAL_SEMANTICS_KEY = 'textSemantics';
+
+/** The semantics text stored on the metamodel `metamodelId`, '' when none. */
+export function storedSemantics(lookup: Record<string, any>, metamodelId: string): string {
+    const raw = lookup[metamodelId]?._state?.[TEXTUAL_SEMANTICS_KEY];
+    return typeof raw === 'string' ? raw : '';
+}
+
+/**
+ * Stores `text` as the semantics of the metamodel `metamodelId`: one `state` assignment holding the key alone, one
+ * undo step, as `writeTextualSyntax`; nothing when the text is the stored one. False when the metamodel is not in the store.
+ */
+export function writeTextualSemantics(metamodelId: string, text: string): boolean {
+    const lookup = lookupOf();
+    if (!lookup[metamodelId]) return false;
+    if (text !== storedSemantics(lookup, metamodelId)) (LPointerTargetable.fromPointer(metamodelId as any) as any).state = { [TEXTUAL_SEMANTICS_KEY]: text };
+    return true;
+}
+
+/** How `openSemantics` asks a Text tab for its Semantics mode: the tab subscribes on mount, a request before it is kept. */
+export interface SemanticsRequests {
+    subscribe(tabId: string, open: () => void): () => void;
+}
+
+const pendingSemantics = new Set<string>();
+const semanticsOpeners = new Map<string, () => void>();
+
+export const semanticsRequests: SemanticsRequests = {
+    subscribe(tabId, open) {
+        semanticsOpeners.set(tabId, open);
+        if (pendingSemantics.delete(tabId)) open();
+        return () => { if (semanticsOpeners.get(tabId) === open) semanticsOpeners.delete(tabId); };
+    },
+};
+
+/** What the Text tab's Semantics mode reads and writes. */
+const SEMANTICS_ACCESS: TextualSemanticsAccess = { read: storedSemantics, write: writeTextualSemantics, requests: semanticsRequests };
+
+/** The models of `metamodelId`, in lookup order. */
+function modelIdsOf(lookup: Record<string, any>, metamodelId: string): string[] {
+    const ids: string[] = [];
+    for (const id in lookup) {
+        const o = lookup[id];
+        if (o?.className === 'DModel' && o.isMetamodel !== true && o.instanceof === metamodelId) ids.push(id);
+    }
+    return ids;
+}
+
+/**
+ * The target of `jjodel:open-semantics` (the «Edit semantics…» of «Simulation roles», R-SIM-152): the Text tab of a
+ * model of `metamodelId` in its Semantics mode, an open one first, else the first model's. False, with a toast when
+ * the language has no model, when nothing opens.
+ */
+export function openSemantics(metamodelId: string): boolean {
+    const dock = DockManager.dock;
+    const lookup = lookupOf();
+    if (!dock || !lookup[metamodelId]) return false;
+    const models = modelIdsOf(lookup, metamodelId);
+    if (models.length === 0) {
+        toast.warning('Create a model of the language first: the semantics is edited in its Text tab.', 'Edit semantics');
+        return false;
+    }
+    const modelId = models.find(id => !!dock.find(textualTabId(id))) ?? models[0];
+    const tabId = textualTabId(modelId);
+    const open = semanticsOpeners.get(tabId);
+    if (open) open();
+    else pendingSemantics.add(tabId);
+    if (openTextualTab(modelId, metamodelLabel(lookup[metamodelId]))) return true;
+    pendingSemantics.delete(tabId);
+    return false;
 }
 
 /**
@@ -113,7 +190,7 @@ export function openTextualTab(modelId: string, label: string): boolean {
         group: 'models',
         closable: true,
         title: <div className="tab-title active-on-mouseenter not-pinned" data-type="textual">{`${name} · ${label}`}</div>,
-        content: <TextualTab key={id} modelId={modelId} label={label} tabId={id} writeSyntax={writeTextualSyntax} />,
+        content: <TextualTab key={id} modelId={modelId} label={label} tabId={id} writeSyntax={writeTextualSyntax} semantics={SEMANTICS_ACCESS} />,
     };
     const placement = textualPlacement(dock, modelId);
     if (placement === 'open-beside' && dockBeside(dock, tab, modelId)) return true;

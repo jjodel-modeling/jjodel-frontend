@@ -80,6 +80,8 @@ import type { PreviewKind } from './SyntaxForm';
 import { fieldKey, fieldPhrase, literalField, setLiteral, storedErrors, styleRefusal } from '../syntaxForm';
 import type { FieldRef, FormFault } from '../syntaxForm';
 import { useSyntaxDraft } from './useSyntaxDraft';
+import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
+import type { OpsemProblem } from './opsemMonaco';
 import './TextualTab.scss';
 
 /** T1's input: the metamodel and the objects as plain data (metamodel.ts). */
@@ -1040,7 +1042,7 @@ function TextNavigator({ editor, session, open, children, onPick }: TextNavigato
     );
 }
 
-type TextualMode = 'text' | 'ebnf' | 'syntax';
+type TextualMode = 'text' | 'ebnf' | 'syntax' | 'semantics';
 
 /**
  * The Diagram entry of the bar's `Diagram | Text` (R-MT-35, P-2026-11-20-1610): brings forward a canvas tab on the
@@ -1069,7 +1071,14 @@ const MODES: ReadonlyArray<{ readonly mode: TextualMode; readonly label: string;
     { mode: 'ebnf', label: 'EBNF', icon: 'bi-braces', title: 'The concrete grammar of the notation' },
     // Step C2b (P-2026-11-05-0118): only where the record can be written (`writeSyntax`).
     { mode: 'syntax', label: 'Syntax', icon: 'bi-sliders', title: 'The syntax annotations of the notation' },
+    // Lane L4 (P-2026-12-05-0343): the operational semantics text of the language, with the gate of Syntax.
+    { mode: 'semantics', label: 'Semantics', icon: 'bi-code-square', title: 'The operational semantics of the language' },
 ];
+
+/** The modes the bar offers beside `Diagram | Text`: Syntax where the record can be written, Semantics only there too. */
+export function shownModes(canWriteSyntax: boolean, canWriteSemantics: boolean): readonly TextualMode[] {
+    return MODES.map(m => m.mode).filter(m => m !== 'text' && (m !== 'syntax' || canWriteSyntax) && (m !== 'semantics' || (canWriteSyntax && canWriteSemantics)));
+}
 
 /** The glyph margin plus the decorations fill the 30 px the global Monaco rules give the margin (ScriptTab.tsx). */
 const EDITOR_DECORATIONS_WIDTH = 10;
@@ -1216,6 +1225,17 @@ export interface TextualTabProps {
     readonly tabId: string;
     /** Stores a metamodel's syntax record as one undo step (openTextualTab.tsx `writeTextualSyntax`); no style picker without it. */
     readonly writeSyntax?: (metamodelId: string, record: SyntaxAnnotations) => boolean;
+    /** The semantics text's storage and the requests for the mode (openTextualTab.tsx, lane L4); no Semantics mode without it. */
+    readonly semantics?: TextualSemanticsAccess;
+}
+
+/** What the Semantics mode reads and writes (openTextualTab.tsx `storedSemantics`, `writeTextualSemantics`, `semanticsRequests`). */
+export interface TextualSemanticsAccess {
+    readonly read: (lookup: Record<string, any>, metamodelId: string) => string;
+    /** One `set_state`, one undo step. */
+    readonly write: (metamodelId: string, text: string) => boolean;
+    /** `jjodel:open-semantics` asks the tab for the mode through it. */
+    readonly requests: { subscribe(tabId: string, open: () => void): () => void };
 }
 
 /**
@@ -1227,7 +1247,7 @@ export interface TextualTabProps {
  * change reprints the text: one step restores model and text together. The EBNF view's structure stays read-only; its
  * element literals edit the syntax draft the Syntax form shares (lane L1b, R-TXT-48, R-TXT-49 D2, D3).
  */
-export default function TextualTab({ modelId, label, tabId, writeSyntax }: TextualTabProps) {
+export default function TextualTab({ modelId, label, tabId, writeSyntax, semantics }: TextualTabProps) {
     const lookup = useSelector((state: any) => state.idlookup) as Record<string, any>;
     const store = useStore();
     const [mode, setMode] = useState<TextualMode>('text');
@@ -1239,7 +1259,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax }: Textu
     const metamodel = lookup?.[model?.instanceof];
     const shownLabel = metamodel ? textualOptionLabel(metamodel.name, textualLanguageNameOf(lookup, modelId)) : label;
     // The Syntax mode needs the metamodel only: it edits the record that may be what breaks the print.
-    const failed = mode === 'syntax' ? !read.input : view.error !== null && (mode === 'text' || !view.ebnf);
+    const failed = mode === 'syntax' || mode === 'semantics' ? !read.input : view.error !== null && (mode === 'text' || !view.ebnf);
     const metamodelId: string | undefined = typeof model?.instanceof === 'string' ? model.instanceof : undefined;
     const stored = useMemo(() => storedNotation(lookup ?? {}, metamodelId), [lookup, metamodelId]);
     const decoded = stored.decoded;
@@ -1257,6 +1277,11 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax }: Textu
     // The form stays mounted once opened, under the other modes, so its draft survives a look at the text.
     const [syntaxOpened, setSyntaxOpened] = useState(false);
     useEffect(() => { if (mode === 'syntax') setSyntaxOpened(true); }, [mode]);
+    // Lane L4: the Semantics editor stays mounted once opened, as the form, so its draft survives a toggle.
+    const semanticsShown = !!(writeSyntax && semantics);
+    const [semanticsOpened, setSemanticsOpened] = useState(false);
+    useEffect(() => { if (mode === 'semantics') setSemanticsOpened(true); }, [mode]);
+    useEffect(() => (semanticsShown && semantics ? semantics.requests.subscribe(tabId, () => setMode('semantics')) : undefined), [semanticsShown, semantics, tabId]);
     // P-2026-11-05-0910: the picker's last refused style and why, until the stored record changes.
     const [styleRefused, setStyleRefused] = useState<{ readonly base: StyleBase; readonly reason: string } | null>(null);
     useEffect(() => { setStyleRefused(null); }, [storedRaw]);
@@ -2147,7 +2172,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax }: Textu
                 {/* EBNF and Syntax (R-MT-35): the Text entry moved to `Diagram | Text`; pressing the shown mode again
                     gives the text back. */}
                 <div className="textual-tab__modes" role="group" aria-label="Shown text">
-                    {MODES.filter(m => m.mode !== 'text' && (m.mode !== 'syntax' || writeSyntax)).map(m => (
+                    {MODES.filter(m => shownModes(!!writeSyntax, !!semantics).includes(m.mode)).map(m => (
                         <button
                             key={m.mode}
                             type="button"
@@ -2210,6 +2235,12 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax }: Textu
                                             objects={read.input.objects} metamodelName={typeof metamodel?.name === 'string' ? metamodel.name : undefined}
                                             pendingEdit={!styleFree} onSave={record => writeSyntax(metamodelId, record)} preview={syntaxPreview}
                                             draft={syntaxDraft} />
+                            </div>
+                        )}
+                        {semanticsShown && semantics && ui && metamodelId && read.input && (mode === 'semantics' || semanticsOpened) && (
+                            <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
+                                <SemanticsEditor ui={ui} mm={read.input.metamodel} stored={semantics.read(lookup ?? {}, metamodelId)}
+                                                 onSave={text => semantics.write(metamodelId, text)} />
                             </div>
                         )}
                         {mode === 'text' && imported && imported.rows.length > 0 && (
@@ -2652,6 +2683,131 @@ export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate
                     />
                 )}
             </div>
+        </div>
+    );
+}
+
+interface SemanticsEditorProps {
+    readonly ui: TextualMonacoModule;
+    readonly mm: TextMetamodel;
+    /** The stored text, '' when none. */
+    readonly stored: string;
+    /** Writes the text as one undo step; false when it could not. */
+    readonly onSave: (text: string) => boolean;
+}
+
+/**
+ * The Semantics mode (lane L4, P-2026-12-05-0343): the operational semantics text of the language in Monaco, linted
+ * (`lintOpsem`) on a pause in typing, its findings as markers and in a list of fixed height under the editor, each line
+ * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
+ * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
+ */
+function SemanticsEditor({ ui, mm, stored, onSave }: SemanticsEditorProps) {
+    const [draft, setDraft] = useState(stored);
+    const [problems, setProblems] = useState<readonly OpsemProblem[]>([]);
+    const problemsRef = useRef(problems);
+    problemsRef.current = problems;
+    const editorRef = useRef<MonacoEditor | null>(null);
+    const monacoRef = useRef<MonacoApi | null>(null);
+    const storedRef = useRef(stored);
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
+    const dirty = draft !== stored;
+
+    useEffect(() => {
+        const before = storedRef.current;
+        storedRef.current = stored;
+        if (draftRef.current !== before) return;
+        setDraft(stored);
+        const editor = editorRef.current;
+        if (editor && editor.getValue() !== stored) editor.setValue(stored);
+    }, [stored]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            let found: readonly OpsemProblem[];
+            try {
+                found = opsemProblems(draft, mm);
+            } catch (e) {
+                found = [{ severity: 'error', code: 'internal', message: `The semantics could not be checked: ${e instanceof Error ? e.message : String(e)}`,
+                    startLine: 1, startCol: 1, endLine: 1, endCol: 2 }];
+            }
+            setProblems(found);
+            const model = editorRef.current?.getModel();
+            const monaco = monacoRef.current;
+            if (model && monaco) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, found));
+        }, OPSEM_LINT_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [draft, mm]);
+
+    const save = () => {
+        const text = editorRef.current?.getValue() ?? draftRef.current;
+        if (text !== storedRef.current) onSave(text);
+    };
+    const saveRef = useRef(save);
+    saveRef.current = save;
+    const discard = () => {
+        setDraft(storedRef.current);
+        editorRef.current?.setValue(storedRef.current);
+    };
+    const reveal = (p: OpsemProblem) => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const range = { startLineNumber: p.startLine, startColumn: p.startCol, endLineNumber: p.endLine, endColumn: p.endCol };
+        editor.setSelection(range);
+        editor.revealRangeInCenter(range);
+        editor.focus();
+    };
+    const onMount: OnMount = (editor, monaco) => {
+        editorRef.current = editor;
+        monacoRef.current = monaco;
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
+        const model = editor.getModel();
+        if (model) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, problemsRef.current));
+    };
+    const errors = problems.some(p => p.severity === 'error');
+
+    return (
+        <div className="textual-tab__semantics">
+            <div className="textual-tab__semantics-editor">
+                <Editor width="100%" height="100%" language={OPSEM_LANGUAGE_ID} defaultValue={stored} theme={ui.TEXTUAL_THEME_ID}
+                        beforeMount={monaco => { ui.registerTextualMonaco(monaco); registerOpsemMonaco(monaco); }}
+                        onMount={onMount} onChange={value => setDraft(value ?? '')} options={EDITOR_OPTIONS} />
+            </div>
+            <section className="textual-tab__problems" aria-label="Problems of the semantics">
+                <header className="textual-tab__problems-head">
+                    <span className={'textual-tab__problems-count' + (errors ? ' textual-tab__problems-count--error' : '')} role="status">
+                        {opsemProblemCounts(problems)}
+                    </span>
+                    <span className="textual-tab__draft">
+                        <span className={'textual-tab__draft-state' + (dirty ? ' textual-tab__draft-state--dirty' : '')}>
+                            {dirty ? 'Unsaved changes' : 'Saved'}
+                        </span>
+                        <button type="button" className="textual-tab__draft-button" disabled={!dirty}
+                                title={dirty ? 'Drop the draft and show the stored semantics' : 'No unsaved changes'} onClick={discard}>
+                            Discard
+                        </button>
+                        <button type="button" className="textual-tab__draft-button textual-tab__draft-button--primary" disabled={!dirty}
+                                title={dirty ? 'Store the semantics with the metamodel, as one undo step' : 'No unsaved changes'} onClick={save}>
+                            <i className="bi bi-check2" aria-hidden="true" />
+                            Save
+                        </button>
+                    </span>
+                </header>
+                <ul className="textual-tab__problems-list">
+                    {problems.map((p, i) => (
+                        <li key={i}>
+                            <button type="button" className={`textual-tab__problem textual-tab__problem--${p.severity}`} title={`${p.code}: ${p.message}`}
+                                    onClick={() => reveal(p)}>
+                                <i className={`bi ${p.severity === 'error' ? 'bi-x-circle' : 'bi-exclamation-triangle'}`} aria-hidden="true" />
+                                <span className="textual-tab__problem-at">{`${p.startLine}:${p.startCol}`}</span>
+                                <span className="textual-tab__problem-message">{p.message}</span>
+                                <span className="textual-tab__problem-code">{p.code}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </section>
         </div>
     );
 }
