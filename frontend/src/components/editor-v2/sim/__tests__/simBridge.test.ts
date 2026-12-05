@@ -175,6 +175,15 @@ describe('startRun (R-SIM-37): the context of the model\'s own metamodel, frozen
         expect(startRun(buildLookup(ROLES, TURNSTILE), 'M', 'MM', 'P', spy.build).kind).toBe('started');
     });
 
+    it('refuses an Operational semantics profile with its own reason, the builder not called (R-SIM-152; mutant: the check dropped reads «roles are incomplete»)', () => {
+        const spy = spyBuilder();
+        const r = startRun(buildLookup({ ...ROLES, simProfile: 'operationalSemantics' }, TURNSTILE), 'M', 'MM', 'P', spy.build);
+        expect(r).toEqual({ kind: 'refused', reason: 'Operational semantics runs are not available yet.' });
+        expect(spy.calls).toHaveLength(0);
+        // control: the same roles under the State machine profile start
+        expect(startRun(buildLookup({ ...ROLES, simProfile: 'stateMachine' }, TURNSTILE), 'M', 'MM', 'P', spy.build).kind).toBe('started');
+    });
+
     it('the event class is the Trigger\'s type (R-SIM-38): a stale simEvent of another class yields the Trigger\'s events, not its instances', () => {
         const run = started(buildLookup({ ...ROLES, simEvent: 'C_State' }, TURNSTILE));
         expect(run.alphabet).toEqual(['coin', 'push']);

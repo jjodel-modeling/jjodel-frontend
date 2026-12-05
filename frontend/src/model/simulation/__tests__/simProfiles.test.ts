@@ -13,7 +13,7 @@ import crypto from 'crypto';
 import { ROLE_IDS, roleDescriptor } from '../roleCatalog';
 import type { RoleId } from '../roleCatalog';
 import {
-    DCN_OFF, OTHER_SHAPE_GROUP, SYSTEM_PROFILES, SYSTEM_PROFILE_IDS, checkability, closureRoles, requiredRoles, systemProfile,
+    DCN_OFF, OPSEM_OFF, OTHER_SHAPE_GROUP, SYSTEM_PROFILES, SYSTEM_PROFILE_IDS, checkability, closureRoles, requiredRoles, systemProfile,
     validateProfile,
 } from '../simProfiles';
 import type { ProfileShape, RequiredItem, RoleMode, SimProfile, SystemProfileId } from '../simProfiles';
@@ -46,6 +46,7 @@ const TABLE: Record<SystemProfileId, {
     moore: { name: 'Moore machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'stateOutput'], added: ['trigger', 'stateOutput'], constraints: ['singleToken', 'noEpsilon', 'deterministic'] },
     mealy: { name: 'Mealy machine', shape: 'controlFlow', active: ['trigger', 'eventIdentifier', 'transitionOutput'], added: ['trigger', 'transitionOutput'], constraints: ['singleToken', 'noEpsilon', 'deterministic'] },
     dynamicClassification: { name: 'Dynamic classification', shape: 'dcn', active: DCN_GROUP, added: [], constraints: [] },
+    operationalSemantics: { name: 'Operational semantics', shape: 'opsem', active: [], added: [], constraints: [] },
 };
 
 function sys(id: SystemProfileId): SimProfile {
@@ -67,9 +68,9 @@ const CF_BAG = { simNode: 'c_node', simTransition: 'c_edge', simNextState: 'f_ne
 const PETRI_BAG = { simNode: 'c_place', simTransition: 'c_trans', simArc: 'c_arc', simArcSource: 'f_as', simArcTarget: 'f_at', simInitialMarking: 'f_m0' };
 
 describe('system profiles: complete and valid', () => {
-    it('are the eight of R-SIM-54 and Dynamic classification (R-DCN-8), in order, with their names', () => {
+    it('are the eight of R-SIM-54, Dynamic classification (R-DCN-8) and Operational semantics (R-SIM-152), in order, with their names', () => {
         expect(SYSTEM_PROFILES.map(p => p.id)).toEqual([...SYSTEM_PROFILE_IDS]);
-        expect(SYSTEM_PROFILE_IDS).toEqual(['petri', 'flowchart', 'stateMachine', 'extendedStateMachine', 'dfa', 'nfa', 'moore', 'mealy', 'dynamicClassification']);
+        expect(SYSTEM_PROFILE_IDS).toEqual(['petri', 'flowchart', 'stateMachine', 'extendedStateMachine', 'dfa', 'nfa', 'moore', 'mealy', 'dynamicClassification', 'operationalSemantics']);
         for (const p of SYSTEM_PROFILES) {
             expect(p.name).toBe(TABLE[p.id as SystemProfileId].name);
             expect(p.system).toBe(true);
@@ -90,7 +91,7 @@ describe('system profiles: complete and valid', () => {
             const row = TABLE[p.id as SystemProfileId];
             const closure: RoleId[] = row.shape === 'petri'
                 ? ['node', 'transition', 'arc', 'arcSource', 'arcTarget', 'initialMarking']
-                : row.shape === 'dcn' ? DCN_CLOSURE as RoleId[] : CF_CLOSURE_ROLES.filter(r => r !== 'initialMarking');
+                : row.shape === 'dcn' ? DCN_CLOSURE as RoleId[] : row.shape === 'opsem' ? [] : CF_CLOSURE_ROLES.filter(r => r !== 'initialMarking');
             const edit = ROLE_IDS.filter(r => p.modes[r].mode === 'edit');
             expect(edit.sort(), p.id).toEqual([...new Set([...closure, ...row.active])].sort());
         }
@@ -121,7 +122,8 @@ describe('system profiles: complete and valid', () => {
             for (const r of ROLE_IDS) {
                 const m = p.modes[r];
                 if (m.mode !== 'off') continue;
-                if (p.shape === 'controlFlow' && PETRI_GROUP.includes(r)) expect(m.reason, `${p.id}.${r}`).toBe('Compiled from control flow');
+                if (p.shape === 'opsem') expect(m, `${p.id}.${r}`).toEqual(OPSEM_OFF);
+                else if (p.shape === 'controlFlow' && PETRI_GROUP.includes(r)) expect(m.reason, `${p.id}.${r}`).toBe('Compiled from control flow');
                 else if (p.shape !== 'dcn' && DCN_GROUP.includes(r)) expect(m, `${p.id}.${r}`).toEqual(DCN_OFF);
                 else if (p.id === 'petri' && r === 'initial') expect(m.reason).toBe('Petri shape uses Initial marking');
                 else expect(m.reason, `${p.id}.${r}`).toBe(`Not used by ${p.name}`);
@@ -156,6 +158,7 @@ describe('requiredRoles', () => {
         ['moore', [...CF_CLOSURE, 'trigger', 'stateOutput']],
         ['mealy', [...CF_CLOSURE, 'trigger', 'transitionOutput']],
         ['dynamicClassification', DCN_CLOSURE],
+        ['operationalSemantics', []],
     ];
     it.each(cases)('%s', (id, expected) => {
         expect(requiredRoles(sys(id))).toEqual(expected);
@@ -394,14 +397,14 @@ describe('the eight existing profiles are unchanged by the dcn group', () => {
     });
 
     it('turn every dcn role off with the one reason the codec reads back (mutant: a dcn role left in edit)', () => {
-        for (const p of SYSTEM_PROFILES.filter(q => q.shape !== 'dcn')) {
+        for (const p of SYSTEM_PROFILES.filter(q => q.id in BASE_HASH)) {
             for (const r of DCN_GROUP) expect(p.modes[r], `${p.id}.${r}`).toEqual(DCN_OFF);
         }
         expect(DCN_OFF.mode).toBe('off');
     });
 
     it('a user profile stored before the dcn group decodes, and re-encodes to the stored string (mutant: the codec writes the DCN_OFF roles)', () => {
-        for (const base of SYSTEM_PROFILES.filter(p => p.shape !== 'dcn')) {
+        for (const base of SYSTEM_PROFILES.filter(p => p.id in BASE_HASH)) {
             const copy: SimProfile = {
                 id: 'user', name: 'Mine', system: false, basedOn: base.id as SystemProfileId, shape: base.shape,
                 modes: base.modes, params: base.params, constraints: base.constraints, addedRequired: base.addedRequired,
@@ -511,6 +514,7 @@ describe('the dcn shape (R-DCN-8)', () => {
             controlFlow: ['petri', 'dcn'],
             petri: ['controlFlow', 'dcn'],
             dcn: ['controlFlow', 'petri'],
+            opsem: ['controlFlow', 'petri', 'dcn'],
         });
     });
 
@@ -582,5 +586,51 @@ describe('Dynamic classification (R-DCN-8): the system profile', () => {
         expect(checkability(p(), DRONE_BAG)).toEqual({ status: 'checkable', missing: [] });
         // control: bound, they change nothing either
         expect(checkability(p(), { ...DRONE_BAG, simCoherence: 'CoherenceConstraint' })).toEqual({ status: 'checkable', missing: [] });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// The opsem shape and «Operational semantics» (P-2026-12-05-0229, R-SIM-152 provisional)
+// ---------------------------------------------------------------------------
+
+describe('Operational semantics: shape opsem, zero roles', () => {
+    const p = () => sys('operationalSemantics');
+
+    it('has an empty closure and every role off with the one reason (mutants: a closure role, a role left on, another reason)', () => {
+        expect(closureRoles('opsem')).toEqual([]);
+        expect(requiredRoles(p())).toEqual([]);
+        for (const r of ROLE_IDS) expect(p().modes[r], r).toEqual(OPSEM_OFF);
+        expect(OPSEM_OFF).toEqual({ mode: 'off', reason: 'Defined by the operational semantics' });
+        expect(p()).toMatchObject({ name: 'Operational semantics', shape: 'opsem', system: true, constraints: [], addedRequired: [] });
+    });
+
+    it('validates and is checkable on any bag, the empty one included (mutant: the closure of another shape)', () => {
+        expect(validateProfile(p())).toEqual([]);
+        expect(checkability(p(), {})).toEqual({ status: 'checkable', missing: [] });
+        // control: a bound control-flow bag binds nothing for it, and changes nothing
+        expect(checkability(p(), CF_BAG)).toEqual({ status: 'checkable', missing: [] });
+    });
+
+    it('hides the groups of the other shapes: a role turned on in a copy is a defect (mutant: OTHER_SHAPE_GROUP.opsem empty)', () => {
+        expect(OTHER_SHAPE_GROUP.opsem).toEqual(['controlFlow', 'petri', 'dcn']);
+        const copy = { ...p(), id: 'user', name: 'Mine', system: false, modes: { ...p().modes, arc: EDIT } };
+        expect(validateProfile(copy).map(d => d.code)).toEqual(['otherShapeActive']);
+    });
+
+    it('the codec round-trips the system id and a user copy (mutant: opsem missing from SHAPES)', () => {
+        expect(encodeProfile(p())).toBe('operationalSemantics');
+        expect(decodeProfile('operationalSemantics')).toEqual(p());
+        // The key order of a user copy, as Apply writes it (profileCodec.test.ts).
+        const base = p();
+        const copy: SimProfile = {
+            id: 'user', name: 'Mine', system: false, basedOn: 'operationalSemantics', shape: base.shape,
+            modes: base.modes, params: base.params, constraints: base.constraints, addedRequired: base.addedRequired,
+        };
+        const raw = encodeProfile(copy);
+        expect(JSON.parse(raw).shape).toBe('opsem');
+        expect(decodeProfile(raw)).toEqual(copy);
+        expect(encodeProfile(decodeProfile(raw) as SimProfile)).toBe(raw);
+        // control: an unknown shape is still refused
+        expect(decodeProfile(raw.replace('"shape":"opsem"', '"shape":"tiny"'))).toBeNull();
     });
 });

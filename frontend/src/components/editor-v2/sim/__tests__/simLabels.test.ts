@@ -32,6 +32,7 @@ describe('stateHeading: Marking for a Petri profile, Configuration for every con
         moore: 'Configuration',
         mealy: 'Configuration',
         dynamicClassification: 'Configuration',
+        operationalSemantics: 'Configuration',
     };
 
     it('every system profile, the eight of R-SIM-54 and Dynamic classification (mutants: always Marking, always Configuration, the test inverted)', () => {
