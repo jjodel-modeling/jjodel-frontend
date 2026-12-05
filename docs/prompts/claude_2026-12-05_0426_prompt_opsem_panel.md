@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0426
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane sim-opsem-panel · ece5bc5b0 · R-SIM-153
 Lane: full (simulator bridge and panel, more than 5 files: list them first, no critical zone)
 Depends: on the trunk: opsem core (`frontend/src/model/opsem/`, `compileOpsem`), R-OL-20/21, the OL nucleus (P-2026-12-05-0253, `olNucleus`), the profile «Operational semantics» (R-SIM-152, P-2026-12-05-0229), the OPS-9 removal (P-2026-12-05-0326). Report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.2, §3.3, §3.6 items 3-4, §4 L2, §5 R4-R5.
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
