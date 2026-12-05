@@ -1,6 +1,6 @@
 /**
  * The compiler (memo §5 model checks, §6, §7): positions, names and the trace, unrolled guards, empty blocks, every
- * model-level check, and the INIT post-pass of R-OPS-9.
+ * model-level check, and the free variables and termination through the back end (R-OL-20, R-OL-21).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import type { TextObject } from '../../../codegen/textual/metamodel';
 import { olToSmv } from '../../objectLayer/olToSmv';
 import { compileOpsem, opsemDynText, opsemGuardText, opsemIdName, opsemOperationName, opsemPositionName } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
-import { dropFreeInitials, opsemToSmv } from '../opsemSmv';
+import { opsemToSmv } from '../opsemSmv';
 import { tiny, tinyFile } from './tinyFixture';
 
 const SEM = tinyFile('tiny.opsem');
@@ -231,17 +231,17 @@ describe('opsemCompile: model checks (memo §5)', () => {
     });
 });
 
-describe('opsemSmv: the INIT post-pass of R-OPS-9', () => {
-    it('drops exactly the conjuncts of the free variables', () => {
-        const smv = 'MODULE main\nINIT\n  m_pc = s_1 & m_a = 0 & m_ab = 0 & m_f = FALSE & !halted;\nTRANS\n';
-        expect(dropFreeInitials(smv, 'm', ['a', 'f'])).toBe('MODULE main\nINIT\n  m_pc = s_1 & m_ab = 0 & !halted;\nTRANS\n');
-        expect(dropFreeInitials(smv, 'm', [])).toBe(smv);
-        expect(() => dropFreeInitials(smv, 'm', ['zz'])).toThrow(/no conjunct/);
-    });
-
-    it('gcd: the INIT line keeps a and b, drops even', () => {
-        const s = opsemToSmv(compile(tinyFile('gcd.tiny')));
+describe('opsemSmv: free variables (R-OL-20) and termination (R-OL-21)', () => {
+    it('gcd: a free variable has no value in the program, so INIT keeps a and b and has no conjunct for even', () => {
+        const r = compile(tinyFile('gcd.tiny'));
+        expect(r.program!.objects[0].values!.map(v => v.feature)).toEqual(['pc', 'a', 'b']);
+        const s = opsemToSmv(r);
         expect(s.ok && s.smv.split('\n').find(l => l.startsWith('  gcd_pc = '))).toMatch(/^ {2}gcd_pc = s_\w+ & gcd_a = 12 & gcd_b = 8 & !halted;$/);
         expect(opsemToSmv({ ok: false, free: [], diagnostics: [] }).ok).toBe(false);
+    });
+
+    it('gcd: reaching done is termination, printed as DEFINE terminated', () => {
+        const s = opsemToSmv(compile(tinyFile('gcd.tiny')));
+        expect(s.ok && s.smv.split('\n').filter(l => /\bterminated :=/.test(l)).map(l => l.trim())).toEqual(['terminated := (gcd_pc = done);']);
     });
 });
