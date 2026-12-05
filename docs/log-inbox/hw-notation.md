@@ -86,3 +86,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato (chat C-2026-12-04-0035: gallery card, arb3 canvas, preview)
 **Notes**: Merge blocked only by gates red before it: vitest dataManagerPicker plus a dcnToEsm timeout under load, check:docs B and D on another chat's entry. Closed by the chat. Entry 298884 bytes within R-HWF-4; arb3_rr left out for size.
 **Prompt document name**: 2026-12-04 20:39
+
+## 2026-12-05 — feat: Brief to TLM, lane L4
+**Prompt**: P-2026-12-05-0006, lane L4: TLM.ecore, Brief.ecore copy, template-free library slots, Brief2TLM.jjtl, bridge fromTlm.ts and its test, gates on the 21 kernel Briefs
+**Files touched**: discovery_2026-12-05_brief2tlm.md (1c12efcad); tlm/TLM.ecore, tlm/Brief.ecore, tlm/fixtures/ 21 Brief XMI and expected verdicts (a8620fdc0); tlm/library-tlm.xmi (00eff142e); tlm/Brief2TLM.jjtl, TLM.ecore edit, fixtures/nuxmv-oracle.json, objectLayer/fromTlm.ts, __tests__/fromTlm.test.ts (9417a3896)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Over five files, all named by the prompt. TLM.ecore: Input renamed EnvInput, Decode.input renamed inputName, since input and to are JjTL keywords. Arbiter verdicts equal micron-proto on 5 of 5. Cores: decode on every pick, !halted holds on 9 (20 to 49 s); 7 over 60 s recorded as skipped: core_mc, rv_mc8, rv_mc32, rv_mc32_p1, rv_pf8, rv_pf32, rv_pf32_p1. Library slots as XMI. One build ran at load 65.
+**Prompt document name**: 2026-12-05 00:06
