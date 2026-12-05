@@ -8783,6 +8783,35 @@ Evidence: the project chat C-2026-12-04-0035 (Alfonso 2026-12-04 18:14 «quindi 
 - **R-HWF-13** (2026-12-05, ratified by Alfonso 00:04 «ok alle raccomandazioni» on §9 of docs/discovery/discovery_2026-12-04_tlm.md, evidence: measured, verified: none, reversible: trunk). **Indexed state belongs to OL-Core (question E).** An indexed state type unrolled by `olToSmv`, built by a lane of the OL front (gap G1 of the discovery); TLM uses it. Until then L4 works around it as the probes did.
 - **R-HWF-14** (2026-12-05, ratified by Alfonso 00:04 «ok alle raccomandazioni» on §9 of docs/discovery/discovery_2026-12-04_tlm.md, evidence: measured, verified: none, reversible: trunk). **A request withdrawn without a grant is a TLM `withdraw` operation (question F).** No new SyncRTL construct; the bounded wait is stated over requests still pending.
 
+## R-OPS: operational semantics rules compiled to OL-Core (decisions 2026-12-05)
+
+Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step meta-language instead of one JjTL transformation per language; design choices taken unattended and marked provisional); the memo `docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md`; the discovery `docs/discovery/discovery_2026-12-05_operational_semantics_rules.md`.
+
+- **R-OPS-1** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A small-step meta-language with three levels and one restriction.** Static control as attributes (`entry`, `next`) on the fixed M1 model, `eval` as a structural function unrolled at compile time, dynamics as guarded rules per statement class; the continuation is always a position (an M1 instance of the `control` class, or `done`), so every specification compiles to a finite guarded-command program. Memo §2.
+- **R-OPS-2** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Concrete syntax of memo §4.** `block C b` for a block parameter, `state C x .[v]` naming the state variable, `--` comments; a `case` picks the first arm in text order whose class the subject conforms to. Memo §4.
+- **R-OPS-3** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Overloaded attribute equations dispatched on the argument.** A block, or an object by its most specific class; `eval` dispatches the same way. Memo §4.
+- **R-OPS-4** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Navigation primitives `first`, `following`, `owner`, `block` over ordered containment.** A primitive wins over a homonymous feature, with the warning `shadowed-primitive`; `.f` on `null` is `null`; misuse is the error `navigation`. Memo §4.1.
+- **R-OPS-5** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **A `start` declaration with exactly one instance of its class.** It gives the initial position and names the OL object. Memo §4, §6.
+- **R-OPS-6** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The static checks of memo §5.** Errors for unknown names, cycles, a guard without `pc`, double writes, missing equations, positions, domains, types and navigation; overlapping guards on one object are the warning `nondeterminism`, decided by enumeration up to 65536 valuations. Memo §5.
+- **R-OPS-7** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The flat case of memo D1: one OL class `Machine`, one object, Interleave.** `pc` an enum of positions `s_<i>` listed in preorder plus `done`, one state attribute per (declaration, instance), operations `r<k>_<i>`; `<i>` is the injective M1 id name `opsemIdName`, so names do not move when an element is added (simulator report §8 A3). Memo §6.
+- **R-OPS-8** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **`eval` unrolls at compile time into fully parenthesised JjEL parsed by `parseExpressionStrict`.** Constants fold, unary minus prints as `(0 - x)`. Memo §7.
+- **R-OPS-9** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **Until R-OL-20 is built, a free variable gets a placeholder initial value and `opsemToSmv` drops its `INIT` conjunct.** Isolated in `dropFreeInitials` (`opsemSmv.ts`), deleted when R-OL-20 lands. Adopted by the chat GO of 02:26 (C-2026-12-05-0140). Memo §6.
+- **R-OPS-10** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The semantics text is stored as an annotation of the metamodel beside the syntax record, keyed like it.** Proposed, not built. Memo §8.
+- **R-OPS-11** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **JjTL as a second output of the compiler, deferred to the OL-Core metamodel of R-OL-9.** Memo §9.
+- **R-OPS-12** (2026-12-05, provisional, unattended, evidence: measured, verified: none, reversible: branch).
+  **The module is `frontend/src/model/opsem/`, pure, beside the object layer.** No React, store or DOM; read-only imports from `model/objectLayer/`, `codegen/textual/` and `jjel/`. Code `334268772`. Memo §13.
+
 ## Superate
 
 - R-RAIL-44 (2026-08-13, dark theme sospeso) — superata da D-UI-15 il 2026-10-04: il dark theme non esiste più. Il testo resta al suo posto nella serie R-RAIL perché altre righe lo citano per posizione.

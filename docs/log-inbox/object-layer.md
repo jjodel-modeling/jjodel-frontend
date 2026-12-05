@@ -133,3 +133,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file
 **Notes**: Rollback tag `pre-ol-dcn-3c` on `c637b771b`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1926/result.json`. Back-end ticket #1111 (double write under Sync).
 **Prompt document name**: 2026-12-04 19:26
+
+## 2026-12-05 — feat: operational semantics rules compiled to OL-Core, Tiny gcd (P-2026-12-05-0215)
+**Prompt**: `claude_2026-12-05_0215_prompt_operational_semantics_rules.md`: memo and pure module for a small-step meta-language (attributes, eval, guarded rules) compiled to `OlProgram`, Tiny `gcd` as acceptance with nuXmv oracles.
+**Files touched**: report `648a53386`; memo `db17ea893`, amended in this commit; code `334268772`, 18 new files under `frontend/src/model/opsem/` (opsemTypes, opsemParse, opsemModel, opsemCheck, opsemCompile, opsemSmv, five test files, seven Tiny fixtures); R-OPS-1..12 in `docs/decisions.md`; this inbox; Status of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck exit 0; build exit 0; vitest `src/model/opsem` `src/model/objectLayer` `src/codegen/textual` 59 files, 1732 passed, 3 skipped; no existing file outside `docs/` touched.
+**Out-of-scope changes**: no. 18 code files and four docs, above five: all in the declared scope (new module folder, memo, R-OPS, inbox, Status), listed above.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: nuXmv 2.2.0: gcd 16 reachable, nucleus hash equal, LTL true; free 1504, false, counterexample replayed; overflow halts. Mutation bench 47/47 killed, table in `334268772`, whose body wrongly lists opsemModel among the mutated files (only opsemCheck, opsemCompile, opsemSmv). Names now id-based (A3), memo amended. Memo §7 model of D1..D5 refused by nuXmv verbatim: memo §12.
+**Prompt document name**: 2026-12-05 02:15

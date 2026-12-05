@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0215
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane ol-semantics-rules · 334268772 · report 648a53386 · memo db17ea893 · R-OPS-1..12 · mutation bench 47/47 killed
 Lane: full (new pure module beside the object layer, no critical zone)
 Depends: object layer on the trunk (`frontend/src/model/objectLayer/`, slices 1..3c merged); EBNF import on the trunk (`frontend/src/codegen/textual/ebnfImport.ts`, R-TXT-60..69)
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi

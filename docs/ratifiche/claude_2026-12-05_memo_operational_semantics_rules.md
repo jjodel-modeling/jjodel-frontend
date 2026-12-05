@@ -89,7 +89,8 @@ arm      ::= CLASS [ ID ] ":" expr ;
 `CLASS` and `ID` are both identifiers; a class is an identifier that names a metaclass. Comments run from `--` to the
 end of the line. Keywords: `control start state init where attr block eval rule case of else bool true false done pc
 self`. A `case` arm list ends at the first token that is not `;`, so a `case` is last in its equation or
-parenthesised.
+parenthesised. A `case` picks the first arm, in text order, whose class the subject conforms to (amended in Phase 2:
+not the most specific arm), then `else`.
 
 The sketch's `Block-of-Stmt b` is written `block Stmt b`. The sketch applies `next` to a block inside `entry`; here an
 attribute may have several equations, one per parameter kind, dispatched on the argument (a block, or an object by its
@@ -153,6 +154,8 @@ semantics text; a model-level check also names the M1 object).
 | `unknown-feature` | error | `.f` on an expression whose class is known statically, where neither the class nor a subclass declares `f`. |
 | `unknown-state` | error | `.[v]` where no `state` declaration names `v` for that class. |
 | `unknown-name` | error | an identifier that is no binder, no feature of `self` in an `eval`, no attribute, no domain function. |
+| `navigation` | error | a navigation primitive applied to the wrong kind (`.first` on an object, `.following` or `.block` on a block), or a feature read on a block. Added in Phase 2. |
+| `type` | error | a boolean where an integer is expected or the reverse, in an operator or an assignment, or a position assigned to a state variable. Added in Phase 2. |
 | `misplaced` | error | `pc` or `eval` in an attribute, a start or a state declaration; `.[v]` outside `eval` and rules. |
 | `control` | error | no `control` declaration, or more than one; no `start`, or more than one. |
 | `guard-without-pc` | error | a rule whose guard never reads `pc`: it would fire at every position. |
@@ -169,21 +172,28 @@ semantics text; a model-level check also names the M1 object).
 ## 6. Compilation to `OlProgram`
 
 **Flat case of memo D1, one OL class and one object.** The class `Machine` has the state attributes `pc : enum`
-(the positions `s1 .. sN` in preorder of the M1 containment tree from its roots, then `done`) and one state attribute
+(the positions, one per control instance listed in preorder of the M1 containment tree from its roots, then `done`) and one state attribute
 per (state declaration, M1 instance), typed by that instance's domain. The object is named after the start instance's
 `name` slot when it is an identifier, `main` otherwise; its values give the initial state: `pc` is the start
-expression's position, a variable its initial value. Each (rule, instance) is one operation named `r<k>_<p>` (rule
-number in text order, position or object index), with `pre` the unrolled guard and `body` the parallel assignment,
+expression's position, a variable its initial value. Each (rule, instance) is one operation named `r<k>_<i>` (rule
+number in text order, `<i>` the M1 id name below), with `pre` the unrolled guard and `body` the parallel assignment,
 and a comment that names the rule and the instance. Step mode Interleave.
 
 Why flat: OL-Core types a state attribute per class (`OlAttribute.type`), so two `Var` instances with two domains
 cannot be two objects of one OL class; one OL class per M1 variable would buy nothing. And there is no global
 variable in OL-Core, so `pc` must live on one object anyway. The flat case is the program graph of memo D1 and gives
-memo §7's model up to names: for `gcd`, `gcd_pc : {s1, s2, s3, s4, done}`, `gcd_a : 0..15`, `gcd_b : 0..15`,
+memo §7's model up to names: for `gcd`, `gcd_pc` an enum of the four statements plus `done` (memo §7's `s1 .. s4` in
+the same order), `gcd_a : 0..15`, `gcd_b : 0..15`,
 `gcd_even : boolean`.
 
 A state variable is named after its instance's `name` slot when that is an identifier, unique and not `pc`, and the
-class has one state declaration; otherwise `<name>_<state>`, or `v<k>_<state>`. The result carries the trace: position
+class has one state declaration; otherwise `<name|v>_<state>_<i>`, with `<i>` the M1 id name.
+
+**Names are a function of M1 ids (amended in Phase 2).** The memo first numbered positions `s1 .. sN` by preorder;
+the simulator report (§8 A3) needs names that do not move when an element is added elsewhere, so a name depends only
+on the M1 id and the rule number: a position is `s_<i>`, an operation `r<k>_<i>`, where `<i> = opsemIdName(id)` keeps
+letters and digits, writes `_` as `__` and any other character as `_x<hex>_`. The map is injective, so two ids never
+share a name. The listing order of the enum stays preorder, `done` last. The result carries the trace: position
 name to M1 id, state attribute to (M1 id, state name), operation to (rule, M1 id), the trace D4 needs to show a step on
 the text.
 
@@ -208,7 +218,10 @@ its body with `self = x`; a bare identifier there is first the binder, then a fe
 fold; otherwise they build the OL expression, printed fully parenthesised as JjEL (`=` as `==`, `&` as `and`, `|` as
 `or`, `!` as `not`) and parsed with `parseExpressionStrict`. A position is the string literal of its enum name. An
 `eval` that reaches the pair it is unrolling is `attr-cycle`. For `gcd`, `eval` of the `while` condition gives
-`not (self.[a] == self.[b])`, and the guard of rule 2 at `s1` is `(self.[pc] == 's1') and (not (self.[a] == self.[b]))`.
+`not (self.[a] == self.[b])`, and the guard of rule 2 at the `while` (memo §7's `s1`) is
+`(self.[pc] == 's_<i>') and (not (self.[a] == self.[b]))`. A unary minus, and a negative integer constant, print as
+`(0 - x)`, since the JjEL expression parser has no unary minus (amended in Phase 2: memo §7 writes `(-x)`). `&` and `|`
+with one boolean constant side fold to the other side or to the constant.
 
 ## 8. Where the semantics text lives in a project
 
@@ -258,6 +271,11 @@ reachable set equal by hash to a full search of the OL nucleus and to §7's reac
 counterexample replayed step by step on the nucleus; a program that writes past a range bound halts. Every check and
 every compiler rule of section 5 and 6 has a test that a mutation kills.
 
+**Finding (Phase 2).** Memo §7's model, in the memo of D1 to D5, is refused verbatim by nuXmv 2.2.0: "cannot assign
+value -8 to variable a". nuXmv checks the range of `a - b` over every state, not only the reachable ones where the
+branch condition holds. The fixture `memo7.smv` keeps the model verbatim and the oracle records the refusal; the oracle
+runs a copy whose two assignment cases carry their branch condition (`pc = s3 & a > b`, `pc = s4 & a <= b`), which
+changes no reachable transition. The compiled `.smv` of `gcd` is accepted by nuXmv as printed.
 ## 13. Provisional decisions for ratification
 
 1. **OPS-1** Three levels (attributes, `eval`, rules) and the position restriction (section 2).
@@ -269,8 +287,9 @@ every compiler rule of section 5 and 6 has a test that a mutation kills.
 5. **OPS-5** A `start` declaration with exactly one instance of its class.
 6. **OPS-6** The static checks of section 5, with overlapping guards a warning decided by enumeration up to 65536
    valuations.
-7. **OPS-7** The flat case: one OL class `Machine`, one object, `pc` an enum of `s1 .. sN` in preorder plus `done`,
-   one state attribute per (declaration, instance), operations `r<k>_<p>`, Interleave.
+7. **OPS-7** The flat case: one OL class `Machine`, one object, `pc` an enum of positions `s_<i>` listed in preorder
+   plus `done`, one state attribute per (declaration, instance), operations `r<k>_<i>`, `<i>` the injective M1 id name
+   (amended in Phase 2 after the simulator report §8 A3; first written as `s1 .. sN` by preorder), Interleave.
 8. **OPS-8** `eval` unrolls at compile time into fully parenthesised JjEL parsed by `parseExpressionStrict`.
 9. **OPS-9** Until R-OL-20 is built: placeholder initial values and an `INIT` post-pass in `opsemToSmv`, deleted when
    it lands.
