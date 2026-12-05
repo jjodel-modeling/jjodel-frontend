@@ -27,6 +27,10 @@
  *   fired step: each state variable is replaced by its next value, the guarded
  *   value of the branch under Interleave, the `case` without its stop branch
  *   under Sync (gated by some enabledness, so a stutter never halts);
+ * - a state variable without an initial value has no `INIT` conjunct and
+ *   starts anywhere in its domain (R-OL-20);
+ * - `terminatedWhen` (R-OL-21) is the last `DEFINE`, `terminated`, which
+ *   tells termination from deadlock; absent, nothing is printed;
  * - the user properties with the same naming (§4.6).
  *
  * Every identifier and constant it emits is checked against every other:
@@ -53,7 +57,7 @@ export type OlSmvName =
     | { readonly kind: 'halt'; readonly object: string | null; readonly operation: string | null }
     | { readonly kind: 'event'; readonly name: string }
     | { readonly kind: 'literal'; readonly name: string }
-    | { readonly kind: 'fixed'; readonly name: 'sel' | 'ev' | 'eps' | 'idle' | 'halted' | 'any_enabled' };
+    | { readonly kind: 'fixed'; readonly name: 'sel' | 'ev' | 'eps' | 'idle' | 'halted' | 'any_enabled' | 'terminated' };
 
 export type OlSmvResult =
     | { readonly ok: true; readonly smv: string; readonly names: ReadonlyMap<string, OlSmvName> }
@@ -72,6 +76,7 @@ const KEYWORDS = new Set([
 ]);
 
 const HALTED = 'halted';
+const TERMINATED = 'terminated';
 
 class Namespace {
     readonly names = new Map<string, OlSmvName>();
@@ -201,9 +206,9 @@ function guarded(w: OlWrite, value: string, where: string): string {
     return `(${boolText(w.guard, where)} ? ${value} : ${smvStateName(w.object, w.attribute)})`;
 }
 
-function initialText(v: OlFlatProgram['stateVars'][number]): string {
+function initialText(v: OlFlatProgram['stateVars'][number], initial: JjelExpression): string {
     const where = `initial value of ${v.object}.${v.attribute}`;
-    const x = tr(v.initial, where);
+    const x = tr(initial, where);
     if (!olAssignable(x.type, olSmvType(v.type))) throw new SmvTranslationDefect(`${where} does not fit ${olTypeText(v.type)}`);
     if (v.type.kind === 'range') {
         const n = Number(x.text);
@@ -289,6 +294,7 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
     if (hasEvents) ns.identifier('ev', { kind: 'fixed', name: 'ev' });
     ns.identifier(HALTED, { kind: 'fixed', name: 'halted' });
     if (interleave) ns.identifier('any_enabled', { kind: 'fixed', name: 'any_enabled' });
+    if (p.terminatedWhen) ns.identifier(TERMINATED, { kind: 'fixed', name: 'terminated' });
     if (interleave) ns.constant('idle', { kind: 'fixed', name: 'idle' });
     if (hasEvents) ns.constant('eps', { kind: 'fixed', name: 'eps' });
     for (const e of p.events) ns.constant(e, { kind: 'event', name: e });
@@ -384,7 +390,12 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
     }
 
     const inits: string[] = [];
-    for (const v of p.stateVars) attempt(() => inits.push(initialText(v)));
+    // R-OL-20: a variable without an initial value adds no conjunct.
+    for (const v of p.stateVars) { const init = v.initial; if (init) attempt(() => inits.push(initialText(v, init))); }
+
+    // R-OL-21: the termination predicate.
+    const terminated: string[] = [];
+    if (p.terminatedWhen) attempt(() => terminated.push(boolText(p.terminatedWhen!, 'terminatedWhen')));
 
     const specs: string[] = [];
     for (const [i, s] of p.properties.entries()) {
@@ -429,6 +440,7 @@ function print(p: OlFlatProgram, defects: OlDefect[], extras: ReadonlyMap<string
     if (interleave) defines.push(`any_enabled := ${disj(p.operations.map(enabledName))};`);
     if (interleave) for (const op of p.operations) { const hs = halts.get(op)!; if (hs.length > 0) defines.push(`${haltName(op)} := ${disj(hs)};`); }
     if (!interleave && syncHalts.length > 0) defines.push(`halting := ${disj(syncHalts)};`);
+    for (const t of terminated) defines.push(`${TERMINATED} := ${t};`);
     lines.push('DEFINE', ...defines.map(x => `  ${x}`));
 
     lines.push('INIT', `  ${conj([...inits, `!${HALTED}`])};`);

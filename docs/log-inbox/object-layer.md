@@ -133,3 +133,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: object-layer module and docs only, no UI file
 **Notes**: Rollback tag `pre-ol-dcn-3c` on `c637b771b`. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1926/result.json`. Back-end ticket #1111 (double write under Sync).
 **Prompt document name**: 2026-12-04 19:26
+
+## 2026-12-05 — feat: OL-Core unconstrained initial values and terminatedWhen (P-2026-12-05-0228)
+**Prompt**: P-2026-12-05-0228: R-OL-20, a state attribute without an initial value starts unconstrained (no `no-initial` defect, no `INIT` conjunct), and R-OL-21, `OlProgram.terminatedWhen` printed as `DEFINE terminated`; goldens and oracles byte-identical; nuXmv evidence; Phase 1 report then Phase 2 in cascade.
+**Files touched**: `df7b0cf95` discovery report (new); `6c731f469` `olTypes.ts`, `olFlatten.ts`, `olToSmv.ts`, `olPrint.ts`, `__tests__/olInitialTerminated.test.ts` (new); docs commit: this inbox, the prompt's `Status:`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck 0, build 0, vitest objectLayer 206/206, no fixture touched. nuXmv 2.2.0, both modes: free c_n takes 0..3 in one-state traces; INVARSPEC !terminated refuted at c_n = 3. Bench 9/9. R-OL-23 puts #1111 first; Alfonso suspended the ordering 02:07, C-2026-12-05-0140 scheduled this. Prompt subject 105 chars, shortened for the 72-char gate. `OlStateVar.initial` required to optional, asked by the prompt (rule 11).
+**Prompt document name**: 2026-12-05 02:28
