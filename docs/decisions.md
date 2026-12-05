@@ -8743,6 +8743,26 @@ Alfonso answered «decidi tu» on Q6 and Q7 in the project chat at 14:04; the ch
   Sync for a target written twice by two operations of one step (the `case` of `next`), so without the halt the
   `.smv` would allow a step the nucleus refuses; back-end ticket #1111, `olToSmv.ts` unchanged here. Code
   `0c2b68374`, parity with nuXmv in `a464f289d`; report `docs/discovery/discovery_2026-12-04_object_layer_dcn_3c.md` §8.
+- **R-OL-20** (2026-12-05, ratified by Alfonso 01:52 «ok alle raccomandazioni» on docs/ratifiche/claude_2026-12-05_memo_olcore_textual_answers.md, evidence: read, verified: none, reversible: trunk).
+  **A state attribute without an initial value starts unconstrained (D3a).** The back end emits no `init(...)` for it and
+  the simulator resolves it through the Choices policy. Amends note §3.3 and the `no-initial` defect of `olFlatten.ts`;
+  additive, existing goldens unchanged. Memo §2.
+- **R-OL-21** (2026-12-05, ratified by Alfonso 01:52 «ok alle raccomandazioni» on docs/ratifiche/claude_2026-12-05_memo_olcore_textual_answers.md, evidence: read, verified: none, reversible: trunk).
+  **`OlProgram.terminatedWhen` separates termination from deadlock.** An optional predicate, printed as
+  `DEFINE terminated` and read by the simulator to report Terminated instead of Deadlock when nothing is enabled;
+  `halted` stays the defect flag. For Tiny, `pc = done`. Analogous to `simTerminal` (R-SIM-26..28). Memo §2.
+- **R-OL-22** (2026-12-05, ratified by Alfonso 01:52 «ok alle raccomandazioni» on docs/ratifiche/claude_2026-12-05_memo_olcore_textual_answers.md, evidence: read, verified: none, reversible: trunk).
+  **The simulator executes OL-Core through a third nucleus that interprets `OlProgram`.** Reached from the OL-Core
+  metamodel through the R-OL-9 bridge, instead of binding OL-Core to the simulation STC; identity (note §2) holds by
+  construction. D2 (role Variable) stays decided, its motivation narrowed to diagrammatic languages with declared
+  variables. To be agreed with the simulator owner chat before any lane. Memo §2.
+- **R-OL-23** (2026-12-05, ratified by Alfonso 01:52 «ok alle raccomandazioni» on docs/ratifiche/claude_2026-12-05_memo_olcore_textual_answers.md, evidence: read, verified: none, reversible: trunk).
+  **Order of the object-layer front.** Ticket #1111, then R-OL-9 with R-OL-20 and R-OL-21, then a read-only
+  discovery on whether JjTL can express Tiny's control derivation, then the Tiny to OL-Core transformation. Memo §2.
+- **R-OL-24** (2026-12-05, ratified by Alfonso 01:52 «ok alle raccomandazioni» on docs/ratifiche/claude_2026-12-05_memo_olcore_textual_answers.md, evidence: read, verified: none, reversible: trunk).
+  **Ownership of the textual path.** The object-layer front owns the OL-Core metamodel, the Tiny to OL-Core
+  transformation and its parity oracle; the textual/codegen front owns Tiny's grammar, the import and the text to
+  model trace of D4; later textual languages are transformed by their owners, on Tiny's model. Memo §2.
 
 ## R-HWF: the hardware design chain, Brief to Transaction-Level Modeling to SyncRTL (decisions 2026-12-04)
 
