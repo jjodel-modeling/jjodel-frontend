@@ -1,0 +1,133 @@
+/**
+ * opsemMonaco — the Monaco language of the operational semantics text and its problems, for the Semantics mode of the
+ * Text tab (lane L4, P-2026-12-05-0343; memo docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md §4-§5).
+ *
+ * The tokens come from the memo's concrete syntax, the keywords from `OPSEM_KEYWORDS`. The Monarch's postfix is
+ * `.jjscript`, so the Text tab's theme (textualMonaco.ts, the JjTL palette under `jjscriptThemeRules`) colours it with no
+ * rule of its own. A diagnostic of `lintOpsem` carries a start only; `opsemProblems` gives it an end: the identifier
+ * that starts there, else one character, or the name the message quotes when the line holds it. Pure but for `registerOpsemMonaco`, which takes Monaco as an argument.
+ */
+
+import type * as Monaco from 'monaco-editor';
+import { lintOpsem } from '../../../model/opsem/opsemCompile';
+import { OPSEM_KEYWORDS, OPSEM_PRIMITIVES } from '../../../model/opsem/opsemTypes';
+import type { OpsemSeverity } from '../../../model/opsem/opsemTypes';
+import type { TextMetamodel } from '../metamodel';
+
+export const OPSEM_LANGUAGE_ID = 'jjodel-opsem';
+
+/** The marker owner of the Semantics mode's lint. */
+export const OPSEM_MARKER_OWNER = 'jjodel-opsem-lint';
+
+/** The pause in typing before the text is linted again. */
+export const OPSEM_LINT_DELAY_MS = 300;
+
+/** One finding of the lint, located on a range of the text: 1-based lines and columns, the end exclusive. */
+export interface OpsemProblem {
+    readonly severity: OpsemSeverity;
+    readonly code: string;
+    readonly message: string;
+    readonly startLine: number;
+    readonly startCol: number;
+    readonly endLine: number;
+    readonly endCol: number;
+}
+
+const IDENT = /[A-Za-z0-9_]/;
+
+/** The range of a diagnostic at (`line`, `col`): the identifier starting there, else one character, clamped to the text. */
+export function opsemProblemRange(lines: readonly string[], line: number, col: number): { readonly line: number; readonly startCol: number; readonly endCol: number } {
+    const l = Math.min(Math.max(1, line), Math.max(1, lines.length));
+    const text = lines[l - 1] ?? '';
+    const start = Math.min(Math.max(1, col), text.length + 1);
+    let end = start;
+    while (end - 1 < text.length && IDENT.test(text.charAt(end - 1))) end++;
+    if (end === start) end = start + 1;
+    return { line: l, startCol: start, endCol: end };
+}
+
+/**
+ * The range of a finding that quotes a name (`no class 'Stmtx'`, `no feature '.f'`): the first whole-word occurrence of
+ * the name on its line at or after the located column, since the checker locates some findings at their declaration's
+ * start; else `opsemProblemRange`.
+ */
+export function opsemNamedRange(lines: readonly string[], line: number, col: number, message: string): { readonly line: number; readonly startCol: number; readonly endCol: number } {
+    const r = opsemProblemRange(lines, line, col);
+    const name = /'\.?\[?([A-Za-z_]\w*)\]?'/.exec(message)?.[1];
+    if (!name) return r;
+    const text = lines[r.line - 1] ?? '';
+    const found = new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, 'g');
+    found.lastIndex = r.startCol - 1;
+    const m = found.exec(text);
+    return m ? { line: r.line, startCol: m.index + 1, endCol: m.index + 1 + name.length } : r;
+}
+
+/** The lint of `text` against `mm` (parse, then check), each finding with its range. */
+export function opsemProblems(text: string, mm: TextMetamodel): readonly OpsemProblem[] {
+    if (text.trim() === '') return [];
+    const lines = text.split(/\r?\n/);
+    return lintOpsem(text, mm).diagnostics.map(d => {
+        const r = opsemNamedRange(lines, d.line, d.col, d.message);
+        return {
+            severity: d.severity, code: d.code, message: d.object ? `${d.message} (${d.object})` : d.message,
+            startLine: r.line, startCol: r.startCol, endLine: r.line, endCol: r.endCol,
+        };
+    });
+}
+
+/** «N errors, M warnings», the head of the problems list. */
+export function opsemProblemCounts(problems: readonly OpsemProblem[]): string {
+    const errors = problems.filter(p => p.severity === 'error').length;
+    const warnings = problems.length - errors;
+    return `${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`;
+}
+
+/** The markers of `problems`: an error red, a warning amber (Monaco's own severities). */
+export function opsemMarkers(monaco: typeof Monaco, problems: readonly OpsemProblem[]): Monaco.editor.IMarkerData[] {
+    return problems.map(p => ({
+        severity: p.severity === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+        message: p.message, code: p.code, source: 'semantics',
+        startLineNumber: p.startLine, startColumn: p.startCol, endLineNumber: p.endLine, endColumn: p.endCol,
+    }));
+}
+
+/** The concrete syntax of memo §4: `--` comments, keywords, classes capitalised, the operators and the effects. */
+const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
+    tokenPostfix: '.jjscript',
+    keywords: [...OPSEM_KEYWORDS],
+    constants: ['true', 'false', 'done'],
+    primitives: [...OPSEM_PRIMITIVES],
+    tokenizer: {
+        root: [
+            [/--.*$/, 'comment'],
+            [/\d+/, 'number'],
+            [/[A-Za-z_]\w*/, {
+                cases: {
+                    '@constants': 'constant.language',
+                    '@keywords': 'keyword',
+                    '@primitives': 'support.function',
+                    '~[A-Z]\\w*': 'type.identifier',
+                    '@default': 'identifier',
+                },
+            }],
+            [/->|:=/, 'operator.arrow'],
+            [/\?\?|!=|<=|>=|\.\.|[=<>+\-*!&|]/, 'operator'],
+            [/\.\[|[[\](),;:.]/, 'delimiter'],
+        ],
+    },
+};
+
+let registered = false;
+
+/** Registers the language once; the Text tab's `registerTextualMonaco` defines the theme it is shown in. */
+export function registerOpsemMonaco(monaco: typeof Monaco): void {
+    if (registered) return;
+    registered = true;
+    monaco.languages.register({ id: OPSEM_LANGUAGE_ID });
+    monaco.languages.setMonarchTokensProvider(OPSEM_LANGUAGE_ID, OPSEM_MONARCH);
+    monaco.languages.setLanguageConfiguration(OPSEM_LANGUAGE_ID, {
+        comments: { lineComment: '--' },
+        brackets: [['(', ')'], ['[', ']']],
+        autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }],
+    });
+}
