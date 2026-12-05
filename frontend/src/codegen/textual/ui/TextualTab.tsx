@@ -29,6 +29,8 @@ import type { OnMount } from '@monaco-editor/react';
 import { PinnedHoverCard } from './PinnedHoverCard';
 import { buildEvalContext } from '../../../jjscript';
 import { evalContextFor } from '../../../components/editor-v2/sim/simBridge';
+import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
+import type { OlTextMarks } from '../../../components/editor-v2/sim/simOlRuns';
 import DockManager from '../../../components/abstract/DockManager';
 import { groupOfTab, modelGroups } from '../../../components/abstract/tabs/dockGroups';
 import { modelOfTabId } from '../../../components/abstract/tabs/modelTabId';
@@ -1136,6 +1138,45 @@ function ConformanceReader({ use, modelId, onRead }: { readonly use: Conformance
     return null;
 }
 
+/** Lane L5: follows the sim version and hands each bump on, so the tab itself does not re-render on a step; renders nothing. */
+function SimRunReader({ onBump }: { readonly onBump: () => void }) {
+    const version = useSimVersion();
+    useEffect(() => onBump(), [version]);
+    return null;
+}
+
+/** Lane L5 (P-2026-12-05-0522): one mark of an OL run on the text, at an offset of it. */
+export interface SimRunMark {
+    /** `current`: the line of the statement the run is at; `value`: a variable's value after its declaration. */
+    readonly kind: 'current' | 'value';
+    readonly at: number;
+    /** `= 12`, for a value. */
+    readonly label?: string;
+    /** The step shown wrote the value. */
+    readonly changed?: boolean;
+}
+
+/**
+ * Lane L5: the marks of an OL run on `text`, through the carried spans: the start of the current statement's span (one
+ * line is lit, never a `while`'s whole body), and the end of each variable declaration's span, trailing blanks off,
+ * with `= value`. An id no span carries paints nothing.
+ */
+export function simRunMarks(text: string, spans: readonly ObjectSpan[], marks: OlTextMarks): SimRunMark[] {
+    const byId = new Map<string, ObjectSpan>();
+    for (const s of spans) if (!byId.has(s.id)) byId.set(s.id, s);
+    const out: SimRunMark[] = [];
+    const current = marks.current === null ? undefined : byId.get(marks.current);
+    if (current) out.push({ kind: 'current', at: current.start });
+    for (const v of marks.values) {
+        const s = byId.get(v.id);
+        if (!s) continue;
+        let end = s.end;
+        while (end > s.start && /\s/.test(text[end - 1])) end--;
+        out.push({ kind: 'value', at: end, label: `= ${v.value === null ? '\u2014' : String(v.value)}`, changed: v.changed });
+    }
+    return out;
+}
+
 /** The context key that sends Cmd/Ctrl+Z to the app's undo: set while the text holds no pending edit (R-TXT-26). */
 const APP_UNDO_KEY = 'textualNoPendingEdit';
 
@@ -1333,7 +1374,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
     const [nav, setNav] = useState<{ readonly editor: MonacoEditor; readonly session: TextualSession | null } | null>(null);
     // Step B1: the parse and analysis of the text's current version, shared by the providers and the typing pause.
     const sessionRef = useRef<TextualSession | null>(null);
-    const handlers = useRef<{ read: () => void; content: (changes: readonly ContentChange[]) => void; cursor: () => void; caret: () => void; canvas: (elementIds: readonly string[]) => void; reveal: (elementId: string, featureName?: string) => void }>({ read: () => {}, content: () => {}, cursor: () => {}, caret: () => {}, canvas: () => {}, reveal: () => {} });
+    const handlers = useRef<{ read: () => void; content: (changes: readonly ContentChange[]) => void; cursor: () => void; caret: () => void; canvas: (elementIds: readonly string[]) => void; reveal: (elementId: string, featureName?: string) => void; simRun: () => void }>({ read: () => {}, content: () => {}, cursor: () => {}, caret: () => {}, canvas: () => {}, reveal: () => {}, simRun: () => {} });
     const pause = useMemo(() => pauseOf(APPLY_DELAY_MS, () => handlers.current.read()), []);
     useEffect(() => () => pause.cancel(), [pause]);
     // E2a (R-TXT-54): a caret the user moved selects its object on the canvas after a short wait; the last id it selected.
@@ -1345,6 +1386,9 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
     const canvasHighlightRef = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null);
     // F2 (R-TXT-55 F6, F12): the origin of the generated span last clicked, its feature's line highlighted in the same collection.
     const revealRef = useRef<{ readonly id: string; readonly feature?: string } | null>(null);
+    // Lane L5 (P-2026-12-05-0522): the OL run's marks, a collection of their own; the statement last revealed.
+    const simRunRef = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null);
+    const simCurrentRef = useRef<string | null>(null);
 
     const setDecorations = (spans: readonly ObjectSpan[]): void => {
         const editor = editorRef.current;
@@ -1364,6 +1408,55 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         setConformanceMarkers();
         setRuleMarkers();
         paintCanvasSelection(false);
+        paintSimRun();
+    };
+
+    /**
+     * Lane L5: the OL run of the model on its text, on the step the run shows (`getSimOlText`, the slider and step back
+     * included): the current statement's line lit with an arrow in the decorations lane, each variable's value after its
+     * declaration, emphasized when the step shown wrote it. Read-only while the run lives (an edit would end it,
+     * R-SIM-13). The statement is revealed when it changed and is out of view, never on a mere repaint.
+     */
+    const paintSimRun = (): void => {
+        const editor = editorRef.current;
+        const monaco = monacoRef.current;
+        const m = editor?.getModel();
+        const marks = simRunRef.current;
+        if (!editor || !monaco || !m || !marks) return;
+        const run = getSimOlText(modelId);
+        editor.updateOptions({ readOnly: run !== null });
+        if (!run) {
+            marks.clear();
+            simCurrentRef.current = null;
+            return;
+        }
+        let current: InstanceType<typeof monaco.Range> | null = null;
+        marks.set(simRunMarks(m.getValue(), carriedSpans(), run).map(k => {
+            const p = m.getPositionAt(k.at);
+            if (k.kind === 'current') {
+                current = new monaco.Range(p.lineNumber, 1, p.lineNumber, 1);
+                return {
+                    range: current,
+                    options: {
+                        isWholeLine: true,
+                        className: 'textual-tab__sim-current',
+                        linesDecorationsClassName: 'textual-tab__sim-current-glyph',
+                        overviewRuler: { color: { id: 'editorOverviewRuler.selectionHighlightForeground' }, position: monaco.editor.OverviewRulerLane.Left },
+                    },
+                };
+            }
+            return {
+                range: new monaco.Range(p.lineNumber, p.column, p.lineNumber, p.column),
+                options: {
+                    showIfCollapsed: true,
+                    after: { content: ` ${k.label ?? ''}`, inlineClassName: 'textual-tab__sim-value' + (k.changed ? ' textual-tab__sim-value--changed' : '') },
+                },
+            };
+        }));
+        if (run.current !== simCurrentRef.current) {
+            simCurrentRef.current = run.current;
+            if (current) editor.revealRangeInCenterIfOutsideViewport(current, monaco.editor.ScrollType.Smooth);
+        }
     };
 
     /**
@@ -1804,6 +1897,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
 
     handlers.current = {
         read: () => readEdit(),
+        simRun: () => paintSimRun(),
         content: changes => {
             if (rewritingRef.current) return;
             setImported(null);
@@ -2001,6 +2095,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         editorRef.current = editor;
         monacoRef.current = monaco;
         canvasHighlightRef.current = editor.createDecorationsCollection();
+        simRunRef.current = editor.createDecorationsCollection();
         const m = editor.getModel();
         if (ui && m) {
             const session = ui.openTextualSession(m, { base: () => readRef.current.base, keep: () => carriedRefs() });
@@ -2216,6 +2311,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                             </TextNavigator>
                             {ui && nav && monacoRef.current && <PinnedHoverCard editor={nav.editor} monaco={monacoRef.current} ui={ui} notation={view.ebnf} />}
                             {conformance && <ConformanceReader use={conformance.use} modelId={modelId} onRead={onViolations} />}
+                            <SimRunReader onBump={() => handlers.current.simRun()} />
                         </div>
                         {mode === 'ebnf' && ui && (
                             <div className="textual-tab__layer">

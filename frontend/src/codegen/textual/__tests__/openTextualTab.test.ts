@@ -25,7 +25,8 @@ vi.mock('../../../pages/components/Navbar', () => ({ createM1: () => null }));
 vi.mock('../../../components/Toast/toastDispatch', () => ({ toast: {} }));
 vi.mock('../ui/TextualTab', () => ({ default: () => null, NewTextualTab: () => null }));
 
-import { openTextualTab, textualPlacement, textualTabId, writeTextualSyntax } from '../ui/openTextualTab';
+import { besideGroupAction, openSemantics, openTextualTab, openTextualTabBeside, textualPlacement, textualTabId, writeTextualSyntax } from '../ui/openTextualTab';
+import { resetDockGroups, splitRightInProgress } from '../../../components/abstract/tabs/dockGroups';
 import { encodeSyntax, TEXTUAL_SYNTAX_KEY, withStyleBase } from '../syntaxRecord';
 import type { SyntaxAnnotations } from '../annotations';
 
@@ -149,5 +150,54 @@ describe('E9 (R-TXT-54): the Text tab opens beside its model\'s canvas', () => {
         openTextualTab('m', 'Library');
         const tab = (fake.open.mock.calls[0] as unknown[])[1] as any;
         expect(String(tab.title.props.className).split(/\s+/)).toContain('not-pinned');
+    });
+});
+
+describe('lane L5 (P-2026-12-05-0522): the Text tab beside the canvas, for «Edit semantics…» and for a run', () => {
+    const TXT = textualTabId('m');
+    const moves = (dock: any) => dock.moves.map((m: any) => [m.tab.id, m.target.tabs.map((t: any) => t.id), m.direction]);
+
+    it('one group: a Split Right of the anchor (mutant: into the anchor group, the third tab)', () => {
+        expect(besideGroupAction([['mm', 'm']], 0, TXT)).toEqual({ kind: 'split', group: 0 });
+    });
+
+    it('a group right of the anchor: into it, no new split (mutant: always split)', () => {
+        expect(besideGroupAction([['mm', 'm'], ['n']], 0, TXT)).toEqual({ kind: 'into', group: 1 });
+    });
+
+    it('already in another group: brought forward there; behind the canvas in the anchor: moved out (mutant: the anchor test dropped)', () => {
+        expect(besideGroupAction([['m'], [TXT]], 0, TXT)).toEqual({ kind: 'activate' });
+        expect(besideGroupAction([['m', TXT]], 0, TXT)).toEqual({ kind: 'split', group: 0 });
+        expect(besideGroupAction([], -1, TXT)).toEqual({ kind: 'none' });
+    });
+
+    it('openTextualTabBeside splits right of the group showing the metamodel, inside withSplitRight (mutant: openTextualTab called, the tab lands as a third tab)', () => {
+        resetDockGroups();
+        const dock = fakeDock([{ tabs: ['mm', 'n'], active: 'mm' }]);
+        const splitting: boolean[] = [];
+        const move = dock.dockMove;
+        dock.dockMove = (tab: any, target: any, direction: string) => { splitting.push(splitRightInProgress()); move(tab, target, direction); };
+        fake.dock = dock;
+        expect(openTextualTabBeside('m')).toBe(true);
+        expect(moves(dock)).toEqual([[TXT, ['mm', 'n'], 'right']]);
+        expect(splitting).toEqual([true]);
+        expect(fake.open).not.toHaveBeenCalled();
+    });
+
+    it('openTextualTabBeside anchors on the group holding the model\'s canvas, not the first group (mutant: the active group always)', () => {
+        resetDockGroups();
+        const dock = fakeDock([{ tabs: ['mm'] }, { tabs: ['m'] }, { tabs: ['n'] }]);
+        fake.dock = dock;
+        expect(openTextualTabBeside('m')).toBe(true);
+        expect(moves(dock)).toEqual([[TXT, ['n'], 'middle']]);
+    });
+
+    it('openSemantics places the Text tab beside the metamodel, not as one more tab of its group (mutant: openTextualTab called)', () => {
+        resetDockGroups();
+        const dock = fakeDock([{ tabs: ['mm'], active: 'mm' }]);
+        fake.dock = dock;
+        expect(openSemantics('mm')).toBe(true);
+        expect(moves(dock)).toEqual([[TXT, ['mm'], 'right']]);
+        expect(fake.open).not.toHaveBeenCalled();
     });
 });

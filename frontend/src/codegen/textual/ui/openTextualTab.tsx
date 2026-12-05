@@ -26,6 +26,8 @@ import type { DockLayout, TabData } from 'rc-dock';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import DockManager from '../../../components/abstract/DockManager';
+import { activeGroup, modelGroups, withSplitRight } from '../../../components/abstract/tabs/dockGroups';
+import { modelOfTabId } from '../../../components/abstract/tabs/modelTabId';
 import { DUser, L, LPointerTargetable, U, store } from '../../../joiner';
 import type { LModel, LProject } from '../../../joiner';
 import { COMMIT } from '../../../redux/action/action';
@@ -146,7 +148,7 @@ export function openSemantics(metamodelId: string): boolean {
     const open = semanticsOpeners.get(tabId);
     if (open) open();
     else pendingSemantics.add(tabId);
-    if (openTextualTab(modelId, metamodelLabel(lookup[metamodelId]))) return true;
+    if (openTextualTabBeside(modelId)) return true;
     pendingSemantics.delete(tabId);
     return false;
 }
@@ -166,12 +168,57 @@ export function textualPlacement(dock: DockLayout, modelId: string): TextualPlac
     return canvas !== null && panel === panelOf(dock, canvas) ? 'move-beside' : 'activate';
 }
 
-/** Opens, or brings forward, the Text tab of `modelId`, titled with `label`; false when the dock or the model is missing. */
-export function openTextualTab(modelId: string, label: string): boolean {
+/**
+ * Lane L5 (P-2026-12-05-0522): where `openTextualTabBeside` puts the Text tab, given the editor groups left to right (their
+ * tab ids) and the index of the anchor group, the one showing the canvas. Already in another group: brought forward
+ * there (`activate`). Otherwise into the group right of the anchor when there is one (`into`), else a Split Right of the
+ * anchor (`split`). `none` without an anchor: the caller opens it as `openTextualTab` does.
+ */
+export type BesideGroupAction =
+    | { readonly kind: 'none' }
+    | { readonly kind: 'activate' }
+    | { readonly kind: 'into'; readonly group: number }
+    | { readonly kind: 'split'; readonly group: number };
+
+export function besideGroupAction(groups: readonly (readonly string[])[], anchor: number, tabId: string): BesideGroupAction {
+    if (anchor < 0 || anchor >= groups.length) return { kind: 'none' };
+    const at = groups.findIndex(g => g.includes(tabId));
+    if (at >= 0 && at !== anchor) return { kind: 'activate' };
+    if (anchor + 1 < groups.length) return { kind: 'into', group: anchor + 1 };
+    return { kind: 'split', group: anchor };
+}
+
+/**
+ * Lane L5: the Text tab of `modelId` beside the canvas, in a group of its own, for «Edit semantics…» and for an
+ * operational-semantics run, not as one more tab of the canvas's group (the note of P-2026-12-05-0343). The anchor is the
+ * group holding a tab of the model, else the active group (the metamodel's canvas, where «Edit semantics…» is
+ * pressed). False when the dock or the model is missing.
+ */
+export function openTextualTabBeside(modelId: string): boolean {
     const dock = DockManager.dock;
-    if (!dock || !modelId) return false;
+    const lookup = lookupOf();
+    const model = modelId ? lookup[modelId] : undefined;
+    if (!dock || !model) return false;
+    const label = metamodelLabel(lookup[model.instanceof]);
+    const id = textualTabId(modelId);
+    const layout = dock.getLayout();
+    const groups = modelGroups(layout);
+    const own = groups.find(g => g.tabs.some(t => typeof t?.id === 'string' && t.id !== id && modelOfTabId(t.id) === modelId));
+    const anchorGroup = own ?? activeGroup(layout);
+    const action = besideGroupAction(groups.map(g => g.tabs.map(t => t?.id ?? '')), anchorGroup ? groups.indexOf(anchorGroup) : -1, id);
+    if (action.kind === 'none' || action.kind === 'activate') return openTextualTab(modelId, label);
+    const tab = (dock.find(id) as TabData | undefined) ?? textualTabOf(modelId, label);
+    if (!tab) return false;
+    const target = groups[action.group] as any;
+    if (action.kind === 'into') dock.dockMove(tab, target, 'middle');
+    else withSplitRight(() => dock.dockMove(tab, target, 'right'));
+    return true;
+}
+
+/** The Text tab of `modelId`, titled with `label`; null when the model is missing. */
+function textualTabOf(modelId: string, label: string): (TabData & AppBarTabHooks) | null {
     const model = lookupOf()[modelId];
-    if (!model) return false;
+    if (!model) return null;
     const id = textualTabId(modelId);
     const name = nameOf(model) ?? 'Unnamed';
     const appBar: AppBarTabHooks = {
@@ -192,9 +239,18 @@ export function openTextualTab(modelId: string, label: string): boolean {
         title: <div className="tab-title active-on-mouseenter not-pinned" data-type="textual">{`${name} · ${label}`}</div>,
         content: <TextualTab key={id} modelId={modelId} label={label} tabId={id} writeSyntax={writeTextualSyntax} semantics={SEMANTICS_ACCESS} />,
     };
+    return tab;
+}
+
+/** Opens, or brings forward, the Text tab of `modelId`, titled with `label`; false when the dock or the model is missing. */
+export function openTextualTab(modelId: string, label: string): boolean {
+    const dock = DockManager.dock;
+    if (!dock || !modelId) return false;
+    const tab = textualTabOf(modelId, label);
+    if (!tab) return false;
     const placement = textualPlacement(dock, modelId);
     if (placement === 'open-beside' && dockBeside(dock, tab, modelId)) return true;
-    if (placement === 'move-beside') keepBeside(dock, id, modelId);
+    if (placement === 'move-beside') keepBeside(dock, textualTabId(modelId), modelId);
     void DockManager.open('models', tab);
     return true;
 }
