@@ -27,7 +27,10 @@ import {
 } from '../simRunState';
 import type { SimTraceStep } from '../simRunState';
 import { nucleusOf } from '../simNucleus';
-import { bindingCaption, boardContextOf, boardContextOfRun, dcnBoardInputs, nuxmvRows, resolveDevice } from '../simBoard';
+import { bindingCaption, boardContextOf, boardContextOfRun, classBindingOf, classBindingText, dcnBoardInputs, nuxmvRows, resolveDevice } from '../simBoard';
+import { boardFaces, NO_HELD } from '../simBoardFace';
+import type { BoardScene } from '../simBoardFace';
+import { decodeBoard, encodeBoard } from '../../../../model/simulation/boardCodec';
 import { clockEnables, createClocks } from '../simBoardClock';
 import type { BoardDevice } from '../../../../model/simulation/boardCodec';
 import { uniform } from '../../../../model/simulation/simRandom';
@@ -3910,5 +3913,105 @@ describe('DCN coherence constraints as watch hits (R-DCN-28)', () => {
         simReset('M', started(lookup));
         pressInput('M', 'coin', undefined, lookup, 'Coin');
         expect(watchResults(getSimRun('M')!, lookup)).toEqual([]);
+    });
+});
+
+describe('DCN: an LED reads a dynamic class (R-DCN-70, R-SIM-151, P-2026-12-05-0035)', () => {
+    /** Mode gains Moving (speed >= 1), which overlaps Flying: at speed 1 dji is in both, an ambiguous configuration. */
+    const AMBIGUOUS: Record<string, Obj & { name?: string }> = {
+        vp_Mode: { cls: 'D_Viewpoint', name: 'Mode', slots: { D_classes: ['dc_Ready', 'dc_Flying', 'dc_Moving'] } },
+        dc_Moving: { cls: 'D_Dynamic', name: 'Moving', slots: { D_invariant: ['self.speed >= 1'] } },
+    };
+    const led = (id: string, text: string): BoardDevice => ({ id, kind: 'led', cell: [0, 0], label: '', binding: { kind: 'expr', text } });
+    const startDcn = (speed: number, extra: Record<string, Obj> = {}): Lookup => {
+        const lookup = dcnLookup(DCN_BAG, speed, extra);
+        simReset('M', dcnStarted(lookup).run);
+        return lookup;
+    };
+    const sceneOf = (lookup: Lookup): BoardScene => {
+        const run = getSimRun('M')!;
+        return {
+            run, n: run.trace?.length ?? 0, ctx: boardContextOfRun(run, lookup, 'MM'),
+            inputs: { status: null, eventsOn: new Set(), noCandidate: new Map(), asks: new Map() }, held: NO_HELD, lookup,
+        };
+    };
+    const lit = (lookup: Lookup, devices: readonly BoardDevice[]) => boardFaces(devices, sceneOf(lookup)).map(f => [f.lit ?? false, f.flag]);
+    const READY = led('l1', 'dji.in(Mode::Ready)');
+    const FLYING = led('l2', 'dji.in(Mode::Flying)');
+    const MOVING = led('l3', 'dji.in(Mode::Moving)');
+
+    it('the picker lists the objects with dynamic classes and their V::D on a DCN model, before Reset and in the run; nothing on a Petri model (mutants: the list on every context; the run context without it)', () => {
+        const lookup = dcnLookup(DCN_BAG, 0, AMBIGUOUS);
+        const classes = [{ viewpoint: 'Mode', name: 'Ready' }, { viewpoint: 'Mode', name: 'Flying' }, { viewpoint: 'Mode', name: 'Moving' }];
+        expect(boardContextOf(lookup, 'M', 'MM')!.dcnClassObjects).toEqual([{ id: 'dji', name: 'dji', classes }]);
+        startDcn(0, AMBIGUOUS);
+        expect(boardContextOfRun(getSimRun('M')!, lookup, 'MM').dcnClassObjects).toEqual([{ id: 'dji', name: 'dji', classes }]);
+        const petri = buildLookup(ROLES, TURNSTILE);
+        expect(boardContextOf(petri, 'M', 'MM')!.dcnClassObjects).toBeUndefined();
+        simReset('M', started(petri));
+        expect(boardContextOfRun(getSimRun('M')!, petri, 'MM').dcnClassObjects).toBeUndefined();
+    });
+
+    it('the stored binding round-trips: an expr binding o.in(V::D), read back as object and class (mutants: a marker field; the text not recognised)', () => {
+        const text = classBindingText('dji', 'Mode', 'Ready');
+        expect(text).toBe('dji.in(Mode::Ready)');
+        const decoded = decodeBoard(encodeBoard([READY])).devices;
+        expect(decoded).toEqual([READY]);
+        expect(decoded[0].binding).toEqual({ kind: 'expr', text });
+        expect(classBindingOf(text)).toEqual({ object: 'dji', viewpoint: 'Mode', name: 'Ready' });
+        expect(classBindingOf(' dji.in( Mode :: Ready ) ')).toEqual({ object: 'dji', viewpoint: 'Mode', name: 'Ready' });
+        expect(classBindingOf('dji.in(Mode::Ready) and true')).toBeNull();
+        expect(classBindingOf('model.[coins] >= 2')).toBeNull();
+    });
+
+    it('caption o · V::D, nuXmv the DEFINE of the expression, resolves before Reset and in the run (mutants: the raw text as caption; a dash in the column; compiled without the DCN accessor)', () => {
+        const lookup = dcnLookup(DCN_BAG, 0);
+        const before = boardContextOf(lookup, 'M', 'MM')!;
+        expect(bindingCaption(READY, before)).toBe('dji · Mode::Ready');
+        expect(nuxmvRows([READY], before)[0].nuxmv).toBe('DEFINE l1 := dji.in(Mode::Ready)');
+        expect(resolveDevice(READY, before)).toEqual({ ok: true });
+        startDcn(0);
+        expect(resolveDevice(READY, boardContextOfRun(getSimRun('M')!, lookup, 'MM'))).toEqual({ ok: true });
+    });
+
+    it('the LED is on in a state classified in D and off otherwise, across a step (mutants: readExpr without the DCN binding; the face compiled without dcn)', () => {
+        const lookup = startDcn(0);
+        expect(lit(lookup, [READY, FLYING])).toEqual([[true, null], [false, null]]);
+        const run = getSimRun('M')!;
+        pressInput('M', run.alphabet[0], undefined, lookup, 'takeOff');
+        expect(getSimRun('M')!.trace ?? []).toHaveLength(1);
+        expect(lit(lookup, [READY, FLYING])).toEqual([[false, null], [true, null]]);
+    });
+
+    it('in an ambiguous configuration two LEDs on two classes of the same viewpoint are both on (R-DCN-70; mutant: one class per viewpoint)', () => {
+        const lookup = startDcn(1, AMBIGUOUS);
+        expect(lit(lookup, [READY, FLYING, MOVING])).toEqual([[false, null], [true, null], [true, null]]);
+    });
+
+    it('a stale binding shows (missing), the device flagged and dark (mutants: the raw text; the stale class compiled and read as Err)', () => {
+        const lookup = startDcn(0);
+        const ctx = sceneOf(lookup).ctx!;
+        const goneClass = led('g1', 'dji.in(Mode::Gone)');
+        const goneObject = led('g2', 'ghost.in(Mode::Ready)');
+        expect(bindingCaption(goneClass, ctx)).toBe('dji · (missing)');
+        expect(bindingCaption(goneObject, ctx)).toBe('(missing)');
+        expect(resolveDevice(goneClass, ctx)).toEqual({ ok: false, reason: 'dji has no dynamic class Mode::Gone: the class no longer exists.' });
+        expect(resolveDevice(goneObject, ctx)).toEqual({ ok: false, reason: 'No object ghost with dynamic classes: the object no longer exists.' });
+        const faces = boardFaces([goneClass, goneObject], sceneOf(lookup));
+        expect(faces.map(f => [f.lit ?? false, f.err ?? false, f.flag !== null])).toEqual([[false, false, true], [false, false, true]]);
+    });
+
+    it('a Petri run reads expressions as before: o.in(V::D) is the E-CALL defect, its caption the text (control; mutant: the DCN accessor on every run)', () => {
+        const petri = buildLookup(ROLES, TURNSTILE);
+        simReset('M', started(petri));
+        const ctx = boardContextOfRun(getSimRun('M')!, petri, 'MM');
+        const status = resolveDevice(READY, ctx);
+        expect(status.ok).toBe(false);
+        expect(!status.ok && status.reason.startsWith('E-CALL:')).toBe(true);
+        expect(bindingCaption(READY, ctx)).toBe('dji.in(Mode::Ready)');
+        expect(nuxmvRows([READY], ctx)[0].nuxmv).toBe('DEFINE l1 := dji.in(Mode::Ready)');
+        // The face of a Petri run: the flagged class LED dark, a plain expression LED read on σ as before.
+        expect(lit(petri, [READY, led('p1', '1 + 1 == 2'), led('p2', '1 + 1 == 3')]))
+            .toEqual([[false, status.ok ? null : status.reason], [true, null], [false, null]]);
     });
 });

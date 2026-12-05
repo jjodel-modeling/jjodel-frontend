@@ -63,8 +63,8 @@ import {
 } from '../../../model/simulation/boardCodec';
 import type { BindingKind, BoardBinding, BoardCols, BoardDevice, BoardSettings, BoardTheme, DeviceKind, StyleField } from '../../../model/simulation/boardCodec';
 import {
-    DEVICE_LABELS, addDevice, bindingCaption, boardContextOf, clockPeriodText, maxDisplayLength, moveDevice, nuxmvRows, removeDevice, resolveDevice, setAccent,
-    setBinding, setAutoStart, setBoardCols, setBoardTheme, setLabel, setPeriod, setSpan, setStyle,
+    DEVICE_LABELS, addDevice, bindingCaption, boardContextOf, classBindingOf, classBindingText, clockPeriodText, maxDisplayLength, moveDevice, nuxmvRows,
+    removeDevice, resolveDevice, setAccent, setBinding, setAutoStart, setBoardCols, setBoardTheme, setLabel, setPeriod, setSpan, setStyle,
 } from './simBoard';
 import type { BoardContext, BoardIvarChoice, DeviceStatus, DeviceStyleChange } from './simBoard';
 import { boardFaces, NO_HELD } from './simBoardFace';
@@ -110,6 +110,13 @@ const FORM_LABEL: Readonly<Record<BindingKind, string>> = {
     keypadEvents: 'One event per key', marked: 'A state is marked', expr: 'Expression over σ', transition: 'A transition fires',
     configuration: 'The configuration', attr: 'An attribute',
 };
+
+/**
+ * A form of the inspector: a binding kind, or `class`, an LED reading a dynamic class on a DCN model (R-DCN-70,
+ * P-2026-12-05-0035). `class` stores an `expr` binding `o.in(V::D)`, recognised by its text when the row reopens.
+ */
+type EditorForm = BindingKind | 'class';
+const CLASS_FORM_LABEL = 'A dynamic class';
 
 /** R-SIM-133: the accent's five swatches beside Auto, the theme's own. */
 const ACCENTS: ReadonlyArray<{ color: string; name: string }> = [
@@ -169,8 +176,9 @@ function projectIdOfUser(): string {
 const NO_ACTIONS: DeviceActions = { press: () => undefined, flip: () => undefined, slide: () => undefined, key: () => undefined, clock: () => undefined };
 
 /** The words of the binding field of an expanded row (R-SIM-143): what the device does with what it is bound to. */
-function bindingFieldLabel(kind: DeviceKind, form: BindingKind): string {
+function bindingFieldLabel(kind: DeviceKind, form: EditorForm): string {
     switch (form) {
+        case 'class': return 'Reads class';
         case 'event': return isInputKind(kind) ? 'Fires event' : 'Reads event';
         case 'events':
         case 'keypadEvents':
@@ -225,7 +233,7 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
     const [sel, setSel] = useState<EditorSelection>(NO_SELECTION);
     const selected = sel.selected;
     // The form chosen per device while its fields are not: a device's binding, once complete, says its own form.
-    const [forms, setForms] = useState<Record<string, BindingKind>>({});
+    const [forms, setForms] = useState<Record<string, EditorForm>>({});
     // The fields of a two-part binding chosen while the other part is not, per device: it binds once complete.
     const [partial, setPartial] = useState<Record<string, Partial<Record<'on' | 'off' | 'element' | 'attr' | 'enter', string>>>>({});
     const [exprDraft, setExprDraft] = useState<string | null>(null);
@@ -273,7 +281,7 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
     const apply = applyState(changes, stored.readable);
     const review = bindingsToReview(statuses.values());
     const device = draft.find(d => d.id === selected) ?? null;
-    const form: BindingKind | null = device ? device.binding?.kind ?? forms[device.id] ?? BINDING_KINDS[device.kind][0] : null;
+    const form: EditorForm | null = device ? device.binding?.kind ?? forms[device.id] ?? BINDING_KINDS[device.kind][0] : null;
 
     // Escape closes without writing: from inside, the root's onKeyDown; with the focus outside, this listener. A key the
     // root already took (an open menu's Escape) is marked handled and left alone.
@@ -316,11 +324,19 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
     const bind = (binding: BoardBinding | null): void => {
         if (device) setDraft(d => setBinding(d, device.id, binding));
     };
-    const chooseForm = (next: BindingKind): void => {
+    const chooseForm = (next: EditorForm): void => {
         if (!device) return;
         setForms(f => ({ ...f, [device.id]: next }));
         setPartial(x => ({ ...x, [device.id]: {} }));
-        bind(bindingOfForm(next));
+        bind(next === 'class' ? null : bindingOfForm(next));
+    };
+    // R-DCN-70: an LED of a DCN model also reads a dynamic class; its `o.in(V::D)` text reopens the picker.
+    const offersClass = (d: BoardDevice): boolean => d.kind === 'led' && ctx.dcnClassObjects !== undefined;
+    const formsOf = (d: BoardDevice): readonly EditorForm[] => (offersClass(d) ? [...BINDING_KINDS[d.kind], 'class'] : BINDING_KINDS[d.kind]);
+    const formOf = (d: BoardDevice): EditorForm | null => {
+        if (d.kind === 'silk') return null;
+        if (offersClass(d) && d.binding?.kind === 'expr' && classBindingOf(d.binding.text) !== null) return 'class';
+        return d.binding?.kind ?? forms[d.id] ?? BINDING_KINDS[d.kind][0];
     };
     const remove = (id: string): void => {
         setDraft(d => removeDevice(d, id));
@@ -457,6 +473,32 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
         );
     };
 
+    /** The class picker (R-DCN-70): an object with dynamic classes, then one of its classes as `V::D`, in viewpoint order. */
+    const classPicker = (d: BoardDevice, label: string): ReactElement => {
+        const objects = ctx.dcnClassObjects ?? [];
+        const b = d.binding;
+        const read = b?.kind === 'expr' ? classBindingOf(b.text) : null;
+        const objectName = read?.object ?? partial[d.id]?.element ?? '';
+        const object = objects.find(o => o.name === objectName);
+        const classes = (object?.classes ?? []).map(k => ({ id: `${k.viewpoint}::${k.name}`, label: `${k.viewpoint}::${k.name}` }));
+        const chooseObject = (name: string): void => {
+            setForms(f => ({ ...f, [d.id]: 'class' }));
+            setPartial(x => ({ ...x, [d.id]: { ...x[d.id], element: name } }));
+            const keeps = read !== null && objects.find(o => o.name === name)?.classes.some(k => k.viewpoint === read.viewpoint && k.name === read.name) === true;
+            bind(keeps && read ? { kind: 'expr', text: classBindingText(name, read.viewpoint, read.name) } : null);
+        };
+        const chooseClass = (id: string): void => {
+            const [viewpoint, name] = id.split('::');
+            if (objectName !== '' && viewpoint && name) bind({ kind: 'expr', text: classBindingText(objectName, viewpoint, name) });
+        };
+        return (
+            <>
+                {choiceSelect(`${label}: object`, objectName, objects.map(o => ({ id: o.name, label: o.name })), chooseObject, true)}
+                {choiceSelect(`${label}: dynamic class`, read ? `${read.viewpoint}::${read.name}` : '', classes, chooseClass, true)}
+            </>
+        );
+    };
+
     /** The fields of the form chosen, for the device chosen. */
     const fields = (d: BoardDevice, f: BindingKind): ReactElement | null => {
         const b = d.binding;
@@ -557,10 +599,12 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
      * The binding field of an expanded row (R-SIM-143): one control for a form of one part, mono; a form of several
      * parts (two events, a keypad) shows what it is bound to and keeps its parts under Options.
      */
-    const bindingField = (d: BoardDevice, f: BindingKind): ReactElement => {
+    const bindingField = (d: BoardDevice, f: EditorForm): ReactElement => {
         const b = d.binding;
         const label = bindingFieldLabel(d.kind, f);
         switch (f) {
+            case 'class':
+                return classPicker(d, label);
             case 'event':
                 return choiceSelect(label, b?.kind === 'event' ? b.event : '', ctx.events, id => bind({ kind: 'event', event: id }), true);
             case 'marked':
@@ -775,7 +819,7 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
         const expanded = sel.expanded === d.id;
         const note = exportNote(d);
         const input = isInputKind(d.kind);
-        const f: BindingKind | null = d.kind === 'silk' ? null : d.binding?.kind ?? forms[d.id] ?? BINDING_KINDS[d.kind][0];
+        const f: EditorForm | null = formOf(d);
         const nuxmv = rowOf.get(d.id)?.nuxmv ?? '—';
         const size = sizeChoiceOf(d);
         return (
@@ -871,11 +915,11 @@ export function SimBoardEditor(props: SimBoardEditorProps): ReactElement {
                         )}
                         {options && (
                             <div className="sim-board-editor__options" role="group" aria-label="Options">
-                                {f && BINDING_KINDS[d.kind].length > 1 && (
+                                {f && formsOf(d).length > 1 && (
                                     <label className="sim-board-editor__field">
                                         <span className="sim-board-editor__field-label">Binding</span>
-                                        <select className="sim-roles-modal__select" aria-label="Binding" value={f} onChange={e => chooseForm(e.target.value as BindingKind)}>
-                                            {BINDING_KINDS[d.kind].map(k => <option value={k} key={k}>{FORM_LABEL[k]}</option>)}
+                                        <select className="sim-roles-modal__select" aria-label="Binding" value={f} onChange={e => chooseForm(e.target.value as EditorForm)}>
+                                            {formsOf(d).map(k => <option value={k} key={k}>{k === 'class' ? CLASS_FORM_LABEL : FORM_LABEL[k]}</option>)}
                                         </select>
                                     </label>
                                 )}

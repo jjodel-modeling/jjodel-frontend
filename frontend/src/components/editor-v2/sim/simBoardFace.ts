@@ -46,6 +46,7 @@ import type { BoardDevice, DeviceKind } from '../../../model/simulation/boardCod
 import { compileOutput, evaluateOutput, pulseLit } from '../../../model/simulation/boardOutputs';
 import type { OutputReading } from '../../../model/simulation/boardOutputs';
 import type { InputRead, NetRunStatus, SimState, SimValue } from '../../../model/simulation/netTypes';
+import { bindDcn } from '../../../model/simulation/dcn/dcnHandles';
 import { DEVICE_LABELS, bindingCaption, clockPeriodText, heldAnswer, keypadEnterValue, keypadKeyReason, resolveDevice } from './simBoard';
 import type { BoardContext } from './simBoard';
 import { clockOffText } from './simBoardClock';
@@ -53,6 +54,7 @@ import type { ClockState } from './simBoardClock';
 import { inputAsks, inputOffTitle, inputPressTitle, markingChips } from './simBridge';
 import type { InputValue } from './simBridge';
 import { stateValueOf } from './simCanvasState';
+import { dcnRunOf } from './simDcnRuns';
 import { configAt } from './simRunState';
 import type { SimRun } from './simRunState';
 
@@ -312,9 +314,16 @@ function clockFace(device: BoardDevice, event: string, scene: BoardScene, ctx: B
     return { ...face, title: `${head}\nOff. ${why}${auto}` };
 }
 
+/**
+ * An expression output on σ. On a DCN run it reads through the run's binding over σ, as `dcnCoherence.ts` does: the
+ * instances by name and `o.in(V::D)` (R-DCN-7, R-DCN-70, P-2026-12-05-0035). A Petri run reads as before.
+ */
 function readExpr(text: string, run: SimRun, ctx: BoardContext, state: SimState): OutputReading {
     if (!run.snapshot) return { kind: 'defect', detail: 'The run carries no frozen model.' };
-    return evaluateOutput(compileOutput(text, { net: run.net, snapshot: run.snapshot, nameOf: ctx.nameOf }), run.snapshot, run.net, state);
+    const dcn = dcnRunOf(run.net);
+    if (!dcn) return evaluateOutput(compileOutput(text, { net: run.net, snapshot: run.snapshot, nameOf: ctx.nameOf }), run.snapshot, run.net, state);
+    const compiled = compileOutput(text, { net: run.net, snapshot: run.snapshot, nameOf: ctx.nameOf }, { dcn: true });
+    return evaluateOutput(compiled, run.snapshot, run.net, state, { binding: bindDcn(dcn.model.model, state, run.snapshot) });
 }
 
 const typeName = (v: SimValue): string => (typeof v === 'boolean' ? 'a boolean' : typeof v === 'number' ? 'a number' : 'a string');

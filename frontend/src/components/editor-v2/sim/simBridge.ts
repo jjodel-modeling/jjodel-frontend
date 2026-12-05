@@ -135,6 +135,7 @@ import type { DcnCompiledCoherence } from '../../../model/simulation/dcn/dcnCohe
 import { compileDcn, DCN_TICK_EVENT } from '../../../model/simulation/dcn/dcnCompile';
 import type { DcnCompileInput, DcnCompiled } from '../../../model/simulation/dcn/dcnCompile';
 import { readDcnModel } from '../../../model/simulation/dcn/dcnHandles';
+import type { DcnInstance } from '../../../model/simulation/dcn/dcnHandles';
 import { dcnNucleus, readDcnStep } from '../../../model/simulation/dcn/dcnStep';
 import type { DcnClassification, DcnStepModel } from '../../../model/simulation/dcn/dcnStep';
 import { dcnCandidateLabel, dcnDefectsLine, dcnInputOffWords, dcnLastStepText, dcnMarkingChips, dcnMarkingLine } from '../../../model/simulation/dcn/dcnPanelText';
@@ -854,11 +855,12 @@ function dcnAlphabet(compiled: DcnCompiled, stepModel: DcnStepModel): string[] {
 /**
  * What the I/O board of a DCN model binds to before Reset (R-SIM-151, R-DCN-69): the net and the inputs `startDcnRun`
  * would give, each labelled as the panel's inputs row labels it, the tick «Tick» first. `null` when the dcn roles make
- * no run. Ported from 369249219 (P-2026-11-27-1905), the roots of R-DCN-63 added.
+ * no run. Ported from 369249219 (P-2026-11-27-1905), the roots of R-DCN-63 added. `instances`: the objects and their
+ * dynamic classes, which the LED's class picker offers (R-DCN-70, P-2026-12-05-0035).
  */
 export function dcnBoardEvents(
     lookup: Lookup, modelId: string, configModelId: string | null,
-): { net: CompiledNet; events: { id: string; label: string }[] } | null {
+): { net: CompiledNet; events: { id: string; label: string }[]; instances: ReadonlyMap<string, DcnInstance> } | null {
     const raw = configModelId ? lookup[configModelId]?._state : undefined;
     if (!dcnStcFromRoles(raw ? runBag(raw, lookup) : undefined)) return null;
     const found = dcnInputOf(lookup, modelId);
@@ -868,7 +870,11 @@ export function dcnBoardEvents(
     const roots = found.view.objects().filter(id => lookup[id]?.father === modelId);
     const stepModel = readDcnStep(input, readDcnModel(input, compiled, { upper: upperFeatureOf(lookup, configModelId) }), roots);
     const nameOf = (id: string): string => elementName(lookup, id);
-    return { net: compiled.net, events: dcnAlphabet(compiled, stepModel).map(id => ({ id, label: dcnCandidateLabel(stepModel, id, nameOf, null) })) };
+    return {
+        net: compiled.net,
+        events: dcnAlphabet(compiled, stepModel).map(id => ({ id, label: dcnCandidateLabel(stepModel, id, nameOf, null) })),
+        instances: stepModel.model.instances,
+    };
 }
 
 /**
