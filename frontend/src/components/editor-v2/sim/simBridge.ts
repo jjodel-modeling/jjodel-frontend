@@ -126,6 +126,7 @@ import type { DcnCoherenceAt, DcnRunCoherence, DcnRunText } from './simDcnRuns';
 import { drawInitial, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
 import type { OlFreeVariable, OlNucleusOptions, OlNucleusResult } from '../../../model/objectLayer/olNucleus';
 import type { OlProgram } from '../../../model/objectLayer/olTypes';
+import type { OlSmvResult } from '../../../model/objectLayer/olToSmv';
 import type { OpsemCompileResult } from '../../../model/opsem/opsemCompile';
 import type { TextMetamodel, TextObject } from '../../../codegen/textual/metamodel';
 import { storedProfile } from './simRoleStatus';
@@ -892,6 +893,29 @@ export function olFreeInitials(
     const free: OlFreeVariable[] = [];
     deps.nucleus(c.result.program!, { modelId, choose: v => { free.push(v); return drawInitial(v.domain, 0, 0); } });
     return free;
+}
+
+/**
+ * The OL program of the run Reset would start, compiled again (lane L6b, P-2026-12-05-0615): «Export to nuXmv…» and
+ * «Load counterexample…» need the program before flattening, which the run does not keep. The semantics text and the
+ * model are in the run signature (R-SIM-153), so a live run's program is the one this gives.
+ */
+export function olRunProgram(
+    lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, deps: OlRunDeps,
+): { readonly ok: true; readonly program: OlProgram } | { readonly ok: false; readonly reason: string } {
+    const c = compileOl(lookup, modelId, configModelId, projectId, build, deps);
+    return c.ok ? { ok: true, program: c.result.program! } : { ok: false, reason: c.reason };
+}
+
+/**
+ * What «Export to nuXmv…» downloads (D4): `<model>.smv` holding `exportOlSmv`'s text as it is, or why there is none.
+ * The model's name keeps letters, digits, `.`, `_` and `-`; anything else becomes `_`, an empty name `model`.
+ */
+export function olSmvFile(modelName: string, r: OlSmvResult):
+    { readonly ok: true; readonly fileName: string; readonly text: string } | { readonly ok: false; readonly message: string } {
+    if (!r.ok) return { ok: false, message: `Export to nuXmv refused: ${r.defects.map(d => d.message).join('; ')}.` };
+    const base = modelName.trim().replace(/[^A-Za-z0-9._-]+/g, '_') || 'model';
+    return { ok: true, fileName: `${base}.smv`, text: r.smv };
 }
 
 /**

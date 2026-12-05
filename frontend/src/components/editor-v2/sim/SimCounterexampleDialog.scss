@@ -1,0 +1,59 @@
+// SimCounterexampleDialog — «Load counterexample…» of an OL run (D4, P-2026-12-05-0615).
+//
+// The shell is the Simulation roles dialog's, as SimInputDialog's: the root carries `.sim-roles-modal` and every
+// header, body, footer and button class of SimRolesModal.scss. Only the size, the paste area and the error line are
+// its own. Design-system tokens only; no variable is DEFINED here (Rule 28).
+
+.sim-roles-modal.sim-cex-dialog {
+    width: 520px;
+    height: auto;
+
+    .sim-roles-modal__body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 24px;
+    }
+
+    .sim-cex-dialog__text {
+        box-sizing: border-box;
+        width: 100%;
+        height: 224px;
+        padding: 8px;
+        border: 1px solid var(--color-border-primary);
+        border-radius: 4px;
+        background: var(--color-bg-secondary);
+        color: var(--color-text-primary);
+        font-family: var(--font-mono, monospace);
+        font-size: 11px;
+        line-height: 1.4;
+        white-space: pre;
+        resize: vertical;
+
+        &:focus-visible {
+            outline: 2px solid #0ea5e9;
+            outline-offset: 1px;
+        }
+    }
+
+    .sim-cex-dialog__file {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--color-text-secondary);
+    }
+
+    .sim-cex-dialog__file-name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .sim-cex-dialog__error {
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--color-error);
+        overflow-wrap: anywhere;
+    }
+}

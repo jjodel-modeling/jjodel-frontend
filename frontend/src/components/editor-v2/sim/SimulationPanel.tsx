@@ -98,7 +98,7 @@ import {
     acceptingMark, candidateLabel, choiceHead, collectModelObjectIds, dcnInputOff, defectsLine, defectsTitle, haltMessage, haltTitle, inputAsks, inputLabel, inputOffTitle,
     inputPressTitle, inputReason, makeNetModelView, markingChips, markingLine, outputLine, panelInputs, playPress, playStopLine, pressInput, pressRandom, pressStep,
     runBag, runSignature, runStatus, shownChipsState, startRun, statusLine, stopReason, undeclaredGlobals, watchHitLine, watchResults, watchRows,
-    olFreeInitials,
+    olFreeInitials, olRunProgram, olSmvFile,
 } from './simBridge';
 import type { CompileDefect, InputLabel, InputPress, InputValue, SimMarkingChip, SimWatchRow, StopReason } from './simBridge';
 import type { OlRunDeps } from './simBridge';
@@ -119,7 +119,8 @@ import { ROLE_CATALOG, roleValues } from '../../../model/simulation/roleCatalog'
 import { systemProfile } from '../../../model/simulation/simProfiles';
 import { IO_BOARD_KEY, decodeBoard } from '../../../model/simulation/boardCodec';
 import { RUN_WATCHES_KEY } from '../../../model/simulation/watchCodec';
-import { RUN_SCENARIOS_KEY } from '../../../model/simulation/scenarioCodec';
+import { RUN_SCENARIOS_KEY, decodeScenarios, scenariosPatch } from '../../../model/simulation/scenarioCodec';
+import type { OlSmvName } from '../../../model/objectLayer/olToSmv';
 import type { ScenarioRecord } from '../../../model/simulation/scenarioCodec';
 import type { WatchResult } from '../../../model/simulation/watchEvaluator';
 import type { MetamodelSketch, ProfileBindings } from '../../../model/simulation/profileBinder';
@@ -130,9 +131,10 @@ import type { SimEventInfo } from '../../../model/simulation/types';
 import type { RoleKey, Roles, RunEngine } from './simRoleStatus';
 import { SimRolesModal } from './SimRolesModal';
 import { SimInputDialog } from './SimInputDialog';
+import { SimCounterexampleDialog } from './SimCounterexampleDialog';
 import { SimDataModal } from './SimDataModal';
 import { facePins, SimInspector, traceStepText } from './SimInspector';
-import { replayScenario, scenarioKey } from './simScenarios';
+import { replayScenario, scenarioFromCounterexample, scenarioKey } from './simScenarios';
 import type { ScenarioOutcome } from './simScenarios';
 import { SimCanvasLayer } from './SimCanvasLayer';
 import { continueFrom, SimTimeline } from './SimTimeline';
@@ -178,6 +180,25 @@ function loadOlDeps(): Promise<OlRunDeps | null> {
             : Promise.resolve(null);
     }
     return olDepsLoaded;
+}
+
+/** The OL back end with its name header (`olSmvExport.ts`), loaded once on the menu's first use (D4, P-2026-12-05-0615). */
+let olSmvLoaded: Promise<typeof import('../../../model/objectLayer/olSmvExport')> | null = null;
+function loadOlSmvExport(): Promise<typeof import('../../../model/objectLayer/olSmvExport')> {
+    if (!olSmvLoaded) olSmvLoaded = import('../../../model/objectLayer/olSmvExport');
+    return olSmvLoaded;
+}
+
+/** Downloads `text` as `fileName`, byte for byte (no line-ending conversion). */
+function downloadText(fileName: string, text: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 interface MetaOption { id: string; name: string }
@@ -412,6 +433,13 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     // R-SIM-139: the last result of each scenario replayed, by `scenarioKey`; lost with the model, as the run is.
     const [scenarioResults, setScenarioResults] = useState<ReadonlyMap<string, ScenarioOutcome>>(() => new Map());
     useEffect(() => { setScenarioResults(new Map()); }, [modelid]);
+    // D4 (P-2026-12-05-0615): the header's menu of an OL run; the load dialog with the name table of the run's `.smv`;
+    // the menu's last word (an export refused, a scenario loaded); the step a replayed counterexample's lasso starts at.
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [cexNames, setCexNames] = useState<ReadonlyMap<string, OlSmvName> | null>(null);
+    const [menuNote, setMenuNote] = useState<{ text: string; error: boolean } | null>(null);
+    const [loopMark, setLoopMark] = useState<{ modelId: string; step: number } | null>(null);
+    useEffect(() => { setMenuOpen(false); setCexNames(null); setMenuNote(null); setLoopMark(null); }, [modelid]);
     // R-SIM-104: the Watch rows read the pins, a viewer preference with its own channel, never the 'mark' one.
     const prefsVersion = useSimViewerPrefsVersion();
 
@@ -672,6 +700,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         setPending(null);
         setAsking(null);
         setAskingInitials(null);
+        setLoopMark(null);
+        setMenuNote(null);
         simSetPending(modelid, null);
         setLastStep(null);
         setDefects(null);
@@ -802,16 +832,79 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const onReplayScenario = useCallback((scenario: ScenarioRecord): void => {
         const lookup: any = (store.getState() as any).idlookup ?? {};
         const label: InputLabel = e => (e === null ? 'ε' : events.find(x => x.id === e)?.label ?? e);
-        const replayed = replayScenario(modelid, scenario, lookup, label, () => {
-            const refused = resetRun();
+        const replayed = replayScenario(modelid, scenario, lookup, label, initial => {
+            // D4: a scenario with `initial` gives its values to the Reset chooser; without, a free variable is drawn.
+            const refused = resetRun(initial);
             clocksRef.current?.arm?.(() => []);
             return refused;
         });
         setScenarioResults(m => new Map(m).set(scenarioKey(scenario), replayed.outcome));
+        // D4: the lasso of a counterexample, marked on the timeline once the replay has reached it.
+        const reached = getSimRun(modelid)?.trace?.length ?? 0;
+        setLoopMark(scenario.loop !== undefined && scenario.loop <= reached ? { modelId: modelid, step: scenario.loop } : null);
         const last = replayed.last;
         if (last?.lastStep) setLastStep({ text: last.lastStep, title: last.lastStepTitle ?? last.lastStep });
         setTick(t => t + 1);
     }, [modelid, events, resetRun]);
+
+    /**
+     * The OL program of the live run and its `.smv` with the name header (D4, P-2026-12-05-0615): the program compiled
+     * again (simBridge.ts `olRunProgram`), the back end loaded on first use. A refusal is the menu's note, never a throw.
+     */
+    const olSmvOfRun = useCallback(async (): Promise<{ ok: true; fileName: string; smv: string; names: ReadonlyMap<string, OlSmvName> } | { ok: false; message: string }> => {
+        const deps = olDeps.current;
+        if (!deps) return { ok: false, message: 'Operational semantics runs need the code generation build.' };
+        const lookup: any = (store.getState() as any).idlookup ?? {};
+        const p = olRunProgram(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
+        if (!p.ok) return { ok: false, message: p.reason };
+        const r = (await loadOlSmvExport()).exportOlSmv(p.program);
+        const file = olSmvFile(modelName, r);
+        if (!file.ok || !r.ok) return { ok: false, message: file.ok ? 'Export to nuXmv refused.' : file.message };
+        return { ok: true, fileName: file.fileName, smv: file.text, names: r.names };
+    }, [modelid, configModelId, modelName]);
+
+    /** «Export to nuXmv…»: `<model>.smv` downloaded, the name table in its comment header (`olSmvExport.ts`). */
+    const onExportSmv = useCallback((): void => {
+        setMenuOpen(false);
+        void olSmvOfRun().then(r => {
+            if (!r.ok) { setMenuNote({ text: r.message, error: true }); return; }
+            downloadText(r.fileName, r.smv);
+            setMenuNote({ text: `Exported ${r.fileName}.`, error: false });
+        }, (e: unknown) => setMenuNote({ text: `Export to nuXmv failed: ${e instanceof Error ? e.message : String(e)}.`, error: true }));
+    }, [olSmvOfRun]);
+
+    /** «Load counterexample…»: the dialog opens once the name table of the run's `.smv` is at hand. */
+    const onOpenLoad = useCallback((): void => {
+        setMenuOpen(false);
+        void olSmvOfRun().then(r => {
+            if (!r.ok) { setMenuNote({ text: r.message, error: true }); return; }
+            setMenuNote(null);
+            setCexNames(r.names);
+        }, (e: unknown) => setMenuNote({ text: `Load counterexample failed: ${e instanceof Error ? e.message : String(e)}.`, error: true }));
+    }, [olSmvOfRun]);
+
+    /**
+     * The dialog's Load: the text converted against the live OL run (simScenarios.ts `scenarioFromCounterexample`) and
+     * saved after the model's scenarios, one `state` write; then the inspector opens on it. `null` when saved, else the
+     * message the dialog shows.
+     */
+    const onLoadCounterexample = useCallback((text: string): string | null => {
+        const live = getSimRun(modelid);
+        const ol = live ? olRunOf(live.net) : undefined;
+        if (!live || !ol || !cexNames) return 'No operational-semantics run: Reset, then load.';
+        const stored = decodeScenarios(modelScenariosRaw);
+        if (!stored.readable) return 'The stored scenarios are not readable: loading would replace them.';
+        const r = scenarioFromCounterexample(text, ol, live.net.modelId, cexNames, stored.scenarios.map(x => x.name));
+        if (!r.ok) return r.message;
+        const patch = scenariosPatch(modelScenariosRaw, [...stored.scenarios, r.scenario]);
+        const lmodel: any = patch ? LPointerTargetable.fromPointer(modelid as any) : null;
+        if (lmodel) lmodel.state = patch;
+        setCexNames(null);
+        setMenuNote({ text: `Loaded «${r.scenario.name}»: replay it from the inspector's Scenarios.`, error: false });
+        setBoardOpen(false);
+        setInspectorOpen(true);
+        return null;
+    }, [modelid, cexNames, modelScenariosRaw]);
 
     const onStop = useCallback((): void => {
         setPlaying(null);
@@ -827,6 +920,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         setStateHint(null);
         setInterrupted(false);
         setReasonsOpen(false);
+        setLoopMark(null);
+        setMenuNote(null);
         simClear(modelid);
         setTick(t => t + 1);
     }, [modelid]);
@@ -1062,6 +1157,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     }
 
     const lookupNow: any = (store.getState() as any).idlookup ?? {};
+    // D4: the menu shows only while the model's run is an OL run.
+    const olRun = run ? olRunOf(run.net) : undefined;
     const head = pending ? choiceHead(pending.input) : null;
     // R-SIM-104: the one status line under the buttons, `step n · last step`, while a run exists. The seed is in its
     // title only, as R-SIM-100 had it (the chat's visual check, P-2026-10-03-0120): on the line it cut the last step.
@@ -1090,6 +1187,39 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                     >
                         <i className="bi bi-toggles" />
                     </button>
+                )}
+                {/* D4 (P-2026-12-05-0615): the menu of an OL run, «Export to nuXmv…» and «Load counterexample…». */}
+                {isModelMode && rolesComplete && olRun && (
+                    <span className="sim-panel__menu">
+                        <button
+                            type="button"
+                            className="sim-panel__expand"
+                            title="More: nuXmv"
+                            aria-label="More"
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            aria-pressed={menuOpen}
+                            onClick={() => setMenuOpen(o => !o)}
+                        >
+                            <i className="bi bi-three-dots-vertical" />
+                        </button>
+                        {menuOpen && (
+                            <ul className="sim-panel__menu-list" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+                                <li role="none">
+                                    <button type="button" role="menuitem" className="sim-panel__menu-item" title="Download the run's program as a nuXmv model" onClick={onExportSmv}>
+                                        <i className="bi bi-download" />
+                                        <span>Export to nuXmv…</span>
+                                    </button>
+                                </li>
+                                <li role="none">
+                                    <button type="button" role="menuitem" className="sim-panel__menu-item" title="Load nuXmv's counterexample as a scenario" onClick={onOpenLoad}>
+                                        <i className="bi bi-upload" />
+                                        <span>Load counterexample…</span>
+                                    </button>
+                                </li>
+                            </ul>
+                        )}
+                    </span>
                 )}
                 {/* R-SIM-105: the run inspector, a card beside the panel; the M1 face only. */}
                 {isModelMode && rolesComplete && (
@@ -1309,6 +1439,13 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 onConfirm={values => { const a = asking; setAsking(null); fire(a.event, undefined, a.given ? [...a.given, ...values] : values); }}
                             />
                         )}
+                        {/* D4: «Load counterexample…», portaled as the input dialog. */}
+                        {cexNames && (
+                            <SimCounterexampleDialog modelName={modelName} onCancel={() => setCexNames(null)} onLoad={onLoadCounterexample} />
+                        )}
+                        {menuNote && (
+                            <div className={`sim-panel__hint sim-panel__hint--line${menuNote.error ? ' sim-panel__hint--error' : ''}`} role="status" title={menuNote.text}>{menuNote.text}</div>
+                        )}
                         {/* Reset of an OL run under Ask (D3a): one row per variable without an initial value, portaled too. */}
                         {askingInitials && (
                             <SimInputDialog
@@ -1480,7 +1617,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             )}
                         </div>
                         {/* R-SIM-142: the timeline, from step 1; nothing at step 0, so the panel is as it was there. */}
-                        {run && <SimTimeline modelId={modelid} onGrab={onGrab} onContinue={onContinue} />}
+                        {run && <SimTimeline modelId={modelid} onGrab={onGrab} onContinue={onContinue} loop={loopMark?.modelId === modelid ? loopMark.step : null} />}
                         {/* In Deadlock the row says why, on its one line, and opens the list per input (R-SIM-58). The one
                             status line of R-SIM-104: the pill, then `step n · last step`, the seed in the title; the R-SIM-66 slot
                             is its last part, so a refused Reset or the interruption takes the place of the last step. */}
