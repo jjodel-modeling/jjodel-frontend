@@ -12,7 +12,7 @@ import { resolveAnnotations, STYLE_TOKEN_KEYS, withStyleOptions } from './annota
 import type { ClassAnnotation, ElementIds, FeatureAnnotation, OperatorAnnotation, SyntaxAnnotations } from './annotations';
 import { deriveBaseGrammar } from './baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
-import { isEbnfRule, parseEbnf } from './ebnfParse';
+import { ebnfTokens, isEbnfRule, parseEbnf } from './ebnfParse';
 import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule } from './ebnfParse';
 import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
 import { classAncestors, classFeatures, isNameFeature } from './metamodel';
@@ -54,7 +54,7 @@ export function forwardEbnf(mm: TextMetamodel, record: SyntaxAnnotations | null)
     return concreteGrammarEbnf(deriveConcreteGrammar(base, withStyleOptions(styleOf(resolved.style.base), resolved), resolved));
 }
 
-/** Runs of white space as one space, none at the ends: the equality of A1. */
+/** Runs of white space as one space, none at the ends. */
 export const spaces = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 // ---- The rule table --------------------------------------------------------------------------------------------------
@@ -151,6 +151,20 @@ export function inverseEbnf(text: string): EbnfInverse {
     const byName = new Map<string, EbnfRule>();
     for (const r of rules) if (!byName.has(r.name)) byName.set(r.name, r);
     const abstractLines = items.flatMap(i => (!isEbnfRule(i) && i.attachment.k === 'abstract' ? [i.attachment] : []));
+
+    // P-2026-12-04-1755: a name in a body that no rule of the text defines, a rule refused by the parser included, and
+    // that is no terminal: once per name, where it first stands. An assigned one is the feature's (`seen`, below).
+    const tokens = ebnfTokens(text);
+    const heads = new Set(tokens.flatMap((t, i) => (tokens[i + 1]?.text === '::=' ? [t.text] : [])));
+    const undefinedSeen = new Set<string>();
+    for (const r of rules) {
+        const assigned = new Set(nodes(r.body).flatMap(n => (n.t === 'assign' ? [n.item] : [])));
+        for (const n of nodes(r.body)) {
+            if (n.t !== 'rule' || heads.has(n.name) || assigned.has(n) || undefinedSeen.has(n.name)) continue;
+            undefinedSeen.add(n.name);
+            shape(n.span.start, `${n.name} is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)`);
+        }
+    }
 
     // Rule kinds.
     const modelRule = byName.get('Model');
@@ -600,16 +614,37 @@ interface Draft {
     enums?: Record<string, { subsets: { name: string; literals: string[] }[] }>;
 }
 
-/** A text by rule: each rule's text, runs of white space as one space; the whole text likewise. */
+/**
+ * A text by rule: each rule's text laid out as the forward printer lays it, for the search's guesses; `keys` each rule's
+ * token sequence and `whole` the text's, the equalities of A1. All three blind to layout (P-2026-12-04-1755).
+ */
 interface Ruled {
     readonly whole: string;
     readonly rules: ReadonlyMap<string, string>;
+    readonly keys: ReadonlyMap<string, string>;
 }
+
+/** A token sequence as one string, one space between tokens. */
+const tokenKey = (ts: readonly { text: string }[]): string => ts.map(t => t.text).join(' ');
+
+const TIGHT_AFTER = new Set(['[', '{', '(', '=', '+=']);
+const TIGHT_BEFORE = new Set([']', '}', ')', '=', '+=']);
+
+/** A token sequence as the forward printer lays it out: one space between tokens, none inside brackets or around `=`, `+=`. */
+const forwardLayout = (ts: readonly { text: string }[]): string =>
+    ts.map((t, i) => (i === 0 || TIGHT_AFTER.has(ts[i - 1].text) || TIGHT_BEFORE.has(t.text) ? '' : ' ') + t.text).join('');
 
 function ruled(text: string): Ruled {
     const rules = new Map<string, string>();
-    for (const r of parseEbnf(text).rules) if (!rules.has(r.name)) rules.set(r.name, spaces(text.slice(r.span.start, r.span.end)));
-    return { whole: spaces(text), rules };
+    const keys = new Map<string, string>();
+    const tokens = ebnfTokens(text);
+    for (const r of parseEbnf(text).rules) {
+        if (rules.has(r.name)) continue;
+        const own = tokens.filter(t => t.start >= r.span.start && t.end <= r.span.end);
+        rules.set(r.name, forwardLayout(own));
+        keys.set(r.name, tokenKey(own));
+    }
+    return { whole: tokenKey(tokens), rules, keys };
 }
 
 const copy = (d: Draft): Draft => JSON.parse(JSON.stringify(d)) as Draft;
@@ -678,7 +713,7 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
     const targetTokens = new Map([...target.rules].map(([n, t]) => [n, tokensOf(t)]));
     const score = (o: Ruled | undefined, focus: string | undefined): number[] => {
         if (!o) return [-1, -1, -Infinity];
-        const eq = order.filter(n => o.rules.get(n) === target.rules.get(n)).length;
+        const eq = order.filter(n => o.keys.get(n) === target.keys.get(n)).length;
         return [same(o) ? 1 : 0, eq, focus ? -tokenDistance(tokensOf(o.rules.get(focus) ?? ''), targetTokens.get(focus) ?? []) : 0];
     };
     const better = (a: number[], b: number[]): boolean => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
@@ -782,7 +817,7 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
             if (!out) break;
             const now: Ruled = out;
             // The first rule the forward text gets wrong; when no change helps it, the next (a rule may wait on another's class).
-            const wrong = order.filter(n => now.rules.get(n) !== target.rules.get(n));
+            const wrong = order.filter(n => now.keys.get(n) !== target.keys.get(n));
             let moved = false;
             for (const focus of wrong) {
                 for (const wide of [false, true]) {
@@ -856,31 +891,26 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
     }
     if (found) return { record: found.draft as SyntaxAnnotations };
     const record = (closest?.draft ?? { v: 1 }) as SyntaxAnnotations;
-    const miss = firstDifference(forwardEbnf(mm, record), ctx.text) ?? 0;
-    return { record, roundtrip: { offset: miss, message: 'no record of the catalog styles prints this text; the forward text differs from the input here (A1)' } };
+    const miss = firstDifference(forwardEbnf(mm, record), ctx.text);
+    const instead = !miss ? 'the forward text differs from the input here'
+        : miss.forward === undefined ? 'the forward text ends here'
+        : miss.offset === ctx.text.length ? `the input ends here, the forward text goes on with \`${miss.forward}\``
+        : `the forward text has \`${miss.forward}\` here instead`;
+    return { record, roundtrip: { offset: miss?.offset ?? 0, message: `no record of the catalog styles prints this text; ${instead} (A1)` } };
 }
 
-/** The offset in `b` where `a` and `b` first differ, runs of white space as one space; undefined when they are equal. */
-function firstDifference(a: string, b: string): number | undefined {
-    const squeeze = (s: string): { t: string; at: number[] } => {
-        let t = '';
-        const at: number[] = [];
-        for (let i = 0; i < s.length; i++) {
-            if (/\s/.test(s[i])) {
-                if (t === '' || t.endsWith(' ')) continue;
-                t += ' ';
-            } else t += s[i];
-            at.push(i);
-        }
-        if (t.endsWith(' ')) { t = t.slice(0, -1); at.pop(); }
-        return { t, at };
-    };
-    const x = squeeze(a);
-    const y = squeeze(b);
-    if (x.t === y.t) return undefined;
+/**
+ * Where the token sequences of `a` and `b` first differ, layout ignored (P-2026-12-04-1755): the offset in `b` of its
+ * first divergent token (its length when `b` ends first) and the token `a` has there (undefined when `a` ends first);
+ * undefined when the sequences are equal.
+ */
+function firstDifference(a: string, b: string): { offset: number; forward?: string } | undefined {
+    const x = ebnfTokens(a);
+    const y = ebnfTokens(b);
     let i = 0;
-    while (i < x.t.length && i < y.t.length && x.t[i] === y.t[i]) i++;
-    return i < y.at.length ? y.at[i] : b.length;
+    while (i < x.length && i < y.length && x[i].text === y[i].text) i++;
+    if (i === x.length && i === y.length) return undefined;
+    return { offset: i < y.length ? y[i].start : b.length, ...(i < x.length ? { forward: x[i].text } : {}) };
 }
 
 // Exposed for the tests of the record step.
