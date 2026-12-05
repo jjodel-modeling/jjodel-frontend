@@ -1,0 +1,15 @@
+program gcd {
+  var a : 0..15 = 12
+  var b : 0..15 = 8
+  var even : bool
+  while {
+    { !(a == b) }
+    do {
+      if {
+        { b < a }
+        then { set a := a - b }
+        else { set b := b - a }
+      }
+    }
+  }
+}
