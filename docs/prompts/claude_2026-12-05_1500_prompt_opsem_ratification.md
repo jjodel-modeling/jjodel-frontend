@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-05-1500
 Chat: C-2026-12-04-0035
 Front: object-layer
 Lane: fast (docs and one gate list: `docs/decisions.md`, the opsem memo, the session file, `docs/claude-code-log.md` and its archive, `frontend/scripts/gates/check-addonly.ts`)
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane fast · b9e884d84
 Request: Alfonso, chat C-2026-12-04-0035, 2026-12-05 14:58: «ok alle raccomandazioni» on the questions of `docs/sessioni/sessione_2026-12-05_opsem.md`, section «Questions for Alfonso»
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 Worktree: `~/jjodel-w-opsemrat`, branch `opsem-ratify`, cut from `alfonso-frontend-jjtl` at the commit that adds this
