@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0343
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · 6e451d242 (discovery), 088f69d9d (code), 4e9022ae6 (crops) · gates green but the tiny.oracle TS2345 fixed on the trunk (222971379) · probe ALL GREEN at 3147 · log entry in docs/log-inbox/codegen.md
 Lane: full (textual tab UI and a write helper, no critical zone)
 Depends: opsem core on the trunk (`a8d2eab04`, `frontend/src/model/opsem/`, `lintOpsem` in `opsemCompile.ts`, memo `docs/ratifiche/claude_2026-12-05_memo_operational_semantics_rules.md` OPS-10 on storage); profile «Operational semantics» (P-2026-12-05-0229, event `jjodel:open-semantics`); report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.6 items 1-2, §4 L4, §5 R6
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
