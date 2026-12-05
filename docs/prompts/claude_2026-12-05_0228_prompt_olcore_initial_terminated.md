@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0228
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane full · df7b0cf95 (discovery), 6c731f469 (code) · gates green, nuXmv evidence in the commit · log entry in docs/log-inbox/object-layer.md
 Lane: full (object-layer back end only, no critical zone)
 Depends: R-OL-20, R-OL-21 (ratified 2026-12-05 01:52); report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §4 lane L0 (branch `opsem-sim-discovery`)
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
