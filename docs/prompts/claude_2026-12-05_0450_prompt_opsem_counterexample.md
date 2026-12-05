@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-0450
 Chat: C-2026-12-05-0140
-Status: da eseguire
+Status: eseguito 2026-12-05 · lane sim-opsem-cex · 295401f65
 Lane: full (pure converter plus scenario codec, no UI, no critical zone)
 Depends: on the trunk: the OL nucleus, `opsemToSmv`. The panel run (lane L2, P-2026-12-05-0426) runs in parallel; the menu items and replay wiring come in a later lane once L2 is merged. Memo D4 (ratified 2026-12-05 00:31). Report `docs/discovery/discovery_2026-12-05_opsem_simulator.md` §3.5, §3.6 item 5, §4 L6.
 Request: https://claude.ai/code/session_01DQt9R3jRnrempbW1p2wKVi
