@@ -100,3 +100,16 @@ active log is not touched by this lane.
 **Smoke visivo**: passato — chat, unattended: Chat C-2026-12-01-1207: user strings only, verified by the lane grep (only the six kept no-value dashes and one empty-value glyph remain) and 5438 editor-v2 tests; all merge gates green.
 **Notes**: Rollback tag `pre-dash-sim-vp` on `6849f0af4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-02-0931/result.json`.
 **Prompt document name**: 2026-12-02 09:31
+
+## 2026-12-05 — merge: canvas-overlays-split into alfonso-frontend-jjtl (P-2026-12-05-0056)
+**Prompt**: `claude_2026-12-05_0056_prompt_merge_canvas-overlays-split.md`: one `--no-ff` merge of `canvas-overlays-split` at `d8ffdc187` into `alfonso-frontend-jjtl`, merge base `9481b346d`, 6 commits on the branch side; first parent `e234433ab`, a docs-only commit another chat added during the session, accepted as trunk.
+**Files touched**: merge `19458adf7`: 22 files from the branch side (the fix `200fbf19f`, `canvasSplitRail.test.ts`, the discovery, the probe, `docs/log-inbox/multi-tab.md`, the prompt of P-2026-12-02-0953, and more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. On `19458adf7`: typecheck exit 0, no error TS; typecheck:scripts exit 0; vitest 17561 tests in 686 files, the expected total, 3 red all on the tips (dataManagerPicker red on ff3cc2ae3; two dcnToEsm timeouts under load, 26/26 alone); hooks 990; build exit 0; check:agents, check:scripts, check:addonly PASS; check:docs 2/5, B, D, E in files byte-identical to e234433ab.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat C-2026-12-04-2354, unattended, 01:24 on 3001: app loads, the off-rail and off-palette rules are served, no console errors; the split behaviour verified per pixel by the branch probe (52/52) and RC-23 on its crops.
+**Notes**: Zero conflicts at ff3cc2ae3 and again at e234433ab; no union resolution; probes on the staged tree 61c334967 each once, control R-HWF-15 absent. The reds and check:docs B, D, E were accepted by the chat as predating this merge. Lane board not restarted: no file under frontend/scripts/lane-board/ changed.
+**Prompt document name**: 2026-12-05 00:56
