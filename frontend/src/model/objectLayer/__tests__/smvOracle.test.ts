@@ -11,22 +11,21 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EvaluationContext, JjelEvaluator } from '../../../jjel/evaluator';
 import type { JjelValue } from '../../../jjel/evaluator';
-import type { JjelExpression } from '../../../jjel/types/ast';
 import { simulate } from '../../../codegen/oracle/oracle';
 import type { Observation } from '../../../codegen/oracle/observe';
 import { compileModelRun } from '../../../codegen/target/js/access';
 import type { ModelRun } from '../../../codegen/target/js/access';
 import { loadExample, recordOf } from '../../../codegen/oracle/__tests__/exampleFixture';
 import type { ScenarioStep } from '../../simulation/scenarioCodec';
+import type { ActionOracle, GuardOracle, SimState, SimStateAccess, SimValue } from '../../simulation/netTypes';
 import { compiledNetToSmv } from '../fromCompiledNet';
 import { smvInputName, smvParamName, smvStateName } from '../olExprToSmv';
-import { olFlatten, olLeafOf } from '../olFlatten';
-import type { OlFlatOperation, OlFlatProgram } from '../olFlatten';
+import { OL_SYNC_SELECTOR, olNucleus } from '../olNucleus';
+import type { OlNucleus } from '../olNucleus';
 import { olToSmv } from '../olToSmv';
 import type { OlSmvName } from '../olToSmv';
-import type { OlType } from '../olTypes';
+import type { OlProgram } from '../olTypes';
 import type { SmvNameTable } from '../smvNames';
 import { PILOTS } from './fixtures/pilots';
 
@@ -249,83 +248,61 @@ function reachableStates(ex: Example): string[] {
     return [...seen].sort();
 }
 
-// ── the pilots: an OL-Core interpreter over the flat program ─────────────────
+// ── the pilots: one OL-Core step of the production nucleus (olNucleus.ts) ────
 
-/** `e` with every residual leaf an identifier bound in `bindings`. */
-function bindLeaves(e: unknown, s: Vals, inputs: Vals, bindings: Record<string, JjelValue>): unknown {
-    if (Array.isArray(e)) return e.map(x => bindLeaves(x, s, inputs, bindings));
-    if (e === null || typeof e !== 'object') return e;
-    const leaf = olLeafOf(e as JjelExpression);
-    if (leaf) {
-        let name: string;
-        let text: string | undefined;
-        if (leaf.leaf === 'state') { name = smvStateName(leaf.object, leaf.attribute); text = s[name]; }
-        else if (leaf.leaf === 'input') { name = smvInputName(leaf.name); text = inputs[name]; }
-        else if (leaf.leaf === 'param') { name = smvParamName(leaf.object, leaf.operation, leaf.name); text = inputs[name]; }
-        else throw new Error('an object leaf is never printed');
-        if (text === undefined) throw new Error(`no value for ${name}`);
-        bindings[`ol__${name}`] = toJjel(text);
-        return { type: 'Identifier', name: `ol__${name}` };
-    }
-    return Object.fromEntries(Object.entries(e).map(([k, v]) => [k, bindLeaves(v, s, inputs, bindings)]));
-}
-
-function olEval(e: JjelExpression, s: Vals, inputs: Vals): JjelValue {
-    const bindings: Record<string, JjelValue> = {};
-    const bound = bindLeaves(e, s, inputs, bindings) as JjelExpression;
-    return new JjelEvaluator().evaluate(bound, new EvaluationContext(bindings));
-}
-
-function inType(v: JjelValue, t: OlType): boolean {
-    switch (t.kind) {
-        case 'boolean': return typeof v === 'boolean';
-        case 'range': return typeof v === 'number' && v >= t.lo && v <= t.hi;
-        case 'enum': return typeof v === 'string' && t.literals.includes(v);
-        case 'word': return toText(v).startsWith(`0${t.signed ? 's' : 'u'}d${t.width}_`);
-    }
-}
-
-const enabled = (op: OlFlatOperation, s: Vals, inputs: Vals): boolean => s.halted !== 'TRUE' && olEval(op.pre, s, inputs) === true;
-
-/** The writes of `op` on σ: the values, or `null` when the step halts (a value out of its domain). */
-function writesOf(op: OlFlatOperation, s: Vals, inputs: Vals): Vals | null {
-    const out: Vals = {};
-    for (const w of op.writes) {
-        if (w.guard && olEval(w.guard, s, inputs) !== true) continue;
-        const name = smvStateName(w.object, w.attribute);
-        const terms = w.values.map(v => olEval(v, s, inputs));
-        const value = w.op === ':=' ? terms[0] : terms.reduce<number>((a, b) => a + (b as number), Number(s[name]));
-        if (!inType(value, w.type)) return null;
-        out[name] = toText(value);
-    }
-    return out;
+/** The nucleus of a pilot; the oracle reads no initial value, so a free variable is never asked about. */
+function nucleusOf(program: OlProgram): OlNucleus {
+    const r = olNucleus(program, { choose: () => { throw new Error('the oracle replays σ, it never chooses σ0'); } });
+    if (!r.ok) throw new Error(r.defects.map(d => d.message).join('\n'));
+    return r.nucleus;
 }
 
 /** σ′ of one OL-Core step; throws when the step is not one. Interleave fires `sel`, sync every enabled instance. */
-function olStep(p: OlFlatProgram, s: Vals, inputs: Vals): Vals {
-    const ops = p.operations;
-    const name = (op: OlFlatOperation): string => `${op.object}_${op.operation}`;
-    let writes: Vals = {};
-    if (p.stepMode === 'interleave') {
-        const sel = inputs.sel;
-        if (sel === 'idle') {
-            if (s.halted !== 'TRUE' && ops.some(op => enabled(op, s, inputs))) throw new Error('idle with an enabled instance');
-            return s;
-        }
-        const op = ops.find(x => name(x) === sel);
-        if (!op || !enabled(op, s, inputs)) throw new Error(`${sel} is not enabled`);
-        const w = writesOf(op, s, inputs);
-        if (w === null) return { ...s, halted: 'TRUE' };
-        writes = w;
-    } else {
-        if (s.halted === 'TRUE') return s;
-        for (const op of ops.filter(x => enabled(x, s, inputs))) {
-            const w = writesOf(op, s, inputs);
-            if (w === null) return { ...s, halted: 'TRUE' };
-            writes = { ...writes, ...w };
-        }
+function olStep(n: OlNucleus, s: Vals, inputs: Vals): Vals {
+    if (s.halted === 'TRUE') return s;
+    const p = n.program;
+    const attrs = new Map<string, Map<string, SimValue>>();
+    for (const v of p.stateVars) {
+        const text = s[smvStateName(v.object, v.attribute)];
+        if (text === undefined) throw new Error(`no value for ${smvStateName(v.object, v.attribute)}`);
+        let m = attrs.get(v.object);
+        if (!m) attrs.set(v.object, m = new Map());
+        m.set(v.attribute, toJjel(text) as SimValue);
     }
-    return { ...s, ...writes };
+    const state: SimState = { marking: new Map(), attrs, presentation: new Map() };
+    // Inputs and parameters are IVARs of the step: read where the nucleus declares them `input: true`.
+    const overlay = (access: SimStateAccess): SimStateAccess => ({
+        ...access,
+        read: (element, attr) => {
+            if (n.net.declared.get(element)?.get(attr)?.input !== true) return access.read(element, attr);
+            const inst = n.instances.get(element);
+            const text = inputs[inst ? smvParamName(inst.object, inst.operation, attr) : smvInputName(attr)];
+            return text === undefined ? undefined : toJjel(text) as SimValue;
+        },
+    });
+    const guards: GuardOracle = (site, event, access) => n.guards(site, event, overlay(access));
+    const actions: ActionOracle = (site, event, access) => n.actions(site, event, overlay(access));
+    const cfg = { state, event: null };
+    let selector: string | null;
+    if (p.stepMode === 'sync') {
+        selector = n.candidates(cfg, guards).candidates.length > 0 ? OL_SYNC_SELECTOR : null;
+    } else if (inputs.sel === 'idle') {
+        selector = null;
+    } else {
+        selector = [...n.instances].find(([, i]) => `${i.object}_${i.operation}` === inputs.sel)?.[0] ?? null;
+        if (selector === null) throw new Error(`${inputs.sel} is no instance`);
+    }
+    const out = n.step(cfg, selector, guards, actions);
+    switch (out.kind) {
+        case 'inadmissible': throw new Error(selector === null ? 'idle with an enabled instance' : `${inputs.sel} is not enabled`);
+        case 'halted': return { ...s, halted: 'TRUE' };
+        case 'fired': {
+            const next: Vals = { ...s };
+            for (const v of p.stateVars) next[smvStateName(v.object, v.attribute)] = toText(out.next.state.attrs.get(v.object)?.get(v.attribute));
+            return next;
+        }
+        default: return s;
+    }
 }
 
 // ── the tests ────────────────────────────────────────────────────────────────
@@ -410,12 +387,11 @@ if (WRITE) {
         for (const [file, program] of PILOTS) {
             for (const p of oracle.goldens[file]?.properties.filter(x => x.counterexample) ?? []) {
                 it(`${file}: ${p.kind} ${p.source}`, () => {
-                    const flat = olFlatten(program);
-                    if (!flat.ok) throw new Error(flat.defects.map(d => d.message).join('\n'));
-                    expect(flat.program.events).toEqual([]);
+                    const n = nucleusOf(program);
+                    expect(n.program.events).toEqual([]);
                     const t = p.counterexample!;
                     expect(t.inputs.length).toBe(t.states.length - 1);
-                    for (let i = 0; i < t.inputs.length; i++) expect(olStep(flat.program, t.states[i], t.inputs[i]), `step ${i + 1}`).toEqual(t.states[i + 1]);
+                    for (let i = 0; i < t.inputs.length; i++) expect(olStep(n, t.states[i], t.inputs[i]), `step ${i + 1}`).toEqual(t.states[i + 1]);
                     if (t.loop !== null) expect(t.states[t.states.length - 1]).toEqual(t.states[t.loop]);
                 });
             }
