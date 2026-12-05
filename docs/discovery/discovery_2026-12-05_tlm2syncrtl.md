@@ -110,3 +110,37 @@ transactions travelling through the TLM; B blurs the split the chain exists for.
   TLM2SyncRTL gives C. Inputs, outputs, template registers and wires of C equal R's, field by field; the pattern
   registers, wires and properties of R are matched to C's observers by requirement origin, and their nuXmv verdicts
   (SyncRTL to SMV through `generator-syncrtl.json`, `check_invar` and `check_ltlspec`, 60 s per Brief) must agree.
+
+## 6. Results (implementation, after the chat's answer)
+
+- **Design.** `tlm2syncrtl.design.test.ts`: for the 21 kernel Briefs, Brief2TLM then TLM2SyncRTL gives the inputs,
+  outputs, template registers and wires of Brief2SyncRTL, identical (commit `403e82bb1`).
+- **Arbiters.** Five Briefs, five equal verdict tables; the product check's positive control (the round-robin TLM over
+  the fixed-priority design) fails `refines_grant_cpu` and `refines_grant_dma` (commit `114ddf54a`).
+- **Cores, observer shape as built.** The decoded input is latched at the `accept` expose; an instruction is the TLM
+  operation whose decode matches the latch when `ex` is high, and `tlm_latch` checks that `ex` is `accept` one cycle
+  late. Parameters are wires solved from the guard's equalities, in order. The register file has the reference,
+  shadow, chk shape: one shadow `sh_val` for the free index `chk`; a TLM read of register k is `sh_val` when k is
+  `chk`, else the design's `arch` expose with `chk` replaced by k, which `tlm_arch` (`arch == sh_val` for every `chk`)
+  makes exact. `pc` has a full shadow (`sh_pc`, read by the `fetch` expose). DataPort assignments are the memory
+  access of the cycle, checked against `<p>_we`, `<p>_addr`, `<p>_wdata`. Checks per obligation: ISA_CONFORMANCE
+  `tlm_arch`, `tlm_pc`, `tlm_mem_<op>`; NO_HAZARD `tlm_arch`; IN_ORDER_RETIRE `tlm_retire` (`retire == ex`);
+  PROGRESS a counter of cycles without `ex`, at most bound + 1. An instruction no operation decodes has no TLM step
+  (the `no_halt` convention): `env_decoded` is an ASSUME.
+- **A full shadow of the register file is out of reach.** On core_mc, `tlm_arch` over seven shadow registers ran over
+  150 s with BDD and with IC3 alike; with the chk shape, k-induction finds no counterexample to bound 6 but IC3 still
+  needs more than 60 s on most cores, since the inductive invariant relates the design's operand registers to the
+  register file. Those properties are recorded as skipped, per property, as the prompt rules.
+- **nuXmv for cores.** IC3 over SMT (`go_msat`, `check_invar_ic3`), one property per run, 60 s each; a requirement
+  is compared only when none of its oracle properties, its checks or the refinement obligations was skipped.
+- **Harness fix.** A property printed over several lines (an SMV `case`) broke the one-line verdict parser; verdicts
+  are now read per `-- invariant ... is <v>` block. The arbiter verdicts were single-line and are unaffected.
+- **Core results (P-2026-12-05-0532).** 12 cores recorded (commit `9585cbe13`): 18 requirements compared, all equal
+  to the oracle; 21 skipped (`isa_conformance`, `no_hazard`: an observer or oracle property over 60 s). rv_mc32 and
+  rv_pf32 have oracle verdicts only: SMV generation of the composed module fails (`smvModule` template, "Maximum call
+  stack size exceeded"); rv_mc32_p1 and rv_pf32_p1 were not run.
+- **Observer size.** `refinement/` is 1.3 MB committed (rv_* files 105 to 180 KB), 2.5 MB with the two rv_*32 files
+  (619 and 628 KB, not committed). Driver: `sh_val`'s next state has one arm per (operation, register k) pair,
+  `chk == k & rd == k -> res`, 24 x (N - 1) arms (72, 168, 744 for N = 4, 8, 32), 383 KB at N = 32; then the per-bit
+  `Concat` of bitwise results (`tlm_and_res` 4.4 KB at 8 bits), 213 KB of wires at N = 32. Both mirror the TLM body,
+  which assigns every `x_k.val` by `if rd == k then res else ...`.
