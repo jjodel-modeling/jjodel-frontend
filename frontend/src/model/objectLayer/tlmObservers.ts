@@ -113,10 +113,22 @@ export function translate(n: Any, s: Scope): Typed {
             if (n.operator === 'not' || n.operator === '!') return { e: neg(asBool(translate(n.operand, s))), t: 'bool' };
             throw new ObserverDefect(`unary ${n.operator}`);
         case 'IfThenElse': {
-            const c = asBool(translate(n.condition, s));
-            if (!n.elseBranch) throw new ObserverDefect('if without else');
-            const [a, b] = unify(translate(n.thenBranch, s), translate(n.elseBranch, s));
-            return { e: ite(c, a.e, b.e), t: a.t === 'int' ? b.t : a.t };
+            // An `if ... else if ...` chain is one flat Case: a nested Ite per register (31 on a 32-register file)
+            // overflows the stack of the SMV generator.
+            const conds: RtlExpr[] = [], values: Typed[] = [];
+            let cur = n;
+            for (;;) {
+                if (!cur.elseBranch) throw new ObserverDefect('if without else');
+                conds.push(asBool(translate(cur.condition, s)));
+                values.push(translate(cur.thenBranch, s));
+                const next = cur.elseBranch.type === 'IfThenElse' ? cur.elseBranch : cur.elseBranch.expression?.type === 'IfThenElse' ? cur.elseBranch.expression : null;
+                if (!next) { values.push(translate(cur.elseBranch, s)); break; }
+                cur = next;
+            }
+            const w = values.find(v => v.t !== 'int')?.t ?? 'int';
+            const vs = values.map(v => unify(v, { e: v.e, t: w })[0]);
+            if (conds.length === 1) return { e: ite(conds[0], vs[0].e, vs[1].e), t: w };
+            return { e: { __type: 'Case', arms: conds.map((c, i) => ({ __type: 'Arm', cond: c, value: vs[i].e })), otherwise: vs[vs.length - 1].e }, t: w };
         }
         case 'Implies': return { e: implies(asBool(translate(n.left, s)), asBool(translate(n.right, s))), t: 'bool' };
         case 'Binary': {
@@ -522,8 +534,10 @@ export function coreObservers(tlm: Any, design: Any, exposes: Any[]): Observers 
         else if (ob.kind === 'NO_HAZARD') checks[ob.name] = ['tlm_arch'];
         else if (ob.kind === 'IN_ORDER_RETIRE') checks[ob.name] = ['tlm_retire'];
         else if (ob.kind === 'PROGRESS' && typeof ob.bound === 'number') {
-            // A bound in transactions, in cycles: at most bound + 1 cycles (the accept to ex lag) without one.
-            const max = ob.bound + 1, w = bitsFor(max + 1), r = 'tlm_idle';
+            // A bound on the gap between transactions, in cycles: at most `bound` cycles without one. `ex` is `accept`
+            // one cycle late (tlm_latch), a shift that leaves every gap as it is, so no latency is added here (it is,
+            // to a response time: BOUNDED_WAIT).
+            const max = ob.bound, w = bitsFor(max + 1), r = 'tlm_idle';
             regs.push({ __type: 'Register', name: r, origin: `Obligation:${ob.name}`, monitor: true, type: word(w), reset: constW(0, w),
                 next: ite(ex, constW(0, w), ite(le(constW(max + 1, w), ref(r)), ref(r), add(ref(r), constW(1, w)))) });
             prop(ob.name, `Obligation:${ob.name}`, le(ref(r), constW(max, w)));
