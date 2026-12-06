@@ -42,6 +42,7 @@ vi.mock('../../../api/persistance', () => ({
 }));
 
 import { SAVE_TIMEOUT_MS, saveProjectWithFeedback } from '../saveProject';
+import { trackSemanticsDraft } from '../../../components/editor-v2/sim/semanticsDrafts';
 
 /** I valori passati a `SetRootFieldAction.new('isLoading', X)`, nell'ordine. */
 const loadingCalls = () =>
@@ -122,6 +123,44 @@ describe('§A saveProjectWithFeedback — il salvataggio', () => {
             expect(loadingCalls()).toEqual([true, false]);
         } finally {
             vi.useRealTimers();
+        }
+    });
+
+    // P-2026-12-06-2335, fix 1: an unsaved Semantics draft is saved first, as the editor's Save does, then the project.
+    it('an unsaved Semantics draft is saved BEFORE the project (mutant: flush after, or none)', async () => {
+        const order: string[] = [];
+        save.mockImplementation(async () => { order.push('project'); return {}; });
+        const release = trackSemanticsDraft('MM', true, () => { order.push('semantics'); return { errors: 0 }; })!;
+        try {
+            const ok = await saveProjectWithFeedback(PROJECT);
+            expect(ok).toBe(true);
+            expect(order).toEqual(['semantics', 'project']);
+            expect(save).toHaveBeenCalledWith(PROJECT);   // no note on a clean draft: the toast as before
+        } finally {
+            release();
+        }
+    });
+
+    it('a draft with lint errors is saved anyway and the toast says so; the project save is not blocked', async () => {
+        save.mockResolvedValue({});
+        const release = trackSemanticsDraft('MM', true, () => ({ errors: 2 }))!;
+        try {
+            const ok = await saveProjectWithFeedback(PROJECT);
+            expect(ok).toBe(true);
+            expect(save).toHaveBeenCalledWith(PROJECT, { note: 'The semantics was saved with 2 errors: fix them in the Semantics mode.' });
+        } finally {
+            release();
+        }
+    });
+
+    it('no project: no draft is flushed either', async () => {
+        let flushed = false;
+        const release = trackSemanticsDraft('MM', true, () => { flushed = true; return { errors: 0 }; })!;
+        try {
+            await saveProjectWithFeedback(undefined);
+            expect(flushed).toBe(false);
+        } finally {
+            release();
         }
     });
 
