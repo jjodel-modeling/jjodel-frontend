@@ -12,7 +12,7 @@ This guide provides complete instructions for installing and running JJodel in d
 - **Git**
 
 ### For Docker deployment:
-- **Docker** and **Docker Compose**
+- **Docker** (Docker Compose is needed only for the [Compose section](#-deploy-with-docker-compose))
 - **Git**
 
 ## 🚀 Quick Installation with Docker
@@ -30,8 +30,8 @@ docker run --rm -p 3000:80 --name jjodel \
 ### Option 2: Local build from source
 ```bash
 # Clone the repository
-git clone https://github.com/MDEGroup/jjodel.git
-cd jjodel
+git clone https://github.com/jjodel-modeling/jjodel-frontend.git
+cd jjodel-frontend
 
 # Build the image
 docker build -t jjodel:latest .
@@ -46,8 +46,8 @@ docker run --rm -p 3000:80 jjodel:latest
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/MDEGroup/jjodel.git
-cd jjodel/frontend
+git clone https://github.com/jjodel-modeling/jjodel-frontend.git
+cd jjodel-frontend/frontend
 ```
 
 ### 2. Check Node.js version
@@ -80,6 +80,8 @@ npm run serve
 ```
 
 ## 🐳 Deploy with Docker Compose
+
+The repository does not ship a `docker-compose.yml`: create this file yourself (it only runs the pre-built image).
 
 ```yaml
 # docker-compose.yml
@@ -136,7 +138,6 @@ npm start          # Start dev server at http://localhost:3000
 npm run build      # Build for production (output: frontend/dist/)
 npm run serve      # Preview production build locally
 npm run ii         # Clean install (npm i)
-npm run dev        # Docker Compose dev environment
 ```
 
 ## 🌐 Automated Deployment
@@ -192,7 +193,7 @@ For full design system reference: [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.m
 If you encounter issues:
 1. Check Node.js version (`node --version`, must be 22.12+)
 2. Delete `node_modules` and run `npm i` again
-3. Open an issue at [github.com/MDEGroup/jjodel](https://github.com/MDEGroup/jjodel/issues)
+3. Open an issue at [github.com/jjodel-modeling/jjodel-frontend](https://github.com/jjodel-modeling/jjodel-frontend/issues)
 
 ## ✉️ Contact
 
