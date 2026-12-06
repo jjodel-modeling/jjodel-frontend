@@ -123,7 +123,7 @@ class ProjectsApi {
      * Omitting `opts` keeps the pre-existing behavior byte for byte, so the explicit-save
      * callers are unaffected and untouched.
      */
-    static async save(project: LProject, opts?: { silent?: boolean }): Promise<DProject> {
+    static async save(project: LProject, opts?: { silent?: boolean; note?: string }): Promise<DProject> {
         // A project whose open failed is not in the store: what is there (the dashboard's stub, or nothing
         // of it) must not overwrite its saved state. loadError is reset by every project open, so it
         // speaks for the current one (P-2026-09-25-0030).
@@ -193,7 +193,8 @@ class ProjectsApi {
             // Non e' una scrittura in Redux (vedi `lastSaved.ts`), quindi non e' un
             // delta di stato e non diventa un passo di undo.
             markProjectSaved(dProject.lastModified);
-            if (!silent) U.alert('i', 'Project Saved!', '');
+            // P-2026-12-06-2335: `note` is the toast's body (a Semantics draft saved with lint errors); '' as before without.
+            if (!silent) U.alert('i', 'Project Saved!', opts?.note ?? '');
         }
 
         // Clear the dirty flag. NOT on a silent save: the layout autosave persists the
