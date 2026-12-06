@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-06-2315
 Chat: Jjodel Development, 2026-12-06
-Status: da eseguire
+Status: eseguito 2026-12-06, lane readme-clone-urls, dbef608e3
 Lane: fast (README only)
 Depends: P-2026-12-06-1130 (docs install page, already on jjodel-docs main)
 Front: maintenance
