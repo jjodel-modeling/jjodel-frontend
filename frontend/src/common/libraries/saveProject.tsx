@@ -35,6 +35,7 @@
 import { SetRootFieldAction, U } from '../../joiner';
 import type { LProject } from '../../joiner';
 import { ProjectsApi } from '../../api/persistance';
+import { flushSemanticsDrafts, semanticsSaveNote } from '../../components/editor-v2/sim/semanticsDrafts';
 
 /** La finestra oltre la quale il salvataggio si dichiara non arrivato. Era un
  *  `maxWait` locale in ognuna delle copie; qui e' esportata perche' il test la
@@ -68,7 +69,11 @@ export async function saveProjectWithFeedback(project: LProject | null | undefin
     }, SAVE_TIMEOUT_MS);
 
     try {
-        await ProjectsApi.save(project);
+        // P-2026-12-06-2335: an unsaved Semantics draft is saved first, as the editor's Save does, so the project holds
+        // it; with lint errors it is saved anyway and the toast says so. Without a note the call is the one of before.
+        const note = semanticsSaveNote(flushSemanticsDrafts());
+        if (note) await ProjectsApi.save(project, { note });
+        else await ProjectsApi.save(project);
         return true;
     } catch (error: any) {
         U.alert('e', 'Error while Saving Project', error.message);

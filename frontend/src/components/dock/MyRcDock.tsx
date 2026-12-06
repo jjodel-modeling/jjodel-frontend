@@ -21,6 +21,7 @@ import {BoxData, LayoutData, DockLayout, LayoutProps, PanelData, TabData, TabGro
 import {MyPortal} from "./MyDock";
 import { modelOfTabId } from "../abstract/tabs/modelTabId";
 import { activeGroup, activeTabId, dockMoveAllowed, groupOfTab, noteActiveTab, splitRightInProgress } from "../abstract/tabs/dockGroups";
+import { tabCloseAllowed } from "./tabCloseGuards";
 import "./DockManagerStyles.scss";
 
 // needs to be class component because needs setState() to be called externally
@@ -664,6 +665,8 @@ export class PinnableDock extends DockLayout{
             this.onDragStateChange(false);
             return;
         }
+        // P-2026-12-06-2335: a tab with unsaved work (a Semantics draft) asks before it closes; refused, it stays.
+        if (direction === 'remove' && !isPanel && !tabCloseAllowed(id)) return;
         const before = this.getLayout();
         const closing = direction === 'remove' && !isPanel && id ? groupOfTab(before, id) : null;
         const closingIn = closing && closing === activeGroup(before) ? closing.id : undefined;

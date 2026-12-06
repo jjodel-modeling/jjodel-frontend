@@ -31,7 +31,9 @@ import { buildEvalContext } from '../../../jjscript';
 import { evalContextFor } from '../../../components/editor-v2/sim/simBridge';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import type { OlTextMarks } from '../../../components/editor-v2/sim/simOlRuns';
-import { trackSemanticsDraft } from '../../../components/editor-v2/sim/semanticsDrafts';
+import { semanticsUnloadPrompt, trackSemanticsDraft } from '../../../components/editor-v2/sim/semanticsDrafts';
+import type { SemanticsFlusher } from '../../../components/editor-v2/sim/semanticsDrafts';
+import { closeUnguarded, setTabCloseGuard } from '../../../components/dock/tabCloseGuards';
 import DockManager from '../../../components/abstract/DockManager';
 import { groupOfTab, modelGroups } from '../../../components/abstract/tabs/dockGroups';
 import { modelOfTabId } from '../../../components/abstract/tabs/modelTabId';
@@ -2339,7 +2341,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                         {semanticsShown && semantics && ui && metamodelId && read.input && (mode === 'semantics' || semanticsOpened) && (
                             <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={read.input.metamodel} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
-                                                 onSave={text => semantics.write(metamodelId, text)} />
+                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId} modelId={modelId} />
                             </div>
                         )}
                         {mode === 'text' && imported && imported.rows.length > 0 && (
@@ -2795,7 +2797,15 @@ interface SemanticsEditorProps {
     readonly stored: string;
     /** Writes the text as one undo step; false when it could not. */
     readonly onSave: (text: string) => boolean;
+    /** The dock tab holding the editor: closing it with an unsaved draft asks first (P-2026-12-06-2335). */
+    readonly tabId?: string;
+    /** The tab's model: once it is gone from the store the tab closes without asking (a deleted model). */
+    readonly modelId?: string;
 }
+
+/** The part of `joiner` the Semantics editor reaches lazily: a static import would load it into the node tests of this file. */
+type LazyJoiner = { readonly U: { readonly shouldBypassBeforeUnload: boolean; dialog2(title: string, question: string, options: { txt: string; action?: () => {} }[]): Promise<string> } };
+const loadJoiner = (): Promise<LazyJoiner> => import('../../../joiner') as Promise<unknown> as Promise<LazyJoiner>;
 
 /**
  * The Semantics mode (lane L4, P-2026-12-05-0343): the operational semantics text of the language in Monaco, linted
@@ -2803,7 +2813,8 @@ interface SemanticsEditorProps {
  * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
  * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
  */
-function SemanticsEditor({ ui, mm, metamodelId, stored, onSave }: SemanticsEditorProps) {
+function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId }: SemanticsEditorProps) {
+    const store = useStore();
     const [draft, setDraft] = useState(stored);
     const [problems, setProblems] = useState<readonly OpsemProblem[]>([]);
     const problemsRef = useRef(problems);
@@ -2814,9 +2825,48 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave }: SemanticsEdito
     const draftRef = useRef(draft);
     draftRef.current = draft;
     const dirty = draft !== stored;
+    // P-2026-12-06-2335: the project save stores the draft as Save does; the lint is read now, not from the debounced
+    // list, and a text with errors is stored anyway. Not stored (no metamodel): thrown, so the draft stays marked.
+    const flushRef = useRef<SemanticsFlusher>(() => ({ errors: 0 }));
+    flushRef.current = () => {
+        const text = editorRef.current?.getValue() ?? draftRef.current;
+        let errors: number;
+        try {
+            errors = opsemProblems(text, mm).filter(p => p.severity === 'error').length;
+        } catch {
+            errors = 1;
+        }
+        if (text !== storedRef.current && !onSave(text)) throw new Error('The semantics could not be stored.');
+        return { errors };
+    };
     // P-2026-12-06-0002: Reset names an unsaved draft instead of a missing semantics (semanticsDrafts.ts); the cleanup
     // clears it on Save, Discard and unmount.
-    useEffect(() => trackSemanticsDraft(metamodelId, dirty), [metamodelId, dirty]);
+    useEffect(() => trackSemanticsDraft(metamodelId, dirty, () => flushRef.current()), [metamodelId, dirty]);
+    // P-2026-12-06-2335: while the draft is unsaved, the page unload asks (unless the app navigates on purpose) and closing
+    // the tab asks Save, Discard or Cancel, in the dialog of the project's unsaved changes.
+    useEffect(() => {
+        if (!dirty) return undefined;
+        let joiner: LazyJoiner | null = null;
+        let alive = true;
+        void loadJoiner().then(j => { if (alive) joiner = j; });
+        const onUnload = (e: BeforeUnloadEvent) => { semanticsUnloadPrompt(e, joiner?.U.shouldBypassBeforeUnload === true); };
+        window.addEventListener('beforeunload', onUnload);
+        const close = (id: string) => closeUnguarded(id, () => { DockManager.closeTab(id); });
+        const release = tabId ? setTabCloseGuard(tabId, () => {
+            if (modelId && !(store.getState() as any)?.idlookup?.[modelId]) return true;
+            void loadJoiner().then(j => j.U.dialog2('Unsaved changes', 'The semantics has unsaved changes. What do you want to do?', [
+                { txt: 'Cancel' },
+                { txt: 'Discard', action: (() => close(tabId)) as any },
+                { txt: 'Save', action: (() => { saveRef.current(); close(tabId); }) as any },
+            ]));
+            return false;
+        }) : undefined;
+        return () => {
+            alive = false;
+            window.removeEventListener('beforeunload', onUnload);
+            release?.();
+        };
+    }, [dirty, tabId, modelId, store]);
 
     useEffect(() => {
         const before = storedRef.current;

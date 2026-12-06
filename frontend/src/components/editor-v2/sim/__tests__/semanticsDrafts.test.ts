@@ -7,7 +7,10 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { hasUnsavedSemantics, markSemanticsDraft, trackSemanticsDraft } from '../semanticsDrafts';
+import {
+    flushSemanticsDrafts, hasAnySemanticsDraft, hasUnsavedSemantics, markSemanticsDraft, semanticsSaveNote, semanticsUnloadPrompt,
+    trackSemanticsDraft,
+} from '../semanticsDrafts';
 import { editSemantics } from '../simBridge';
 
 /** One mounted editor: the effect's body and cleanup, as React runs them. */
@@ -94,6 +97,97 @@ describe('the registry of unsaved Semantics drafts', () => {
         expect(hasUnsavedSemantics('MM')).toBe(true);
         other();
         expect(hasUnsavedSemantics('MM')).toBe(false);
+    });
+});
+
+describe('the project save flushes the drafts (P-2026-12-06-2335, fix 1)', () => {
+    /** A dirty editor whose Save is recorded; `errors` is what its lint finds on the text. */
+    function dirtyEditor(metamodelId: string, errors: number, log: string[]) {
+        const release = trackSemanticsDraft(metamodelId, true, () => { log.push(metamodelId); return { errors }; })!;
+        open.push({ unmount: release });
+        return release;
+    }
+
+    it('every dirty editor is saved once, and the count says so (mutant: flush skipped)', () => {
+        const log: string[] = [];
+        dirtyEditor('MM', 0, log);
+        dirtyEditor('MM2', 0, log);
+        expect(flushSemanticsDrafts()).toEqual({ saved: 2, errors: 0 });
+        expect(log.sort()).toEqual(['MM', 'MM2']);
+    });
+
+    it('a clean editor is not saved: its flusher is not registered (mutant: registered whatever dirty)', () => {
+        const log: string[] = [];
+        const clean = trackSemanticsDraft('MM', false, () => { log.push('MM'); return { errors: 0 }; });
+        expect(clean).toBeUndefined();
+        expect(flushSemanticsDrafts()).toEqual({ saved: 0, errors: 0 });
+        expect(log).toEqual([]);
+    });
+
+    it('a draft with lint errors is saved anyway, and its errors are summed (mutant: errors dropped)', () => {
+        const log: string[] = [];
+        dirtyEditor('MM', 2, log);
+        dirtyEditor('MM2', 1, log);
+        expect(flushSemanticsDrafts()).toEqual({ saved: 2, errors: 3 });
+        expect(log).toHaveLength(2);
+    });
+
+    it('a flusher that throws does not stop the others nor the project save', () => {
+        const log: string[] = [];
+        const release = trackSemanticsDraft('MM', true, () => { throw new Error('boom'); })!;
+        open.push({ unmount: release });
+        dirtyEditor('MM2', 0, log);
+        expect(flushSemanticsDrafts()).toEqual({ saved: 1, errors: 0 });
+        expect(log).toEqual(['MM2']);
+    });
+
+    it('a mark without a flusher still counts as a draft but is not saved', () => {
+        const release = markSemanticsDraft('MM');
+        open.push({ unmount: release });
+        expect(hasAnySemanticsDraft()).toBe(true);
+        expect(flushSemanticsDrafts()).toEqual({ saved: 0, errors: 0 });
+    });
+
+    it('the toast note names the errors, and is absent without them (mutant: a note on a clean save)', () => {
+        expect(semanticsSaveNote({ saved: 1, errors: 0 })).toBeUndefined();
+        expect(semanticsSaveNote({ saved: 0, errors: 0 })).toBeUndefined();
+        expect(semanticsSaveNote({ saved: 1, errors: 1 })).toBe('The semantics was saved with 1 error: fix it in the Semantics mode.');
+        expect(semanticsSaveNote({ saved: 2, errors: 3 })).toBe('The semantics was saved with 3 errors: fix them in the Semantics mode.');
+    });
+});
+
+describe('the page unload asks while a draft is unsaved (fix 3)', () => {
+    function unloadEvent() {
+        const e = { prevented: false, returnValue: undefined as unknown, preventDefault() { this.prevented = true; } };
+        return e;
+    }
+
+    it('no draft: no prompt (mutant: always prompts)', () => {
+        const e = unloadEvent();
+        expect(semanticsUnloadPrompt(e, false)).toBe(false);
+        expect(e.prevented).toBe(false);
+        expect(hasAnySemanticsDraft()).toBe(false);
+    });
+
+    it('a dirty draft: the prompt, preventDefault and returnValue as the browsers want', () => {
+        mount('MM', true);
+        const e = unloadEvent();
+        expect(semanticsUnloadPrompt(e, false)).toBe(true);
+        expect(e.prevented).toBe(true);
+        expect(e.returnValue).toBe('');
+    });
+
+    it('the bypass of a programmatic navigation wins (mutant: bypass ignored)', () => {
+        mount('MM', true);
+        const e = unloadEvent();
+        expect(semanticsUnloadPrompt(e, true)).toBe(false);
+        expect(e.prevented).toBe(false);
+    });
+
+    it('the draft saved or discarded: no prompt any more', () => {
+        const ed = mount('MM', true);
+        ed.rerender('MM', false);
+        expect(semanticsUnloadPrompt(unloadEvent(), false)).toBe(false);
     });
 });
 
