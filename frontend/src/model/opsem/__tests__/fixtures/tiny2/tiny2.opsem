@@ -1,0 +1,21 @@
+-- Tiny form 2: operational semantics rules on the metamodel derived from tiny2.ebnf (P-2026-12-06-1940).
+control Stmt
+start Program p = entry(p.body)
+
+state Decl v .[value] : domain(v.type) init v.init.value
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+
+attr entry(block Stmt b) = b.first ?? next(b)
+attr next(block Stmt b)  = case b.owner of Program: done ; Block k: next(k)
+attr next(Stmt s)        = s.following ?? case s.owner of Program: done ; Block k: next(k) ; While w: w ; If i: next(i)
+
+eval BinaryExpr = case op of "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ; "<": eval(left) < eval(right) ; "==": eval(left) = eval(right) ; "&&": eval(left) & eval(right) ; "||": eval(left) | eval(right)
+eval UnaryExpr  = case op of "!": ! eval(operand) ; "-": - eval(operand)
+eval VarRef = var.[value]               eval IntLit = value
+
+rule Block k:  pc = k                  -> pc := entry(k.stmts)
+rule Assign a: pc = a                  -> pc := next(a), a.target.[value] := eval(a.value)
+rule While w:  pc = w &  eval(w.cond)  -> pc := w.body
+rule While w:  pc = w & !eval(w.cond)  -> pc := next(w)
+rule If i:     pc = i &  eval(i.cond)  -> pc := i.then
+rule If i:     pc = i & !eval(i.cond)  -> pc := i.else
