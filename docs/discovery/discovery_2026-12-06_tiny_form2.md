@@ -6,6 +6,31 @@
 - Executor: Opus 5.5 (`claude-opus-5-5`)
 - This report is a set of hypotheses with evidence, not a reference. Downstream readers re-read the real files.
 
+## 0. Answer in brief
+
+- The importer reads only the Jjodel dialect; spec §3's notation is refused. `tiny2.ebnf` is hand-written in the dialect.
+- Form 2 statements need no new parser feature: written in the canonical dialect shape they import with an exact record
+  (A1), and the Text tab parser reads gcd2's `while (…) do`, `if (…) then … else …`, `Block` (measured on a draft).
+- The precedence collapse (R-TXT-83) does not exist: inverse recognition, a `cascade` record field, operators keyed by
+  `op` value in the concrete grammar, parser and printer, and the EBNF print of the levels are all new.
+- JjSem cannot `eval` by operator value today; quoted-literal `case` arms close the gap additively.
+- `Block` breaks form 1's `next(s.block)` for statements in single-valued slots; `tiny2.opsem` handles it with
+  `case s.owner of …`, no compiler change.
+- `primary` must be added to `encodeSyntax`, which drops unknown fields. No normalisation report exists; none is built.
+- No critical-zone file.
+
+Recommendation: proceed with §5's file list, headless targets first, then the probe.
+
+Answers (GO of 2026-12-06, all ratified as recommended, unattended, RC-21/RC-25):
+1. `tiny2.ebnf` in the Jjodel dialect. Recommended: yes — adopted.
+2. Levels `Disj`, `Conj`, `Rel`, `Sum`, `Term`, `Factor`, primary `Atom`, top `Expr_`; classes `Expr`, `BinaryExpr`,
+   `UnaryExpr`. Recommended: yes — adopted.
+3. Quoted-literal `case` arms, compile-time only. Recommended: yes — adopted.
+4. `Block` is a position; state counts recorded. Recommended: yes — adopted.
+5. `classes.<E>.cascade`, optional field. Recommended: yes — adopted.
+6. File list of §5 accepted. Recommended: yes — adopted.
+7. Headless targets 1-5 first, then the probe; slips reported. Recommended: yes — adopted.
+
 ## 1. Goal
 
 Map what exists and what is missing for the six targets of the prompt: R-TXT-83 precedence collapse on import,
