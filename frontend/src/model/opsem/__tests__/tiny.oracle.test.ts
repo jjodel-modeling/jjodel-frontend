@@ -20,6 +20,7 @@ import { EvaluationContext, JjelEvaluator } from '../../../jjel/evaluator';
 import type { JjelValue } from '../../../jjel/evaluator';
 import type { JjelExpression } from '../../../jjel/types/ast';
 import type { TextObject } from '../../../codegen/textual/metamodel';
+import { parseSmvTrace } from '../../objectLayer/counterexample';
 import { smvStateName } from '../../objectLayer/olExprToSmv';
 import { olFlatten, olLeafOf } from '../../objectLayer/olFlatten';
 import type { OlFlatOperation, OlFlatProgram } from '../../objectLayer/olFlatten';
@@ -267,36 +268,6 @@ function runNuxmv(smv: string, commands: readonly string[], tag: string): string
     return r.stdout;
 }
 
-function parseTrace(lines: readonly string[], start: number, names: readonly string[]): { next: number; trace: Trace } {
-    const states: Vals[] = [];
-    const inputs: Vals[] = [];
-    let loop: number | null = null;
-    let pendingLoop = false;
-    let current: Vals | null = null;
-    let i = start;
-    for (; i < lines.length; i++) {
-        const l = lines[i];
-        if (/^-- (invariant|specification)\b/.test(l) || /^nuXmv >/.test(l)) break;
-        if (/^\s*-- Loop starts here/.test(l)) { pendingLoop = true; continue; }
-        if (/^\s*-> State: \d+\.\d+ <-/.test(l)) {
-            current = {};
-            if (pendingLoop) { loop = states.length; pendingLoop = false; }
-            states.push(current);
-            continue;
-        }
-        if (/^\s*-> Input: \d+\.\d+ <-/.test(l)) { current = {}; inputs.push(current); continue; }
-        const kv = /^\s+([A-Za-z][A-Za-z0-9_]*) = (.*?)\s*$/.exec(l);
-        if (kv && current) current[kv[1]] = kv[2];
-    }
-    // nuXmv prints only the variables that change: carry the others forward.
-    const full: Vals[] = [];
-    states.forEach((s, k) => full.push({ ...(k > 0 ? full[k - 1] : {}), ...s }));
-    const pick = (o: Vals, ns: readonly string[]): Vals => Object.fromEntries(ns.filter(n => n in o).map(n => [n, o[n]]));
-    const fullInputs: Vals[] = [];
-    inputs.forEach((s, k) => fullInputs.push({ ...(k > 0 ? fullInputs[k - 1] : {}), ...s }));
-    return { next: i, trace: { loop, states: full.map(s => pick(s, names)), inputs: fullInputs.map(s => pick(s, ['sel'])) } };
-}
-
 function verdictsOf(out: string, names: readonly string[], properties: readonly string[]): Verdict[] {
     const lines = out.split('\n');
     const verdicts: Verdict[] = [];
@@ -305,7 +276,7 @@ function verdictsOf(out: string, names: readonly string[], properties: readonly 
         if (!m) continue;
         const property = properties[verdicts.length];
         if (m[3] === 'true') { verdicts.push({ property, holds: true }); continue; }
-        const r = parseTrace(lines, i + 1, names);
+        const r = parseSmvTrace(lines, i + 1, { vars: names, ivars: ['sel'] });
         verdicts.push({ property, holds: false, counterexample: r.trace });
         i = r.next - 1;
     }

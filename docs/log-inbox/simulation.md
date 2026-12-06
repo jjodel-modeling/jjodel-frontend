@@ -122,3 +122,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato
 **Notes**: Seven files, all in the prompt's DOVE; above five, rule 19's pause not taken. Registry in sim/, not codegen/, so the panel loads no generator module (check:codegen-lazy green). Fix 2 untested in node: SimulationPanel does not import (monaco, window). Bench 6/6 killed. Gates: typecheck 0, build 0, vitest 2 expected reds, addonly green. Probe 3012 ALL GREEN, 0 page errors; crops in ~/.jjodel-lanes/P-2026-12-06-0002/, Alfonso's visual check pending.
 **Prompt document name**: 2026-12-06 00:02
+
+## 2026-12-06 — test: route the remaining oracle tests through parseSmvTrace
+**Prompt**: P-2026-12-06-2337: the ticket of P-2026-12-05-0450. `tiny.oracle.test.ts` and the three `fromDcnRun*.oracle.test.ts` kept a private `parseTrace`; route them through the shared `parseSmvTrace`, delete the copies that become unused, byte-identical oracle regeneration as the bench.
+**Files touched**: `503401110` tiny.oracle.test.ts, fromDcnRun.oracle.test.ts, fromDcnRun.pipe.oracle.test.ts, fromDcnRun.bench.oracle.test.ts (8 insertions, 118 deletions)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Closes the ticket of P-2026-12-05-0450. `tiny2.oracle.test.ts` had no copy. Bench: nuXmv regenerated the four oracle JSONs before and after; identical but for `seconds`; fixtures restored to committed. Gates: typecheck 0; touched tests 42 passed; full suite 2 reds: NAV2 mock (dataManagerPicker) and a 15s timeout in dcnToEsm under load, green alone (26/26).
+**Prompt document name**: 2026-12-06 23:37
