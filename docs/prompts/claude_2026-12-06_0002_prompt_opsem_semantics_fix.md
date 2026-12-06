@@ -7,7 +7,7 @@ Lane: full (Phase 2 of `docs/discovery/discovery_2026-12-05_opsem_semantics_save
 Status: da eseguire
 Request: Alfonso, chat C-2026-12-04-0035, 2026-12-06 00:01: «Si» to fixes 1-3 in one lane, fix 4 in a separate one
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
-Worktree: `~/jjodel-w-opsemfix`, branch `opsem-semantics-fix`, cut from `alfonso-frontend-jjtl` at the commit that adds this
+Worktree: `~/jjodel-w-opsemsavefix`, branch `opsem-semantics-fix`, cut from `alfonso-frontend-jjtl` at the commit that adds this
 prompt. Model and tier as pinned (RC-16). Before anything else: `pwd`, branch, `git log -1` and `git status` are as
 stated here. Otherwise stop.
 
