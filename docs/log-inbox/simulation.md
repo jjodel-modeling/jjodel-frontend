@@ -109,3 +109,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Ticket**: Simulation panel: at a 1600 px wide window, with the Text tab opened beside the canvas, the panel header is clipped. Noted by lane L6b (P-2026-12-05-0615), docs/sessioni/sessione_2026-12-05_opsem.md question 10.
 **Priority**: medium
 **Found in**: P-2026-12-05-1500
+
+## 2026-12-06 — fix: name the unsaved semantics draft at Reset, no stale refusal, Edit semantics closes
+**Prompt**: P-2026-12-06-0002: fixes 1-3 of discovery_2026-12-05_opsem_semantics_save.md §7: a registry of dirty Semantics drafts read by the Reset refusal, the Ask path clears the run error, «Edit semantics…» applies then closes the modal.
+**Files touched**: `614e713c4` semanticsDrafts.test.ts (new), simOlRun.test.ts; `2744e1efe` semanticsDrafts.ts (new), simBridge.ts, SimulationPanel.tsx, SimRolesModal.tsx, codegen/textual/ui/TextualTab.tsx
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Seven files, all in the prompt's DOVE; above five, rule 19's pause not taken. Registry in sim/, not codegen/, so the panel loads no generator module (check:codegen-lazy green). Fix 2 untested in node: SimulationPanel does not import (monaco, window). Bench 6/6 killed. Gates: typecheck 0, build 0, vitest 2 expected reds, addonly green. Probe 3012 ALL GREEN, 0 page errors; crops in ~/.jjodel-lanes/P-2026-12-06-0002/, Alfonso's visual check pending.
+**Prompt document name**: 2026-12-06 00:02
