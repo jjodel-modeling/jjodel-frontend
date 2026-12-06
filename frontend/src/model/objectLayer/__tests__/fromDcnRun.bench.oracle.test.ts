@@ -32,6 +32,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { dcnNucleus } from '../../simulation/dcn/dcnStep';
 import type { DcnNucleus } from '../../simulation/dcn/dcnStep';
 import type { NetConfiguration, SimState, StepOutcome } from '../../simulation/netTypes';
+import { parseSmvTrace } from '../counterexample';
 import { dcnRunToSmv } from '../fromDcnRun';
 import type { DcnRunSmvResult } from '../fromDcnRun';
 import { BENCH_VARIANTS, loadBenchRun } from './fixtures/dcn/benchDcn';
@@ -80,34 +81,6 @@ function stateVars(text: string): string[] {
     return vars;
 }
 
-function parseTrace(lines: readonly string[], start: number, vars: readonly string[]): { next: number; trace: Trace } {
-    const states: Vals[] = [];
-    const inputs: Vals[] = [];
-    let loop: number | null = null;
-    let pendingLoop = false;
-    let current: Vals | null = null;
-    let i = start;
-    for (; i < lines.length; i++) {
-        const line = lines[i];
-        if (/^-- (invariant|specification)\b/.test(line) || /^nuXmv >/.test(line)) break;
-        if (/^\s*-- Loop starts here/.test(line)) { pendingLoop = true; continue; }
-        if (/^\s*-> State: \d+\.\d+ <-/.test(line)) {
-            current = {};
-            if (pendingLoop) { loop = states.length; pendingLoop = false; }
-            states.push(current);
-            continue;
-        }
-        if (/^\s*-> Input: \d+\.\d+ <-/.test(line)) { current = {}; inputs.push(current); continue; }
-        const kv = /^\s+([A-Za-z][A-Za-z0-9_]*) = (.*?)\s*$/.exec(line);
-        if (kv && current) current[kv[1]] = kv[2];
-    }
-    const pick = (o: Vals, names: readonly string[]): Vals => Object.fromEntries(names.filter(n => n in o).map(n => [n, o[n]]));
-    return {
-        next: i,
-        trace: { loop, states: states.map(s => pick(s, vars)), inputs: inputs.slice(0, Math.max(0, states.length - 1)).map(s => pick(s, ['sel', 'ev'])) },
-    };
-}
-
 function runNuxmv(smv: string, commands: readonly string[], tag: string): string {
     const bin = process.env.NUXMV ?? join(homedir(), '.local/bin/nuXmv');
     const model = join(tmpdir(), `dcn-bench-oracle-${tag}.smv`);
@@ -147,7 +120,7 @@ function writeOracle(smvs: Record<Variant, Smv>): Oracle {
             const m = /^-- (invariant|specification) (.*?)\s+is (true|false)\s*$/.exec(lines[i]);
             if (!m) continue;
             if (m[3] === 'true') { verdicts.push({ source: m[2], holds: true }); continue; }
-            const r = parseTrace(lines, i + 2, vars);
+            const r = parseSmvTrace(lines, i + 2, { vars, ivars: ['sel', 'ev'] });
             verdicts.push({ source: m[2], holds: false, counterexample: r.trace });
             i = r.next - 1;
         }

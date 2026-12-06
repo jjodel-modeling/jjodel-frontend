@@ -27,6 +27,7 @@ import { coherenceHits } from '../../simulation/dcn/dcnCoherence';
 import { dcnNucleus } from '../../simulation/dcn/dcnStep';
 import type { DcnNucleus } from '../../simulation/dcn/dcnStep';
 import type { HaltReason, NetConfiguration, SimState } from '../../simulation/netTypes';
+import { parseSmvTrace } from '../counterexample';
 import { dcnRunToSmv } from '../fromDcnRun';
 import type { DcnRunSmvResult } from '../fromDcnRun';
 import { loadDroneRun, reachable } from './fixtures/dcn/droneDcn';
@@ -71,34 +72,6 @@ function declarations(text: string): { vars: string[]; properties: { kind: strin
     return { vars, properties };
 }
 
-function parseTrace(lines: readonly string[], start: number, vars: readonly string[]): { next: number; trace: Trace } {
-    const states: Vals[] = [];
-    const inputs: Vals[] = [];
-    let loop: number | null = null;
-    let pendingLoop = false;
-    let current: Vals | null = null;
-    let i = start;
-    for (; i < lines.length; i++) {
-        const line = lines[i];
-        if (/^-- (invariant|specification)\b/.test(line) || /^nuXmv >/.test(line)) break;
-        if (/^\s*-- Loop starts here/.test(line)) { pendingLoop = true; continue; }
-        if (/^\s*-> State: \d+\.\d+ <-/.test(line)) {
-            current = {};
-            if (pendingLoop) { loop = states.length; pendingLoop = false; }
-            states.push(current);
-            continue;
-        }
-        if (/^\s*-> Input: \d+\.\d+ <-/.test(line)) { current = {}; inputs.push(current); continue; }
-        const kv = /^\s+([A-Za-z][A-Za-z0-9_]*) = (.*?)\s*$/.exec(line);
-        if (kv && current) current[kv[1]] = kv[2];
-    }
-    const pick = (o: Vals, names: readonly string[]): Vals => Object.fromEntries(names.filter(n => n in o).map(n => [n, o[n]]));
-    return {
-        next: i,
-        trace: { loop, states: states.map(s => pick(s, vars)), inputs: inputs.slice(0, Math.max(0, states.length - 1)).map(s => pick(s, ['sel', 'ev'])) },
-    };
-}
-
 function runNuxmv(smv: string, commands: readonly string[], tag: string): string {
     const bin = process.env.NUXMV ?? join(homedir(), '.local/bin/nuXmv');
     const model = join(tmpdir(), `dcn-oracle-${tag}.smv`);
@@ -137,7 +110,7 @@ function writeOracle(smv: Record<Drone, Smv>): Oracle {
             const m = /^-- (invariant|specification) (.*?) is (true|false)\s*$/.exec(lines[i]);
             if (!m) continue;
             if (m[3] === 'true') { verdicts.push({ holds: true }); continue; }
-            const r = parseTrace(lines, i + 2, decl.vars);
+            const r = parseSmvTrace(lines, i + 2, { vars: decl.vars, ivars: ['sel', 'ev'] });
             verdicts.push({ holds: false, counterexample: r.trace });
             i = r.next - 1;
         }
