@@ -947,6 +947,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
             const op = e.operators.find(o => o.fixity !== 'prefix' && hit(peek(), word(o.symbol)));
             if (!op || op.precedence < min) return left;
             const o = operatorObject(op.cls);
+            if (op.opAttr !== undefined && op.opValue !== undefined) o.slots[op.opAttr] = op.opValue;
             const [a, b] = op.operands;
             const node = around(o, a, left);
             if (op.fixity === 'nary') {
@@ -977,6 +978,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
         const pre = isSign(t) ? undefined : e.operators.find(o => o.fixity === 'prefix' && hit(t, word(o.symbol)));
         if (pre) {
             const o = operatorObject(pre.cls);
+            if (pre.opAttr !== undefined && pre.opValue !== undefined) o.slots[pre.opAttr] = pre.opValue;
             const node = enter('object', { id: o.id, cls: o.cls, rule: o.cls });
             nodeOf.set(o.id, node);
             return reading(o, node, () => {

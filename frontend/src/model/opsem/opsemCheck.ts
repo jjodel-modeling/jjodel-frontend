@@ -130,6 +130,7 @@ export function checkOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDiagnostic[
             case 'case': {
                 expr(e.subject, s);
                 for (const a of e.arms) {
+                    if (a.lit !== undefined) { expr(a.body, s); continue; }
                     const known = knownClass(a.cls, a.at);
                     const binders = new Map(s.binders);
                     if (a.binder) binders.set(a.binder, known ? { k: 'obj', cls: a.cls } : ANY);

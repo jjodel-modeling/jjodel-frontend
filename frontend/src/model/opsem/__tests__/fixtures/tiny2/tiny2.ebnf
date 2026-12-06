@@ -1,0 +1,21 @@
+Model     ::= {Program} ;
+Program   ::= "program" name=NAME "{" {vars+=Decl} {body+=Stmt_} "}" ;
+Decl      ::= "var" name=NAME [":" type=Type_ (* 1 *)] ["=" init=Expr_] ;
+BoolType  ::= "bool" ; (* extends Type *)
+RangeType ::= [lo=INT (* 1 *)] [".." hi=INT (* 1 *)] ; (* extends Type *)
+While     ::= "while" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)
+If        ::= "if" ["(" cond=Expr_ (* 1 *) ")"] ["then" then=Stmt_ (* 1 *)] ["else" else=Stmt_ (* 1 *)] ; (* extends Stmt *)
+Assign    ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)
+Block     ::= "{" {stmts+=Stmt_} "}" ; (* extends Stmt *)
+IntLit    ::= value=INT ; (* extends Expr *)
+VarRef    ::= var=REF (* Decl *) ; (* extends Expr *)
+Stmt_     ::= While | If | Assign | Block ;
+Type_     ::= BoolType | RangeType ;
+Expr_     ::= Disj ;
+Disj      ::= Conj {"||" Conj} ;
+Conj      ::= Rel {"&&" Rel} ;
+Rel       ::= Sum {("==" | "<") Sum} ;
+Sum       ::= Term {("+" | "-") Term} ;
+Term      ::= Factor {"*" Factor} ;
+Factor    ::= {("!" | "-")} Atom ;
+Atom      ::= IntLit | VarRef | "(" Expr_ ")" ;

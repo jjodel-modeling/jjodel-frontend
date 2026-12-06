@@ -445,7 +445,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
             }));
         }
         COMMIT(undefined, false);
-        written = writeTextualSyntax(metamodelId, recordWithIds(inv.record, elementIdsOf(lookupOf() as any, metamodelId)));
+        // R-TXT-80 (P-2026-12-06-1940): a metamodel created from EBNF text has the grammar as its primary artifact.
+        written = writeTextualSyntax(metamodelId, { ...recordWithIds(inv.record, elementIdsOf(lookupOf() as any, metamodelId)), primary: 'ebnf' });
         U.isProjectModified = true;
         for (let i = 0; i < CANVAS_SETTLES; i++) {
             COMMIT(undefined, false);

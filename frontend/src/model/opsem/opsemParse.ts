@@ -10,7 +10,7 @@ import type {
 } from './opsemTypes';
 import { OPSEM_KEYWORDS } from './opsemTypes';
 
-type TokenKind = 'word' | 'int' | 'p' | 'eof';
+type TokenKind = 'word' | 'int' | 'p' | 'eof' | 'str';
 interface Token {
     readonly kind: TokenKind;
     readonly text: string;
@@ -49,6 +49,9 @@ function tokenize(text: string): { tokens: Token[]; errors: OpsemDiagnostic[] } 
         if (word) { tokens.push({ kind: 'word', text: word[0], at }); advance(word[0].length); continue; }
         const int = /^\d+/.exec(text.slice(i, i + 64));
         if (int) { tokens.push({ kind: 'int', text: int[0], at }); advance(int[0].length); continue; }
+        // P-2026-12-06-1940: a quoted literal, the head of a literal `case` arm.
+        const str = /^"([^"\n]*)"/.exec(text.slice(i, i + 256));
+        if (str) { tokens.push({ kind: 'str', text: str[1], at }); advance(str[0].length); continue; }
         const p = PUNCT.find(x => text.startsWith(x, i));
         if (p) { tokens.push({ kind: 'p', text: p, at }); advance(p.length); continue; }
         errors.push({ severity: 'error', code: 'syntax', message: `unexpected character '${c}'`, line, col });
@@ -314,6 +317,11 @@ class Parser {
 
     private arm(): OpsemArm {
         const at = this.t.at;
+        if (this.t.kind === 'str') {
+            const lit = this.next().text;
+            this.expect(':');
+            return { cls: '', lit, body: this.expr(), at };
+        }
         const cls = this.ident('a class').text;
         let binder: string | undefined;
         if (!this.is(':')) binder = this.ident("a binder or ':'").text;

@@ -39,6 +39,21 @@ export interface ClassAnnotation {
     readonly blockClose?: readonly string[];
     /** R-TXT-51 (3): the tokens printed before the class keyword (`begin` of `begin program P`), by the rule of a block side (lane B3a). */
     readonly prefix?: readonly string[];
+    /** R-TXT-83: the precedence cascade the expressions of this (abstract) class were collapsed from (P-2026-12-06-1940). */
+    readonly cascade?: CascadeAnnotation;
+}
+
+/**
+ * R-TXT-83: a precedence cascade collapsed on import. `binary` and `unary` name the classes of the binary and prefix
+ * operators (a class name or id), `attr` their operator attribute; `levels` the level rules loosest first, each with its
+ * literal operators (`prefix`: the level is `{op} N`); `primary` the rule of the operands and `"(" E ")"`.
+ */
+export interface CascadeAnnotation {
+    readonly binary?: string;
+    readonly unary?: string;
+    readonly attr: string;
+    readonly levels: readonly { readonly rule: string; readonly ops: readonly string[]; readonly prefix?: boolean }[];
+    readonly primary: string;
 }
 
 export interface FeatureAnnotation {
@@ -97,6 +112,8 @@ export interface SyntaxAnnotations {
     readonly classes?: Readonly<Record<string, ClassAnnotation>>;
     readonly features?: Readonly<Record<string, FeatureAnnotation>>;
     readonly enums?: Readonly<Record<string, EnumAnnotation>>;
+    /** R-TXT-80: the language's primary artifact; `metamodel` when absent (P-2026-12-06-1940). */
+    readonly primary?: 'metamodel' | 'ebnf';
 }
 
 /** The metamodel's element ids; `lower` carries a feature's lower bound, which the notation's metamodel does not hold (R-TXT-21 (4)). */
@@ -130,6 +147,7 @@ export interface ResolvedClass {
     readonly blockOpen?: readonly string[];
     readonly blockClose?: readonly string[];
     readonly prefix?: readonly string[];
+    readonly cascade?: CascadeAnnotation;
 }
 
 export interface ResolvedFeature {
@@ -167,7 +185,7 @@ const isSymbol = (v: string): boolean => IDENTIFIER.test(v) || /^[^\w\s]+$/.test
 /** The two sides of a per-block token annotation (R-TXT-51), in the order a record writes them. */
 const BLOCK_SIDES = ['blockOpen', 'blockClose'] as const;
 /** The keys of a class entry and of a feature entry; any other is a notice (R-TXT-52 D6). */
-const CLASS_KEYS: readonly string[] = ['keyword', 'layout', 'name', 'operator', ...BLOCK_SIDES, 'prefix'];
+const CLASS_KEYS: readonly string[] = ['keyword', 'layout', 'name', 'operator', ...BLOCK_SIDES, 'prefix', 'cascade'];
 const FEATURE_KEYS: readonly string[] = ['keyword', 'inline', 'itemKeyword', 'groupBy', 'value', ...BLOCK_SIDES];
 
 /**
@@ -345,7 +363,7 @@ export function resolveAnnotations(record: SyntaxAnnotations, ids: ElementIds, m
         const cls = ids.classes[id];
         if (cls === undefined) { error('classes', `no class has the id ${JSON.stringify(id)}`); continue; }
         const where = `class ${cls}`;
-        const out: { keyword?: string; layout?: 'block' | 'line' | 'call'; name?: { keyword?: string; default?: NamePattern }; operator?: OperatorAnnotation; blockOpen?: readonly string[]; blockClose?: readonly string[]; prefix?: readonly string[] } = {};
+        const out: { keyword?: string; layout?: 'block' | 'line' | 'call'; name?: { keyword?: string; default?: NamePattern }; operator?: OperatorAnnotation; blockOpen?: readonly string[]; blockClose?: readonly string[]; prefix?: readonly string[]; cascade?: CascadeAnnotation } = {};
         unknownKeys(a, CLASS_KEYS, where);
         if (a.keyword !== undefined) { if (isKeyword(a.keyword)) out.keyword = a.keyword; else error(where, `the keyword ${JSON.stringify(a.keyword)} is not an identifier or ""`); }
         if (a.layout !== undefined) { if (a.layout === 'block' || a.layout === 'line' || a.layout === 'call') out.layout = a.layout; else error(where, `the layout ${JSON.stringify(a.layout)} is not block, line or call`); }
@@ -381,6 +399,18 @@ export function resolveAnnotations(record: SyntaxAnnotations, ids: ElementIds, m
                 const bad = a.prefix.map(t => [t, tokenFault(t)] as const).find(([, why]) => why);
                 if (bad) error(where, `the prefix token ${JSON.stringify(bad[0])} ${bad[1]}`);
                 else out.prefix = [...a.prefix];
+            }
+        }
+        // R-TXT-83: the cascade, its classes by id or by name.
+        if (a.cascade !== undefined) {
+            const k = a.cascade as Partial<CascadeAnnotation>;
+            const levelsOk = Array.isArray(k.levels) && k.levels.length > 0 && k.levels.every(l => typeof l?.rule === 'string' && Array.isArray(l.ops) && l.ops.length > 0 && l.ops.every((o: unknown) => typeof o === 'string' && isSymbol(o)));
+            if (!levelsOk || typeof k.attr !== 'string' || typeof k.primary !== 'string') error(where, 'the cascade is malformed: it needs levels with operators, an attr and a primary');
+            else {
+                const nameOf = (x: string | undefined): string | undefined => (x === undefined ? undefined : ids.classes[x] ?? x);
+                const binary = nameOf(k.binary);
+                const unary = nameOf(k.unary);
+                out.cascade = { ...(binary ? { binary } : {}), ...(unary ? { unary } : {}), attr: k.attr, levels: k.levels!.map(l => ({ rule: l.rule, ops: [...l.ops], ...(l.prefix ? { prefix: true } : {}) })), primary: k.primary };
             }
         }
         classes[cls] = out;

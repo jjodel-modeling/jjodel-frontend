@@ -303,3 +303,18 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: non applicabile
 **Notes**: R-TXT-72..79 checked free before writing. One paragraph added at the end of §1: the metamodel is the semantic source of truth, the text is master of its own form only. The 2330 discovery prompt now points at R-TXT-77 (text edits back into the metamodel) instead of R-TXT-75 (old numbering).
 **Prompt document name**: 2026-12-05 14:20
+
+## 2026-12-06 — feat(codegen): Tiny form 2, precedence collapse, gcd2 runs (P-2026-12-06-1940)
+**Prompt**: `claude_2026-12-06_1940_prompt_tiny_form2.md`: Tiny in form 2 with the grammar as primary artifact. R-TXT-83 precedence cascades collapse on EBNF import (Expr, BinaryExpr, UnaryExpr), R-TXT-80 `primary` on the language record, form 2 bodies, tiny2 fixtures and JjSem rules on the derived metamodel, oracle test, probe on 3014 with crops.
+**Files touched**: discovery aeba5393d, b5467190b (`docs/discovery/discovery_2026-12-06_tiny_form2.md`); 85e53b603 `codegen/textual/{annotations,concreteGrammar,ebnfInverse,parser,printer,syntaxRecord}.ts`, `ui/TextualTab.tsx`, `ui/openTextualTab.tsx`, `__tests__/cascade.test.ts`, fixtures `tiny2/tiny2.ebnf`, `tiny2/gcd2.tiny`; 96f7e5a66 `model/opsem/{opsemTypes,opsemParse,opsemCheck,opsemCompile}.ts`, `__tests__/opsemLiteralArms.test.ts`; e3d4103fa `tiny2/tiny2.opsem`, `tiny2/gcd2_free.tiny`, `__tests__/tiny2.oracle.test.ts`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 19 code files, all in the discovery §5 list accepted at GO. Deviations: code before tests (not red first); targets 1-3 in one commit, cascade.test.ts spans them. States: gcd2 20 (form 1: 16), gcd2_free 1984 (1504); nuXmv agrees. Probe 3014 ALL GREEN: 9 steps, a = b = 4, statement lit; crops in ~/.jjodel-lanes/P-2026-12-06-1940/. 120-minute limit exceeded (two context ceilings).
+**Prompt document name**: 2026-12-06 19:40
+
+**Ticket** (findings of this lane, not fixed): (1) the textual tab of the derived metamodel shows two LL(1) warnings, «the keyword of If.else: not LL(1)» and «the positional Assign.target: not LL(1)»; gcd2 parses and runs regardless. (2) `cascade.binary/unary` name classes by name: renaming BinaryExpr or UnaryExpr after import leaves the cascade naming the old one. (3) The canonical print of gcd2 differs from the hand layout (`( !(a == b) )`, `0 .. 15`, `if` on the `while` line); print is idempotent, the test checks structure, not bytes.
