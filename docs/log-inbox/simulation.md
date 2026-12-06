@@ -135,3 +135,16 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: non applicabile
 **Notes**: Closes the ticket of P-2026-12-05-0450. `tiny2.oracle.test.ts` had no copy. Bench: nuXmv regenerated the four oracle JSONs before and after; identical but for `seconds`; fixtures restored to committed. Gates: typecheck 0; touched tests 42 passed; full suite 2 reds: NAV2 mock (dataManagerPicker) and a 15s timeout in dcnToEsm under load, green alone (26/26).
 **Prompt document name**: 2026-12-06 23:37
+
+## 2026-12-07 — feat: property core, per-property verdicts, local nuXmv bridge
+**Prompt**: P-2026-12-06-2350, lane L-A of discovery_2026-12-06_run_debug_verify.md §5: LTL/CTL property syntax (`opsemProps.ts`), per-property verdict reading (`olVerify.ts`, fixes report §0.3), kinds ltl/ctl in `runWatches` (`watchCodec.ts`), a local Node bridge to nuXmv on 127.0.0.1 with fake-binary test, script `nuxmv:bridge`.
+**Files touched**: `2e460e0cf` opsemProps.ts + test, olVerify.ts + test + 3 fixtures (gcd2, gcd2_free, overflow .out), watchCodec.ts + test, tools/nuxmv-bridge/bridge.mjs + test/bridge.test.mjs, frontend/package.json (12 files, 1565+/11-)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 12 files, all listed (Rule 19 accepted). Live via bridge, nuXmv 2.2.0, exit 0: gcd, gcd2 `F (pc=done & a=b)` true, reach b=0 in loop unreachable; free variants F false, reach reachable; overflow !halted false, each property keeps its own trace (§0.3). WatchKind not widened: ltl/ctl as PropertyKind. Port 7471. Bench 7/7 killed (commit msg). Gates: typecheck 0, build 0, vitest 1 red (NAV2 mock), bridge 11/11, codegen-lazy, addonly green.
+**Prompt document name**: 2026-12-06 23:50
