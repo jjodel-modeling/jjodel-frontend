@@ -167,3 +167,22 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: non applicabile
 **Notes**: 12 files, all listed (Rule 19 accepted). Live via bridge, nuXmv 2.2.0, exit 0: gcd, gcd2 `F (pc=done & a=b)` true, reach b=0 in loop unreachable; free variants F false, reach reachable; overflow !halted false, each property keeps its own trace (§0.3). WatchKind not widened: ltl/ctl as PropertyKind. Port 7471. Bench 7/7 killed (commit msg). Gates: typecheck 0, build 0, vitest 1 red (NAV2 mock), bridge 11/11, codegen-lazy, addonly green.
 **Prompt document name**: 2026-12-06 23:50
+
+## 2026-12-07 — fix: inspector pc as the At label, Code pill clear of cards, panel over the palette when narrow
+**Prompt**: P-2026-12-06-2336: the three L6b tickets of this inbox (2026-12-05, «Noted by lane L6b»): the inspector's pc as the «At» chip label, the «Code» button off the Scenarios rows, the panel header fitting down to 1280 px.
+**Files touched**: `7fab40881` sim/simOlRuns.ts, sim/SimInspector.tsx, sim/__tests__/simOlRun.test.ts, EditorV2.tsx; `2dee92da7` EditorV2.tsx; `59fe5024f` sim/SimulationPanel.tsx, sim/simulation-panel.scss, sim/simPanelPlace.ts (new), sim/__tests__/simPanelPlace.test.ts (new), EditorV2.tsx
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Closes the three L6b tickets of 2026-12-05 above. Findings: the panel sits in the dock's stacking context and cannot rise over the rail, hence option (d), over the palette. Eight files with EditorV2.tsx, accepted by the chat. Benches 3/3 and 5/5 killed. Gates: typecheck 0, build 0, vitest NAV2 mock + dcnToEsm timeout (26/26 alone), addonly green, check:docs B/E red, others' entries. Probe 3016 ALL GREEN; visual check passed (chat, RC-23).
+**Prompt document name**: 2026-12-06 23:36
+
+## 2026-12-07 — ticket: Simulation cards under the rail on a narrow canvas
+**Ticket**: With the run inspector or the I/O board open at a 1600 or 1280 px window (Text tab beside the canvas), the card at `left: 584px` and the «Code» pill beside it fall under the Properties+Tree rail, unseen and unreachable; the panel itself moves over the palette (P-2026-12-06-2336, item 3), the cards do not. Second limit of the same fit: a rail widened by hand keeps its persisted width at any window (560 px at 1280 leaves 71 px of canvas), and there no layout fits the panel's header buttons.
+**Priority**: medium
+**Found in**: P-2026-12-06-2336
+**Detail**: ~/.jjodel-lanes/P-2026-12-06-2336/full-1280.png

@@ -13,7 +13,7 @@ import { candidateLabel, olFreeInitials, pressStep, runSignature, runStatus, sta
 import type { OlRunDeps, RunStart } from '../simBridge';
 import { getSimOlText, getSimRun, getSimShown, isSimOlCurrent, simClear, simReset, simSetView, simStepBack } from '../simRunState';
 import type { SimRun } from '../simRunState';
-import { olAtChips, olInitialRows, olRunOf, olWatchRows, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
+import { olAtChips, olInitialRows, olRunOf, olValueText, olWatchRows, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
 import { markSemanticsDraft } from '../semanticsDrafts';
 
 const SEMANTICS = tinyFile('tiny.opsem');
@@ -65,6 +65,24 @@ describe('Reset on an Operational semantics model (startOlRun)', () => {
         // The Watch rows: the variables, never pc.
         expect(olWatchRows(text, end.config.state, null, null).map(r => `${r.name}=${String(r.value)}`).slice(0, 2)).toEqual(['a=4', 'b=4']);
         expect(olWatchRows(text, end.config.state, null, null).some(r => r.attr === 'pc')).toBe(false);
+    });
+
+    it('the inspector names pc as the At chip does, other rows keep their value (P-2026-12-06-2336; mutants: no pc test, no element test, the literal back)', () => {
+        const run = started(startRun(lookupOf(SEMANTICS), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) }));
+        simReset('M', run);
+        const text = olRunOf(run.net)!;
+        const object = text.trace.object.name;
+        const pc = valueOf(run, 'pc') as string;
+        expect(pc).toMatch(/^s_/);
+        expect(olValueText(text, object, 'pc', pc)).toBe(olAtChips(text, run.config.state)[0].text);
+        expect(olValueText(text, object, 'pc', pc)).toBe('while #1');
+        expect(olValueText(text, object, 'a', 12)).toBeNull();
+        expect(olValueText(text, object, 'a', pc)).toBeNull();
+        expect(olValueText(text, 'other', 'pc', pc)).toBeNull();
+        expect(olValueText(text, object, 'pc', null)).toBeNull();
+        expect(olValueText(undefined, object, 'pc', pc)).toBeNull();
+        const done = [...text.trace.positions].find(([, id]) => id === null)![0];
+        expect(olValueText(text, object, 'pc', done)).toBe('done');
     });
 
     it('the choice list and «Last step» name a transition by its position and rule (mutant: candidateLabel without the OL branch returns the raw id)', () => {

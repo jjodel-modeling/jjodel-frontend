@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-06-2336
 Chat: C-2026-12-05-2352
 Front: simulator
 Lane: full (three tickets of `docs/log-inbox/simulation.md`, noted by lane L6b, P-2026-12-05-0615)
-Status: da eseguire
+Status: eseguito 2026-12-07 · lane sim-panel-layout · 7fab40881, 2dee92da7, 59fe5024f · verifica visiva passata 2026-12-07 (chat, RC-23)
 Depends: none
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-06 23:30 (kept locally in request.md)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).

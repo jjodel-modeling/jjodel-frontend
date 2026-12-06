@@ -93,6 +93,15 @@ export function olPositionLabel(text: OlRunText, literal: string): string {
     return `${cls.toLowerCase()} #${index}`;
 }
 
+/**
+ * A value of σ as the inspector shows it (P-2026-12-06-2336): `pc` of the run's object is named as the At chip names
+ * it (`while #1`, `done`); `null` for any other row, and outside an OL run, so the caller keeps its own text.
+ */
+export function olValueText(text: OlRunText | undefined, element: string, attr: string, value: SimValue | null): string | null {
+    if (!text || attr !== 'pc' || element !== text.trace.object.name || typeof value !== 'string') return null;
+    return olPositionLabel(text, value);
+}
+
 /** The label of the position of M1 object `id`, as `olPositionLabel`. */
 function labelOfId(text: OlRunText, id: string): string {
     for (const [literal, pos] of text.trace.positions) if (pos === id) return olPositionLabel(text, literal);

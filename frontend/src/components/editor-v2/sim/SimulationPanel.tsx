@@ -81,7 +81,7 @@
  * re-renders instead of firing one per dispatched action.
  */
 
-import { Dispatch, ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dispatch, ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connect, useSelector } from 'react-redux';
 import { Defaults, DState, DUser, LPointerTargetable, store } from '../../../joiner';
 import { buildEvalContext } from '../../../jjscript';
@@ -139,6 +139,8 @@ import type { ScenarioOutcome } from './simScenarios';
 import { SimCanvasLayer } from './SimCanvasLayer';
 import { continueFrom, SimTimeline } from './SimTimeline';
 import { SimBoard } from './simBoardDevices';
+import { SIM_OPEN_WIDTH, simPanelPlace } from './simPanelPlace';
+import type { SimPanelPlace } from './simPanelPlace';
 import { autoClocks, createClocks } from './simBoardClock';
 import { dcnBoardInputs } from './simBoard';
 import type { Clocks } from './simBoardClock';
@@ -374,6 +376,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         modelEngine, modelOpsem,
     } = props;
     const [open, setOpen] = useState(false);
+    // Item 3 (P-2026-12-06-2336): the panel's box, chip or open panel, and its place (simPanelPlace).
+    const boxRef = useRef<HTMLDivElement>(null);
+    const [place, setPlace] = useState<SimPanelPlace>({ overPalette: false, maxWidth: null });
     // Reasons shown when a role write (M2 face) or a run start (M1 face) is refused,
     // and the warning of a run started despite an overlap (no event role, R-SIM-16 parity).
     const [roleError, setRoleError] = useState<string | null>(null);
@@ -1136,11 +1141,36 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     };
     // R-SIM-107, R-SIM-109: the canvas layer, while a run of this model exists, whether the panel is open or closed.
     const canvasLayer = isModelMode && rolesComplete && getSimRun(modelid) ? <SimCanvasLayer modelId={modelid} /> : null;
+    // P-2026-12-06-2336, item 3: beside the palette when the box fits left of the rail, over it otherwise, its width
+    // held to the visible canvas (simPanelPlace). Placed again when the frame or the box resizes, when the rail's
+    // inset changes (an inline write on <body>) and when the pane gains or loses the palette or the rail (its class).
+    useLayoutEffect(() => {
+        const el = boxRef.current;
+        const host = el?.parentElement;
+        const frame = el?.offsetParent as HTMLElement | null | undefined;
+        if (!el || !host || !frame) return;
+        const measure = () => {
+            const box = open ? SIM_OPEN_WIDTH : (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+            const inset = parseFloat(getComputedStyle(el).getPropertyValue('--jj-canvas-right-inset'));
+            const next = simPanelPlace(frame.clientWidth, Number.isFinite(inset) ? inset : 0, box, host.classList.contains('editor-v2--off-palette'));
+            setPlace(p => (p.overPalette === next.overPalette && p.maxWidth === next.maxWidth ? p : next));
+        };
+        const resize = new ResizeObserver(measure);
+        resize.observe(frame);
+        if (el.firstElementChild) resize.observe(el.firstElementChild);
+        const attrs = new MutationObserver(measure);
+        attrs.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+        attrs.observe(host, { attributes: true, attributeFilter: ['class'] });
+        measure();
+        return () => { resize.disconnect(); attrs.disconnect(); };
+    }, [open]);
+    const placeClass = place.overPalette ? ' sim-panel--over-palette' : '';
+    const placeStyle = place.maxWidth === null ? undefined : { maxWidth: place.maxWidth };
 
     if (!open) {
         return (
             <>
-                <div className="sim-panel sim-panel--closed">
+                <div ref={boxRef} className={`sim-panel sim-panel--closed${placeClass}`} style={placeStyle}>
                     <button
                         type="button"
                         className="sim-panel__chip"
@@ -1175,10 +1205,10 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
 
     return (
         <>
-        <div className="sim-panel sim-panel--open">
+        <div ref={boxRef} className={`sim-panel sim-panel--open${placeClass}`} style={placeStyle}>
             <div className="sim-panel__header">
                 <i className="bi bi-play-circle" />
-                <span className="sim-panel__title">Simulation</span>
+                <span className="sim-panel__title" title="Simulation">Simulation</span>
                 {/* R-SIM-114, R-SIM-119: the I/O board, in the inspector's slot; the M1 face only. */}
                 {isModelMode && rolesComplete && (
                     <button
