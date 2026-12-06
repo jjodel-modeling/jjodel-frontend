@@ -318,3 +318,12 @@ empties this file. The active log is not touched by this lane.
 **Prompt document name**: 2026-12-06 19:40
 
 **Ticket** (findings of this lane, not fixed): (1) the textual tab of the derived metamodel shows two LL(1) warnings, «the keyword of If.else: not LL(1)» and «the positional Assign.target: not LL(1)»; gcd2 parses and runs regardless. (2) `cascade.binary/unary` name classes by name: renaming BinaryExpr or UnaryExpr after import leaves the cascade naming the old one. (3) The canonical print of gcd2 differs from the hand layout (`( !(a == b) )`, `0 .. 15`, `if` on the `while` line); print is idempotent, the test checks structure, not bytes.
+
+## 2026-12-06 — ticket: Precedence cascade keyed by class name: renaming BinaryExpr or UnaryExpr breaks the syntax record
+**Ticket**: The precedence cascade recorded on import (R-TXT-83, P-2026-12-06-1940) refers to the derived classes by name: `classes.<E>.cascade` holds `binary: 'BinaryExpr'`, `unary: 'UnaryExpr'`. Renaming either class after import (class diagram, Properties panel) leaves the syntax record pointing at the old name, so the Text tab parser and printer lose the operators.
+
+Expected: the cascade follows the class identity, as R-TXT-77 requires for every other element (rename keeps identity). Either key the cascade by class id, or rewrite the names in the record on rename.
+
+Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result; not fixed there because ebnfImport.ts and the rename path were outside its file list.
+**Priority**: medium
+**Found in**: P-2026-12-06-1940
