@@ -730,6 +730,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         if (deps && initials === 'ask' && getSimPolicy(modelid).choices === 'ask') {
             const free = olFreeInitials(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
             if (free.length > 0) {
+                // P-2026-12-06-0002: a previous refusal never shows under «Initial values», nor after its Cancel.
+                setRunError(null);
+                setRunWarning(null);
                 setAskingInitials(olInitialRows(free));
                 setTick(t => t + 1);
                 return null;

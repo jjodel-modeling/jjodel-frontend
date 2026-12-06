@@ -124,6 +124,7 @@ import { nucleusOf, petriNucleus } from './simNucleus';
 import { dcnRunOf, registerDcnRun } from './simDcnRuns';
 import type { DcnCoherenceAt, DcnRunCoherence, DcnRunText } from './simDcnRuns';
 import { drawInitial, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
+import { hasUnsavedSemantics } from './semanticsDrafts';
 import type { OlFreeVariable, OlNucleusOptions, OlNucleusResult } from '../../../model/objectLayer/olNucleus';
 import type { OlProgram } from '../../../model/objectLayer/olTypes';
 import type { OlSmvResult } from '../../../model/objectLayer/olToSmv';
@@ -863,7 +864,12 @@ type OlCompiled =
 /** The semantics of the model's metamodel compiled on the model's objects, or why Reset refuses. */
 function compileOl(lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, deps: OlRunDeps): OlCompiled {
     const text = configModelId ? lookup[configModelId]?._state?.[TEXTUAL_SEMANTICS_KEY] : undefined;
-    if (typeof text !== 'string' || text.trim() === '') return { ok: false, reason: 'The metamodel has no semantics: open the Semantics mode.' };
+    if (typeof text !== 'string' || text.trim() === '') {
+        // P-2026-12-06-0002: a text pasted in the Semantics mode and not saved is not stored, so say so (semanticsDrafts.ts).
+        return { ok: false, reason: hasUnsavedSemantics(configModelId)
+            ? 'The semantics has unsaved changes: save it in the Semantics mode (Save, or Cmd+S in the editor).'
+            : 'The metamodel has no semantics: open the Semantics mode.' };
+    }
     let input: { readonly metamodel: TextMetamodel; readonly objects: readonly TextObject[] };
     try {
         input = deps.textInput(build(evalContextFor(lookup, modelId, projectId), { extentModelId: modelId }), lookup);
@@ -893,6 +899,17 @@ export function olFreeInitials(
     const free: OlFreeVariable[] = [];
     deps.nucleus(c.result.program!, { modelId, choose: v => { free.push(v); return drawInitial(v.domain, 0, 0); } });
     return free;
+}
+
+/**
+ * «Edit semantics…» of «Simulation roles» (P-2026-12-06-0002, fix 3): the unapplied changes are applied first, as
+ * Apply does, so the profile is stored before the text is edited; then the Semantics mode opens and the modal closes,
+ * so the Text tab is in front. When Apply refuses, the modal stays with its reason and nothing opens.
+ */
+export function editSemantics(pending: boolean, apply: () => boolean, open: () => void, close: () => void): void {
+    if (pending && !apply()) return;
+    open();
+    close();
 }
 
 /**

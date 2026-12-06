@@ -31,6 +31,7 @@ import { buildEvalContext } from '../../../jjscript';
 import { evalContextFor } from '../../../components/editor-v2/sim/simBridge';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import type { OlTextMarks } from '../../../components/editor-v2/sim/simOlRuns';
+import { trackSemanticsDraft } from '../../../components/editor-v2/sim/semanticsDrafts';
 import DockManager from '../../../components/abstract/DockManager';
 import { groupOfTab, modelGroups } from '../../../components/abstract/tabs/dockGroups';
 import { modelOfTabId } from '../../../components/abstract/tabs/modelTabId';
@@ -2335,7 +2336,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                         )}
                         {semanticsShown && semantics && ui && metamodelId && read.input && (mode === 'semantics' || semanticsOpened) && (
                             <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
-                                <SemanticsEditor ui={ui} mm={read.input.metamodel} stored={semantics.read(lookup ?? {}, metamodelId)}
+                                <SemanticsEditor ui={ui} mm={read.input.metamodel} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
                                                  onSave={text => semantics.write(metamodelId, text)} />
                             </div>
                         )}
@@ -2786,6 +2787,8 @@ export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate
 interface SemanticsEditorProps {
     readonly ui: TextualMonacoModule;
     readonly mm: TextMetamodel;
+    /** The metamodel the text belongs to, for the registry of unsaved drafts (semanticsDrafts.ts). */
+    readonly metamodelId: string;
     /** The stored text, '' when none. */
     readonly stored: string;
     /** Writes the text as one undo step; false when it could not. */
@@ -2798,7 +2801,7 @@ interface SemanticsEditorProps {
  * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
  * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
  */
-function SemanticsEditor({ ui, mm, stored, onSave }: SemanticsEditorProps) {
+function SemanticsEditor({ ui, mm, metamodelId, stored, onSave }: SemanticsEditorProps) {
     const [draft, setDraft] = useState(stored);
     const [problems, setProblems] = useState<readonly OpsemProblem[]>([]);
     const problemsRef = useRef(problems);
@@ -2809,6 +2812,9 @@ function SemanticsEditor({ ui, mm, stored, onSave }: SemanticsEditorProps) {
     const draftRef = useRef(draft);
     draftRef.current = draft;
     const dirty = draft !== stored;
+    // P-2026-12-06-0002: Reset names an unsaved draft instead of a missing semantics (semanticsDrafts.ts); the cleanup
+    // clears it on Save, Discard and unmount.
+    useEffect(() => trackSemanticsDraft(metamodelId, dirty), [metamodelId, dirty]);
 
     useEffect(() => {
         const before = storedRef.current;

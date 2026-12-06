@@ -14,6 +14,7 @@ import type { OlRunDeps, RunStart } from '../simBridge';
 import { getSimOlText, getSimRun, getSimShown, isSimOlCurrent, simClear, simReset, simSetView, simStepBack } from '../simRunState';
 import type { SimRun } from '../simRunState';
 import { olAtChips, olInitialRows, olRunOf, olWatchRows, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
+import { markSemanticsDraft } from '../semanticsDrafts';
 
 const SEMANTICS = tinyFile('tiny.opsem');
 
@@ -84,6 +85,40 @@ describe('Reset on an Operational semantics model (startOlRun)', () => {
     it('a metamodel without semantics text refuses Reset', () => {
         const r = startRun(lookupOf(undefined), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) });
         expect(r).toEqual({ kind: 'refused', reason: 'The metamodel has no semantics: open the Semantics mode.' });
+    });
+
+    it('no stored semantics and an unsaved draft of that metamodel: the refusal names the draft (P-2026-12-06-0002; mutant: the registry not read)', () => {
+        const release = markSemanticsDraft('MM');
+        try {
+            for (const stored of [undefined, '', '  \n']) {
+                const r = startRun(lookupOf(stored), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) });
+                expect(r).toEqual({ kind: 'refused', reason: 'The semantics has unsaved changes: save it in the Semantics mode (Save, or Cmd+S in the editor).' });
+            }
+        } finally {
+            release();
+        }
+        // The draft saved or dropped: the plain refusal again.
+        const r = startRun(lookupOf(undefined), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) });
+        expect(r).toEqual({ kind: 'refused', reason: 'The metamodel has no semantics: open the Semantics mode.' });
+    });
+
+    it('an unsaved draft of another metamodel leaves the plain refusal (mutant: any draft counts)', () => {
+        const release = markSemanticsDraft('OTHER');
+        try {
+            const r = startRun(lookupOf(undefined), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) });
+            expect(r).toEqual({ kind: 'refused', reason: 'The metamodel has no semantics: open the Semantics mode.' });
+        } finally {
+            release();
+        }
+    });
+
+    it('a stored semantics runs whatever the draft (the stored text is what Reset reads)', () => {
+        const release = markSemanticsDraft('MM');
+        try {
+            expect(startRun(lookupOf(SEMANTICS), 'M', 'MM', 'P', build, 7, { deps: depsOf(tinyFile('gcd.tiny')) }).kind).toBe('started');
+        } finally {
+            release();
+        }
     });
 
     it('free initials under Random: two seeds draw different values, kept with the run as step 0 and consumed from the stream (D3a; mutant: drawn with a fixed seed)', () => {
