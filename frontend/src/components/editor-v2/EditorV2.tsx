@@ -473,26 +473,45 @@ const SIM_SLOT_LEFT = 'calc(200px + 16px + 48px + 16px)';
 
 /**
  * The «Code» pill, and the code panel in its place once pressed: 8px right of the Simulation panel's box, chip or
- * open panel, followed as it opens, closes and grows; in the Simulation pill's slot when there is none. The chip is
+ * open panel, or of its inspector or board when one is open (SIM_CARDS), followed as they open, close and grow; in
+ * the Simulation pill's slot when there is none. The chip is
  * the Simulation chip's (`sim-panel__chip`), so the two read as a pair; the place is inline, no stylesheet loads here.
  */
+/**
+ * The cards the panel floats beside its own box (P-2026-12-06-2336): the run inspector and the board, both at
+ * `left: 584px`, right of the panel. The pill follows the rightmost, so it never sits over their rows.
+ */
+const SIM_CARDS = ':scope > .sim-panel, :scope > .sim-inspector, :scope > .sim-board';
+
 function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: string; isMetamodel: boolean; offPalette?: boolean }) {
     const anchor = useRef<HTMLDivElement>(null);
+    const pill = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const [left, setLeft] = useState<number | null>(null);
+    const [bottom, setBottom] = useState(24);
     useLayoutEffect(() => {
         const host = anchor.current?.parentElement;
         if (!host) return;
-        let sim: HTMLElement | null = null;
+        let seen: HTMLElement[] = [];
         const resize = new ResizeObserver(() => place());
         const place = () => {
-            const next = host.querySelector<HTMLElement>(':scope > .sim-panel');
-            if (next !== sim) {
-                if (sim) resize.unobserve(sim);
-                sim = next;
-                if (sim) resize.observe(sim);
+            const boxes = [...host.querySelectorAll<HTMLElement>(SIM_CARDS)];
+            for (const b of seen) if (!boxes.includes(b)) resize.unobserve(b);
+            for (const b of boxes) if (!seen.includes(b)) resize.observe(b);
+            seen = boxes;
+            const sim = boxes.find(b => b.classList.contains('sim-panel'));
+            if (!sim) { setLeft(null); setBottom(24); return; }
+            setLeft(Math.max(...boxes.map(b => b.offsetLeft + b.offsetWidth)) + 8);
+            // Beside a wide card the pill can reach the MiniMap's column (bottom-right): then it sits 8px above it.
+            const map = host.querySelector<HTMLElement>('.react-flow__minimap');
+            const frame = sim.offsetParent;
+            let up = 24;
+            if (map && frame && pill.current) {
+                const m = map.getBoundingClientRect();
+                const from = Math.max(...boxes.map(b => b.getBoundingClientRect().right)) + 8;
+                if (from < m.right && from + pill.current.offsetWidth > m.left) up = frame.getBoundingClientRect().bottom - m.top + 8;
             }
-            setLeft(sim ? sim.offsetLeft + sim.offsetWidth + 8 : null);
+            setBottom(up);
         };
         const children = new MutationObserver(place);
         children.observe(host, { childList: true });
@@ -509,7 +528,7 @@ function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: st
                     <CodePanel modelid={modelid} isMetamodel={isMetamodel} left={place} onClose={() => setOpen(false)} />
                 </React.Suspense>
             ) : (
-                <div className="codegen-pill" style={{ position: 'absolute', left: place, bottom: 24, zIndex: 850 }}>
+                <div ref={pill} className="codegen-pill" style={{ position: 'absolute', left: place, bottom, zIndex: 850 }}>
                     <button type="button" className="sim-panel__chip" title="Code generation" onClick={() => setOpen(true)}>
                         <i className="bi bi-code-slash" />
                         <span>Code</span>

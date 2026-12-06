@@ -49,6 +49,7 @@ import type { SimAttrRef } from './simViewerPrefs';
 import { candidateLabel, markingChips, watchHitSteps, watchResults } from './simBridge';
 import type { InputLabel } from './simBridge';
 import { SimWatchesModal } from './SimWatchesModal';
+import { olRunOf, olValueText } from './simOlRuns';
 import { newScenarioName, recordScenario, scenarioKey, scenarioResultText } from './simScenarios';
 import type { ScenarioOutcome } from './simScenarios';
 import { RUN_WATCHES_KEY } from '../../../model/simulation/watchCodec';
@@ -208,6 +209,7 @@ export function SimInspector({
     const prev = run && n > 0 ? configAt(run, n - 1)?.state ?? null : null;
     const prefs = getSimViewerPrefs(modelId);
     const pins = run ? facePins(prefs.pins, run.net.attributes) : [];
+    const ol = run ? olRunOf(run.net) : undefined;
     // R-SIM-137: the dialog of the invariants and breakpoints, opened from the header.
     const [watchesOpen, setWatchesOpen] = useState(false);
     const watchesStored = lookup[modelId]?._state?.[RUN_WATCHES_KEY];
@@ -244,9 +246,12 @@ export function SimInspector({
 
     /** One row: name (italic for a DEFINE), kind chip, domain bar, value, and the pin and tag of its declaration. */
     const renderRow = (row: InspectorRow, space: 'semantic' | 'presentation', global: boolean) => {
-        const shown = row.value === null ? (row.kind === 'IVAR' ? 'asked at the press' : '—') : String(row.value);
+        // P-2026-12-06-2336: the pc of an OL run reads as the At chip (`while #1`), its literal kept in the title.
+        const olText = (v: SimValue | null): string | null => (space === 'semantic' ? olValueText(ol, row.element, row.attr, v) : null);
+        const shown = row.value === null ? (row.kind === 'IVAR' ? 'asked at the press' : '—') : olText(row.value) ?? String(row.value);
         const changed = row.before !== undefined;
-        const text = changed ? `${row.before === null ? '—' : String(row.before)} → ${shown}` : shown;
+        const text = changed ? `${row.before === null ? '—' : olText(row.before ?? null) ?? String(row.before)} → ${shown}` : shown;
+        const literal = olText(row.value) !== null ? ` (${String(row.value)})` : '';
         const range = row.decl?.domain?.kind === 'range' ? row.decl.domain : null;
         const num = typeof row.value === 'number' ? row.value : null;
         const out = range !== null && num !== null && (num < range.min || num > range.max);
@@ -255,7 +260,7 @@ export function SimInspector({
         const isPinned = decl ? pinned(decl) : false;
         const isTagged = decl ? tagged(decl) : false;
         const path = space === 'presentation' ? `node.[${row.attr}]` : global ? `model.[${row.attr}]` : `self.[${row.attr}]`;
-        const title = `${path}${row.kind ? ` · ${row.kind}` : ' · undeclared'}${range ? ` · ${range.min}..${range.max}` : ''} = ${text}`;
+        const title = `${path}${row.kind ? ` · ${row.kind}` : ' · undeclared'}${range ? ` · ${range.min}..${range.max}` : ''} = ${text}${literal}`;
         return (
             <div
                 key={`${row.element}\u0000${row.attr}`}
