@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-06-2338
 Chat: C-2026-12-05-2352
 Front: simulator
 Lane: full (Phase 1 discovery only; Phase 2 is a separate prompt after P-2026-12-06-2336 merges, because both touch the simulation panel)
-Status: da eseguire
+Status: eseguito 2026-12-06, lane run-debug-verify, Phase 1 discovery report
 Depends: none
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-06 23:30 (kept locally in request.md)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
