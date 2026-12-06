@@ -1,7 +1,7 @@
 # Proposal memo: simulation and verification of textual languages through OL-Core
 
 Date: 2026-12-05 00:30
-Status: RATIFIED by Alfonso on 2026-12-05 00:31 (D1 to D5 as proposed). D2 and D4 still need the simulator owner chat to schedule them; D1 and D5 go to the object-layer front.
+Status: RATIFIED by Alfonso on 2026-12-05 00:31 (D1 to D5 as proposed). D2 and D4 still need the simulator owner chat to schedule them; D1 and D5 go to the object-layer front. Amended on 2026-12-06 (section 9, ratified).
 Origin: Jjodel project chat (EBNF to metamodel discussion, 2026-12-04/05)
 Owners to consult: simulator owner chat (R-SIM series) for D2 and D4; object-layer front (OL-Core) for D1 and D5
 
@@ -126,3 +126,17 @@ The property holds with the initial values above and fails without the two `init
 ## 8. Out of scope
 
 Recursion, procedures, unbounded data, dynamic object creation (consistent with the object layer), languages that bind directly to the simulation catalog (no OL-Core needed), optimisation of the generated OL-Core model.
+
+## 9. Amendment 2026-12-06: what the user runs
+
+Ratified by Alfonso on 2026-12-06 («OK»), with his addition that debugging and verification stay distinct. This section amends §4 and the wording of D4; D1 to D5 are otherwise unchanged.
+
+For textual languages the word "simulation" is wrong: a program is executed, not simulated. The engine and the front keep their names (R-SIM); what changes is what the user sees. On models of systems the command stays Simulate. On textual languages there are three commands.
+
+Run executes the program concretely from the given initial values and shows the final state.
+
+Debug executes the same program step by step, with breakpoints and inspection on the text (back-mapping as in §7 of docs/spec/claude_spec_2026-12-06_primary_artifact_per_language.md). It has a symbolic mode: the user asks for a run that reaches a statement or a condition ("can `b` become 0 here?"), nuXmv answers with a witness, and the witness is loaded as a scenario and replayed in the concrete debugger. The question is existential and interactive; the answer is one run.
+
+Verify checks properties over all runs: invariants and LTL or CTL formulas written against the program's variables and locations. The answer is a verdict, plus a counterexample when the property fails; the counterexample opens in Debug as in D4. The question is universal and declarative; properties are stored with the program and re-checked after every edit.
+
+Symbolic debugging and verification share nuXmv (a reachability query is the negation of an invariant), so the split is about intent and result, not about the engine. A symbolic execution engine with path conditions and an SMT solver is out of scope: on the finite domains of Tiny nuXmv covers the same ground.

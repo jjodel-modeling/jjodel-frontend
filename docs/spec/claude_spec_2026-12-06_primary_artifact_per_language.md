@@ -1,6 +1,6 @@
 ---
 title: Primary artifact per language
-status: draft, principle ratified by Alfonso on 2026-12-06 («Ogni linguaggio dichiara il proprio artefatto primario, sono d'accordo»); details R-TXT-80..83 provisional, unattended
+status: draft, principle ratified by Alfonso on 2026-12-06 («Ogni linguaggio dichiara il proprio artefatto primario, sono d'accordo»); details R-TXT-80..83 provisional, unattended; R-TXT-84..89 ratified by Alfonso on 2026-12-06
 amends: docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md
 front: codegen (textual)
 version: 3.3
@@ -52,3 +52,23 @@ Q3. One language with two concrete syntaxes over the same metamodel (the "single
 ## 5. Effect on what is on the trunk
 
 The language record gains a `primary: 'metamodel' | 'ebnf'` field, additive, defaulting to `metamodel`. `ebnfInverse.ts` gains the cascade recognition of R-TXT-83 and writes the levels into the syntax record; the forward generator reads them back when printing. No other module changes for this amendment.
+
+## 6. Decision for Tiny
+
+R-TXT-84. Tiny follows alternative A: the grammar of §3 is the primary artifact, JjSem rules are written directly on the derived metamodel (MM1), and there is no intermediate metamodel. Ratified by Alfonso on 2026-12-06 («OK»).
+
+## 7. Layering through an intermediate metamodel
+
+A language with `ebnf` as primary may add an intermediate metamodel MM2 between the derived metamodel MM1 and JjSem, reached by a JjTL transformation that removes syntactic sugar (alternative B). The semantics of an MM1 model is the JjSem semantics of its image in MM2, so JjSem is never written twice. MM2 is optional: the language designer introduces it when the sugar would otherwise make the JjSem on MM1 repetitive. This section was ratified by Alfonso on 2026-12-06 («OK») and stays dormant until a language chooses alternative B.
+
+R-TXT-85. The MM1 to MM2 transformation is written by the language designer, because desugaring decides meaning. Jjodel generates a skeleton: a copy rule, with trace, for every MM1 class that has a structurally compatible class of the same name in MM2. Generated rules are ordinary JjTL and can be overridden. Jjodie may draft the missing rules; drafts are reviewed, never applied silently.
+
+R-TXT-86. The transformation is deterministic and always records traces. A trace link is keyed by rule and source identity, never by position, so that after a text edit (R-TXT-77) breakpoints, scenarios and markings stay attached to the same elements.
+
+R-TXT-87. Every element the transformation creates without a source of its own (the expansion of a `for` into initialisation, loop and increment, a temporary) declares the source element it is anchored to. An execution step on such an element is shown at its anchor.
+
+R-TXT-88. MM2 models are derived and read-only. Editors write MM1 or the text; MM2 is recomputed.
+
+R-TXT-89. Coverage check at M2: every concrete class of MM1 must be the source of at least one JjTL rule. Uncovered classes are reported when the language is defined, not when a program runs.
+
+Back-mapping composes the source map of R-TXT-74 (text to MM1) with the JjTL trace (MM1 to MM2) and the JjSem compilation trace (MM2 to OL-Core). Execution state, static errors and counterexamples reach the text through that composition. Alternative A uses the same composition without the middle hop.
