@@ -494,10 +494,16 @@ function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: st
         if (!host) return;
         let seen: HTMLElement[] = [];
         const resize = new ResizeObserver(() => place());
+        // The panel moves over the palette by class and narrows inline, with no child change (P-2026-12-06-2336, item 3).
+        const attrs = new MutationObserver(() => place());
         const place = () => {
             const boxes = [...host.querySelectorAll<HTMLElement>(SIM_CARDS)];
             for (const b of seen) if (!boxes.includes(b)) resize.unobserve(b);
             for (const b of boxes) if (!seen.includes(b)) resize.observe(b);
+            if (boxes.length !== seen.length || boxes.some((b, i) => b !== seen[i])) {
+                attrs.disconnect();
+                for (const b of boxes) attrs.observe(b, { attributes: true, attributeFilter: ['class', 'style'] });
+            }
             seen = boxes;
             const sim = boxes.find(b => b.classList.contains('sim-panel'));
             if (!sim) { setLeft(null); setBottom(24); return; }
@@ -505,18 +511,21 @@ function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: st
             // Beside a wide card the pill can reach the MiniMap's column (bottom-right): then it sits 8px above it.
             const map = host.querySelector<HTMLElement>('.react-flow__minimap');
             const frame = sim.offsetParent;
-            let up = 24;
+            // The panel's own bottom, 8px higher beside the open panel: 24 in both states beside the palette, as before;
+            // over the palette it rises with the panel.
+            const simBottom = parseFloat(getComputedStyle(sim).bottom);
+            let up = Number.isFinite(simBottom) ? simBottom + (sim.classList.contains('sim-panel--open') ? 8 : 0) : 24;
             if (map && frame && pill.current) {
                 const m = map.getBoundingClientRect();
                 const from = Math.max(...boxes.map(b => b.getBoundingClientRect().right)) + 8;
-                if (from < m.right && from + pill.current.offsetWidth > m.left) up = frame.getBoundingClientRect().bottom - m.top + 8;
+                if (from < m.right && from + pill.current.offsetWidth > m.left) up = Math.max(up, frame.getBoundingClientRect().bottom - m.top + 8);
             }
             setBottom(up);
         };
         const children = new MutationObserver(place);
         children.observe(host, { childList: true });
         place();
-        return () => { children.disconnect(); resize.disconnect(); };
+        return () => { children.disconnect(); resize.disconnect(); attrs.disconnect(); };
         // offPalette moves the Simulation pill with no resize and no child change: place again (P-2026-12-02-0953).
     }, [offPalette]);
     // A split pane that does not host the palette keeps no room for it: the pill's slot is 16px in (simulation-panel.scss).

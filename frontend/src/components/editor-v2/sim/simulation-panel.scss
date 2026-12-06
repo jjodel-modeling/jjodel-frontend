@@ -69,6 +69,19 @@
     &--closed {
         bottom: 24px;
     }
+
+    // P-2026-12-06-2336, item 3 (the chat's option (d)): when the box does not fit between this slot and the rail
+    // (`--jj-canvas-right-inset`), it moves over the palette, into the off-palette pane's 16px slot, its width held to
+    // the visible canvas inline (sim/simPanelPlace.ts). There it rises clear of the minimized Jodie button, whose top is
+    // 64px above the editor's bottom edge (Jodie/JodieWindow.css, the editor rule): bottom 72px, chip and open panel.
+    &--over-palette {
+        left: 16px;
+        bottom: 72px;
+
+        &.sim-panel--open {
+            max-height: calc(100% - 88px);
+        }
+    }
     font-family: inherit;
     color: var(--color-text-primary);
 
@@ -151,6 +164,11 @@
 
     &__title {
         flex: 1;
+        // Item 3: a narrow panel truncates the title, never the buttons (the full word in its `title`).
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         font-size: 12px;
         font-weight: 600;
         color: var(--color-text-primary);
@@ -159,6 +177,7 @@
     // The run inspector's button (R-SIM-105), beside Collapse and in its vocabulary; pressed while the card shows.
     &__expand {
         display: inline-flex;
+        flex-shrink: 0;
         align-items: center;
         justify-content: center;
         width: 20px;
@@ -193,6 +212,7 @@
     &__menu {
         position: relative;
         display: inline-flex;
+        flex-shrink: 0;
     }
 
     &__menu-list {
@@ -242,6 +262,7 @@
 
     &__collapse {
         display: inline-flex;
+        flex-shrink: 0;
         align-items: center;
         justify-content: center;
         width: 20px;
