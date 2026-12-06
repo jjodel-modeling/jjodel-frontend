@@ -9,8 +9,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { decodeWatches, encodeWatches, RUN_WATCHES_KEY, WATCH_KINDS, watchesPatch } from '../watchCodec';
-import type { WatchRecord } from '../watchCodec';
+import { decodeWatches, encodeWatches, PROPERTY_KINDS, RUN_WATCHES_KEY, WATCH_KINDS, watchesPatch } from '../watchCodec';
+import type { PropertyRecord, WatchRecord } from '../watchCodec';
 
 const COINS: WatchRecord = { name: 'coinsAtMost2', kind: 'invariant', text: 'model.[coins] <= 2' };
 const PAID: WatchRecord = { name: 'paid', kind: 'breakpoint', text: 'model.[paid]' };
@@ -118,5 +118,50 @@ describe('watchesPatch: what Apply writes, one state assignment of the key alone
 
     it('an unreadable key is replaced by the list as written (mutant: an unreadable key kept)', () => {
         expect(watchesPatch('{"v":1,', [PAID])).toEqual({ runWatches: encodeWatches([PAID]) });
+    });
+});
+
+describe('LTL and CTL properties under the same key (P-2026-12-06-2350, report §3.4)', () => {
+    const LIVE: PropertyRecord = { name: 'terminates', kind: 'ltl', text: 'F (done and a == b)' };
+    const SAFE: PropertyRecord = { name: 'neverZero', kind: 'ctl', text: 'AG not (b == 0)' };
+
+    it('the watch kinds stay invariant and breakpoint; the property kinds are ltl and ctl (mutant: ltl added to WATCH_KINDS, which the simulation would read as a breakpoint)', () => {
+        expect(WATCH_KINDS).toEqual(['invariant', 'breakpoint']);
+        expect(PROPERTY_KINDS).toEqual(['ltl', 'ctl']);
+    });
+
+    it('decoding puts ltl and ctl entries in properties, in order, never in watches (mutants: a property read as a watch; a property dropped as a defect)', () => {
+        const d = decodeWatches(JSON.stringify({ v: 1, watches: [LIVE, COINS, SAFE, PAID] }));
+        expect(d).toEqual({ watches: [COINS, PAID], properties: [LIVE, SAFE], defects: [], readable: true });
+    });
+
+    it('a stored list without properties decodes with no properties field, as before (mutant: properties [] always set)', () => {
+        expect('properties' in decodeWatches(encodeWatches([COINS]))).toBe(false);
+    });
+
+    it('names are unique across watches and properties (mutant: one name set per list)', () => {
+        const d = decodeWatches(JSON.stringify({ v: 1, watches: [COINS, { ...LIVE, name: 'coinsAtMost2' }] }));
+        expect(d.properties ?? []).toEqual([]);
+        expect(d.defects.map(x => [x.index, x.name])).toEqual([[1, 'coinsAtMost2']]);
+    });
+
+    it('encode writes the watches, then the properties, each name, kind, text; the string round-trips (mutant: properties not written)', () => {
+        const raw = encodeWatches([COINS], [LIVE, SAFE]);
+        expect(raw).toBe(JSON.stringify({ v: 1, watches: [COINS, LIVE, SAFE] }));
+        const d = decodeWatches(raw);
+        expect(encodeWatches(d.watches, d.properties)).toBe(raw);
+    });
+
+    it('watchesPatch with the watches only keeps the stored properties: the watch dialog never loses them (mutants: properties dropped on Apply; a write when nothing changed)', () => {
+        const raw = encodeWatches([COINS], [LIVE]);
+        expect(watchesPatch(raw, [COINS])).toBeNull();
+        expect(watchesPatch(raw, [])).toEqual({ runWatches: encodeWatches([], [LIVE]) });
+    });
+
+    it('watchesPatch with properties replaces them (mutant: the stored properties kept over the new list)', () => {
+        const raw = encodeWatches([COINS], [LIVE]);
+        expect(watchesPatch(raw, [COINS], [SAFE])).toEqual({ runWatches: encodeWatches([COINS], [SAFE]) });
+        expect(watchesPatch(undefined, [], [SAFE])).toEqual({ runWatches: encodeWatches([], [SAFE]) });
+        expect(watchesPatch(undefined, [], [])).toBeNull();
     });
 });
