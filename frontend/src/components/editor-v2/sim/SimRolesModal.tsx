@@ -65,7 +65,7 @@ import { defaultInitialOf, encodeStateAttributes, initialFollowingDomain, stateA
 import type { Domain } from '../../../model/simulation/netTypes';
 import { declarationForm, formPatch, spacePatch } from './simInputs';
 import { assignedRoles } from './simLabels';
-import { runBag } from './simBridge';
+import { editSemantics, runBag } from './simBridge';
 import {
     declarationKind, metamodelModels, rowUsage, stateAccessPath, stateRowFlags, stateUses, usageLabel, usageTexts,
 } from './simStateUsage';
@@ -665,17 +665,19 @@ export function SimRolesModal(props: SimRolesModalProps): ReactElement {
         setError(null);
     };
 
-    const apply = (): void => {
+    /** Apply; true when the roles were written (P-2026-12-06-0002: «Edit semantics…» applies first). */
+    const apply = (): boolean => {
         const lmm: any = LPointerTargetable.fromPointer(configModelId);
-        if (!lmm) return;
+        if (!lmm) return false;
         const lookup: any = (store.getState() as any).idlookup ?? {};
         const result = draftApply(input, lookup, options.classes.map(c => c.id));
         if (result.kind === 'refused') {
             setError(describeOverlap(result.overlap));
-            return;
+            return false;
         }
         lmm.state = result.patch;
         onApplied(result.overlap ? describeOverlap(result.overlap) : null);
+        return true;
     };
 
     /** A role turned on or off: the profile becomes a user copy (S11c). */
@@ -1027,7 +1029,9 @@ export function SimRolesModal(props: SimRolesModalProps): ReactElement {
                     <button
                         type="button"
                         className="sim-roles-modal__btn sim-roles-modal__btn--outline"
-                        onClick={() => window.dispatchEvent(new CustomEvent(JjodelEvents.OPEN_SEMANTICS, { detail: { metamodelId: configModelId } }))}
+                        onClick={() => editSemantics(pending, () => defects.length === 0 && apply(),
+                            () => window.dispatchEvent(new CustomEvent(JjodelEvents.OPEN_SEMANTICS, { detail: { metamodelId: configModelId } })),
+                            onClose)}
                     >
                         <i className="bi bi-pencil-square" />
                         Edit semantics…
