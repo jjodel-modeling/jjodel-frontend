@@ -28,6 +28,12 @@
  * it. Unknown fields are ignored. No VersionFixer step: a project saved before the
  * key has none.
  *
+ * Properties (P-2026-12-06-2350, report docs/discovery/discovery_2026-12-06_run_debug_verify.md §3.4): the same
+ * list also holds entries of kind `ltl` and `ctl`, temporal properties that only a model checker reads. They
+ * decode into `properties`, never into `watches`, so a reader of watches (the run, the dialog) never sees them,
+ * and `watchesPatch` given the watches alone carries the stored properties over. Names are unique across both.
+ * The string holds the watches first, then the properties. An older build reads them as defects of their own.
+ *
  * Pure: no import.
  */
 
@@ -38,6 +44,18 @@ export const RUN_WATCHES_KEY = 'runWatches';
 export type WatchKind = 'invariant' | 'breakpoint';
 
 export const WATCH_KINDS: readonly WatchKind[] = ['invariant', 'breakpoint'];
+
+/** A temporal property, checked by nuXmv only: LTL or CTL over the program's state. */
+export type PropertyKind = 'ltl' | 'ctl';
+
+export const PROPERTY_KINDS: readonly PropertyKind[] = ['ltl', 'ctl'];
+
+/** One property as stored, in the same list as the watches: its name, unique among both; its kind; its text. */
+export interface PropertyRecord {
+    readonly name: string;
+    readonly kind: PropertyKind;
+    readonly text: string;
+}
 
 /** One watch as stored: its name, unique in the model; its kind; its JjEL text. */
 export interface WatchRecord {
@@ -56,17 +74,24 @@ export interface WatchDefect {
 
 export interface DecodedWatches {
     readonly watches: WatchRecord[];
+    /** The `ltl` and `ctl` entries, in order; absent when the list has none. */
+    readonly properties?: PropertyRecord[];
     readonly defects: WatchDefect[];
     /** False when the key itself is not: then there is no watch and one defect. */
     readonly readable: boolean;
 }
 
-/** The one string of the key: `v`, then the list, each watch's fields in the order `name`, `kind`, `text`. */
-export function encodeWatches(watches: readonly WatchRecord[]): string {
-    return JSON.stringify({ v: 1, watches: watches.map(w => ({ name: w.name, kind: w.kind, text: w.text })) });
+/**
+ * The one string of the key: `v`, then the list, the watches then the properties, each entry's fields in the order
+ * `name`, `kind`, `text`.
+ */
+export function encodeWatches(watches: readonly WatchRecord[], properties: readonly PropertyRecord[] = []): string {
+    const entry = (w: WatchRecord | PropertyRecord) => ({ name: w.name, kind: w.kind, text: w.text });
+    return JSON.stringify({ v: 1, watches: [...watches.map(entry), ...properties.map(entry)] });
 }
 
 const isKind = (v: unknown): v is WatchKind => v === 'invariant' || v === 'breakpoint';
+const isPropertyKind = (v: unknown): v is PropertyKind => v === 'ltl' || v === 'ctl';
 
 /** The watches of the key, in order, and what could not be read. `undefined` and `null` are no key: no watch, no defect. */
 export function decodeWatches(raw: string | null | undefined): DecodedWatches {
@@ -81,6 +106,7 @@ export function decodeWatches(raw: string | null | undefined): DecodedWatches {
     const root = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
     if (!root || root.v !== 1 || !Array.isArray(root.watches)) return unreadable('The invariants and breakpoints have no version 1 and no list.');
     const watches: WatchRecord[] = [];
+    const properties: PropertyRecord[] = [];
     const defects: WatchDefect[] = [];
     const names = new Set<string>();
     root.watches.forEach((item, index) => {
@@ -90,22 +116,27 @@ export function decodeWatches(raw: string | null | undefined): DecodedWatches {
         if (!r) return defect('Not an invariant or a breakpoint.');
         if (name === null) return defect('No name.');
         if (names.has(name)) return defect(`${name}: the name is taken by an earlier one.`);
-        if (!isKind(r.kind)) return defect(`${name}: the kind '${String(r.kind)}' is neither invariant nor breakpoint.`);
+        if (!isKind(r.kind) && !isPropertyKind(r.kind)) return defect(`${name}: the kind '${String(r.kind)}' is neither invariant, breakpoint, ltl nor ctl.`);
         if (typeof r.text !== 'string') return defect(`${name}: the expression is not a text.`);
         names.add(name);
-        watches.push({ name, kind: r.kind, text: r.text });
+        if (isPropertyKind(r.kind)) properties.push({ name, kind: r.kind, text: r.text });
+        else watches.push({ name, kind: r.kind, text: r.text });
     });
-    return { watches, defects, readable: true };
+    return properties.length > 0 ? { watches, properties, defects, readable: true } : { watches, defects, readable: true };
 }
 
 /**
  * What the dialog's Apply writes (W1, W4): one `state` assignment holding the key alone, so one `set_state`, one
  * TRANSACTION and one undo step; `null` when there is nothing to write, the list being the stored one, or empty on a
  * model that has no key, which keeps its bytes. `raw` is the key as stored, `null` or `undefined` when absent.
+ * `properties` absent keeps the stored ones (the watch dialog writes watches only); given, it replaces them.
  */
-export function watchesPatch(raw: string | null | undefined, watches: readonly WatchRecord[]): Record<string, string> | null {
+export function watchesPatch(
+    raw: string | null | undefined, watches: readonly WatchRecord[], properties?: readonly PropertyRecord[],
+): Record<string, string> | null {
     const absent = raw === undefined || raw === null;
-    if (absent && watches.length === 0) return null;
-    const encoded = encodeWatches(watches);
+    const props = properties ?? decodeWatches(raw).properties ?? [];
+    if (absent && watches.length === 0 && props.length === 0) return null;
+    const encoded = encodeWatches(watches, props);
     return encoded === raw ? null : { [RUN_WATCHES_KEY]: encoded };
 }

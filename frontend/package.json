@@ -115,6 +115,7 @@
     "log:rotate": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/rotate-log.ts",
     "smoke": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/smoke/run.ts",
     "oracle:bv": "node scripts/oracle/bv-cases.mjs && node scripts/oracle/bv-verilator.mjs",
+    "nuxmv:bridge": "node ../tools/nuxmv-bridge/bridge.mjs",
     "oracle:smv": "OL_WRITE_ORACLE=1 vitest run src/model/objectLayer/__tests__/smvOracle.test.ts && node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/oracle/smv-nuxmv.mjs",
     "lane-board": "node scripts/lane-board/lane-board.mjs",
     "lane:usage": "node scripts/lane-usage.mjs",
