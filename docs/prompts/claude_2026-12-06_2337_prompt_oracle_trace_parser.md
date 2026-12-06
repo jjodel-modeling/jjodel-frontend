@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-06-2337
 Chat: C-2026-12-05-2352
 Front: simulator
 Lane: fast (ticket in `docs/log-inbox/simulation.md`, P-2026-12-05-0450)
-Status: da eseguire
+Status: eseguito
 Depends: none
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-06 23:30 (kept locally in request.md)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
