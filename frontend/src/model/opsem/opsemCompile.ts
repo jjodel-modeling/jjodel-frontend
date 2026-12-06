@@ -434,8 +434,13 @@ class Compiler {
                 const s = this.ev(e.subject, env);
                 if (s.k === 'obj') {
                     const cls = this.cls(s.id);
-                    const arm = e.arms.find(a => this.m.isA(cls, a.cls));
+                    const arm = e.arms.find(a => a.lit === undefined && this.m.isA(cls, a.cls));
                     if (arm) return this.ev(arm.body, { ...env, binders: new Map([...env.binders, ...(arm.binder ? [[arm.binder, s] as [string, Val]] : [])]) });
+                }
+                // P-2026-12-06-1940: a string subject (an operator attribute) by its literal arm.
+                if (s.k === 'str') {
+                    const arm = e.arms.find(a => a.lit === s.v);
+                    if (arm) return this.ev(arm.body, env);
                 }
                 if (e.otherwise) return this.ev(e.otherwise, env);
                 throw new CompileError('no-equation', `'case' has no arm for ${s.k === 'obj' ? this.cls(s.id) : `a ${s.k} value`} and no else`, e.at, s.k === 'obj' ? s.id : undefined);

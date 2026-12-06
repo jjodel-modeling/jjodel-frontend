@@ -47,7 +47,10 @@ export type OpsemExpr =
     | { readonly k: 'case'; readonly subject: OpsemExpr; readonly arms: readonly OpsemArm[]; readonly otherwise?: OpsemExpr; readonly at: OpsemLoc };
 
 export interface OpsemArm {
+    /** The class of the arm; `''` for a literal arm. */
     readonly cls: string;
+    /** A literal arm (`"+": ...`): matches a string subject equal to it (P-2026-12-06-1940). */
+    readonly lit?: string;
     readonly binder?: string;
     readonly body: OpsemExpr;
     readonly at: OpsemLoc;
