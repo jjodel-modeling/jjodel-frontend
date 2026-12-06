@@ -472,17 +472,17 @@ const CodePanel = CODEGEN_BUILD ? React.lazy(() => import('../../codegen/ui/Code
 const SIM_SLOT_LEFT = 'calc(200px + 16px + 48px + 16px)';
 
 /**
- * The «Code» pill, and the code panel in its place once pressed: 8px right of the Simulation panel's box, chip or
- * open panel, or of its inspector or board when one is open (SIM_CARDS), followed as they open, close and grow; in
- * the Simulation pill's slot when there is none. The chip is
- * the Simulation chip's (`sim-panel__chip`), so the two read as a pair; the place is inline, no stylesheet loads here.
- */
-/**
  * The cards the panel floats beside its own box (P-2026-12-06-2336): the run inspector and the board, both at
  * `left: 584px`, right of the panel. The pill follows the rightmost, so it never sits over their rows.
  */
 const SIM_CARDS = ':scope > .sim-panel, :scope > .sim-inspector, :scope > .sim-board';
 
+/**
+ * The «Code» pill, and the code panel in its place once pressed: 8px right of the Simulation panel's box, chip or
+ * open panel, or of its inspector or board when one is open (SIM_CARDS), followed as they open, close and grow; in
+ * the Simulation pill's slot when there is none. The chip is
+ * the Simulation chip's (`sim-panel__chip`), so the two read as a pair; the place is inline, no stylesheet loads here.
+ */
 function CodegenSlot({ modelid, isMetamodel, offPalette = false }: { modelid: string; isMetamodel: boolean; offPalette?: boolean }) {
     const anchor = useRef<HTMLDivElement>(null);
     const pill = useRef<HTMLDivElement>(null);
