@@ -122,3 +122,22 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Smoke visivo**: passato
 **Notes**: Seven files, all in the prompt's DOVE; above five, rule 19's pause not taken. Registry in sim/, not codegen/, so the panel loads no generator module (check:codegen-lazy green). Fix 2 untested in node: SimulationPanel does not import (monaco, window). Bench 6/6 killed. Gates: typecheck 0, build 0, vitest 2 expected reds, addonly green. Probe 3012 ALL GREEN, 0 page errors; crops in ~/.jjodel-lanes/P-2026-12-06-0002/, Alfonso's visual check pending.
 **Prompt document name**: 2026-12-06 00:02
+
+## 2026-12-06 — feat: project save stores Semantics drafts, closing the Text tab or the page asks
+**Prompt**: P-2026-12-06-2335: fix 4 of discovery_2026-12-05_opsem_semantics_save.md §7: Cmd+S and File > Save store an unsaved Semantics draft first, lint errors named in the save toast; closing a Text tab with a draft asks Save, Discard, Cancel; the page unload asks.
+**Files touched**: `ce2f8e8cd` discovery report; `76e1a188b` semanticsDrafts.test.ts, tabCloseGuards.test.ts (new), saveProject.test.ts; `359df95d3` semanticsDrafts.ts, tabCloseGuards.ts (new), MyRcDock.tsx, saveProject.tsx, projects.ts, codegen/textual/ui/TextualTab.tsx
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Six code files, above five, all in report §4 and accepted at the GO; MyRcDock.tsx and projects.ts outside the front. Red first (12 tests), bench 2/2 killed. TextualTab and MyRcDock wiring untested in node (window), covered by the probe: 3015 ALL GREEN, 0 page errors, crops in ~/.jjodel-lanes/P-2026-12-06-2335/. Gates: typecheck 0, build 0, codegen-lazy and addonly green, vitest NAV2 mock plus 2 dcnToEsm timeouts under load, green alone on base and tree.
+**Prompt document name**: 2026-12-06 23:35
+
+## 2026-12-06 — ticket: Close Project and Cmd+W drop an unsaved Semantics draft without asking
+**Ticket**: With only a Semantics draft unsaved (U.isProjectModified false), Close Project and Cmd+W close the project at once and the draft is lost: `isProjectModified()` in Navbar.tsx does not read `hasAnySemanticsDraft()` (semanticsDrafts.ts). Save & Exit already stores it (P-2026-12-06-2335). Left out of scope by the chat's GO, answer 3.
+**Priority**: medium
+**Found in**: P-2026-12-06-2335
+**Detail**: docs/discovery/discovery_2026-12-06_semantics_project_save.md
