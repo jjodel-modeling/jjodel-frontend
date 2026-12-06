@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-06-1940
 Chat: C-2026-12-05-2352
-Front: codegen (textual) with opsem
+Front: codegen
 Lane: full (two-phase in cascade: Phase 1 discovery, Phase 2 after the chat's GO in the same session)
 Status: da eseguire
 Depends: none
