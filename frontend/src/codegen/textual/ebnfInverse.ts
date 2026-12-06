@@ -63,7 +63,19 @@ type Ctx = 'one' | 'opt' | 'many';
 
 const IMPLIED: Readonly<Record<Ctx, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 } };
 
-type RuleKind = 'object' | 'choice' | 'expr' | 'enum' | 'derivedObject' | 'derivedEnum';
+type RuleKind = 'object' | 'choice' | 'expr' | 'enum' | 'derivedObject' | 'derivedEnum' | 'cascade';
+
+/** R-TXT-83: a precedence cascade under the choice rule `top`, collapsed onto the class `cls` (P-2026-12-06-1940). */
+interface Cascade {
+    readonly top: string;
+    readonly cls: string;
+    readonly binary?: string;
+    readonly unary?: string;
+    readonly levels: readonly { readonly rule: string; readonly ops: readonly string[]; readonly prefix?: boolean }[];
+    readonly primary: string;
+    /** The rules of the primary's alternatives but `"(" top ")"`. */
+    readonly members: readonly string[];
+}
 
 interface Occurrence {
     readonly feat: string;
@@ -182,7 +194,71 @@ export function inverseEbnf(text: string): EbnfInverse {
         else if (r.name.endsWith('_') && ((r.body.t === 'seq' && r.body.items.length === 0) || r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')))) kinds.set(r.name, 'choice');
         else kinds.set(r.name, 'object');
     }
-    const choiceMembers = new Set(rules.flatMap(r => (kinds.get(r.name) === 'choice' || kinds.get(r.name) === 'expr' ? topAlts(r.body).flatMap(a => (a.t === 'rule' ? [a.name] : [])) : [])));
+    // R-TXT-83 (P-2026-12-06-1940): a choice rule naming one rule, then levels `L ::= N {op N}` or `L ::= {op} N` with
+    // literal operators, down to a primary whose alternatives are rules and `"(" top ")"`: one class for the cascade, one
+    // binary and one prefix class with the operator in `op`, none for the parentheses. A chain that breaks is not collapsed.
+    const cascades = new Map<string, Cascade>();
+    {
+        const opsOf = (n: EbnfNode): string[] | undefined => {
+            if (n.t === 'quoted') return [n.text];
+            if (n.t === 'group') return opsOf(n.item);
+            if (n.t === 'alt' && n.alts.every(a => a.t === 'quoted')) return n.alts.map(a => (a as EbnfQuoted).text);
+            return undefined;
+        };
+        const level = (r: EbnfRule): { ops: string[]; prefix?: boolean; next: string } | undefined => {
+            if (r.multiline || r.body.t !== 'seq' || r.body.items.length !== 2) return undefined;
+            const [x, y] = r.body.items;
+            if (x.t === 'rule' && y.t === 'star' && y.item.t === 'seq' && y.item.items.length === 2 && y.item.items[1].t === 'rule' && y.item.items[1].name === x.name) {
+                const ops = opsOf(y.item.items[0]);
+                return ops ? { ops, next: x.name } : undefined;
+            }
+            if (x.t === 'star' && y.t === 'rule') {
+                const ops = opsOf(x.item);
+                return ops ? { ops, prefix: true, next: y.name } : undefined;
+            }
+            return undefined;
+        };
+        const primaryOf = (r: EbnfRule, top: string): string[] | undefined => {
+            const alts = topAlts(r.body);
+            const paren = alts.filter(a => a.t === 'seq' && a.items.length === 3 && a.items[0].t === 'quoted' && a.items[0].text === '(' && a.items[1].t === 'rule' && a.items[1].name === top && a.items[2].t === 'quoted' && a.items[2].text === ')');
+            const rest = alts.filter(a => !paren.includes(a));
+            return paren.length === 1 && rest.length > 0 && rest.every(a => a.t === 'rule') ? rest.map(a => (a as Extract<EbnfNode, { t: 'rule' }>).name) : undefined;
+        };
+        for (const r of rules) {
+            if (kinds.get(r.name) !== 'choice' || r.body.t !== 'rule') continue;
+            const levels: { rule: string; ops: string[]; prefix?: boolean }[] = [];
+            const visited = new Set([r.name]);
+            let cur = r.body.name;
+            for (;;) {
+                const lr = byName.get(cur);
+                const lv = lr && !visited.has(cur) ? level(lr) : undefined;
+                if (!lv) break;
+                visited.add(cur);
+                levels.push({ rule: cur, ops: lv.ops, ...(lv.prefix ? { prefix: true } : {}) });
+                cur = lv.next;
+            }
+            if (!levels.length) continue;
+            const pr = byName.get(cur);
+            const members = pr && !visited.has(cur) ? primaryOf(pr, r.name) : undefined;
+            if (!pr || !members) {
+                shape(r.span.start, `the precedence cascade under ${r.name} is not collapsed: ${cur} is neither a level with literal operators nor a primary with "(" ${r.name} ")"`);
+                continue;
+            }
+            const cls = r.name.slice(0, -1);
+            const c: Cascade = {
+                top: r.name, cls, levels, primary: cur, members,
+                ...(levels.some(l => !l.prefix) ? { binary: `Binary${cls}` } : {}), ...(levels.some(l => l.prefix) ? { unary: `Unary${cls}` } : {}),
+            };
+            cascades.set(r.name, c);
+            for (const l of levels) kinds.set(l.rule, 'cascade');
+            kinds.set(cur, 'cascade');
+        }
+    }
+    const altsOf = (r: EbnfRule): readonly EbnfNode[] => {
+        const c = cascades.get(r.name);
+        return c ? c.members.map(name => ({ t: 'rule', name, span: r.span }) as EbnfNode) : topAlts(r.body);
+    };
+    const choiceMembers = new Set(rules.flatMap(r => (kinds.get(r.name) === 'choice' || kinds.get(r.name) === 'expr' ? altsOf(r).flatMap(a => (a.t === 'rule' ? [a.name] : [])) : [])));
     for (const r of rules) {
         if (kinds.get(r.name) !== 'object') continue;
         if (allQuoted(r.body) && !extendsOf(r) && !modelAlts.includes(r.name) && !choiceMembers.has(r.name)) kinds.set(r.name, 'enum');
@@ -330,6 +406,13 @@ export function inverseEbnf(text: string): EbnfInverse {
         }
         fullOf.set(r.name, list);
     }
+    // R-TXT-83: the classes of a cascade's operators, the operator first.
+    for (const c of cascades.values()) {
+        const op: SeenFeature = { name: 'op', kind: 'attribute', type: 'EString', many: false, lower: 1 };
+        const operand = (name: string): SeenFeature => ({ name, kind: 'containment', type: c.cls, many: false, lower: 1 });
+        if (c.binary) { fullOf.set(c.binary, [op, operand('left'), operand('right')]); concreteOrder.push(c.binary); }
+        if (c.unary) { fullOf.set(c.unary, [op, operand('operand')]); concreteOrder.push(c.unary); }
+    }
 
     // Operators: the alternatives of an expression rule with an operator comment; their class's rule is gone (lane C1b).
     const operators: Operator[] = [];
@@ -400,13 +483,16 @@ export function inverseEbnf(text: string): EbnfInverse {
         const k = kinds.get(r.name);
         if (k !== 'choice' && k !== 'expr') continue;
         const cls = r.name.slice(0, -1);
-        const members = k === 'choice'
+        const cas = cascades.get(r.name);
+        const members = cas ? [...(cas.binary ? [cas.binary] : []), ...(cas.unary ? [cas.unary] : []), ...cas.members.map(m => classOfRule(m) ?? m)]
+            : k === 'choice'
             ? topAlts(r.body).flatMap(a => (a.t === 'rule' ? [classOfRule(a.name) ?? a.name] : []))
             : [...(exprOps.get(r.name) ?? []), ...(exprPrimaries.get(r.name) ?? []).map(p => classOfRule(p) ?? p)];
         choiceSet.set(cls, new Set(members));
         if (!kinds.has(cls) || kinds.get(cls) !== 'object') abstract.add(cls);
     }
     for (const o of operators) if (!supers.has(o.cls)) supers.set(o.cls, []);
+    for (const c of cascades.values()) for (const x of [c.binary, c.unary]) if (x && !supers.has(x)) supers.set(x, []);
     for (const c of abstract) if (!supers.has(c)) supers.set(c, []);
     const allClasses = [...supers.keys()];
     // The concrete set of a class from the known supertypes; a choice's is its alternatives.
@@ -544,7 +630,7 @@ export function inverseEbnf(text: string): EbnfInverse {
 
     const groups = grouped.flatMap(g => (groupAttr.has(g.x) ? [{ cls: g.cls, feat: g.feat, itemCls: derivedBase.get(g.x)!, attr: groupAttr.get(g.x)! }] : []));
     const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
-    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames };
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames, cascades: [...cascades.values()] };
     const { record, roundtrip } = recognizeRecord(metamodel, context);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
     return { metamodel, record, issues };
@@ -602,6 +688,8 @@ interface RecordContext {
     readonly groups: readonly { cls: string; feat: string; itemCls: string; attr: string }[];
     /** The name patterns of the `else name` comments of each rule. */
     readonly elseNames: ReadonlyMap<string, readonly string[]>;
+    /** R-TXT-83: the cascades collapsed. */
+    readonly cascades: readonly Cascade[];
 }
 
 /** A record under construction: plain data keyed by names. */
@@ -724,6 +812,9 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
         const classes: Record<string, Record<string, unknown>> = {};
         for (const o of ctx.operators) {
             classes[o.cls] = { operator: { symbol: o.symbol, precedence: o.precedence, ...(o.assoc === 'right' ? { assoc: 'right' } : {}), ...(o.call !== undefined && o.call !== o.cls ? { call: o.call } : {}) } };
+        }
+        for (const c of ctx.cascades) {
+            classes[c.cls] = { ...(classes[c.cls] ?? {}), cascade: { ...(c.binary ? { binary: c.binary } : {}), ...(c.unary ? { unary: c.unary } : {}), attr: 'op', levels: c.levels.map(l => ({ rule: l.rule, ops: [...l.ops], ...(l.prefix ? { prefix: true } : {}) })), primary: c.primary } };
         }
         const features: Record<string, Record<string, unknown>> = {};
         const ownerKey = (cls: string, f: string): string | undefined => {

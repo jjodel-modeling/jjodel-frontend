@@ -485,7 +485,7 @@ export function printTextModel(g: ConcreteGrammar, objects: readonly TextObject[
     // parent's symbol, and an n-ary child of the parent's own symbol would take the parent's operands into its chain.
     type Expr = Extract<GrammarNode, { t: 'expr' }>;
     const exprs = new Map(g.rules.flatMap(r => (r.t === 'choice' && r.body.t === 'expr' ? [[r.name, r.body] as const] : [])));
-    const operatorOf = (e: Expr, c: TextObject): ExprOperator | undefined => e.operators.find(x => x.cls === c.cls);
+    const operatorOf = (e: Expr, c: TextObject): ExprOperator | undefined => e.operators.find(x => x.cls === c.cls && (x.opAttr === undefined || c.slots[x.opAttr] === x.opValue));
     const isWord = (s: string): boolean => /^\w/.test(s);
     /** Printed in call form: an n-ary operator with fewer than two operands and a call word. */
     const callForm = (op: ExprOperator, c: TextObject): boolean => op.fixity === 'nary' && op.call !== undefined && asArray(c.slots[op.operands[0]]).length < 2;

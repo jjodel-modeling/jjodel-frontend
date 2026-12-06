@@ -2180,6 +2180,8 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                     <i className="bi bi-file-earmark-text" aria-hidden="true" />
                     <span className="textual-tab__name">{modelName}</span>
                     <span className="textual-tab__language">{shownLabel}</span>
+                    {/* R-TXT-80 (P-2026-12-06-1940): the language's primary artifact, read-only. */}
+                    <span className="textual-tab__language" title="The primary artifact of the language (R-TXT-80)">primary: {decoded.record?.primary ?? 'metamodel'}</span>
                 </span>
                 {mode === 'ebnf' && draftEbnf ? (
                     <span className="textual-tab__draft">

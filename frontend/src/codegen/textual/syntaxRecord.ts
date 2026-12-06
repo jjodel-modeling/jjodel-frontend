@@ -73,6 +73,7 @@ export function encodeSyntax(record: SyntaxAnnotations): string {
         ...(record.classes !== undefined ? { classes: record.classes } : {}),
         ...(record.features !== undefined ? { features: record.features } : {}),
         ...(record.enums !== undefined ? { enums: record.enums } : {}),
+        ...(record.primary !== undefined ? { primary: record.primary } : {}),
     });
 }
 

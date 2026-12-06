@@ -38,6 +38,15 @@ export interface ExprOperator {
     readonly call?: string;
     /** The declared bounds of the operands that declare them, by operand; read by the EBNF text only (R-TXT-69). */
     readonly operandBounds?: Readonly<Record<string, FeatureBounds>>;
+    /** R-TXT-83: an operator of a collapsed cascade, many to one class: the value its class's `opAttr` holds (its symbol). */
+    readonly opValue?: string;
+    readonly opAttr?: string;
+}
+
+/** R-TXT-83: the level rules of a collapsed cascade, loosest first, and its primary rule, as the EBNF prints them. */
+export interface ExprCascade {
+    readonly levels: readonly { readonly rule: string; readonly ops: readonly string[]; readonly prefix?: boolean; readonly cls: string }[];
+    readonly primary: string;
 }
 
 /** A style parameter a token comes from, as the record's `style` will name it (R-TXT-48 step 2). */
@@ -102,7 +111,7 @@ export type GrammarNode =
      * first (ties in metamodel order), each with its operands of `rule`; the call forms `w(a, b)` of the n-ary ones; the
      * rules of the other classes (the primaries); and `open rule close`.
      */
-    | { readonly t: 'expr'; readonly type: string; readonly rule: string; readonly operators: readonly ExprOperator[]; readonly primaries: readonly GrammarNode[]; readonly open: string; readonly close: string; readonly separator: string };
+    | { readonly t: 'expr'; readonly type: string; readonly rule: string; readonly operators: readonly ExprOperator[]; readonly primaries: readonly GrammarNode[]; readonly open: string; readonly close: string; readonly separator: string; readonly cascade?: ExprCascade };
 
 export type ConcreteRule =
     | { readonly t: 'model'; readonly name: 'Model'; readonly body: GrammarNode }
@@ -460,6 +469,30 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         });
     }
 
+    // R-TXT-83 (P-2026-12-06-1940): the operators of a collapsed cascade, one per symbol, its class's attribute set to the
+    // symbol; the class stands in `operators` once, so that it is an operator class wherever the derivation asks.
+    const cascades = new Map<string, { ops: ExprOperator[]; cascade: ExprCascade }>();
+    for (const [cls, a] of Object.entries(A?.classes ?? {})) {
+        const k = a.cascade;
+        if (!k) continue;
+        const ops: ExprOperator[] = [];
+        const levels: { rule: string; ops: readonly string[]; prefix?: boolean; cls: string }[] = [];
+        for (const [i, l] of k.levels.entries()) {
+            const c = l.prefix ? k.unary : k.binary;
+            const r = c === undefined ? undefined : objectRules.find(o => o.cls === c);
+            const operands = r ? r.features.map(f => f.feature.name).filter(n => n !== k.attr) : [];
+            if (!r || operands.length !== (l.prefix ? 1 : 2) || !r.features.some(f => f.feature.name === k.attr)) {
+                refuse(`class ${cls}`, `the cascade level ${l.rule} is not applied: ${c ?? 'no class'} has not the shape of a${l.prefix ? ' prefix' : ' binary'} operator with the attribute ${k.attr}`);
+                continue;
+            }
+            levels.push({ rule: l.rule, ops: l.ops, ...(l.prefix ? { prefix: true } : {}), cls: r.cls });
+            for (const symbol of l.ops) ops.push({ cls: r.cls, symbol, precedence: i + 1, assoc: 'left', fixity: l.prefix ? 'prefix' : 'binary', operands, opValue: symbol, opAttr: k.attr });
+        }
+        if (!ops.length) continue;
+        cascades.set(cls, { ops, cascade: { levels, primary: k.primary } });
+        for (const o of ops) if (!operators.has(o.cls)) operators.set(o.cls, o);
+    }
+
     // The classes that stand as primaries of an expression: a positional one has its mandatory single values required.
     const primaryClasses = new Set(choiceRules.flatMap(c => {
         const classes = c.alts.flatMap(a => clsOfObjectRule.get(a) ?? []);
@@ -532,7 +565,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
     take('the assignment', style.assign);
     take('a token of a reference', ['.', '[', ']', '@']);
     take('a token of an expression or a call', ['(', ')']);
-    take('an operator symbol', [...operators.values()].map(o => o.symbol));
+    take('an operator symbol', [...operators.values(), ...[...cascades.values()].flatMap(k => k.ops)].map(o => o.symbol));
     // B3a (R-TXT-51 (3)): the head prefix of each class, before its keyword. A token inside an item (D5), or of a
     // reference, an expression or an operator, refuses the whole prefix; a block token does not (`begin program`). Its
     // words are reserved as the per-block words are (D2), its punctuation taken by the class.
@@ -686,7 +719,8 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         }
         // R-TXT-51 (D9): a containment printed without a block of its own has no block to take tokens.
         if (ownBlocks.has(key)) {
-            const why = v.t !== 'block' ? 'not a containment' : line ? 'in a one-line class' : a.inline ? 'inline' : itemKw !== undefined ? 'an item keyword' : undefined;
+            // P-2026-12-06-1940: a single-valued containment of a one-line class takes its own tokens around its child (`"(" cond ")"`).
+            const why = v.t !== 'block' ? 'not a containment' : line ? (v.many ? 'in a one-line class' : undefined) : a.inline ? 'inline' : itemKw !== undefined ? 'an item keyword' : undefined;
             if (why) noBlock(key, key, why);
         }
         if (v.t === 'block') {
@@ -702,7 +736,9 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
                 ? [el, ...tokens('terminator', style.terminator)] : [el];
             // C1d: the child of a single-valued inline containment in a one-line class, in the line after the keyword.
             if (line) {
-                const item: GrammarNode = { t: 'seq', items: [...kw, el] };
+                const own = ownBlocks.get(key);
+                const side = (ts: readonly string[] | undefined): GrammarNode[] => (ts ?? []).map(text => (/^\w/.test(text) ? { t: 'kw', text, src: kwSrc } : { t: 'p', text, src: kwSrc }));
+                const item: GrammarNode = { t: 'seq', items: [...kw, ...side(own?.blockOpen), el, ...side(own?.blockClose)] };
                 return required ? item : { t: 'opt', feat: f.name, item };
             }
             if (itemKw !== undefined) {
@@ -796,11 +832,12 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
     for (const name of usedChoices) {
         const c = choiceRules.find(k => k.name === name);
         if (!c) continue;
-        const ops = c.alts.flatMap(a => operators.get(clsOfObjectRule.get(a) ?? '') ?? []).sort((x, y) => x.precedence - y.precedence);
+        const cas = cascades.get(c.cls);
+        const ops = cas ? cas.ops : c.alts.flatMap(a => operators.get(clsOfObjectRule.get(a) ?? '') ?? []).sort((x, y) => x.precedence - y.precedence);
         if (!ops.length) { rules.push({ t: 'choice', name, body: { t: 'alt', alts: c.alts.map(a => ruleRef(a)) } }); continue; }
         const primaries = c.alts.filter(a => !operators.has(clsOfObjectRule.get(a) ?? '')).map(a => ruleRef(a));
         ops.forEach(o => exprClasses.add(o.cls));
-        rules.push({ t: 'choice', name, body: { t: 'expr', type: c.cls, rule: name, operators: ops, primaries, open: '(', close: ')', separator: style.list.separator } });
+        rules.push({ t: 'choice', name, body: { t: 'expr', type: c.cls, rule: name, operators: ops, primaries, open: '(', close: ')', separator: style.list.separator, ...(cas ? { cascade: cas.cascade } : {}) } });
     }
     // An operator's rule goes when nothing but an expression names it; it stays in `objects`, the printer's (until C1b).
     const named = new Set<string>();
@@ -992,6 +1029,23 @@ function operandBoundsText(o: ExprOperator): string {
     }).join('');
 }
 
+/**
+ * R-TXT-83: a collapsed cascade as the rules it came from: the top rule names the loosest level, each level
+ * `L ::= N {"op" N}` (`{("a" | "b") N}`) or `L ::= {"op"} N`, the primary its operands and `"(" E ")"`.
+ */
+function cascadeText(n: Extract<GrammarNode, { t: 'expr' }>, k: ExprCascade, width: number, head: string, tail: string): Chunk[] {
+    const pad = (name: string): string => `${name.padEnd(width)} ::= `;
+    const out: Chunk[] = [head, k.levels[0]?.rule ?? k.primary, tail];
+    k.levels.forEach((l, i) => {
+        const next = k.levels[i + 1]?.rule ?? k.primary;
+        const sym = l.ops.map(o => [quoted(o, { k: 'operatorSymbol', cls: l.cls })]);
+        const ops: Chunk[] = sym.length === 1 ? sym[0] : ['(', ...joined(sym, ' | '), ')'];
+        out.push('\n', pad(l.rule), ...(l.prefix ? ['{', ...ops, `} ${next}`] : [`${next} {`, ...ops, ` ${next}}`]), ' ;');
+    });
+    out.push('\n', pad(k.primary), ...joined([...n.primaries.map(p => nodeText(p)), [quoted(n.open, FIXED), ` ${n.rule} `, quoted(n.close, FIXED)]], ' | '), ' ;');
+    return out;
+}
+
 /** The alternatives of an expression as EBNF, each operator's with a comment on its class, fixity and precedence. */
 function exprAlternatives(n: Extract<GrammarNode, { t: 'expr' }>): Chunk[][] {
     const R = n.rule;
@@ -1092,6 +1146,7 @@ function ebnfChunks(g: ConcreteGrammar): Chunk[] {
         // R-TXT-68: a class's own rule names its direct supertypes after its `;`.
         const tail = r.t === 'object' && r.supers?.length ? ` ; (* extends ${r.supers.join(', ')} *)` : ' ;';
         if (r.body.t !== 'expr') return [head, ...nodeText(r.body, true), tail];
+        if (r.body.cascade) return cascadeText(r.body, r.body.cascade, width, head, tail);
         // An expression over several lines, one alternative per line, the bars under the `=` of `::=`.
         return [head, ...joined(exprAlternatives(r.body), `\n${' '.repeat(width + 3)}| `), tail];
     });
