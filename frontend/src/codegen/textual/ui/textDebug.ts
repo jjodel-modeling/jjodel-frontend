@@ -133,3 +133,12 @@ export function breakpointLines(text: string, spans: readonly ObjectSpan[], watc
     }
     return out;
 }
+
+/**
+ * The spans a run or the gutter may read: the carried ones while the editor holds the text the model prints (the
+ * agreement), none while an edit is pending, stale or refused. A pending text's spans come from a match the model never
+ * took (a reorder pairs `var a` with object b), so a run painted on them names the wrong objects (P-2026-12-07-0045).
+ */
+export function agreedSpans<S>(text: string, agreed: string | undefined, spans: readonly S[]): readonly S[] {
+    return agreed !== undefined && text === agreed ? spans : [];
+}

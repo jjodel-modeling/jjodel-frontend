@@ -7,7 +7,13 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@monaco-editor/react', () => ({ default: () => null }));
+vi.mock('../../../../jjscript', () => ({ buildEvalContext: () => ({}) }));
+vi.mock('../../../../components/editor-v2/sim/simBridge', () => ({ evalContextFor: () => ({}) }));
+vi.mock('../../../../components/abstract/DockManager', () => ({ default: { closeTab: () => true } }));
+
 import { inverseEbnf, namedIds } from '../../ebnfInverse';
 import { resolveAnnotations, withStyleOptions } from '../../annotations';
 import { deriveBaseGrammar } from '../../baseGrammar';
@@ -16,9 +22,10 @@ import { styleOf } from '../../style';
 import { parseText } from '../../parser';
 import type { WatchRecord } from '../../../../model/simulation/watchCodec';
 import {
-    breakpointLines, controlClassOf, lineBreakpointId, lineOfOffset, statementAtLine, statementIdsOf, statementLabel,
+    agreedSpans, breakpointLines, controlClassOf, lineBreakpointId, lineOfOffset, statementAtLine, statementIdsOf, statementLabel,
     toggleLineBreakpoint,
 } from '../textDebug';
+import { simRunMarks } from '../TextualTab';
 
 const TINY2 = join(__dirname, '../../../../model/opsem/__tests__/fixtures/tiny2');
 const tiny2 = (name: string): string => readFileSync(join(TINY2, name), 'utf8');
@@ -134,4 +141,42 @@ describe('line breakpoints in the watch list', () => {
         const watches = toggleLineBreakpoint(toggleLineBreakpoint([INV], ifId, 'if #1'), 'gone', 'x');
         expect(breakpointLines(TEXT, parsed.spans, watches)).toEqual([{ id: ifId, line: 7 }]);
     });
+});
+
+describe('agreedSpans: the run and the gutter read spans only on the text the model prints', () => {
+    // A pending text that reorders the declarations, not applied (stale or refused): its spans come from a match the
+    // model never took, `var a` paired with object b. The run would paint b's value on `var a` (P-2026-12-07-0045 fix 1).
+    const AGREED = TEXT.replace('  var a : 0..15 = 12\n  var b : 0..15 = 8\n', '  var b : 0..15 = 8\n  var a : 0..15 = 12\n');
+    it('the spans on the agreed text; none on a pending one (mutant: the check dropped)', () => {
+        expect(agreedSpans(TEXT, TEXT, parsed.spans)).toBe(parsed.spans);
+        expect(agreedSpans(TEXT, AGREED, parsed.spans)).toEqual([]);
+    });
+    it('none before any agreement', () => {
+        expect(agreedSpans(TEXT, undefined, parsed.spans)).toEqual([]);
+    });
+});
+
+describe('value hints of an OL run land on their own declaration, both Tiny forms', () => {
+    const TINY1 = join(__dirname, '../../../../model/opsem/__tests__/fixtures/tiny');
+    const forms = [
+        { form: 'form 2, gcd2', ebnf: join(TINY2, 'tiny2.ebnf'), text: join(TINY2, 'gcd2.tiny'), decl: 'Decl' },
+        { form: 'form 1, gcd', ebnf: join(TINY1, 'tiny.ebnf'), text: join(TINY1, 'gcd.tiny'), decl: 'Var' },
+    ];
+    for (const f of forms) {
+        it(f.form, () => {
+            const i = inverseEbnf(readFileSync(f.ebnf, 'utf8'));
+            const r = resolveAnnotations(i.record, namedIds(i.metamodel), i.metamodel);
+            const g = deriveConcreteGrammar(deriveBaseGrammar(i.metamodel), withStyleOptions(styleOf(r.style.base), r), r);
+            const text = readFileSync(f.text, 'utf8');
+            const p = parseText(text, g);
+            const decls = p.objects.filter(o => o.cls === f.decl).map(o => o.id);
+            expect(decls.length).toBe(3);
+            const values = decls.map((id, k) => ({ id, attr: `v${k}`, value: 100 + k, changed: false }));
+            const hints = simRunMarks(text, p.spans, { current: null, values }).filter(m => m.kind === 'value');
+            const lines = text.split('\n');
+            expect(hints.map(h => [lines[lineOfOffset(text, h.at) - 1].trim().split(' ')[1], h.label])).toEqual([
+                ['a', '= 100'], ['b', '= 101'], ['even', '= 102'],
+            ]);
+        });
+    }
 });

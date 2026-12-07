@@ -156,9 +156,13 @@
         margin-bottom: 8px;
     }
 
-    &__at {
-        flex: 0 1 40%;
-        min-width: 0;
+    // P-2026-12-07-0045: wide enough for a statement label up to ten characters (`assign #12`) and the chevron drawn
+    // over its right end, never clipped to «while #». Scoped to the row: `.sim-panel__select`, loaded after this sheet
+    // with the same specificity, would win on flex and min-width.
+    &__reach &__at {
+        flex: 0 0 auto;
+        min-width: calc(10ch + 24px);
+        max-width: 60%;
     }
 
     &__cond {

@@ -87,7 +87,7 @@ import type { FieldRef, FormFault } from '../syntaxForm';
 import { useSyntaxDraft } from './useSyntaxDraft';
 import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
 import type { OpsemProblem } from './opsemMonaco';
-import { breakpointLines, controlClassOf, statementAtLine, statementIdsOf, statementLabel, toggleLineBreakpoint } from './textDebug';
+import { agreedSpans, breakpointLines, controlClassOf, statementAtLine, statementIdsOf, statementLabel, toggleLineBreakpoint } from './textDebug';
 import { decodeWatches, RUN_WATCHES_KEY, watchesPatch } from '../../../model/simulation/watchCodec';
 import { storedProfile } from '../../../components/editor-v2/sim/simRoleStatus';
 import { TEXTUAL_SEMANTICS_KEY } from '../../../components/editor-v2/sim/simOlRuns';
@@ -1458,7 +1458,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         const debug = textDebugRef.current;
         if (!debug) { marks.clear(); return; }
         const text = m.getValue();
-        const spans = carriedSpans();
+        const spans = runSpans();
         const watches = decodeWatches((store.getState() as any).idlookup?.[modelId]?._state?.[RUN_WATCHES_KEY]).watches;
         const on = new Map(breakpointLines(text, spans, watches).map(b => [b.line, b.id]));
         const lines = new Set<number>(on.keys());
@@ -1480,7 +1480,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         const m = editorRef.current?.getModel();
         const debug = textDebugRef.current;
         if (!m || !debug) return;
-        const spans = carriedSpans();
+        const spans = runSpans();
         const id = statementAtLine(m.getValue(), spans, line, debug.statements);
         if (id === null) return;
         const raw = (store.getState() as any).idlookup?.[modelId]?._state?.[RUN_WATCHES_KEY];
@@ -1502,7 +1502,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         const p = editor?.getPosition();
         const debug = textDebugRef.current;
         if (!m || !p || !debug) return null;
-        const spans = carriedSpans();
+        const spans = runSpans();
         const at = statementAtLine(m.getValue(), spans, p.lineNumber, debug.statements);
         return at === null ? null : { at, label: statementLabel(at, spans, debug.statements, debug.classOf) };
     };
@@ -1543,7 +1543,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
             return;
         }
         let current: InstanceType<typeof monaco.Range> | null = null;
-        marks.set(simRunMarks(m.getValue(), carriedSpans(), run).map(k => {
+        marks.set(simRunMarks(m.getValue(), runSpans(), run).map(k => {
             const p = m.getPositionAt(k.at);
             if (k.kind === 'current') {
                 current = new monaco.Range(p.lineNumber, 1, p.lineNumber, 1);
@@ -1713,10 +1713,20 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         });
     };
 
+    /**
+     * P-2026-12-07-0045: the spans the run's marks and the gutter read, only on the agreed text: a pending, stale or refused
+     * edit carries spans of a match the model never took, and a run painted on them names the wrong objects.
+     */
+    const runSpans = (): readonly ObjectSpan[] => agreedSpans(editorRef.current?.getValue() ?? '', syncRef.current?.text, carriedSpans());
+
     /** P-2026-11-03-2326: the spans and tokens just set on the agreed text are kept with the agreement. */
     const agree = (): void => {
         const sync = syncRef.current;
         if (sync && editorRef.current?.getValue() === sync.text) syncRef.current = { ...sync, spans: carriedSpans(), refs: carriedRefs() };
+        // P-2026-12-07-0045: the run's marks and the gutter read only the agreed text (`runSpans`); an agreement reached
+        // after the spans were set (an edit that changes nothing) paints them now.
+        paintBreakpoints();
+        paintSimRun();
     };
 
     /** P-2026-11-03-2326: the text is the agreed one again; the spans and tokens the edits back to it collapsed are put back. */
