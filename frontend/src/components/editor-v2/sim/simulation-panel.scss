@@ -174,6 +174,50 @@
         color: var(--color-text-primary);
     }
 
+    // Run | Debug | Verify (P-2026-12-07-0030, Q6): a segmented switch in the title's place, truncating before the buttons.
+    &__modes {
+        display: inline-flex;
+        flex: 1;
+        min-width: 0;
+        align-items: center;
+        gap: 2px;
+        overflow: hidden;
+    }
+
+    &__mode {
+        flex: 0 1 auto;
+        min-width: 0;
+        padding: 2px 8px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-text-tertiary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--color-bg-hover);
+            color: var(--color-text-primary);
+        }
+
+        &--on,
+        &--on:hover {
+            border-color: var(--color-border-secondary);
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+        }
+
+        &:focus-visible {
+            outline: 2px solid #0ea5e9;
+            outline-offset: 1px;
+        }
+    }
+
     // The run inspector's button (R-SIM-105), beside Collapse and in its vocabulary; pressed while the card shows.
     &__expand {
         display: inline-flex;
@@ -500,6 +544,16 @@
             opacity: 0.45;
             cursor: default;
         }
+    }
+
+    // «Run» (Q5): the button of Run mode, its label beside the glyph.
+    &__btn--run {
+        width: auto;
+        gap: 6px;
+        padding: 0 12px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
     }
 
     // -- open: events (M1, step 1, R-SIM-16) --------------------------------

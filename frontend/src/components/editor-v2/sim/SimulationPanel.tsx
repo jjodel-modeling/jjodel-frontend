@@ -99,9 +99,21 @@ import {
     inputPressTitle, inputReason, makeNetModelView, markingChips, markingLine, outputLine, panelInputs, playPress, playStopLine, pressInput, pressRandom, pressStep,
     runBag, runSignature, runStatus, shownChipsState, startRun, statusLine, stopReason, undeclaredGlobals, watchHitLine, watchResults, watchRows,
     olFreeInitials, olRunProgram, olSmvFile,
+    olReachRequest, olVerifyRead, olVerifyRequest, olWitnessScenario, runEndLine, runToEnd, simChipLabel,
 } from './simBridge';
 import type { CompileDefect, InputLabel, InputPress, InputValue, SimMarkingChip, SimWatchRow, StopReason } from './simBridge';
 import type { OlRunDeps } from './simBridge';
+import type { OlRowVerdict, OlVerifyRequest } from './simBridge';
+import { NUXMV_FALLBACK, nuxmvCheck, nuxmvHealth } from './nuxmvClient';
+import type { NuxmvHealth } from './nuxmvClient';
+import { SimVerifyList } from './SimVerifyList';
+import type { SimVerifyStatement } from './SimVerifyList';
+import { SimWatchesModal } from './SimWatchesModal';
+import type { DraftRow } from './SimWatchesModal';
+import type { SmvTrace } from '../../../model/objectLayer/counterexample';
+import type { OpsemTrace } from '../../../model/opsem/opsemCompile';
+import type { OlProgram } from '../../../model/objectLayer/olTypes';
+import { JjodelEvents } from '../../../events/registry';
 import { initialText, olAtChips, olAtTitle, olInitialRows, olRunOf, olWatchRows } from './simOlRuns';
 import type { InputRow } from './simInputs';
 import { inputRows } from './simInputs';
@@ -178,7 +190,16 @@ function loadOlDeps(): Promise<OlRunDeps | null> {
                 import('../../../model/opsem/opsemCompile'),
                 import('../../../codegen/textual/ui/TextualTab'),
                 import('../../../model/objectLayer/olNucleus'),
-            ]).then(([c, t, n]) => ({ compile: c.compileOpsem, textInput: (globals, lookup) => t.textInputOf(globals, lookup), nucleus: n.olNucleus }))
+                // P-2026-12-07-0030: the property modules of Debug and Verify, behind the same flag.
+                import('../../../model/opsem/opsemProps'),
+                import('../../../model/objectLayer/olVerify'),
+            ]).then(([c, t, n, p, v]) => ({
+                compile: c.compileOpsem, textInput: (globals, lookup) => t.textInputOf(globals, lookup), nucleus: n.olNucleus,
+                check: {
+                    context: p.opsemPropContext, property: p.opsemProperty, reach: p.reachQuery, watch: p.evalOpsemWatch,
+                    verifyModel: v.olVerifyModel, verdicts: v.olVerdicts,
+                },
+            }))
             : Promise.resolve(null);
     }
     return olDepsLoaded;
@@ -189,6 +210,32 @@ let olSmvLoaded: Promise<typeof import('../../../model/objectLayer/olSmvExport')
 function loadOlSmvExport(): Promise<typeof import('../../../model/objectLayer/olSmvExport')> {
     if (!olSmvLoaded) olSmvLoaded = import('../../../model/objectLayer/olSmvExport');
     return olSmvLoaded;
+}
+
+/** The modes of a textual language's panel (report §7 Q6): Run to the end, Debug step by step, Verify with nuXmv. */
+type RdvMode = 'run' | 'debug' | 'verify';
+const RDV_MODES: readonly { id: RdvMode; label: string; title: string }[] = [
+    { id: 'run', label: 'Run', title: 'Run: Reset and run to the end; breakpoints do not stop it' },
+    { id: 'debug', label: 'Debug', title: 'Debug: step, play, stop at breakpoints and violated invariants' },
+    { id: 'verify', label: 'Verify', title: 'Verify: the invariants and the LTL and CTL properties, checked by nuXmv' },
+];
+
+/** Verify re-checks this long after the last edit, while the bridge answers (report §7 Q7). */
+const VERIFY_DEBOUNCE_MS = 1_500;
+
+/** What Verify reads of the model now: the request and the statements of a reach query, or why there is none. */
+type VerifyBase =
+    | {
+        readonly ok: true; readonly req: Extract<OlVerifyRequest, { ok: true }>; readonly program: OlProgram; readonly trace: OpsemTrace;
+        readonly statements: readonly SimVerifyStatement[];
+    }
+    | { readonly ok: false; readonly message: string };
+
+/** The statements of the program, a reach query's choices: the class and the M1 id of each position, in pc order. */
+function statementsOf(trace: OpsemTrace, classOf: ReadonlyMap<string, string>): SimVerifyStatement[] {
+    const out: SimVerifyStatement[] = [];
+    for (const [, id] of trace.positions) if (id !== null && !out.some(s => s.id === id)) out.push({ id, label: `${classOf.get(id) ?? 'Statement'} ${id}` });
+    return out;
 }
 
 /** Downloads `text` as `fileName`, byte for byte (no line-ending conversion). */
@@ -395,12 +442,24 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const [askingInitials, setAskingInitials] = useState<readonly InputRow[] | null>(null);
     // The modules of an OL run, preloaded while the model's metamodel stores the opsem profile.
     const olDeps = useRef<OlRunDeps | null>(null);
+    // P-2026-12-07-0030: whether the modules are at hand, so Verify reads the model once they are.
+    const [depsReady, setDepsReady] = useState(false);
     useEffect(() => {
         if (!modelOpsem) return;
         let live = true;
-        void loadOlDeps().then(d => { if (live) olDeps.current = d; });
+        void loadOlDeps().then(d => { if (live) { olDeps.current = d; setDepsReady(d !== null); } });
         return () => { live = false; };
     }, [modelOpsem]);
+    // Run | Debug | Verify under opsem (report §7 Q6); Run's note, why it stopped short of the end; a Run waiting for
+    // the «Initial values» dialog (Q5), which runs to the end once the values are given.
+    const [rdv, setRdv] = useState<RdvMode>('run');
+    const [runNote, setRunNote] = useState<string | null>(null);
+    const runAfterInitials = useRef(false);
+    // Verify: the last check (its key, its request, its verdicts or why none), a check in flight, the bridge, the dialog.
+    const [verified, setVerified] = useState<{ key: string; req: Extract<OlVerifyRequest, { ok: true }>; verdicts: ReadonlyMap<string, OlRowVerdict> | null; error: string | null } | null>(null);
+    const [checking, setChecking] = useState(false);
+    const [bridge, setBridge] = useState<NuxmvHealth | null>(null);
+    const [watchesOpen, setWatchesOpen] = useState(false);
     // «Last step» and its title, which lists the assignments of the step (R-SIM-71).
     const [lastStep, setLastStep] = useState<{ text: string; title: string } | null>(null);
     const [defects, setDefects] = useState<{ line: string; title: string } | null>(null);
@@ -707,6 +766,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         setAskingInitials(null);
         setLoopMark(null);
         setMenuNote(null);
+        setRunNote(null);
         simSetPending(modelid, null);
         setLastStep(null);
         setDefects(null);
@@ -778,7 +838,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         return null;
     }, [modelid, roles, configModelId, modelDataOff, modelProfileName, modelOpsem]);
 
-    const onReset = useCallback((): void => { resetRun('ask'); }, [resetRun]);
+    const onReset = useCallback((): void => { runAfterInitials.current = false; resetRun('ask'); }, [resetRun]);
 
     /**
      * Step back (R-SIM-138, S3): the run one step earlier (simRunState.ts `simStepBack`), at Running whatever the
@@ -930,6 +990,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         setReasonsOpen(false);
         setLoopMark(null);
         setMenuNote(null);
+        setRunNote(null);
+        runAfterInitials.current = false;
         simClear(modelid);
         setTick(t => t + 1);
     }, [modelid]);
@@ -1036,6 +1098,170 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         tick();
         return () => { if (timer !== undefined) clearTimeout(timer); };
     }, [playing, modelid, show]);
+
+    // ---------------------------------------------------------------------------
+    // Run, Debug, Verify under opsem (P-2026-12-07-0030, lane L-B of the run/debug/verify report §5)
+    // ---------------------------------------------------------------------------
+    const opsemFace = isModelMode && !!modelOpsem;
+    const runMode = opsemFace && rdv === 'run';
+    const verifyMode = opsemFace && rdv === 'verify';
+
+    /** «Run» from where the run is (Q5): to the end, breakpoints unread; a list or an input dialog where it needs one. */
+    const finishRun = useCallback((): void => {
+        const r = runToEnd(modelid, (store.getState() as any).idlookup ?? {});
+        if (r.press) show(r.press, null, 'ε');
+        setRunNote(r.stop === 'Terminated' || r.stop === 'Deadlock' || r.stop === 'Halted' ? null : runEndLine(r.stop, r.steps));
+        setTick(t => t + 1);
+    }, [modelid, show]);
+
+    /** «Run»: Reset, asking the initial values first under Ask, then to the end. */
+    const onRun = useCallback((): void => {
+        const before = getSimRun(modelid);
+        runAfterInitials.current = true;
+        const refused = resetRun('ask');
+        if (refused !== null) { runAfterInitials.current = false; return; }
+        // A run that started now goes on at once; otherwise «Initial values» is open and its Reset goes on.
+        if (getSimRun(modelid) !== before) { runAfterInitials.current = false; finishRun(); }
+    }, [modelid, resetRun, finishRun]);
+
+    // Verify reads the model's signature and its properties while it shows: an edit makes the verdicts out of date.
+    const verifySig = useSelector((state: DState) => (verifyMode && open ? runSignature((state as any)?.idlookup ?? {}, modelid, configModelId) : ''));
+    const verifyKey = `${verifySig}\u0000${modelWatchesRaw ?? ''}`;
+    const verifyBase = useMemo((): VerifyBase | null => {
+        if (!verifyMode || !open || !depsReady) return null;
+        const deps = olDeps.current;
+        if (!deps?.check) return null;
+        const p = olRunProgram((store.getState() as any).idlookup ?? {}, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
+        if (!p.ok) return { ok: false, message: p.reason };
+        const req = olVerifyRequest(p.program, p.trace, modelWatchesRaw, deps.check);
+        if (!req.ok) return { ok: false, message: req.message };
+        return { ok: true, req, program: p.program, trace: p.trace, statements: statementsOf(p.trace, p.classOf) };
+        // verifyKey is the real input: the signature and the stored properties.
+    }, [verifyMode, open, depsReady, verifyKey, modelid, configModelId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    /** One check of `base` through the bridge; its verdicts or why none, kept with the key they were read for. */
+    const runCheck = useCallback(async (base: Extract<VerifyBase, { ok: true }>, key: string): Promise<void> => {
+        const check = olDeps.current?.check;
+        if (!check) return;
+        setChecking(true);
+        let verdicts: ReadonlyMap<string, OlRowVerdict> | null = null;
+        let error: string | null = null;
+        if (base.req.smv === null) {
+            const v = olVerifyRead(base.req, '', check);
+            if (v.ok) verdicts = v.verdicts; else error = v.message;
+        } else {
+            const r = await nuxmvCheck(base.req.smv, base.req.checks);
+            if (!r.ok) {
+                error = r.message;
+                if (r.message === NUXMV_FALLBACK) setBridge({ ok: false, message: r.message });
+            } else {
+                const v = olVerifyRead(base.req, r.stdout, check);
+                if (v.ok) verdicts = v.verdicts; else error = v.message;
+            }
+        }
+        setVerified({ key, req: base.req, verdicts, error });
+        setChecking(false);
+    }, []);
+
+    // The bridge is asked on entering Verify; «Check» asks it again.
+    useEffect(() => {
+        if (!verifyMode || !open) return undefined;
+        let live = true;
+        void nuxmvHealth().then(h => { if (live) setBridge(h); });
+        return () => { live = false; };
+    }, [verifyMode, open]);
+
+    // Q7: 1.5 s after the last edit, while the bridge answers, the verdicts are read again.
+    useEffect(() => {
+        if (!verifyBase?.ok || bridge?.ok !== true || checking || verified?.key === verifyKey) return undefined;
+        const base = verifyBase;
+        const timer = setTimeout(() => { void runCheck(base, verifyKey); }, VERIFY_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [verifyBase, bridge, checking, verified, verifyKey, runCheck]);
+
+    const onCheck = useCallback((): void => {
+        void nuxmvHealth().then(h => {
+            setBridge(h);
+            if (h.ok && verifyBase?.ok) void runCheck(verifyBase, verifyKey);
+        });
+    }, [verifyBase, verifyKey, runCheck]);
+
+    /**
+     * A failing row's trace, or a reach witness, in Debug: on the live OL run (Reset first, drawing the free variables,
+     * when there is none), converted, saved after the model's scenarios in one `state` write, then replayed.
+     */
+    const openWitness = useCallback((name: string, trace: SmvTrace, names: ReadonlyMap<string, OlSmvName>): void => {
+        let live = getSimRun(modelid);
+        if (!live || !olRunOf(live.net)) {
+            const refused = resetRun();
+            if (refused !== null) { setMenuNote({ text: refused, error: true }); return; }
+            live = getSimRun(modelid);
+        }
+        const ol = live ? olRunOf(live.net) : undefined;
+        if (!ol) { setMenuNote({ text: 'No operational-semantics run to replay it on.', error: true }); return; }
+        const stored = decodeScenarios(modelScenariosRaw);
+        if (!stored.readable) { setMenuNote({ text: 'The stored scenarios are not readable: saving would replace them.', error: true }); return; }
+        const s = olWitnessScenario(name, trace, ol, modelid, names, stored.scenarios.map(x => x.name));
+        if (!s.ok) { setMenuNote({ text: s.message, error: true }); return; }
+        const patch = scenariosPatch(modelScenariosRaw, [...stored.scenarios, s.scenario]);
+        const lmodel: any = patch ? LPointerTargetable.fromPointer(modelid as any) : null;
+        if (lmodel) lmodel.state = patch;
+        setRdv('debug');
+        onReplayScenario(s.scenario);
+        setMenuNote({ text: `Replayed «${s.scenario.name}»: step through it, or replay it from the inspector's Scenarios.`, error: false });
+    }, [modelid, modelScenariosRaw, resetRun, onReplayScenario]);
+
+    const onOpenVerdict = useCallback((name: string): void => {
+        const v = verified?.verdicts?.get(name);
+        if (verified && v?.kind === 'fails' && v.trace) openWitness(name, v.trace, verified.req.names);
+    }, [verified, openWitness]);
+
+    /** A reach query (Verify's form, or the Text tab's event): unreachable is said as such; a witness opens in Debug. */
+    const askReach = useCallback(async (at: string, condition: string): Promise<void> => {
+        const deps = olDeps.current ?? await loadOlDeps();
+        if (!deps?.check) { setMenuNote({ text: 'Reach queries need the code generation build.', error: true }); return; }
+        const p = olRunProgram((store.getState() as any).idlookup ?? {}, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
+        if (!p.ok) { setMenuNote({ text: p.reason, error: true }); return; }
+        const q = olReachRequest(p.program, p.trace, at, condition.trim() === '' ? null : condition, deps.check);
+        if (!q.ok) { setMenuNote({ text: q.message, error: true }); return; }
+        const asked = q.rows[0].text;
+        if (q.smv === null) { setMenuNote({ text: `Reach ${asked}: ${q.rows[0].defect ?? 'nothing to ask'}.`, error: true }); return; }
+        setChecking(true);
+        const r = await nuxmvCheck(q.smv, q.checks);
+        setChecking(false);
+        if (!r.ok) { setMenuNote({ text: r.message, error: true }); return; }
+        const v = olVerifyRead(q, r.stdout, deps.check);
+        if (!v.ok) { setMenuNote({ text: v.message, error: true }); return; }
+        const verdict = v.verdicts.get('reach');
+        if (verdict?.kind === 'holds') { setMenuNote({ text: `Unreachable: no run reaches ${asked}.`, error: false }); return; }
+        if (verdict?.kind === 'fails' && verdict.trace) { openWitness(`reach ${asked}`, verdict.trace, q.names); return; }
+        setMenuNote({ text: verdict?.kind === 'defect' ? verdict.message : `Reach ${asked}: nuXmv gave no witness.`, error: true });
+    }, [modelid, configModelId, openWitness]);
+
+    // The Text tab's reach query (JjodelEvents.SIM_REACH_QUERY): this model's panel opens on Debug and asks it.
+    useEffect(() => {
+        if (!opsemFace) return undefined;
+        const onQuery = (e: Event): void => {
+            const d = (e as CustomEvent<{ modelId: string; at: string; condition: string | null }>).detail;
+            if (!d || d.modelId !== modelid || typeof d.at !== 'string') return;
+            setOpen(true);
+            setRdv('debug');
+            void askReach(d.at, d.condition ?? '');
+        };
+        window.addEventListener(JjodelEvents.SIM_REACH_QUERY, onQuery);
+        return () => window.removeEventListener(JjodelEvents.SIM_REACH_QUERY, onQuery);
+    }, [opsemFace, modelid, askReach]);
+
+    /** The watch dialog's check of a row under opsem: `opsemProperty` on the program as Verify reads it. */
+    const validateRow = useMemo(() => {
+        const check = olDeps.current?.check;
+        if (!check || !verifyBase?.ok) return undefined;
+        const ctx = check.context(verifyBase.trace);
+        return (row: DraftRow): string | null => {
+            const r = check.property(row.text, row.kind === 'breakpoint' ? 'invariant' : row.kind, ctx);
+            return r.ok ? null : r.message;
+        };
+    }, [verifyBase]);
 
     /** A class or feature by id, with the labels of the selects: `Class.feature` for a feature. */
     const nameOf = (id: string): string => {
@@ -1174,11 +1400,11 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                     <button
                         type="button"
                         className="sim-panel__chip"
-                        title="Simulation"
+                        title={simChipLabel(opsemFace)}
                         onClick={() => setOpen(true)}
                     >
                         <i className="bi bi-play-circle" />
-                        <span>Simulation</span>
+                        <span>{simChipLabel(opsemFace)}</span>
                         {isModelMode && status && status !== 'Not started' && (
                             <span className={`sim-panel__dot sim-panel__dot--${status.toLowerCase().replace(' ', '-')}`} />
                         )}
@@ -1208,7 +1434,26 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         <div ref={boxRef} className={`sim-panel sim-panel--open${placeClass}`} style={placeStyle}>
             <div className="sim-panel__header">
                 <i className="bi bi-play-circle" />
-                <span className="sim-panel__title" title="Simulation">Simulation</span>
+                {opsemFace ? (
+                    // Q6 (P-2026-12-07-0030): Run | Debug | Verify for a textual language; Petri and DCN keep the title.
+                    <span className="sim-panel__modes" role="tablist" aria-label="Mode">
+                        {RDV_MODES.map(m => (
+                            <button
+                                key={m.id}
+                                type="button"
+                                role="tab"
+                                className={`sim-panel__mode${rdv === m.id ? ' sim-panel__mode--on' : ''}`}
+                                title={m.title}
+                                aria-selected={rdv === m.id}
+                                onClick={() => setRdv(m.id)}
+                            >
+                                {m.label}
+                            </button>
+                        ))}
+                    </span>
+                ) : (
+                    <span className="sim-panel__title" title="Simulation">Simulation</span>
+                )}
                 {/* R-SIM-114, R-SIM-119: the I/O board, in the inspector's slot; the M1 face only. */}
                 {isModelMode && rolesComplete && (
                     <button
@@ -1353,6 +1598,49 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             ? incompleteConfigurationMessage(configModelName, [...missingRoles, ...invalidRoles])
                             : 'No metamodel to configure.'}
                     </div>
+                ) : verifyMode ? (
+                    // Verify (Q7, P-2026-12-07-0030): the model's properties, a verdict each; a failing one opens in Debug.
+                    <>
+                        {menuNote && (
+                            <div className={`sim-panel__hint sim-panel__hint--line${menuNote.error ? ' sim-panel__hint--error' : ''}`} role="status" title={menuNote.text}>{menuNote.text}</div>
+                        )}
+                        {!depsReady ? (
+                            <div className="sim-panel__hint">Loading the verifier…</div>
+                        ) : !verifyBase ? (
+                            <div className="sim-panel__hint sim-panel__hint--error">Verify needs the code generation build.</div>
+                        ) : !verifyBase.ok ? (
+                            <div className="sim-panel__hint sim-panel__hint--error" title={verifyBase.message}>{verifyBase.message}</div>
+                        ) : (
+                            <SimVerifyList
+                                rows={verifyBase.req.rows}
+                                verdicts={verified?.verdicts ?? null}
+                                stale={verified !== null && verified.key !== verifyKey}
+                                checking={checking}
+                                bridge={bridge}
+                                error={verified?.key === verifyKey ? verified.error : null}
+                                statements={verifyBase.statements}
+                                onCheck={onCheck}
+                                onOpen={onOpenVerdict}
+                                onEdit={() => setWatchesOpen(true)}
+                                onExport={onExportSmv}
+                                onLoad={() => { if (!run || !olRunOf(run.net)) resetRun(); onOpenLoad(); }}
+                                onReach={(at, c) => { void askReach(at, c); }}
+                            />
+                        )}
+                        {cexNames && (
+                            <SimCounterexampleDialog modelName={modelName} onCancel={() => setCexNames(null)} onLoad={onLoadCounterexample} />
+                        )}
+                        {watchesOpen && (
+                            <SimWatchesModal
+                                modelId={modelid}
+                                modelName={modelName}
+                                watchesRaw={modelWatchesRaw ?? null}
+                                onClose={() => setWatchesOpen(false)}
+                                onApplied={() => setWatchesOpen(false)}
+                                validate={validateRow}
+                            />
+                        )}
+                    </>
                 ) : (
                     <>
                         {/* The model's data (R-SIM-94): first, so it never moves with the lines below it; absent when the
@@ -1434,7 +1722,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                             type="button"
                                             className="sim-panel__choice"
                                             key={c.transition}
-                                            onClick={() => fire(pending.event, c.transition, pending.values)}
+                                            onClick={() => { fire(pending.event, c.transition, pending.values); if (runMode) finishRun(); }}
                                         >
                                             <span>{candidateLabel(run.net, c.transition, lookupNow)}</span>
                                             {c.unsafe && (
@@ -1452,7 +1740,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                                 type="button"
                                                 className="sim-panel__random"
                                                 title="Fire one of these transitions, drawn at random"
-                                                onClick={() => fire(null, undefined, pending.values, pending.candidates)}
+                                                onClick={() => { fire(null, undefined, pending.values, pending.candidates); if (runMode) finishRun(); }}
                                             >
                                                 <i className="bi bi-shuffle" />
                                                 <span>Random</span>
@@ -1469,7 +1757,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 action={asking.event === null ? 'Step' : `Fire ${asking.input}`}
                                 rows={inputRows(asking.asks, run.net, lookupNow)}
                                 onCancel={() => setAsking(null)}
-                                onConfirm={values => { const a = asking; setAsking(null); fire(a.event, undefined, a.given ? [...a.given, ...values] : values); }}
+                                onConfirm={values => { const a = asking; setAsking(null); fire(a.event, undefined, a.given ? [...a.given, ...values] : values); if (runMode) finishRun(); }}
                             />
                         )}
                         {/* D4: «Load counterexample…», portaled as the input dialog. */}
@@ -1486,8 +1774,14 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 press="Reset"
                                 action="Reset"
                                 rows={askingInitials}
-                                onCancel={() => setAskingInitials(null)}
-                                onConfirm={values => { setAskingInitials(null); resetRun(values); }}
+                                onCancel={() => { runAfterInitials.current = false; setAskingInitials(null); }}
+                                onConfirm={values => {
+                                    // Q5: «Run» asked for the values first; once given, it goes on to the end.
+                                    const go = runAfterInitials.current;
+                                    runAfterInitials.current = false;
+                                    setAskingInitials(null);
+                                    if (resetRun(values) === null && go) finishRun();
+                                }}
                             />
                         )}
                         {runWarning && <div className="sim-panel__hint sim-panel__hint--warning sim-panel__hint--line" title={runWarning}>{runWarning}</div>}
@@ -1590,7 +1884,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                         )}
                         {/* R-SIM-137: one row right above the buttons while the live step hits, the full list in its title; an
                             invariant in the error text, a breakpoint in the warning text. The panel grows upward. */}
-                        {hitLine && view && (
+                        {hitLine && view && !runMode && (
                             <div
                                 className={`sim-panel__hint sim-panel__hint--${view.hits[0].watch.kind === 'invariant' ? 'error' : 'warning'} sim-panel__hint--line`}
                                 role="status"
@@ -1603,6 +1897,19 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             <button type="button" className="sim-panel__btn" title="Reset" onClick={onReset}>
                                 <i className="bi bi-skip-backward-fill" />
                             </button>
+                            {/* Q5 (P-2026-12-07-0030): «Run», Reset then to the end; Step back, Step and Play are Debug's. */}
+                            {runMode && (
+                                <button
+                                    type="button"
+                                    className="sim-panel__btn sim-panel__btn--run"
+                                    title="Run: Reset, then run to the end (breakpoints do not stop it)"
+                                    onClick={onRun}
+                                >
+                                    <i className="bi bi-play-fill" />
+                                    <span>Run</span>
+                                </button>
+                            )}
+                            {!runMode && (<>
                             {/* R-SIM-138: one step back, on from step 1; Step moves right, its top does not. */}
                             <button
                                 type="button"
@@ -1632,6 +1939,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             >
                                 <i className={`bi ${isPlaying ? 'bi-pause-fill' : 'bi-fast-forward-fill'}`} />
                             </button>
+                            </>)}
                             <button type="button" className="sim-panel__btn" title="Stop" onClick={onStop}>
                                 <i className="bi bi-stop-fill" />
                             </button>
@@ -1673,6 +1981,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             </span>
                             {/* R-SIM-101: why Play stopped while the run goes on; a status, a list or no run say it themselves. */}
                             {playNote && status === 'Running' && <span className="sim-panel__status-reason" title={playNote}>{`· ${playNote}`}</span>}
+                            {/* Q5: why «Run» stopped short of the end; a status says the end itself. */}
+                            {runMode && runNote && status === 'Running' && <span className="sim-panel__status-reason" title={runNote}>{`· ${runNote}`}</span>}
                             {reason && <span className="sim-panel__status-reason">{`· ${reason.line}`}</span>}
                             {runError ? (
                                 <span className="sim-panel__status-line sim-panel__status-line--error" title={runError}>{`· ${runError}`}</span>

@@ -1,0 +1,169 @@
+// The Verify mode of the simulation panel (SimVerifyList.tsx, P-2026-12-07-0030): the properties with their verdicts,
+// then the reach query. Inside the panel's body, in its type scale; tokens only (styles/tokens/).
+
+.sim-verify {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+    }
+
+    &__section {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+    }
+
+    &__count {
+        margin-left: 6px;
+        font-weight: 400;
+        color: var(--color-text-placeholder);
+    }
+
+    &__btn {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--color-border-primary);
+        border-radius: 4px;
+        background: var(--color-bg-primary);
+        font-size: 11px;
+        color: var(--color-text-primary);
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            border-color: var(--color-border-hover);
+            background: var(--color-bg-hover);
+        }
+
+        &:disabled {
+            cursor: default;
+            color: var(--color-text-placeholder);
+        }
+
+        .bi {
+            font-size: 11px;
+            line-height: 1;
+        }
+    }
+
+    &__fallback {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    &__fallback-actions {
+        display: flex;
+        gap: 10px;
+    }
+
+    &__rows {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0 0 8px;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__rows--stale &__verdict {
+        opacity: 0.55;
+    }
+
+    &__row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 22px;
+        font-size: 11px;
+    }
+
+    &__kind {
+        flex-shrink: 0;
+        width: 26px;
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--color-text-tertiary);
+    }
+
+    &__name {
+        flex-shrink: 0;
+        max-width: 30%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+
+    &__text {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--font-mono);
+        color: var(--color-text-secondary);
+    }
+
+    &__verdict {
+        flex-shrink: 0;
+        padding: 1px 6px;
+        border-radius: 8px;
+        font-size: 10px;
+        font-weight: 600;
+
+        &--holds {
+            background: var(--color-success-muted);
+            color: var(--color-success);
+        }
+
+        &--fails {
+            background: var(--color-error-muted);
+            color: var(--color-error-text);
+        }
+
+        &--defect {
+            background: var(--color-warning-muted);
+            color: var(--color-warning-text);
+        }
+
+        &--none {
+            color: var(--color-text-placeholder);
+        }
+    }
+
+    &__open {
+        flex-shrink: 0;
+    }
+
+    &__reach {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        margin-bottom: 8px;
+    }
+
+    &__at {
+        flex: 0 1 40%;
+        min-width: 0;
+    }
+
+    &__cond {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--font-mono);
+    }
+}

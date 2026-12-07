@@ -116,6 +116,11 @@ export const JjodelEvents = {
   // P-2026-12-05-0229 (R-SIM-152, provisional). «Edit semantics…» of the «Simulation roles» dialog with the profile
   // Operational semantics: open the Semantics mode of the metamodel. detail: { metamodelId: string }. No listener yet.
   OPEN_SEMANTICS: 'jjodel:open-semantics',
+  // P-2026-12-07-0030 (lane L-B of the run/debug/verify report §5). A reach query from the Text tab: «can the program
+  // be at this statement with this condition?». The simulation panel of the model switches to Debug, asks nuXmv, and
+  // replays the witness, or says the statement is unreachable. detail: { modelId: string; at: string (the statement's
+  // M1 id); condition: string | null }. No sender yet.
+  SIM_REACH_QUERY: 'jjodel:sim-reach-query',
 } as const;
 
 // ─── JjScript ───────────────────────────────────────────────────
