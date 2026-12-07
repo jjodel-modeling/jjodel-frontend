@@ -1432,8 +1432,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     return (
         <>
         <div ref={boxRef} className={`sim-panel sim-panel--open${placeClass}`} style={placeStyle}>
-            <div className="sim-panel__header">
-                <i className="bi bi-play-circle" />
+            {/* Q6: under opsem the switch takes the glyph's room too; clamped (simPanelPlace), it gets a row of its own. */}
+            <div className={`sim-panel__header${opsemFace && place.maxWidth !== null ? ' sim-panel__header--rows' : ''}`}>
+                {!opsemFace && <i className="bi bi-play-circle" />}
                 {opsemFace ? (
                     // Q6 (P-2026-12-07-0030): Run | Debug | Verify for a textual language; Petri and DCN keep the title.
                     <span className="sim-panel__modes" role="tablist" aria-label="Mode">
