@@ -19,6 +19,11 @@
  * list is the stored one, or empty on a model without the key. Cancel, the close
  * button and Escape discard the draft.
  *
+ * Under the profile «Operational semantics» (P-2026-12-07-0030) the kind adds LTL and CTL, the properties Verify
+ * checks, kept in the same key after the watches; Apply writes both. A row's text is then a property over the
+ * program's variables, `pc`, `at("id")` and `done`, never JjEL over σ: the caller's `validate` says what is wrong
+ * with it (`opsemProperty`), and without one nothing is checked before Verify.
+ *
  * Portaled onto `document.body` with the roles dialog's classes (SimRolesModal.scss),
  * as SimDataModal is, and it stops keyboard and pointer events at its root for the
  * same reason; the row's grid is in SimInspector.scss, the sheet of the card that opens it.
@@ -28,12 +33,13 @@ import { ReactElement, SyntheticEvent, useEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { LPointerTargetable, store } from '../../../joiner';
 import { decodeStateAttributes, mergeDeclarations, STATE_ATTRIBUTES_KEY } from '../../../model/simulation/stateAttributesCodec';
-import { decodeWatches, WATCH_KINDS, watchesPatch } from '../../../model/simulation/watchCodec';
-import type { WatchKind, WatchRecord } from '../../../model/simulation/watchCodec';
+import { decodeWatches, PROPERTY_KINDS, WATCH_KINDS, watchesPatch } from '../../../model/simulation/watchCodec';
+import type { PropertyKind, PropertyRecord, WatchKind, WatchRecord } from '../../../model/simulation/watchCodec';
 import { compileWatch } from '../../../model/simulation/watchEvaluator';
 import type { OutputScope } from '../../../model/simulation/boardOutputs';
 import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { runBag } from './simBridge';
+import { storedProfile } from './simRoleStatus';
 import './SimRolesModal.scss';
 
 export interface SimWatchesModalProps {
@@ -45,17 +51,36 @@ export interface SimWatchesModalProps {
     watchesRaw: string | null;
     onClose: () => void;
     onApplied: () => void;
+    /** Under opsem: what is wrong with a row's text, `null` when nothing (the panel's, from `opsemProperty`). */
+    validate?: (row: DraftRow) => string | null;
 }
+
+/** One row of the draft: a watch, or under opsem an ltl/ctl property too. */
+export interface DraftRow {
+    readonly name: string;
+    readonly kind: WatchKind | PropertyKind;
+    readonly text: string;
+}
+
+const isWatch = (r: DraftRow): r is WatchRecord => r.kind === 'invariant' || r.kind === 'breakpoint';
 
 /** Stops a React event at the dialog: the portal still bubbles through the editor's React tree. */
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
-const KIND_LABEL: Record<WatchKind, string> = { invariant: 'Invariant', breakpoint: 'Breakpoint' };
+const KIND_LABEL: Record<WatchKind | PropertyKind, string> = { invariant: 'Invariant', breakpoint: 'Breakpoint', ltl: 'LTL', ctl: 'CTL' };
 
-const KIND_TITLE: Record<WatchKind, string> = {
+const KIND_TITLE: Record<WatchKind | PropertyKind, string> = {
     invariant: 'Expected true on every configuration: Play stops when it is false',
     breakpoint: 'Of interest when true: Play stops when it is true',
+    ltl: 'A property of every run (G, F, X, U): Verify checks it',
+    ctl: 'A property of the tree of runs (AG, EF, ...): Verify checks it',
 };
+
+/** Whether the model's metamodel stores the profile «Operational semantics». */
+function opsemOf(lookup: Record<string, any>, modelId: string): boolean {
+    const raw = lookup[lookup[modelId]?.instanceof]?._state;
+    return !!raw && storedProfile(raw).profile.shape === 'opsem';
+}
 
 /**
  * The scope a row compiles against, without a run: the model's declarations as its run reads them (R-SIM-94), the
@@ -72,15 +97,17 @@ function draftScope(lookup: Record<string, any>, modelId: string): OutputScope {
 }
 
 /** The first name `check1`, `check2`, … no row uses. */
-function freshName(rows: readonly WatchRecord[]): string {
+function freshName(rows: readonly DraftRow[]): string {
     for (let n = 1; ; n++) if (!rows.some(r => r.name === `check${n}`)) return `check${n}`;
 }
 
 export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
-    const { modelId, modelName, watchesRaw, onClose, onApplied } = props;
+    const { modelId, modelName, watchesRaw, onClose, onApplied, validate } = props;
 
     const stored = useMemo(() => decodeWatches(watchesRaw), [watchesRaw]);
-    const [rows, setRows] = useState<WatchRecord[]>(() => stored.watches);
+    // Read once on open, as the declarations (the dialog is modal).
+    const opsem = useMemo(() => opsemOf((store.getState() as any).idlookup ?? {}, modelId), [modelId]);
+    const [rows, setRows] = useState<DraftRow[]>(() => (opsem ? [...stored.watches, ...(stored.properties ?? [])] : stored.watches));
     const [focusRow, setFocusRow] = useState<number | null>(null);
     // The declarations, read once on open (the dialog is modal).
     const scope = useMemo(() => draftScope((store.getState() as any).idlookup ?? {}, modelId), [modelId]);
@@ -111,14 +138,20 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
         if (rows.slice(0, i).some(r => r.name === row.name)) {
             return { short: 'The name is taken by an earlier one.', detail: `Another row above is named ${row.name}: names are unique in the model.`, blocks: true };
         }
-        const d = compileWatch(row, scope).output.defect;
+        if (opsem) {
+            const m = validate ? validate(row) : null;
+            return m === null ? null : { short: m, detail: m, blocks: false };
+        }
+        const d = isWatch(row) ? compileWatch(row, scope).output.defect : null;
         return d ? { short: d.short, detail: d.detail, blocks: false } : null;
-    }), [rows, scope]);
+    }), [rows, scope, opsem, validate]);
 
-    const patch = watchesPatch(watchesRaw, rows);
+    const patch = opsem
+        ? watchesPatch(watchesRaw, rows.filter(isWatch), rows.filter((r): r is PropertyRecord => !isWatch(r)))
+        : watchesPatch(watchesRaw, rows.filter(isWatch));
     const blocked = defects.some(d => d?.blocks === true);
 
-    const edit = (i: number, change: Partial<WatchRecord>): void => {
+    const edit = (i: number, change: Partial<DraftRow>): void => {
         setRows(rows.map((r, k) => (k === i ? { ...r, ...change } : r)));
     };
     const add = (): void => {
@@ -134,7 +167,8 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
         onApplied();
     };
 
-    const title = modelName ? `Invariants and breakpoints of ${modelName}` : 'Invariants and breakpoints';
+    const heading = opsem ? 'Invariants, breakpoints and properties' : 'Invariants and breakpoints';
+    const title = modelName ? `${heading} of ${modelName}` : heading;
 
     return createPortal(
         <div
@@ -152,16 +186,18 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
                         </button>
                     </div>
                     <span className="sim-roles-modal__subtitle">
-                        Boolean expressions over σ, read after every step. Play stops where an invariant is false or a breakpoint is true.
+                        {opsem
+                            ? 'Over the program\'s variables, pc, at("id") and done. Debug stops where an invariant is false or a breakpoint is true; Verify checks invariants, LTL and CTL.'
+                            : 'Boolean expressions over σ, read after every step. Play stops where an invariant is false or a breakpoint is true.'}
                     </span>
                 </div>
                 <div className="sim-roles-modal__body">
                     <div className="sim-roles-modal__data-head">
                         <div className="sim-roles-modal__section">
                             <i className="bi bi-shield-check" />
-                            Invariants and breakpoints<span className="sim-roles-modal__count">{rows.length}</span>
+                            {heading}<span className="sim-roles-modal__count">{rows.length}</span>
                         </div>
-                        <span className="sim-roles-modal__data-note">model.[x], X.[marked], X.[tokens]</span>
+                        <span className="sim-roles-modal__data-note">{opsem ? 'a == b, at("id"), F done' : 'model.[x], X.[marked], X.[tokens]'}</span>
                         <button type="button" className="sim-roles-modal__btn sim-roles-modal__btn--outline sim-roles-modal__add" ref={addRef} onClick={add}>
                             <i className="bi bi-plus-lg" />
                             Add
@@ -176,7 +212,11 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
                         </div>
                     )}
                     {rows.length === 0 ? (
-                        <div className="sim-roles-modal__empty">None yet. Add one: model.[coins] &lt;= 3 as an invariant, p3.[marked] as a breakpoint.</div>
+                        <div className="sim-roles-modal__empty">
+                            {opsem
+                                ? 'None yet. Add one: a >= 0 as an invariant, F (done and a == b) as LTL.'
+                                : 'None yet. Add one: model.[coins] <= 3 as an invariant, p3.[marked] as a breakpoint.'}
+                        </div>
                     ) : rows.map((row, i) => {
                         const defect = defects[i];
                         return (
@@ -195,15 +235,15 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
                                         aria-label="Kind"
                                         title={KIND_TITLE[row.kind]}
                                         value={row.kind}
-                                        onChange={e => edit(i, { kind: e.target.value as WatchKind })}
+                                        onChange={e => edit(i, { kind: e.target.value as WatchKind | PropertyKind })}
                                     >
-                                        {WATCH_KINDS.map(k => <option value={k} key={k}>{KIND_LABEL[k]}</option>)}
+                                        {(opsem ? [...WATCH_KINDS, ...PROPERTY_KINDS] : WATCH_KINDS).map(k => <option value={k} key={k}>{KIND_LABEL[k]}</option>)}
                                     </select>
                                     <input
                                         type="text"
                                         className="sim-roles-modal__input sim-watches-modal__text"
                                         aria-label="Expression"
-                                        placeholder="a boolean over σ"
+                                        placeholder={opsem ? 'a formula over the variables' : 'a boolean over σ'}
                                         value={row.text}
                                         spellCheck={false}
                                         ref={el => { textRefs.current[i] = el; }}
@@ -237,7 +277,7 @@ export function SimWatchesModal(props: SimWatchesModalProps): ReactElement {
                             type="button"
                             className="sim-roles-modal__btn sim-roles-modal__btn--primary"
                             disabled={patch === null || blocked}
-                            title={blocked ? 'Every row needs a name of its own' : patch === null ? 'Nothing to write' : 'Write the invariants and breakpoints in one step; one undo reverts it.'}
+                            title={blocked ? 'Every row needs a name of its own' : patch === null ? 'Nothing to write' : `Write the ${heading.toLowerCase()} in one step; one undo reverts it.`}
                             onClick={apply}
                         >
                             Apply

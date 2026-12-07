@@ -112,7 +112,8 @@ import { modelGlobals } from '../../../model/simulation/variableDomain';
 import { drawTransition, seededRng } from '../../../model/simulation/simRandom';
 import type { SimRng } from '../../../model/simulation/simRandom';
 import { decodeWatches, RUN_WATCHES_KEY } from '../../../model/simulation/watchCodec';
-import { compileWatch, readWatches } from '../../../model/simulation/watchEvaluator';
+import { compileWatch, isWatchHit, readWatches } from '../../../model/simulation/watchEvaluator';
+import type { WatchReading } from '../../../model/simulation/watchEvaluator';
 import type { CompiledWatch, WatchResult } from '../../../model/simulation/watchEvaluator';
 import type {
     ActionOracle, ActionSite, Arc, Candidate, CandidateSet, CompiledNet, DeclarationDefect, DeclarationDefectCode, Domain, GuardOracle, HaltReason,
@@ -124,11 +125,16 @@ import { nucleusOf, petriNucleus } from './simNucleus';
 import { dcnRunOf, registerDcnRun } from './simDcnRuns';
 import type { DcnCoherenceAt, DcnRunCoherence, DcnRunText } from './simDcnRuns';
 import { drawInitial, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
+import type { OlRunText } from './simOlRuns';
 import { hasUnsavedSemantics } from './semanticsDrafts';
 import type { OlFreeVariable, OlNucleusOptions, OlNucleusResult } from '../../../model/objectLayer/olNucleus';
-import type { OlProgram } from '../../../model/objectLayer/olTypes';
-import type { OlSmvResult } from '../../../model/objectLayer/olToSmv';
-import type { OpsemCompileResult } from '../../../model/opsem/opsemCompile';
+import type { OlProgram, OlSpec } from '../../../model/objectLayer/olTypes';
+import type { OlSmvName, OlSmvResult } from '../../../model/objectLayer/olToSmv';
+import type { OpsemCompileResult, OpsemTrace } from '../../../model/opsem/opsemCompile';
+import type { OpsemPropContext, OpsemPropKind, OpsemPropResult, OpsemWatchState, OpsemWatchValue } from '../../../model/opsem/opsemProps';
+import type { OlCheck, OlPlannedVerdict, OlVerdicts, OlVerifyModel } from '../../../model/objectLayer/olVerify';
+import { olCounterexampleScenario } from '../../../model/objectLayer/counterexample';
+import type { OlScenarioResult, SmvTrace } from '../../../model/objectLayer/counterexample';
 import type { TextMetamodel, TextObject } from '../../../codegen/textual/metamodel';
 import { storedProfile } from './simRoleStatus';
 import { stateKindOf, stateValueOf } from './simCanvasState';
@@ -848,6 +854,27 @@ export interface OlRunDeps {
     readonly textInput: (globals: Readonly<Record<string, any>>, lookup: Lookup) => { readonly metamodel: TextMetamodel; readonly objects: readonly TextObject[] };
     /** `olNucleus` (model/objectLayer/olNucleus.ts). */
     readonly nucleus: (program: OlProgram, options: OlNucleusOptions) => OlNucleusResult;
+    /**
+     * The property modules (P-2026-12-07-0030): `model/opsem/opsemProps.ts` and `model/objectLayer/olVerify.ts`, loaded
+     * with the others. Without them an OL run reads no watch, as before, and Verify has nothing to send.
+     */
+    readonly check?: OlCheckDeps;
+}
+
+/** What Debug and Verify read of the property modules, handed in as `OlRunDeps.check` (types only here, R-GEN-2). */
+export interface OlCheckDeps {
+    /** `opsemPropContext`. */
+    readonly context: (trace: OpsemTrace) => OpsemPropContext;
+    /** `opsemProperty`. */
+    readonly property: (text: string, kind: OpsemPropKind, ctx: OpsemPropContext) => OpsemPropResult;
+    /** `reachQuery`. */
+    readonly reach: (at: string, condition: string | null, ctx: OpsemPropContext) => OpsemPropResult;
+    /** `evalOpsemWatch`. */
+    readonly watch: (text: string, ctx: OpsemPropContext, state: OpsemWatchState) => OpsemWatchValue;
+    /** `olVerifyModel`. */
+    readonly verifyModel: (program: OlProgram, specs: readonly OlSpec[]) => OlVerifyModel;
+    /** `olVerdicts`. */
+    readonly verdicts: (stdout: string, plan: readonly OlPlannedVerdict[]) => OlVerdicts;
 }
 
 /** What Reset gives an OL run: the modules, and the values the user chose for the variables without one (D3a). */
@@ -915,13 +942,14 @@ export function editSemantics(pending: boolean, apply: () => boolean, open: () =
 /**
  * The OL program of the run Reset would start, compiled again (lane L6b, P-2026-12-05-0615): «Export to nuXmv…» and
  * «Load counterexample…» need the program before flattening, which the run does not keep. The semantics text and the
- * model are in the run signature (R-SIM-153), so a live run's program is the one this gives.
+ * model are in the run signature (R-SIM-153), so a live run's program is the one this gives. Verify reads its trace
+ * and the class of each M1 object too (P-2026-12-07-0030).
  */
 export function olRunProgram(
     lookup: Lookup, modelId: string, configModelId: string | null, projectId: string, build: ContextBuilder, deps: OlRunDeps,
-): { readonly ok: true; readonly program: OlProgram } | { readonly ok: false; readonly reason: string } {
+): { readonly ok: true; readonly program: OlProgram; readonly trace: OpsemTrace; readonly classOf: ReadonlyMap<string, string> } | { readonly ok: false; readonly reason: string } {
     const c = compileOl(lookup, modelId, configModelId, projectId, build, deps);
-    return c.ok ? { ok: true, program: c.result.program! } : { ok: false, reason: c.reason };
+    return c.ok ? { ok: true, program: c.result.program!, trace: c.result.trace!, classOf: c.classOf } : { ok: false, reason: c.reason };
 }
 
 /**
@@ -960,6 +988,8 @@ function startOlRun(
     const nucleus = made.nucleus;
     const net = nucleus.net;
     registerOlRun(net, { nucleus, trace: c.result.trace!, classOf: c.classOf, initial });
+    const check = ol.deps.check;
+    if (check) olChecks.set(net, { object: c.result.trace!.object.name, ctx: check.context(c.result.trace!), watch: check.watch });
     return {
         kind: 'started',
         run: {
@@ -2037,6 +2067,8 @@ function runWatchesOf(run: SimRun, lookup: Lookup): readonly CompiledWatch[] {
  * `state`: the live one when not given, otherwise the step shown (the inspector's, the only caller that gives one).
  */
 export function watchResults(run: SimRun, lookup: Lookup, state?: SimState): WatchResult[] {
+    const ol = olChecks.get(run.net);
+    if (ol) return olReadWatches(ol, olWatchesOf(run, lookup), state ?? run.config.state, state === undefined && run.halt !== null);
     if (!run.snapshot) return [];
     const watches = runWatchesOf(run, lookup);
     const read = watches.length === 0 ? [] : readWatches(watches, run.snapshot, run.net, state ?? run.config.state);
@@ -2135,6 +2167,22 @@ const keptHits = new WeakMap<NetConfiguration, { readonly watches: readonly Comp
  */
 export function watchHitSteps(run: SimRun, lookup: Lookup): ReadonlySet<number> {
     const out = new Set<number>();
+    const ol = olChecks.get(run.net);
+    if (ol) {
+        const watches = olWatchesOf(run, lookup);
+        const kept = run.keptConfigs ?? [];
+        const first = (run.trace?.length ?? 0) - kept.length + 1;
+        if (watches.length > 0) kept.forEach((cfg, i) => {
+            let known = keptHits.get(cfg);
+            if (!known || known.watches !== watches) {
+                const last = i === kept.length - 1 && run.halt !== null;
+                known = { watches, hit: olReadWatches(ol, watches, cfg.state, last).some(r => r.hit) };
+                keptHits.set(cfg, known);
+            }
+            if (known.hit) out.add(first + i);
+        });
+        return out;
+    }
     const snapshot = run.snapshot;
     if (!snapshot) return out;
     const watches = runWatchesOf(run, lookup);
@@ -2219,4 +2267,208 @@ function press(
         ...(origin === 'random' && outcome.kind !== 'inadmissible' ? [`seed ${run.seed}`] : []),
     ].join('\n');
     return { pending: null, lastStep, lastStepTitle, outcome };
+}
+
+// ---------------------------------------------------------------------------
+// Run, Debug, Verify on an OL run (P-2026-12-07-0030, lane L-B of docs/discovery/discovery_2026-12-06_run_debug_verify.md §5)
+// ---------------------------------------------------------------------------
+
+/** What an OL run reads its watches with: the program's object, the property context, `evalOpsemWatch`. Per net. */
+interface OlWatchReader {
+    readonly object: string;
+    readonly ctx: OpsemPropContext;
+    readonly watch: OlCheckDeps['watch'];
+}
+
+const olChecks = new WeakMap<CompiledNet, OlWatchReader>();
+
+/** The OL watches as last decoded, per net: the text is the expression, read by `evalOpsemWatch`, never compiled as JjEL. */
+const olWatches = new WeakMap<CompiledNet, { readonly raw: string | undefined; readonly watches: readonly CompiledWatch[] }>();
+
+/** The invariants and breakpoints of the run's model (its `runWatches`), never its ltl/ctl properties. */
+function olWatchesOf(run: SimRun, lookup: Lookup): readonly CompiledWatch[] {
+    const stored = lookup[run.net.modelId]?._state?.[RUN_WATCHES_KEY];
+    const raw = stored === undefined || stored === null ? undefined : String(stored);
+    const cached = olWatches.get(run.net);
+    if (cached && cached.raw === raw) return cached.watches;
+    const watches: CompiledWatch[] = decodeWatches(raw).watches.map(w => ({
+        name: w.name, kind: w.kind, text: w.text, output: { source: w.text, expr: null, defect: null },
+    }));
+    olWatches.set(run.net, { raw, watches });
+    return watches;
+}
+
+/** Every OL watch read on `state`: the variables and `pc` of the program's object; a refusal is a defect, never a hit. */
+function olReadWatches(ol: OlWatchReader, watches: readonly CompiledWatch[], state: SimState, halted: boolean): WatchResult[] {
+    const attrs = state.attrs.get(ol.object);
+    return watches.map(w => {
+        const v = ol.watch(w.text, ol.ctx, { read: attr => attrs?.get(attr) as any, halted });
+        const reading: WatchReading = v.ok ? { kind: 'value', value: v.value } : { kind: 'defect', short: v.message, detail: v.message };
+        return { watch: w, reading, hit: isWatchHit(w.kind, reading) };
+    });
+}
+
+/** How many steps «Run» makes at most before it stops and says so. */
+export const RUN_TO_END_CAP = 10_000;
+
+/** What «Run» did: the steps it made, why it stopped, and its last press, whose lines the panel shows as Step's. */
+export interface RunToEnd {
+    readonly steps: number;
+    readonly stop: PlayStop;
+    readonly press: InputPress | null;
+}
+
+/**
+ * «Run» (report §7 Q5): Play's ticks with k = `cap` and no watch read, so a breakpoint or an invariant never stops it.
+ * It stops where the run stops (`Terminated`, `Deadlock`, `Halted`), at the cap, or where it needs the user: an input
+ * asked or a list under Ask, pressed as Play presses them so the panel opens the dialog or the list.
+ */
+export function runToEnd(modelId: string, lookup: Lookup, cap: number = RUN_TO_END_CAP, rng?: SimRng): RunToEnd {
+    let steps = 0;
+    let last: InputPress | null = null;
+    for (;;) {
+        const tick = playTick(getSimRun(modelId), { ...getSimPolicy(modelId), k: cap }, steps);
+        if (tick.kind === 'stop') {
+            if (tick.reason === 'choice' || tick.reason === 'input') {
+                return { stop: tick.reason, press: pressInput(modelId, null, undefined, lookup, 'ε'), steps };
+            }
+            return { stop: tick.reason, press: last, steps };
+        }
+        const p = pressStep(modelId, lookup, undefined, rng);
+        if (p.outcome === null) return { stop: p.asks ? 'input' : 'choice', press: p, steps };
+        if (p.outcome.kind === 'inadmissible') return { stop: 'event', press: p, steps };
+        last = p;
+        steps++;
+    }
+}
+
+/** The status row's note after «Run»: where the run ended, or why it waits; `null` for no run. */
+export function runEndLine(stop: PlayStop, steps: number): string | null {
+    switch (stop) {
+        case 'Terminated': case 'Deadlock': case 'Halted':
+            return `${stop} at step ${steps}`;
+        case 'limit':
+            return `Run stopped at the cap of ${steps} steps`;
+        case 'input':
+            return 'Run waits for an input';
+        case 'event':
+            return 'Run waits for an event';
+        case 'choice':
+            return 'Run waits for a choice';
+        default:
+            return null;
+    }
+}
+
+/** The closed panel's chip (report §7 Q6): «Run» for a model whose profile is `opsem`, «Simulation» otherwise. */
+export function simChipLabel(opsem: boolean): string {
+    return opsem ? 'Run' : 'Simulation';
+}
+
+/** One row of the Verify list: an invariant watch or an ltl/ctl property, and why it cannot be sent, `null` when it can. */
+export interface OlVerifyRow {
+    readonly name: string;
+    readonly kind: OpsemPropKind;
+    readonly text: string;
+    readonly defect: string | null;
+}
+
+/** What Verify sends the bridge: the rows, the row of each spec sent, the `.smv` (`null` with no spec), the checks, the plan. */
+export type OlVerifyRequest =
+    | {
+        readonly ok: true;
+        readonly rows: readonly OlVerifyRow[];
+        /** Per spec of the file, in order, the index of its row. */
+        readonly specs: readonly number[];
+        readonly smv: string | null;
+        readonly checks: readonly OlCheck[];
+        readonly plan: readonly OlPlannedVerdict[];
+        readonly names: ReadonlyMap<string, OlSmvName>;
+    }
+    | { readonly ok: false; readonly message: string };
+
+/** One verdict per row: it holds, it fails with nuXmv's trace, or the row cannot be checked. */
+export type OlRowVerdict =
+    | { readonly kind: 'holds' }
+    | { readonly kind: 'fails'; readonly trace: SmvTrace | null; readonly nuxmv: string }
+    | { readonly kind: 'defect'; readonly message: string };
+
+export type OlVerifyResult =
+    | { readonly ok: true; readonly verdicts: ReadonlyMap<string, OlRowVerdict> }
+    | { readonly ok: false; readonly message: string };
+
+/** The request of `rows`, each with its spec or its refusal. */
+function verifyRequestOf(
+    program: OlProgram, rows: readonly { row: Omit<OlVerifyRow, 'defect'>; spec: OpsemPropResult }[], check: OlCheckDeps,
+): OlVerifyRequest {
+    const out: OlVerifyRow[] = rows.map(r => ({ ...r.row, defect: r.spec.ok ? null : r.spec.message }));
+    const specs: number[] = [];
+    const sent: OlSpec[] = [];
+    rows.forEach((r, i) => { if (r.spec.ok) { specs.push(i); sent.push(r.spec.spec); } });
+    if (sent.length === 0) return { ok: true, rows: out, specs, smv: null, checks: [], plan: [], names: new Map() };
+    const m = check.verifyModel(program, sent);
+    if (!m.ok) return { ok: false, message: `The model has no .smv: ${m.defects.map(d => d.message).join('; ')}.` };
+    return { ok: true, rows: out, specs, smv: m.smv, checks: m.checks, plan: m.plan, names: m.names };
+}
+
+/**
+ * Verify's request (report §5 L-B): the model's invariant watches, then its ltl/ctl properties, as stored in
+ * `runWatches` (`raw`); a breakpoint is a Debug stop, never a property. A row whose text does not read keeps its
+ * defect and is not sent.
+ */
+export function olVerifyRequest(program: OlProgram, trace: OpsemTrace, raw: string | null | undefined, check: OlCheckDeps): OlVerifyRequest {
+    const ctx = check.context(trace);
+    const decoded = decodeWatches(raw);
+    const rows = [
+        ...decoded.watches.filter(w => w.kind === 'invariant').map(w => ({ name: w.name, kind: 'invariant' as const, text: w.text })),
+        ...(decoded.properties ?? []).map(p => ({ name: p.name, kind: p.kind, text: p.text })),
+    ];
+    return verifyRequestOf(program, rows.map(row => ({ row, spec: check.property(row.text, row.kind, ctx) })), check);
+}
+
+/**
+ * A reach query (report §5 L-B): «can the program be at statement `at` with `condition`?», one row named `reach`.
+ * The row holds: no run reaches it; it fails: the counterexample is the witness.
+ */
+export function olReachRequest(program: OlProgram, trace: OpsemTrace, at: string, condition: string | null, check: OlCheckDeps): OlVerifyRequest {
+    const text = condition === null || condition.trim() === '' ? `at("${at}")` : `at("${at}") and ${condition.trim()}`;
+    return verifyRequestOf(program, [{ row: { name: 'reach', kind: 'invariant', text }, spec: check.reach(at, condition, check.context(trace)) }], check);
+}
+
+/** nuXmv's output on the request's `.smv`, one verdict per row; fewer verdicts than planned is a refusal, never a pass. */
+export function olVerifyRead(req: Extract<OlVerifyRequest, { ok: true }>, stdout: string, check: OlCheckDeps): OlVerifyResult {
+    const verdicts = new Map<string, OlRowVerdict>();
+    for (const row of req.rows) if (row.defect !== null) verdicts.set(row.name, { kind: 'defect', message: row.defect });
+    if (req.smv === null) return { ok: true, verdicts };
+    const v = check.verdicts(stdout, req.plan);
+    if (!v.ok) return { ok: false, message: `nuXmv's output does not read: ${v.message}` };
+    if (v.properties.length !== req.specs.length) {
+        return { ok: false, message: `nuXmv gave ${v.properties.length} verdicts for the ${req.specs.length} properties sent.` };
+    }
+    for (const p of v.properties) {
+        const row = req.rows[req.specs[p.index]];
+        verdicts.set(row.name, p.holds ? { kind: 'holds' } : { kind: 'fails', trace: p.trace, nuxmv: p.nuxmv });
+    }
+    return { ok: true, verdicts };
+}
+
+/** A name for a scenario that the model does not hold yet: `name`, then `name 2`, `name 3`. */
+function freshScenarioName(name: string, taken: readonly string[]): string {
+    const used = new Set(taken);
+    if (!used.has(name)) return name;
+    let k = 2;
+    while (used.has(`${name} ${k}`)) k++;
+    return `${name} ${k}`;
+}
+
+/** The trace of a failing row (a counterexample, or a reach witness) as a scenario of the OL run `ol`, to replay in Debug. */
+export function olWitnessScenario(
+    name: string, trace: SmvTrace, ol: OlRunText, modelId: string, names: ReadonlyMap<string, OlSmvName>, taken: readonly string[],
+): OlScenarioResult {
+    try {
+        const target = { program: ol.nucleus.program, instances: ol.nucleus.instances, net: { modelId } };
+        return olCounterexampleScenario(freshScenarioName(name, taken), trace, target, names);
+    } catch (e) {
+        return { ok: false, message: `The trace does not read: ${e instanceof Error ? e.message : String(e)}.` };
+    }
 }

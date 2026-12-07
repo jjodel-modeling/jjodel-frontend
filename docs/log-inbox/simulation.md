@@ -186,3 +186,18 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Priority**: medium
 **Found in**: P-2026-12-06-2336
 **Detail**: ~/.jjodel-lanes/P-2026-12-06-2336/full-1280.png
+
+## 2026-12-07 — feat: Run, Debug, Verify in the simulation panel
+**Prompt**: P-2026-12-07-0030, lane L-B of the run/debug/verify report §5: Run | Debug | Verify for opsem models, Q5-Q7 as recommended, live probe on 3017 with the nuXmv bridge.
+**Files touched**: `a89fa641d` sim/SimulationPanel.tsx, sim/simBridge.ts, sim/nuxmvClient.ts (new), sim/SimVerifyList.tsx (new), sim/SimVerifyList.scss (new), sim/SimWatchesModal.tsx, sim/simulation-panel.scss, sim/__tests__/simRunDebugVerify.test.ts (new), events/registry.ts; `75861f38a` sim/SimulationPanel.tsx, sim/simulation-panel.scss; docs/decisions.md (R-SIM-156)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Nine code files, the prompt's list accepted in advance (Rule 19). Bench 14/14 killed. Probe ALL GREEN: gcd2 Run to a = b = 4 at step 9; breakpoint on the If stops Play at step 1; F (done and a == b) holds on gcd2, fails on gcd2_free and opens in Debug; reach b == 0 at the If unreachable. The probe found the switch truncated at 2400 with a live run and at 1280 (clamped 238 px): fixed in 75861f38a. Vitest red: NAV2 dataManagerPicker only. Two sessions (ceiling).
+**Prompt document name**: 2026-12-07 00:30
+
+**Ticket** (P-2026-12-07-0030, low): the Verify reach list labels statements by raw M1 id («If Pointer1796…») and the «Unreachable» line quotes `at("Pointer…")`; the At chip's `if #1` wording would read better. Crop `~/.jjodel-lanes/P-2026-12-07-0030/crop-reach-unreachable.png`.
