@@ -114,7 +114,7 @@ import type { SmvTrace } from '../../../model/objectLayer/counterexample';
 import type { OpsemTrace } from '../../../model/opsem/opsemCompile';
 import type { OlProgram } from '../../../model/objectLayer/olTypes';
 import { JjodelEvents } from '../../../events/registry';
-import { initialText, olAtChips, olAtTitle, olInitialRows, olRunOf, olWatchRows } from './simOlRuns';
+import { initialText, olAtChips, olAtTitle, olInitialRows, olReachText, olRunOf, olStatementOptions, olWatchRows } from './simOlRuns';
 import type { InputRow } from './simInputs';
 import { inputRows } from './simInputs';
 import { dcnRunOf } from './simDcnRuns';
@@ -231,11 +231,9 @@ type VerifyBase =
     }
     | { readonly ok: false; readonly message: string };
 
-/** The statements of the program, a reach query's choices: the class and the M1 id of each position, in pc order. */
+/** The statements of the program, a reach query's choices: the M1 id of each position, in pc order, labelled as the At chip (`if #1`). */
 function statementsOf(trace: OpsemTrace, classOf: ReadonlyMap<string, string>): SimVerifyStatement[] {
-    const out: SimVerifyStatement[] = [];
-    for (const [, id] of trace.positions) if (id !== null && !out.some(s => s.id === id)) out.push({ id, label: `${classOf.get(id) ?? 'Statement'} ${id}` });
-    return out;
+    return olStatementOptions({ trace, classOf });
 }
 
 /** Downloads `text` as `fileName`, byte for byte (no line-ending conversion). */
@@ -1224,7 +1222,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         if (!p.ok) { setMenuNote({ text: p.reason, error: true }); return; }
         const q = olReachRequest(p.program, p.trace, at, condition.trim() === '' ? null : condition, deps.check);
         if (!q.ok) { setMenuNote({ text: q.message, error: true }); return; }
-        const asked = q.rows[0].text;
+        // P-2026-12-07-0045: the statement by its label (`if #1 when b == 0`), never by the raw id of `at("...")`.
+        const asked = olReachText(olStatementOptions(p).find(s => s.id === at)?.label ?? at, condition);
         if (q.smv === null) { setMenuNote({ text: `Reach ${asked}: ${q.rows[0].defect ?? 'nothing to ask'}.`, error: true }); return; }
         setChecking(true);
         const r = await nuxmvCheck(q.smv, q.checks);

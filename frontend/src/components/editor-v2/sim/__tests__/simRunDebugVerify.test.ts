@@ -27,7 +27,7 @@ import {
 import type { InputLabel, OlCheckDeps, OlRunDeps, RunStart } from '../simBridge';
 import { getSimRun, setSimPolicy, simClear, simReset } from '../simRunState';
 import type { SimRun } from '../simRunState';
-import { olRunOf, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
+import { olReachText, olRunOf, olStatementOptions, TEXTUAL_SEMANTICS_KEY } from '../simOlRuns';
 import { replayScenario } from '../simScenarios';
 import { NUXMV_BRIDGE_URL, NUXMV_FALLBACK, nuxmvCheck, nuxmvHealth } from '../nuxmvClient';
 
@@ -248,6 +248,30 @@ describe('Verify: the properties of the model, one verdict each', () => {
         const end = getSimRun('M')!;
         expect(valueOf(end, 'b')).toBe(0);
         expect(olRunOf(end.net)!.trace.positions.get(valueOf(end, 'pc') as string)).toBe(ifId);
+    });
+});
+
+describe('Reach: statements named as the At chip names them (P-2026-12-07-0045, ticket of P-2026-12-07-0030)', () => {
+    it('the options read `while #1`, `if #1`, never a raw id, one per statement in pc order', () => {
+        const p = olRunProgram(lookupOf(), 'M', 'MM', 'P', build, depsOf('gcd2.tiny'));
+        if (!p.ok) throw new Error(p.reason);
+        const options = olStatementOptions(p);
+        const { ifId } = program('gcd2.tiny');
+        expect(options.find(o => o.id === ifId)?.label).toBe('if #1');
+        expect(options.map(o => o.label)).toContain('while #1');
+        expect(options.some(o => o.label.includes(o.id))).toBe(false);
+        expect(new Set(options.map(o => o.id)).size).toBe(options.length);
+    });
+
+    it('one option per statement when two positions name the same object (mutant: no dedup)', () => {
+        const text = { trace: { positions: new Map<string, string | null>([['p0', 'W'], ['p1', 'I'], ['p2', 'W'], ['p3', null]]) }, classOf: new Map([['W', 'While'], ['I', 'If']]) };
+        expect(olStatementOptions(text as unknown as Parameters<typeof olStatementOptions>[0])).toEqual([{ id: 'W', label: 'while #1' }, { id: 'I', label: 'if #1' }]);
+    });
+
+    it('the query line: the label, then the condition after «when»; the label alone without one', () => {
+        expect(olReachText('if #1', 'b == 0')).toBe('if #1 when b == 0');
+        expect(olReachText('if #1', null)).toBe('if #1');
+        expect(olReachText('if #1', '  ')).toBe('if #1');
     });
 });
 

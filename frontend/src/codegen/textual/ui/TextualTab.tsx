@@ -87,6 +87,10 @@ import type { FieldRef, FormFault } from '../syntaxForm';
 import { useSyntaxDraft } from './useSyntaxDraft';
 import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
 import type { OpsemProblem } from './opsemMonaco';
+import { breakpointLines, controlClassOf, statementAtLine, statementIdsOf, statementLabel, toggleLineBreakpoint } from './textDebug';
+import { decodeWatches, RUN_WATCHES_KEY, watchesPatch } from '../../../model/simulation/watchCodec';
+import { storedProfile } from '../../../components/editor-v2/sim/simRoleStatus';
+import { TEXTUAL_SEMANTICS_KEY } from '../../../components/editor-v2/sim/simOlRuns';
 import './TextualTab.scss';
 
 /** T1's input: the metamodel and the objects as plain data (metamodel.ts). */
@@ -1180,6 +1184,15 @@ export function simRunMarks(text: string, spans: readonly ObjectSpan[], marks: O
     return out;
 }
 
+/** P-2026-12-07-0045: what the gutter and the reach query read of an opsem model: its statements and their classes. */
+interface TextDebug {
+    readonly statements: ReadonlySet<string>;
+    readonly classOf: ReadonlyMap<string, string>;
+}
+
+/** The context key of «Can this be reached when…?»: set while the caret's line starts a statement of an opsem model. */
+const REACH_QUERY_KEY = 'textualReachQuery';
+
 /** The context key that sends Cmd/Ctrl+Z to the app's undo: set while the text holds no pending edit (R-TXT-26). */
 const APP_UNDO_KEY = 'textualNoPendingEdit';
 
@@ -1392,6 +1405,23 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
     // Lane L5 (P-2026-12-05-0522): the OL run's marks, a collection of their own; the statement last revealed.
     const simRunRef = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null);
     const simCurrentRef = useRef<string | null>(null);
+    // P-2026-12-07-0045 (lane L-C): under the profile «Operational semantics», the statements of the model (the control
+    // class of the semantics and its subclasses), the gutter's breakpoints, and the reach query being written.
+    const breakpointsRef = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null);
+    const reachKeyRef = useRef<{ set(v: boolean): void } | null>(null);
+    const [reachAsk, setReachAsk] = useState<{ readonly at: string; readonly label: string; readonly condition: string } | null>(null);
+    const metamodelState = metamodelId ? lookup?.[metamodelId]?._state : undefined;
+    const textDebug = useMemo((): TextDebug | null => {
+        if (!metamodelState || !read.input || storedProfile(metamodelState).profile.shape !== 'opsem') return null;
+        const semantics = metamodelState[TEXTUAL_SEMANTICS_KEY];
+        const control = controlClassOf(typeof semantics === 'string' ? semantics : '');
+        if (control === null) return null;
+        const statements = statementIdsOf(read.input.metamodel, read.input.objects, control);
+        return statements.size === 0 ? null : { statements, classOf: new Map(read.input.objects.map(o => [o.id, o.cls])) };
+    }, [metamodelState, read.input]);
+    const textDebugRef = useRef(textDebug);
+    textDebugRef.current = textDebug;
+    const watchesRaw: unknown = model?._state?.[RUN_WATCHES_KEY];
 
     const setDecorations = (spans: readonly ObjectSpan[]): void => {
         const editor = editorRef.current;
@@ -1412,7 +1442,86 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         setRuleMarkers();
         paintCanvasSelection(false);
         paintSimRun();
+        paintBreakpoints();
     };
+
+    /**
+     * P-2026-12-07-0045 (lane L-C): the gutter of an opsem model. Each line that starts a statement holds a slot that a
+     * hover shows; a line breakpoint (`at("<id>")`, kind breakpoint) fills it. Read from the store, through the carried
+     * spans, so it follows edits; nothing outside the profile «Operational semantics».
+     */
+    const paintBreakpoints = (): void => {
+        const m = editorRef.current?.getModel();
+        const monaco = monacoRef.current;
+        const marks = breakpointsRef.current;
+        if (!m || !monaco || !marks) return;
+        const debug = textDebugRef.current;
+        if (!debug) { marks.clear(); return; }
+        const text = m.getValue();
+        const spans = carriedSpans();
+        const watches = decodeWatches((store.getState() as any).idlookup?.[modelId]?._state?.[RUN_WATCHES_KEY]).watches;
+        const on = new Map(breakpointLines(text, spans, watches).map(b => [b.line, b.id]));
+        const lines = new Set<number>(on.keys());
+        for (const s of spans) if (debug.statements.has(s.id) && s.end > s.start) lines.add(m.getPositionAt(s.start).lineNumber);
+        marks.set([...lines].map(line => {
+            const id = on.get(line);
+            return {
+                range: new monaco.Range(line, 1, line, 1),
+                options: {
+                    linesDecorationsClassName: 'textual-tab__bp' + (id ? ' textual-tab__bp--on' : ''),
+                    ...(id ? { overviewRuler: { color: { id: 'editorError.foreground' }, position: monaco.editor.OverviewRulerLane.Left } } : {}),
+                },
+            };
+        }));
+    };
+
+    /** P-2026-12-07-0045: a click in the gutter of `line` sets or clears the line breakpoint of its statement. */
+    const toggleBreakpointAt = (line: number): void => {
+        const m = editorRef.current?.getModel();
+        const debug = textDebugRef.current;
+        if (!m || !debug) return;
+        const spans = carriedSpans();
+        const id = statementAtLine(m.getValue(), spans, line, debug.statements);
+        if (id === null) return;
+        const raw = (store.getState() as any).idlookup?.[modelId]?._state?.[RUN_WATCHES_KEY];
+        const stored = decodeWatches(typeof raw === 'string' ? raw : undefined);
+        // An unreadable list is not overwritten: the watch dialog says what is wrong with it.
+        if (!stored.readable) return;
+        const patch = watchesPatch(typeof raw === 'string' ? raw : undefined, toggleLineBreakpoint(stored.watches, id, statementLabel(id, spans, debug.statements, debug.classOf)));
+        if (!patch) return;
+        void import('../../../joiner').then(({ LPointerTargetable }) => {
+            const lmodel: any = LPointerTargetable.fromPointer(modelId as any);
+            if (lmodel) lmodel.state = patch;
+        });
+    };
+
+    /** P-2026-12-07-0045: the statement starting on the caret's line, with its label; `null` outside an opsem model. */
+    const statementAtCaret = (): { readonly at: string; readonly label: string } | null => {
+        const editor = editorRef.current;
+        const m = editor?.getModel();
+        const p = editor?.getPosition();
+        const debug = textDebugRef.current;
+        if (!m || !p || !debug) return null;
+        const spans = carriedSpans();
+        const at = statementAtLine(m.getValue(), spans, p.lineNumber, debug.statements);
+        return at === null ? null : { at, label: statementLabel(at, spans, debug.statements, debug.classOf) };
+    };
+
+    /** «Can this be reached when…?»: the simulation panel of the model asks nuXmv (R-SIM-156, `SIM_REACH_QUERY`). */
+    const sendReach = (): void => {
+        if (!reachAsk) return;
+        const condition = reachAsk.condition.trim();
+        window.dispatchEvent(new CustomEvent(JjodelEvents.SIM_REACH_QUERY, { detail: { modelId, at: reachAsk.at, condition: condition === '' ? null : condition } }));
+        setReachAsk(null);
+        editorRef.current?.focus();
+    };
+
+    // A breakpoint set elsewhere (the watch dialog, an undo) or the profile changing repaints the gutter.
+    useEffect(() => {
+        paintBreakpoints();
+        reachKeyRef.current?.set(statementAtCaret() !== null);
+        if (!textDebug) setReachAsk(null);
+    }, [watchesRaw, textDebug]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /**
      * Lane L5: the OL run of the model on its text, on the step the run shows (`getSimOlText`, the slider and step back
@@ -2099,6 +2208,28 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
         monacoRef.current = monaco;
         canvasHighlightRef.current = editor.createDecorationsCollection();
         simRunRef.current = editor.createDecorationsCollection();
+        breakpointsRef.current = editor.createDecorationsCollection();
+        // P-2026-12-07-0045: a click in the decorations lane toggles a line breakpoint; a folding chevron keeps its own.
+        editor.onMouseDown(e => {
+            const t = e.target;
+            if (t.type !== monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS && t.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+            if (!t.position || t.element?.classList.contains('codicon')) return;
+            toggleBreakpointAt(t.position.lineNumber);
+        });
+        const reachKey = editor.createContextKey<boolean>(REACH_QUERY_KEY, false);
+        reachKeyRef.current = reachKey;
+        editor.onDidChangeCursorPosition(() => reachKey.set(statementAtCaret() !== null));
+        editor.addAction({
+            id: 'jjodel.textual.reachQuery',
+            label: 'Can this be reached when…?',
+            precondition: REACH_QUERY_KEY,
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 0,
+            run: () => {
+                const s = statementAtCaret();
+                if (s) setReachAsk({ ...s, condition: '' });
+            },
+        });
         const m = editor.getModel();
         if (ui && m) {
             const session = ui.openTextualSession(m, { base: () => readRef.current.base, keep: () => carriedRefs() });
@@ -2317,6 +2448,21 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                             {ui && nav && monacoRef.current && <PinnedHoverCard editor={nav.editor} monaco={monacoRef.current} ui={ui} notation={view.ebnf} />}
                             {conformance && <ConformanceReader use={conformance.use} modelId={modelId} onRead={onViolations} />}
                             <SimRunReader onBump={() => handlers.current.simRun()} />
+                            {reachAsk && mode === 'text' && (
+                                <form className="textual-tab__reach" role="dialog" aria-label="Reach query"
+                                      onSubmit={e => { e.preventDefault(); sendReach(); }}>
+                                    <label className="textual-tab__reach-title" htmlFor="textual-tab-reach-condition">
+                                        {`Can ${reachAsk.label} be reached when…?`}
+                                    </label>
+                                    <input id="textual-tab-reach-condition" className="textual-tab__reach-input" autoFocus spellCheck={false}
+                                           placeholder="b == 0 (empty: at all)" value={reachAsk.condition}
+                                           title="A JjEL condition over the program's variables; nuXmv answers through the simulation panel"
+                                           onChange={e => setReachAsk({ ...reachAsk, condition: e.target.value })}
+                                           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setReachAsk(null); editorRef.current?.focus(); } }} />
+                                    <button type="submit" className="textual-tab__reach-ask">Ask</button>
+                                    <button type="button" className="textual-tab__reach-cancel" onClick={() => { setReachAsk(null); editorRef.current?.focus(); }}>Cancel</button>
+                                </form>
+                            )}
                         </div>
                         {mode === 'ebnf' && ui && (
                             <div className="textual-tab__layer">
