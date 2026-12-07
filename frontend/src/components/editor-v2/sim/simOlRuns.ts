@@ -79,7 +79,7 @@ function pcOf(text: OlRunText, state: SimState): string | null {
  * A position as the panel names it: the class of its M1 object, lower case, and its index among the positions of that
  * class in preorder (`while #1`); `done` at the end; the literal itself when the trace does not know it.
  */
-export function olPositionLabel(text: OlRunText, literal: string): string {
+export function olPositionLabel(text: Pick<OlRunText, 'trace' | 'classOf'>, literal: string): string {
     if (!text.trace.positions.has(literal)) return literal;
     const id = text.trace.positions.get(literal);
     if (id === null || id === undefined) return 'done';
@@ -100,6 +100,22 @@ export function olPositionLabel(text: OlRunText, literal: string): string {
 export function olValueText(text: OlRunText | undefined, element: string, attr: string, value: SimValue | null): string | null {
     if (!text || attr !== 'pc' || element !== text.trace.object.name || typeof value !== 'string') return null;
     return olPositionLabel(text, value);
+}
+
+/**
+ * The statements of the program, a reach query's choices (P-2026-12-07-0045): the M1 id of each position, in pc order,
+ * labelled as the At chip labels it (`if #1`), never by the raw id.
+ */
+export function olStatementOptions(text: Pick<OlRunText, 'trace' | 'classOf'>): { readonly id: string; readonly label: string }[] {
+    const out: { id: string; label: string }[] = [];
+    for (const [literal, id] of text.trace.positions) if (id !== null && !out.some(s => s.id === id)) out.push({ id, label: olPositionLabel(text, literal) });
+    return out;
+}
+
+/** A reach query as the panel says it: the statement's label, then `when` and the condition when there is one. */
+export function olReachText(label: string, condition: string | null): string {
+    const c = condition?.trim() ?? '';
+    return c === '' ? label : `${label} when ${c}`;
 }
 
 /** The label of the position of M1 object `id`, as `olPositionLabel`. */
