@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-07-0045
 Chat: C-2026-12-05-2352
 Front: simulator
 Lane: full (Phase 2, lane L-C of `docs/discovery/discovery_2026-12-06_run_debug_verify.md` §5, plus the label ticket of P-2026-12-07-0030)
-Status: da eseguire
+Status: eseguito 2026-12-07 · lane rdv-text · 3deaac15c, bb20b62ff · verifica visiva passata 2026-12-07 (chat, RC-23)
 Depends: P-2026-12-07-0030, P-2026-12-06-2335
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-06 23:30 (kept locally in request.md)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).

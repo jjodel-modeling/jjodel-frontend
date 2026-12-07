@@ -201,3 +201,22 @@ into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and emptie
 **Prompt document name**: 2026-12-07 00:30
 
 **Ticket** (P-2026-12-07-0030, low): the Verify reach list labels statements by raw M1 id («If Pointer1796…») and the «Unreachable» line quotes `at("Pointer…")`; the At chip's `if #1` wording would read better. Crop `~/.jjodel-lanes/P-2026-12-07-0030/crop-reach-unreachable.png`.
+
+## 2026-12-07 — feat: breakpoints and reach queries in the Text tab, statements labelled as the At chip
+**Prompt**: P-2026-12-07-0045: lane L-C of discovery_2026-12-06_run_debug_verify.md §5 (gutter breakpoints through `watchesPatch`, «Can this be reached when…?» dispatching `SIM_REACH_QUERY`, pure `textDebug.ts`) plus the label ticket of P-2026-12-07-0030; two fixes after the chat's visual check (run marks off by one declaration after a refused edit, reach select too narrow).
+**Files touched**: `3deaac15c` codegen/textual/ui/TextualTab.tsx, TextualTab.scss, textDebug.ts (new), __tests__/textDebug.test.ts (new), sim/SimulationPanel.tsx, sim/simOlRuns.ts, sim/__tests__/simRunDebugVerify.test.ts; `bb20b62ff` TextualTab.tsx, textDebug.ts, textDebug.test.ts, sim/SimVerifyList.scss
+**Outcome**: ✅ completed
+**Corregge**: the ticket of P-2026-12-07-0030 (Verify reach list and «Unreachable» line showed raw ids); they now read `if #1`, `while #1`
+**Causa**: the off-by-one value hints came from spans re-derived from an edit match the model never took (a refused reorder), not from the form 2 spans
+**Regressions**: no
+**Out-of-scope changes**: yes (SimulationPanel.tsx, simOlRuns.ts, simRunDebugVerify.test.ts, SimVerifyList.scss; nine code files, Rule 19, accepted by the chat)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (chat, RC-23)
+**Notes**: Bench 9/9 and 2/2 mutations killed; the agree() repaint and run spans in the painters are covered by the probe only (TextualTab does not mount in the bench). Probe on 3018 ALL GREEN: breakpoint dot on the if line, Debug stops at if #1 with the line lit, reach `b == 0` at if #1 unreachable, hints b = 8, even = false, a = 12 on their own declarations, reach select shows while #1 whole. Vitest: one red, the expected NAV2 mock. Closure commit written by the chat after the lane's context ceiling.
+**Prompt document name**: 2026-12-07 00:45
+
+## 2026-12-07 — ticket: the Text tab derives spans from an edit match it has not applied
+**Ticket**: The matcher pairs a reordered declaration by similarity (a rename to confirm) and re-derives spans from that unconfirmed match before the decision (`TextualTab.tsx`, readEdit about line 1922). Run marks now read only the agreed spans, so runs are safe; other span readers on a pending text can still point one declaration off.
+**Priority**: low
+**Found in**: P-2026-12-07-0045
+
