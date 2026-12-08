@@ -43,12 +43,26 @@ export interface DeltaRename {
     readonly to: string;
 }
 
+/**
+ * A property change of a matched element, applied through the L proxy after the lines (the JjScript `set` of these
+ * properties does not run on M2: probe of P-2026-12-08-2230). `owner` is the class after the edit; `feature` its feature;
+ * `value` a classifier name for `type`, class names for `superTypes`.
+ */
+export type DeltaSet =
+    | { readonly owner: string; readonly feature?: undefined; readonly prop: 'abstract'; readonly value: boolean }
+    | { readonly owner: string; readonly feature?: undefined; readonly prop: 'superTypes'; readonly value: readonly string[] }
+    | { readonly owner: string; readonly feature: string; readonly prop: 'type'; readonly value: string }
+    | { readonly owner: string; readonly feature: string; readonly prop: 'lowerBound' | 'upperBound'; readonly value: number }
+    | { readonly owner: string; readonly feature: string; readonly prop: 'containment'; readonly value: boolean };
+
 export interface EbnfDelta {
     readonly entries: readonly DeltaEntry[];
     /** Run first, each element resolved by its name before the edit, then renamed in place. */
     readonly renames: readonly DeltaRename[];
-    /** The JjScript M2 lines run after the renames: deletions, creations, then changes. */
+    /** The JjScript M2 lines run after the renames: deletions, creations, then the new features. */
     readonly lines: readonly string[];
+    /** The property changes, set after the lines, when every type they name exists. */
+    readonly sets: readonly DeltaSet[];
     /** The elements deleted, by their name before the edit: `C`, `E`, `C.f`. What R-TXT-94 counts references to. */
     readonly deleted: { readonly classes: readonly string[]; readonly enumerations: readonly string[]; readonly features: readonly string[] };
     /** Names of new elements the script cannot spell (ebnfImport.ts `metamodelScript`): with one, nothing is applied. */
@@ -115,7 +129,7 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
     const renames: DeltaRename[] = [];
     const deletions: string[] = [];
     const creations: string[] = [];
-    const changes: string[] = [];
+    const sets: DeltaSet[] = [];
     const deleted = { classes: [] as string[], enumerations: [] as string[], features: [] as string[] };
     const issues: string[] = [];
 
@@ -173,13 +187,13 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
         const why: string[] = [];
         if (!!c.isAbstract !== !!n.isAbstract) {
             why.push(n.isAbstract ? 'abstract' : 'concrete');
-            changes.push(`set ${to}.abstract = ${n.isAbstract ? 'true' : 'false'}`);
+            sets.push({ owner: to, prop: 'abstract', value: !!n.isAbstract });
         }
         const supersBefore = (c.supers ?? []).map(renamedType);
         const supersAfter = n.supers ?? [];
         if (supersBefore.join(',') !== supersAfter.join(',')) {
             why.push(`supertypes ${supersAfter.length ? supersAfter.join(', ') : 'none'}`);
-            changes.push(`set ${to}.superTypes = [${supersAfter.join(', ')}]`);
+            sets.push({ owner: to, prop: 'superTypes', value: supersAfter });
         }
         if (why.length) entries.push({ kind: 'changed', element: 'class', name: to, detail: why.join('; ') });
 
@@ -205,12 +219,12 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
             }
             const fwhy: string[] = [];
             const at = `${to}.${g.name}`;
-            if (renamedType(f.type) !== g.type) { fwhy.push(`type ${g.type}`); changes.push(`set ${at}.type = ${g.type}`); }
-            if (lowerOf(f) !== lowerOf(g)) { fwhy.push(`lower ${lowerOf(g)}`); changes.push(`set ${at}.lowerBound = ${lowerOf(g)}`); }
-            if (upperOf(f) !== upperOf(g)) { fwhy.push(`upper ${bound(upperOf(g))}`); changes.push(`set ${at}.upperBound = ${upperOf(g)}`); }
+            if (renamedType(f.type) !== g.type) { fwhy.push(`type ${g.type}`); sets.push({ owner: to, feature: g.name, prop: 'type', value: g.type }); }
+            if (lowerOf(f) !== lowerOf(g)) { fwhy.push(`lower ${lowerOf(g)}`); sets.push({ owner: to, feature: g.name, prop: 'lowerBound', value: lowerOf(g) }); }
+            if (upperOf(f) !== upperOf(g)) { fwhy.push(`upper ${bound(upperOf(g))}`); sets.push({ owner: to, feature: g.name, prop: 'upperBound', value: upperOf(g) }); }
             const cb = f.kind === 'reference' && !!(f as TextReference).containment;
             const ca = g.kind === 'reference' && !!(g as TextReference).containment;
-            if (cb !== ca) { fwhy.push(ca ? 'containment' : 'reference'); changes.push(`set ${at}.containment = ${ca ? 'true' : 'false'}`); }
+            if (cb !== ca) { fwhy.push(ca ? 'containment' : 'reference'); sets.push({ owner: to, feature: g.name, prop: 'containment', value: ca }); }
             if (fwhy.length) entries.push({ kind: 'changed', element: 'feature', name: at, detail: fwhy.join('; ') });
         }
         for (const g of fa) if (!matchedF.has(g.name)) {
@@ -235,7 +249,7 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
         featureLines.push(...script.lines.filter(l => l.startsWith('create attribute') || /^create (containment|reference) /.test(l)));
     }
 
-    return { entries, renames, lines: [...deletions, ...creations, ...featureLines, ...changes], deleted, issues };
+    return { entries, renames, lines: [...deletions, ...creations, ...featureLines], sets, deleted, issues };
 }
 
 /** Whether `delta` changes nothing. */

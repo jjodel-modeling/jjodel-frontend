@@ -13,6 +13,7 @@ import Editor from '@monaco-editor/react';
 import type { OnMount } from '@monaco-editor/react';
 import type { DeltaEntry, LostReference } from '../ebnfDelta';
 import { TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import { saveAction, trackEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfPlan } from './openTextualTab';
 import './EbnfTab.scss';
 
@@ -22,6 +23,10 @@ export interface EbnfTabProps {
     readonly base: () => string;
     readonly plan: (text: string) => EbnfPlan;
     readonly apply: (text: string) => Promise<{ ok: boolean; message: string }>;
+    /** The unapplied draft stored with the project (A5), null when none: the editor starts from it. */
+    readonly draft?: () => string | null;
+    /** Stores `text` as the unapplied draft, or clears it with null (the project save, R-TXT-93). */
+    readonly keepDraft?: (text: string | null) => Promise<boolean>;
 }
 
 type TextualMonacoModule = typeof import('./textualMonaco');
@@ -38,11 +43,18 @@ const KIND_ICON: Record<DeltaEntry['kind'], string> = {
 
 const lossText = (l: LostReference): string => `${l.element}: ${l.count} ${l.what}`;
 
-export function EbnfTab({ metamodelId, base, plan, apply }: EbnfTabProps) {
+/** The R-TXT-94 question of the project save, which runs outside the tab: the same rows as the tab's confirmation. */
+const confirmLossOnSave = (lost: readonly LostReference[]): boolean =>
+    window.confirm(`Saving applies the EBNF, which deletes referenced elements:\n\n${lost.map(lossText).join('\n')}\n\nOK deletes and applies; Cancel saves the text as an unapplied draft.`);
+
+export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: EbnfTabProps) {
     const stored = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_KEY] as string | undefined);
+    const storedDraft = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_DRAFT_KEY] as string | undefined);
     const [ui, setUi] = useState<TextualMonacoModule | null>(null);
     const [applied, setApplied] = useState<string>(() => base());
-    const [text, setText] = useState<string>(applied);
+    // A draft saved with the project (A5) is where the editor starts: out of step until applied.
+    const [initial] = useState<string>(() => draft?.() ?? applied);
+    const [text, setText] = useState<string>(initial);
     const [read, setRead] = useState<{ text: string; plan: EbnfPlan } | null>(null);
     const [confirming, setConfirming] = useState<readonly LostReference[] | null>(null);
     const [running, setRunning] = useState(false);
@@ -106,6 +118,21 @@ export function EbnfTab({ metamodelId, base, plan, apply }: EbnfTabProps) {
     const runRef = useRef(run);
     runRef.current = run;
 
+    // The project save applies first (R-TXT-93, chat review 22:57): registered while the text is not the applied one,
+    // or a stored draft is there to clear. Reads the live text, not the debounced plan.
+    const pending = text !== applied || typeof storedDraft === 'string';
+    useEffect(() => trackEbnfDraft(pending, async () => {
+        const t = textRef.current;
+        const a = base();
+        if (t === a) { await keepDraft?.(null); return { outcome: 'none' }; }
+        const p = plan(t);
+        if (saveAction(p, () => confirmLossOnSave(p.lost)) === 'keep') { await keepDraft?.(t); return { outcome: 'kept' }; }
+        const r = await apply(t);
+        if (r.ok) { setApplied(base()); return { outcome: 'applied' }; }
+        await keepDraft?.(t);
+        return { outcome: 'failed' };
+    }), [pending, base, plan, apply, keepDraft]);
+
     const onMount: OnMount = (editor, monaco) => {
         editorRef.current = editor;
         monacoRef.current = monaco;
@@ -135,7 +162,7 @@ export function EbnfTab({ metamodelId, base, plan, apply }: EbnfTabProps) {
             <div className="ebnf-tab__body">
                 <div className="ebnf-tab__editor">
                     {ui && (
-                        <Editor width="100%" height="100%" language={ui.EBNF_LANGUAGE_ID} defaultValue={applied}
+                        <Editor width="100%" height="100%" language={ui.EBNF_LANGUAGE_ID} defaultValue={initial}
                                 theme={ui.TEXTUAL_THEME_ID} beforeMount={ui.registerTextualMonaco} onMount={onMount}
                                 onChange={v => setText(v ?? '')}
                                 options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false, readOnly: running,

@@ -46,6 +46,8 @@ import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import type { DeltaSet } from '../ebnfDelta';
+import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfDelta, LostReference } from '../ebnfDelta';
 import type { InverseIssue } from '../ebnfInverse';
 import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
@@ -482,11 +484,43 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
  * Stores `text` as the EBNF of the metamodel `metamodelId` (R-TXT-92, P-2026-12-08-2230): one `state` assignment holding
  * the key alone, as `writeTextualSemantics`; nothing when it is the stored text. The text stored is the last applied one.
  */
-export function writeTextualEbnf(metamodelId: string, text: string): boolean {
+export function writeTextualEbnf(metamodelId: string, text: string, complete = true): boolean {
     const lookup = lookupOf();
     if (!lookup[metamodelId]) return false;
-    if (text !== storedEbnf(lookup, metamodelId)) (LPointerTargetable.fromPointer(metamodelId as any) as any).state = { [TEXTUAL_EBNF_KEY]: text };
+    // An applied text supersedes a stored draft (R-TXT-93); an incomplete Apply stores the text as the draft. One assignment.
+    const w = ebnfTextWrite(storedEbnf(lookup, metamodelId), storedEbnfDraft(lookup, metamodelId), text, complete);
+    const patch: Record<string, string | undefined> = {};
+    if (w.text !== undefined) patch[TEXTUAL_EBNF_KEY] = w.text;
+    if (w.draft !== undefined) patch[TEXTUAL_EBNF_DRAFT_KEY] = w.draft ?? undefined;
+    if (Object.keys(patch).length) (LPointerTargetable.fromPointer(metamodelId as any) as any).state = patch;
     return true;
+}
+
+/**
+ * Stores `draft` as the unapplied EBNF draft of `metamodelId` (R-TXT-93, A5: the project save keeps a draft it cannot
+ * apply), or clears it with null; nothing when it is already so. Committed, so the save that follows serializes it.
+ */
+export async function writeEbnfDraft(metamodelId: string, draft: string | null): Promise<boolean> {
+    const lookup = lookupOf();
+    if (!lookup[metamodelId]) return false;
+    if (draft === storedEbnfDraft(lookup, metamodelId)) return true;
+    (LPointerTargetable.fromPointer(metamodelId as any) as any).state = { [TEXTUAL_EBNF_DRAFT_KEY]: draft ?? undefined };
+    await settleWrites();
+    return true;
+}
+
+/** The app's batch interval (`U.UpdatingTimer`; PreviewBar.tsx `SETTLE_MS`). */
+const WRITE_SETTLE_MS = 300;
+
+/**
+ * Lets the queued writes reach the store before what follows reads it: the project save serializes the store right
+ * after the EBNF drafts are flushed, and a write still queued was measured missing from it (probe of P-2026-12-08-2230).
+ */
+async function settleWrites(): Promise<void> {
+    COMMIT(undefined, false);
+    await sleep(WRITE_SETTLE_MS);
+    COMMIT(undefined, false);
+    await sleep(0);
 }
 
 /** The text the metamodel's EBNF tab starts from: the stored one, else the canonical print (R-TXT-73), else empty. */
@@ -510,6 +544,39 @@ export function planEbnf(metamodelId: string, text: string): EbnfPlan {
     const before = inverseEbnf(baseEbnf(lookup, metamodelId));
     const delta = ebnfDelta(before.metamodel, after.metamodel);
     return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)) };
+}
+
+/**
+ * The property changes of a delta, on the elements of `metamodelId` resolved by their names now (after the renames and
+ * the lines), through the L proxy: the JjScript `set` of these properties does not run on M2 (probe of
+ * P-2026-12-08-2230). A `type` names a class or enumeration of the metamodel, else a primitive the attribute setter
+ * reads by name. Returns the changes that found no element.
+ */
+function applyDeltaSets(metamodelId: string, sets: readonly DeltaSet[]): string[] {
+    const ids = elementIdsOf(lookupOf() as any, metamodelId);
+    const keyOf = (m: Readonly<Record<string, string>>, n: string) => Object.keys(m).find(k => m[k] === n);
+    const featureId = (owner: string, name: string) => Object.keys(ids.features).find(k => ids.features[k].owner === owner && ids.features[k].name === name);
+    const missed: string[] = [];
+    for (const s of sets) {
+        const id = s.feature === undefined ? keyOf(ids.classes, s.owner) : featureId(s.owner, s.feature);
+        const at = s.feature === undefined ? s.owner : `${s.owner}.${s.feature}`;
+        if (!id) { missed.push(`${at}.${s.prop}`); continue; }
+        const l = LPointerTargetable.fromPointer(id as any) as any;
+        switch (s.prop) {
+            case 'abstract': l.abstract = s.value; break;
+            case 'superTypes': {
+                const supers = s.value.map(n => keyOf(ids.classes, n));
+                if (supers.some(x => !x)) { missed.push(`${at}.superTypes`); break; }
+                l.extends = supers;
+                break;
+            }
+            case 'type': l.type = keyOf(ids.classes, s.value) ?? keyOf(ids.enums, s.value) ?? s.value; break;
+            case 'lowerBound': l.lowerBound = s.value; break;
+            case 'upperBound': l.upperBound = s.value; break;
+            case 'containment': l.composition = s.value; break;
+        }
+    }
+    return missed;
 }
 
 /**
@@ -537,6 +604,7 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
     const primary = readSyntax(lookupOf() as any, metamodelId).record?.primary;
     const record = inverseEbnf(text).record;
     let outcome = { applied: 0, failed: 0 };
+    let missed: string[] = [];
     const joined = delta.lines.join('\n');
     beginUndoGroup();
     U.userHasInteracted = true;
@@ -552,20 +620,24 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
             }
             COMMIT(undefined, false);
         }
+        missed = applyDeltaSets(metamodelId, delta.sets);
+        COMMIT(undefined, false);
         writeTextualSyntax(metamodelId, { ...recordWithIds(record, elementIdsOf(lookupOf() as any, metamodelId)), ...(primary ? { primary } : {}) });
-        writeTextualEbnf(metamodelId, text);
+        // A line that did not run, or a property not set: the text is kept as a draft, the tab stays out of step.
+        writeTextualEbnf(metamodelId, text, outcome.failed === 0 && missed.length === 0);
         U.isProjectModified = true;
     } catch (e) {
         toast.error(`The EBNF could not be applied: ${e instanceof Error ? e.message : String(e)}`, 'Apply EBNF');
         return { ok: false, message: e instanceof Error ? e.message : String(e) };
     } finally {
-        COMMIT(undefined, false);
-        await sleep(0);
+        // The text and record written last are in the store, and in the undo step, before Apply returns.
+        await settleWrites();
         endUndoGroup();
     }
-    const message = outcome.failed > 0 ? `${outcome.failed} of ${delta.lines.length} line(s) did not run.` : `${delta.entries.length} change(s) applied.`;
-    if (outcome.failed > 0) toast.warning(message, 'Apply EBNF');
-    return { ok: outcome.failed === 0, message };
+    const message = outcome.failed > 0 ? `${outcome.failed} of ${delta.lines.length} line(s) did not run.`
+        : missed.length ? `Not set: ${missed.join(', ')}.` : `${delta.entries.length} change(s) applied.`;
+    if (outcome.failed > 0 || missed.length) toast.warning(message, 'Apply EBNF');
+    return { ok: outcome.failed === 0 && missed.length === 0, message };
 }
 
 /** The id of the EBNF tab of the metamodel `metamodelId` (R-TXT-92). */
@@ -585,7 +657,8 @@ export function openEbnfTab(metamodelId: string): boolean {
         group: 'models',
         closable: true,
         title: <div className="tab-title active-on-mouseenter" data-type="textual">{label()}</div>,
-        content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)} />,
+        content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)}
+                          draft={() => storedEbnfDraft(lookupOf(), metamodelId)} keepDraft={text => writeEbnfDraft(metamodelId, text)} />,
     };
     void DockManager.open('models', tab);
     return true;

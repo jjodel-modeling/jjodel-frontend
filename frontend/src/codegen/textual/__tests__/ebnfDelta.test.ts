@@ -22,6 +22,9 @@ const mm = (text: string): TextMetamodel => {
     return inv.metamodel;
 };
 const sorted = (xs: readonly string[]): string[] => [...xs].sort();
+let tiny2Mm: TextMetamodel | undefined;
+/** The metamodel of the Tiny template, read once (the inverse is the slow part of these tests). */
+const tiny2 = (): TextMetamodel => (tiny2Mm ??= mm(TINY2));
 
 describe('ebnfDelta', () => {
     it.each([['tiny2', TINY2], ['expr', EXPR]])('the templates parse with no error (%s)', (_n, text) => {
@@ -77,8 +80,22 @@ describe('ebnfDelta', () => {
         const d = ebnfDelta(mm(TINY2), mm(edited));
         expect(d.renames).toEqual([]);
         expect(d.entries).toEqual([{ kind: 'changed', element: 'feature', name: 'RangeType.lo', detail: 'lower 0' }]);
-        expect(d.lines).toEqual(['set RangeType.lo.lowerBound = 0']);
+        expect(d.lines).toEqual([]);
+        expect(d.sets).toEqual([{ owner: 'RangeType', feature: 'lo', prop: 'lowerBound', value: 0 }]);
     });
+
+    // The property changes are sets for the L proxy, never JjScript `set` lines: those do not run on M2 (lane probe).
+    it.each([
+        ['upperBound', TINY2.replace('{body+=Stmt_}', '[body=Stmt_]'), { owner: 'Program', feature: 'body', prop: 'upperBound', value: 1 }],
+        ['type', TINY2.replace('var=REF (* Decl *)', 'var=REF (* Program *)'), { owner: 'VarRef', feature: 'var', prop: 'type', value: 'Program' }],
+        ['containment', TINY2.replace('[":" type=Type_ (* 1 *)]', '[":" type=REF (* Type 1 *)]'), { owner: 'Decl', feature: 'type', prop: 'containment', value: false }],
+        ['superTypes', TINY2.replace(/^(Block .*;) \(\* extends Stmt \*\)$/m, '$1').replace('While | If | Assign | Block ;', 'While | If | Assign ;'), { owner: 'Block', prop: 'superTypes', value: [] }],
+        ['abstract', TINY2 + '(* abstract Block extends Stmt *)\n', { owner: 'Block', prop: 'abstract', value: true }],
+    ])('a %s change is a set of the matched element, no line', (_k, edited, set) => {
+        const d = ebnfDelta(tiny2(), mm(edited));
+        expect(d.sets).toEqual([set]);
+        expect(d.lines.filter(l => l.startsWith('set '))).toEqual([]);
+    }, 60_000);
 });
 
 describe('deletionReferences (R-TXT-94)', () => {
