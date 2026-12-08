@@ -12,7 +12,7 @@ import { styleTokenFault } from './annotations';
 import type { BlockOrigin, ConcreteGrammar, ExprOperator, GrammarNode, ObjectRule } from './concreteGrammar';
 import { endsInExpression } from './concreteGrammar';
 import type { Matcher } from './parser';
-import { firstSetsOf, word } from './parser';
+import { firstSetsOf, requiredPart, word } from './parser';
 import { featureKeyword } from './printer';
 
 export type StyleRule =
@@ -440,7 +440,7 @@ function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly wher
         switch (n.t) {
             case 'nl': return true;
             case 'seq': return n.items.reduce((b, x) => breaksAfter(x, b), before);
-            case 'opt': return before || breaksAfter(n.item, before);
+            case 'opt': return (!requiredPart(n) && before) || breaksAfter(n.item, before);
             case 'star': return before || breaksAfter(n.item, true);
             case 'alt': return n.alts.some(a => breaksAfter(a, before));
             case 'assign': return breaksAfter(n.item, before);
@@ -470,7 +470,8 @@ function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly wher
         switch (n.t) {
             case 'seq': walkSeq(n.items, after, atStart); return;
             case 'opt': {
-                const both = common(first(n.item).set, facing(after, atStart), reserved);
+                // P-2026-12-08-2216: a part of lower bound 1 is required, no decision is taken there (parser.ts `requiredPart`).
+                const both = requiredPart(n) ? [] : common(first(n.item).set, facing(after, atStart), reserved);
                 if (both.length) conflict(n, `${shownMatchers(both)} can both start the optional part and follow it`);
                 walk(n.item, after, atStart);
                 return;

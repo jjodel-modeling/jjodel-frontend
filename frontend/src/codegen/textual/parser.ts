@@ -519,6 +519,20 @@ const either = (xs: readonly string[]): string => {
     return shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}`;
 };
 
+/**
+ * P-2026-12-08-2216: an optional part whose feature has lower bound 1 or more (R-TXT-62, `[":" type=Type_ (* 1 *)]`) is
+ * required for the parser and the LL(1) check, which take no decision there; the printer still omits it when the
+ * feature is unset (R-TXT-5). Not a part a group filters (`where`) nor a name the parser may derive (`derive`). The bound
+ * is that of the feature's own assignment in the part, past its keywords and its block, never inside a repetition, a
+ * choice or another part.
+ */
+export function requiredPart(n: GrammarNode): boolean {
+    if (n.t !== 'opt' || n.where || n.derive) return false;
+    const holds = (x: GrammarNode): boolean =>
+        x.t === 'seq' || x.t === 'block' ? x.items.some(holds) : x.t === 'assign' && x.feat === n.feat && (x.bounds?.lower ?? 0) >= 1;
+    return holds(n.item);
+}
+
 /** The FIRST set and nullability of each node of `g`, memoised per node; a rule reached again while computing is taken as empty. */
 export function firstSetsOf(g: ConcreteGrammar): (n: GrammarNode) => First {
     const rules = new Map<string, ConcreteRule>(g.rules.map(r => [r.name, r]));
@@ -541,7 +555,8 @@ export function firstSetsOf(g: ConcreteGrammar): (n: GrammarNode) => First {
                 r = { set, nullable };
                 break;
             }
-            case 'opt': case 'star': r = { set: first(n.item).set, nullable: true }; break;
+            case 'opt': { const f = first(n.item); r = { set: f.set, nullable: !requiredPart(n) || f.nullable }; break; }
+            case 'star': r = { set: first(n.item).set, nullable: true }; break;
             case 'alt': {
                 const fs = n.alts.map(first);
                 r = { set: new Set(fs.flatMap(f => [...f.set])), nullable: fs.some(f => f.nullable) };
@@ -653,6 +668,9 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
     const fail = (expected: readonly string[], t: Token = peek()): never => {
         throw new ParseFailure(errorAt(t, `expected ${either(expected)}; found ${describeToken(t)}`));
     };
+    /** P-2026-12-08-2216: the message of a required part that is missing, naming its feature and the object's class. */
+    const missingPart = (n: GrammarNode, o: MutableObject | undefined, t: Token = peek()): string =>
+        `expected ${either(describeMatchers(first(n).set))} for the required "${n.t === 'opt' ? n.feat : ''}"${o ? ` of ${o.cls}` : ''}; found ${describeToken(t)}`;
 
     // D2a (report §3.3 C1, decision D2): under a cursor, the nodes tested at the first token at or after it, nullable ones
     // included, as items. Recording reads the parse and never steers it: without a cursor nothing here runs.
@@ -1178,6 +1196,15 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
         }
         if (n.empty.length && n.empty.every((s, k) => hit(peek(k), word(s)))) {
             if (nullableAll) { for (const _ of n.empty) take('punctuation'); b.closed = true; return; }
+            // P-2026-12-08-2216: an empty body where only required parts are mandatory misses them; it is read as empty.
+            const mandatory = items.filter(x => !first(x).nullable);
+            if (mandatory.every(requiredPart)) {
+                record(errorAt(peek(), missingPart(mandatory[0], o)));
+                recovered.add(o.id);
+                for (const _ of n.empty) take('punctuation');
+                b.closed = true;
+                return;
+            }
             fail(describeMatchers(first({ t: 'seq', items }).set));
         }
         const opener = peek();
@@ -1243,6 +1270,13 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
                 const t = peek();
                 let j = i;
                 while (j < items.length && !can(items[j]) && first(items[j]).nullable) j++;
+                // P-2026-12-08-2216: a required part that does not start here, before an item that does, is missing.
+                if (j < items.length && requiredPart(items[j]) && !can(items[j]) && items.slice(j + 1).some(x => can(x))) {
+                    guarded(frame, items[j], o);
+                    i = j + 1;
+                    stuck = -1;
+                    continue;
+                }
                 if (j < items.length && can(items[j])) {
                     guarded(frame, items[j], o);
                     i = repeats(items[j]) ? j : j + 1;
@@ -1279,7 +1313,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
             }
             const missing = items.slice(i).find(x => !first(x).nullable);
             if (missing) {
-                record(errorAt(peek(), `expected ${either(describeMatchers(first(missing).set))}; found ${describeToken(peek())}`));
+                record(errorAt(peek(), requiredPart(missing) ? missingPart(missing, o) : `expected ${either(describeMatchers(first(missing).set))}; found ${describeToken(peek())}`));
                 recovered.add(o.id);
             }
             for (const _ of n.close) take('punctuation');
@@ -1308,6 +1342,17 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
                 });
                 return;
             case 'opt':
+                if (requiredPart(n)) {
+                    // P-2026-12-08-2216: a required part is read when it starts here; otherwise it is missing, an error
+                    // that names the feature, and the rest of the object is read on.
+                    if (here() && lineOk()) need(itemsOf(n.item), can(n.item));
+                    if (can(n.item) && lineOk()) { within('item', { feature: n.feat }, () => run(n.item, o)); return; }
+                    const message = missingPart(n, o);
+                    record(errorAt(peek(), message));
+                    if (o) recovered.add(o.id);
+                    within('error', { message }, () => undefined);
+                    return;
+                }
                 if (here() && lineOk()) offer(itemsOf(n.item));
                 if (can(n.item) && lineOk()) within('item', { feature: n.feat }, () => run(n.item, o));
                 else if (n.derive && o) derives.set(o, n.derive);

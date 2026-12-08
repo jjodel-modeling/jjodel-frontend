@@ -18,6 +18,12 @@ function compile(program: string, sem = SEM): OpsemCompileResult & { objects: re
     return { ...compileOpsem(sem, tiny().mm, objects), objects };
 }
 
+/** P-2026-12-08-2216: a model the text no longer reads, a part of lower bound 1 missing, built from one it reads. */
+function compileWithout(program: string, cls: string, feature: string, sem = SEM): OpsemCompileResult & { objects: readonly TextObject[] } {
+    const objects = tiny().parse(program).map(o => (o.cls === cls ? { ...o, slots: Object.fromEntries(Object.entries(o.slots).filter(([k]) => k !== feature)) } : o));
+    return { ...compileOpsem(sem, tiny().mm, objects), objects };
+}
+
 const ids = (objects: readonly TextObject[], cls: string): string[] => objects.filter(o => o.cls === cls).map(o => o.id);
 const codes = (r: OpsemCompileResult): string[] => r.diagnostics.map(d => `${d.severity === 'warning' ? 'w:' : ''}${d.code}${d.object ? `[${d.object}]` : ''}`);
 const write = (r: OpsemCompileResult, op: string, attr: string): string => opsemDynText(r.dyn!.get(op)!.writes.get(attr)!);
@@ -144,7 +150,7 @@ describe('opsemCompile: blocks and navigation', () => {
     });
 
     it('the object is main when the start instance has no name', () => {
-        const r = compile('program { skip }');
+        const r = compileWithout('program p { skip }', 'Program', 'name');
         expect(r.trace!.object.name).toBe('main');
     });
 
@@ -188,7 +194,8 @@ describe('opsemCompile: model checks (memo §5)', () => {
     });
 
     it('domain: an empty range, a missing bound, an initial value outside the range', () => {
-        const [e, m, o] = ['var n : 3..1', 'var n : ..1', 'var n : 0..3 = 7'].map(v => compile(`program p { ${v} }`));
+        const [e, o] = ['var n : 3..1', 'var n : 0..3 = 7'].map(v => compile(`program p { ${v} }`));
+        const m = compileWithout('program p { var n : 0..1 }', 'RangeType', 'lo');
         expect([codes(e), codes(m), codes(o)]).toEqual([[`domain[${ids(e.objects, 'Var')[0]}]`], [`domain[${ids(m.objects, 'Var')[0]}]`], [`domain[${ids(o.objects, 'Var')[0]}]`]]);
         expect(compile('program p { var n : 0..3 = 3 var f : bool = true }').ok).toBe(true);
     });

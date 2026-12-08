@@ -194,12 +194,17 @@ describe('EBNF comments: typed references and bounds (R-TXT-61, R-TXT-62)', () =
         expect(rule('Link')).toContain('["from" from=REF (* Part *)]');
     });
 
-    it('the model text, the parse and the literals are the same with and without bounds', () => {
+    it('the model text, the parsed objects and the literals are the same with and without bounds; a missing required part is an error', () => {
         const objects = objectsOf(FIXTURE);
         const text = printTextModel(plain, objects).text;
         expect(printTextModel(withBounds, objects).text).toBe(text);
-        const read = (g: typeof plain) => { const r = parseText(text, g); return { objects: r.objects, errors: r.errors }; };
-        expect(read(withBounds)).toEqual(read(plain));
+        const read = (g: typeof plain) => parseText(text, g);
+        expect(read(withBounds).objects).toEqual(read(plain).objects);
+        expect(read(plain).errors).toEqual([]);
+        // P-2026-12-08-2216: `doc` has lower bound 1 and the parts print none: each one is an error that names it.
+        const missing = read(withBounds).errors.map(e => e.message);
+        expect(missing.length).toBeGreaterThan(0);
+        for (const m of missing) expect(m).toMatch(/for the required "doc" of /);
         const spans = concreteGrammarEbnfSpans(withBounds);
         expect(spans.literals.map(l => [l.text, l.src])).toEqual(concreteGrammarEbnfSpans(plain).literals.map(l => [l.text, l.src]));
         for (const l of spans.literals) expect(spans.text.slice(l.start, l.end)).toBe(l.text);
