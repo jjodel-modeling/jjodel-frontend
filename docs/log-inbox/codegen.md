@@ -327,3 +327,18 @@ Expected: the cascade follows the class identity, as R-TXT-77 requires for every
 Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result; not fixed there because ebnfImport.ts and the rename path were outside its file list.
 **Priority**: medium
 **Found in**: P-2026-12-06-1940
+
+## 2026-12-08 — fix(codegen): LL(1) check and parser honour lower bound 1 (P-2026-12-08-2216)
+**Prompt**: a bracketed part of lower bound 1 (R-TXT-62) is required in the LL(1) check and the parser: no warning on tiny2.ebnf, form 1 loses Assign.target, a missing required part is an error naming the feature
+**Files touched**: 681b2ba2a: frontend/src/codegen/textual/parser.ts, styleCheck.ts, __tests__/lowerBound.test.ts (new), __tests__/textual.test.ts, frontend/src/model/opsem/__tests__/opsemCompile.test.ts; closure: docs/log-inbox/codegen.md, docs/decisions.md (R-TXT-97), the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Tests red first (4 of 7). Out of scope, kept at GO: textual.test.ts (bounded parse now errs on doc) and two opsemCompile tests now build incomplete models from complete texts. Gates: typecheck 0, build 0, vitest only NAV2 mock and 2 dcnToEsm timeouts, codegen-lazy 0, addonly 0. Probe 3019 ALL GREEN: header no issues, `set := 3` one error at `:=`. R-TXT-97 not 71: 71 is the absence control of merge prompts, trunk reserves up to 96.
+**Prompt document name**: 2026-12-08 22:16
+
+**Ticket** (closes the ticket paragraph (1) of the P-2026-12-06-1940 entry): both LL(1) warnings of Tiny form 2 are gone.

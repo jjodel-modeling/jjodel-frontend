@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-08-2216
 Chat: C-2026-12-05-2352
 Front: codegen
 Lane: full (single session: short read, tests first, fix)
-Status: da eseguire
+Status: eseguito 2026-12-08 · lane ll1-lower-bound · 681b2ba2a · verifica visiva passata 2026-12-08 (chat, RC-23)
 Depends: none
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-08 22:15 (kept locally in request.md)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
