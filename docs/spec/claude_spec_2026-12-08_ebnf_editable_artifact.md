@@ -1,6 +1,7 @@
 ---
 title: The EBNF as an editable artifact, created from the project dashboard
 status: draft, direction ratified by Alfonso on 2026-12-08 22:19 («l'EBNF come primary artifact deve essere editato e non semplicemente importato, nella dashboard di progetto devo poter creare una nuova EBNF»), details R-TXT-90..96 written by the chat and approved with «vai» at 22:26
+target: 3.3 beta (the version in development; the import of 2026-12-04 is already in 3.3)
 amends: claude_spec_2026-12-04_ebnf_to_metamodel_import.md, claude_spec_2026-12-05_ebnf_text_as_master.md, claude_spec_2026-12-06_primary_artifact_per_language.md
 ---
 
