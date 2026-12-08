@@ -1350,6 +1350,9 @@ project-card .tip {
 
     .psb-item:hover .psb-item-action { opacity: 1; }
 
+    /* R-TXT-92 (P-2026-12-08-2230): the primary-artifact marker of a language row stays visible. */
+    .psb-item-action--primary { opacity: 1; }
+
     .psb-new {
       display: flex;
       align-items: center;

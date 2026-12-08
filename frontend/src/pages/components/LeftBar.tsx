@@ -379,6 +379,9 @@ function LeftBar(props: LeftBarProps): JSX.Element {
     const showGenerators = codegenOn && !consumer;
     const generatorBags: unknown[] = useSelector((state: any) =>
         (showGenerators ? pMetamodels.map(m => state?.idlookup?.[m.id]?._state) : []), shallowEqual);
+    // R-TXT-92 (P-2026-12-08-2230): which languages have the EBNF as primary artifact, read off the stored record.
+    const ebnfPrimary: boolean[] = useSelector((state: any) =>
+        (codegenOn ? pMetamodels.map(m => /"primary":"ebnf"/.test(String(state?.idlookup?.[m.id]?._state?.textSyntax ?? ''))) : []), shallowEqual);
     const generatorGroups = showGenerators
         ? pMetamodels.map((m, i) => ({ id: m.id, name: m.name, entries: generatorEntries({ [m.id]: { _state: generatorBags[i] } }, m.id) }))
         : [];
@@ -405,11 +408,13 @@ function LeftBar(props: LeftBarProps): JSX.Element {
         key: string,
         label: string,
         badge: 'M' | 'm' | 'T' | 'V',
-        items: Array<{ id: string; name: string }>,
+        items: Array<{ id: string; name: string; marker?: { icon: string; title: string; onClick: () => void } }>,
         onItemClick: (item: any) => void,
         onNewClick: () => void,
         newLabel: string,
         itemAction?: { icon: string; title: string; onClick: (item: any) => void },
+        // A second «New» row (P-2026-12-08-2230): Metamodels → «New EBNF».
+        extraNew?: { icon: string; label: string; onClick: () => void },
     ) => {
         const isCollapsed = !!collapsedSections[key];
         return (
@@ -428,6 +433,18 @@ function LeftBar(props: LeftBarProps): JSX.Element {
                         >
                             <span className={`psb-badge psb-badge--${badge}`}>{badge}</span>
                             <span className="psb-item-name">{item.name}</span>
+                            {/* R-TXT-92: the language's primary artifact, shown when it is not the metamodel; opens it. */}
+                            {item.marker && (
+                                <button
+                                    type="button"
+                                    className="psb-item-action psb-item-action--primary"
+                                    title={item.marker.title}
+                                    aria-label={item.marker.title}
+                                    onClick={(e) => { e.stopPropagation(); item.marker!.onClick(); }}
+                                >
+                                    <i className={`bi ${item.marker.icon}`} />
+                                </button>
+                            )}
                             {itemAction && (
                                 <button
                                     type="button"
@@ -448,6 +465,12 @@ function LeftBar(props: LeftBarProps): JSX.Element {
                         <i className="bi bi-plus" />
                         <span>{newLabel}</span>
                     </div>
+                    {extraNew && (
+                        <div className="psb-new" onClick={extraNew.onClick}>
+                            <i className={`bi ${extraNew.icon}`} />
+                            <span>{extraNew.label}</span>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -566,7 +589,13 @@ function LeftBar(props: LeftBarProps): JSX.Element {
 
                 {!consumer && renderSection(
                     'metamodels', 'Metamodels', 'M',
-                    pMetamodels.map(m => ({ id: m.id, name: m.name })),
+                    pMetamodels.map((m, i) => ({
+                        id: m.id, name: m.name,
+                        ...(ebnfPrimary[i] ? { marker: {
+                            icon: 'bi-braces', title: 'Primary artifact: EBNF. Open the EBNF',
+                            onClick: () => { if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openEbnfTab(m.id)); },
+                        } } : {}),
+                    })),
                     (m) => { const lm = pMetamodels.find(x => x.id === m.id); if (lm) DockManager.open2(lm); },
                     () => { if (project) createM2(project); },
                     'New metamodel',
@@ -576,6 +605,11 @@ function LeftBar(props: LeftBarProps): JSX.Element {
                         onClick: (m) => {
                             if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openNewModelTab(m.id));
                         },
+                    } : undefined,
+                    codegenOn ? {
+                        icon: 'bi-braces',
+                        label: 'New EBNF',
+                        onClick: () => { if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openNewEbnfDialog()); },
                     } : undefined,
                 )}
 

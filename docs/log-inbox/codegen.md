@@ -342,3 +342,21 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Prompt document name**: 2026-12-08 22:16
 
 **Ticket** (closes the ticket paragraph (1) of the P-2026-12-06-1940 entry): both LL(1) warnings of Tiny form 2 are gone.
+
+## 2026-12-08 — feat(codegen): EBNF as an editable artifact, «New EBNF» in the dashboard (P-2026-12-08-2230)
+**Prompt**: `claude_2026-12-08_2230_prompt_ebnf_editable_artifact.md`: spec R-TXT-90..96, A1..A6. «New EBNF» in the project dashboard (Empty, Template, From file, Paste), the EBNF in an editable tab saved with the project, Apply with delta preview, deletion confirmation, out-of-step indicator, one-step undo.
+**Files touched**: c23e41aac discovery; fccea5b18 `ebnfDelta.ts` + test; 8c94ab9f7 `ui/{EbnfTab,EbnfImportDialog}.{tsx,scss}`, `ui/{ebnfTemplates.ts,ebnfRaw.d.ts,openTextualTab.tsx}`, `model/opsem/__tests__/fixtures/expr/expr.ebnf`; a4f57bd86 `pages/components/LeftBar.tsx`, `pages/dashboard.scss`; f6eb6b887 `ebnfDrafts.ts` + test; 3a45f835a `ebnfDelta.ts`, `ui/{EbnfTab,openTextualTab}.tsx`, `common/libraries/saveProject.tsx`; closure: crops, decisions, inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 16 code files (RC-11, list above); out of the declared dirs: `saveProject.tsx`, accepted in chat 23:35. Decisions R-TXT-98..107 provisional. Gates: typecheck 0, build 0, textual + libraries 52 files 1611 passed; cascade.test.ts flaked once under load, 7/7 alone. Probes on 3020: 29/29 and crops 6/6, 0 page errors. Crops in docs/discovery/crops/2026-12-08_ebnf_*.png, overlays hidden. Status flip left to /status-flip.
+**Prompt document name**: 2026-12-08 22:30
+
+## 2026-12-08 — ticket: After a failed EBNF Apply the syntax record can be newer than the stored text
+**Ticket**: When a line of an Apply does not run, or a property is not set, `applyEbnf` (`codegen/textual/ui/openTextualTab.tsx`) now keeps the text as the unapplied draft (`_state.textEbnfDraft`, R-TXT-106), but still writes the syntax record built from that text (`writeTextualSyntax`). The stored applied text and the record then describe different grammars until the next complete Apply. Either keep the previous record on an incomplete Apply, or write the record from the elements that exist and say so.
+**Priority**: medium
+**Found in**: P-2026-12-08-2230

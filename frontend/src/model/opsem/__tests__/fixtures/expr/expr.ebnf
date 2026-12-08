@@ -1,0 +1,10 @@
+Model   ::= {Calc} ;
+Calc    ::= "calc" name=NAME "{" {lines+=Line} "}" ;
+Line    ::= "let" name=NAME ["=" value=Expr_ (* 1 *)] ;
+IntLit  ::= value=INT ; (* extends Expr *)
+VarRef  ::= var=REF (* Line *) ; (* extends Expr *)
+Expr_   ::= Sum ;
+Sum     ::= Term {("+" | "-") Term} ;
+Term    ::= Factor {("*" | "/") Factor} ;
+Factor  ::= {"-"} Atom ;
+Atom    ::= IntLit | VarRef | "(" Expr_ ")" ;

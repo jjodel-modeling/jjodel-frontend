@@ -36,6 +36,7 @@ import { SetRootFieldAction, U } from '../../joiner';
 import type { LProject } from '../../joiner';
 import { ProjectsApi } from '../../api/persistance';
 import { flushSemanticsDrafts, semanticsSaveNote } from '../../components/editor-v2/sim/semanticsDrafts';
+import { ebnfSaveNote, flushEbnfDrafts } from '../../codegen/textual/ebnfDrafts';
 
 /** La finestra oltre la quale il salvataggio si dichiara non arrivato. Era un
  *  `maxWait` locale in ognuna delle copie; qui e' esportata perche' il test la
@@ -61,6 +62,11 @@ export const SAVE_TIMEOUT_MS = 10 * 1000;
 export async function saveProjectWithFeedback(project: LProject | null | undefined): Promise<boolean> {
     if (!project) return false;
 
+    // P-2026-12-08-2230 (R-TXT-93): an unapplied EBNF draft is applied first, or stored as a draft when it does not
+    // parse or its losses are refused. Before the timer: the loss confirmation waits for the user, the save does not.
+    // `flushEbnfDrafts` does not throw: a flusher that does counts as a draft not applied.
+    const ebnfNote = ebnfSaveNote(await flushEbnfDrafts());
+
     SetRootFieldAction.new('isLoading', true);
     const timeout = setTimeout(() => {
         SetRootFieldAction.new('isLoading', false);
@@ -71,7 +77,7 @@ export async function saveProjectWithFeedback(project: LProject | null | undefin
     try {
         // P-2026-12-06-2335: an unsaved Semantics draft is saved first, as the editor's Save does, so the project holds
         // it; with lint errors it is saved anyway and the toast says so. Without a note the call is the one of before.
-        const note = semanticsSaveNote(flushSemanticsDrafts());
+        const note = [semanticsSaveNote(flushSemanticsDrafts()), ebnfNote].filter(Boolean).join(' ') || undefined;
         if (note) await ProjectsApi.save(project, { note });
         else await ProjectsApi.save(project);
         return true;

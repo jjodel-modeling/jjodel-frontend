@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-08-2230
 Chat: C-2026-12-05-2352
 Front: codegen
 Lane: full (Phase 1 discovery, hard stop only if a question has no single recommendation; Phase 2 in cascade)
-Status: da eseguire
+Status: eseguito 2026-12-08 · lane ebnf-editable-artifact · 3a45f835a · verifica visiva passata 2026-12-08 (chat, RC-23)
 Depends: none (P-2026-12-08-2216 runs in parallel on the LL(1) check, see Scope)
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-08 22:19 and «vai» at 22:26
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
