@@ -35,7 +35,7 @@ import { beginUndoGroup, endUndoGroup } from '../../../redux/reducer/reducer';
 import { buildPlanWorld } from '../../../jjscript/executor/planWorld';
 import { applyAsOneStep } from '../../../components/editor-v2/preview/PreviewBar';
 import { TEXTUAL_SYNTAX_KEY, textualLanguageNameOf, textualLanguageOf, textualOptionLabel } from '../../../components/editor-v2/dataManagerOption';
-import { createM1 } from '../../../pages/components/Navbar';
+import { createM1, createM2 } from '../../../pages/components/Navbar';
 import { JjScriptEvents } from '../../../events/registry';
 import { toast } from '../../../components/Toast/toastDispatch';
 import type { AppBarTabHooks } from '../../ui/generatorTabs';
@@ -44,10 +44,15 @@ import type { SyntaxAnnotations } from '../annotations';
 import { inverseEbnf } from '../ebnfInverse';
 import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
-import { elementIdsOf, storedSyntax, syntaxPatch } from '../syntaxRecord';
+import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
+import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import type { EbnfDelta, LostReference } from '../ebnfDelta';
+import type { InverseIssue } from '../ebnfInverse';
 import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
 import type { TextualSemanticsAccess } from './TextualTab';
 import EbnfImportDialog from './EbnfImportDialog';
+import type { EbnfImportDialogProps } from './EbnfImportDialog';
+import EbnfTab from './EbnfTab';
 
 /** The prefix of a Text tab's id. */
 export const TEXTUAL_TAB_PREFIX = 'txt_';
@@ -438,7 +443,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
             detail: { script: joined, commandCount: script.lines.length, mode: 'textual' },
         }));
         try {
-            outcome = await applyAsOneStep({ script: joined, modelId: metamodelId, world: buildPlanWorld(lookupOf() as any, metamodelId) });
+            // An empty text (R-TXT-90) gives an empty metamodel: nothing to run.
+            if (script.lines.length) outcome = await applyAsOneStep({ script: joined, modelId: metamodelId, world: buildPlanWorld(lookupOf() as any, metamodelId) });
         } finally {
             window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_END, {
                 detail: { status: outcome.failed === 0 ? 'completed' : 'error' },
@@ -447,6 +453,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
         COMMIT(undefined, false);
         // R-TXT-80 (P-2026-12-06-1940): a metamodel created from EBNF text has the grammar as its primary artifact.
         written = writeTextualSyntax(metamodelId, { ...recordWithIds(inv.record, elementIdsOf(lookupOf() as any, metamodelId)), primary: 'ebnf' });
+        // R-TXT-91 (P-2026-12-08-2230): the text is stored as the primary artifact, whatever the entry point.
+        writeTextualEbnf(metamodelId, text);
         U.isProjectModified = true;
         for (let i = 0; i < CANVAS_SETTLES; i++) {
             COMMIT(undefined, false);
@@ -468,4 +476,180 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
     if (outcome.failed > 0 || !written) toast.warning(message, 'Import from EBNF');
     else toast.success(`Metamodel built from EBNF: ${message}`, 'Import from EBNF');
     return { ran: true, message, lines: script.lines.length, applied: outcome.applied, failed: outcome.failed, ms, ebnf, difference };
+}
+
+/**
+ * Stores `text` as the EBNF of the metamodel `metamodelId` (R-TXT-92, P-2026-12-08-2230): one `state` assignment holding
+ * the key alone, as `writeTextualSemantics`; nothing when it is the stored text. The text stored is the last applied one.
+ */
+export function writeTextualEbnf(metamodelId: string, text: string): boolean {
+    const lookup = lookupOf();
+    if (!lookup[metamodelId]) return false;
+    if (text !== storedEbnf(lookup, metamodelId)) (LPointerTargetable.fromPointer(metamodelId as any) as any).state = { [TEXTUAL_EBNF_KEY]: text };
+    return true;
+}
+
+/** The text the metamodel's EBNF tab starts from: the stored one, else the canonical print (R-TXT-73), else empty. */
+export function baseEbnf(lookup: Record<string, any>, metamodelId: string): string {
+    return storedEbnf(lookup, metamodelId) ?? metamodelEbnf(lookup, metamodelId) ?? '';
+}
+
+/** What Apply would do with `text` (R-TXT-93, R-TXT-94): the delta, or the errors that block it, and what deletions lose. */
+export interface EbnfPlan {
+    readonly errors: readonly InverseIssue[];
+    readonly delta: EbnfDelta | null;
+    readonly lost: readonly LostReference[];
+}
+
+/** Plans `text` against the last applied text of `metamodelId`; no write. */
+export function planEbnf(metamodelId: string, text: string): EbnfPlan {
+    const lookup = lookupOf();
+    const after = inverseEbnf(text);
+    const errors = after.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip');
+    if (errors.length) return { errors, delta: null, lost: [] };
+    const before = inverseEbnf(baseEbnf(lookup, metamodelId));
+    const delta = ebnfDelta(before.metamodel, after.metamodel);
+    return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)) };
+}
+
+/**
+ * Apply (R-TXT-93, R-TXT-95): the delta of `text` against the last applied text, as one undo step. The renames first, on
+ * the elements resolved by their names before the edit, so their ids stay (R-TXT-77, A4); then the delta's JjScript
+ * lines through the preview's Apply, as `importEbnf` runs the import's; then the record keyed by the ids the elements
+ * now have, its primary kept, and the text. The caller has confirmed the losses (R-TXT-94). False, with nothing written,
+ * when the text has an error or names a new element the script cannot spell.
+ */
+export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok: boolean; message: string }> {
+    if (!lookupOf()[metamodelId]) return { ok: false, message: 'The metamodel is no longer in the project.' };
+    const plan = planEbnf(metamodelId, text);
+    if (!plan.delta) return { ok: false, message: 'The EBNF has errors.' };
+    const delta = plan.delta;
+    if (delta.issues.length) return { ok: false, message: delta.issues.join('\n') };
+    const ids0 = elementIdsOf(lookupOf() as any, metamodelId);
+    const idOf = (m: Readonly<Record<string, string>>, n: string) => Object.keys(m).find(k => m[k] === n);
+    const targets = delta.renames.map(r => {
+        if (r.element === 'feature') {
+            const [owner, name] = r.from.split('.');
+            return { id: Object.keys(ids0.features).find(k => ids0.features[k].owner === owner && ids0.features[k].name === name), to: r.to };
+        }
+        return { id: idOf(r.element === 'class' ? ids0.classes : ids0.enums, r.from), to: r.to };
+    });
+    const primary = readSyntax(lookupOf() as any, metamodelId).record?.primary;
+    const record = inverseEbnf(text).record;
+    let outcome = { applied: 0, failed: 0 };
+    const joined = delta.lines.join('\n');
+    beginUndoGroup();
+    U.userHasInteracted = true;
+    try {
+        for (const t of targets) if (t.id) (LPointerTargetable.fromPointer(t.id as any) as any).name = t.to;
+        COMMIT(undefined, false);
+        if (delta.lines.length) {
+            window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_START, { detail: { script: joined, commandCount: delta.lines.length, mode: 'textual' } }));
+            try {
+                outcome = await applyAsOneStep({ script: joined, modelId: metamodelId, world: buildPlanWorld(lookupOf() as any, metamodelId) });
+            } finally {
+                window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_END, { detail: { status: outcome.failed === 0 ? 'completed' : 'error' } }));
+            }
+            COMMIT(undefined, false);
+        }
+        writeTextualSyntax(metamodelId, { ...recordWithIds(record, elementIdsOf(lookupOf() as any, metamodelId)), ...(primary ? { primary } : {}) });
+        writeTextualEbnf(metamodelId, text);
+        U.isProjectModified = true;
+    } catch (e) {
+        toast.error(`The EBNF could not be applied: ${e instanceof Error ? e.message : String(e)}`, 'Apply EBNF');
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    } finally {
+        COMMIT(undefined, false);
+        await sleep(0);
+        endUndoGroup();
+    }
+    const message = outcome.failed > 0 ? `${outcome.failed} of ${delta.lines.length} line(s) did not run.` : `${delta.entries.length} change(s) applied.`;
+    if (outcome.failed > 0) toast.warning(message, 'Apply EBNF');
+    return { ok: outcome.failed === 0, message };
+}
+
+/** The id of the EBNF tab of the metamodel `metamodelId` (R-TXT-92). */
+export const ebnfTabId = (metamodelId: string): string => `${TEXTUAL_TAB_PREFIX}ebnf_${metamodelId}`;
+
+/** Opens, or brings forward, the EBNF tab of `metamodelId` (R-TXT-92); false when the dock or the metamodel is missing. */
+export function openEbnfTab(metamodelId: string): boolean {
+    if (!DockManager.dock || !metamodelId) return false;
+    const mm = lookupOf()[metamodelId];
+    if (!mm) return false;
+    const id = ebnfTabId(metamodelId);
+    const label = () => `${nameOf(lookupOf()[metamodelId]) ?? 'Unnamed'} · EBNF`;
+    const tab: TabData & AppBarTabHooks = {
+        appBarTitle: () => (lookupOf()[metamodelId] ? label() : null),
+        requestClose: () => { DockManager.closeTab(id); },
+        id,
+        group: 'models',
+        closable: true,
+        title: <div className="tab-title active-on-mouseenter" data-type="textual">{label()}</div>,
+        content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)} />,
+    };
+    void DockManager.open('models', tab);
+    return true;
+}
+
+/** The ids of the project's metamodels. */
+const metamodelIdsOf = (project: LProject | undefined): string[] => ((project as any)?.metamodels ?? []).map((m: any) => m?.id).filter((x: unknown): x is string => typeof x === 'string');
+
+/**
+ * «New EBNF» (R-TXT-90, R-TXT-91): a new metamodel `name`, built from `text` by `importEbnf` (empty text, empty
+ * metamodel), its text stored with primary `ebnf`, then its EBNF tab opened. One undo step: the creation and the import
+ * in one group. False when the project is missing or the metamodel did not reach the store.
+ */
+export async function createEbnfLanguage(name: string, text: string): Promise<EbnfImportResult | null> {
+    const project: LProject | undefined = (L.fromPointer(DUser.current) as any)?.project;
+    if (!project) return null;
+    const before = new Set(metamodelIdsOf(project));
+    let result: EbnfImportResult | null = null;
+    let id: string | undefined;
+    beginUndoGroup();
+    U.userHasInteracted = true;
+    try {
+        createM2(project, name || 'language_1');
+        for (let waited = 0; waited <= MODEL_WAIT_MS && !id; waited += 50) {
+            COMMIT(undefined, false);
+            await sleep(50);
+            id = metamodelIdsOf((L.fromPointer(DUser.current) as any)?.project).find(x => !before.has(x) && !!lookupOf()[x]);
+        }
+        if (id) result = await importEbnf(id, text);
+    } finally {
+        COMMIT(undefined, false);
+        await sleep(0);
+        endUndoGroup();
+    }
+    if (!id) {
+        toast.error('The language could not be created.', 'New EBNF');
+        return null;
+    }
+    openEbnfTab(id);
+    return result;
+}
+
+/** The root of the open «New EBNF» dialog, null when none is open. */
+let newEbnfRoot: Root | null = null;
+
+/** Opens «New EBNF» (R-TXT-90): the source dialog in its «new» mode, `createEbnfLanguage` on Create. One at a time. */
+export function openNewEbnfDialog(): boolean {
+    if (newEbnfRoot) return false;
+    const root = createRoot(document.createElement('div'));
+    newEbnfRoot = root;
+    const close = () => {
+        if (newEbnfRoot !== root) return;
+        newEbnfRoot = null;
+        setTimeout(() => root.unmount(), 0);
+    };
+    const props: EbnfImportDialogProps = {
+        mode: 'new',
+        onImport: async (text, name) => {
+            const r = await createEbnfLanguage(name ?? '', text);
+            close();
+            return r ?? { ran: false, message: 'The language could not be created.', lines: 0, applied: 0, failed: 0, ms: 0, ebnf: null, difference: null };
+        },
+        onClose: close,
+    };
+    root.render(<EbnfImportDialog {...props} />);
+    return true;
 }

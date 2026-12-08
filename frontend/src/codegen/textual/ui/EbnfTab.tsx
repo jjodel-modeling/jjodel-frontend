@@ -1,0 +1,197 @@
+/**
+ * EbnfTab: the EBNF of a language as an editable artifact (P-2026-12-08-2230; R-TXT-92..96). Monaco on the dialect
+ * Jjodel emits; the text reaches the metamodel only on Apply, or Ctrl/Cmd+S, which applies (R-TXT-93). While the text
+ * is typed it is read after a pause: its errors are markers and a list, and when it parses the delta against the last
+ * applied text is previewed (added, renamed, changed, deleted). A delta that deletes a referenced element asks first and
+ * lists what is lost (R-TXT-94). The toolbar says when text and metamodel are out of step (R-TXT-95); an Apply is one
+ * undo step, and an undo that restores the stored text brings an unedited editor back with it.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
+import Editor from '@monaco-editor/react';
+import type { OnMount } from '@monaco-editor/react';
+import type { DeltaEntry, LostReference } from '../ebnfDelta';
+import { TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import type { EbnfPlan } from './openTextualTab';
+import './EbnfTab.scss';
+
+export interface EbnfTabProps {
+    readonly metamodelId: string;
+    /** The last applied text: the stored one, else the canonical print. */
+    readonly base: () => string;
+    readonly plan: (text: string) => EbnfPlan;
+    readonly apply: (text: string) => Promise<{ ok: boolean; message: string }>;
+}
+
+type TextualMonacoModule = typeof import('./textualMonaco');
+
+/** The pause in typing after which the text is read (the inverse is not cheap on a long grammar). */
+const READ_DELAY_MS = 400;
+
+const KIND_ICON: Record<DeltaEntry['kind'], string> = {
+    added: 'bi-plus-circle',
+    renamed: 'bi-pencil',
+    changed: 'bi-arrow-repeat',
+    deleted: 'bi-dash-circle',
+};
+
+const lossText = (l: LostReference): string => `${l.element}: ${l.count} ${l.what}`;
+
+export function EbnfTab({ metamodelId, base, plan, apply }: EbnfTabProps) {
+    const stored = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_KEY] as string | undefined);
+    const [ui, setUi] = useState<TextualMonacoModule | null>(null);
+    const [applied, setApplied] = useState<string>(() => base());
+    const [text, setText] = useState<string>(applied);
+    const [read, setRead] = useState<{ text: string; plan: EbnfPlan } | null>(null);
+    const [confirming, setConfirming] = useState<readonly LostReference[] | null>(null);
+    const [running, setRunning] = useState(false);
+    const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+    const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+    const textRef = useRef(text);
+    textRef.current = text;
+
+    useEffect(() => { void import('./textualMonaco').then(m => setUi(m)); }, []);
+
+    // The stored text changed under the tab (an Apply, its undo): an editor not edited since follows it.
+    useEffect(() => {
+        const next = base();
+        setApplied(prev => {
+            if (textRef.current === prev && next !== prev) {
+                setText(next);
+                editorRef.current?.setValue(next);
+            }
+            return next;
+        });
+    }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        if (text === applied) { setRead(null); return; }
+        const timer = setTimeout(() => setRead({ text, plan: plan(text) }), READ_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [text, applied, plan]);
+
+    // The errors as markers in the editor.
+    useEffect(() => {
+        const monaco = monacoRef.current;
+        const model = editorRef.current?.getModel();
+        if (!monaco || !model) return;
+        const errors = read && read.text === text ? read.plan.errors : [];
+        monaco.editor.setModelMarkers(model, 'ebnf-apply', errors.map(e => ({
+            severity: monaco.MarkerSeverity.Error, message: e.message,
+            startLineNumber: e.line, startColumn: e.column, endLineNumber: e.line, endColumn: e.column + 1,
+        })));
+    }, [read, text]);
+
+    const current = read !== null && read.text === text;
+    const outOfStep = text !== applied;
+    const errors = current ? read.plan.errors : [];
+    const delta = current ? read.plan.delta : null;
+    const blocked = !!delta && delta.issues.length > 0;
+    const canApply = outOfStep && current && errors.length === 0 && !!delta && !blocked && !running;
+
+    const run = useCallback(async (confirmed: boolean) => {
+        if (!canApply || !read) return;
+        if (!confirmed && read.plan.lost.length) { setConfirming(read.plan.lost); return; }
+        setConfirming(null);
+        setRunning(true);
+        try {
+            const r = await apply(read.text);
+            if (r.ok) setApplied(base());
+        } finally {
+            setRunning(false);
+        }
+    }, [canApply, read, apply, base]);
+
+    const runRef = useRef(run);
+    runRef.current = run;
+
+    const onMount: OnMount = (editor, monaco) => {
+        editorRef.current = editor;
+        monacoRef.current = monaco;
+        // Save applies first (R-TXT-93): Ctrl/Cmd+S in the tab is Apply.
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void runRef.current(false); });
+    };
+
+    const status = !outOfStep ? 'In step with the metamodel'
+        : !current ? 'Reading…'
+        : errors.length ? `${errors.length} error${errors.length === 1 ? '' : 's'}: the metamodel stays as last applied`
+        : blocked ? delta!.issues[0]
+        : 'Not applied: the metamodel stays as last applied';
+
+    return (
+        <div className="ebnf-tab">
+            <div className="ebnf-tab__bar" role="toolbar" aria-label="EBNF">
+                <span className={'ebnf-tab__sync' + (outOfStep ? ' ebnf-tab__sync--out' : '')} role="status" title={status}>
+                    <i className={`bi ${outOfStep ? 'bi-exclamation-circle' : 'bi-check-circle'}`} aria-hidden="true" />
+                    {outOfStep ? 'Out of step' : 'In step'}
+                </span>
+                <span className="ebnf-tab__status">{status}</span>
+                <button type="button" className="ebnf-tab__apply" disabled={!canApply} onClick={() => void run(false)}
+                        title="Apply the text to the metamodel (Ctrl/Cmd+S)">
+                    <i className="bi bi-check2-square" aria-hidden="true" /> {running ? 'Applying…' : 'Apply'}
+                </button>
+            </div>
+            <div className="ebnf-tab__body">
+                <div className="ebnf-tab__editor">
+                    {ui && (
+                        <Editor width="100%" height="100%" language={ui.EBNF_LANGUAGE_ID} defaultValue={applied}
+                                theme={ui.TEXTUAL_THEME_ID} beforeMount={ui.registerTextualMonaco} onMount={onMount}
+                                onChange={v => setText(v ?? '')}
+                                options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false, readOnly: running,
+                                           fontFamily: "'IBM Plex Mono', Monaco, Consolas, monospace", renderLineHighlight: 'none' }} />
+                    )}
+                </div>
+                {outOfStep && current && (errors.length > 0 || (delta && delta.entries.length > 0)) && (
+                    <div className="ebnf-tab__side">
+                        {errors.length > 0 ? (
+                            <ul className="ebnf-tab__list" aria-label="Errors">
+                                {errors.map((e, i) => (
+                                    <li key={i} className="ebnf-tab__row ebnf-tab__row--error">
+                                        <button type="button" onClick={() => {
+                                            const p = { lineNumber: e.line, column: e.column };
+                                            editorRef.current?.setPosition(p);
+                                            editorRef.current?.revealPositionInCenter(p);
+                                            editorRef.current?.focus();
+                                        }}>
+                                            <i className="bi bi-x-circle" aria-hidden="true" />
+                                            <span className="ebnf-tab__at">{`${e.line}:${e.column}`}</span>
+                                            <span>{e.message}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <ul className="ebnf-tab__list" aria-label="Changes to apply">
+                                {delta!.entries.map((d, i) => (
+                                    <li key={i} className={`ebnf-tab__row ebnf-tab__row--${d.kind}`}>
+                                        <i className={`bi ${KIND_ICON[d.kind]}`} aria-hidden="true" />
+                                        <span className="ebnf-tab__kind">{d.kind}</span>
+                                        <span className="ebnf-tab__name">{d.from ? `${d.from} → ${d.name}` : d.name}</span>
+                                        {d.detail && <span className="ebnf-tab__detail">{d.detail}</span>}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                )}
+            </div>
+            {confirming && (
+                <div className="ebnf-tab__confirm" role="alertdialog" aria-labelledby="ebnf-tab-confirm-title">
+                    <div id="ebnf-tab-confirm-title" className="ebnf-tab__confirm-title">
+                        <i className="bi bi-exclamation-triangle" aria-hidden="true" /> Applying deletes referenced elements
+                    </div>
+                    <ul className="ebnf-tab__confirm-list">
+                        {confirming.map((l, i) => <li key={i}>{lossText(l)}</li>)}
+                    </ul>
+                    <div className="ebnf-tab__confirm-actions">
+                        <button type="button" className="ebnf-tab__btn" onClick={() => setConfirming(null)}>Cancel</button>
+                        <button type="button" className="ebnf-tab__btn ebnf-tab__btn--danger" onClick={() => void run(true)}>Delete and apply</button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default EbnfTab;

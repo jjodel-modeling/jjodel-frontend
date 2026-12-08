@@ -89,3 +89,64 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+// «New EBNF» (P-2026-12-08-2230): the language's name and the source chooser, above the editor.
+.ebnf-import__name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+
+    input {
+        flex: 1;
+        padding: 4px 8px;
+        border: 1px solid var(--color-border-secondary);
+        border-radius: 4px;
+        background: var(--color-bg-primary);
+        color: var(--color-text-primary);
+        font: inherit;
+    }
+}
+
+.ebnf-import__sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.ebnf-import__source {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+
+    &--on {
+        border-color: var(--color-border-primary);
+        background: var(--color-bg-secondary);
+        color: var(--color-text-primary);
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.6;
+    }
+}
+
+.ebnf-import__template {
+    padding: 3px 6px;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: 4px;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-size: 13px;
+}

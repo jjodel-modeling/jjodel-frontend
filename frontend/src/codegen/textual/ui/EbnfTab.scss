@@ -1,0 +1,168 @@
+// EbnfTab: the EBNF of a language as an editable artifact (P-2026-12-08-2230).
+
+.ebnf-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+}
+
+.ebnf-tab__bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--color-border-secondary);
+    font-size: 12px;
+    flex: none;
+}
+
+.ebnf-tab__sync {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-success);
+    white-space: nowrap;
+
+    &--out {
+        color: var(--color-warning);
+    }
+}
+
+.ebnf-tab__status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+}
+
+.ebnf-tab__apply,
+.ebnf-tab__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 4px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-size: 12px;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.ebnf-tab__btn--danger {
+    border-color: var(--color-error);
+    color: var(--color-error);
+}
+
+.ebnf-tab__body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.ebnf-tab__editor {
+    flex: 1;
+    min-width: 0;
+}
+
+.ebnf-tab__side {
+    width: 280px;
+    flex: none;
+    overflow: auto;
+    border-left: 1px solid var(--color-border-secondary);
+}
+
+.ebnf-tab__list {
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    font-size: 12px;
+}
+
+.ebnf-tab__row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 2px 8px;
+
+    button {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        width: 100%;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    &--added i { color: var(--color-success); }
+    &--renamed i,
+    &--changed i { color: var(--color-info); }
+    &--deleted i,
+    &--error i { color: var(--color-error); }
+}
+
+.ebnf-tab__kind {
+    width: 56px;
+    flex: none;
+    color: var(--color-text-secondary);
+}
+
+.ebnf-tab__name,
+.ebnf-tab__at {
+    font-family: 'IBM Plex Mono', Monaco, Consolas, monospace;
+}
+
+.ebnf-tab__detail {
+    color: var(--color-text-secondary);
+}
+
+.ebnf-tab__confirm {
+    position: absolute;
+    top: 40px;
+    right: 8px;
+    width: 320px;
+    padding: 12px;
+    border: 1px solid var(--color-error);
+    border-radius: 6px;
+    background: var(--color-bg-primary);
+    box-shadow: var(--shadow-md);
+    font-size: 12px;
+    z-index: 10;
+}
+
+.ebnf-tab__confirm-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-weight: 600;
+
+    i { color: var(--color-error); }
+}
+
+.ebnf-tab__confirm-list {
+    margin: 0 0 12px;
+    padding-left: 18px;
+}
+
+.ebnf-tab__confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
