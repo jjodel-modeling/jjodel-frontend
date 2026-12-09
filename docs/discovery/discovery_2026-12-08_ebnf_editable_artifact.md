@@ -97,3 +97,27 @@ Q6. Primary `metamodel` (R-TXT-96). Recommended: the same tab and Apply; the ini
 (R-TXT-73), stored on first Apply. Conflict rules of R-TXT-81 beyond that are not built here.
 
 Q7. Template for the expression grammar. Recommended: `fixtures/expr/expr.ebnf` beside `tiny2/`, both imported with `?raw`.
+
+## 2026-12-09 addendum
+
+Prompt P-2026-12-09-0655 (chat C-2026-12-05-2352): «New EBNF» opens the EBNF tab directly, no dialog (R-TXT-108, amends
+R-TXT-102). Short read of `openTextualTab.tsx` 290-340, 419-481, 643-728; `EbnfTab.tsx` whole; `EbnfImportDialog.tsx`
+whole; `LeftBar.tsx` 401-614; `Navbar.tsx` 88-110 (`createM2`); `DockManager.tsx` 75-151; `MetamodelTab.tsx` 151.
+
+- Callers of the dialog: `openNewEbnfDialog` (dashboard «New EBNF», `LeftBar.tsx:612`, the only `mode: 'new'` caller) and
+  the import mode from the tree row (`TreeViewContent.tsx:696`), Tools (`Navbar.tsx:1527`) and the new model tab
+  (`TextualTab.tsx:2906`). After the change the dialog keeps three callers; its `new` mode and `openNewEbnfDialog` have
+  none and stay (rule 9, `// TODO: cleanup`). No dashboard «Import from EBNF» entry exists: the import entries work
+  into an existing empty metamodel and are unchanged.
+- Naming: `createM2(project, 'language_1')` applies `U.increaseEndingNumber` against every metamodel name, so the next
+  free `language_N` comes from the existing rule.
+- Rename: the dashboard rows of metamodels have no rename (only Refactorings do) and no tab title is renamable; a
+  language is a metamodel, renamed in the Megamodel view (F2) and the tree. The EBNF tab title was a static string; it
+  now reads the name from the store, as `ScriptTabTitle`.
+- Undo, measured on 3021: one undo after «New metamodel» removes it and its canvas tab closes (`MetamodelTab.tsx:151`,
+  `closeTabsForEntity` when the model is gone); after «New EBNF» it removed the language and the canvas but left the
+  EBNF tab, whose id `txt_ebnf_<id>` is not among those `closeTabsForEntity` closes. `EbnfTab` now closes itself the
+  same way (optional `onGone`).
+- Monaco's `getLayoutInfo().contentLeft` and `getScrolledVisiblePosition` report 65 px in the EBNF tab while the text is
+  painted at 30 px (`.editor-scrollable`): a stylesheet of the app narrows the gutter. The empty-state line reads the
+  painted left.
