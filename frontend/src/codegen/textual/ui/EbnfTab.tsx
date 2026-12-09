@@ -15,6 +15,7 @@ import type { DeltaEntry, LostReference } from '../ebnfDelta';
 import { TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { saveAction, trackEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfPlan } from './openTextualTab';
+import { EBNF_TEMPLATES } from './ebnfTemplates';
 import './EbnfTab.scss';
 
 export interface EbnfTabProps {
@@ -27,6 +28,8 @@ export interface EbnfTabProps {
     readonly draft?: () => string | null;
     /** Stores `text` as the unapplied draft, or clears it with null (the project save, R-TXT-93). */
     readonly keepDraft?: (text: string | null) => Promise<boolean>;
+    /** Called once the metamodel is no longer in the store (an undo of «New EBNF», a deletion): closes the tab. */
+    readonly onGone?: () => void;
 }
 
 type TextualMonacoModule = typeof import('./textualMonaco');
@@ -43,11 +46,47 @@ const KIND_ICON: Record<DeltaEntry['kind'], string> = {
 
 const lossText = (l: LostReference): string => `${l.element}: ${l.count} ${l.what}`;
 
+/** The tab title: the language's name from the store, so a rename shows at once (as ScriptTab.tsx `ScriptTabTitle`). */
+export function EbnfTabTitle({ metamodelId, name }: { readonly metamodelId: string; readonly name: string }) {
+    const stored = useSelector((s: any) => s?.idlookup?.[metamodelId]?.name as string | undefined);
+    return <div className="tab-title active-on-mouseenter" data-type="textual">{stored ? `${stored} · EBNF` : name}</div>;
+}
+
+/** The part of the Monaco editor the sources of the tab use. */
+type DraftEditor = Pick<Parameters<OnMount>[0], 'getModel' | 'executeEdits' | 'pushUndoStop' | 'focus'>;
+
+/** True when the tab shows its empty state (R-TXT-108): the text is empty, not merely blank. */
+export const ebnfEmptyState = (text: string): boolean => text === '';
+
+/**
+ * Puts `value` in the editor as an edit of the whole text, so Ctrl/Cmd+Z in the editor takes it back, and in the tab's
+ * text (R-TXT-108): a draft, out of step until Apply (R-TXT-93). Nothing reaches the metamodel here.
+ */
+export function insertDraft(editor: DraftEditor | null, value: string, setText: (text: string) => void): void {
+    const model = editor?.getModel();
+    if (editor && model) {
+        editor.pushUndoStop();
+        editor.executeEdits('ebnf-source', [{ range: model.getFullModelRange(), text: value }]);
+        editor.pushUndoStop();
+        editor.focus();
+    }
+    setText(value);
+}
+
+/** Reads `file` and puts its text in the editor as `insertDraft` does; nothing without a file. */
+export async function loadEbnfFile(file: Pick<File, 'text'> | undefined, editor: DraftEditor | null, setText: (text: string) => void): Promise<void> {
+    if (!file) return;
+    insertDraft(editor, await file.text(), setText);
+}
+
 /** The R-TXT-94 question of the project save, which runs outside the tab: the same rows as the tab's confirmation. */
 const confirmLossOnSave = (lost: readonly LostReference[]): boolean =>
     window.confirm(`Saving applies the EBNF, which deletes referenced elements:\n\n${lost.map(lossText).join('\n')}\n\nOK deletes and applies; Cancel saves the text as an unapplied draft.`);
 
-export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: EbnfTabProps) {
+export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGone }: EbnfTabProps) {
+    const exists = useSelector((s: any) => !!s?.idlookup?.[metamodelId]);
+    // As MetamodelTab.tsx closes the canvas of a metamodel that is gone (R-TXT-108: one undo of «New EBNF» closes this tab too).
+    useEffect(() => { if (!exists) onGone?.(); }, [exists]); // eslint-disable-line react-hooks/exhaustive-deps
     const stored = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_KEY] as string | undefined);
     const storedDraft = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_DRAFT_KEY] as string | undefined);
     const [ui, setUi] = useState<TextualMonacoModule | null>(null);
@@ -60,6 +99,10 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
     const [running, setRunning] = useState(false);
     const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
     const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+    const fileRef = useRef<HTMLInputElement | null>(null);
+    const [templates, setTemplates] = useState(false);
+    // Where the editor's text column starts (after the gutter): the empty state is placed there.
+    const [contentLeft, setContentLeft] = useState<number | null>(null);
     const textRef = useRef(text);
     textRef.current = text;
 
@@ -138,6 +181,34 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
         monacoRef.current = monaco;
         // Save applies first (R-TXT-93): Ctrl/Cmd+S in the tab is Apply.
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void runRef.current(false); });
+        // The tab opens ready to type in (R-TXT-108: «New EBNF» lands here).
+        editor.focus();
+        // The painted left of the text column, read off the DOM: Monaco's layout info says 65 px where the text is painted
+        // at 30 (measured by the probe of P-2026-12-09-0655; a stylesheet of the app narrows the gutter).
+        const place = () => requestAnimationFrame(() => {
+            const dom = editor.getDomNode();
+            const text = dom?.querySelector('.editor-scrollable');
+            const host = dom?.closest('.ebnf-tab__editor');
+            if (text && host) setContentLeft(Math.round(text.getBoundingClientRect().left - host.getBoundingClientRect().left));
+        });
+        place();
+        editor.onDidLayoutChange(place);
+    };
+
+    // The template menu closes on Escape and on a click outside it.
+    useEffect(() => {
+        if (!templates) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTemplates(false); };
+        const onDown = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.('.ebnf-tab__empty-anchor')) setTemplates(false); };
+        document.addEventListener('keydown', onKey, true);
+        document.addEventListener('mousedown', onDown, true);
+        return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); };
+    }, [templates]);
+
+    const insertTemplate = (id: string) => {
+        setTemplates(false);
+        const t = EBNF_TEMPLATES.find(x => x.id === id);
+        if (t) insertDraft(editorRef.current, t.text, setText);
     };
 
     const status = !outOfStep ? 'In step with the metamodel'
@@ -167,6 +238,35 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
                                 onChange={v => setText(v ?? '')}
                                 options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false, readOnly: running,
                                            fontFamily: "'IBM Plex Mono', Monaco, Consolas, monospace", renderLineHighlight: 'none' }} />
+                    )}
+                    {/* R-TXT-108: the sources of «New EBNF», over the editor's first line while the text is empty; no layout shift. */}
+                    {ui && ebnfEmptyState(text) && !running && (
+                        <div className="ebnf-tab__empty" style={contentLeft !== null ? { left: contentLeft + 4 } : undefined}>
+                            <span>Start typing, or </span>
+                            <span className="ebnf-tab__empty-anchor">
+                                <button type="button" className="ebnf-tab__empty-link" aria-haspopup="menu" aria-expanded={templates}
+                                        onClick={() => setTemplates(o => !o)}>
+                                    insert a template
+                                </button>
+                                {templates && (
+                                    <ul className="ebnf-tab__menu" role="menu" aria-label="Templates">
+                                        {EBNF_TEMPLATES.map(t => (
+                                            <li key={t.id} role="none">
+                                                <button type="button" role="menuitem" onClick={() => insertTemplate(t.id)}>
+                                                    <i className="bi bi-file-earmark-text" aria-hidden="true" /> {t.label}
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </span>
+                            <span className="ebnf-tab__empty-sep" aria-hidden="true">·</span>
+                            <button type="button" className="ebnf-tab__empty-link" onClick={() => { setTemplates(false); fileRef.current?.click(); }}>
+                                load from file
+                            </button>
+                            <input ref={fileRef} type="file" accept=".ebnf,.txt,text/plain" hidden
+                                   onChange={e => { void loadEbnfFile(e.target.files?.[0], editorRef.current, setText); e.target.value = ''; }} />
+                        </div>
                     )}
                 </div>
                 {outOfStep && current && (errors.length > 0 || (delta && delta.entries.length > 0)) && (

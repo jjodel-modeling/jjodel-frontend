@@ -609,7 +609,7 @@ function LeftBar(props: LeftBarProps): JSX.Element {
                     codegenOn ? {
                         icon: 'bi-braces',
                         label: 'New EBNF',
-                        onClick: () => { if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openNewEbnfDialog()); },
+                        onClick: () => { if (CODEGEN_BUILD) void import('../../codegen/textual/ui/openTextualTab').then(t => t.newEbnfLanguage()); },
                     } : undefined,
                 )}
 

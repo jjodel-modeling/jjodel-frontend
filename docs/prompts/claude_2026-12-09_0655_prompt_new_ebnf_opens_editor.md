@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-09-0655
 Chat: C-2026-12-05-2352
 Front: codegen
 Lane: full (short read, tests first, fix; hard-stop for the visual GO)
-Status: da eseguire
+Status: eseguito 2026-12-09 · lane ebnf-new-opens-editor · e8f6d1f32 · verifica visiva passata 2026-12-09 (chat, RC-23)
 Depends: P-2026-12-08-2230 (merged, trunk d0dff2715)
 Request: Alfonso, chat C-2026-12-05-2352, 2026-12-09 06:53 («invece di aprire un modale come questo, aprire direttamente l'editor EBNF», on a screenshot of the «New EBNF» dialog)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
