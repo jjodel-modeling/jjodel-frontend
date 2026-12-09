@@ -78,11 +78,12 @@
 }
 
 // R-TXT-108: the empty state sits over the editor's first line, after the gutter, so it takes no room of its own and
-// its removal shifts nothing. Clicks reach the editor except on the two links.
+// its removal shifts nothing. Clicks reach the editor except on the two links. `left` is the editor's text column, set
+// inline from Monaco's layout; this value is the fallback before the editor mounts.
 .ebnf-tab__empty {
     position: absolute;
     top: 0;
-    left: 68px;
+    left: 34px;
     display: flex;
     align-items: center;
     gap: 4px;

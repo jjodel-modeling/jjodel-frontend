@@ -660,7 +660,8 @@ export function openEbnfTab(metamodelId: string): boolean {
         // The name from the store (R-TXT-108): a rename of the language (megamodel, tree) shows in the tab at once.
         title: <EbnfTabTitle metamodelId={metamodelId} name={label()} />,
         content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)}
-                          draft={() => storedEbnfDraft(lookupOf(), metamodelId)} keepDraft={text => writeEbnfDraft(metamodelId, text)} />,
+                          draft={() => storedEbnfDraft(lookupOf(), metamodelId)} keepDraft={text => writeEbnfDraft(metamodelId, text)}
+                          onGone={() => { DockManager.closeTab(id); }} />,
     };
     void DockManager.open('models', tab);
     return true;

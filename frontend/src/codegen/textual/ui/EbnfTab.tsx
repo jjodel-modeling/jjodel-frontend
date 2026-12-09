@@ -28,6 +28,8 @@ export interface EbnfTabProps {
     readonly draft?: () => string | null;
     /** Stores `text` as the unapplied draft, or clears it with null (the project save, R-TXT-93). */
     readonly keepDraft?: (text: string | null) => Promise<boolean>;
+    /** Called once the metamodel is no longer in the store (an undo of «New EBNF», a deletion): closes the tab. */
+    readonly onGone?: () => void;
 }
 
 type TextualMonacoModule = typeof import('./textualMonaco');
@@ -81,7 +83,10 @@ export async function loadEbnfFile(file: Pick<File, 'text'> | undefined, editor:
 const confirmLossOnSave = (lost: readonly LostReference[]): boolean =>
     window.confirm(`Saving applies the EBNF, which deletes referenced elements:\n\n${lost.map(lossText).join('\n')}\n\nOK deletes and applies; Cancel saves the text as an unapplied draft.`);
 
-export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: EbnfTabProps) {
+export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGone }: EbnfTabProps) {
+    const exists = useSelector((s: any) => !!s?.idlookup?.[metamodelId]);
+    // As MetamodelTab.tsx closes the canvas of a metamodel that is gone (R-TXT-108: one undo of «New EBNF» closes this tab too).
+    useEffect(() => { if (!exists) onGone?.(); }, [exists]); // eslint-disable-line react-hooks/exhaustive-deps
     const stored = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_KEY] as string | undefined);
     const storedDraft = useSelector((s: any) => s?.idlookup?.[metamodelId]?._state?.[TEXTUAL_EBNF_DRAFT_KEY] as string | undefined);
     const [ui, setUi] = useState<TextualMonacoModule | null>(null);
@@ -96,6 +101,8 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
     const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
     const fileRef = useRef<HTMLInputElement | null>(null);
     const [templates, setTemplates] = useState(false);
+    // Where the editor's text column starts (after the gutter): the empty state is placed there.
+    const [contentLeft, setContentLeft] = useState<number | null>(null);
     const textRef = useRef(text);
     textRef.current = text;
 
@@ -176,6 +183,16 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void runRef.current(false); });
         // The tab opens ready to type in (R-TXT-108: «New EBNF» lands here).
         editor.focus();
+        // The painted left of the text column, read off the DOM: Monaco's layout info says 65 px where the text is painted
+        // at 30 (measured by the probe of P-2026-12-09-0655; a stylesheet of the app narrows the gutter).
+        const place = () => requestAnimationFrame(() => {
+            const dom = editor.getDomNode();
+            const text = dom?.querySelector('.editor-scrollable');
+            const host = dom?.closest('.ebnf-tab__editor');
+            if (text && host) setContentLeft(Math.round(text.getBoundingClientRect().left - host.getBoundingClientRect().left));
+        });
+        place();
+        editor.onDidLayoutChange(place);
     };
 
     // The template menu closes on Escape and on a click outside it.
@@ -224,7 +241,7 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft }: Eb
                     )}
                     {/* R-TXT-108: the sources of «New EBNF», over the editor's first line while the text is empty; no layout shift. */}
                     {ui && ebnfEmptyState(text) && !running && (
-                        <div className="ebnf-tab__empty">
+                        <div className="ebnf-tab__empty" style={contentLeft !== null ? { left: contentLeft + 4 } : undefined}>
                             <span>Start typing, or </span>
                             <span className="ebnf-tab__empty-anchor">
                                 <button type="button" className="ebnf-tab__empty-link" aria-haspopup="menu" aria-expanded={templates}
