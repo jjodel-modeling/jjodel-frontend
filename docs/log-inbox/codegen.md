@@ -360,3 +360,17 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Ticket**: When a line of an Apply does not run, or a property is not set, `applyEbnf` (`codegen/textual/ui/openTextualTab.tsx`) now keeps the text as the unapplied draft (`_state.textEbnfDraft`, R-TXT-106), but still writes the syntax record built from that text (`writeTextualSyntax`). The stored applied text and the record then describe different grammars until the next complete Apply. Either keep the previous record on an incomplete Apply, or write the record from the elements that exist and say so.
 **Priority**: medium
 **Found in**: P-2026-12-08-2230
+
+## 2026-12-09 — feat(codegen): New EBNF opens the EBNF editor directly, no modal (P-2026-12-09-0655)
+
+**Prompt**: `claude_2026-12-09_0655_prompt_new_ebnf_opens_editor.md`: «New EBNF» creates the language and opens its EBNF tab, sources move to the tab's empty state (R-TXT-108, amends R-TXT-102).
+**Files touched**: bc5ae8d9c, e8f6d1f32: `frontend/src/pages/components/LeftBar.tsx` (one line), `frontend/src/codegen/textual/ui/openTextualTab.tsx`, `ui/EbnfTab.tsx`, `ui/EbnfTab.scss`, tests; ae9a3effa: discovery addendum; closure: this entry, R-TXT-108, three crops, Status flip
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors, build exit 0; vitest textual+pages+libraries 1687 passed, 1 failed = known `cascade.test.ts` timeout under load, 7/7 alone. Mutation bench 7/7 killed. Probe 3021: 24/24, 0 page errors.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, RC-23 on the probe (24/24) and the crop list, 2026-12-09
+**Notes**: Closure written by the chat after the session hit the context ceiling (handoff in the lane folder). Adopted as recommended, unattended: Import from EBNF unchanged (three callers keep the dialog); rename where metamodels rename, tab title follows; dialog `new` mode kept with TODO cleanup; no toast for an empty language.
+**Prompt document name**: 2026-12-09 06:55
