@@ -54,7 +54,7 @@ import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
 import type { TextualSemanticsAccess } from './TextualTab';
 import EbnfImportDialog from './EbnfImportDialog';
 import type { EbnfImportDialogProps } from './EbnfImportDialog';
-import EbnfTab from './EbnfTab';
+import EbnfTab, { EbnfTabTitle } from './EbnfTab';
 
 /** The prefix of a Text tab's id. */
 export const TEXTUAL_TAB_PREFIX = 'txt_';
@@ -476,7 +476,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
         ? `${outcome.failed} of ${script.lines.length} line(s) did not run.`
         : !written ? 'The metamodel was built; its syntax record was not written.' : `${script.lines.length} line(s) run in ${ms} ms.`;
     if (outcome.failed > 0 || !written) toast.warning(message, 'Import from EBNF');
-    else toast.success(`Metamodel built from EBNF: ${message}`, 'Import from EBNF');
+    // An empty text is «New EBNF» (R-TXT-108): the tab that opens is the feedback, no «built» toast.
+    else if (text.trim()) toast.success(`Metamodel built from EBNF: ${message}`, 'Import from EBNF');
     return { ran: true, message, lines: script.lines.length, applied: outcome.applied, failed: outcome.failed, ms, ebnf, difference };
 }
 
@@ -656,7 +657,8 @@ export function openEbnfTab(metamodelId: string): boolean {
         id,
         group: 'models',
         closable: true,
-        title: <div className="tab-title active-on-mouseenter" data-type="textual">{label()}</div>,
+        // The name from the store (R-TXT-108): a rename of the language (megamodel, tree) shows in the tab at once.
+        title: <EbnfTabTitle metamodelId={metamodelId} name={label()} />,
         content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)}
                           draft={() => storedEbnfDraft(lookupOf(), metamodelId)} keepDraft={text => writeEbnfDraft(metamodelId, text)} />,
     };
@@ -673,6 +675,11 @@ const metamodelIdsOf = (project: LProject | undefined): string[] => ((project as
  * in one group. False when the project is missing or the metamodel did not reach the store.
  */
 export async function createEbnfLanguage(name: string, text: string): Promise<EbnfImportResult | null> {
+    return (await buildEbnfLanguage(name, text))?.result ?? null;
+}
+
+/** The language `createEbnfLanguage` builds, with its id; null when the project is missing or it did not reach the store. */
+async function buildEbnfLanguage(name: string, text: string): Promise<{ id: string; result: EbnfImportResult | null } | null> {
     const project: LProject | undefined = (L.fromPointer(DUser.current) as any)?.project;
     if (!project) return null;
     const before = new Set(metamodelIdsOf(project));
@@ -698,9 +705,29 @@ export async function createEbnfLanguage(name: string, text: string): Promise<Eb
         return null;
     }
     openEbnfTab(id);
-    return result;
+    return { id, result };
 }
 
+/** True while `newEbnfLanguage` is creating: a second click creates nothing. */
+let creatingLanguage = false;
+
+/**
+ * «New EBNF» of the dashboard (P-2026-12-09-0655, R-TXT-108, amends R-TXT-102): no dialog. A new language named by the
+ * next-free-name rule of `createM2` (`language_N`), primary `ebnf`, an empty applied text and an empty metamodel, as
+ * one undo step; its EBNF tab opens, where the sources are (EbnfTab's empty state). The id, or null when the project is
+ * missing, the language did not reach the store, or another «New EBNF» is still creating.
+ */
+export async function newEbnfLanguage(): Promise<string | null> {
+    if (creatingLanguage) return null;
+    creatingLanguage = true;
+    try {
+        return (await buildEbnfLanguage('language_1', ''))?.id ?? null;
+    } finally {
+        creatingLanguage = false;
+    }
+}
+
+// TODO: cleanup: no caller since P-2026-12-09-0655 («New EBNF» runs `newEbnfLanguage`); kept by rule 9.
 /** The root of the open «New EBNF» dialog, null when none is open. */
 let newEbnfRoot: Root | null = null;
 

@@ -72,8 +72,80 @@
 }
 
 .ebnf-tab__editor {
+    position: relative;
     flex: 1;
     min-width: 0;
+}
+
+// R-TXT-108: the empty state sits over the editor's first line, after the gutter, so it takes no room of its own and
+// its removal shifts nothing. Clicks reach the editor except on the two links.
+.ebnf-tab__empty {
+    position: absolute;
+    top: 0;
+    left: 68px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    font-size: 11px;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.ebnf-tab__empty-anchor {
+    position: relative;
+}
+
+.ebnf-tab__empty-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    pointer-events: auto;
+
+    &:hover,
+    &:focus-visible {
+        color: var(--color-text-primary);
+    }
+}
+
+.ebnf-tab__menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin: 2px 0 0;
+    padding: 4px 0;
+    min-width: 180px;
+    list-style: none;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 4px;
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-md);
+    pointer-events: auto;
+
+    button {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 4px 10px;
+        border: none;
+        background: transparent;
+        color: var(--color-text-primary);
+        font-size: 12px;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: var(--color-accent-subtle);
+        }
+    }
 }
 
 .ebnf-tab__side {
