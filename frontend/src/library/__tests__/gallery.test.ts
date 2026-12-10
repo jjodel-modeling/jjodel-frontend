@@ -44,12 +44,15 @@ const EXPECTED: Record<string, { metamodels: string[]; models: Record<string, nu
     'state-machine': { metamodels: ['statemachine'], models: { 'sample-StateMachine': 10 } },
     graph: { metamodels: ['Graph'], models: { 'sample-Graph': 11 } },
     shapes: { metamodels: ['Shapes'], models: { 'sample-Shapes': 4 } },
+    'book-traffic-light': { metamodels: ['StateMachine'], models: { TrafficLight: 7 } },
+    'book-traffic-light-initial-state': { metamodels: ['StateMachine'], models: { TrafficLight: 7 } },
     turnstile: { metamodels: ['DemoESM'], models: { demoESM: 10 } },
     'petri-producer-consumer': { metamodels: ['DemoPetri'], models: { demoNet: 13, producerConsumer: 19 } },
 };
 /** The tier of each entry, in catalog order: the order of the cards. */
 const TIERS: Record<string, string> = {
     library: 'template', 'families-persons': 'template', 'state-machine': 'template', graph: 'template', shapes: 'template',
+    'book-traffic-light': 'template', 'book-traffic-light-initial-state': 'template',
     turnstile: 'example', 'petri-producer-consumer': 'example',
 };
 
@@ -63,6 +66,8 @@ const CARDS: Record<string, { level: string; concepts: string[] }> = {
     'state-machine': { level: 'intermediate', concepts: ['enumerations', 'containment', 'validation'] },
     graph: { level: 'beginner', concepts: ['references', 'containment'] },
     shapes: { level: 'beginner', concepts: ['inheritance', 'containment'] },
+    'book-traffic-light': { level: 'beginner', concepts: ['containment', 'inheritance', 'references', 'validation'] },
+    'book-traffic-light-initial-state': { level: 'intermediate', concepts: ['inheritance', 'simulation'] },
     turnstile: { level: 'intermediate', concepts: ['code-generation', 'simulation'] },
     'petri-producer-consumer': { level: 'advanced', concepts: ['code-generation', 'references', 'simulation'] },
 };
@@ -78,6 +83,8 @@ const VIEWPOINTS: Record<string, Record<string, string[]>> = {
     'state-machine': { StateMachine: ['State:edge', 'State:graphVertex', 'State:vertex', 'State:vertex', 'State:vertex', 'StateMachine:vertex', 'Transition:edge', 'Transition:edge'] },
     graph: { Graph: ['Edge:edge', 'Graph:vertex', 'Node:vertex'] },
     shapes: { Shapes: ['Canvas:graphVertex', 'Circle:vertex', 'Square:vertex'] },
+    'book-traffic-light': { 'Traffic Light': ['State:vertex', 'Transition:edge'] },
+    'book-traffic-light-initial-state': { 'Traffic Light': ['State:vertex', 'Transition:edge'] },
     turnstile: { 'Turnstile statechart': ['Event:vertex', 'Initial:vertex', 'State:vertex', 'Terminal:vertex', 'Transition:edge', 'Transition:edge'] },
     'petri-producer-consumer': { 'Petri net': ['Arc:edge', 'Arc:edge', 'InhibitorArc:edge', 'Place:vertex', 'Transition:vertex'] },
 };
@@ -119,7 +126,7 @@ const objectsOfType = (lookup: Lookup, modelId: string, className: string) =>
 const modelNamed = (lookup: Lookup, name: string) => ofClass(lookup, 'DModel').find(m => !m.isMetamodel && m.name === name);
 
 describe('the gallery of the catalog', () => {
-    it('is catalog version 2 with five templates then two examples, in that order (mutant: a tier swapped or an entry moved)', () => {
+    it('is catalog version 2 with seven templates then two examples, in that order (mutant: a tier swapped or an entry moved)', () => {
         expect(catalog.version).toBe(2);
         expect(GALLERY.map(e => [e.id, e.tier])).toEqual(Object.entries(TIERS));
     });
