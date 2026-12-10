@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-1500
 Chat: C-2026-12-10-1315
 Front: multi-tab
 Lane: full (two-phase: Phase 1 delta check with report and hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane full · 56f5d2fbd · merged c0d19dd0d (P-2026-12-10-1528, resolved: load-induced vitest timeout) · log entry in docs/log-inbox/multi-tab.md
 Depends: none (independent of P-2026-12-10-1501)
 Request: https://claude.ai/code/session_01DQt9R41VBFzML3yyoUgmU6 · Alfonso, chat C-2026-12-10-1315, 2026-12-10 14:56 «Confermo le tue raccomandazioni» (R-LN-1..7, R-GEN-45)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
