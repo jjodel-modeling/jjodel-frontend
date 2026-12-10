@@ -6,7 +6,7 @@ Front: multi-tab
 Lane: discovery (read-only, Phase 1 only, hard stop)
 Status: da eseguire
 Depends: none
-Request: Alfonso, chat C-2026-12-10-1315, 2026-12-10 13:20 («si» to the discovery), launch approved 14:27
+Request: https://claude.ai/code/session_01DQt9R41VBFzML3yyoUgmU6 · Alfonso, chat C-2026-12-10-1315, 2026-12-10 13:20 («si» to the discovery), launch approved 14:27
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 Worktree: `~/jjodel-w-langnav`, branch `language-navigator-discovery`, cut from `alfonso-frontend-jjtl` at the commit that adds this prompt. Model and tier as pinned (RC-16). No critical-zone go-ahead: nothing in CLAUDE.md §3.2 may be modified. Before anything else: `pwd`, branch, `git log -1` and `git status` are as stated here. Otherwise stop.
 
