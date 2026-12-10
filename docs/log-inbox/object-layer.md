@@ -198,3 +198,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Read only, nothing executed. Findings: entry/next values lost in a private memo; no span ends, a binary guard's at is its operator; navigator opens Semantics in the model-less LanguageTextTab. Recommended: Model view on gcd2 first, SVG + dagre (existing dep), selector inside SemanticsEditor. Eight questions in report §10. Report and Status flip in one docs commit as the prompt asked; this inbox entry in its own.
 **Prompt document name**: 2026-12-10 19:00
+
+## 2026-12-10 — feat: Model view of a JjSem semantics, slice 1 (P-2026-12-10-2045)
+**Prompt**: `claude_2026-12-10_2045_prompt_jjsem_model_view.md`: read-only Model view of a JjSem semantics on one M1 model (Tiny `gcd2`), R-OPS-13..20; Fragments out of scope.
+**Files touched**: `3e230db05`: `opsemTypes.ts`, `opsemParse.ts`, `opsemCompile.ts`, `opsemGraph.ts` (new), `__tests__/opsemGraph.test.ts` (new), `OpsemGraphView.tsx` + `.scss` (new), `TextualTab.tsx`. Docs commit: 4 crops `docs/discovery/crops/jjsem_model_view_*.png`, Status flip of the prompt; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: 8 code files, all named in the prompt's DOVE. gcd2 hides three dashed edges (w→done, a1→w, a2→w), not four as the discovery said. Probe found the SVG at natural size clipped in its pane: now fitted (viewBox meet, max natural size); at the probe's 710 px tab it scales to ~0.4, labels small. Gates: typecheck 0, build 0, dagre not added to the main chunk; tests 1672 green, 9 load timeouts green on rerun (55/55). Mutation bench in the commit message.
+**Prompt document name**: 2026-12-10 20:45
