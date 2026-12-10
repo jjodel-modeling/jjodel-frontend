@@ -392,3 +392,52 @@ Probes and their outputs, not committed, in `/Users/alfonso/.jjodel-lanes/P-2026
 `portorder_probe2.txt` (approach key, locus, bench), `_tmp_portorder_probe3.test.ts` → `portorder_probe3.txt`
 (per-edge crossings, combined option, blast radius). The copies in the worktree were deleted after checking that the
 lane copies are byte-identical (`cmp`).
+
+## 11. Addendum, Phase 2 pre-check (session ef4cd89d, 2026-12-10 14:21-14:30)
+
+The GO of 14:02 put the target-side switch in `useAutoAnchor.ts` (after `chooseEdgeSides`) and, by the chat decision of
+14:22, possibly in `jjomTransformers.computeOptimalHandles`. The pre-check required before coding falsifies the premise
+that a switch there reaches the §6.2 numbers. No code written.
+
+**Load path.** `chooseEdgeSides(FSM{120,40,186,110}, T{x,500,200,70})` gives `right->top` only for T.x 230..236
+(1 px scan 60..360 at step 10, refined; `probe/loadpath_probe.txt`, `loadpath_probe2.txt`). Below 230 it gives
+`bottom->top`, above 236 `bottom->left`.
+
+**Where scene B comes from.** In the real pipeline the `right` source side of `FSM.transition` is produced by the
+render-time capacity spill, `portDistribution.ts` STEP 2bis (FSM bottom holds 5 endpoints, capacity 4), not by any side
+choice: for T.x 200..236 the load sides are `bottom->top` and `computePortDistribution` returns `right-0 -> top-0`, the
+screenshot's shape (4 crossings). At T.x 140 (the §4 fixture) the spill moves `FSM.ownedState` instead, so scene B as
+defined in §4 is not reachable through the pipeline with these sizes.
+
+**Consequence.** `useAutoAnchor` and `computeOptimalHandles` run before the spill. A switch there decides on the
+pre-spill pair `bottom->top`, switches to `bottom->left`, the spill then moves the source to `right`, and the edge
+becomes `right->left` with 5 crossings (polyline `[[310,95],[334,95],[334,262],[111,262],[111,535],[216,535]]`).
+
+**Crossings, total over the scene** (`probe/_tmp_loadpath_probe4.test.ts` -> `loadpath_probe4.txt`; same counter and
+lane pipeline as §6; load sides and `computeGeometricAnchorsForAllEdges` sides give identical rows):
+
+| T.x | today | sort alone | sort, key only inside own extent | combined, switch before spill (GO site) | combined, switch after spill |
+|---|---|---|---|---|---|
+| 100 | 1 | 1 | 1 | 1 | 1 |
+| 140 | 1 | 1 | 1 | 1 | 1 |
+| 170 | 3 | 3 | 3 | 1 | 1 |
+| 200 | 4 | 0 | 4 | **5** | 0 |
+| 220 | 4 | 0 | 4 | **5** | 0 |
+| 230 | 4 | 0 | 4 | 0 | 0 |
+| 236 | 4 | 0 | 4 | 0 | 0 |
+| 240 | 5 | 5 | 5 | 5 | 0 |
+| 260 | 5 | 5 | 5 | 5 | 0 |
+| 300 | 4 | 4 | 4 | 4 | 0 |
+| grid 10n | 78 | 81 | 78 | 73 | 73 |
+| grid 40n | 1213 | 1213 | 1213 | 1213 | 1213 |
+
+The §6.2 numbers (FSM B 4 -> 0, grid 78 -> 73) were measured with the switch applied to distributed, post-spill sides:
+that is the last column. The GO site is the fourth column and regresses T.x 200..228 from 4 to 5. The guarded sort
+(key only when the corridor lies inside the own node's extent) loses every gain and is dropped.
+
+**Site that reproduces the last column.** `EditorV2.tsx:1539` is the render-time call of `computePortDistribution`, with
+the pinned flags already declared (`:1529-1537`); `edgeUtils.ts:1355` (`computeDistributedHandles`) is the second caller.
+The switch after the spill means: distribute, switch unpinned reference targets toward the corridor (rule of §6.2, plus a
+capacity check on the new side), distribute again only when a switch happened. Inside `portDistribution.ts` it would
+close the import cycle of §3.4. Load and drag then agree by construction, since both reach the canvas through this call,
+and `useAutoAnchor.ts` / `jjomTransformers.ts` stay untouched.
