@@ -4,6 +4,19 @@ Entries written by the multi-tab lanes (P9, parallel lanes). Whoever closes the 
 into `docs/claude-code-log.md` **verbatim and in this order** (RC-12) and empties this file. The
 active log is not touched by this lane.
 
+## 2026-12-10 — feat: language navigator core (S1) (P-2026-12-10-1500)
+**Prompt**: P-2026-12-10-1500, slice S1 of the language navigator discovery: pure module tab → language → four entries (R-LN-1), one decoder of `primary` (R-LN-6) used by the left bar, optional `desugaring` field (R-LN-4), `JjodelEvents.LANGUAGE_NAVIGATE`, tests with mutation bench. GO with Q1 one primary entry, Q2 encodeSyntax writes `desugaring`, Q3 agreement test, Q4 Semantics = JjSem or STC roles with parts, Q5 fallback
+**Files touched**: 6dde5d4b0: `docs/discovery/discovery_2026-12-10_language_navigator_core.md`; 56f5d2fbd: new `abstract/tabs/languageOfTab.ts` and its test, `codegen/textual/annotations.ts`, `codegen/textual/syntaxRecord.ts`, `pages/components/LeftBar.tsx`, `events/registry.ts`; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0 errors before and after; build exit 0; new test 15/15; codegen/textual + abstract + pages + events 79 files, 4 red by 15 s timeouts under load average 16-33, the same 4 files 55/55 with `--testTimeout=180000`
+**Out-of-scope changes**: no. The six files of the GO
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (no UI; left bar marker unchanged by equivalence test on every encodeSyntax string, not checked in a browser)
+**Notes**: Mutation bench 18/18 killed on `languageOfTab.ts`. Gap (§5): the `txt_`, `txt_new_`, `txt_ebnf_` spellings copied from `openTextualTab.tsx` are not pinned, that file does not import in the bench; the EBNF and sim keys are pinned against their owners. The `encodeSyntax` line is held by the round-trip test, not benched. Roles = `simEnabled === true` or a non-empty `simProfile`, read on `definedOn`
+**Prompt document name**: 2026-12-10 15:00
+
 ## 2026-12-05 — fix: canvas overlays anchored to their own pane in a split (P-2026-12-02-0953)
 **Prompt**: P-2026-12-02-0953 Phase 2, GO of chat C-2026-12-04-2354 (Q1 to Q5 as recommended): items 1 to 3 of report §4 plus Q2, switch and MiniMap off the rail inset in panes not under the rail, pills 16 px in in panes that do not host the palette
 **Files touched**: 200fbf19f: `EditorV2.tsx`, `abstract/DockManager.tsx`, `utils/canvasSplit.ts`, `styles/tokens/_layout.scss`, `sim/simulation-panel.scss`, new `utils/__tests__/canvasSplitRail.test.ts`; 8f1cb1f5a: probe, `.after.out.txt`, four `canvas_overlays_after_*` crops; this entry
