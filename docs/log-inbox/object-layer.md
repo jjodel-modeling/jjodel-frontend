@@ -185,3 +185,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Out of scope: one `case 'ol-halt'` line in `simBridge.ts` haltMessage (exhaustive switch), GO in chat 03:04. Gates: typecheck 0, build 0, vitest 82 files 2267 tests. smvOracle 22/22 on the nucleus; DCN pipe and bench x3 reachable sets equal nuXmv hashes; reduced drone not run. Bench 15/15 in the commit body. check:docs red on the tip from pre-existing log debt, not fixed.
 **Prompt document name**: 2026-12-05 02:53
+
+## 2026-12-10 — docs: discovery, read-only Fragments and Model views of JjSem (P-2026-12-10-1900)
+**Prompt**: `claude_2026-12-10_1900_prompt_jjsem_fragments_view_discovery.md`, Phase 1 read-only: Montages-style Fragments and Model views of a JjSem semantics; data, symbolic fragments, renderer, live run, placement after 1730, first slice.
+**Files touched**: `4921a3bbc`: `docs/discovery/discovery_2026-12-10_jjsem_fragments_view.md` (new), Status flip of the prompt; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Read only, nothing executed. Findings: entry/next values lost in a private memo; no span ends, a binary guard's at is its operator; navigator opens Semantics in the model-less LanguageTextTab. Recommended: Model view on gcd2 first, SVG + dagre (existing dep), selector inside SemanticsEditor. Eight questions in report §10. Report and Status flip in one docs commit as the prompt asked; this inbox entry in its own.
+**Prompt document name**: 2026-12-10 19:00
