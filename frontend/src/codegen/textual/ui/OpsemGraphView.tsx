@@ -1,0 +1,228 @@
+/**
+ * OpsemGraphView: the Model view of a JjSem semantics on the tab's model (R-OPS-13..19, P-2026-12-10-2045). A
+ * read-only SVG laid out with dagre (R-OPS-17), loaded lazily by the Semantics editor (TextualTab.tsx), so dagre never
+ * enters the main chunk through it. One node per position plus `done`; a solid edge per rule instance labelled with
+ * its instantiated residue, the source guard in the tooltip (R-OPS-19); a dashed edge per position-valued attribute,
+ * hidden where a solid edge goes the same way (R-OPS-14, R-OPS-15). The run follows from `getSimOlText` on the shown
+ * step: the current position in the canvas accent, the store beside the graph.
+ */
+
+import { useMemo, useState } from 'react';
+import dagre from '@dagrejs/dagre';
+import type { TextMetamodel, TextObject } from '../metamodel';
+import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
+import { opsemGraph } from '../../../model/opsem/opsemGraph';
+import type { OpsemGraph, OpsemGraphEdge } from '../../../model/opsem/opsemGraph';
+import { parseOpsem } from '../../../model/opsem/opsemParse';
+import type { OpsemSpan } from '../../../model/opsem/opsemTypes';
+import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
+import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
+import './OpsemGraphView.scss';
+
+export interface OpsemGraphViewProps {
+    /** The semantics text the view draws (R-OPS-16: the draft while no run lives, the stored text while one does). */
+    readonly text: string;
+    readonly mm: TextMetamodel;
+    readonly objects: readonly TextObject[];
+    /** The model whose run the view follows. */
+    readonly modelId: string;
+    /** An offset of the editor's text under the caret or the pointer; `null` when none, or when the editor shows another text. */
+    readonly focusOffset: number | null;
+    /** The span of the rule of the hovered edge, for the editor to mark; `null` on leave. */
+    readonly onHoverSpan: (span: OpsemSpan | null) => void;
+}
+
+const NODE_H = 30;
+const CHAR_W = 7;
+const LINE_H = 14;
+
+interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+interface Placed {
+    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
+    readonly edges: readonly { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly string[]; readonly edge?: OpsemGraphEdge; readonly attr?: string }[];
+    readonly width: number;
+    readonly height: number;
+}
+
+const START = '__start';
+
+type Built = { readonly error: string } | { readonly graph: OpsemGraph; readonly label: (lit: string) => string };
+
+/** The layout: dagre top to bottom, edge labels as dagre's label boxes. */
+function place(graph: OpsemGraph, label: (lit: string) => string): Placed {
+    const g = new dagre.graphlib.Graph({ multigraph: true });
+    g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
+    g.setDefaultEdgeLabel(() => ({}));
+    const names = new Map<string, { label: string; ghost: boolean }>();
+    const addNode = (key: string, text: string, ghost: boolean): void => {
+        if (names.has(key)) return;
+        names.set(key, { label: text, ghost });
+        g.setNode(key, { width: Math.max(56, text.length * CHAR_W + 24), height: NODE_H });
+    };
+    for (const n of graph.nodes) addNode(n.lit, label(n.lit), false);
+    if (graph.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, graph.start, { minlen: 1 }, START); }
+
+    const labelled = (key: string, from: string, to: string, lines: readonly string[]): void => {
+        const width = lines.length ? Math.max(...lines.map(l => l.length)) * CHAR_W + 10 : 0;
+        const height = lines.length * LINE_H + (lines.length ? 4 : 0);
+        g.setEdge(from, to, { width, height, labelpos: 'c' }, key);
+    };
+    for (const e of graph.edges) {
+        const from = e.from ?? `?from:${e.operation}`;
+        const to = e.to ?? `?to:${e.operation}`;
+        if (e.from === null) addNode(from, '?', true);
+        if (e.to === null) addNode(to, '?', true);
+        labelled(e.operation, from, to, [...(e.residue ? [e.residue] : []), ...e.writes]);
+    }
+    for (const l of graph.links) if (!l.hidden) labelled(`${l.attr}:${l.from}`, l.from, l.to, [l.attr]);
+    dagre.layout(g);
+
+    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
+    for (const [key, n] of names) {
+        const d = g.node(key);
+        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, ...n });
+    }
+    const byOp = new Map(graph.edges.map(e => [e.operation, e]));
+    const byLink = new Map(graph.links.map(l => [`${l.attr}:${l.from}`, l]));
+    const edges = g.edges().map(ref => {
+        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
+        const key = ref.name ?? '';
+        const edge = byOp.get(key);
+        const link = byLink.get(key);
+        const lines = edge ? [...(edge.residue ? [edge.residue] : []), ...edge.writes] : link ? [link.attr] : [];
+        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
+        return {
+            key, points: d.points ?? [], lines,
+            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
+            ...(edge ? { edge } : {}), ...(link ? { attr: link.attr } : {}),
+        };
+    });
+    const gg = g.graph() as { width?: number; height?: number };
+    return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
+}
+
+/** A path through dagre's points, the inner ones as quadratic control points. */
+function pathOf(points: readonly { x: number; y: number }[]): string {
+    if (points.length === 0) return '';
+    let d = `M ${points[0].x} ${points[0].y}`;
+    for (let i = 1; i < points.length - 1; i++) {
+        const mx = (points[i].x + points[i + 1].x) / 2;
+        const my = (points[i].y + points[i + 1].y) / 2;
+        d += ` Q ${points[i].x} ${points[i].y} ${mx} ${my}`;
+    }
+    const last = points[points.length - 1];
+    return `${d} L ${last.x} ${last.y}`;
+}
+
+export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHoverSpan }: OpsemGraphViewProps) {
+    useSimVersion();
+    const [hovered, setHovered] = useState<string | null>(null);
+
+    const built = useMemo((): Built => {
+        const parsed = parseOpsem(text);
+        if (parsed.errors.length > 0) return { error: `The semantics has ${parsed.errors.length} syntax error${parsed.errors.length === 1 ? '' : 's'}: see Problems.` };
+        const result = compileOpsem(parsed.spec, mm, objects);
+        const graph = opsemGraph(result, parsed.spec, text);
+        if (!graph || !result.trace) {
+            const n = result.diagnostics.filter(d => d.severity === 'error').length;
+            return { error: `The semantics does not compile on this model (${n} error${n === 1 ? '' : 's'}): see Problems.` };
+        }
+        const classOf = new Map(objects.map(o => [o.id, o.cls]));
+        const trace = result.trace;
+        return { graph, label: (lit: string) => olPositionLabel({ trace, classOf }, lit) };
+    }, [text, mm, objects]);
+
+    const placed = useMemo(() => ('graph' in built ? place(built.graph, built.label) : null), [built]);
+
+    if (!('graph' in built) || !placed) {
+        return (
+            <div className="opsem-graph opsem-graph--empty" role="status">
+                <i className="bi bi-diagram-3" aria-hidden="true" />
+                {'error' in built ? built.error : null}
+            </div>
+        );
+    }
+
+    const run = getSimOlText(modelId);
+    const currentLit = run ? (run.current === null ? OPSEM_DONE : opsemPositionName(run.current)) : null;
+    const focusRule = focusOffset === null ? null : built.graph.edges.find(e => e.span && e.span.start <= focusOffset && focusOffset < e.span.end)?.rule ?? null;
+    const enter = (key: string, edge?: OpsemGraphEdge): void => { setHovered(key); onHoverSpan(edge?.span ?? null); };
+    const leave = (): void => { setHovered(null); onHoverSpan(null); };
+    const labelOf = built.label;
+
+    return (
+        <div className="opsem-graph">
+            <div className="opsem-graph__canvas">
+                {/* Scaled down to fit the pane, never up past its natural size. */}
+                <svg className="opsem-graph__svg" width="100%" height="100%" viewBox={`0 0 ${placed.width} ${placed.height}`}
+                     preserveAspectRatio="xMidYMin meet" style={{ maxWidth: placed.width, maxHeight: placed.height }}
+                     role="img" aria-label="Model view: the positions the program counter walks">
+                    <defs>
+                        <marker id="opsem-graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow" />
+                        </marker>
+                        <marker id="opsem-graph-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
+                        </marker>
+                    </defs>
+                    {placed.edges.map(e => {
+                        const on = e.key === hovered || (e.edge !== undefined && e.edge.rule === focusRule);
+                        const kind = e.key === START ? 'start' : e.edge ? 'rule' : 'attr';
+                        const tip = e.edge
+                            ? `rule ${e.edge.rule} on ${labelOf(e.edge.from ?? '?')}: ${e.edge.guard ?? e.edge.residue}${e.edge.writes.length ? `\n${e.edge.writes.join(', ')}` : ''}`
+                            : e.attr ? `${e.attr}: structure, not a step` : 'start';
+                        return (
+                            <g key={e.key} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')}
+                               onMouseEnter={() => enter(e.key, e.edge)} onMouseLeave={leave}>
+                                <title>{tip}</title>
+                                <path d={pathOf(e.points)} className="opsem-graph__hit" />
+                                <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#opsem-graph-arrow${on ? '-on' : ''})`} />
+                                {e.label && (
+                                    <text className="opsem-graph__label" x={e.label.x} y={e.label.y - e.label.h / 2 + LINE_H - 1} textAnchor="middle">
+                                        {e.lines.map((line, i) => (
+                                            <tspan key={i} x={e.label!.x} dy={i === 0 ? 0 : LINE_H}
+                                                   className={e.edge && (i > 0 || !e.edge.residue) ? 'opsem-graph__label-write' : undefined}>{line}</tspan>
+                                        ))}
+                                    </text>
+                                )}
+                            </g>
+                        );
+                    })}
+                    {[...placed.nodes].map(([key, n]) => {
+                        const current = key === currentLit;
+                        const done = key === OPSEM_DONE;
+                        return (
+                            <g key={key} className={'opsem-graph__node' + (n.ghost ? ' opsem-graph__node--ghost' : '') + (done ? ' opsem-graph__node--done' : '')
+                                + (current ? ' opsem-graph__node--current' : '')}>
+                                <title>{n.ghost ? 'The guard tests no single position: the source is unknown' : done ? 'done: the run terminates here' : `${n.label} (${built.graph.nodes.find(x => x.lit === key)?.id ?? ''})`}</title>
+                                <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx={done ? n.h / 2 : 6} />
+                                <text x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
+                            </g>
+                        );
+                    })}
+                    {built.graph.start && placed.edges.some(e => e.key === START) && (() => {
+                        const p = placed.edges.find(e => e.key === START)!.points[0];
+                        return p ? <circle className="opsem-graph__start" cx={p.x} cy={p.y} r={4} /> : null;
+                    })()}
+                </svg>
+            </div>
+            <aside className="opsem-graph__store" aria-label="Store of the run">
+                <header className="opsem-graph__store-head">
+                    {run ? <>At <strong>{currentLit ? labelOf(currentLit) : ''}</strong></> : 'No run'}
+                </header>
+                {run ? (
+                    <ul className="opsem-graph__store-list">
+                        {run.values.map(v => (
+                            <li key={v.attr} className={'opsem-graph__store-row' + (v.changed ? ' opsem-graph__store-row--changed' : '')}>
+                                <span className="opsem-graph__store-name">{v.attr}</span>
+                                <span className="opsem-graph__store-value">{v.value === null ? '?' : String(v.value)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="opsem-graph__store-hint">Start a run of this model to follow it here.</p>
+                )}
+            </aside>
+        </div>
+    );
+}

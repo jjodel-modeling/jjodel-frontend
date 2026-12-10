@@ -13,6 +13,12 @@ export interface OpsemLoc {
     readonly offset: number;
 }
 
+/** A stretch of the semantics text: 0-based offsets, `end` exclusive (R-OPS-20, P-2026-12-10-2045). */
+export interface OpsemSpan {
+    readonly start: number;
+    readonly end: number;
+}
+
 export type OpsemSeverity = 'error' | 'warning';
 
 /** A located finding of the parser, the checker or the compiler; `object` names the M1 object of a model-level one. */
@@ -84,8 +90,14 @@ export type OpsemDecl =
     }
     | { readonly k: 'attr'; readonly name: string; readonly block: boolean; readonly cls: string; readonly binder: string; readonly body: OpsemExpr; readonly at: OpsemLoc }
     | { readonly k: 'eval'; readonly cls: string; readonly binder?: string; readonly body: OpsemExpr; readonly at: OpsemLoc }
-    /** `index`: 1-based, in text order among the rules. */
-    | { readonly k: 'rule'; readonly index: number; readonly cls: string; readonly binder: string; readonly guard: OpsemExpr; readonly effects: readonly OpsemEffect[]; readonly at: OpsemLoc };
+    /**
+     * `index`: 1-based, in text order among the rules. `span`: the declaration, from `rule` to its last effect;
+     * `guardSpan`: the guard, from its first token to the one before `->` (R-OPS-20, for the views).
+     */
+    | {
+        readonly k: 'rule'; readonly index: number; readonly cls: string; readonly binder: string; readonly guard: OpsemExpr;
+        readonly effects: readonly OpsemEffect[]; readonly at: OpsemLoc; readonly span?: OpsemSpan; readonly guardSpan?: OpsemSpan;
+    };
 
 export interface OpsemSpec {
     readonly decls: readonly OpsemDecl[];

@@ -1,0 +1,244 @@
+// P-2026-12-10-2045: the head row of the Semantics editor (Text / Fragments / Model, R-OPS-18) and the Model view of
+// the semantics (OpsemGraphView.tsx). The head row is styled from the start: TextualTab.tsx imports this file, the
+// view module and dagre load only when Model is chosen.
+
+.opsem-view-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 30px;
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--color-border-secondary);
+    background: var(--color-bg-secondary);
+    font-size: 11px;
+
+    .textual-tab__mode:disabled,
+    .textual-tab__mode:disabled:hover {
+        background: transparent;
+        color: var(--color-text-disabled);
+        cursor: not-allowed;
+    }
+}
+
+.opsem-view-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    i {
+        color: var(--color-warning);
+    }
+}
+
+.opsem-view-split {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+
+    > .textual-tab__semantics-editor {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
+.opsem-view-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    border-left: 1px solid var(--color-border-secondary);
+    background: var(--color-bg-primary);
+
+    &--loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--color-text-tertiary);
+        font-size: 11px;
+    }
+}
+
+// The rule of the hovered edge, in the editor (a Monaco decoration).
+.opsem-view-span {
+    background: var(--color-canvas-accent-subtle);
+    outline: 1px solid var(--color-canvas-accent);
+}
+
+.opsem-graph {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+
+    &--empty {
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        color: var(--color-text-tertiary);
+        font-size: 12px;
+    }
+
+    &__canvas {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        padding: var(--space-2);
+    }
+
+    &__svg {
+        display: block;
+        margin: 0 auto;
+        font-family: var(--font-mono);
+        font-size: 11px;
+    }
+
+    &__node {
+        rect {
+            fill: var(--color-bg-secondary);
+            stroke: var(--color-border-hover);
+            stroke-width: 1;
+        }
+
+        text {
+            fill: var(--color-text-primary);
+        }
+
+        &--done rect {
+            fill: var(--color-bg-tertiary);
+        }
+
+        &--ghost {
+            rect {
+                fill: transparent;
+                stroke-dasharray: 3 3;
+            }
+
+            text {
+                fill: var(--color-text-tertiary);
+            }
+        }
+
+        &--current {
+            rect {
+                fill: var(--color-canvas-accent-subtle);
+                stroke: var(--color-canvas-accent);
+                stroke-width: 2;
+            }
+        }
+    }
+
+    &__start {
+        fill: var(--color-text-secondary);
+    }
+
+    &__edge {
+        cursor: default;
+    }
+
+    &__hit {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 10;
+    }
+
+    &__line {
+        fill: none;
+        stroke: var(--color-text-tertiary);
+        stroke-width: 1.25;
+    }
+
+    &__edge--attr &__line {
+        stroke: var(--color-border-hover);
+        stroke-dasharray: 5 4;
+    }
+
+    &__edge--on &__line {
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2;
+    }
+
+    &__arrow {
+        fill: var(--color-text-tertiary);
+
+        &--on {
+            fill: var(--color-canvas-accent);
+        }
+    }
+
+    &__label {
+        fill: var(--color-text-secondary);
+        paint-order: stroke;
+        stroke: var(--color-bg-primary);
+        stroke-width: 3px;
+        stroke-linejoin: round;
+    }
+
+    &__label-write {
+        fill: var(--color-text-tertiary);
+        font-style: italic;
+    }
+
+    &__edge--attr &__label {
+        fill: var(--color-text-tertiary);
+    }
+
+    &__edge--on &__label {
+        fill: var(--color-text-primary);
+    }
+
+    &__store {
+        flex: 0 0 140px;
+        border-left: 1px solid var(--color-border-secondary);
+        background: var(--color-bg-secondary);
+        font-size: 11px;
+        overflow: auto;
+    }
+
+    &__store-head {
+        padding: var(--space-2);
+        border-bottom: 1px solid var(--color-border-secondary);
+        color: var(--color-text-tertiary);
+
+        strong {
+            color: var(--color-text-primary);
+            font-weight: 600;
+        }
+    }
+
+    &__store-list {
+        margin: 0;
+        padding: var(--space-1) 0;
+        list-style: none;
+    }
+
+    &__store-row {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-2);
+        padding: 2px var(--space-2);
+        font-family: var(--font-mono);
+
+        &--changed .opsem-graph__store-value {
+            color: var(--color-canvas-accent);
+            font-weight: 600;
+        }
+    }
+
+    &__store-name {
+        color: var(--color-text-secondary);
+    }
+
+    &__store-value {
+        color: var(--color-text-primary);
+    }
+
+    &__store-hint {
+        margin: 0;
+        padding: var(--space-2);
+        color: var(--color-text-tertiary);
+    }
+}

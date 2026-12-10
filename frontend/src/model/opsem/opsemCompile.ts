@@ -113,6 +113,12 @@ export interface OpsemCompileResult {
     readonly diagnostics: readonly OpsemDiagnostic[];
     /** The guards and effects before printing, by operation: what the nondeterminism check and a simulator read. */
     readonly dyn?: ReadonlyMap<string, { readonly guard: OpsemDyn; readonly writes: ReadonlyMap<string, OpsemDyn> }>;
+    /**
+     * Present when `ok` (R-OPS-20, P-2026-12-10-2045): for every non-block attribute, the M1 id of each position whose
+     * value of it is a position, to that position's pc literal (`done` included). A position whose value is no
+     * position, or whose evaluation fails, is absent; those failures never reach `diagnostics`.
+     */
+    readonly statics?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 const errorsIn = (ds: readonly OpsemDiagnostic[]): boolean => ds.some(d => d.severity === 'error');
@@ -141,6 +147,36 @@ export function opsemDynText(e: OpsemDyn): string {
         case 'var': return `self.[${e.attr}]`;
         case 'un': return e.op === '!' ? `(not ${opsemDynText(e.a)})` : `(0 - ${opsemDynText(e.a)})`;
         case 'bin': return `(${opsemDynText(e.a)} ${JJEL_OP[e.op]} ${opsemDynText(e.b)})`;
+    }
+}
+
+const INFIX_OP: Record<DynOp, string> = {
+    '|': '|', '&': '&', '=': '==', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=', '+': '+', '-': '-', '*': '*',
+};
+const INFIX_PREC: Record<DynOp, number> = { '|': 1, '&': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, '+': 4, '-': 4, '*': 5 };
+const UNARY_PREC = 6;
+
+/**
+ * A short infix text of `e` for a label (R-OPS-19, P-2026-12-10-2045): `!`, `&`, `|`, `==`, bare attribute names, a
+ * position by its literal, parentheses only where precedence needs them. Not JjEL: `opsemDynText` is the OL's text.
+ */
+export function opsemDynInfix(e: OpsemDyn): string {
+    const prec = (x: OpsemDyn): number => (x.k === 'bin' ? INFIX_PREC[x.op] : x.k === 'un' || (x.k === 'int' && x.v < 0) ? UNARY_PREC : UNARY_PREC + 1);
+    const wrap = (x: OpsemDyn, paren: boolean): string => (paren ? `(${opsemDynInfix(x)})` : opsemDynInfix(x));
+    switch (e.k) {
+        case 'int': return String(e.v);
+        case 'bool': return String(e.v);
+        case 'pos': return e.lit;
+        case 'pc': return OPSEM_PC;
+        case 'var': return e.attr;
+        case 'un': return `${e.op}${wrap(e.a, prec(e.a) < UNARY_PREC)}`;
+        case 'bin': {
+            const p = INFIX_PREC[e.op];
+            const associative = e.op === '&' || e.op === '|' || e.op === '+' || e.op === '*';
+            const left = wrap(e.a, p === 3 ? prec(e.a) <= p : prec(e.a) < p);
+            const right = wrap(e.b, associative ? prec(e.b) < p : prec(e.b) <= p);
+            return `${left} ${INFIX_OP[e.op]} ${right}`;
+        }
     }
 }
 
@@ -625,7 +661,34 @@ class Compiler {
             trace: { object: { name: objectName, id: startId }, positions, vars, operations: opTrace },
             diagnostics: sortDiagnostics(this.out),
             dyn,
+            statics: this.statics(),
         };
+    }
+
+    /**
+     * R-OPS-20: every non-block attribute on every position it has an equation for, kept when the value is a position.
+     * Runs last, on what the program no longer reads; a compile error here is thrown away, never reported.
+     */
+    private statics(): Map<string, Map<string, string>> {
+        const out = new Map<string, Map<string, string>>();
+        const names = [...new Set(this.attrs.filter(d => !d.block).map(d => d.name))];
+        for (const name of names) {
+            const byId = new Map<string, string>();
+            for (const id of this.positions.keys()) {
+                if (!this.mostSpecific(this.attrs.filter(d => d.name === name && !d.block), this.cls(id))) continue;
+                let v: Val;
+                try {
+                    v = this.call(name, { k: 'obj', id }, this.controlAt);
+                } catch (e) {
+                    if (e instanceof CompileError) continue;
+                    throw e;
+                }
+                if (v.k === 'done') byId.set(id, OPSEM_DONE);
+                else if (v.k === 'obj' && this.positions.has(v.id)) byId.set(id, this.positions.get(v.id)!);
+            }
+            if (byId.size > 0) out.set(name, byId);
+        }
+        return out;
     }
 
     private fail(free: string[] = []): OpsemCompileResult {

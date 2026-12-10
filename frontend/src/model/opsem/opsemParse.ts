@@ -61,6 +61,9 @@ function tokenize(text: string): { tokens: Token[]; errors: OpsemDiagnostic[] } 
     return { tokens, errors };
 }
 
+/** The offset just past a token; a quoted literal's text has lost its two quotes. */
+const tokenEnd = (t: Token): number => t.at.offset + t.text.length + (t.kind === 'str' ? 2 : 0);
+
 const BINARY_LEVELS: readonly (readonly OpsemBinaryOp[])[] = [
     ['|'], ['&'], ['=', '!=', '<', '<=', '>', '>='], ['+', '-'], ['*'],
 ];
@@ -175,11 +178,14 @@ class Parser {
                 const cls = this.ident('a class').text;
                 const binder = this.ident('a binder').text;
                 this.expect(':');
+                const guardStart = this.t.at.offset;
                 const guard = this.expr();
+                const guardSpan = { start: guardStart, end: tokenEnd(this.tokens[this.pos - 1]) };
                 this.expect('->');
                 const effects = [this.effect()];
                 while (this.is(',')) { this.next(); effects.push(this.effect()); }
-                return { k: 'rule', index: ++this.ruleCount, cls, binder, guard, effects, at };
+                const span = { start: at.offset, end: tokenEnd(this.tokens[this.pos - 1]) };
+                return { k: 'rule', index: ++this.ruleCount, cls, binder, guard, effects, at, span, guardSpan };
             }
         }
     }

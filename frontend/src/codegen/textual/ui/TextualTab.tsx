@@ -92,7 +92,9 @@ import { agreedSpans, breakpointLines, controlClassOf, statementAtLine, statemen
 import { decodeWatches, RUN_WATCHES_KEY, watchesPatch } from '../../../model/simulation/watchCodec';
 import { storedProfile } from '../../../components/editor-v2/sim/simRoleStatus';
 import { TEXTUAL_SEMANTICS_KEY } from '../../../components/editor-v2/sim/simOlRuns';
+import type { OpsemSpan } from '../../../model/opsem/opsemTypes';
 import './TextualTab.scss';
+import './OpsemGraphView.scss';
 
 /** T1's input: the metamodel and the objects as plain data (metamodel.ts). */
 export interface TextInput {
@@ -2499,7 +2501,8 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                         {semanticsShown && semantics && ui && metamodelId && read.input && (mode === 'semantics' || semanticsOpened) && (
                             <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={read.input.metamodel} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
-                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId} modelId={modelId} />
+                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId} modelId={modelId}
+                                                 objects={read.input.objects} />
                             </div>
                         )}
                         {mode === 'text' && imported && imported.rows.length > 0 && (
@@ -3067,7 +3070,13 @@ interface SemanticsEditorProps {
     readonly tabId?: string;
     /** The tab's model: once it is gone from the store the tab closes without asking (a deleted model). */
     readonly modelId?: string;
+    /** The tab's model as plain data, for the Model view (P-2026-12-10-2045); absent in the language tab, where Model is disabled. */
+    readonly objects?: readonly TextObject[];
 }
+
+/** What the Semantics editor shows beside its text (R-OPS-18, P-2026-12-10-2045). */
+type SemanticsView = 'text' | 'fragments' | 'model';
+type OpsemGraphModule = typeof import('./OpsemGraphView');
 
 /** The part of `joiner` the Semantics editor reaches lazily: a static import would load it into the node tests of this file. */
 type LazyJoiner = { readonly U: { readonly shouldBypassBeforeUnload: boolean; dialog2(title: string, question: string, options: { txt: string; action?: () => {} }[]): Promise<string> } };
@@ -3079,8 +3088,17 @@ const loadJoiner = (): Promise<LazyJoiner> => import('../../../joiner') as Promi
  * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
  * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
  */
-function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId }: SemanticsEditorProps) {
+function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, objects }: SemanticsEditorProps) {
     const store = useStore();
+    // P-2026-12-10-2045: the Model view, its module (and dagre) loaded on first use, behind the codegen flag (R-OPS-17).
+    const [view, setView] = useState<SemanticsView>('text');
+    const viewRef = useRef(view);
+    viewRef.current = view;
+    const [graphUi, setGraphUi] = useState<OpsemGraphModule | null>(null);
+    const [settled, setSettled] = useState(stored);
+    const [focusOffset, setFocusOffset] = useState<number | null>(null);
+    const spanMarksRef = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null);
+    useSimVersion();
     const [draft, setDraft] = useState(stored);
     const [problems, setProblems] = useState<readonly OpsemProblem[]>([]);
     const problemsRef = useRef(problems);
@@ -3153,6 +3171,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId }
                     startLine: 1, startCol: 1, endLine: 1, endCol: 2 }];
             }
             setProblems(found);
+            setSettled(draft);
             const model = editorRef.current?.getModel();
             const monaco = monacoRef.current;
             if (model && monaco) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, found));
@@ -3184,15 +3203,78 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId }
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
         const model = editor.getModel();
         if (model) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, problemsRef.current));
+        // P-2026-12-10-2045: the rule under the pointer, else under the caret, lights its edges in the Model view.
+        spanMarksRef.current = editor.createDecorationsCollection();
+        let pointer: number | null = null;
+        let caret: number | null = null;
+        const focus = () => { if (viewRef.current === 'model') setFocusOffset(pointer ?? caret); };
+        editor.onDidChangeCursorPosition(e => { caret = editor.getModel()?.getOffsetAt(e.position) ?? null; focus(); });
+        editor.onMouseMove(e => { pointer = e.target.position ? editor.getModel()?.getOffsetAt(e.target.position) ?? null : null; focus(); });
+        editor.onMouseLeave(() => { pointer = null; focus(); });
     };
     const errors = problems.some(p => p.severity === 'error');
 
+    // R-OPS-16: the draft (as last linted) while no run lives, the stored text while one does, a notice when they differ.
+    const runLives = modelId !== undefined && getSimOlText(modelId) !== null;
+    const graphText = runLives ? stored : settled;
+    const linked = graphText === draft;
+    const modelReason = !modelId || !objects ? 'Open a model of this language to see its run graph' : null;
+    useEffect(() => {
+        if (view === 'model' && !graphUi) void import('./OpsemGraphView').then(m => setGraphUi(m));
+        // The split changes the editor's width: Monaco measures again.
+        const frame = requestAnimationFrame(() => editorRef.current?.layout());
+        return () => cancelAnimationFrame(frame);
+    }, [view, graphUi]);
+    const markSpan = (span: OpsemSpan | null) => {
+        const model = editorRef.current?.getModel();
+        const marks = spanMarksRef.current;
+        const monaco = monacoRef.current;
+        if (!marks) return;
+        if (!span || !model || !monaco || !linked) { marks.clear(); return; }
+        const a = model.getPositionAt(span.start);
+        const b = model.getPositionAt(span.end);
+        marks.set([{ range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), options: { className: 'opsem-view-span' } }]);
+    };
+    const views: readonly { view: SemanticsView; label: string; icon: string; title: string; disabled: string | null }[] = [
+        { view: 'text', label: 'Text', icon: 'bi-file-text', title: 'The semantics text only', disabled: null },
+        { view: 'fragments', label: 'Fragments', icon: 'bi-puzzle', title: 'Coming in the next slice', disabled: 'Coming in the next slice' },
+        { view: 'model', label: 'Model', icon: 'bi-diagram-3', title: 'The positions the run of this model walks, beside the text', disabled: modelReason },
+    ];
+
     return (
         <div className="textual-tab__semantics">
-            <div className="textual-tab__semantics-editor">
-                <Editor width="100%" height="100%" language={OPSEM_LANGUAGE_ID} defaultValue={stored} theme={ui.TEXTUAL_THEME_ID}
-                        beforeMount={monaco => { ui.registerTextualMonaco(monaco); registerOpsemMonaco(monaco); }}
-                        onMount={onMount} onChange={value => setDraft(value ?? '')} options={EDITOR_OPTIONS} />
+            <div className="opsem-view-head">
+                <div className="textual-tab__modes" role="group" aria-label="Semantics view">
+                    {views.map(v => (
+                        <button key={v.view} type="button" className={'textual-tab__mode' + (view === v.view ? ' textual-tab__mode--active' : '')}
+                                aria-pressed={view === v.view} disabled={v.disabled !== null} title={v.disabled ?? v.title}
+                                onClick={() => setView(v.view)}>
+                            <i className={`bi ${v.icon}`} aria-hidden="true" />
+                            {v.label}
+                        </button>
+                    ))}
+                </div>
+                {view === 'model' && runLives && dirty && (
+                    <span className="opsem-view-notice" role="status" title="A run compiles the stored semantics; Save, then Reset the run, to follow the draft">
+                        <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                        The run follows the saved semantics, not the draft
+                    </span>
+                )}
+            </div>
+            <div className="opsem-view-split">
+                <div className="textual-tab__semantics-editor">
+                    <Editor width="100%" height="100%" language={OPSEM_LANGUAGE_ID} defaultValue={stored} theme={ui.TEXTUAL_THEME_ID}
+                            beforeMount={monaco => { ui.registerTextualMonaco(monaco); registerOpsemMonaco(monaco); }}
+                            onMount={onMount} onChange={value => setDraft(value ?? '')} options={EDITOR_OPTIONS} />
+                </div>
+                {view === 'model' && modelId && objects && (
+                    <div className={'opsem-view-pane' + (graphUi ? '' : ' opsem-view-pane--loading')}>
+                        {graphUi ? (
+                            <graphUi.OpsemGraphView text={graphText} mm={mm} objects={objects} modelId={modelId}
+                                                    focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan} />
+                        ) : 'Loading the Model view'}
+                    </div>
+                )}
             </div>
             <section className="textual-tab__problems" aria-label="Problems of the semantics">
                 <header className="textual-tab__problems-head">
