@@ -114,6 +114,12 @@ export interface SyntaxAnnotations {
     readonly enums?: Readonly<Record<string, EnumAnnotation>>;
     /** R-TXT-80: the language's primary artifact; `metamodel` when absent (P-2026-12-06-1940). */
     readonly primary?: 'metamodel' | 'ebnf';
+    /**
+     * R-LN-4: the id of the JjTL transformation (`DProject.transformations[].id`) that desugars this language (MM1) into
+     * the metamodel (MM2) its semantics is defined on; absent, the semantics is on this metamodel. Read by
+     * components/abstract/tabs/languageOfTab.ts; written by nobody yet (P-2026-12-10-1500).
+     */
+    readonly desugaring?: string;
 }
 
 /** The metamodel's element ids; `lower` carries a feature's lower bound, which the notation's metamodel does not hold (R-TXT-21 (4)). */

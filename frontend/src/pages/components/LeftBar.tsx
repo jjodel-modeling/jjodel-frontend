@@ -11,6 +11,7 @@ import { DevModeLabel } from '../../components/DevModeLabel/DevModeLabel';
 import { buildProjectExportJson } from '../../model/megamodelPersistence';
 import { getRuntimeMegamodel } from '../../model/megamodelRuntime';
 import DockManager from '../../components/abstract/DockManager';
+import { syntaxPrimaryOf } from '../../components/abstract/tabs/languageOfTab';
 import { createM2 } from './Navbar';
 import { JjodelEvents, EnvGenEvents } from '../../events/registry';
 import ConfiguratorTab from '../../components/environment/ConfiguratorTab';
@@ -381,7 +382,7 @@ function LeftBar(props: LeftBarProps): JSX.Element {
         (showGenerators ? pMetamodels.map(m => state?.idlookup?.[m.id]?._state) : []), shallowEqual);
     // R-TXT-92 (P-2026-12-08-2230): which languages have the EBNF as primary artifact, read off the stored record.
     const ebnfPrimary: boolean[] = useSelector((state: any) =>
-        (codegenOn ? pMetamodels.map(m => /"primary":"ebnf"/.test(String(state?.idlookup?.[m.id]?._state?.textSyntax ?? ''))) : []), shallowEqual);
+        (codegenOn ? pMetamodels.map(m => syntaxPrimaryOf(state?.idlookup?.[m.id]?._state?.textSyntax) === 'ebnf') : []), shallowEqual);
     const generatorGroups = showGenerators
         ? pMetamodels.map((m, i) => ({ id: m.id, name: m.name, entries: generatorEntries({ [m.id]: { _state: generatorBags[i] } }, m.id) }))
         : [];
