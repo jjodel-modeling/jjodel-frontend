@@ -60,3 +60,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-10 13:25
 
 **Ticket** (pre-existing red on the tip): `frontend/src/components/editor-v2/__tests__/dataManagerPicker.test.ts`, «the selected state is drawn with the ratified tokens, not the mock hexes», fails on `2a7acddd0` with no change of this lane (measured in a clean HEAD worktree). Not touched here.
+
+## 2026-12-10 — fix: tree branch at its handle, detours, partner-side tie (P-2026-12-10-1610)
+**Prompt**: `claude_2026-12-10_1610_prompt_tree_branch_anchor.md`, two-phase lane full: (1) the inheritance tree branch of StateMachine starts at the side centre, not at its distributed handle, overlaps `transition` and runs through Transition; (2) on State.top two references with the same partner tie and cross. Phase 2 under the GO of 17:01 (C-2026-12-10-1316), resumed once after a context ceiling.
+**Files touched**: Phase 1 `d07d04c04`: `docs/discovery/discovery_2026-12-10_tree_branch_anchor.md`. Phase 2 `a9017e7b3`: `frontend/src/components/editor-v2/utils/edgeUtils.ts`, `frontend/src/components/editor-v2/hooks/useTreeLayout.ts`, `frontend/src/components/editor-v2/utils/handlePosition.ts`, `frontend/src/components/editor-v2/utils/__tests__/treeBranchAnchorHandle.test.ts` (new), `frontend/src/components/editor-v2/utils/__tests__/partnerSideTieBreak.test.ts` (new), `frontend/src/components/editor-v2/utils/__tests__/approachSideSwitch.test.ts` (three pins, Q1). Uncommitted (RC-17): this entry, the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Tests green: the two new files 23/23 (the tie-break one fails 3/7 on the parent's handlePosition.ts), the 17-file routing set 270/270 with treeConnector, edgeUtils, handlePosition unmodified; editor-v2 suite 1 red, the pre-existing dataManagerPicker (ticket of P-2026-12-10-1325), two timing reds under load green alone. Typecheck 0 errors, build exit 0. Visual check still due.
+**Out-of-scope changes**: no. Six files, above five, all named by the GO of 17:01 (Q4); `portDistribution.ts`, `approachSideSwitch.ts`, `DynamicHandles.tsx`, `UnifiedEdge.tsx` untouched.
+**Layer Impact Report**: not-required
+**Smoke visivo**: GO by Alfonso 2026-12-10 18:27 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-tree-branch-anchor
+**Notes**: Q2, Alfonso 17:00: the branch starts at the distributed handle on every tree, centre only as fallback; this supersedes his request of 2026-08-27 (`a207f1bbe`). Bench in the body of `a9017e7b3`: 40 nodes +9.0 us warm (budget +20), cold single shots noisy (42 -> 120 us). The outward-sweep test got a left cut (CL) the handoff lacked: without it the left column is nearer and wins.
+**Prompt document name**: 2026-12-10 16:10
