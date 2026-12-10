@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-1610
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (visual bug on edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: Phase 1 eseguita 2026-12-10 · lane full · report docs/discovery/discovery_2026-12-10_tree_branch_anchor.md · Phase 2 waits for the GO
 Depends: port-approach-order (this branch is cut from its tip b16034080, so handle positions already include the approach sort)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-10 16:03 and 16:06 («vai»)
 
