@@ -63,7 +63,7 @@ const WelcomeModal: React.FC = () => {
             <div className="wm-hero-label">What's new</div>
             <div className="wm-hero-title" id="wm-title">Jjodel 3.2</div>
             <div className="wm-hero-sub">
-              Models as text, code generation, side-by-side panes and transformations over several models.
+              Models as text, code generation, editor groups and transformations over several models.
             </div>
           </div>
         </div>
@@ -112,9 +112,9 @@ const WelcomeModal: React.FC = () => {
               <div className="wm-card-top">
                 <span className="wm-card-tag wm-card-tag--rose">Canvas</span>
               </div>
-              <div className="wm-card-title">Side by side</div>
+              <div className="wm-card-title">Editor groups</div>
               <div className="wm-card-desc">
-                Open a model beside another from the tree, each pane with its own viewpoint. One palette serves the active pane.
+                Split Right opens a second group of tabs. A model can sit in two tabs, each with its own viewpoint. One palette serves the active pane.
               </div>
             </div>
             <div className="wm-card wm-card--static">
