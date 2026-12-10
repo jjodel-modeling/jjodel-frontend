@@ -303,9 +303,111 @@ export function approachSideSwitches(edges: SwitchEdge[], nodePositions?: Positi
 }
 
 /**
+ * Node-local side swap (P-2026-12-10-2250). Two reference ends on different sides of a shared
+ * node whose pass-1 routes cross within SWAP_SEGS segments of that node on both routes, or
+ * overlap collinearly within SWAP_OVERLAP_SEGS, trade sides on that node. The swap is kept only
+ * when the pair's conflicts (with each other and with every other route) strictly drop. At most
+ * one pair per node and SWAP_MAX_TRIALS re-routes per run, in node-id order; pinned ends and
+ * edges with their own route are left alone.
+ */
+const SWAP_SEGS = 2;
+const SWAP_OVERLAP_SEGS = 3;
+const SWAP_MIN_OVERLAP = 8;
+const SWAP_MAX_TRIALS = 4;
+type End = 'source' | 'target';
+const horiz = (a: Pt, b: Pt) => Math.abs(a.y - b.y) < 0.5;
+/** Segment index counted from the end at `end` (1 = the stub). */
+const fromEnd = (i: number, len: number, end: End) => (end === 'source' ? i : len - i);
+function pairConflicts(a: Pt[], b: Pt[], onEach?: (i: number, j: number, overlap: boolean) => void): number {
+    let n = 0;
+    for (let i = 1; i < a.length; i++) for (let j = 1; j < b.length; j++) {
+        const a0 = a[i - 1], a1 = a[i], b0 = b[j - 1], b1 = b[j];
+        const aH = horiz(a0, a1), bH = horiz(b0, b1);
+        if (aH !== bH) {
+            const [h0, h1, v0, v1] = aH ? [a0, a1, b0, b1] : [b0, b1, a0, a1];
+            const x = v0.x, y = h0.y;
+            if (x > Math.min(h0.x, h1.x) + 0.5 && x < Math.max(h0.x, h1.x) - 0.5 &&
+                y > Math.min(v0.y, v1.y) + 0.5 && y < Math.max(v0.y, v1.y) - 0.5) { n++; onEach?.(i, j, false); }
+            continue;
+        }
+        if (!onEach) continue;
+        if (aH ? Math.abs(a0.y - b0.y) >= 0.5 : Math.abs(a0.x - b0.x) >= 0.5) continue;
+        const lo = Math.max(aH ? Math.min(a0.x, a1.x) : Math.min(a0.y, a1.y), aH ? Math.min(b0.x, b1.x) : Math.min(b0.y, b1.y));
+        const hi = Math.min(aH ? Math.max(a0.x, a1.x) : Math.max(a0.y, a1.y), aH ? Math.max(b0.x, b1.x) : Math.max(b0.y, b1.y));
+        if (hi - lo >= SWAP_MIN_OVERLAP) onEach(i, j, true);
+    }
+    return n;
+}
+export function nodeLocalSideSwaps(edges: SwitchEdge[], nodePositions?: Positions): Map<string, { source?: Side; target?: Side }> {
+    const out = new Map<string, { source?: Side; target?: Side }>();
+    if (!nodePositions) return out;
+    const g = geometryOf(nodePositions);
+    if (!g.obstacles) return out;
+    const geo = g as Geometry & { obstacles: Box[] };
+    const sides = new Map<string, { source: Side; target: Side }>();
+    const routes = new Map<string, Pt[]>();
+    const eligible: SwitchEdge[] = [];
+    const routeFor = (e: SwitchEdge, ss: Side, ts: Side) => routeOf(geo, geo.nodes.get(e.source)!, ss, geo.nodes.get(e.target)!, ts).routed;
+    for (const e of [...edges].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+        if (e.type === 'inheritance' || e.source === e.target || hasOwnRoute(e.data)) continue;
+        if (!geo.nodes.get(e.source) || !geo.nodes.get(e.target)) continue;
+        const s = { source: getBaseSide(e.sourceHandle), target: getBaseSide(e.targetHandle) };
+        const r = routeFor(e, s.source, s.target);
+        if (!r || r.length < 2) continue;
+        sides.set(e.id, s); routes.set(e.id, r); eligible.push(e);
+    }
+    const pinned = (e: SwitchEdge, end: End) => (end === 'source' ? e.sourcePinned : e.targetPinned);
+    type Pair = { node: string; a: SwitchEdge; b: SwitchEdge; endA: End; endB: End };
+    const pairs: Pair[] = [];
+    for (let i = 0; i < eligible.length; i++) for (let j = i + 1; j < eligible.length; j++) {
+        const a = eligible[i], b = eligible[j];
+        for (const node of [a.source, a.target]) {
+            if (node !== b.source && node !== b.target) continue;
+            const endA: End = a.source === node ? 'source' : 'target', endB: End = b.source === node ? 'source' : 'target';
+            if (sides.get(a.id)![endA] === sides.get(b.id)![endB] || pinned(a, endA) || pinned(b, endB)) continue;
+            const ra = routes.get(a.id)!, rb = routes.get(b.id)!;
+            let hit = false;
+            pairConflicts(ra, rb, (si, sj, overlap) => {
+                const lim = overlap ? SWAP_OVERLAP_SEGS : SWAP_SEGS;
+                if (fromEnd(si, ra.length, endA) <= lim && fromEnd(sj, rb.length, endB) <= lim) hit = true;
+            });
+            if (hit) pairs.push({ node, a, b, endA, endB });
+        }
+    }
+    pairs.sort((x, y) => (x.node < y.node ? -1 : x.node > y.node ? 1 : 0));
+    const score = (ra: Pt[], rb: Pt[], ia: string, ib: string) => {
+        // Crossings and overlaps of the pair with each other: one callback per conflict.
+        let s = 0;
+        pairConflicts(ra, rb, () => { s++; });
+        for (const [id, rc] of routes) if (id !== ia && id !== ib) s += pairConflicts(ra, rc) + pairConflicts(rb, rc);
+        return s;
+    };
+    const done = new Set<string>();
+    let trials = 0;
+    for (const p of pairs) {
+        if (trials >= SWAP_MAX_TRIALS) break;
+        if (done.has(p.node) || out.has(p.a.id) || out.has(p.b.id)) continue;
+        done.add(p.node);
+        const sa = sides.get(p.a.id)!, sb = sides.get(p.b.id)!;
+        const na = { ...sa, [p.endA]: sb[p.endB] }, nb = { ...sb, [p.endB]: sa[p.endA] };
+        const ra2 = routeFor(p.a, na.source, na.target), rb2 = routeFor(p.b, nb.source, nb.target);
+        trials++;
+        if (!ra2 || !rb2 || ra2.length < 2 || rb2.length < 2) continue;
+        const before = score(routes.get(p.a.id)!, routes.get(p.b.id)!, p.a.id, p.b.id);
+        const after = score(ra2, rb2, p.a.id, p.b.id);
+        if (after >= before) continue;
+        sides.set(p.a.id, na); sides.set(p.b.id, nb); routes.set(p.a.id, ra2); routes.set(p.b.id, rb2);
+        out.set(p.a.id, { [p.endA]: na[p.endA] }); out.set(p.b.id, { [p.endB]: nb[p.endB] });
+    }
+    return out;
+}
+
+/**
  * `computePortDistribution`, then the target-side switch on its output, then a second
  * distribution only when something switched. With no switch the first result is returned
- * as is, so a scene without detours is distributed exactly as before.
+ * as is, so a scene without detours is distributed exactly as before. Then the node-local
+ * side swap (`nodeLocalSideSwaps`) on the current sides, and one more distribution only
+ * when a pair swapped.
  */
 export function distributeWithApproachSwitch<E extends SwitchEdge>(
     edges: E[],
@@ -319,10 +421,21 @@ export function distributeWithApproachSwitch<E extends SwitchEdge>(
         return h ? { ...e, ...h } : e;
     });
     const switches = approachSideSwitches(distributed, nodePositions);
-    if (switches.size === 0) return first;
-    const second = distributed.map(e => {
-        const side = switches.get(e.id);
-        return side ? { ...e, targetHandle: side } : e;
+    let result = first;
+    let current = distributed;
+    if (switches.size > 0) {
+        const second = distributed.map(e => {
+            const side = switches.get(e.id);
+            return side ? { ...e, targetHandle: side } : e;
+        });
+        result = computePortDistribution(second, nodeIds, nodePositions);
+        current = second.map(e => { const h = result.edgeHandles.get(e.id); return h ? { ...e, ...h } : e; });
+    }
+    const swaps = nodeLocalSideSwaps(current, nodePositions);
+    if (swaps.size === 0) return result;
+    const third = current.map(e => {
+        const w = swaps.get(e.id);
+        return w ? { ...e, ...(w.source ? { sourceHandle: w.source } : {}), ...(w.target ? { targetHandle: w.target } : {}) } : e;
     });
-    return computePortDistribution(second, nodeIds, nodePositions);
+    return computePortDistribution(third, nodeIds, nodePositions);
 }
