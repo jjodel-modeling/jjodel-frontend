@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-05-2330
 Chat: C-2026-12-05-2244
-Status: to run
+Status: superseded 2026-12-10 by P-2026-12-10-2352 (the state-based delta landed with P-2026-12-08-2230; anchors and co-evolution moved there)
 Lane: full (Phase 1 discovery, read-only)
 Front: codegen (textual)
 Depends: P-2026-12-05-1420 (the text-as-master amendment spec must be on the trunk; if `docs/spec/claude_spec_2026-12-05_ebnf_text_as_master.md` is missing, stop with `Outcome: blocked`)
