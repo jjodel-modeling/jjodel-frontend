@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-10-2045
 Chat: C-2026-12-05-2244
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane object-layer · commit 3e230db05, crops docs/discovery/crops/jjsem_model_view_*.png
 Lane: full (implementation, slice 1 of the Fragments and Model views)
 Front: object-layer
 Depends: P-2026-12-10-1900 (discovery merged as 1ed8f7d4b, decisions R-OPS-13..20 in 249d9c0e4)
