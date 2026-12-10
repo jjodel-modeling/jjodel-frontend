@@ -172,7 +172,7 @@
     }
 
     // Dropdown-like and segmented controls keep a border: one colour and one height (26px with the border) in both bars.
-    :is(.toolbar-dropdown-btn, .toolbar-viewpoint-trigger, .textual-tab__style-select) {
+    :is(.toolbar-dropdown-btn, .toolbar-viewpoint-trigger, .textual-tab__style-select, .language-chip) {
         box-sizing: border-box;
         height: 26px;
         border: 1px solid var(--color-panel-border);

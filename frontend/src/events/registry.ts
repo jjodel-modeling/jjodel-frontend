@@ -124,7 +124,8 @@ export const JjodelEvents = {
   // P-2026-12-10-1500 (R-LN-1, slice S1). An entry of the language navigator chosen: open the artifact, or run its
   // creation action when missing (components/abstract/tabs/languageOfTab.ts). detail: { metamodelId: string;
   // entry: 'metamodel' | 'ebnf' | 'syntax' | 'semantics'; create?: 'derive-ebnf' | 'new-syntax' | 'new-jjsem';
-  // fromTabId?: string }. No sender and no listener yet.
+  // fromTabId?: string; beside?: boolean }. Sender: the language chip (LanguageChip.tsx); listener: Navbar.tsx
+  // (P-2026-12-10-1730).
   LANGUAGE_NAVIGATE: 'jjodel:language-navigate',
 } as const;
 

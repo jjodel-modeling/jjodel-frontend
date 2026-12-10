@@ -16,6 +16,8 @@ import { TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { saveAction, trackEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfPlan } from './openTextualTab';
 import { EBNF_TEMPLATES } from './ebnfTemplates';
+import EditorBar from '../../../components/editor-v2/EditorBar';
+import LanguageChip from '../../../components/editor-v2/LanguageChip';
 import './EbnfTab.scss';
 
 export interface EbnfTabProps {
@@ -30,6 +32,8 @@ export interface EbnfTabProps {
     readonly keepDraft?: (text: string | null) => Promise<boolean>;
     /** Called once the metamodel is no longer in the store (an undo of «New EBNF», a deletion): closes the tab. */
     readonly onGone?: () => void;
+    /** The dock tab's id (openTextualTab.tsx `ebnfTabId`): the language chip reads the language from it; no chip without it. */
+    readonly tabId?: string;
 }
 
 type TextualMonacoModule = typeof import('./textualMonaco');
@@ -83,7 +87,7 @@ export async function loadEbnfFile(file: Pick<File, 'text'> | undefined, editor:
 const confirmLossOnSave = (lost: readonly LostReference[]): boolean =>
     window.confirm(`Saving applies the EBNF, which deletes referenced elements:\n\n${lost.map(lossText).join('\n')}\n\nOK deletes and applies; Cancel saves the text as an unapplied draft.`);
 
-export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGone }: EbnfTabProps) {
+export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGone, tabId }: EbnfTabProps) {
     const exists = useSelector((s: any) => !!s?.idlookup?.[metamodelId]);
     // As MetamodelTab.tsx closes the canvas of a metamodel that is gone (R-TXT-108: one undo of «New EBNF» closes this tab too).
     useEffect(() => { if (!exists) onGone?.(); }, [exists]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,17 +223,24 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGo
 
     return (
         <div className="ebnf-tab">
-            <div className="ebnf-tab__bar" role="toolbar" aria-label="EBNF">
+            {/* The shared editor bar (R-MT-38; discovery R4, P-2026-12-10-1730): the language chip, the sync state and the
+                status left, Apply right, so it never scrolls out of view. */}
+            <EditorBar className="ebnf-tab__editor-bar" ariaLabel="EBNF"
+                left={<>
+                {tabId && <LanguageChip tabId={tabId} current="ebnf" />}
                 <span className={'ebnf-tab__sync' + (outOfStep ? ' ebnf-tab__sync--out' : '')} role="status" title={status}>
                     <i className={`bi ${outOfStep ? 'bi-exclamation-circle' : 'bi-check-circle'}`} aria-hidden="true" />
                     {outOfStep ? 'Out of step' : 'In step'}
                 </span>
                 <span className="ebnf-tab__status">{status}</span>
+                </>}
+                right={
                 <button type="button" className="ebnf-tab__apply" disabled={!canApply} onClick={() => void run(false)}
                         title="Apply the text to the metamodel (Ctrl/Cmd+S)">
                     <i className="bi bi-check2-square" aria-hidden="true" /> {running ? 'Applying…' : 'Apply'}
                 </button>
-            </div>
+                }
+            />
             <div className="ebnf-tab__body">
                 <div className="ebnf-tab__editor">
                     {ui && (

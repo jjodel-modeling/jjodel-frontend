@@ -50,8 +50,10 @@ import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfDelta, LostReference } from '../ebnfDelta';
 import type { InverseIssue } from '../ebnfInverse';
-import TextualTab, { metamodelEbnf, NewTextualTab } from './TextualTab';
-import type { TextualSemanticsAccess } from './TextualTab';
+import TextualTab, { LanguageTextTab, metamodelEbnf, NewTextualTab } from './TextualTab';
+import type { LanguageTextMode, TextualSemanticsAccess } from './TextualTab';
+import { languageRoute } from '../../../components/abstract/tabs/languageNavigate';
+import type { LanguageInput } from '../../../components/abstract/tabs/languageOfTab';
 import EbnfImportDialog from './EbnfImportDialog';
 import type { EbnfImportDialogProps } from './EbnfImportDialog';
 import EbnfTab, { EbnfTabTitle } from './EbnfTab';
@@ -644,8 +646,11 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
 /** The id of the EBNF tab of the metamodel `metamodelId` (R-TXT-92). */
 export const ebnfTabId = (metamodelId: string): string => `${TEXTUAL_TAB_PREFIX}ebnf_${metamodelId}`;
 
-/** Opens, or brings forward, the EBNF tab of `metamodelId` (R-TXT-92); false when the dock or the metamodel is missing. */
-export function openEbnfTab(metamodelId: string): boolean {
+/**
+ * Opens, or brings forward, the EBNF tab of `metamodelId` (R-TXT-92); false when the dock or the metamodel is missing.
+ * `beside` (the language navigator, P-2026-12-10-1730): in the group right of the active one, split when there is none.
+ */
+export function openEbnfTab(metamodelId: string, beside = false): boolean {
     if (!DockManager.dock || !metamodelId) return false;
     const mm = lookupOf()[metamodelId];
     if (!mm) return false;
@@ -661,10 +666,118 @@ export function openEbnfTab(metamodelId: string): boolean {
         title: <EbnfTabTitle metamodelId={metamodelId} name={label()} />,
         content: <EbnfTab key={id} metamodelId={metamodelId} base={() => baseEbnf(lookupOf(), metamodelId)} plan={text => planEbnf(metamodelId, text)} apply={text => applyEbnf(metamodelId, text)}
                           draft={() => storedEbnfDraft(lookupOf(), metamodelId)} keepDraft={text => writeEbnfDraft(metamodelId, text)}
-                          onGone={() => { DockManager.closeTab(id); }} />,
+                          onGone={() => { DockManager.closeTab(id); }} tabId={id} />,
     };
+    if (beside) return placeBeside(tab);
     void DockManager.open('models', tab);
     return true;
+}
+
+/**
+ * The language navigator's Split Right (P-2026-12-10-1730, Q2): `tab` in the group right of the active one, splitting
+ * the active group when there is none; brought forward where it is when it is already open in another group. The tail
+ * of `openTextualTabBeside` with the active group as the anchor.
+ */
+function placeBeside(tab: TabData): boolean {
+    const dock = DockManager.dock;
+    const id = tab.id;
+    if (!dock || !id) return false;
+    const layout = dock.getLayout();
+    const groups = modelGroups(layout);
+    const anchor = activeGroup(layout);
+    const action = besideGroupAction(groups.map(g => g.tabs.map(t => t?.id ?? '')), anchor ? groups.indexOf(anchor) : -1, id);
+    if (action.kind === 'none' || action.kind === 'activate') {
+        void DockManager.open('models', tab);
+        return true;
+    }
+    const placed = (dock.find(id) as TabData | undefined) ?? tab;
+    const target = groups[action.group] as any;
+    if (action.kind === 'into') dock.dockMove(placed, target, 'middle');
+    else withSplitRight(() => dock.dockMove(placed, target, 'right'));
+    return true;
+}
+
+/**
+ * The id of the metamodel-level text tab of `metamodelId` (R-LN-2, Q1 of P-2026-12-10-1730): `textualTabId` of the
+ * metamodel. The `txt_` prefix then names a model or a metamodel; the ids are distinct pointers, and every reader of
+ * the prefix resolves the id it holds (languageOfTab.ts `languageTabTarget`, the app bar).
+ */
+export const languageTextTabId = (metamodelId: string): string => textualTabId(metamodelId);
+
+/** How `openLanguageTextTab` asks an open language text tab for a mode: the tab subscribes on mount, a request before it is kept. */
+export interface LanguageTextRequests {
+    subscribe(tabId: string, show: (mode: LanguageTextMode) => void): () => void;
+}
+
+const pendingLanguageModes = new Map<string, LanguageTextMode>();
+const languageModeOpeners = new Map<string, (mode: LanguageTextMode) => void>();
+
+export const languageTextRequests: LanguageTextRequests = {
+    subscribe(tabId, show) {
+        languageModeOpeners.set(tabId, show);
+        const pending = pendingLanguageModes.get(tabId);
+        if (pending) { pendingLanguageModes.delete(tabId); show(pending); }
+        return () => { if (languageModeOpeners.get(tabId) === show) languageModeOpeners.delete(tabId); };
+    },
+};
+
+/**
+ * Opens, or brings forward, the metamodel-level text tab of `metamodelId` on `mode` (R-LN-2): Syntax and Semantics of
+ * the language with no model. Nothing is written: a missing artifact opens empty, stored on Save. False when the dock or
+ * the metamodel is missing.
+ */
+export function openLanguageTextTab(metamodelId: string, mode: LanguageTextMode, beside = false): boolean {
+    const dock = DockManager.dock;
+    const mm = lookupOf()[metamodelId];
+    if (!dock || !metamodelId || mm?.className !== 'DModel' || mm.isMetamodel !== true) return false;
+    const id = languageTextTabId(metamodelId);
+    const show = languageModeOpeners.get(id);
+    if (show) show(mode);
+    else pendingLanguageModes.set(id, mode);
+    const title = () => `${metamodelLabel(lookupOf()[metamodelId])} · language`;
+    const tab: TabData & AppBarTabHooks = {
+        appBarTitle: () => (lookupOf()[metamodelId] ? title() : null),
+        requestClose: () => { DockManager.closeTab(id); },
+        id,
+        group: 'models',
+        closable: true,
+        title: <div className="tab-title active-on-mouseenter" data-type="textual">{title()}</div>,
+        content: <LanguageTextTab key={id} metamodelId={metamodelId} tabId={id} initialMode={mode} writeSyntax={writeTextualSyntax}
+                                  semantics={SEMANTICS_ACCESS} modeRequests={languageTextRequests} />,
+    };
+    if (beside) return placeBeside(tab);
+    void DockManager.open('models', tab);
+    return true;
+}
+
+/** The JjTL transformations of the project holding `metamodelId` (`DProject.transformations`, R-LN-4). */
+function transformationsOf(metamodelId: string): LanguageInput['transformations'] {
+    const state = store.getState() as any;
+    for (const pid of state?.projects ?? []) {
+        const p = state?.idlookup?.[pid];
+        if (Array.isArray(p?.metamodels) && p.metamodels.includes(metamodelId)) return Array.isArray(p.transformations) ? p.transformations : undefined;
+    }
+    return undefined;
+}
+
+/**
+ * The listener's executor of `jjodel:language-navigate` (R-LN-1, P-2026-12-10-1730): the route of the detail
+ * (languageNavigate.ts `languageRoute`), opened in the active group, or beside it. A creation action opens where its
+ * artifact is made and writes nothing (Q4). False when nothing opens.
+ */
+export function openLanguageNavigate(detail: unknown): boolean {
+    const lookup = lookupOf();
+    const metamodelId = (detail as any)?.metamodelId;
+    const route = languageRoute(detail, { lookup, transformations: typeof metamodelId === 'string' ? transformationsOf(metamodelId) : undefined });
+    switch (route.kind) {
+        case 'metamodel':
+            if (route.beside) { DockManager.openModelTabBeside(route.metamodelId, null); return true; }
+            void DockManager.open2(LPointerTargetable.fromPointer(route.metamodelId as any) as LModel);
+            return true;
+        case 'ebnf': return openEbnfTab(route.metamodelId, route.beside);
+        case 'language-text': return openLanguageTextTab(route.metamodelId, route.mode, route.beside);
+        case 'none': return false;
+    }
 }
 
 /** The ids of the project's metamodels. */

@@ -165,3 +165,21 @@ active log is not touched by this lane.
 **Smoke visivo**: non applicabile — docs-only merge, no product code; GO from chat C-2026-12-04-2354, unattended.
 **Notes**: One conflict, this inbox, resolved by union: the trunk's file whole, a blank line, the branch's two entries verbatim (byte-checked). Probes on the staged tree 01e89ecbb each once, control R-HWF-15 absent. The reds and check:docs B, D, E were accepted by the chat as predating this merge. Lane board not restarted: no file under frontend/scripts/lane-board/ changed. 3001 up, not restarted.
 **Prompt document name**: 2026-12-05 01:37
+
+## 2026-12-10 — feat: language chip and navigator, S3 (P-2026-12-10-1730)
+**Prompt**: `claude_2026-12-10_1730_prompt_language_navigator_ui.md`, Phase 2 on GO (chat C-2026-12-10-1315, Q1..Q6 as recommended): language chip on the model and metamodel canvas, the M1 Text tab and the EBNF tab (now on EditorBar); `jjodel:language-navigate` sender and listener; metamodel-level text tab `txt_<metamodelId>` for Syntax and Semantics with no model.
+**Files touched**: `3ac9b9755`: EbnfTab.scss, EbnfTab.tsx, TextualTab.tsx, openTextualTab.tsx (codegen/textual/ui); languageNavigate.ts and its test (components/abstract/tabs); LanguageChip.tsx, LanguageChip.scss, EditorBar.scss, Toolbar.tsx (components/editor-v2); events/registry.ts; pages/components/Navbar.tsx. Report `c5ad95e43`.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown — gates green and smoke ALL GREEN, but the EBNF bar's visible change waits for Alfonso's visual check (Q6).
+**Out-of-scope changes**: no — 12 files, above five, all listed in §5 of the report and approved with the GO.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — four hosts and a New EBNF language, plain, Alt-click and Alt+Enter routing, 0 page errors; crops in `~/.jjodel-lanes/P-2026-12-10-1730/shots/` (`ebnf_bar_old_new.png` side by side).
+**Notes**: EBNF bar on EditorBar: height 32→40, left padding 8→20, border slate-300→200, Apply 8→12 from the right; gap 8px kept on the scroller. Deviation from report §4.4: the route is computed in openTextualTab.tsx, not Navbar. A primary EBNF left empty reads «primary», not «Derive EBNF». R3: two dirty Semantics editors of one metamodel both register; project Save flushes both, the later wins (read, not measured). Mutation bench 13/14, survivor equivalent.
+**Prompt document name**: 2026-12-10 17:30
+
+## 2026-12-10 — ticket: dataManagerPicker test red on the tip since 34cfb9217
+**Ticket**: `editor-v2/__tests__/dataManagerPicker.test.ts` «the selected state is drawn with the ratified tokens» expects `box-shadow: inset 3px 0 0 var(--color-selection-bar);` in `EditorV2.scss`; `34cfb9217` (2026-12-04, «remove left accent bar from selected viewpoint menu item») removed it and left the test. Both files identical to HEAD of `language-navigator-ui`, so the red is the trunk's. Also: under machine load 10 textual tests time out at 15 s and pass with `--testTimeout=90000`.
+**Priority**: medium
+**Found in**: P-2026-12-10-1730
