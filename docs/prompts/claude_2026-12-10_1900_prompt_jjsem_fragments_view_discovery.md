@@ -2,10 +2,10 @@
 
 Prompt-ID: P-2026-12-10-1900
 Chat: C-2026-12-05-2244
-Status: to run
+Status: da eseguire
 Lane: full (Phase 1 discovery, read-only)
-Front: object-layer (opsem), with a boundary on the language-navigator front
-Depends: none (read the state of P-2026-12-10-1730, language navigator UI, before proposing any placement)
+Front: object-layer
+Depends: none (P-2026-12-10-1730, language navigator UI, is merged as 31db68ff6: read it before proposing any placement; this lane only reads the language-navigator front)
 Request: none (Alfonso's words kept locally by lane-run)
 
 ## COSA
