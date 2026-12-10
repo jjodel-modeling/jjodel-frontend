@@ -786,6 +786,16 @@ function NavbarComponent(props: AllProps) {
         return () => window.removeEventListener(JjodelEvents.LANGUAGE_NAVIGATE, onLanguageNavigate);
     }, []);
 
+    // The language chip's outputs (S4, P-2026-12-10-1731, R-GEN-45): a generator's tab, the nuXmv export; a lazy import (R-GEN-2).
+    useEffect(() => {
+        const onLanguageOutput = (e: Event) => {
+            const detail = (e as CustomEvent<unknown>).detail;
+            if (CODEGEN_BUILD && detail) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openLanguageOutput(detail));
+        };
+        window.addEventListener(JjodelEvents.LANGUAGE_OUTPUT, onLanguageOutput);
+        return () => window.removeEventListener(JjodelEvents.LANGUAGE_OUTPUT, onLanguageOutput);
+    }, []);
+
     // The code generation setting, for Tools › «Import from EBNF» (P-2026-12-04-1640).
     const codegenEnabled = useCodegenEnabled();
 

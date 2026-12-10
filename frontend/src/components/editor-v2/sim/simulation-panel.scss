@@ -63,6 +63,13 @@
         left: 16px;
     }
 
+    // S4 (P-2026-12-10-1731, discovery §C2): off the canvas, in the model's Text tab (bottom left of the Monaco host) and
+    // as the roles card of the Semantics layer, there is no palette to clear: 16px in, as an off-palette pane.
+    &--text,
+    &--roles {
+        left: 16px;
+    }
+
     // The closed chip (32px) on Jodie's centre line: 24px up puts both centres 40px
     // above the editor's bottom edge (P-2026-09-29-1106, R-SIM-97, D1). The open
     // panel keeps bottom 16px.

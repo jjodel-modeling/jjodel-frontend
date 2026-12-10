@@ -8,6 +8,11 @@ import { languageOfTab } from '../abstract/tabs/languageOfTab';
 import type { LanguageEntryKind, LanguageInput } from '../abstract/tabs/languageOfTab';
 import { languageChipRows } from '../abstract/tabs/languageNavigate';
 import type { LanguageChipRow, LanguageNavigateDetail } from '../abstract/tabs/languageNavigate';
+import { languageOutputRows } from '../abstract/tabs/languageNavigate';
+import type { LanguageOutputRow } from '../abstract/tabs/languageNavigate';
+import { codegenAvailable, generatorEntries, useCodegenEnabled } from '../../codegen/setting';
+import { storedProfile } from './sim/simRoleStatus';
+import { TEXTUAL_SEMANTICS_KEY } from './sim/simOlRuns';
 import './LanguageChip.scss';
 
 /** Props of the language chip (R-LN-3, slice S3, P-2026-12-10-1730). */
@@ -23,6 +28,27 @@ const ICONS: Readonly<Record<LanguageEntryKind, string>> = {
 };
 
 const MENU_ID = 'language-chip-menu';
+
+// S4: the generators open in the code generation build only, as the left bar's (LeftBar.tsx `openGenerator`).
+// @ts-ignore
+const CODEGEN_BUILD: boolean = import.meta.env.VITE_CODEGEN === 'true';
+/**
+ * `environment/consumerMode.ts` `isConsumerMode`, inlined (S4): that module imports joiner, which the chip keeps out of
+ * its closure (TextualTab imports the chip and the bench imports TextualTab without a DOM). Same parse as `U.getHashParam`.
+ */
+const isConsumerMode = (): boolean => {
+    try {
+        const hash = window.location.hash;
+        const i = hash.indexOf('?');
+        return !!new URLSearchParams(i >= 0 ? hash.substring(i + 1) : hash).get('profile');
+    } catch {
+        return false;
+    }
+};
+
+const OUTPUT_ICONS: Readonly<Record<LanguageOutputRow['detail']['output'], string>> = {
+    generator: 'bi-code-slash', 'export-smv': 'bi-download',
+};
 
 /** The JjTL transformations of the project holding `metamodelId` (`DProject.transformations`, R-LN-4). */
 function transformationsOf(state: any, metamodelId: string | null): LanguageInput['transformations'] {
@@ -57,6 +83,9 @@ export default function LanguageChip({ tabId, current = null }: LanguageChipProp
     const metamodelId = lookup ? (languageOfTab(tabId, { lookup })?.metamodelId ?? null) : null;
     const transformations = useSelector((s: any) => transformationsOf(s, metamodelId));
     const language = lookup ? languageOfTab(tabId, { lookup, transformations }) : null;
+    // S4 (R-GEN-45): the generators show where the Code pill did, setting on and Advanced, never in consumer mode (R-GEN-23).
+    const codegenEnabled = useCodegenEnabled();
+    const advanced = useSelector((s: any) => !!s.advanced) as boolean;
 
     const [open, setOpen] = useState(false);
     const [rect, setRect] = useState<DOMRect | null>(null);
@@ -88,6 +117,16 @@ export default function LanguageChip({ tabId, current = null }: LanguageChipProp
     if (!language || !lookup) return null;
     const name = languageName(lookup, language.metamodelId);
     const rows: readonly LanguageChipRow[] = languageChipRows(language, current, id => languageName(lookup, id));
+    // S4 (P-2026-12-10-1731): the Output group, after the entries; the highlight runs over both.
+    const bag = lookup[language.metamodelId]?._state ?? {};
+    const outputs: readonly LanguageOutputRow[] = languageOutputRows(language.metamodelId, {
+        generators: CODEGEN_BUILD && codegenAvailable(codegenEnabled, advanced) && !isConsumerMode()
+            ? generatorEntries(lookup, language.metamodelId) : null,
+        opsem: storedProfile(bag).profile.shape === 'opsem',
+        jjsem: typeof bag[TEXTUAL_SEMANTICS_KEY] === 'string' && bag[TEXTUAL_SEMANTICS_KEY].trim() !== '',
+        modelId: language.modelId,
+    }, tabId);
+    const count = rows.length + outputs.length;
 
     const openMenu = () => {
         const r = triggerRef.current?.getBoundingClientRect();
@@ -117,14 +156,24 @@ export default function LanguageChip({ tabId, current = null }: LanguageChipProp
         }
     };
 
+    const runOutput = (row: LanguageOutputRow) => {
+        if (row.disabled) return;
+        setOpen(false);
+        window.dispatchEvent(new CustomEvent(JjodelEvents.LANGUAGE_OUTPUT, { detail: row.detail }));
+    };
+
     const onMenuKeyDown = (e: ReactKeyboardEvent) => {
-        const n = rows.length;
+        const n = count;
         switch (e.key) {
             case 'ArrowDown': e.preventDefault(); setHighlighted(h => (h + 1) % n); break;
             case 'ArrowUp': e.preventDefault(); setHighlighted(h => (h - 1 + n) % n); break;
             case 'Home': e.preventDefault(); setHighlighted(0); break;
             case 'End': e.preventDefault(); setHighlighted(n - 1); break;
-            case 'Enter': e.preventDefault(); if (rows[highlighted]) choose(rows[highlighted], e.altKey); break;
+            case 'Enter':
+                e.preventDefault();
+                if (rows[highlighted]) choose(rows[highlighted], e.altKey);
+                else if (outputs[highlighted - rows.length]) runOutput(outputs[highlighted - rows.length]);
+                break;
             case 'Escape': case 'Tab':
                 e.preventDefault();
                 setOpen(false);
@@ -191,6 +240,29 @@ export default function LanguageChip({ tabId, current = null }: LanguageChipProp
                             <i className={'bi bi-check2 language-chip-menu__check' + (row.current ? '' : ' language-chip-menu__check--off')} aria-hidden="true" />
                         </div>
                     ))}
+                    {outputs.length > 0 && <div className="language-chip-menu__section" role="presentation">Output</div>}
+                    {outputs.map((row, j) => {
+                        const i = rows.length + j;
+                        return (
+                            <div
+                                key={row.key}
+                                id={optionId(i)}
+                                className={'language-chip-menu__row language-chip-menu__row--output'
+                                    + (i === highlighted ? ' language-chip-menu__row--highlighted' : '')
+                                    + (row.disabled ? ' language-chip-menu__row--disabled' : '')}
+                                role="menuitem"
+                                aria-disabled={row.disabled ? 'true' : undefined}
+                                title={row.disabled ?? row.label}
+                                onMouseEnter={() => setHighlighted(i)}
+                                onMouseDown={(e: ReactMouseEvent) => e.preventDefault()}
+                                onClick={() => runOutput(row)}
+                            >
+                                <i className={`bi ${OUTPUT_ICONS[row.detail.output]} language-chip-menu__icon`} aria-hidden="true" />
+                                <span className="language-chip-menu__name">{row.label}</span>
+                                <span className="language-chip-menu__state">{row.state}</span>
+                            </div>
+                        );
+                    })}
                     <div className="language-chip-menu__hint" role="presentation">Alt-click opens beside</div>
                 </div>,
                 document.body,

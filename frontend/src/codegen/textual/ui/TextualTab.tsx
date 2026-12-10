@@ -21,7 +21,7 @@
  * In `src/codegen/`: loaded through the dynamic import of the opener only (R-GEN-2, scripts/gates/check-codegen-lazy.ts).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSelector, useStore } from 'react-redux';
 import Editor from '@monaco-editor/react';
@@ -91,8 +91,15 @@ import type { OpsemProblem } from './opsemMonaco';
 import { agreedSpans, breakpointLines, controlClassOf, statementAtLine, statementIdsOf, statementLabel, toggleLineBreakpoint } from './textDebug';
 import { decodeWatches, RUN_WATCHES_KEY, watchesPatch } from '../../../model/simulation/watchCodec';
 import { storedProfile } from '../../../components/editor-v2/sim/simRoleStatus';
+import { simPillVisible } from '../../../components/editor-v2/sim/simRoleStatus';
 import { TEXTUAL_SEMANTICS_KEY } from '../../../components/editor-v2/sim/simOlRuns';
 import './TextualTab.scss';
+
+/**
+ * S4 (P-2026-12-10-1731): the Simulation pill, loaded on first mount. A static import would pull joiner and monaco into
+ * this module's closure (the bench imports it without a DOM) and close the cycle SimulationPanel -> openTextualTab -> here.
+ */
+const SimulationPanel = lazy(() => import('../../../components/editor-v2/sim/SimulationPanel').then(m => ({ default: m.SimulationPanel })));
 
 /** T1's input: the metamodel and the objects as plain data (metamodel.ts). */
 export interface TextInput {
@@ -1307,6 +1314,8 @@ export interface TextualSemanticsAccess {
  */
 export default function TextualTab({ modelId, label, tabId, writeSyntax, semantics }: TextualTabProps) {
     const lookup = useSelector((state: any) => state.idlookup) as Record<string, any>;
+    // S4 (P-2026-12-10-1731, R-LN-5): the model's Simulation pill, on the gate of the canvas one (R-SIM-99).
+    const simPill = useSelector((state: any) => !!modelId && simPillVisible(!!state.advanced, state.idlookup ?? {}, modelId, true));
     const store = useStore();
     const [mode, setMode] = useState<TextualMode>('text');
     const read = useMemo(() => modelReading(lookup ?? {}, modelId), [lookup, modelId]);
@@ -2456,6 +2465,9 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                                             theme={ui.TEXTUAL_THEME_ID} beforeMount={ui.registerTextualMonaco}
                                             onMount={onMount} options={TEXT_EDITOR_OPTIONS} />
                                 )}
+                                {/* S4 (discovery §C2): bottom left of the Monaco host (`textual-tab__editor`, position relative);
+                                    no palette, no canvas layer. Hidden with the text layer, never unmounted by a mode switch. */}
+                                {simPill && <Suspense fallback={null}><SimulationPanel modelid={modelId} isModelMode={true} host="text" /></Suspense>}
                             </TextNavigator>
                             {ui && nav && monacoRef.current && <PinnedHoverCard editor={nav.editor} monaco={monacoRef.current} ui={ui} notation={view.ebnf} />}
                             {conformance && <ConformanceReader use={conformance.use} modelId={modelId} onRead={onViolations} />}
@@ -2975,6 +2987,8 @@ export interface LanguageTextTabProps {
  */
 export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, semantics, modeRequests }: LanguageTextTabProps) {
     const lookup = useSelector((state: any) => state.idlookup) as Record<string, any>;
+    // S4 (P-2026-12-10-1731, R-LN-7): «Simulation roles», the M2 face the metamodel canvas no longer shows, on its gate (R-SIM-99).
+    const rolesCard = useSelector((state: any) => !!metamodelId && simPillVisible(!!state.advanced, state.idlookup ?? {}, metamodelId, false));
     const metamodel = lookup?.[metamodelId];
     const metamodelName = typeof metamodel?.name === 'string' && metamodel.name ? metamodel.name : 'Unnamed';
     const shownLabel = metamodel ? textualOptionLabel(metamodel.name, textualLanguageOf(metamodel._state?.[TEXTUAL_SYNTAX_KEY])) : metamodelName;
@@ -3045,6 +3059,8 @@ export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, 
                             <div className={'textual-tab__layer' + (shown === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={mm} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
                                                  onSave={text => semantics.write(metamodelId, text)} tabId={tabId} />
+                                {/* S4 (Q5): the roles card at the bottom left of the Semantics layer (position absolute, inset 0). */}
+                                {rolesCard && <Suspense fallback={null}><SimulationPanel modelid={metamodelId} isModelMode={false} host="roles" /></Suspense>}
                             </div>
                         )}
                     </>

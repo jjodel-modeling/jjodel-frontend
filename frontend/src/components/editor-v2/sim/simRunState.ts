@@ -717,6 +717,18 @@ export function useSimVersion(): number {
     return useSyncExternalStore(subscribe, getSimVersion, getSimVersion);
 }
 
+/**
+ * React hook (S4, P-2026-12-10-1731): the run record of `modelId`, re-rendering
+ * the consumer only when that model's record changes identity at a bump (Reset,
+ * commit, step back, clear). Every pill of a model reads it, so a Reset or a
+ * step in one pill shows in the others. It subscribes to the record, not to the
+ * version: the panel state still does not depend on the version (R-SIM-36).
+ */
+export function useSimRun(modelId: string): SimRun | undefined {
+    const snapshot = (): SimRun | undefined => runs.get(modelId);
+    return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
 export function getSimChoiceVersion(): number {
     return choiceVersion;
 }

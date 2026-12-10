@@ -86,7 +86,7 @@ import { connect, useSelector } from 'react-redux';
 import { Defaults, DState, DUser, LPointerTargetable, store } from '../../../joiner';
 import { buildEvalContext } from '../../../jjscript';
 import { configAt, getSimPolicy, getSimRun, getSimView, MAX_PLAY_STEPS, setSimPolicy, simClear, simReset, simSetPending, simSetView, simStepBack, useSimVersion } from './simRunState';
-import { getSimPanelMountKey, isSimPanelLead, setSimPanelUi, simMountPanel, simUnmountPanel, useSimPanelUi } from './simRunState';
+import { getSimPanelMountKey, isSimPanelLead, setSimPanelUi, simMountPanel, simUnmountPanel, useSimPanelUi, useSimRun } from './simRunState';
 import type { SimChoices } from './simRunState';
 import { getSimViewerPrefs, MAX_SIM_PINS, useSimViewerPrefsVersion } from './simViewerPrefs';
 import { saveRunSnapshot } from './simSnapshotWrite';
@@ -108,6 +108,8 @@ import type { OlRowVerdict, OlVerifyRequest } from './simBridge';
 import { NUXMV_FALLBACK, nuxmvCheck, nuxmvHealth } from './nuxmvClient';
 import type { NuxmvHealth } from './nuxmvClient';
 import { SimVerifyList } from './SimVerifyList';
+// S4 (P-2026-12-10-1731): the export helpers moved to simSmvExport.ts, shared with the language navigator (R-GEN-45).
+import { downloadText, loadOlDeps, modelSmv, projectIdOfUser } from './simSmvExport';
 import type { SimVerifyStatement } from './SimVerifyList';
 import { SimWatchesModal } from './SimWatchesModal';
 import type { DraftRow } from './SimWatchesModal';
@@ -115,6 +117,7 @@ import type { SmvTrace } from '../../../model/objectLayer/counterexample';
 import type { OpsemTrace } from '../../../model/opsem/opsemCompile';
 import type { OlProgram } from '../../../model/objectLayer/olTypes';
 import { JjodelEvents } from '../../../events/registry';
+import { TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
 import { initialText, olAtChips, olAtTitle, olInitialRows, olReachText, olRunOf, olStatementOptions, olWatchRows } from './simOlRuns';
 import type { InputRow } from './simInputs';
 import { inputRows } from './simInputs';
@@ -175,43 +178,14 @@ const APPLY_NOTE = 'Apply writes the proposed bindings and the profile in one st
 
 /** Play's pace (R-SIM-101, A1): one ε step every 500 ms. */
 const PLAY_INTERVAL_MS = 500;
+/** S4 (R-LN-7): why Run, Debug and Verify are off when the language has no semantics, and where to write it. */
+const NO_SEMANTICS_HINT = 'The language has no semantics: open Semantics in the language menu.';
 
 // The opsem compiler and the textual reader are codegen modules, reached by a dynamic import only (R-GEN-2,
 // scripts/gates/check-codegen-lazy.ts), under the build flag as Toolbar's `CODEGEN_BUILD` (P-2026-12-05-0426). The bare
 // text `import.meta.env.X` is the form Vite replaces; tsconfig has no vite/client types, hence the ts-ignore.
 // @ts-ignore
 const CODEGEN_BUILD: boolean = import.meta.env.VITE_CODEGEN === 'true';
-
-/** The modules of an OL run, loaded once; `null` in a build without code generation. */
-let olDepsLoaded: Promise<OlRunDeps | null> | null = null;
-function loadOlDeps(): Promise<OlRunDeps | null> {
-    if (!olDepsLoaded) {
-        olDepsLoaded = CODEGEN_BUILD
-            ? Promise.all([
-                import('../../../model/opsem/opsemCompile'),
-                import('../../../codegen/textual/ui/TextualTab'),
-                import('../../../model/objectLayer/olNucleus'),
-                // P-2026-12-07-0030: the property modules of Debug and Verify, behind the same flag.
-                import('../../../model/opsem/opsemProps'),
-                import('../../../model/objectLayer/olVerify'),
-            ]).then(([c, t, n, p, v]) => ({
-                compile: c.compileOpsem, textInput: (globals, lookup) => t.textInputOf(globals, lookup), nucleus: n.olNucleus,
-                check: {
-                    context: p.opsemPropContext, property: p.opsemProperty, reach: p.reachQuery, watch: p.evalOpsemWatch,
-                    verifyModel: v.olVerifyModel, verdicts: v.olVerdicts,
-                },
-            }))
-            : Promise.resolve(null);
-    }
-    return olDepsLoaded;
-}
-
-/** The OL back end with its name header (`olSmvExport.ts`), loaded once on the menu's first use (D4, P-2026-12-05-0615). */
-let olSmvLoaded: Promise<typeof import('../../../model/objectLayer/olSmvExport')> | null = null;
-function loadOlSmvExport(): Promise<typeof import('../../../model/objectLayer/olSmvExport')> {
-    if (!olSmvLoaded) olSmvLoaded = import('../../../model/objectLayer/olSmvExport');
-    return olSmvLoaded;
-}
 
 /** The modes of a textual language's panel (report §7 Q6): Run to the end, Debug step by step, Verify with nuXmv. */
 type RdvMode = 'run' | 'debug' | 'verify';
@@ -235,18 +209,6 @@ type VerifyBase =
 /** The statements of the program, a reach query's choices: the M1 id of each position, in pc order, labelled as the At chip (`if #1`). */
 function statementsOf(trace: OpsemTrace, classOf: ReadonlyMap<string, string>): SimVerifyStatement[] {
     return olStatementOptions({ trace, classOf });
-}
-
-/** Downloads `text` as `fileName`, byte for byte (no line-ending conversion). */
-function downloadText(fileName: string, text: string): void {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 interface MetaOption { id: string; name: string }
@@ -387,15 +349,6 @@ export function stateAccessHint(profileName: string, defects: readonly CompileDe
 // Component
 // ---------------------------------------------------------------------------
 
-/** The project of the current user, as validation reads it (validationContext.ts); '' when none. */
-function projectIdOfUser(): string {
-    try {
-        return (LPointerTargetable.fromPointer(DUser.current as any) as any)?.project?.id ?? '';
-    } catch {
-        return '';
-    }
-}
-
 /** A choice waiting for the user (R-SIM-35): the input and its candidates, and the values it was given (R-SIM-88). */
 interface PendingChoice {
     event: string | null;
@@ -419,8 +372,11 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const {
         modelid, isModelMode, configModelId, configModelName, roleSig, optionSig, eventSig, eventClassName, staleEventWarningText, stateAttributesRaw, profileBagSig, sketchSig,
         modelName, modelStateAttributesRaw, modelDataOff, modelProfileName, modelStateHeading, modelBoardRaw, modelWatchesRaw, modelScenariosRaw,
-        modelEngine, modelOpsem,
+        modelEngine, modelOpsem, modelNoSemantics,
     } = props;
+    // S4 (P-2026-12-10-1731, R-LN-7): where this pill is mounted. `canvas` the model's graphical editor, `text` the model's
+    // Text tab (bottom left of the Monaco host, no canvas layer), `roles` the M2 face in the language's Semantics layer.
+    const host = props.host ?? 'canvas';
     // R-LN-5 (P-2026-12-10-1501): the open state and the mode are the model's, shared by every pill of it and cleared
     // with its run when the last one unmounts (simRunState.ts).
     const panelUi = useSimPanelUi(modelid);
@@ -639,6 +595,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     // The run of this model, read on the panel's renders: the ones its own state
     // triggers (tick) and the ones connect triggers; never on the version.
     const run = isModelMode ? getSimRun(modelid) : undefined;
+    // S4 (P-2026-12-10-1731): the model's record, so a Reset or a step in another pill of this model re-reads the view
+    // here too; this pill's own lines (Last step, warnings) stay its own. The acting pill keeps its tick path (R-SIM-36).
+    const liveRun = useSimRun(modelid);
     // The line of a snapshot lasts until the next step or a new run.
     useEffect(() => { setSavedSnapshot(null); }, [run, run?.trace?.length]);
 
@@ -776,8 +735,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         };
         // tick is the real input of this memo: the run changes only through this panel; prefsVersion re-reads the pins;
         // an edit of the invariants and breakpoints, which interrupts nothing, reads them again; mountKey (R-LN-5) reads
-        // the run another pill of this model drove, once a pill comes or goes.
-    }, [isModelMode, rolesComplete, dcnEngine, modelid, tick, mountKey, prefsVersion, events, roles.simGuard, roles.simAction, roles.simEntry, roles.simExit, modelWatchesRaw]);
+        // the run another pill of this model drove, once a pill comes or goes; liveRun (S4) reads it when that pill acts.
+    }, [isModelMode, rolesComplete, dcnEngine, modelid, tick, mountKey, liveRun, prefsVersion, events, roles.simGuard, roles.simAction, roles.simEntry, roles.simExit, modelWatchesRaw]);
 
     /**
      * Reset; `null` when the run started, the line's reason when it was refused (a scenario's replay reads it). An OL
@@ -847,7 +806,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         simReset(modelid, started.run);
         // Lane L5 (P-2026-12-05-0522): an OL run shows on its model's text, so the Text tab comes beside the canvas
         // (a lazy import, R-GEN-2; the flag is true whenever an OL run started, `loadOlDeps`).
-        if (CODEGEN_BUILD && olRunOf(started.run.net)) {
+        // R1 (S4): never from the Text tab's own pill: alone and active, that tab would be moved beside itself and remounted,
+        // and its pill with it, the run cleared when it is the model's only pill.
+        if (CODEGEN_BUILD && host !== 'text' && olRunOf(started.run.net)) {
             void import('../../../codegen/textual/ui/openTextualTab').then(t => { t.openTextualTabBeside(modelid); });
         }
         // One line for the net's defects and the guards' (R-SIM-61), every defect in full in its title.
@@ -863,7 +824,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         setLastStep({ text: 'Reset', title: `Reset\nseed ${started.run.seed}${olInitial.length > 0 ? `\ninitial ${initialText(olInitial)}` : ''}` });
         setTick(t => t + 1);
         return null;
-    }, [modelid, roles, configModelId, modelDataOff, modelProfileName, modelOpsem]);
+    }, [modelid, roles, configModelId, modelDataOff, modelProfileName, modelOpsem, host]);
 
     const onReset = useCallback((): void => { runAfterInitials.current = false; resetRun('ask'); }, [resetRun]);
 
@@ -946,17 +907,10 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
      * The OL program of the live run and its `.smv` with the name header (D4, P-2026-12-05-0615): the program compiled
      * again (simBridge.ts `olRunProgram`), the back end loaded on first use. A refusal is the menu's note, never a throw.
      */
+    // S4 (P-2026-12-10-1731): the same `.smv` the language navigator exports (simSmvExport.ts `modelSmv`).
     const olSmvOfRun = useCallback(async (): Promise<{ ok: true; fileName: string; smv: string; names: ReadonlyMap<string, OlSmvName> } | { ok: false; message: string }> => {
-        const deps = olDeps.current;
-        if (!deps) return { ok: false, message: 'Operational semantics runs need the code generation build.' };
-        const lookup: any = (store.getState() as any).idlookup ?? {};
-        const p = olRunProgram(lookup, modelid, configModelId, projectIdOfUser(), buildEvalContext, deps);
-        if (!p.ok) return { ok: false, message: p.reason };
-        const r = (await loadOlSmvExport()).exportOlSmv(p.program);
-        const file = olSmvFile(modelName, r);
-        if (!file.ok || !r.ok) return { ok: false, message: file.ok ? 'Export to nuXmv refused.' : file.message };
-        return { ok: true, fileName: file.fileName, smv: file.text, names: r.names };
-    }, [modelid, configModelId, modelName]);
+        return modelSmv(modelid);
+    }, [modelid]);
 
     /** «Export to nuXmv…»: `<model>.smv` downloaded, the name table in its comment header (`olSmvExport.ts`). */
     const onExportSmv = useCallback((): void => {
@@ -1132,6 +1086,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     const opsemFace = isModelMode && !!modelOpsem;
     const runMode = opsemFace && rdv === 'run';
     const verifyMode = opsemFace && rdv === 'verify';
+    // S4 (R-LN-7): an opsem language whose metamodel has no JjSem text: Run, Debug and Verify show disabled with the reason.
+    const noSemantics = opsemFace && !!modelNoSemantics;
 
     /** «Run» from where the run is (Q5): to the end, breakpoints unread; a list or an input dialog where it needs one. */
     const finishRun = useCallback((): void => {
@@ -1267,8 +1223,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     }, [modelid, configModelId, openWitness]);
 
     // The Text tab's reach query (JjodelEvents.SIM_REACH_QUERY): this model's panel opens on Debug and asks it.
+    // R2 (S4): only the lead pill of the model answers, so two pills never run two nuXmv checks for one query.
     useEffect(() => {
-        if (!opsemFace) return undefined;
+        if (!opsemFace || !lead) return undefined;
         const onQuery = (e: Event): void => {
             const d = (e as CustomEvent<{ modelId: string; at: string; condition: string | null }>).detail;
             if (!d || d.modelId !== modelid || typeof d.at !== 'string') return;
@@ -1278,7 +1235,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         };
         window.addEventListener(JjodelEvents.SIM_REACH_QUERY, onQuery);
         return () => window.removeEventListener(JjodelEvents.SIM_REACH_QUERY, onQuery);
-    }, [opsemFace, modelid, askReach]);
+    }, [opsemFace, lead, modelid, askReach]);
 
     /** The watch dialog's check of a row under opsem: `opsemProperty` on the program as Verify reads it. */
     const validateRow = useMemo(() => {
@@ -1394,10 +1351,12 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         },
     };
     // R-SIM-107, R-SIM-109: the canvas layer, while a run of this model exists, whether the panel is open or closed.
-    const canvasLayer = isModelMode && rolesComplete && getSimRun(modelid) ? <SimCanvasLayer modelId={modelid} /> : null;
+    // S4: only on the canvas; the Text tab marks the run on its own text (getSimOlText).
+    const canvasLayer = host === 'canvas' && isModelMode && rolesComplete && getSimRun(modelid) ? <SimCanvasLayer modelId={modelid} /> : null;
     // P-2026-12-06-2336, item 3: beside the palette when the box fits left of the rail, over it otherwise, its width
     // held to the visible canvas (simPanelPlace). Placed again when the frame or the box resizes, when the rail's
     // inset changes (an inline write on <body>) and when the pane gains or loses the palette or the rail (its class).
+    const hostKind = host;
     useLayoutEffect(() => {
         const el = boxRef.current;
         const host = el?.parentElement;
@@ -1405,8 +1364,10 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         if (!el || !host || !frame) return;
         const measure = () => {
             const box = open ? SIM_OPEN_WIDTH : (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
-            const inset = parseFloat(getComputedStyle(el).getPropertyValue('--jj-canvas-right-inset'));
-            const next = simPanelPlace(frame.clientWidth, Number.isFinite(inset) ? inset : 0, box, host.classList.contains('editor-v2--off-palette'));
+            // S4: off the canvas there is no palette and no rail to keep clear of.
+            const onCanvas = hostKind === 'canvas';
+            const inset = onCanvas ? parseFloat(getComputedStyle(el).getPropertyValue('--jj-canvas-right-inset')) : 0;
+            const next = simPanelPlace(frame.clientWidth, Number.isFinite(inset) ? inset : 0, box, !onCanvas || host.classList.contains('editor-v2--off-palette'));
             setPlace(p => (p.overPalette === next.overPalette && p.maxWidth === next.maxWidth ? p : next));
         };
         const resize = new ResizeObserver(measure);
@@ -1417,8 +1378,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         attrs.observe(host, { attributes: true, attributeFilter: ['class'] });
         measure();
         return () => { resize.disconnect(); attrs.disconnect(); };
-    }, [open]);
-    const placeClass = place.overPalette ? ' sim-panel--over-palette' : '';
+    }, [open, hostKind]);
+    const placeClass = (place.overPalette ? ' sim-panel--over-palette' : '') + (hostKind === 'canvas' ? '' : ` sim-panel--${hostKind}`);
     const placeStyle = place.maxWidth === null ? undefined : { maxWidth: place.maxWidth };
 
     if (!open) {
@@ -1472,8 +1433,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                                 type="button"
                                 role="tab"
                                 className={`sim-panel__mode${rdv === m.id ? ' sim-panel__mode--on' : ''}`}
-                                title={m.title}
+                                title={noSemantics ? `${m.label}: ${NO_SEMANTICS_HINT}` : m.title}
                                 aria-selected={rdv === m.id}
+                                disabled={noSemantics}
                                 onClick={() => setRdv(m.id)}
                             >
                                 {m.label}
@@ -1495,7 +1457,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                         <i className="bi bi-toggles" />
                     </button>
                 )}
-                {/* D4 (P-2026-12-05-0615): the menu of an OL run, «Export to nuXmv…» and «Load counterexample…». */}
+                {/* D4 (P-2026-12-05-0615): the menu of an OL run, «Load counterexample…» (S4: Export moved to the language menu). */}
                 {isModelMode && rolesComplete && olRun && (
                     <span className="sim-panel__menu">
                         <button
@@ -1512,12 +1474,7 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                         </button>
                         {menuOpen && (
                             <ul className="sim-panel__menu-list" role="menu" onMouseLeave={() => setMenuOpen(false)}>
-                                <li role="none">
-                                    <button type="button" role="menuitem" className="sim-panel__menu-item" title="Download the run's program as a nuXmv model" onClick={onExportSmv}>
-                                        <i className="bi bi-download" />
-                                        <span>Export to nuXmv…</span>
-                                    </button>
-                                </li>
+                                {/* S4 (R-GEN-45): «Export to nuXmv…» is a derivation, in the language menu's Output group now. */}
                                 <li role="none">
                                     <button type="button" role="menuitem" className="sim-panel__menu-item" title="Load nuXmv's counterexample as a scenario" onClick={onOpenLoad}>
                                         <i className="bi bi-upload" />
@@ -1627,6 +1584,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
                             ? incompleteConfigurationMessage(configModelName, [...missingRoles, ...invalidRoles])
                             : 'No metamodel to configure.'}
                     </div>
+                ) : noSemantics ? (
+                    // S4 (R-LN-7): the verbs stay, disabled, and the reason says where the semantics is written.
+                    <div className="sim-panel__hint" title={NO_SEMANTICS_HINT}>{NO_SEMANTICS_HINT}</div>
                 ) : verifyMode ? (
                     // Verify (Q7, P-2026-12-07-0030): the model's properties, a verdict each; a failing one opens in Debug.
                     <>
@@ -2128,6 +2088,11 @@ function WatchRow({ row }: { row: SimWatchRow }): ReactElement {
 export interface OwnProps {
     modelid: string;
     isModelMode: boolean;
+    /**
+     * S4 (P-2026-12-10-1731): where the pill is mounted; `canvas` when absent. `text`: the model's Text tab, placed bottom
+     * left of the Monaco host, no canvas layer, no Text tab opened beside. `roles`: the M2 face in the Semantics layer.
+     */
+    host?: 'canvas' | 'text' | 'roles';
 }
 
 interface StateProps {
@@ -2178,6 +2143,8 @@ interface StateProps {
     modelDataOff: boolean;
     /** The metamodel's profile has shape `opsem` (R-SIM-152, provisional): no role, no run until startOlRun. */
     modelOpsem?: boolean;
+    /** S4: under that profile, the metamodel stores no JjSem text (`textSemantics`): the verbs show disabled with the reason. */
+    modelNoSemantics?: boolean;
     /** The name of that profile, for the hint a run under it shows; '' on the M2 face. */
     modelProfileName: string;
     /** The heading of the run's marked places under that profile: `Marking` for Petri, `Configuration` for control flow. */
@@ -2232,6 +2199,8 @@ function mapStateToProps(state: DState, ownProps: OwnProps): StateProps {
             : null,
         modelDataOff: ownProps.isModelMode && storedProfile(rawState).profile.modes.stateAttributes.mode === 'off',
         modelOpsem: ownProps.isModelMode && storedProfile(rawState).profile.shape === 'opsem',
+        modelNoSemantics: ownProps.isModelMode && storedProfile(rawState).profile.shape === 'opsem'
+            && !(typeof rawState[TEXTUAL_SEMANTICS_KEY] === 'string' && rawState[TEXTUAL_SEMANTICS_KEY].trim() !== ''),
         modelProfileName: ownProps.isModelMode ? storedProfile(rawState).profile.name : '',
         modelStateHeading: ownProps.isModelMode ? stateHeading(storedProfile(rawState).profile) : 'Marking',
         modelBoardRaw: ownProps.isModelMode && typeof dModel?._state?.[IO_BOARD_KEY] === 'string' ? dModel._state[IO_BOARD_KEY] : null,

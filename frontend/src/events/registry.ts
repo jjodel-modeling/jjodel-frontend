@@ -127,6 +127,11 @@ export const JjodelEvents = {
   // fromTabId?: string; beside?: boolean }. Sender: the language chip (LanguageChip.tsx); listener: Navbar.tsx
   // (P-2026-12-10-1730).
   LANGUAGE_NAVIGATE: 'jjodel:language-navigate',
+  // P-2026-12-10-1731 (S4, R-GEN-45). An output of the language chosen in the navigator's Output group: a generator's
+  // tab, or the nuXmv export of the tab's model (components/abstract/tabs/languageNavigate.ts `LanguageOutputDetail`).
+  // detail: { metamodelId: string; output: 'generator' | 'export-smv'; generatorId?: string; modelId?: string;
+  // fromTabId?: string }. Sender: the language chip (LanguageChip.tsx); listener: Navbar.tsx.
+  LANGUAGE_OUTPUT: 'jjodel:language-output',
 } as const;
 
 // ─── JjScript ───────────────────────────────────────────────────

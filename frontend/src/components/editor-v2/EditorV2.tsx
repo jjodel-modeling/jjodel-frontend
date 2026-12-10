@@ -5832,9 +5832,11 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
 
                 {/* Inside the editor, not portaled: a hidden dock tab hides it with its editor (P-2026-09-24-1005). */}
                 {/* Gated (R-SIM-97, R-SIM-99): unmounting clears the run of this model (SimulationPanel's cleanup). */}
-                {modelid && simPill && <SimulationPanel modelid={modelid} isModelMode={isModelMode} />}
-                {/* R-GEN-23: no Code pill in consumer mode, decided here so codegen/setting.ts imports nothing. */}
-                {CODEGEN_BUILD && modelid && codePill && !isConsumerMode() && <CodegenSlot modelid={modelid} isMetamodel={!isModelMode} offPalette={paneOffPalette} />}
+                {/* S4 (P-2026-12-10-1731, R-LN-7): the pill is execution only, so a metamodel canvas shows none; its roles face
+                    is the Semantics layer's card (TextualTab.tsx LanguageTextTab). */}
+                {modelid && simPill && isModelMode && <SimulationPanel modelid={modelid} isModelMode={isModelMode} />}
+                {/* S4 (R-GEN-45): the Code pill left the canvas; the generators open from the language menu's Output group.
+                    CodegenSlot, codePill and the lazy CodePanel stay (check-codegen-lazy clause 3). TODO: cleanup */}
 
             </div>
         </EditorContext.Provider>
