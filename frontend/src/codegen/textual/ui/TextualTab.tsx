@@ -38,6 +38,7 @@ import DockManager from '../../../components/abstract/DockManager';
 import { groupOfTab, modelGroups } from '../../../components/abstract/tabs/dockGroups';
 import { modelOfTabId } from '../../../components/abstract/tabs/modelTabId';
 import EditorBar, { RepresentationSwitch } from '../../../components/editor-v2/EditorBar';
+import LanguageChip from '../../../components/editor-v2/LanguageChip';
 import { diagramTabFor, textAvailability } from '../../../components/editor-v2/representationSwitch';
 import { TEXTUAL_SYNTAX_KEY, textualLanguageNameOf, textualLanguageOf, textualOptionLabel } from '../../../components/editor-v2/dataManagerOption';
 import { concreteGrammarEbnf, concreteGrammarEbnfSpans } from '../concreteGrammar';
@@ -2323,9 +2324,10 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                     <i className="bi bi-file-earmark-text" aria-hidden="true" />
                     <span className="textual-tab__name">{modelName}</span>
                     <span className="textual-tab__language">{shownLabel}</span>
-                    {/* R-TXT-80 (P-2026-12-06-1940): the language's primary artifact, read-only. */}
-                    <span className="textual-tab__language" title="The primary artifact of the language (R-TXT-80)">primary: {decoded.record?.primary ?? 'metamodel'}</span>
                 </span>
+                {/* R-LN-3 (P-2026-12-10-1730): the language chip, in place of the read-only `primary:` label (R-TXT-80); its
+                    popover says which artifact is primary. */}
+                <LanguageChip tabId={tabId} />
                 {mode === 'ebnf' && draftEbnf ? (
                     <span className="textual-tab__draft">
                         <span className={'textual-tab__draft-state' + (syntaxDraft.dirty ? ' textual-tab__draft-state--dirty' : '')} role="status">
@@ -2938,6 +2940,114 @@ export function NewTextualTab({ metamodelId, label, tabId, initialName, onCreate
                             wordWrap: 'off',
                         }}
                     />
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** The modes of the metamodel-level text tab (R-LN-2). */
+export type LanguageTextMode = 'syntax' | 'semantics';
+
+const LANGUAGE_MODES: ReadonlyArray<{ readonly mode: LanguageTextMode; readonly label: string; readonly icon: string; readonly title: string }> = [
+    { mode: 'syntax', label: 'Syntax', icon: 'bi-sliders', title: 'The syntax annotations of the notation' },
+    { mode: 'semantics', label: 'Semantics', icon: 'bi-code-square', title: 'The operational semantics of the language' },
+];
+
+export interface LanguageTextTabProps {
+    readonly metamodelId: string;
+    /** The dock tab's id: the language chip reads the language from it, and closing it with an unsaved semantics asks. */
+    readonly tabId: string;
+    /** The mode the tab opens on; Syntax is not offered when the EBNF is primary (R-LN-1), and the tab shows Semantics. */
+    readonly initialMode: LanguageTextMode;
+    /** Stores the syntax record as one undo step (openTextualTab.tsx `writeTextualSyntax`). */
+    readonly writeSyntax: (metamodelId: string, record: SyntaxAnnotations) => boolean;
+    /** The semantics text's storage (openTextualTab.tsx); its `requests` are the model Text tab's and are not read here. */
+    readonly semantics: TextualSemanticsAccess;
+    /** A request for a mode on the open tab (openTextualTab.tsx `languageTextRequests`). */
+    readonly modeRequests?: { subscribe(tabId: string, show: (mode: LanguageTextMode) => void): () => void };
+}
+
+/**
+ * The metamodel-level text tab (R-LN-2, P-2026-12-10-1730): the Syntax and Semantics of a language with no model. The
+ * Syntax form and the Semantics editor of the model Text tab, on the metamodel read with no object (`metamodelGrammar`):
+ * the form's text preview is empty, its EBNF preview stays. Each keeps its own draft until its Save.
+ */
+export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, semantics, modeRequests }: LanguageTextTabProps) {
+    const lookup = useSelector((state: any) => state.idlookup) as Record<string, any>;
+    const metamodel = lookup?.[metamodelId];
+    const metamodelName = typeof metamodel?.name === 'string' && metamodel.name ? metamodel.name : 'Unnamed';
+    const shownLabel = metamodel ? textualOptionLabel(metamodel.name, textualLanguageOf(metamodel._state?.[TEXTUAL_SYNTAX_KEY])) : metamodelName;
+    const input = useMemo(() => metamodelGrammar(lookup ?? {}, metamodelId), [lookup, metamodelId]);
+    const stored = useMemo(() => storedNotation(lookup ?? {}, metamodelId), [lookup, metamodelId]);
+    const storedRaw = metamodel ? storedSyntax(lookup, metamodelId) : undefined;
+    const ebnfPrimary = stored.decoded.record?.primary === 'ebnf';
+    const [mode, setMode] = useState<LanguageTextMode>(initialMode);
+    useEffect(() => modeRequests?.subscribe(tabId, setMode), [modeRequests, tabId]);
+    const shown: LanguageTextMode = ebnfPrimary ? 'semantics' : mode;
+    const [syntaxOpened, setSyntaxOpened] = useState(false);
+    const [semanticsOpened, setSemanticsOpened] = useState(false);
+    useEffect(() => { if (shown === 'syntax') setSyntaxOpened(true); else setSemanticsOpened(true); }, [shown]);
+    const [ui, setUi] = useState<TextualMonacoModule | null>(null);
+    useEffect(() => { void import('./textualMonaco').then(m => setUi(m)); }, []);
+    const syntaxPreview = (kind: PreviewKind, value: string): ReactNode => (ui ? (
+        <Editor width="100%" height="100%" language={kind === 'ebnf' ? ui.EBNF_LANGUAGE_ID : ui.TEXTUAL_LANGUAGE_ID} value={value}
+                theme={ui.TEXTUAL_THEME_ID} beforeMount={ui.registerTextualMonaco}
+                options={{ ...EDITOR_OPTIONS, readOnly: true, domReadOnly: true }} />
+    ) : null);
+    const modes = LANGUAGE_MODES.filter(m => m.mode !== 'syntax' || !ebnfPrimary);
+    const mm = input.metamodel;
+
+    return (
+        <div className="textual-tab">
+            <EditorBar className="textual-tab__bar" ariaLabel="Language text editor"
+                left={<>
+                <span className="textual-tab__title" title={`${metamodelName} · ${shownLabel}`}>
+                    <i className="bi bi-file-earmark-code" aria-hidden="true" />
+                    <span className="textual-tab__name">{shownLabel}</span>
+                    <span className="textual-tab__language">language</span>
+                </span>
+                <LanguageChip tabId={tabId} current={shown} />
+                </>}
+                right={
+                <div className="textual-tab__modes" role="group" aria-label="Shown artifact">
+                    {modes.map(m => (
+                        <button key={m.mode} type="button" className={'textual-tab__mode' + (shown === m.mode ? ' textual-tab__mode--active' : '')}
+                                aria-pressed={shown === m.mode} title={m.title} onClick={() => setMode(m.mode)}>
+                            <i className={`bi ${m.icon}`} aria-hidden="true" />
+                            {m.label}
+                        </button>
+                    ))}
+                </div>
+                }
+            />
+            <div className="textual-tab__body textual-tab__body--layered">
+                {!metamodel ? (
+                    <div className="textual-tab__message">
+                        <i className="bi bi-question-circle" aria-hidden="true" />
+                        The metamodel is no longer in the project.
+                    </div>
+                ) : !mm ? (
+                    <div className="textual-tab__message textual-tab__message--error" role="alert">
+                        <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                        {`The metamodel cannot be read: ${input.error ?? 'unknown error'}`}
+                    </div>
+                ) : (
+                    <>
+                        {!ebnfPrimary && (shown === 'syntax' || syntaxOpened) && (
+                            <div className={'textual-tab__layer' + (shown === 'syntax' ? '' : ' textual-tab__layer--hidden')}>
+                                <SyntaxForm mm={mm} ids={stored.ids} decoded={stored.decoded} storedRaw={storedRaw} objects={[]}
+                                            metamodelName={metamodelName} pendingEdit={false} onSave={record => writeSyntax(metamodelId, record)}
+                                            preview={syntaxPreview} />
+                            </div>
+                        )}
+                        {ui && (shown === 'semantics' || semanticsOpened) && (
+                            <div className={'textual-tab__layer' + (shown === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
+                                <SemanticsEditor ui={ui} mm={mm} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
+                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId} />
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </div>

@@ -32,6 +32,8 @@ import DockManager from '../abstract/DockManager';
 import { saveViewpointPreference } from '../abstract/tabs/EditorSwitch';
 import { useEditorContextSafe } from './contexts/EditorContext';
 import EditorBar, { RepresentationSwitch } from './EditorBar';
+import LanguageChip, { languageName as languageChipName } from './LanguageChip';
+import { languageTabTarget } from '../abstract/tabs/languageOfTab';
 import { textAvailability } from './representationSwitch';
 import { JjodelEvents } from '../../events/registry';
 import { runValidationOnModel } from '../../model/validation/validationContext';
@@ -1178,8 +1180,16 @@ function Toolbar({
 
     // How many fit: the scroll box of the bar is measured, the buttons that do not fit become the overflow's entries.
     const overflowRef = useRef<HTMLSpanElement>(null);
+    // The language chip (R-LN-3, P-2026-12-10-1730) is first in the left zone and never overflows: its label is in the
+    // signature, so a rename of the language refits the buttons after it. Shown only where textual notation is on (Q3).
+    const showLanguageChip = codegenEnabled && !!tabId;
+    const languageChipLabel = useSelector((s: any) => {
+        if (!showLanguageChip || !s?.idlookup) return '';
+        const target = languageTabTarget(tabId!, s.idlookup);
+        return target ? languageChipName(s.idlookup, target.metamodelId) : '';
+    });
     const fitSignature = barItems.map(i => i.key).join(',') + '|' + freshnessText + '|' + (highlightModeActive ? 'h' : '')
-        + '|' + chipLabels.join('\u0001');
+        + '|' + chipLabels.join('\u0001') + '|' + languageChipLabel;
     const fit = useOverflowFit(barItems.length, fitSignature, overflowRef);
     const overflowEntries = barItems.slice(fit).map(i => i.entry);
     const barRuns: Array<{ group: BarItem['group']; nodes: ReactNode[] }> = [];
@@ -1221,6 +1231,12 @@ function Toolbar({
             left={<>
             {/* The VIEW group (notation, colors) and the eye left this zone (P-2026-11-20-2310): the syntax is the chip
                 at the right end, both are View › Syntax and View › Colors in the topbar. What stays is editing. */}
+            {showLanguageChip && languageChipLabel && (
+                <>
+                    <LanguageChip tabId={tabId!} current={isMetamodel ? 'metamodel' : null} />
+                    {barRuns.length > 0 && <div className="toolbar-separator" />}
+                </>
+            )}
             {barRuns.map((run, i) => (
                 <Fragment key={run.group}>
                     {i > 0 && <div className="toolbar-separator" />}

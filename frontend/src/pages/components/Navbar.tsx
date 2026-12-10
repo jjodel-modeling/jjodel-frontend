@@ -776,6 +776,16 @@ function NavbarComponent(props: AllProps) {
         return () => window.removeEventListener(JjodelEvents.OPEN_SEMANTICS, onOpenSemantics);
     }, []);
 
+    // The language chip's entries (R-LN-1, R-LN-2): the route and the opening live in the codegen module, a lazy import (R-GEN-2, P-2026-12-10-1730).
+    useEffect(() => {
+        const onLanguageNavigate = (e: Event) => {
+            const detail = (e as CustomEvent<unknown>).detail;
+            if (CODEGEN_BUILD && detail) void import('../../codegen/textual/ui/openTextualTab').then(t => t.openLanguageNavigate(detail));
+        };
+        window.addEventListener(JjodelEvents.LANGUAGE_NAVIGATE, onLanguageNavigate);
+        return () => window.removeEventListener(JjodelEvents.LANGUAGE_NAVIGATE, onLanguageNavigate);
+    }, []);
+
     // The code generation setting, for Tools › «Import from EBNF» (P-2026-12-04-1640).
     const codegenEnabled = useCodegenEnabled();
 
