@@ -14,9 +14,13 @@ import {
     pointsToPath,
     treeBusCornerRadius,
     treeBranchAnchor,
+    treeBranchHandleAnchor,
     treeChildBox,
+    type NodeRect,
     type TreeBranch,
+    type TreeHandleBound,
 } from '../utils/edgeUtils';
+import { occupiesCanvas } from '../sim/simHideEvents';
 
 // Stable empty array returned by the nodes selector for non-inheritance edges,
 // so their subscription never fires (Object.is-equal on every store notification).
@@ -116,6 +120,22 @@ export function useTreeLayout(
         return ids;
     }, [isGrouped, group, target]);
 
+    // Measured source handles of the group (P-2026-12-10-1610). updateNodeInternals
+    // stores new handleBounds without touching s.nodes, so allNodes alone would miss a
+    // handle that moved along its side; this key re-runs the geometry when one does.
+    const handleKey = useStore(
+        useCallback((s: ReactFlowState) => {
+            if (!isInheritance || group.length < 2) return '';
+            let key = '';
+            for (const e of group) {
+                const bounds = (s.nodeLookup.get(e.source) as any)?.internals?.handleBounds?.source as TreeHandleBound[] | null | undefined;
+                const h = bounds?.find(b => b.id === e.sourceHandle);
+                key += h ? `${e.id}:${h.x},${h.y},${h.width},${h.height};` : `${e.id}:-;`;
+            }
+            return key;
+        }, [isInheritance, group])
+    );
+
     // Tree connector geometry
     const treeGeometry = useMemo((): TreeGeometry | null => {
         if (!isGrouped) return null;
@@ -152,15 +172,34 @@ export function useTreeLayout(
                 declaredWidth: (node as any).width,
                 declaredHeight: (node as any).height,
             });
-            const anchor = treeBranchAnchor(box, sourceSide);
+            // The branch starts where the dot of its handle is drawn (P-2026-12-10-1610);
+            // the centre of the side only while that handle is not measured yet.
+            const anchor = treeBranchHandleAnchor(
+                internals?.internals?.positionAbsolute,
+                internals?.internals?.handleBounds?.source,
+                edge.sourceHandle,
+            ) ?? treeBranchAnchor(box, sourceSide);
 
-            branches.push({ childX: anchor.x, childY: anchor.y, childBottom: box.y + box.height, edgeId: edge.id });
+            branches.push({ childX: anchor.x, childY: anchor.y, childBottom: box.y + box.height, edgeId: edge.id, childId: edge.source });
         }
 
-        return computeTreeConnectorPath(targetX, targetY, branches, [], treeExcludeIds);
-        // allNodes is the reactivity source (moves and measures), not a value read here.
+        // Boxes a branch goes around. Only the detours read them: the bar search
+        // keeps its empty obstacle list, so the bar stays where it was.
+        const rects: NodeRect[] = [];
+        for (const n of allNodes) {
+            if (!occupiesCanvas(n)) continue;
+            const w = n.measured?.width ?? (n as any).width ?? 0;
+            const h = n.measured?.height ?? (n as any).height ?? 0;
+            if (!w || !h) continue;
+            const pa = (lookup.get(n.id) as any)?.internals?.positionAbsolute ?? n.position;
+            rects.push({ id: n.id, type: n.type ?? '', rect: { x: pa.x, y: pa.y, width: w, height: h } });
+        }
+
+        return computeTreeConnectorPath(targetX, targetY, branches, [], treeExcludeIds, { detour: { rects, parentId: target } });
+        // allNodes and handleKey are the reactivity sources (moves, measures, handle
+        // bounds), not values read here.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isGrouped, group, allNodes, storeApi, targetX, targetY, sourceSide, treeExcludeIds]);
+    }, [isGrouped, group, allNodes, handleKey, storeApi, targetX, targetY, sourceSide, treeExcludeIds, target]);
 
     // Register tree geometry paths for crossing detection.
     // All segments use treeGroupId = target (parent node ID) so that

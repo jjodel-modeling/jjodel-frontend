@@ -3,10 +3,10 @@
  * physically sits on a node".
  *
  * The percentage formula previously lived only inside DynamicHandles.tsx. The
- * inheritance tree connector (useTreeLayout) anchored its child-side branches at
- * the node center, bypassing the assigned handle and overlapping references that
- * share the same side. Extracting the formula here lets both consumers agree on a
- * single landing point per handle.
+ * inheritance tree connector (useTreeLayout) no longer reads it: since
+ * P-2026-12-10-1610 it starts each branch at the handle React Flow measured
+ * (handleBounds, through `treeBranchHandleAnchor` in edgeUtils.ts), which is
+ * where DynamicHandles drew it, and falls back to the side centre until then.
  *
  * Pure: no DOM, no React, no ReactFlow internals — testable in isolation.
  */
@@ -142,9 +142,10 @@ const endpointRoutes = new WeakMap<SideEndpoint[], { ownNodeId: string; opposite
 /**
  * Collect every active endpoint on one side of a node from the current edge set.
  *
- * Shared builder so DynamicHandles (rendering) and useTreeLayout (inheritance
- * branch landing) feed computeSidePositions with the exact same input — otherwise
- * the tree branch would land at a different point than where the handle is drawn.
+ * Shared builder so every caller of computeSidePositions (DynamicHandles for
+ * rendering, computeHandlePositionForNode) feeds it the exact same input —
+ * otherwise a computed slot would differ from where the handle is drawn. The tree
+ * connector reads the drawn handle itself (handleBounds, P-2026-12-10-1610).
  *
  * An endpoint is keyed by `${handleId}:${role}`; its edgeType is read from the
  * edges using it. Per portDistribution bucketing a given (handleId, role) maps to
@@ -271,10 +272,35 @@ export function computeSidePositions(
         });
         coordOf = (e: SideEndpoint) => coord.get(e);
     }
+    // P-2026-12-10-1610: two endpoints that tie on the partner centre share the partner.
+    // They are ordered by where each one ends on it, projected on this side's axis: a
+    // right-side end counts as the partner's right edge, a bottom-side end as its
+    // centre on a horizontal axis. Facing pairs project equal and keep byPairStable.
+    const info = nodePositions ? endpointRoutes.get(endpoints) : undefined;
+    const indexOf = info ? new Map(endpoints.map((e, i) => [e, i] as const)) : undefined;
+    const proj = (e: SideEndpoint): number | undefined => {
+        if (!info || !indexOf || !nodePositions || !e.oppositeNodeId) return undefined;
+        const p = nodePositions.get(e.oppositeNodeId);
+        const partnerSide = info.oppositeSides[indexOf.get(e) ?? -1];
+        if (!p || !partnerSide) return undefined;
+        if (useY) {
+            return partnerSide === 'top' ? p.centerY - (p.height ?? 0) / 2
+                : partnerSide === 'bottom' ? p.centerY + (p.height ?? 0) / 2
+                : p.centerY;
+        }
+        return partnerSide === 'left' ? p.centerX - (p.width ?? 0) / 2
+            : partnerSide === 'right' ? p.centerX + (p.width ?? 0) / 2
+            : p.centerX;
+    };
     const byGeometry = (a: SideEndpoint, b: SideEndpoint) => {
         const ca = coordOf(a);
         const cb = coordOf(b);
         if (ca !== undefined && cb !== undefined && ca !== cb) return ca - cb;
+        if (ca !== undefined && ca === cb) {
+            const pa = proj(a);
+            const pb = proj(b);
+            if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+        }
         return byPairStable(a, b);
     };
 
@@ -300,13 +326,12 @@ export function computeSidePositions(
 /**
  * Physical position (canvas coordinates) of `handleId` on a node.
  *
- * Single source of truth shared by DynamicHandles (rendering) and useTreeLayout
- * (inheritance branch landing point): both build the side's endpoints with
- * computeSideEndpoints and position them with computeSidePositions, so a branch
- * lands exactly where the handle is drawn. Since S7 the ordering is geometry-aware
- * for inheritance too, so callers MUST pass the same `nodePositions` map
- * DynamicHandles uses — otherwise the branch and the handle resolve to different
- * fractions and diverge.
+ * Callers MUST build the side's endpoints with computeSideEndpoints and pass the
+ * same `nodePositions` map DynamicHandles uses — otherwise they resolve to a
+ * different fraction than the handle drawn there. useTreeLayout no longer calls
+ * this: since P-2026-12-10-1610 it reads the measured handle from React Flow's
+ * handleBounds through `treeBranchHandleAnchor` (edgeUtils.ts), so a branch
+ * starts where the dot is drawn.
  */
 export function computeHandlePositionForNode(params: {
     edges: EndpointEdge[];
