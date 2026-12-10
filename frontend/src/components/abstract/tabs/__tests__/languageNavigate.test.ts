@@ -5,7 +5,7 @@
  * a stated gap, not covered by a source-text test.
  */
 import { describe, it, expect } from 'vitest';
-import { languageChipRows, languageRoute } from '../languageNavigate';
+import { EXPORT_NEEDS_MODEL, EXPORT_NEEDS_SEMANTICS, languageChipRows, languageOutputRoute, languageOutputRows, languageRoute } from '../languageNavigate';
 import { languageOfTab } from '../languageOfTab';
 import type { LanguageInput } from '../languageOfTab';
 import { encodeSyntax } from '../../../../codegen/textual/syntaxRecord';
@@ -112,5 +112,67 @@ describe('languageChipRows', () => {
         const lang = languageOfTab(`txt_${MM}`, plain)!;
         expect(lang).toMatchObject({ metamodelId: MM, modelId: null });
         expect(languageChipRows(lang, 'semantics', nameOf).filter(r => r.current).map(r => r.label)).toEqual(['Semantics']);
+    });
+});
+
+describe('languageOutputRows (S4, R-GEN-45, R-LN-7)', () => {
+    const gens = [{ id: 'g1', name: 'Java' }, { id: 'g2', name: 'Docs' }];
+    const rows = (o: Partial<Parameters<typeof languageOutputRows>[1]>) =>
+        languageOutputRows(MM, { generators: [], opsem: false, jjsem: false, modelId: null, ...o }, 'tab1');
+
+    it('one row per generator, the default one when the metamodel stores none, none when codegen is not shown', () => {
+        expect(rows({ generators: gens }).map(r => [r.key, r.label, r.detail.generatorId])).toEqual([['generator:g1', 'Java', 'g1'], ['generator:g2', 'Docs', 'g2']]);
+        expect(rows({ generators: [] }).map(r => [r.key, r.detail.generatorId])).toEqual([['generator:default', 'default']]);
+        expect(rows({ generators: null })).toEqual([]);
+    });
+
+    it('carries the model and the tab of the chip in the detail, only when given', () => {
+        expect(rows({ modelId: M })[0].detail).toEqual({ metamodelId: MM, modelId: M, fromTabId: 'tab1', output: 'generator', generatorId: 'default' });
+        expect(languageOutputRows(MM, { generators: [], opsem: false, jjsem: false, modelId: null })[0].detail).toEqual({ metamodelId: MM, output: 'generator', generatorId: 'default' });
+    });
+
+    it('lists Export to nuXmv only on an opsem profile, disabled with the reason, never hidden', () => {
+        expect(rows({ generators: null, modelId: M, jjsem: true }).map(r => r.key)).toEqual([]);
+        const ok = rows({ generators: null, opsem: true, jjsem: true, modelId: M });
+        expect(ok.map(r => [r.key, r.disabled])).toEqual([['export-smv', undefined]]);
+        expect('disabled' in ok[0]).toBe(false);
+        expect(rows({ generators: null, opsem: true, jjsem: true, modelId: null })[0].disabled).toBe(EXPORT_NEEDS_MODEL);
+        expect(rows({ generators: null, opsem: true, jjsem: false, modelId: M })[0].disabled).toBe(EXPORT_NEEDS_SEMANTICS);
+        expect(rows({ generators: null, opsem: true, jjsem: false, modelId: null })[0].disabled).toBe(EXPORT_NEEDS_MODEL);
+    });
+
+    it('puts the generators before the export', () => {
+        expect(rows({ generators: gens, opsem: true, jjsem: true, modelId: M }).map(r => r.key)).toEqual(['generator:g1', 'generator:g2', 'export-smv']);
+    });
+});
+
+describe('languageOutputRoute (S4)', () => {
+    const OTHER = 'Pointer4_USER_4';
+    const lookup = { [MM]: mm({}, 'Tiny'), [MM2]: mm({}, 'Other'), [M]: model(MM), [OTHER]: model(MM2) };
+
+    it('a generator opens on its id, default without one, on the model only when it is an instance of the language', () => {
+        expect(languageOutputRoute({ metamodelId: MM, output: 'generator', generatorId: 'g1', modelId: M }, lookup))
+            .toEqual({ kind: 'generator', metamodelId: MM, metamodelName: 'Tiny', generatorId: 'g1', modelId: M });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'generator', generatorId: '' }, lookup))
+            .toEqual({ kind: 'generator', metamodelId: MM, metamodelName: 'Tiny', generatorId: 'default' });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'generator', modelId: OTHER }, lookup))
+            .toEqual({ kind: 'generator', metamodelId: MM, metamodelName: 'Tiny', generatorId: 'default' });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'generator', modelId: MM2 }, lookup))
+            .toEqual({ kind: 'generator', metamodelId: MM, metamodelName: 'Tiny', generatorId: 'default' });
+    });
+
+    it('export-smv needs a model of the language', () => {
+        expect(languageOutputRoute({ metamodelId: MM, output: 'export-smv', modelId: M }, lookup)).toEqual({ kind: 'export-smv', modelId: M });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'export-smv' }, lookup)).toEqual({ kind: 'none', reason: 'no model of the language' });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'export-smv', modelId: OTHER }, lookup)).toEqual({ kind: 'none', reason: 'no model of the language' });
+    });
+
+    it('returns none on a malformed detail, a model as metamodel, an unknown id or output', () => {
+        for (const d of [undefined, null, 'x', 42, {}, { output: 'generator' }, { metamodelId: '', output: 'generator' }, { metamodelId: 7, output: 'generator' }]) {
+            expect(languageOutputRoute(d, lookup).kind, JSON.stringify(d)).toBe('none');
+        }
+        expect(languageOutputRoute({ metamodelId: M, output: 'generator' }, lookup)).toEqual({ kind: 'none', reason: 'not a metamodel' });
+        expect(languageOutputRoute({ metamodelId: 'Pointer9_X', output: 'generator' }, lookup)).toEqual({ kind: 'none', reason: 'not a metamodel' });
+        expect(languageOutputRoute({ metamodelId: MM, output: 'code' }, lookup)).toEqual({ kind: 'none', reason: 'unknown output' });
     });
 });

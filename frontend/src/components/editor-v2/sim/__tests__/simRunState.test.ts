@@ -8,10 +8,12 @@
  */
 
 import { beforeEach, describe, it, expect } from 'vitest';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import {
     __resetSimRunsForTests, configAt, DEFAULT_SIM_POLICY, getSimActiveIds, getSimChoiceVersion, getSimNodeState, getSimPolicy, getSimPresentation,
     getSimRun, getSimVersion, getSimView, isSimActive, isSimPending, MAX_PLAY_STEPS, setSimPolicy, SIM_KEEP_CONFIGS, simClear, simCommit, simReset,
-    simSetPending, simSetView, simStepBack, withInputs,
+    simSetPending, simSetView, simStepBack, useSimRun, withInputs,
 } from '../simRunState';
 import {
     DEFAULT_SIM_PANEL_UI, getSimPanelMountKey, getSimPanelMounts, getSimPanelUi, getSimPanelUiVersion, isSimPanelLead, setSimPanelUi, simMountPanel, simUnmountPanel,
@@ -914,5 +916,48 @@ describe('run ownership: a model\'s run ends with its last pill (R-LN-5, P-2026-
         simUnmountPanel('M', b);
         simUnmountPanel('M', c);
         expect(getSimPanelMountKey('M')).toBe('');
+    });
+});
+
+/**
+ * useSimRun (S4, P-2026-12-10-1731): the record a pill reads to refresh its status lines. Rendered with
+ * `react-dom/server` (the bench is node, no DOM), so this checks the snapshot, not the subscription: the
+ * re-render on a bump is the `subscribe` of `useSimVersion`, shared, and stays a stated gap.
+ */
+describe('useSimRun: the snapshot is the model\'s own record, a new identity at every bump of it (S4)', () => {
+    const read = (modelId: string): SimRun | undefined => {
+        let seen: SimRun | undefined;
+        const Probe = () => { seen = useSimRun(modelId); return null; };
+        renderToString(createElement(Probe));
+        return seen;
+    };
+
+    it('undefined before Reset and after Stop; the own model\'s record, not another\'s', () => {
+        expect(read('M')).toBeUndefined();
+        simReset('M', mkRun(NET, { a: 1 }));
+        simReset('N', mkRun(NET, { s: 1 }));
+        expect(read('M')).toBe(getSimRun('M'));
+        expect(read('N')).toBe(getSimRun('N'));
+        expect(read('M')).not.toBe(read('N'));
+        simClear('M');
+        expect(read('M')).toBeUndefined();
+        expect(read('N')).toBe(getSimRun('N'));
+    });
+
+    it('a fired commit and a step back change the identity; a step that does not fire keeps it', () => {
+        simReset('M', mkRun(NET, { a: 1, s: 1 }));
+        const r0 = read('M');
+        simCommit('M', out({ a: 1, s: 1 }, 't'));
+        const r1 = read('M');
+        expect(r1).not.toBe(r0);
+        expect(getSimActiveIds('M').sort()).toEqual(['b', 's']);
+        const discard = out({ b: 1 }, 'sink');
+        expect(discard.kind).not.toBe('fired');
+        simCommit('M', discard);
+        expect(read('M')).toBe(r1);
+        expect(simStepBack('M')).toBe(true);
+        const r2 = read('M');
+        expect(r2).not.toBe(r1);
+        expect(r2).toBe(getSimRun('M'));
     });
 });

@@ -82,3 +82,104 @@ export function languageChipRows(language: TabLanguage, current: LanguageEntryKi
         current: entry.kind === current,
     }));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Outputs (S4, P-2026-12-10-1731, R-GEN-45): the derivations of a language, out of the Simulation pill and the Code pill.
+// The chip dispatches `JjodelEvents.LANGUAGE_OUTPUT`; the listener turns its detail into a route here, then runs it.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** An output of the language: a generator's tab, or the nuXmv export of a model's operational semantics. */
+export type LanguageOutputKind = 'generator' | 'export-smv';
+
+/** The detail of `JjodelEvents.LANGUAGE_OUTPUT` (S4). */
+export interface LanguageOutputDetail {
+    readonly metamodelId: string;
+    readonly output: LanguageOutputKind;
+    /** `generator` only: the generator to open (`default` when the metamodel stores none). */
+    readonly generatorId?: string;
+    /** The model of the tab the chip sits in: the generator tab opens on it; `export-smv` exports it. */
+    readonly modelId?: string;
+    readonly fromTabId?: string;
+}
+
+/** What the output rows read, plain values the chip collects. */
+export interface LanguageOutputInput {
+    /** The language's generators (`codegen/setting.ts` `generatorEntries`); `null` when code generation is not shown (off, Basic, consumer mode, R-GEN-23). */
+    readonly generators: readonly { readonly id: string; readonly name: string }[] | null;
+    /** The language's simulation profile has shape `opsem` (R-SIM-152). */
+    readonly opsem: boolean;
+    /** The language's metamodel stores a JjSem text (`textSemantics`). */
+    readonly jjsem: boolean;
+    /** The model of the tab, null on a metamodel or EBNF tab. */
+    readonly modelId: string | null;
+}
+
+/** One row of the chip's Output group. */
+export interface LanguageOutputRow {
+    readonly key: string;
+    readonly detail: LanguageOutputDetail;
+    readonly label: string;
+    readonly state: string;
+    /** Why the row is off, shown in its title; absent when it can run (R-LN-7: never hidden, disabled with the reason). */
+    readonly disabled?: string;
+}
+
+/** `codegen/engine/generatorCodec.ts` `DEFAULT_GENERATOR_ID`, copied (R-GEN-2), as `codegen/setting.ts` does. */
+const DEFAULT_GENERATOR = 'default';
+
+/** Why «Export to nuXmv…» is off on a tab without a model. */
+export const EXPORT_NEEDS_MODEL = 'Export to nuXmv exports a model: open a model of the language.';
+/** Why «Export to nuXmv…» is off when the language has no JjSem text. */
+export const EXPORT_NEEDS_SEMANTICS = 'The language has no semantics: open Semantics in the language menu.';
+
+/**
+ * The Output group (S4): one row per generator, the default one when the metamodel stores none (the Code pill opened
+ * it); then «Export to nuXmv…» when the profile is opsem, disabled with its reason without a model or without JjSem.
+ */
+export function languageOutputRows(metamodelId: string, input: LanguageOutputInput, fromTabId?: string): readonly LanguageOutputRow[] {
+    const rows: LanguageOutputRow[] = [];
+    const base = { metamodelId, ...(input.modelId ? { modelId: input.modelId } : {}), ...(fromTabId ? { fromTabId } : {}) };
+    if (input.generators) {
+        const generators = input.generators.length > 0 ? input.generators : [{ id: DEFAULT_GENERATOR, name: 'Default' }];
+        for (const g of generators) {
+            rows.push({ key: `generator:${g.id}`, detail: { ...base, output: 'generator', generatorId: g.id }, label: g.name, state: 'generator' });
+        }
+    }
+    if (input.opsem) {
+        const disabled = !input.modelId ? EXPORT_NEEDS_MODEL : !input.jjsem ? EXPORT_NEEDS_SEMANTICS : undefined;
+        rows.push({ key: 'export-smv', detail: { ...base, output: 'export-smv' }, label: 'Export to nuXmv…', state: 'nuXmv', ...(disabled ? { disabled } : {}) });
+    }
+    return rows;
+}
+
+/** What an output detail runs. */
+export type LanguageOutputRoute =
+    | { readonly kind: 'generator'; readonly metamodelId: string; readonly metamodelName: string; readonly generatorId: string; readonly modelId?: string }
+    | { readonly kind: 'export-smv'; readonly modelId: string }
+    | { readonly kind: 'none'; readonly reason: string };
+
+/**
+ * The route of a `jjodel:language-output` detail. Malformed detail, a metamodel the lookup does not know → none.
+ * `export-smv` needs a model of that metamodel (`instanceof`); a generator opens on the model when it is one.
+ */
+export function languageOutputRoute(detail: unknown, lookup: LanguageInput['lookup']): LanguageOutputRoute {
+    if (!detail || typeof detail !== 'object') return { kind: 'none', reason: 'no detail' };
+    const d = detail as Partial<LanguageOutputDetail>;
+    if (typeof d.metamodelId !== 'string' || !d.metamodelId) return { kind: 'none', reason: 'no metamodel id' };
+    const mm = lookup[d.metamodelId];
+    if (!isMetamodel(mm)) return { kind: 'none', reason: 'not a metamodel' };
+    const model = typeof d.modelId === 'string' && d.modelId && lookup[d.modelId]?.className === 'DModel'
+        && lookup[d.modelId].instanceof === d.metamodelId ? d.modelId : undefined;
+    switch (d.output) {
+        case 'generator':
+            return {
+                kind: 'generator', metamodelId: d.metamodelId, metamodelName: typeof mm.name === 'string' ? mm.name : d.metamodelId,
+                generatorId: typeof d.generatorId === 'string' && d.generatorId ? d.generatorId : DEFAULT_GENERATOR,
+                ...(model ? { modelId: model } : {}),
+            };
+        case 'export-smv':
+            return model ? { kind: 'export-smv', modelId: model } : { kind: 'none', reason: 'no model of the language' };
+        default:
+            return { kind: 'none', reason: 'unknown output' };
+    }
+}

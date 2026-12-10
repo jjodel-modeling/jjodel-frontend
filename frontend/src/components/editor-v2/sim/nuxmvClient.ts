@@ -12,7 +12,8 @@
 export const NUXMV_BRIDGE_URL = 'http://127.0.0.1:7471';
 
 /** What the panel says when the bridge does not answer. */
-export const NUXMV_FALLBACK = 'The nuXmv bridge is not running: start it with npm run nuxmv:bridge, or use Export to nuXmv… and Load counterexample….';
+// S4 (P-2026-12-10-1731, R-GEN-45): Export is a derivation, in the language menu; Load starts a run, in the pill's menu.
+export const NUXMV_FALLBACK = 'The nuXmv bridge is not running: start it with npm run nuxmv:bridge, or use Export to nuXmv… in the language menu and Load counterexample… here.';
 
 /** The health probe's wait, and a check's: the bridge kills nuXmv at 60 s, so a check waits a little longer. */
 const HEALTH_TIMEOUT_MS = 3_000;

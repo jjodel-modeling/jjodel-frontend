@@ -53,6 +53,7 @@ import type { InverseIssue } from '../ebnfInverse';
 import TextualTab, { LanguageTextTab, metamodelEbnf, NewTextualTab } from './TextualTab';
 import type { LanguageTextMode, TextualSemanticsAccess } from './TextualTab';
 import { languageRoute } from '../../../components/abstract/tabs/languageNavigate';
+import { languageOutputRoute } from '../../../components/abstract/tabs/languageNavigate';
 import type { LanguageInput } from '../../../components/abstract/tabs/languageOfTab';
 import EbnfImportDialog from './EbnfImportDialog';
 import type { EbnfImportDialogProps } from './EbnfImportDialog';
@@ -776,6 +777,30 @@ export function openLanguageNavigate(detail: unknown): boolean {
             return true;
         case 'ebnf': return openEbnfTab(route.metamodelId, route.beside);
         case 'language-text': return openLanguageTextTab(route.metamodelId, route.mode, route.beside);
+        case 'none': return false;
+    }
+}
+
+/**
+ * The listener's executor of `jjodel:language-output` (S4, P-2026-12-10-1731, R-GEN-45): the route of the detail
+ * (languageNavigate.ts `languageOutputRoute`). A generator opens its tab on the tab's model, as the Code pill did; the
+ * nuXmv export downloads the model's `.smv` (simSmvExport.ts) and says so in a toast. False when nothing runs.
+ */
+export function openLanguageOutput(detail: unknown): boolean {
+    const route = languageOutputRoute(detail, lookupOf());
+    switch (route.kind) {
+        case 'generator':
+            void import('../../ui/openTemplateEditor').then(m => {
+                m.openTemplateEditor(route.metamodelId, route.metamodelName, null, route.generatorId, route.modelId);
+            });
+            return true;
+        case 'export-smv':
+            // Dynamic (S4): simSmvExport imports joiner, which this module keeps out of its static closure.
+            void import('../../../components/editor-v2/sim/simSmvExport').then(m => m.exportModelSmv(route.modelId)).then(r => {
+                if (r.error) toast.error(r.text, 'Export to nuXmv');
+                else toast.success(r.text, 'Export to nuXmv');
+            });
+            return true;
         case 'none': return false;
     }
 }

@@ -83,7 +83,7 @@ export function SimVerifyList(props: SimVerifyListProps): ReactElement {
                     <div className="sim-panel__hint sim-verify__fallback" title={bridge.message}>
                         <span>{bridge.message}</span>
                         <span className="sim-verify__fallback-actions">
-                            <button type="button" className="sim-panel__hint-action" onClick={onExport}>Export to nuXmv…</button>
+                            {/* S4 (R-GEN-45): «Export to nuXmv…» moved to the language menu; `onExport` kept, unused. TODO: cleanup */}
                             <button type="button" className="sim-panel__hint-action" onClick={onLoad}>Load counterexample…</button>
                         </span>
                     </div>
