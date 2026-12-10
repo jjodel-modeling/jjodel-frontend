@@ -8859,6 +8859,22 @@ Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step
   **JjTL as a second output of the compiler, deferred to the OL-Core metamodel of R-OL-9.** Memo §9.
 - **R-OPS-12** (2026-12-05, ratified by Alfonso 2026-12-05 14:58 «ok alle raccomandazioni», registered by P-2026-12-05-1500, evidence: measured, verified: none, reversible: trunk).
   **The module is `frontend/src/model/opsem/`, pure, beside the object layer.** No React, store or DOM; read-only imports from `model/objectLayer/`, `codegen/textual/` and `jjel/`. Code `334268772`. Memo §13.
+- **R-OPS-13** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **The Model view comes first, on Tiny `gcd2`; Fragments come second, with a cross-check test.** Instantiating and composing the fragments over `gcd2` must give exactly the edge table of the Model view. Discovery `docs/discovery/discovery_2026-12-10_jjsem_fragments_view.md` §4, §8, Q1.
+- **R-OPS-14** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **Dashed edges come from every non-block attribute whose values are positions, labelled with the attribute name.** `entry` and `next` stay names chosen by the semantics, not keywords; no name is made normative. Discovery §3.3, Q2.
+- **R-OPS-15** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **A dashed edge that coincides with a solid one is hidden in the Model view and kept in Fragments.** Discovery Q3.
+- **R-OPS-16** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **The views draw the editor draft while no run lives, and the stored text while one lives, with a notice when the two differ.** Discovery §6, §9, Q4.
+- **R-OPS-17** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **The Fragments and Model views are a dedicated read-only SVG view laid out with `@dagrejs/dagre`, loaded lazily behind the codegen flag.** Not the EditorV2 canvas and not ReactFlow: no store, sync or critical-zone dependency; dagre is already a dependency (`megamodelLayout.ts`). Discovery §5, Q5.
+- **R-OPS-18** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **The Text / Fragments / Model selector lives on the head row of `SemanticsEditor`, in both hosts.** In the metamodel-level language tab, Model is shown disabled with its reason. The EditorBar stays with the language chip (R-LN-3) and the run pill (R-LN-7). Discovery §7, Q6.
+- **R-OPS-19** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **Guard labels: the Model view shows the instantiated residue (`!(a == b)`) with the source guard in the tooltip; Fragments show the source guard.** Discovery Q7.
+- **R-OPS-20** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
+  **The opsem core gains optional data for the views: start and end offsets on rule declarations and guards (`opsemTypes.ts`, `opsemParse.ts`) and optional `statics` on the compile result (`opsemCompile.ts`).** Additive only; `statics` errors never reach the diagnostics. Discovery §3.1, §3.2, Q8.
 
 ## R-LN: language navigator and the model's execution surface (decisions 2026-12-10)
 
