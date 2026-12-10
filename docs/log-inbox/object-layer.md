@@ -211,3 +211,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: 8 code files, all named in the prompt's DOVE. gcd2 hides three dashed edges (w→done, a1→w, a2→w), not four as the discovery said. Probe found the SVG at natural size clipped in its pane: now fitted (viewBox meet, max natural size); at the probe's 710 px tab it scales to ~0.4, labels small. Gates: typecheck 0, build 0, dagre not added to the main chunk; tests 1672 green, 9 load timeouts green on rerun (55/55). Mutation bench in the commit message.
 **Prompt document name**: 2026-12-10 20:45
+
+## 2026-12-10 — fix: Model view takes the editor column, fit, zoom, pan (P-2026-12-10-2045)
+**Prompt**: Visual fix before merge on P-2026-12-10-2045: the Model view graph was too small to read; give it the editor column, fit to the height with a minimum scale of 1, wheel zoom and drag pan, store on the right; replace the four crops.
+**Files touched**: `79b906573`: `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `TextualTab.tsx`. Docs commit: the 4 crops `docs/discovery/crops/jjsem_model_view_*.png` replaced; this entry.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-10 20:45
+**Causa**: (d)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Fit is the height fit capped by the width fit, never below 1: the pure height fit gave 1.71 at a 548 px canvas and left done and block #2 out of sight. Probe: scale 1, rule labels 11 px on screen, zoom, pan, Fit and all earlier checks pass. Gates: typecheck 0, build 0; tests 1675 green, 6 load timeouts (cascade, ebnfDelta, lowerBound) green alone. Supersedes the first entry's note on the 0.4 scale.
+**Prompt document name**: 2026-12-10 20:45
