@@ -13,6 +13,9 @@ import {
     getSimRun, getSimVersion, getSimView, isSimActive, isSimPending, MAX_PLAY_STEPS, setSimPolicy, SIM_KEEP_CONFIGS, simClear, simCommit, simReset,
     simSetPending, simSetView, simStepBack, withInputs,
 } from '../simRunState';
+import {
+    DEFAULT_SIM_PANEL_UI, getSimPanelMountKey, getSimPanelMounts, getSimPanelUi, getSimPanelUiVersion, isSimPanelLead, setSimPanelUi, simMountPanel, simUnmountPanel,
+} from '../simRunState';
 import type { SimOrigin, SimPolicy, SimRun, SimTraceStep } from '../simRunState';
 import { netRunStatus, step } from '../../../../model/simulation/netStep';
 import type {
@@ -768,5 +771,148 @@ describe('step back (R-SIM-138, P-2026-10-05-2315, S1, S2): a pop over the kept 
         simStepBack('M');
         go(RING, 'u');
         expect(reading(getSimRun('M')!)).toEqual(two);
+    });
+});
+
+describe('run ownership: a model\'s run ends with its last pill (R-LN-5, P-2026-12-10-1501)', () => {
+    it('two pills of one model, one unmounts: the run, its view and its open list survive (killed by clearing on every unmount)', () => {
+        const a = simMountPanel('M');
+        simMountPanel('M');
+        simReset('M', mkRun(NET, { a: 1 }));
+        simCommit('M', out({ a: 1 }, 't'));
+        simSetView('M', 0);
+        simSetPending('M', ['t']);
+        expect(simUnmountPanel('M', a)).toBe(1);
+        expect(getSimRun('M')).toBeDefined();
+        expect(getSimView('M')).toBe(0);
+        expect(isSimPending('t')).toBe(true);
+        expect(getSimPanelMounts('M')).toBe(1);
+    });
+
+    it('both unmount: the run, its view and its open list go, the policy stays (killed by never clearing at zero)', () => {
+        const a = simMountPanel('M');
+        const b = simMountPanel('M');
+        simReset('M', mkRun(NET, { a: 1 }));
+        simCommit('M', out({ a: 1 }, 't'));
+        simSetView('M', 0);
+        simSetPending('M', ['t']);
+        setSimPolicy('M', { choices: 'random', k: 7 });
+        simUnmountPanel('M', a);
+        expect(simUnmountPanel('M', b)).toBe(0);
+        expect(getSimRun('M')).toBeUndefined();
+        expect(getSimView('M')).toBeNull();
+        expect(isSimPending('t')).toBe(false);
+        expect(getSimPolicy('M')).toEqual({ choices: 'random', k: 7 });
+        expect(getSimPanelMounts('M')).toBe(0);
+    });
+
+    it('the count is per model: the last pill of N leaves M\'s run alone (killed by a global count)', () => {
+        simMountPanel('M');
+        const n = simMountPanel('N');
+        simReset('M', mkRun(NET, { a: 1 }));
+        simReset('N', mkRun(NET, { b: 1 }));
+        simUnmountPanel('N', n);
+        expect(getSimRun('N')).toBeUndefined();
+        expect(getSimRun('M')).toBeDefined();
+    });
+
+    it('a modelid change moves the token: the old model clears at its last pill, the new one counts it (killed by keeping the old token)', () => {
+        const other = simMountPanel('M');
+        const p = simMountPanel('M');
+        simReset('M', mkRun(NET, { a: 1 }));
+        // The panel's effect on [modelid]: the cleanup with the old model, then the body with the new one.
+        simUnmountPanel('M', p);
+        simMountPanel('N');
+        expect(getSimRun('M')).toBeDefined();
+        expect(getSimPanelMounts('M')).toBe(1);
+        expect(getSimPanelMounts('N')).toBe(1);
+        simUnmountPanel('M', other);
+        expect(getSimRun('M')).toBeUndefined();
+    });
+
+    it('an unknown or repeated token changes nothing (killed by decrementing a bare counter)', () => {
+        const a = simMountPanel('M');
+        simMountPanel('M');
+        simReset('M', mkRun(NET, { a: 1 }));
+        simUnmountPanel('M', a);
+        expect(simUnmountPanel('M', a)).toBe(1);
+        expect(simUnmountPanel('M', 9999)).toBe(1);
+        expect(getSimRun('M')).toBeDefined();
+    });
+
+    it('Stop with two pills ends the run for both and keeps the pills counted (killed by a Stop that waits for the count)', () => {
+        simMountPanel('M');
+        simMountPanel('M');
+        simReset('M', mkRun(NET, { a: 1 }));
+        simClear('M');
+        expect(getSimRun('M')).toBeUndefined();
+        expect(getSimPanelMounts('M')).toBe(2);
+        simReset('M', mkRun(NET, { a: 1 }));
+        expect(getSimRun('M')).toBeDefined();
+    });
+
+    it('the mode and the open state are the model\'s: one pill sets them, the other reads them (killed by per-pill state)', () => {
+        simMountPanel('M');
+        simMountPanel('M');
+        expect(getSimPanelUi('M')).toEqual(DEFAULT_SIM_PANEL_UI);
+        setSimPanelUi('M', { rdv: 'debug' });
+        setSimPanelUi('M', { open: true });
+        expect(getSimPanelUi('M')).toEqual({ open: true, rdv: 'debug' });
+        expect(getSimPanelUi('N')).toEqual(DEFAULT_SIM_PANEL_UI);
+    });
+
+    it('a change bumps the ui channel once, a no-change not at all, and never the mark version (killed by bumping on every set)', () => {
+        const ui = getSimPanelUiVersion();
+        const mark = getSimVersion();
+        setSimPanelUi('M', { rdv: 'verify' });
+        expect(getSimPanelUiVersion()).toBe(ui + 1);
+        setSimPanelUi('M', { rdv: 'verify' });
+        expect(getSimPanelUiVersion()).toBe(ui + 1);
+        expect(getSimVersion()).toBe(mark);
+    });
+
+    it('the mode and the open state go with the last pill, kept while one is left (killed by keeping them for the session)', () => {
+        const a = simMountPanel('M');
+        const b = simMountPanel('M');
+        setSimPanelUi('M', { open: true, rdv: 'verify' });
+        simUnmountPanel('M', a);
+        expect(getSimPanelUi('M')).toEqual({ open: true, rdv: 'verify' });
+        simUnmountPanel('M', b);
+        expect(getSimPanelUi('M')).toEqual(DEFAULT_SIM_PANEL_UI);
+    });
+
+    it('the lead is the oldest pill, and hands over when it unmounts (killed by a lead that is the newest, or never moves)', () => {
+        const a = simMountPanel('M');
+        const b = simMountPanel('M');
+        const c = simMountPanel('M');
+        expect([a, b, c].map(t => isSimPanelLead('M', t))).toEqual([true, false, false]);
+        const ui = getSimPanelUiVersion();
+        simUnmountPanel('M', a);
+        expect(getSimPanelUiVersion()).toBeGreaterThan(ui);
+        expect([b, c].map(t => isSimPanelLead('M', t))).toEqual([true, false]);
+        simUnmountPanel('M', c);
+        expect(isSimPanelLead('M', b)).toBe(true);
+        expect(isSimPanelLead('N', b)).toBe(false);
+    });
+
+    it('the mount key is new on every mount and unmount of the model\'s pills and only then, so the pill left re-reads the run (killed by a count key, or a global epoch)', () => {
+        const keys: string[] = [getSimPanelMountKey('M')];
+        const a = simMountPanel('M');
+        keys.push(getSimPanelMountKey('M'));
+        const b = simMountPanel('M');
+        keys.push(getSimPanelMountKey('M'));
+        simUnmountPanel('M', a);
+        keys.push(getSimPanelMountKey('M'));
+        const c = simMountPanel('M');
+        keys.push(getSimPanelMountKey('M'));
+        expect(new Set(keys).size).toBe(keys.length);
+        const before = getSimPanelMountKey('M');
+        const n = simMountPanel('N');
+        simUnmountPanel('N', n);
+        simUnmountPanel('M', 99999);
+        expect(getSimPanelMountKey('M')).toBe(before);
+        simUnmountPanel('M', b);
+        simUnmountPanel('M', c);
+        expect(getSimPanelMountKey('M')).toBe('');
     });
 });

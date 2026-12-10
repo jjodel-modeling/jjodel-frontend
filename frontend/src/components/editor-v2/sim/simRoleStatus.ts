@@ -316,7 +316,8 @@ export function simEnabledPatch(on: boolean): { simEnabled: boolean } {
  * R-SIM-97, which gated on the Semantic type): the M2 itself, or the
  * `instanceof` of an M1, the bag the panel reads (SimulationPanel.tsx
  * `mapStateToProps`). Read once, at the mount site in EditorV2.tsx, so
- * unmounting clears a run (the panel's cleanup, `simClear`).
+ * unmounting the last pill of a model clears its run (R-LN-5: the panel's
+ * cleanup, `simUnmountPanel`, then `simClear`).
  */
 export function simPillVisible(
     advanced: boolean, lookup: Readonly<Record<string, any>>, modelid: string, isModelMode: boolean,

@@ -86,6 +86,7 @@ import { connect, useSelector } from 'react-redux';
 import { Defaults, DState, DUser, LPointerTargetable, store } from '../../../joiner';
 import { buildEvalContext } from '../../../jjscript';
 import { configAt, getSimPolicy, getSimRun, getSimView, MAX_PLAY_STEPS, setSimPolicy, simClear, simReset, simSetPending, simSetView, simStepBack, useSimVersion } from './simRunState';
+import { getSimPanelMountKey, isSimPanelLead, setSimPanelUi, simMountPanel, simUnmountPanel, useSimPanelUi } from './simRunState';
 import type { SimChoices } from './simRunState';
 import { getSimViewerPrefs, MAX_SIM_PINS, useSimViewerPrefsVersion } from './simViewerPrefs';
 import { saveRunSnapshot } from './simSnapshotWrite';
@@ -420,7 +421,11 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
         modelName, modelStateAttributesRaw, modelDataOff, modelProfileName, modelStateHeading, modelBoardRaw, modelWatchesRaw, modelScenariosRaw,
         modelEngine, modelOpsem,
     } = props;
-    const [open, setOpen] = useState(false);
+    // R-LN-5 (P-2026-12-10-1501): the open state and the mode are the model's, shared by every pill of it and cleared
+    // with its run when the last one unmounts (simRunState.ts).
+    const panelUi = useSimPanelUi(modelid);
+    const open = panelUi.open;
+    const setOpen = (value: boolean): void => { setSimPanelUi(modelid, { open: value }); };
     // Item 3 (P-2026-12-06-2336): the panel's box, chip or open panel, and its place (simPanelPlace).
     const boxRef = useRef<HTMLDivElement>(null);
     const [place, setPlace] = useState<SimPanelPlace>({ overPalette: false, maxWidth: null });
@@ -450,7 +455,8 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     }, [modelOpsem]);
     // Run | Debug | Verify under opsem (report §7 Q6); Run's note, why it stopped short of the end; a Run waiting for
     // the «Initial values» dialog (Q5), which runs to the end once the values are given.
-    const [rdv, setRdv] = useState<RdvMode>('run');
+    const rdv: RdvMode = panelUi.rdv;
+    const setRdv = (mode: RdvMode): void => { setSimPanelUi(modelid, { rdv: mode }); };
     const [runNote, setRunNote] = useState<string | null>(null);
     const runAfterInitials = useRef(false);
     // Verify: the last check (its key, its request, its verdicts or why none), a check in flight, the bridge, the dialog.
@@ -570,7 +576,29 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     // R-SIM-13: the cleanup captures the modelid of its own render, so it clears
     // that model's run only.
     // The open choice list goes with it from the canvas (S15 slice A2).
-    useEffect(() => () => { simSetPending(modelid, null); simClear(modelid); }, [modelid]);
+    // R-LN-5 (P-2026-12-10-1501): the run is the model's, not this pill's. Each pill holds a token of its model while
+    // mounted, and the run, its view and its open list go when the last token goes (simUnmountPanel). A pill that
+    // leaves earlier closes only what it opened itself: its choice list, and the past step its inspector or board shows.
+    const panelToken = useRef<number | null>(null);
+    const ownsList = useRef(false);
+    ownsList.current = pending !== null;
+    const ownsView = useRef(false);
+    ownsView.current = inspectorOpen || boardOpen;
+    useEffect(() => {
+        const token = simMountPanel(modelid);
+        panelToken.current = token;
+        return () => {
+            if (ownsList.current) simSetPending(modelid, null);
+            if (ownsView.current) simSetView(modelid, null);
+            panelToken.current = null;
+            simUnmountPanel(modelid, token);
+        };
+    }, [modelid]);
+    // R-LN-5: only the oldest mounted pill of a model runs its auto clocks, so two pills never press one run twice.
+    const lead = panelToken.current !== null && isSimPanelLead(modelid, panelToken.current);
+    // R-LN-5: a pill of this model mounting or unmounting re-reads the run (the `view` memo), so the pill left after a
+    // tab closes shows and drives the run the other pill started (useSimPanelUi re-renders on it).
+    const mountKey = getSimPanelMountKey(modelid);
 
     /** Labels of the engine roles the shape lacks, and of the invalid ones (simRoleStatus.ts). */
     const missingRoles = missingEngineRoles(roles);
@@ -662,9 +690,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
     useEffect(() => {
         const clocks = clocksRef.current;
         if (!clocks) return;
-        if (!open) clocks.stopAll('panel');
+        if (!open || !lead) clocks.stopAll('panel');
         else clocks.arm?.(() => autoClocks(decodeBoard(modelBoardRaw).devices));
-    }, [run, open]);
+    }, [run, open, lead]);
     // An edit of the board can remove, rebind or re-time a clock: every clock goes off, until Reset or the hand.
     useEffect(() => { clocksRef.current?.stopAll('board'); }, [modelBoardRaw]);
 
@@ -747,8 +775,9 @@ function SimulationPanelComponent(props: AllProps): ReactElement | null {
             hits: step > 0 ? watchResults(r, lookup).filter(x => x.hit) : [],
         };
         // tick is the real input of this memo: the run changes only through this panel; prefsVersion re-reads the pins;
-        // an edit of the invariants and breakpoints, which interrupts nothing, reads them again.
-    }, [isModelMode, rolesComplete, dcnEngine, modelid, tick, prefsVersion, events, roles.simGuard, roles.simAction, roles.simEntry, roles.simExit, modelWatchesRaw]);
+        // an edit of the invariants and breakpoints, which interrupts nothing, reads them again; mountKey (R-LN-5) reads
+        // the run another pill of this model drove, once a pill comes or goes.
+    }, [isModelMode, rolesComplete, dcnEngine, modelid, tick, mountKey, prefsVersion, events, roles.simGuard, roles.simAction, roles.simEntry, roles.simExit, modelWatchesRaw]);
 
     /**
      * Reset; `null` when the run started, the line's reason when it was refused (a scenario's replay reads it). An OL
