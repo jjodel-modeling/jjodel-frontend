@@ -11,7 +11,7 @@
  * Pure: no DOM, no React, no ReactFlow internals — testable in isolation.
  */
 import { getBaseSide, MAX_HANDLES_PER_SIDE, type Side, type NodePosition } from './portDistribution';
-import { approachCoordinate, approachEnabled } from './approachSideSwitch';
+import { approachCoordinate, approachEnabled, approachRun } from './approachSideSwitch';
 
 /** Parse a handle id ("top-0", "left-2") into its side and numeric index. */
 function parseHandleId(handleId: string): { side: Side; index: number } {
@@ -259,12 +259,34 @@ export function computeSidePositions(
     // P-2026-12-10-1325: a reference whose route detours around a third node is ordered by
     // its approach coordinate (the corridor it arrives from), not by the partner centre.
     // Direct routes, inheritance and endpoints without route data keep the partner centre.
+    // P-2026-12-10-2010 (rule KN): a reference whose route has a run parallel to this side,
+    // direct or detour, is keyed by where that run ends. A run that ends beyond the own side's
+    // extent puts the end into a band at that end of the side, ordered by turn depth with the
+    // shallowest end outermost, so the runs nest instead of crossing. The key is the tuple
+    // (band, value): band -1 low, 0 none, 1 high.
     const routes = nodePositions && approachEnabled(nodePositions) ? endpointRoutes.get(endpoints) : undefined;
     let coordOf = oppositeCoord;
+    const band = new Map<SideEndpoint, number>();
     if (nodePositions && routes) {
         const coord = new Map<SideEndpoint, number | undefined>();
+        const own = nodePositions.get(routes.ownNodeId);
         endpoints.forEach((e, i) => {
             const oppositeSide = routes.oppositeSides[i];
+            const run = oppositeSide && e.oppositeNodeId && e.edgeType !== 'inheritance'
+                ? approachRun(nodePositions, e.role, routes.ownNodeId, side, e.oppositeNodeId, oppositeSide)
+                : undefined;
+            if (run && own) {
+                const centre = useY ? own.centerY : own.centerX;
+                const halfExtent = (useY ? own.height ?? 0 : own.width ?? 0) / 2;
+                if (run.far < centre - halfExtent) {
+                    band.set(e, -1);
+                    coord.set(e, run.depth);
+                } else if (run.far > centre + halfExtent) {
+                    band.set(e, 1);
+                    coord.set(e, -run.depth);
+                } else coord.set(e, run.far);
+                return;
+            }
             const approach = oppositeSide && e.oppositeNodeId && e.edgeType !== 'inheritance'
                 ? approachCoordinate(nodePositions, e.role, routes.ownNodeId, side, e.oppositeNodeId, oppositeSide)
                 : undefined;
@@ -295,7 +317,12 @@ export function computeSidePositions(
     const byGeometry = (a: SideEndpoint, b: SideEndpoint) => {
         const ca = coordOf(a);
         const cb = coordOf(b);
-        if (ca !== undefined && cb !== undefined && ca !== cb) return ca - cb;
+        if (ca !== undefined && cb !== undefined) {
+            const ba = band.get(a) ?? 0;
+            const bb = band.get(b) ?? 0;
+            if (ba !== bb) return ba - bb;
+            if (ca !== cb) return ca - cb;
+        }
         if (ca !== undefined && ca === cb) {
             const pa = proj(a);
             const pb = proj(b);

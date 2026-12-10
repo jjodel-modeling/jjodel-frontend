@@ -62,6 +62,8 @@ type Geometry = {
     nodes: Map<string, NodeBox>;
     /** Per-map memo of `approachCoordinate`. */
     approaches: Map<string, number | undefined>;
+    /** Per-map memo of `approachRun`. */
+    runs: Map<string, ApproachRun | undefined>;
 };
 type Route = { blocked: boolean; routed: Pt[] | null };
 
@@ -70,7 +72,7 @@ const boxKey = (b: Box) => `${b.x},${b.y},${b.width},${b.height}`;
 /** Per positions map: the sized boxes (null above the cap), by id, and their order-free signature. */
 const geometryCache = new WeakMap<Positions, Geometry>();
 /** Shared geometry above the cap: no obstacles, so `approachCoordinate` returns before touching its maps. */
-const NO_GEOMETRY: Geometry = { obstacles: null, signature: '', nodes: new Map(), approaches: new Map() };
+const NO_GEOMETRY: Geometry = { obstacles: null, signature: '', nodes: new Map(), approaches: new Map(), runs: new Map() };
 
 function geometryOf(pos: Positions): Geometry {
     let g = geometryCache.get(pos);
@@ -98,6 +100,7 @@ function geometryOf(pos: Positions): Geometry {
                 signature: [...nodes.values()].map(n => n.key).sort().join(';'),
                 nodes,
                 approaches: new Map(),
+                runs: new Map(),
             };
         geometryCache.set(pos, g);
     }
@@ -183,6 +186,49 @@ export function approachCoordinate(
         }
     }
     g.approaches.set(memo, value);
+    return value;
+}
+
+/** The run of one end parallel to its own side: where it ends on the side's axis, and how far from the side. */
+export type ApproachRun = { far: number; depth: number };
+
+/**
+ * P-2026-12-10-2010: the run parallel to the own side of one end, read on the route between
+ * side centres for direct and detour routes alike. `far` is where that run ends on the side's
+ * axis (x for top/bottom, y for left/right), `depth` the length of the perpendicular stub
+ * before it. Undefined for a self-loop, an unsized end, more than MAX_OBSTACLES sized nodes,
+ * a failed avoidance or a route of fewer than 3 points; callers then keep their order.
+ */
+export function approachRun(
+    nodePositions: Positions,
+    role: 'source' | 'target',
+    ownNodeId: string,
+    ownSide: Side,
+    oppositeNodeId: string,
+    oppositeSide: Side,
+): ApproachRun | undefined {
+    if (ownNodeId === oppositeNodeId) return undefined;
+    const g = geometryOf(nodePositions);
+    if (!g.obstacles) return undefined;
+    const memo = `${role}|${ownNodeId}|${ownSide}|${oppositeNodeId}|${oppositeSide}`;
+    if (g.runs.has(memo)) return g.runs.get(memo);
+    let value: ApproachRun | undefined;
+    const own = g.nodes.get(ownNodeId);
+    const opp = g.nodes.get(oppositeNodeId);
+    if (own && opp) {
+        const geo = g as Geometry & { obstacles: Box[] };
+        const routed = (role === 'source'
+            ? routeOf(geo, own, ownSide, opp, oppositeSide)
+            : routeOf(geo, opp, oppositeSide, own, ownSide)).routed;
+        if (routed && routed.length >= 3) {
+            const n = routed.length;
+            const [p0, p1, p2] = role === 'source' ? [routed[0], routed[1], routed[2]] : [routed[n - 1], routed[n - 2], routed[n - 3]];
+            value = isVertical(ownSide)
+                ? { far: p2.x, depth: Math.abs(p1.y - p0.y) }
+                : { far: p2.y, depth: Math.abs(p1.x - p0.x) };
+        }
+    }
+    g.runs.set(memo, value);
     return value;
 }
 
