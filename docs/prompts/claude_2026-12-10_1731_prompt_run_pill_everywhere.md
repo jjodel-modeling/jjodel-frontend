@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-1731
 Chat: C-2026-12-10-1315
 Front: simulator
 Lane: full (two-phase: Phase 1 delta check with report and hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane full · 81fff9605 · merged ee539edc1 (P-2026-12-10-2106, resolved: ebnfDelta timeout under load) · log entry in docs/log-inbox/run-pill-everywhere.md
 Depends: P-2026-12-10-1501 (merged 3043a9ca0) and P-2026-12-10-1730 (S3) merged on the trunk; do not launch before
 Request: https://claude.ai/code/session_01DQt9R41VBFzML3yyoUgmU6 · Alfonso, chat C-2026-12-10-1315, 2026-12-10 17:27 «vai» on S3 and S4
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
