@@ -74,6 +74,7 @@ export function encodeSyntax(record: SyntaxAnnotations): string {
         ...(record.features !== undefined ? { features: record.features } : {}),
         ...(record.enums !== undefined ? { enums: record.enums } : {}),
         ...(record.primary !== undefined ? { primary: record.primary } : {}),
+        ...(record.desugaring !== undefined ? { desugaring: record.desugaring } : {}),
     });
 }
 

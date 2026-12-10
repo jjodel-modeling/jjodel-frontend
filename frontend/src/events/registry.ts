@@ -121,6 +121,11 @@ export const JjodelEvents = {
   // replays the witness, or says the statement is unreachable. detail: { modelId: string; at: string (the statement's
   // M1 id); condition: string | null }. No sender yet.
   SIM_REACH_QUERY: 'jjodel:sim-reach-query',
+  // P-2026-12-10-1500 (R-LN-1, slice S1). An entry of the language navigator chosen: open the artifact, or run its
+  // creation action when missing (components/abstract/tabs/languageOfTab.ts). detail: { metamodelId: string;
+  // entry: 'metamodel' | 'ebnf' | 'syntax' | 'semantics'; create?: 'derive-ebnf' | 'new-syntax' | 'new-jjsem';
+  // fromTabId?: string }. No sender and no listener yet.
+  LANGUAGE_NAVIGATE: 'jjodel:language-navigate',
 } as const;
 
 // ─── JjScript ───────────────────────────────────────────────────
