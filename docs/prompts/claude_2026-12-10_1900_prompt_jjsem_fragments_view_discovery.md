@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-10-1900
 Chat: C-2026-12-05-2244
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane object-layer · Phase 1 report docs/discovery/discovery_2026-12-10_jjsem_fragments_view.md, hard stop (Phase 2 needs a new prompt)
 Lane: full (Phase 1 discovery, read-only)
 Front: object-layer
 Depends: none (P-2026-12-10-1730, language navigator UI, is merged as 31db68ff6: read it before proposing any placement; this lane only reads the language-navigator front)
