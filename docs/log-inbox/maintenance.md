@@ -45,3 +45,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: chat: sync with tag 3.2.0; typecheck and editor-v2 vitest green on the branch; 8 of 8 merge gates green (17407 tests)
 **Notes**: Rollback tag `pre-sync-3.2.0` on `c35614870` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-04-1543/result.json`.
 **Prompt document name**: 2026-12-04 15:43
+
+## 2026-12-10 — fix: port order by approach coordinate, target side after the spill (P-2026-12-10-1325)
+**Prompt**: `claude_2026-12-10_1325_prompt_port_approach_order.md`, two-phase lane full: Phase 1 discovery (FSM.transition enters Transition's top side at the left end and crosses four edges), Phase 2 under the revised GO of 14:44 (C-2026-12-10-1316): order a side's slots by approach coordinate, switch the target side after the capacity spill, second distribution only when something switched.
+**Files touched**: Phase 1 `4e9bfdb4e`, `2a7acddd0`: `docs/discovery/discovery_2026-12-10_port_approach_order.md` and its addendum. Phase 2 `a31ab7c14`: `frontend/src/components/editor-v2/utils/approachSideSwitch.ts` (new), `frontend/src/components/editor-v2/utils/__tests__/approachSideSwitch.test.ts` (new), `frontend/src/components/editor-v2/utils/handlePosition.ts`, `frontend/src/components/editor-v2/components/DynamicHandles.tsx`, `frontend/src/components/editor-v2/EditorV2.tsx` (call and import), `frontend/src/components/editor-v2/utils/edgeUtils.ts` (call and import). Uncommitted (RC-17): this entry, the Status of the prompt file.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: unknown. Tests green: approachSideSwitch 13/13, the routing set (edgeUtils, edgeRouting, portDistribution, edgeLanes, handlePosition, nodeAvoidance, useAutoAnchor, useAutoAnchorSubscription) 143/143, unmodified; editor-v2 suite 5026/5027, the one red pre-existing (Ticket below). Typecheck 0 errors, build exit 0. Visual check still due.
+**Out-of-scope changes**: no. Six code files, above five, all named by the GO of 14:44 (its Rule 19 confirmation); `portDistribution.ts`, `useAutoAnchor.ts`, `jjomTransformers.ts` untouched.
+**Layer Impact Report**: produced
+**Smoke visivo**: GO by Alfonso 2026-12-10 15:59 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-port-approach-order
+**Notes**: FSM, Transition at x=220: transition enters on the right side, 0 crossings. Grid crossings 78 -> 73 (10 nodes) and 1213 -> 1213 (40 nodes). Bench and budget verdict in the body of `a31ab7c14`: met for fsm and grid10 warm, fsm cold, grid40 per-node and cold; missed grid10 cold (+4.5 ms), grid40 shared (+12%, +0.22 ms). grid10 cold cost accepted by Alfonso, 15:59. Causa (c): Phase 1 put the switch before the spill (addendum).
+**Prompt document name**: 2026-12-10 13:25
+
+**Ticket** (pre-existing red on the tip): `frontend/src/components/editor-v2/__tests__/dataManagerPicker.test.ts`, «the selected state is drawn with the ratified tokens, not the mock hexes», fails on `2a7acddd0` with no change of this lane (measured in a clean HEAD worktree). Not touched here.
