@@ -10,7 +10,7 @@ Request: https://claude.ai/code/session_01DQt9R4txHz1kFkRdQpZBxQ (Alfonso's word
 
 ## COSA
 
-Make a name typed over in the EBNF text a rename of the element, with evidence, instead of a guess by structure. This is slice 1 of the Phase 2 the discovery proposes in its §7. Alfonso ratified the discovery's seven recommendations on 2026-12-11 00:17 («Ok alle raccomandazioni»); they are being registered as R-TXT-109..115 by P-2026-12-11-0031 in parallel. This slice implements two of them and prepares a third:
+Make a name typed over in the EBNF text a rename of the element, with evidence, instead of a guess by structure. This is slice 1 of the Phase 2 the discovery proposes in its §7. Alfonso ratified the discovery's seven recommendations on 2026-12-11 00:17 («Ok alle raccomandazioni»); they are being registered as R-TXT-109..115 by P-2026-12-11-0041 in parallel. This slice implements two of them and prepares a third:
 
 - R-TXT-109 (Q1). Rename evidence comes from a token comparison of the stored applied text (`_state.textEbnf`) with the edited text: a name token replaced in place, the tokens around it unchanged, is a rename of the element that token defines. Pure, so it survives drafts and closed tabs. Monaco decorations are out of this slice.
 - R-TXT-110 (Q2). Two names swapped in the text are two renames (identity follows the position), applied through temporary names and shown in the preview as two renames.
@@ -29,7 +29,7 @@ List the touched files before editing (more than three). Expected, as the report
 5. `frontend/src/codegen/textual/__tests__/ebnfAnchors.test.ts` (new).
 6. `frontend/src/codegen/textual/__tests__/ebnfDelta.test.ts`: the cases above, written first and seen red, then green.
 
-Docs: the log entry in the inbox the `log-entry` skill names, the Status of this prompt. No row in `docs/decisions.md` from this lane (P-2026-12-11-0031 writes them).
+Docs: the log entry in the inbox the `log-entry` skill names, the Status of this prompt. No row in `docs/decisions.md` from this lane (P-2026-12-11-0041 writes them).
 
 Out of scope: blocking an Apply on dangling uses (Q3), widening the R-TXT-94 confirmation (Q4), rewriting the JjSem text on a rename (Q5), the «treat as new» toggle, Monaco decorations; `TextualTab.tsx`; `frontend/src/model/opsem/`; every critical-zone file. `applyEbnf` writes on M2 through the L proxy as today (R-TXT-105): no new write path.
 
