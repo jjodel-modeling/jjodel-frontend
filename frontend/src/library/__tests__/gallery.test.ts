@@ -44,15 +44,19 @@ const EXPECTED: Record<string, { metamodels: string[]; models: Record<string, nu
     'state-machine': { metamodels: ['statemachine'], models: { 'sample-StateMachine': 10 } },
     graph: { metamodels: ['Graph'], models: { 'sample-Graph': 11 } },
     shapes: { metamodels: ['Shapes'], models: { 'sample-Shapes': 4 } },
-    'book-traffic-light': { metamodels: ['StateMachine'], models: { TrafficLight: 7 } },
+    'book-traffic-light': { metamodels: ['StateMachine', 'Timing'], models: { TrafficLight: 7, TrafficLightTiming: 3 } },
     'book-traffic-light-initial-state': { metamodels: ['StateMachine'], models: { TrafficLight: 7 } },
+    'book-transformations': {
+        metamodels: ['StateMachine', 'PetriNetMM', 'SimpleUML', 'SimpleRDBMS', 'ERD', 'Relational', 'UML_MM', 'JavaMM'],
+        models: { TrafficLight: 7, Shop: 9, LibraryER: 7, Accounts: 6 },
+    },
     turnstile: { metamodels: ['DemoESM'], models: { demoESM: 10 } },
     'petri-producer-consumer': { metamodels: ['DemoPetri'], models: { demoNet: 13, producerConsumer: 19 } },
 };
 /** The tier of each entry, in catalog order: the order of the cards. */
 const TIERS: Record<string, string> = {
     library: 'template', 'families-persons': 'template', 'state-machine': 'template', graph: 'template', shapes: 'template',
-    'book-traffic-light': 'template', 'book-traffic-light-initial-state': 'template',
+    'book-traffic-light': 'template', 'book-traffic-light-initial-state': 'template', 'book-transformations': 'template',
     turnstile: 'example', 'petri-producer-consumer': 'example',
 };
 
@@ -66,8 +70,9 @@ const CARDS: Record<string, { level: string; concepts: string[] }> = {
     'state-machine': { level: 'intermediate', concepts: ['enumerations', 'containment', 'validation'] },
     graph: { level: 'beginner', concepts: ['references', 'containment'] },
     shapes: { level: 'beginner', concepts: ['inheritance', 'containment'] },
-    'book-traffic-light': { level: 'beginner', concepts: ['containment', 'inheritance', 'references', 'validation'] },
+    'book-traffic-light': { level: 'beginner', concepts: ['containment', 'inheritance', 'references', 'validation', 'multiple-metamodels', 'code-generation'] },
     'book-traffic-light-initial-state': { level: 'intermediate', concepts: ['inheritance', 'simulation'] },
+    'book-transformations': { level: 'advanced', concepts: ['multiple-metamodels', 'references', 'containment'] },
     turnstile: { level: 'intermediate', concepts: ['code-generation', 'simulation'] },
     'petri-producer-consumer': { level: 'advanced', concepts: ['code-generation', 'references', 'simulation'] },
 };
@@ -85,6 +90,7 @@ const VIEWPOINTS: Record<string, Record<string, string[]>> = {
     shapes: { Shapes: ['Canvas:graphVertex', 'Circle:vertex', 'Square:vertex'] },
     'book-traffic-light': { 'Traffic Light': ['State:vertex', 'Transition:edge'] },
     'book-traffic-light-initial-state': { 'Traffic Light': ['State:vertex', 'Transition:edge'] },
+    'book-transformations': { 'Traffic Light': ['State:vertex', 'Transition:edge'] },
     turnstile: { 'Turnstile statechart': ['Event:vertex', 'Initial:vertex', 'State:vertex', 'Terminal:vertex', 'Transition:edge', 'Transition:edge'] },
     'petri-producer-consumer': { 'Petri net': ['Arc:edge', 'Arc:edge', 'InhibitorArc:edge', 'Place:vertex', 'Transition:vertex'] },
 };
@@ -126,7 +132,7 @@ const objectsOfType = (lookup: Lookup, modelId: string, className: string) =>
 const modelNamed = (lookup: Lookup, name: string) => ofClass(lookup, 'DModel').find(m => !m.isMetamodel && m.name === name);
 
 describe('the gallery of the catalog', () => {
-    it('is catalog version 2 with seven templates then two examples, in that order (mutant: a tier swapped or an entry moved)', () => {
+    it('is catalog version 2 with eight templates then two examples, in that order (mutant: a tier swapped or an entry moved)', () => {
         expect(catalog.version).toBe(2);
         expect(GALLERY.map(e => [e.id, e.tier])).toEqual(Object.entries(TIERS));
     });
@@ -159,6 +165,11 @@ describe('the gallery of the catalog', () => {
 
     it('carries the levels and concepts ratified in R-LIB-20 (mutant: families-persons tagged transformation, simulation dropped from an example)', () => {
         expect(Object.fromEntries(GALLERY.map(e => [e.id, { level: e.level, concepts: e.concepts }]))).toEqual(CARDS);
+    });
+
+    it('tags the book\'s projects, and only them, with book (mutant: a book entry untagged, a tag on another entry)', () => {
+        const tagged = GALLERY.filter(e => (e as { tags?: string[] }).tags?.length).map(e => [e.id, (e as { tags?: string[] }).tags]);
+        expect(tagged).toEqual(GALLERY.filter(e => e.id.startsWith('book-')).map(e => [e.id, ['book']]));
     });
 
     it('points every preview at <id>/<n>.preview.png of the current version (mutant: the package path, or a version other than the current)', () => {
