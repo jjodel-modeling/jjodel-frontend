@@ -1371,6 +1371,8 @@ export interface TreeBranch {
     childBottom?: number;
     /** Edge ID for this branch */
     edgeId: string;
+    /** Node ID of the child. Read only by the detour: a branch never avoids its own box. */
+    childId?: string;
 }
 
 export interface TreeChildBox {
@@ -1424,6 +1426,116 @@ export function treeBranchAnchor(box: TreeChildBox, side: string): { x: number; 
         x: box.x + box.width / 2,
         y: side === 'top' ? box.y : box.y + box.height,
     };
+}
+
+/** A handle bound as React Flow measures it (`internals.handleBounds`): relative to its node. */
+export interface TreeHandleBound {
+    id?: string | null;
+    position?: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/**
+ * Where React Flow draws the edge end of a handle: the point `getHandlePosition` of
+ * `@xyflow/system` returns, the node's absolute position plus the bound, then the
+ * middle of the bound's side that faces out. This is the distributed handle the dot
+ * is drawn at (P-2026-12-10-1610). Undefined when nothing is measured yet: no
+ * position, no bounds, no handle id, or no bound with that id. The caller then falls
+ * back to `treeBranchAnchor`.
+ */
+export function treeBranchHandleAnchor(
+    positionAbsolute: { x: number; y: number } | undefined,
+    bounds: TreeHandleBound[] | null | undefined,
+    handleId: string | null | undefined,
+): { x: number; y: number } | undefined {
+    if (!positionAbsolute || !bounds || !handleId) return undefined;
+    const b = bounds.find(h => h.id === handleId);
+    if (!b) return undefined;
+    const x = positionAbsolute.x + b.x;
+    const y = positionAbsolute.y + b.y;
+    switch (b.position) {
+        case 'top': return { x: x + b.width / 2, y };
+        case 'bottom': return { x: x + b.width / 2, y: y + b.height };
+        case 'left': return { x, y: y + b.height / 2 };
+        case 'right': return { x: x + b.width, y: y + b.height / 2 };
+        default: return { x: x + b.width / 2, y: y + b.height / 2 };
+    }
+}
+
+/** Clearance a detoured branch keeps from the boxes it goes around. */
+export const TREE_DETOUR_CLEARANCE = 8;
+
+export interface TreeDetourOptions {
+    /** Boxes a branch goes around: every node but its own child, the parent and packages. */
+    rects: NodeRect[];
+    parentId: string;
+}
+
+/**
+ * Column a branch reaches the bar on when a box sits on its vertical between the
+ * bar and the child. The branch runs up to a jog halfway between the child and the
+ * lowest such box, across to the nearer clear column beside it, and up to the bar.
+ * Undefined when the branch stays straight: nothing in the way, no room for the
+ * jog, or no reachable column on either side.
+ */
+function treeDetourColumn(
+    child: TreeBranch,
+    barY: number,
+    detour: TreeDetourOptions,
+): { col: number; jogY: number } | undefined {
+    const M = TREE_DETOUR_CLEARANCE;
+    const cx = child.childX;
+    const cy = child.childY;
+    if (!(cy > barY)) return undefined;
+    const obstacles = detour.rects.filter(r =>
+        r.id !== child.childId && r.id !== detour.parentId && r.type !== 'packageNode');
+    if (obstacles.length === 0) return undefined;
+
+    const hitV = (x: number, y1: number, y2: number): NodeRect | undefined => {
+        const lo = Math.min(y1, y2), hi = Math.max(y1, y2);
+        return obstacles.find(o => x > o.rect.x - M && x < o.rect.x + o.rect.width + M
+            && hi > o.rect.y - M && lo < o.rect.y + o.rect.height + M);
+    };
+    const hitH = (y: number, x1: number, x2: number): boolean => {
+        const lo = Math.min(x1, x2), hi = Math.max(x1, x2);
+        return obstacles.some(o => y > o.rect.y - M && y < o.rect.y + o.rect.height + M
+            && hi > o.rect.x - M && lo < o.rect.x + o.rect.width + M);
+    };
+
+    // The blocker is the lowest box on the vertical; on a tie, the leftmost.
+    let blocker: NodeRect | undefined;
+    for (const o of obstacles) {
+        if (!(cx > o.rect.x - M && cx < o.rect.x + o.rect.width + M
+            && cy > o.rect.y - M && barY < o.rect.y + o.rect.height + M)) continue;
+        if (!blocker) { blocker = o; continue; }
+        const ob = o.rect.y + o.rect.height;
+        const bb = blocker.rect.y + blocker.rect.height;
+        if (ob > bb || (ob === bb && o.rect.x < blocker.rect.x)) blocker = o;
+    }
+    if (!blocker) return undefined;
+    const blockerBottom = blocker.rect.y + blocker.rect.height;
+    if (blockerBottom + M >= cy) return undefined;
+    const jogY = (cy + blockerBottom) / 2;
+
+    const sweep = (dir: 1 | -1): number | undefined => {
+        let col = dir > 0 ? blocker!.rect.x + blocker!.rect.width + M : blocker!.rect.x - M;
+        for (let n = 0; n <= obstacles.length; n++) {
+            const hit = hitV(col, barY, jogY);
+            if (!hit) return hitH(jogY, cx, col) ? undefined : col;
+            col = dir > 0 ? hit.rect.x + hit.rect.width + M : hit.rect.x - M;
+        }
+        return undefined;
+    };
+    const right = sweep(1);
+    const left = sweep(-1);
+    if (right === undefined && left === undefined) return undefined;
+    const col = right === undefined ? left!
+        : left === undefined ? right
+        : Math.abs(left - cx) < Math.abs(right - cx) ? left : right;
+    return { col, jogY };
 }
 
 export interface TreeConnectorGeometry {
@@ -1493,7 +1605,10 @@ const TRUNK_COLLINEAR_EPS = 0.5;
  *   3. Only the two ends of the bar are elbows, and each is emitted as an L
  *      sub-path (child vertical → bar toward the trunk), so the corner rounding
  *      applied downstream rounds those two and nothing else: an interior child
- *      is a bare vertical, two points, no corner to round.
+ *      is a bare vertical, two points, no corner to round. The one exception is
+ *      a detoured branch (`options.detour`): its sub-path carries the three
+ *      corners of the jog (up, across to the clear column, up to the bar) ahead
+ *      of the bar, and those are rounded too.
  *
  * @param parentX - X of the parent's target handle (bottom center)
  * @param parentY - Y of the parent's target handle (bottom edge)
@@ -1505,6 +1620,7 @@ export function computeTreeConnectorPath(
     branches: TreeBranch[],
     obstacleRects?: NodeRect[],
     excludeIds?: Set<string>,
+    options?: { detour?: TreeDetourOptions },
 ): TreeConnectorGeometry {
     const empty: TreeConnectorGeometry = {
         trunkPath: '',
@@ -1541,12 +1657,9 @@ export function computeTreeConnectorPath(
     }
 
     // Multi-child: trunk + bar + branches
-    const leftX = sorted[0].childX;
-    const rightX = sorted[sorted.length - 1].childX;
-
     // Extend bar to include parentX if it falls outside the child range
-    const barLeftX = Math.min(leftX, parentX);
-    const barRightX = Math.max(rightX, parentX);
+    const barLeftX = Math.min(sorted[0].childX, parentX);
+    const barRightX = Math.max(sorted[sorted.length - 1].childX, parentX);
 
     // ── Obstacle-aware barY search ──────────────────────────────
     const barY = findClearBarY(
@@ -1554,6 +1667,21 @@ export function computeTreeConnectorPath(
         barLeftX, barRightX, closestChildY,
         obstacleRects, excludeIds,
     );
+
+    // Detours (P-2026-12-10-1610): a branch whose vertical crosses another box lands
+    // on the bar at a clear column beside it. The bus is laid out on the landing xs;
+    // without a detour the landing x is the child's x and nothing below changes.
+    const detours = new Map<TreeBranch, { col: number; jogY: number }>();
+    if (options?.detour) {
+        for (const b of sorted) {
+            const d = treeDetourColumn(b, barY, options.detour);
+            if (d) detours.set(b, d);
+        }
+    }
+    const landX = (b: TreeBranch) => detours.get(b)?.col ?? b.childX;
+    if (detours.size > 0) sorted.sort((a, b) => landX(a) - landX(b));
+    const leftX = landX(sorted[0]);
+    const rightX = landX(sorted[sorted.length - 1]);
 
     // Where the trunk lands on the bar decides whether that point is a junction or
     // just a corner. With the parent outside the child span the trunk arrives at an
@@ -1598,19 +1726,27 @@ export function computeTreeConnectorPath(
         // trunk lies on its inner side. When the parent sits outside the child
         // span, that end of the bar is the trunk itself and the child there is
         // an ordinary T-junction.
-        const endsBusOnLeft = i === 0 && child.childX < parentX - TRUNK_COLLINEAR_EPS;
-        const endsBusOnRight = i === lastIdx && child.childX > parentX + TRUNK_COLLINEAR_EPS;
+        const x = landX(child);
+        const endsBusOnLeft = i === 0 && x < parentX - TRUNK_COLLINEAR_EPS;
+        const endsBusOnRight = i === lastIdx && x > parentX + TRUNK_COLLINEAR_EPS;
+        const d = detours.get(child);
+        // A detoured child reaches its landing x through the jog: up, across, up.
+        const start = d
+            ? `M ${child.childX} ${child.childY} L ${child.childX} ${d.jogY} L ${d.col} ${d.jogY} L ${d.col} ${barY}`
+            : `M ${child.childX} ${child.childY} L ${child.childX} ${barY}`;
 
         subPaths.push(
             endsBusOnLeft || endsBusOnRight
                 // Outer child: vertical, then elbow toward the trunk (3 points, 1 corner)
-                ? `M ${child.childX} ${child.childY} L ${child.childX} ${barY} L ${barJoinX} ${barY}`
+                ? `${start} L ${barJoinX} ${barY}`
                 // Interior child, the trunk-collinear one included: sharp T (2 points)
-                : `M ${child.childX} ${child.childY} L ${child.childX} ${barY}`
+                : start
         );
 
         // Hit-test path: full route from parent for better click area
-        const hitPath = `M ${parentX} ${parentY} L ${parentX} ${barY} L ${child.childX} ${barY} L ${child.childX} ${child.childY}`;
+        const hitPath = d
+            ? `M ${parentX} ${parentY} L ${parentX} ${barY} L ${d.col} ${barY} L ${d.col} ${d.jogY} L ${child.childX} ${d.jogY} L ${child.childX} ${child.childY}`
+            : `M ${parentX} ${parentY} L ${parentX} ${barY} L ${child.childX} ${barY} L ${child.childX} ${child.childY}`;
         branchPaths.set(child.edgeId, hitPath);
     }
 

@@ -119,7 +119,7 @@ describe('approach order and target-side switch (P-2026-12-10-1325)', () => {
 
     // §11 table: [today, expected after the change (switch after the spill)]
     const TABLE: [number, number, number][] = [
-        [140, 1, 1], [170, 3, 1], [200, 4, 0], [228, 4, 0], [236, 4, 0], [260, 5, 0], [300, 4, 0],
+        [140, 1, 0], [170, 3, 0], [200, 4, 0], [228, 4, 0], [236, 4, 0], [260, 5, 0], [300, 4, 0],
     ];
     it.each(TABLE)('(2) Transition at x=%i: total crossings never above today (%i), equal to %i', (tx, today, expected) => {
         const { pos, edges } = fsmScene(tx);
@@ -128,11 +128,11 @@ describe('approach order and target-side switch (P-2026-12-10-1325)', () => {
         expect(total).toBe(expected);
     });
 
-    it('(3) synthetic grids: 10 nodes <= 73 crossings, 40 nodes == 1213', () => {
+    it('(3) synthetic grids: 10 nodes <= 73 crossings, 40 nodes == 1204', () => {
         const g10 = grid(10, 4, 7);
         const g40 = grid(40, 8, 11);
         expect(render(g10.edges, g10.pos).total).toBeLessThanOrEqual(73);
-        expect(render(g40.edges, g40.pos).total).toBe(1213);
+        expect(render(g40.edges, g40.pos).total).toBe(1204);
     });
 
     it('a pinned target is never switched', () => {
