@@ -7,7 +7,8 @@
  * step: the current position in the canvas accent, the store beside the graph.
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
 import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
@@ -33,6 +34,22 @@ export interface OpsemGraphViewProps {
 }
 
 const NODE_H = 30;
+/** Padding of the fitted graph inside its canvas, in screen pixels. */
+const FIT_PAD = 16;
+/** The wheel zoom range; the fit itself never goes below 1 (labels stay at their natural size). */
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 4;
+
+interface ViewBox { readonly s: number; readonly tx: number; readonly ty: number }
+
+/**
+ * The graph fitted to the canvas height, capped by its width so no position starts out of sight, and never below 1:
+ * a graph wider than the canvas at 1 overflows, centred, and the user pans.
+ */
+function fitTo(canvas: { width: number; height: number }, graph: { width: number; height: number }): ViewBox {
+    const s = Math.max(1, Math.min((canvas.height - 2 * FIT_PAD) / graph.height, (canvas.width - 2 * FIT_PAD) / graph.width));
+    return { s, tx: (canvas.width - graph.width * s) / 2, ty: FIT_PAD };
+}
 const CHAR_W = 7;
 const LINE_H = 14;
 
@@ -117,6 +134,11 @@ function pathOf(points: readonly { x: number; y: number }[]): string {
 export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHoverSpan }: OpsemGraphViewProps) {
     useSimVersion();
     const [hovered, setHovered] = useState<string | null>(null);
+    const canvasRef = useRef<HTMLDivElement | null>(null);
+    const [box, setBox] = useState<ViewBox | null>(null);
+    // Once the user zooms or pans, a resize no longer refits; Fit does.
+    const movedRef = useRef(false);
+    const dragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
 
     const built = useMemo((): Built => {
         const parsed = parseOpsem(text);
@@ -133,6 +155,58 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
     }, [text, mm, objects]);
 
     const placed = useMemo(() => ('graph' in built ? place(built.graph, built.label) : null), [built]);
+    const refit = useCallback((): void => {
+        const el = canvasRef.current;
+        if (!el || !placed) return;
+        movedRef.current = false;
+        setBox(fitTo({ width: el.clientWidth, height: el.clientHeight }, placed));
+    }, [placed]);
+
+    // Fit on a new layout and on every resize of the canvas, until the user moves the view.
+    useEffect(() => {
+        const el = canvasRef.current;
+        if (!el) return;
+        refit();
+        const observer = new ResizeObserver(() => { if (!movedRef.current) refit(); });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [refit]);
+
+    // Wheel zoom about the pointer; a native listener, since React's wheel listener is passive and cannot prevent the scroll.
+    useEffect(() => {
+        const el = canvasRef.current;
+        if (!el) return;
+        const onWheel = (ev: WheelEvent): void => {
+            ev.preventDefault();
+            const r = el.getBoundingClientRect();
+            const px = ev.clientX - r.left;
+            const py = ev.clientY - r.top;
+            movedRef.current = true;
+            setBox(b => {
+                if (!b) return b;
+                const s = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, b.s * Math.exp(-ev.deltaY * 0.0015)));
+                return { s, tx: px - (px - b.tx) * s / b.s, ty: py - (py - b.ty) * s / b.s };
+            });
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        return () => el.removeEventListener('wheel', onWheel);
+    }, [placed]);
+
+    const onPointerDown = (ev: ReactPointerEvent<HTMLDivElement>): void => {
+        if (ev.button !== 0 || !box || (ev.target as Element).closest('.opsem-graph__fit')) return;
+        dragRef.current = { x: ev.clientX, y: ev.clientY, tx: box.tx, ty: box.ty };
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+    };
+    const onPointerMove = (ev: ReactPointerEvent<HTMLDivElement>): void => {
+        const d = dragRef.current;
+        if (!d) return;
+        movedRef.current = true;
+        setBox(b => (b ? { ...b, tx: d.tx + ev.clientX - d.x, ty: d.ty + ev.clientY - d.y } : b));
+    };
+    const onPointerUp = (ev: ReactPointerEvent<HTMLDivElement>): void => {
+        dragRef.current = null;
+        if (ev.currentTarget.hasPointerCapture(ev.pointerId)) ev.currentTarget.releasePointerCapture(ev.pointerId);
+    };
 
     if (!('graph' in built) || !placed) {
         return (
@@ -152,10 +226,14 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
 
     return (
         <div className="opsem-graph">
-            <div className="opsem-graph__canvas">
-                {/* Scaled down to fit the pane, never up past its natural size. */}
-                <svg className="opsem-graph__svg" width="100%" height="100%" viewBox={`0 0 ${placed.width} ${placed.height}`}
-                     preserveAspectRatio="xMidYMin meet" style={{ maxWidth: placed.width, maxHeight: placed.height }}
+            <div className="opsem-graph__canvas" ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+                 onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onDoubleClick={refit}>
+                <button type="button" className="opsem-graph__fit" onClick={refit} title="Fit the graph to the height of the view (double-click does the same)">
+                    <i className="bi bi-arrows-fullscreen" aria-hidden="true" />
+                    Fit
+                </button>
+                {/* Fitted to the height, scale at least 1; wheel zooms about the pointer, drag pans. */}
+                <svg className="opsem-graph__svg" width="100%" height="100%"
                      role="img" aria-label="Model view: the positions the program counter walks">
                     <defs>
                         <marker id="opsem-graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -165,6 +243,8 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                             <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
                         </marker>
                     </defs>
+                    <g className="opsem-graph__world" transform={box ? `translate(${box.tx} ${box.ty}) scale(${box.s})` : undefined}
+                       visibility={box ? undefined : 'hidden'}>
                     {placed.edges.map(e => {
                         const on = e.key === hovered || (e.edge !== undefined && e.edge.rule === focusRule);
                         const kind = e.key === START ? 'start' : e.edge ? 'rule' : 'attr';
@@ -204,6 +284,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                         const p = placed.edges.find(e => e.key === START)!.points[0];
                         return p ? <circle className="opsem-graph__start" cx={p.x} cy={p.y} r={4} /> : null;
                     })()}
+                    </g>
                 </svg>
             </div>
             <aside className="opsem-graph__store" aria-label="Store of the run">

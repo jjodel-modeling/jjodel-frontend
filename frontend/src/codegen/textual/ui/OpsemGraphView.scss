@@ -45,12 +45,16 @@
         flex: 1 1 0;
         min-width: 0;
     }
+
+    // Model view: the graph takes the editor's column; the editor stays mounted (its text, caret and undo) but hidden.
+    &--model > .textual-tab__semantics-editor {
+        display: none;
+    }
 }
 
 .opsem-view-pane {
     flex: 1 1 0;
     min-width: 0;
-    border-left: 1px solid var(--color-border-secondary);
     background: var(--color-bg-primary);
 
     &--loading {
@@ -83,15 +87,43 @@
     }
 
     &__canvas {
+        position: relative;
         flex: 1;
         min-width: 0;
         overflow: hidden;
-        padding: var(--space-2);
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+
+        &:active {
+            cursor: grabbing;
+        }
+    }
+
+    &__fit {
+        position: absolute;
+        top: var(--space-2);
+        left: var(--space-2);
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: 2px var(--space-2);
+        border: 1px solid var(--color-border-secondary);
+        border-radius: var(--radius-sm);
+        background: var(--color-bg-primary);
+        color: var(--color-text-secondary);
+        font-size: 11px;
+        cursor: pointer;
+
+        &:hover {
+            color: var(--color-text-primary);
+            border-color: var(--color-border-hover);
+        }
     }
 
     &__svg {
         display: block;
-        margin: 0 auto;
         font-family: var(--font-mono);
         font-size: 11px;
     }
@@ -191,7 +223,7 @@
     }
 
     &__store {
-        flex: 0 0 140px;
+        flex: 0 0 160px;
         border-left: 1px solid var(--color-border-secondary);
         background: var(--color-bg-secondary);
         font-size: 11px;

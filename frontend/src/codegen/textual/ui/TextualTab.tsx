@@ -3261,7 +3261,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                     </span>
                 )}
             </div>
-            <div className="opsem-view-split">
+            <div className={'opsem-view-split' + (view === 'model' && modelId && objects ? ' opsem-view-split--model' : '')}>
                 <div className="textual-tab__semantics-editor">
                     <Editor width="100%" height="100%" language={OPSEM_LANGUAGE_ID} defaultValue={stored} theme={ui.TEXTUAL_THEME_ID}
                             beforeMount={monaco => { ui.registerTextualMonaco(monaco); registerOpsemMonaco(monaco); }}
