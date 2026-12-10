@@ -17,7 +17,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, opsemDynInfix, opsemPositionName } from '../opsemCompile';
 import type { OpsemDyn } from '../opsemCompile';
-import { opsemGraph, opsemGuardSource } from '../opsemGraph';
+import { opsemDropDoubleNegation, opsemGraph, opsemGuardSource } from '../opsemGraph';
 import type { OpsemGraph } from '../opsemGraph';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemDecl } from '../opsemTypes';
@@ -74,7 +74,7 @@ describe('opsemGraph: the Model view of tiny2 on gcd2 (discovery §3.5)', () => 
             ['r2', 'a1', 'w', '', 'a := a - b'],
             ['r2', 'a2', 'w', '', 'b := b - a'],
             ['r3', 'w', 'i', '!(a == b)', ''],
-            ['r4', 'w', 'done', '!!(a == b)', ''],
+            ['r4', 'w', 'done', 'a == b', ''],
             ['r5', 'i', 'b1', 'b < a', ''],
             ['r6', 'i', 'b2', '!(b < a)', ''],
         ]);
@@ -125,6 +125,37 @@ describe('opsemGuardSource', () => {
         expect(opsemGuardSource({ k: 'bin', op: '&', a: notDone, b: x })).toEqual({ from: null, residue: 'pc != done & x' });
         expect(opsemGuardSource({ k: 'bin', op: '&', a: pcIs('s_1'), b: pcIs('s_2') }).from).toBeNull();
         expect(opsemGuardSource({ k: 'bin', op: '|', a: pcIs('s_1'), b: x }).from).toBeNull();
+    });
+
+    it('prints the residue without double negation, in both branches (R-OPS-21)', () => {
+        const notNot = (e: OpsemDyn): OpsemDyn => ({ k: 'un', op: '!', a: { k: 'un', op: '!', a: e } });
+        expect(opsemGuardSource({ k: 'bin', op: '&', a: pcIs('s_1'), b: notNot(x) })).toEqual({ from: 's_1', residue: 'x' });
+        expect(opsemGuardSource({ k: 'bin', op: '|', a: pcIs('s_1'), b: notNot(x) })).toEqual({ from: null, residue: 'pc == s_1 | x' });
+    });
+});
+
+describe('opsemDropDoubleNegation (R-OPS-21)', () => {
+    const v = (attr: string): OpsemDyn => ({ k: 'var', attr });
+    const not = (a: OpsemDyn): OpsemDyn => ({ k: 'un', op: '!', a });
+    const neg = (a: OpsemDyn): OpsemDyn => ({ k: 'un', op: '-', a });
+    const eq: OpsemDyn = { k: 'bin', op: '=', a: v('a'), b: v('b') };
+    const show = (e: OpsemDyn): string => opsemDynInfix(opsemDropDoubleNegation(e));
+
+    it('drops !! and keeps one ! of !!!', () => {
+        expect(show(not(not(v('x'))))).toBe('x');
+        expect(show(not(not(not(v('x')))))).toBe('!x');
+        expect(show(not(not(not(not(eq)))))).toBe('a == b');
+    });
+
+    it('drops it at every depth: under &, under a single !', () => {
+        expect(show({ k: 'bin', op: '&', a: v('y'), b: not(not(eq)) })).toBe('y & a == b');
+        expect(show(not({ k: 'bin', op: '&', a: not(not(v('x'))), b: v('y') }))).toBe('!(x & y)');
+    });
+
+    it('changes nothing else: one !, unary minus, no De Morgan', () => {
+        expect(show(not(eq))).toBe('!(a == b)');
+        expect(show(neg(neg(v('x'))))).toBe(opsemDynInfix(neg(neg(v('x')))));
+        expect(show(not({ k: 'bin', op: '&', a: v('x'), b: v('y') }))).toBe('!(x & y)');
     });
 });
 
