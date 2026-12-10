@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-11-0041
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: fast
 Front: codegen
 Depends: P-2026-12-10-2352 (discovery `docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md`, on the trunk)
