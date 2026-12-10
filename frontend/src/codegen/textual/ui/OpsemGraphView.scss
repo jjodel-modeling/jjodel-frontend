@@ -201,12 +201,18 @@
         }
     }
 
+    // The halo is the surface the view sits on (the Semantics editor's background), so a line under a label is hidden
+    // around its glyphs rather than boxed in white (P-2026-12-10-2350).
     &__label {
         fill: var(--color-text-secondary);
         paint-order: stroke;
-        stroke: var(--color-bg-primary);
-        stroke-width: 3px;
+        stroke: var(--color-bg-secondary);
+        stroke-width: 4px;
         stroke-linejoin: round;
+    }
+
+    &__tag {
+        cursor: default;
     }
 
     &__label-write {
@@ -214,11 +220,11 @@
         font-style: italic;
     }
 
-    &__edge--attr &__label {
+    &__tag--attr &__label {
         fill: var(--color-text-tertiary);
     }
 
-    &__edge--on &__label {
+    &__tag--on &__label {
         fill: var(--color-text-primary);
     }
 

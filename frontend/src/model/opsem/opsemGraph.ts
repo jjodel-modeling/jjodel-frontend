@@ -70,16 +70,34 @@ function pcLiteral(e: OpsemDyn): string | null {
 }
 
 /**
+ * `e` without double negation, at every depth: `!!x` is `x`, `!!!x` is `!x` (R-OPS-21, P-2026-12-10-2350). Nothing
+ * else changes: no De Morgan, `!(a == b)` stays as written, unary minus is left alone. For the residue a Model view
+ * edge shows; `opsemDynInfix` stays the faithful printer.
+ */
+export function opsemDropDoubleNegation(e: OpsemDyn): OpsemDyn {
+    if (e.k === 'un') {
+        if (e.op === '!' && e.a.k === 'un' && e.a.op === '!') return opsemDropDoubleNegation(e.a.a);
+        return { k: 'un', op: e.op, a: opsemDropDoubleNegation(e.a) };
+    }
+    if (e.k === 'bin') return { k: 'bin', op: e.op, a: opsemDropDoubleNegation(e.a), b: opsemDropDoubleNegation(e.b) };
+    return e;
+}
+
+/** The residue as a Model view edge prints it (R-OPS-19, R-OPS-21). */
+const residueText = (e: OpsemDyn): string => opsemDynInfix(opsemDropDoubleNegation(e));
+
+/**
  * The source of a guard and what is left of it. Exactly one `pc = <literal>` conjunct gives the source; none or more
- * than one give `null` and the whole guard as residue, never a guess (discovery §9.2).
+ * than one give `null` and the whole guard as residue, never a guess (discovery §9.2). The residue is printed without
+ * double negation (R-OPS-21).
  */
 export function opsemGuardSource(guard: OpsemDyn): { readonly from: string | null; readonly residue: string } {
     const all = conjuncts(guard);
     const sources = all.map(pcLiteral);
     const found = sources.filter((s): s is string => s !== null);
-    if (found.length !== 1) return { from: null, residue: guard.k === 'bool' && guard.v ? '' : opsemDynInfix(guard) };
+    if (found.length !== 1) return { from: null, residue: guard.k === 'bool' && guard.v ? '' : residueText(guard) };
     const rest = all.filter((_, i) => sources[i] === null).filter(c => !(c.k === 'bool' && c.v));
-    const residue = rest.length === 0 ? '' : opsemDynInfix(rest.reduce((a, b) => ({ k: 'bin', op: '&', a, b })));
+    const residue = rest.length === 0 ? '' : residueText(rest.reduce((a, b) => ({ k: 'bin', op: '&', a, b })));
     return { from: found[0], residue };
 }
 

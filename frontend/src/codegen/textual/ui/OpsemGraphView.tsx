@@ -43,15 +43,53 @@ const ZOOM_MAX = 4;
 interface ViewBox { readonly s: number; readonly tx: number; readonly ty: number }
 
 /**
- * The graph fitted to the canvas height, capped by its width so no position starts out of sight, and never below 1:
- * a graph wider than the canvas at 1 overflows, centred, and the user pans.
+ * The graph fitted to the canvas height, never below 1 for the height, and always capped by the width, so no position
+ * and no label starts out of sight (P-2026-12-10-2350: the floor of 1 let a graph wider than the canvas overflow,
+ * centred, and cut the leftmost label). A graph taller than the canvas at 1 overflows downwards and the user pans.
  */
 function fitTo(canvas: { width: number; height: number }, graph: { width: number; height: number }): ViewBox {
-    const s = Math.max(1, Math.min((canvas.height - 2 * FIT_PAD) / graph.height, (canvas.width - 2 * FIT_PAD) / graph.width));
+    const byWidth = (canvas.width - 2 * FIT_PAD) / graph.width;
+    const s = Math.max(ZOOM_MIN, Math.min(byWidth, Math.max(1, (canvas.height - 2 * FIT_PAD) / graph.height)));
     return { s, tx: (canvas.width - graph.width * s) / 2, ty: FIT_PAD };
 }
+/** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
 const CHAR_W = 7;
 const LINE_H = 14;
+/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
+const LABEL_OFFSET = 6;
+const LABEL_PAD = 6;
+
+interface LabelLine { readonly text: string; readonly write: boolean }
+
+/**
+ * The rendered widths of `lines` in the label's computed font: one hidden SVG with the classes the view draws them
+ * with, so the font size, family and the italic of the writes are the stylesheet's (P-2026-12-10-2350, measured
+ * 6.6 px a character in IBM Plex Mono at 11 px against the 7 px the layout used to reserve).
+ */
+function measureLines(lines: readonly LabelLine[]): number[] {
+    if (typeof document === 'undefined' || !document.body || lines.length === 0) return lines.map(l => l.text.length * CHAR_W);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'opsem-graph__svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.position = 'absolute';
+    svg.style.left = '-10000px';
+    svg.style.visibility = 'hidden';
+    const texts = lines.map(l => {
+        const t = document.createElementNS(NS, 'text');
+        t.setAttribute('class', 'opsem-graph__label');
+        const span = document.createElementNS(NS, 'tspan');
+        if (l.write) span.setAttribute('class', 'opsem-graph__label-write');
+        span.textContent = l.text;
+        t.appendChild(span);
+        svg.appendChild(t);
+        return t;
+    });
+    document.body.appendChild(svg);
+    const widths = texts.map((t, i) => (typeof t.getComputedTextLength === 'function' ? t.getComputedTextLength() : 0) || lines[i].text.length * CHAR_W);
+    svg.remove();
+    return widths;
+}
 
 interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 interface Placed {
@@ -67,32 +105,63 @@ type Built = { readonly error: string } | { readonly graph: OpsemGraph; readonly
 
 /** The layout: dagre top to bottom, edge labels as dagre's label boxes. */
 function place(graph: OpsemGraph, label: (lit: string) => string): Placed {
-    const g = new dagre.graphlib.Graph({ multigraph: true });
-    g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
-    g.setDefaultEdgeLabel(() => ({}));
     const names = new Map<string, { label: string; ghost: boolean }>();
     const addNode = (key: string, text: string, ghost: boolean): void => {
-        if (names.has(key)) return;
-        names.set(key, { label: text, ghost });
-        g.setNode(key, { width: Math.max(56, text.length * CHAR_W + 24), height: NODE_H });
+        if (!names.has(key)) names.set(key, { label: text, ghost });
     };
     for (const n of graph.nodes) addNode(n.lit, label(n.lit), false);
-    if (graph.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, graph.start, { minlen: 1 }, START); }
 
-    const labelled = (key: string, from: string, to: string, lines: readonly string[]): void => {
-        const width = lines.length ? Math.max(...lines.map(l => l.length)) * CHAR_W + 10 : 0;
-        const height = lines.length * LINE_H + (lines.length ? 4 : 0);
-        g.setEdge(from, to, { width, height, labelpos: 'c' }, key);
-    };
+    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
+    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
+    const pending: { key: string; from: string; to: string; lines: readonly LabelLine[]; width: number; height: number }[] = [];
+    const labelled = (key: string, from: string, to: string, lines: readonly LabelLine[]): void => { pending.push({ key, from, to, lines, width: 0, height: 0 }); };
     for (const e of graph.edges) {
         const from = e.from ?? `?from:${e.operation}`;
         const to = e.to ?? `?to:${e.operation}`;
         if (e.from === null) addNode(from, '?', true);
         if (e.to === null) addNode(to, '?', true);
-        labelled(e.operation, from, to, [...(e.residue ? [e.residue] : []), ...e.writes]);
+        labelled(e.operation, from, to, [...(e.residue ? [e.residue] : []), ...e.writes].map((text, i) => ({ text, write: i > 0 || !e.residue })));
     }
-    for (const l of graph.links) if (!l.hidden) labelled(`${l.attr}:${l.from}`, l.from, l.to, [l.attr]);
-    dagre.layout(g);
+    for (const l of graph.links) if (!l.hidden) labelled(`${l.attr}:${l.from}`, l.from, l.to, [{ text: l.attr, write: false }]);
+    const widths = measureLines(pending.flatMap(p => p.lines));
+    let at = 0;
+    for (const p of pending) {
+        const w = widths.slice(at, at + p.lines.length);
+        at += p.lines.length;
+        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
+        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
+    }
+
+    const layout = (offsetOf: (key: string) => number) => {
+        const g = new dagre.graphlib.Graph({ multigraph: true });
+        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
+        g.setDefaultEdgeLabel(() => ({}));
+        for (const [key, n] of names) g.setNode(key, { width: Math.max(56, n.label.length * CHAR_W + 24), height: NODE_H });
+        if (graph.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, graph.start, { minlen: 1 }, START); }
+        for (const p of pending) {
+            g.setEdge(p.from, p.to, p.lines.length
+                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
+                : { width: 0, height: 0 }, p.key);
+        }
+        dagre.layout(g);
+        return g;
+    };
+    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
+    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
+    // tangent at the label (the tangent `pathOf` draws there).
+    const first = layout(() => LABEL_OFFSET);
+    const gap = new Map<string, number>();
+    for (const ref of first.edges()) {
+        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
+        const pts = d.points ?? [];
+        if (d.y === undefined || pts.length < 3) continue;
+        let i = 0;
+        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
+        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
+    }
+    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
 
     const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
     for (const [key, n] of names) {
@@ -118,17 +187,20 @@ function place(graph: OpsemGraph, label: (lit: string) => string): Placed {
     return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
 }
 
-/** A path through dagre's points, the inner ones as quadratic control points. */
+/**
+ * A smooth path through every one of dagre's points (Catmull-Rom as cubic segments), so the curve stays in the
+ * corridor dagre routed beside the labels. The quadratic smoothing it replaces used the inner points as control points
+ * only and cut the corners, under a neighbour's label (P-2026-12-10-2350).
+ */
 function pathOf(points: readonly { x: number; y: number }[]): string {
     if (points.length === 0) return '';
+    const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
     let d = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length - 1; i++) {
-        const mx = (points[i].x + points[i + 1].x) / 2;
-        const my = (points[i].y + points[i + 1].y) / 2;
-        d += ` Q ${points[i].x} ${points[i].y} ${mx} ${my}`;
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+        d += ` C ${b.x + (c.x - a.x) / 6} ${b.y + (c.y - a.y) / 6} ${c.x - (e.x - b.x) / 6} ${c.y - (e.y - b.y) / 6} ${c.x} ${c.y}`;
     }
-    const last = points[points.length - 1];
-    return `${d} L ${last.x} ${last.y}`;
+    return d;
 }
 
 export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHoverSpan }: OpsemGraphViewProps) {
@@ -154,7 +226,14 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
         return { graph, label: (lit: string) => olPositionLabel({ trace, classOf }, lit) };
     }, [text, mm, objects]);
 
-    const placed = useMemo(() => ('graph' in built ? place(built.graph, built.label) : null), [built]);
+    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
+    const [fontsLoaded, setFontsLoaded] = useState(0);
+    useEffect(() => {
+        let live = true;
+        document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
+        return () => { live = false; };
+    }, []);
+    const placed = useMemo(() => ('graph' in built ? place(built.graph, built.label) : null), [built, fontsLoaded]);
     const refit = useCallback((): void => {
         const el = canvasRef.current;
         if (!el || !placed) return;
@@ -223,6 +302,9 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
     const enter = (key: string, edge?: OpsemGraphEdge): void => { setHovered(key); onHoverSpan(edge?.span ?? null); };
     const leave = (): void => { setHovered(null); onHoverSpan(null); };
     const labelOf = built.label;
+    const tipOf = (e: Placed['edges'][number]): string => (e.edge
+        ? `rule ${e.edge.rule} on ${labelOf(e.edge.from ?? '?')}: ${e.edge.guard ?? e.edge.residue}${e.edge.writes.length ? `\n${e.edge.writes.join(', ')}` : ''}`
+        : e.attr ? `${e.attr}: structure, not a step` : 'start');
 
     return (
         <div className="opsem-graph">
@@ -248,23 +330,30 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                     {placed.edges.map(e => {
                         const on = e.key === hovered || (e.edge !== undefined && e.edge.rule === focusRule);
                         const kind = e.key === START ? 'start' : e.edge ? 'rule' : 'attr';
-                        const tip = e.edge
-                            ? `rule ${e.edge.rule} on ${labelOf(e.edge.from ?? '?')}: ${e.edge.guard ?? e.edge.residue}${e.edge.writes.length ? `\n${e.edge.writes.join(', ')}` : ''}`
-                            : e.attr ? `${e.attr}: structure, not a step` : 'start';
                         return (
-                            <g key={e.key} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')}
+                            <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')}
                                onMouseEnter={() => enter(e.key, e.edge)} onMouseLeave={leave}>
-                                <title>{tip}</title>
+                                <title>{tipOf(e)}</title>
                                 <path d={pathOf(e.points)} className="opsem-graph__hit" />
                                 <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#opsem-graph-arrow${on ? '-on' : ''})`} />
-                                {e.label && (
-                                    <text className="opsem-graph__label" x={e.label.x} y={e.label.y - e.label.h / 2 + LINE_H - 1} textAnchor="middle">
-                                        {e.lines.map((line, i) => (
-                                            <tspan key={i} x={e.label!.x} dy={i === 0 ? 0 : LINE_H}
-                                                   className={e.edge && (i > 0 || !e.edge.residue) ? 'opsem-graph__label-write' : undefined}>{line}</tspan>
-                                        ))}
-                                    </text>
-                                )}
+                            </g>
+                        );
+                    })}
+                    {/* The labels over every path, each in its halo, so a line that still passes under one stays behind it. */}
+                    {placed.edges.map(e => {
+                        if (!e.label) return null;
+                        const on = e.key === hovered || (e.edge !== undefined && e.edge.rule === focusRule);
+                        const kind = e.edge ? 'rule' : 'attr';
+                        return (
+                            <g key={`label:${e.key}`} data-edge={e.key} className={`opsem-graph__tag opsem-graph__tag--${kind}` + (on ? ' opsem-graph__tag--on' : '')}
+                               onMouseEnter={() => enter(e.key, e.edge)} onMouseLeave={leave}>
+                                <title>{tipOf(e)}</title>
+                                <text className="opsem-graph__label" x={e.label.x} y={e.label.y - e.label.h / 2 + LINE_H - 1} textAnchor="middle">
+                                    {e.lines.map((line, i) => (
+                                        <tspan key={i} x={e.label!.x} dy={i === 0 ? 0 : LINE_H}
+                                               className={e.edge && (i > 0 || !e.edge.residue) ? 'opsem-graph__label-write' : undefined}>{line}</tspan>
+                                    ))}
+                                </text>
                             </g>
                         );
                     })}

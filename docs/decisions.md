@@ -8875,6 +8875,8 @@ Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step
   **Guard labels: the Model view shows the instantiated residue (`!(a == b)`) with the source guard in the tooltip; Fragments show the source guard.** Discovery Q7.
 - **R-OPS-20** (2026-12-10, ratified by Alfonso 2026-12-10 20:38 «ok alle raccomandazioni», registered by P-2026-12-10-1900, evidence: read, verified: none, reversible: trunk).
   **The opsem core gains optional data for the views: start and end offsets on rule declarations and guards (`opsemTypes.ts`, `opsemParse.ts`) and optional `statics` on the compile result (`opsemCompile.ts`).** Additive only; `statics` errors never reach the diagnostics. Discovery §3.1, §3.2, Q8.
+- **R-OPS-21** (2026-12-10, decided by the chat C-2026-12-10-2336 on Alfonso's request of 2026-12-10 23:36, Alfonso keeps a veto, registered by P-2026-12-10-2350, provisional, unattended, evidence: measured, verified: probe, reversible: trunk).
+  **The residue a Model view edge shows drops double negation, and nothing else: `!!e` becomes `e` at every depth.** No De Morgan, no `!(a == b)` to `a != b`, no constant folding. `opsemDynInfix` stays the faithful printer; the normaliser (`opsemDropDoubleNegation`, `opsemGraph.ts`) runs on the residue before printing. Refines R-OPS-19: the residue is still the instantiated one, the source guard stays in the tooltip. gcd2: `w→i [!(a == b)]`, `w→done [a == b]`. Discovery `docs/discovery/discovery_2026-12-10_jjsem_model_labels.md` §6.
 
 ## R-LN: language navigator and the model's execution surface (decisions 2026-12-10)
 

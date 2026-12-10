@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-10-2350
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-11 · lane object-layer · 3b645b8f4
 Lane: full (more than 3 files)
 Front: object-layer
 Depends: P-2026-12-10-2045 (Model view, merged as cc4d98b38)
