@@ -33,6 +33,8 @@ export interface GalleryEntry {
     callout?: string;
     /** `<id>/<n>.preview.png` under `PREVIEW_BASE` (R-LIB-19), written by the snapshot script; it may not exist yet. */
     preview?: string;
+    /** Free tags shown as a pill beside the level and read by the search, e.g. `book` for the book's projects. */
+    tags?: string[];
 }
 
 /** The page's two sections, in this order, each with its one-line contract (R-LIB-13). */
@@ -202,8 +204,8 @@ function TemplatesComponent(_props: OwnProps): JSX.Element {
 
     const all = entries || [];
     const q = query.trim().toLowerCase();
-    /** The search reads the name, the description and the concept labels. */
-    const found = (e: GalleryEntry) => !q || [e.label, e.description || '', ...(e.concepts || []).map(conceptLabel)]
+    /** The search reads the name, the description, the concept labels and the tags. */
+    const found = (e: GalleryEntry) => !q || [e.label, e.description || '', ...(e.concepts || []).map(conceptLabel), ...(e.tags || [])]
         .some(t => t.toLowerCase().includes(q));
     const shown = (e: GalleryEntry, c: string | null, l: string | null) =>
         found(e) && (!c || (e.concepts || []).includes(c)) && (!l || e.level === l);
@@ -253,6 +255,7 @@ function TemplatesComponent(_props: OwnProps): JSX.Element {
                     <div className="tpl-card__title-row">
                         <h3 className="templates-card__label" id={titleId} title={e.label}>{e.label}</h3>
                         {lvl && <span className={`tpl-level-badge tpl-level--${lvl.slug}`}>{lvl.label}</span>}
+                        {e.tags?.map(t => <span className="tpl-tag" key={t} data-gallery-tag={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</span>)}
                     </div>
                     <p className="templates-card__counts">
                         {info ? <>{count('metamodel', info.metamodels, 'metamodel')}{count('model', info.models, 'model')}
