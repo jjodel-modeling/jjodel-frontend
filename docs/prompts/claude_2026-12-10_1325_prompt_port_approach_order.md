@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-1325
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (critical zone: `portDistribution.ts`; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-10, lane port-approach-order, Phase 2 committed a31ab7c14
 Depends: none
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-10 13:19, «prepara il prompt di discovery (read-only) e procedi all'implementazione in /lane auto»
 

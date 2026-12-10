@@ -11,6 +11,7 @@
  * Pure: no DOM, no React, no ReactFlow internals — testable in isolation.
  */
 import { getBaseSide, MAX_HANDLES_PER_SIDE, type Side, type NodePosition } from './portDistribution';
+import { approachCoordinate, approachEnabled } from './approachSideSwitch';
 
 /** Parse a handle id ("top-0", "left-2") into its side and numeric index. */
 function parseHandleId(handleId: string): { side: Side; index: number } {
@@ -131,6 +132,14 @@ export interface SideEndpoint {
 }
 
 /**
+ * Own node, and opposite side of the edge behind each endpoint (aligned by index), keyed by
+ * the array that computeSideEndpoints returns: what the approach coordinate needs and
+ * SideEndpoint does not carry. Kept off the exported interface (P-2026-12-10-1325); an array
+ * built elsewhere has no entry and keeps the partner-centre order.
+ */
+const endpointRoutes = new WeakMap<SideEndpoint[], { ownNodeId: string; oppositeSides: (Side | undefined)[] }>();
+
+/**
  * Collect every active endpoint on one side of a node from the current edge set.
  *
  * Shared builder so DynamicHandles (rendering) and useTreeLayout (inheritance
@@ -148,22 +157,28 @@ export function computeSideEndpoints(
     side: Side,
 ): SideEndpoint[] {
     const byKey = new Map<string, SideEndpoint>();
-    const note = (handleId: string, role: 'source' | 'target', type: string | null | undefined, oppositeNodeId: string, edgeId: string | undefined, pin: number | undefined) => {
+    const oppositeSides: (Side | undefined)[] = [];
+    const note = (handleId: string, role: 'source' | 'target', type: string | null | undefined, oppositeNodeId: string, edgeId: string | undefined, pin: number | undefined, oppositeHandle: string | null | undefined) => {
         const edgeType: SideEndpoint['edgeType'] = type === 'inheritance' ? 'inheritance' : 'reference';
         const key = `${handleId}:${role}`;
         const existing = byKey.get(key);
-        if (!existing) byKey.set(key, { handleId, role, edgeType, oppositeNodeId, edgeId, ...(pin !== undefined ? { pin } : {}) });
-        else if (edgeType === 'inheritance') existing.edgeType = 'inheritance';
+        if (!existing) {
+            const endpoint: SideEndpoint = { handleId, role, edgeType, oppositeNodeId, edgeId, ...(pin !== undefined ? { pin } : {}) };
+            byKey.set(key, endpoint);
+            oppositeSides.push(oppositeHandle ? getBaseSide(oppositeHandle) : undefined);
+        } else if (edgeType === 'inheritance') existing.edgeType = 'inheritance';
     };
     for (const e of edges) {
         if (e.source === nodeId && e.sourceHandle && getBaseSide(e.sourceHandle) === side) {
-            note(e.sourceHandle, 'source', e.type, e.target, e.id, pinOf(e.data, 'source'));
+            note(e.sourceHandle, 'source', e.type, e.target, e.id, pinOf(e.data, 'source'), e.targetHandle);
         }
         if (e.target === nodeId && e.targetHandle && getBaseSide(e.targetHandle) === side) {
-            note(e.targetHandle, 'target', e.type, e.source, e.id, pinOf(e.data, 'target'));
+            note(e.targetHandle, 'target', e.type, e.source, e.id, pinOf(e.data, 'target'), e.sourceHandle);
         }
     }
-    return Array.from(byKey.values());
+    const endpoints = Array.from(byKey.values());
+    if (endpoints.length > 0) endpointRoutes.set(endpoints, { ownNodeId: nodeId, oppositeSides });
+    return endpoints;
 }
 
 /**
@@ -240,9 +255,25 @@ export function computeSidePositions(
     // Geometry-aware order for every endpoint (references and inheritance):
     // opposite/parent centroid first, then the pair-stable tiebreak. A missing or
     // equal centroid falls to byPairStable.
+    // P-2026-12-10-1325: a reference whose route detours around a third node is ordered by
+    // its approach coordinate (the corridor it arrives from), not by the partner centre.
+    // Direct routes, inheritance and endpoints without route data keep the partner centre.
+    const routes = nodePositions && approachEnabled(nodePositions) ? endpointRoutes.get(endpoints) : undefined;
+    let coordOf = oppositeCoord;
+    if (nodePositions && routes) {
+        const coord = new Map<SideEndpoint, number | undefined>();
+        endpoints.forEach((e, i) => {
+            const oppositeSide = routes.oppositeSides[i];
+            const approach = oppositeSide && e.oppositeNodeId && e.edgeType !== 'inheritance'
+                ? approachCoordinate(nodePositions, e.role, routes.ownNodeId, side, e.oppositeNodeId, oppositeSide)
+                : undefined;
+            coord.set(e, approach ?? oppositeCoord(e));
+        });
+        coordOf = (e: SideEndpoint) => coord.get(e);
+    }
     const byGeometry = (a: SideEndpoint, b: SideEndpoint) => {
-        const ca = oppositeCoord(a);
-        const cb = oppositeCoord(b);
+        const ca = coordOf(a);
+        const cb = coordOf(b);
         if (ca !== undefined && cb !== undefined && ca !== cb) return ca - cb;
         return byPairStable(a, b);
     };
