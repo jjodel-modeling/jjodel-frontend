@@ -73,3 +73,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: GO by Alfonso 2026-12-10 18:27 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-tree-branch-anchor
 **Notes**: Q2, Alfonso 17:00: the branch starts at the distributed handle on every tree, centre only as fallback; this supersedes his request of 2026-08-27 (`a207f1bbe`). Bench in the body of `a9017e7b3`: 40 nodes +9.0 us warm (budget +20), cold single shots noisy (42 -> 120 us). The outward-sweep test got a left cut (CL) the handoff lacked: without it the left column is nearer and wins.
 **Prompt document name**: 2026-12-10 16:10
+
+## 2026-12-10 — fix: side ends nest by their run, direct routes keyed (P-2026-12-10-2010)
+**Prompt**: `claude_2026-12-10_2010_prompt_side_switch_inside_extent.md`, two-phase lane full: img1, FSM.transition enters the leftmost slot of Transition.top and crosses four edges (goal of P-2026-12-10-1325); items 2-3, ends on one side approaching from one direction cross (Automaton, Statemachine); item 4, Petri net. GO 21:30: rule KN only, Petri deferred to a separate lane.
+**Files touched**: Phase 1 `54bd842f7`: `docs/discovery/discovery_2026-12-10_side_switch_extent.md`. Phase 2 `b2af99646`: `frontend/src/components/editor-v2/utils/approachSideSwitch.ts`, `frontend/src/components/editor-v2/utils/handlePosition.ts`, `frontend/src/components/editor-v2/utils/__tests__/sideNestingOrder.test.ts` (new). Uncommitted (RC-17): this entry, the prompt Status line.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-10 13:25
+**Causa**: (c)
+**Regressions**: unknown. New test 6/6 (red on img1, Automaton, Statemachine before the change); vitest src/components/editor-v2 5066/5067, the red one `dataManagerPicker.test.ts` also red at the tip without the change; no existing test modified; typecheck exit 0; build exit 0. The order change on direct routes is visible only on screen.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: GO by Alfonso 2026-12-10 22:37 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-side-switch-extent
+**Notes**: The 1325 approach key fired only on detours; at img1 scale (canvas = screenshot / 2) the pass-1 route of `transition` is direct, so the partner centre sorted it leftmost (report §3.2). Real code equals the Phase 1 prototype KN row on 16 scenes; grid10 73 -> 70, grid40 1204 =. Bench, interleaved A/B x3, medians within noise (body of `b2af99646`). Petri net (item 4) not addressed: separate lane, opened by the chat.
+**Prompt document name**: 2026-12-10 20:10
