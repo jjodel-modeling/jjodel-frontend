@@ -7,6 +7,19 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 ---
 
 
+## 2026-12-10 — fix: node-local side swap for edges crossing near a shared node (P-2026-12-10-2250)
+**Prompt**: `claude_2026-12-10_2250_prompt_node_local_crossing_repair.md`, Phase 2 on the chat GO (C-2026-12-10-1316, 23:40): swap-only repair on pass-1 routes in `approachSideSwitch.ts` plus `nodeLocalSwap.test.ts`, limits as measured in Phase 1 (`234152610`).
+**Files touched**: `706c85ad3`: `frontend/src/components/editor-v2/utils/approachSideSwitch.ts` (new `nodeLocalSideSwaps`, third distribution in `distributeWithApproachSwitch` only on a swap); `frontend/src/components/editor-v2/utils/__tests__/nodeLocalSwap.test.ts` (new, 11 tests). This entry and the Status of the prompt file, uncommitted (RC-17).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Petri, ass2, ass3 0 crossings; img1, img2, Automaton, Statemachine, section 11 x-table: edgeHandles equal to the distribution without the swap; grid10 70 -> 63, grid40 1204. vitest `src/components/editor-v2`: 237 files, 5079 passed, 1 failed (`dataManagerPicker.test.ts`, red without the patch too, Phase 1). typecheck exit 0 (0 `error TS`), build exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile in lane: GO by Alfonso 2026-12-11 00:05 before the on-screen check; on-screen check on the trunk after merge (RC-17), Petri 1 px join included; rollback tag `pre-node-local-repair`.
+**Notes**: Cost +0.15 ms warm on grid10 (0.33 vs 0.18 ms), none on grid40. Mutation bench: an empty `nodeLocalSideSwaps` kills Petri, ass2, ass3, grid10; dropping the near-node gate is killed by grid10 only. The FSM fixture with raw bottom/top sides (not chooseEdgeSides) swaps at Transition x=140; the section 11 table does not. Evidence: `docs/discovery/discovery_2026-12-10_node_local_repair.md`.
+**Prompt document name**: 2026-12-10 22:50
+
 ## 2026-12-02 — fix: no long dash in InstanceManagerTab user strings, two timings to perf files (P-2026-12-02-1550)
 **Prompt**: `claude_2026-12-02_1550_prompt_minor_leftovers.md`: the long dashes left in the user strings of `InstanceManagerTab.tsx`; the two wall-clock assertions left in the default run moved to their `*.perf.test.ts` siblings (RC-55), counts staying behind, default titles renamed.
 **Files touched**: `d54950012`, five files: `frontend/src/components/abstract/tabs/InstanceManagerTab.tsx` :200 `${cell.text} — ${d.reason}` → `${cell.text} (${d.reason})`; :448 «declares no editable feature — «Create» makes …» → «declares no editable feature. «Create» makes …»; :741 «Delete anyway — ${n} reference…» → «Delete anyway: ${n} reference…»; :2442 «Model outline — the containment…» → «Model outline: the containment…»; :2457 «Neighborhood — the graph…» → «Neighborhood: the graph…»; :2769 «…on every instance — check to show it anyway» → «…on every instance. Check to show it anyway»; :2770 «Empty on every instance — check…» → «Empty on every instance. Check…»; :2893 « — derived» / « — read-only» → « (derived)» / « (read-only)»; :2906 «Incoming references — how many…» → «Incoming references: how many…». `frontend/src/codegen/textual/__tests__/tolerant.test.ts` (viii) renamed «…: the print has a tree», `best` helper and `< 50` moved to `tolerant.perf.test.ts`; `languageService.test.ts` describe «measured» → «at scale: objects and symbols», «6,000 objects: every object a symbol», figures and `analysis < 1000` moved to `languageService.perf.test.ts`. This commit: this entry, the Status of the prompt file.

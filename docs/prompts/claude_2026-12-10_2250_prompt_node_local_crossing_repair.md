@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-2250
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: Phase 1 eseguita
+Status: eseguito 2026-12-10, lane node-local-repair, Phase 2 committed 706c85ad3
 Depends: side-switch-extent merged on the trunk (148c8227a)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-10 20:11 (Petri net) and 21:53 (AssociationStateState)
 
