@@ -1338,6 +1338,7 @@ export function pointsToPath(points: { x: number; y: number }[]): string {
 // ============================================
 
 import { computePortDistribution, type NodePosition } from './portDistribution';
+import { distributeWithApproachSwitch } from './approachSideSwitch';
 
 /**
  * Wrapper: computes distributed (indexed) handle IDs for edges.
@@ -1352,7 +1353,7 @@ export function computeDistributedHandles(
         nodeIdSet.add(e.source);
         nodeIdSet.add(e.target);
     }
-    const { edgeHandles } = computePortDistribution(edges, Array.from(nodeIdSet), nodePositions);
+    const { edgeHandles } = distributeWithApproachSwitch(edges, Array.from(nodeIdSet), nodePositions);
     return edgeHandles;
 }
 

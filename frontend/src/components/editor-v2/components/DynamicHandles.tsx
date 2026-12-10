@@ -247,12 +247,12 @@ function DynamicHandles({ nodeId, shapeForm, barOrientation, barThickness }: Dyn
         // is gated by edgeTopologyKey, which is sufficient for the static scene; a
         // live drag that swaps cross-role nodes without a handle reassignment is the
         // documented "Known limitation" of this fix.
-        const nodePositions = new Map<string, { centerX: number; centerY: number }>();
+        const nodePositions = new Map<string, { centerX: number; centerY: number; width: number; height: number }>();
         for (const [id, n] of storeApi.getState().nodeLookup) {
             const pos = n.internals?.positionAbsolute ?? n.position;
             const w = n.measured?.width ?? 180;
             const h = n.measured?.height ?? 80;
-            nodePositions.set(id, { centerX: pos.x + w / 2, centerY: pos.y + h / 2 });
+            nodePositions.set(id, { centerX: pos.x + w / 2, centerY: pos.y + h / 2, width: w, height: h });
         }
         const map = new Map<Side, Map<string, number>>();
         for (const side of SIDES) {

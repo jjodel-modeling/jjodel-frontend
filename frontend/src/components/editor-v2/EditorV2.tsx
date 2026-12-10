@@ -67,6 +67,7 @@ import { readVertexLayout } from './viewpoint/layout/vertexLayout';
 import { EditorContext } from './contexts/EditorContext';
 import { HighlightProvider, type HighlightState } from './contexts/HighlightContext';
 import { getNextFreeHandleIndex, computePortDistribution } from './utils/portDistribution';
+import { distributeWithApproachSwitch } from './utils/approachSideSwitch';
 import { getSideFromHandle } from './utils/edgeUtils';
 import { isMetamodelConnectionValid } from './utils/connectionValidity';
 
@@ -1536,7 +1537,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             };
         });
 
-        const { edgeHandles } = computePortDistribution(distributable, nodeIds, positions);
+        const { edgeHandles } = distributeWithApproachSwitch(distributable, nodeIds, positions);
 
         const handleIdx = (h?: string | null): number => {
             const m = h?.match(/-(\d+)$/);
