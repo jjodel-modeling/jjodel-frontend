@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-2010
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (visual bug on edge routing, regression of the goal of P-2026-12-10-1325; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: Phase 1 eseguita
 Depends: none (P-2026-12-10-1325 and P-2026-12-10-1610 are merged on the trunk, ccd6909c4 and 5316f9eb3)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-10 20:08, two screenshots: «img1 è come è ora, img2 è come dovrebbe essere»
 
