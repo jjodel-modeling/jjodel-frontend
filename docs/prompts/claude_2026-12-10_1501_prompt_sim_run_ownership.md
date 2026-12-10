@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-10-1501
 Chat: C-2026-12-10-1315
 Front: simulator
 Lane: full (two-phase: Phase 1 delta check with report and hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane full · 9701d2430 · log entry in docs/log-inbox/sim-run-ownership.md
 Depends: none (independent of P-2026-12-10-1500)
 Request: https://claude.ai/code/session_01DQt9R41VBFzML3yyoUgmU6 · Alfonso, chat C-2026-12-10-1315, 2026-12-10 14:56 «Confermo le tue raccomandazioni» (R-LN-5)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
