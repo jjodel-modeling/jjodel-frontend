@@ -600,6 +600,109 @@ export function simClear(modelId: string): void {
     bump();
 }
 
+/** R-LN-5 (P-2026-12-10-1501): the mode of the panel's switch, Run | Debug | Verify (SimulationPanel.tsx `RDV_MODES`). */
+export type SimRdvMode = 'run' | 'debug' | 'verify';
+
+/** R-LN-5: what every pill of one model shows alike, its open state and its mode. */
+export interface SimPanelUi {
+    readonly open: boolean;
+    readonly rdv: SimRdvMode;
+}
+
+export const DEFAULT_SIM_PANEL_UI: SimPanelUi = { open: false, rdv: 'run' };
+
+/** R-LN-5: the mounted pills of each model, as tokens in mount order; the count is the length, the lead the first. */
+const mounts = new Map<string, number[]>();
+let nextToken = 0;
+const panelUis = new Map<string, SimPanelUi>();
+let uiVersion = 0;
+const uiListeners = new Set<() => void>();
+
+function bumpUi(): void {
+    uiVersion++;
+    for (const l of uiListeners) l();
+}
+
+/** R-LN-5: a pill of `modelId` mounted; returns its token. Bumps the ui channel, the lead may have changed. */
+export function simMountPanel(modelId: string): number {
+    const token = ++nextToken;
+    const tokens = mounts.get(modelId);
+    if (tokens) tokens.push(token);
+    else mounts.set(modelId, [token]);
+    bumpUi();
+    return token;
+}
+
+/**
+ * R-LN-5: a pill of `modelId` unmounted. When it was the model's last one, its open choice list, its view and its
+ * run go (`simSetPending`, `simClear`), and its panel ui; the run policy stays (R-SIM-101). A token the model does
+ * not hold changes nothing. Returns the pills left.
+ */
+export function simUnmountPanel(modelId: string, token: number): number {
+    const tokens = mounts.get(modelId);
+    const at = tokens ? tokens.indexOf(token) : -1;
+    if (!tokens || at < 0) return tokens?.length ?? 0;
+    tokens.splice(at, 1);
+    if (tokens.length > 0) {
+        bumpUi();
+        return tokens.length;
+    }
+    mounts.delete(modelId);
+    panelUis.delete(modelId);
+    bumpUi();
+    simSetPending(modelId, null);
+    simClear(modelId);
+    return 0;
+}
+
+/** R-LN-5: the pills of `modelId` mounted now. */
+export function getSimPanelMounts(modelId: string): number {
+    return mounts.get(modelId)?.length ?? 0;
+}
+
+/**
+ * R-LN-5: a key of the pills of `modelId` mounted now, new on every mount and unmount of one of them and only then
+ * (tokens are never reused). A pill keys its reading of the run on it, so the one left reads the run another drove.
+ */
+export function getSimPanelMountKey(modelId: string): string {
+    return mounts.get(modelId)?.join(',') ?? '';
+}
+
+/** R-LN-5: true when `token` is the oldest mounted pill of `modelId`, the one that runs the auto clocks. */
+export function isSimPanelLead(modelId: string, token: number): boolean {
+    return mounts.get(modelId)?.[0] === token;
+}
+
+/** R-LN-5: the open state and the mode every pill of `modelId` shows; the defaults when none was set. */
+export function getSimPanelUi(modelId: string): SimPanelUi {
+    return panelUis.get(modelId) ?? DEFAULT_SIM_PANEL_UI;
+}
+
+/** R-LN-5: changes what the pills of `modelId` show; what the change does not name is kept. One ui bump when it changes. */
+export function setSimPanelUi(modelId: string, change: Partial<SimPanelUi>): SimPanelUi {
+    const old = getSimPanelUi(modelId);
+    const next: SimPanelUi = { open: change.open ?? old.open, rdv: change.rdv ?? old.rdv };
+    if (next.open === old.open && next.rdv === old.rdv) return old;
+    panelUis.set(modelId, next);
+    bumpUi();
+    return next;
+}
+
+export function getSimPanelUiVersion(): number {
+    return uiVersion;
+}
+
+function subscribeUi(fn: () => void): () => void {
+    uiListeners.add(fn);
+    return () => uiListeners.delete(fn);
+}
+
+/** React hook: the panel ui of `modelId`, re-rendering when any pill changes it or a pill of any model mounts or unmounts. */
+export function useSimPanelUi(modelId: string): SimPanelUi {
+    useSyncExternalStore(subscribeUi, getSimPanelUiVersion, getSimPanelUiVersion);
+    return getSimPanelUi(modelId);
+}
+
 export function getSimVersion(): number {
     return version;
 }
@@ -636,4 +739,7 @@ export function __resetSimRunsForTests(): void {
     pendings.clear();
     choiceVersion = 0;
     policies.clear();
+    mounts.clear();
+    panelUis.clear();
+    uiVersion = 0;
 }
