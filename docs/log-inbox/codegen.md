@@ -374,3 +374,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: passato — chat, RC-23 on the probe (24/24) and the crop list, 2026-12-09
 **Notes**: Closure written by the chat after the session hit the context ceiling (handoff in the lane folder). Adopted as recommended, unattended: Import from EBNF unchanged (three callers keep the dialog); rename where metamodels rename, tab title follows; dialog `new` mode kept with TODO cleanup; no toast for an empty language.
 **Prompt document name**: 2026-12-09 06:55
+
+## 2026-12-10 — discovery(codegen): identity and co-evolution on an EBNF Apply (P-2026-12-10-2352)
+**Prompt**: `claude_2026-12-10_2352_prompt_ebnf_delta_identity_discovery.md`, Phase 1 read-only: where the state-based `ebnfDelta` loses identity, whether anchors would decide it, what an Apply does to M1 models, JjSem texts, the syntax record and viewpoints; side table of R-TXT-72..96 in the registry.
+**Files touched**: `docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md`, this entry, the Status of the prompt file
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No code touched; scratch vitest files run on HEAD 724767020 and deleted before the commit. `ebnfDelta.test.ts` alone 20/20 green (46.99 s): its trunk reds are load timeouts and do not bear on the findings.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 34 edit scripts measured on tiny2 and expr: renames held when one candidate; lost on ties (rename + overlapping new class, two features renamed in one class, featureless classes, head-only rename), misassigned on swaps. R-TXT-94 sees no renames and no JjSem use of deleted features. Seven questions, first Phase 2 slice of 7 files. Written after a context-ceiling continuation from the lane handoff.
+**Prompt document name**: 2026-12-10 23:52

@@ -2,9 +2,9 @@
 
 Prompt-ID: P-2026-12-10-2352
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-10 · lane full Phase 1 · report docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md · log entry in docs/log-inbox/codegen.md
 Lane: full (Phase 1 discovery, read-only)
-Front: codegen (textual)
+Front: codegen
 Depends: P-2026-12-08-2230 (`ebnfDelta.ts` and the EBNF Apply, on the trunk)
 Request: https://claude.ai/code/session_01DQt9R4txHz1kFkRdQpZBxQ (Alfonso's words kept locally by lane-run)
 
