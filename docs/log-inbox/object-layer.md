@@ -224,3 +224,21 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Fit is the height fit capped by the width fit, never below 1: the pure height fit gave 1.71 at a 548 px canvas and left done and block #2 out of sight. Probe: scale 1, rule labels 11 px on screen, zoom, pan, Fit and all earlier checks pass. Gates: typecheck 0, build 0; tests 1675 green, 6 load timeouts (cascade, ebnfDelta, lowerBound) green alone. Supersedes the first entry's note on the 0.4 scale.
 **Prompt document name**: 2026-12-10 20:45
+
+## 2026-12-11 — fix: Model view edge labels, double negation dropped (P-2026-12-10-2350)
+**Prompt**: `claude_2026-12-10_2350_prompt_jjsem_model_labels.md`: three label defects of the Model view on gcd2 (cut at the left, over the return edge, over its own edge), measured before and after; R-OPS-21, the residue drops double negation.
+**Files touched**: `3b645b8f4`: `opsemGraph.ts`, `__tests__/opsemGraph.test.ts`, `OpsemGraphView.tsx`, `OpsemGraphView.scss`. Docs commit: `discovery_2026-12-10_jjsem_model_labels.md`, R-OPS-21 in `decisions.md`, the Status flip, 6 crops `jjsem_model_labels_*.png`; this entry.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-10 20:45
+**Causa**: (d)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: H1 falsified (6.6 px glyphs, 7 reserved); defect 1 was Fit's floor of 1 centring a 584 px graph, now width-capped (0.73 at the 600 px column, discovery Q1). H2 holds, H3 in part. Probe ALL GREEN at 548 and 452 px. Gates: typecheck 0, build 0; tests 1683 green, 2 red in ebnfInverse seed 133, red on the trunk tip too (ticket below). Log in the inbox, not in claude-code-log.md (log-entry skill).
+**Prompt document name**: 2026-12-10 23:50
+
+## 2026-12-11 — ticket: ebnfInverse seed 133 red on the trunk tip
+**Ticket**: `src/codegen/textual/__tests__/ebnfInverse.test.ts` fails `A1 on 200 seeds` and `A2 on 200 seeds` on seed 133. It is deterministic: red alone and red on the trunk tip `4f2a848a0` (measured in `~/jjodel-release`, clean tree). It is not in the list of known trunk reds of P-2026-12-10-2350.
+**Priority**: medium
+**Found in**: P-2026-12-10-2350
