@@ -8860,6 +8860,27 @@ Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step
 - **R-OPS-12** (2026-12-05, ratified by Alfonso 2026-12-05 14:58 «ok alle raccomandazioni», registered by P-2026-12-05-1500, evidence: measured, verified: none, reversible: trunk).
   **The module is `frontend/src/model/opsem/`, pure, beside the object layer.** No React, store or DOM; read-only imports from `model/objectLayer/`, `codegen/textual/` and `jjel/`. Code `334268772`. Memo §13.
 
+## R-LN: language navigator and the model's execution surface (decisions 2026-12-10)
+
+Evidence: the discovery `docs/discovery/discovery_2026-12-10_language_navigator_run_pill.md` (P-2026-12-10-1322, branch `language-navigator-discovery`, commit `12f539668`); chat C-2026-12-10-1315, where Alfonso confirmed the recommendations to the seven open questions of its §7 at 14:56; the mockups in the claude.ai design canvas «Jjodel run pill e debugger, ipotesi».
+
+- **R-LN-1** (2026-12-10, ratified by Alfonso 2026-12-10 13:18 in chat C-2026-12-10-1315, registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **One language navigator with four entries.** Every editor of a language (model and metamodel canvas, M1 Text tab, EBNF tab) exposes the same entries: Metamodel, EBNF, Syntax (the textual syntax record), Semantics (JjSem and STC roles). Each entry says whether its artifact is primary or derived. When the EBNF is primary the Syntax entry is not shown, since the text owns its form. The Semantics entry names the metamodel it is defined on. A missing artifact shows as its creation action (Derive EBNF, New JjSem). A language is the metamodel: no new entity is introduced.
+- **R-LN-2** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **Syntax and Semantics open in a metamodel-level textual tab.** They no longer need a model: a language created by New EBNF has none. Discovery §7 Q1.
+- **R-LN-3** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **The language chip sits in the left zone of the editor bar, on every editor kind.** The syntax chip popover is unchanged and the metamodel canvas keeps no concrete-syntax entries (R-MT-31 holds). Discovery §7 Q2.
+- **R-LN-4** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **The MM1 to MM2 desugaring transformation is named by an explicit optional field** in the syntax record, never found by convention. Discovery §7 Q3.
+- **R-LN-5** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **A model's run ends when the last pill of that model unmounts.** A per-model mount count replaces the clear on every unmount (`SimulationPanel.tsx:573`); the Run/Debug/Verify mode and the open state are kept per model, so every pill of one model shows the same run in the same mode. Explicit Stop still ends it. Discovery §7 Q5.
+- **R-LN-6** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **`primary` stays in the syntax record, read by one decoder.** No language record and no migration until a field that has no home requires one. Discovery §7 Q6.
+- **R-LN-7** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **The pill is the model's execution surface only.** It holds Run, Debug, Verify for textual languages and Simulate for system models, appears in every tab showing the model, the M1 Text tab included, with a placement rule of its own there, and shows a verb whose language has no semantics as disabled with the reason. Role configuration moves to the navigator's Semantics entry, and metamodel canvases show no pill. Discovery §7 Q7.
+- **R-GEN-45** (2026-12-10, ratified by Alfonso 2026-12-10 14:56 «Confermo le tue raccomandazioni», registered by P-2026-12-10-1322, evidence: read, verified: none, reversible: trunk).
+  **Derivations are output tabs reached from the language navigator, not from the pill.** Code generation (the generator tab) and the nuXmv `.smv` export leave the pill; the nuXmv fallback text moves with the export. No Verilog export is built now: it belongs to the hardware front. Discovery §7 Q4.
+
 ## Superate
 
 - R-RAIL-44 (2026-08-13, dark theme sospeso) — superata da D-UI-15 il 2026-10-04: il dark theme non esiste più. Il testo resta al suo posto nella serie R-RAIL perché altre righe lo citano per posizione.
