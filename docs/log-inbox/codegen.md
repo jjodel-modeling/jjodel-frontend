@@ -387,3 +387,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: 34 edit scripts measured on tiny2 and expr: renames held when one candidate; lost on ties (rename + overlapping new class, two features renamed in one class, featureless classes, head-only rename), misassigned on swaps. R-TXT-94 sees no renames and no JjSem use of deleted features. Seven questions, first Phase 2 slice of 7 files. Written after a context-ceiling continuation from the lane handoff.
 **Prompt document name**: 2026-12-10 23:52
+
+## 2026-12-11 — docs(decisions): R-TXT-72..96 and R-TXT-109..115 registered (P-2026-12-11-0041)
+**Prompt**: `claude_2026-12-11_0041_prompt_rtxt_registry_rows.md`: register R-TXT-72..96 as rows from the specs of 2026-12-05, 12-06 and 12-08, and Alfonso's answers Q1..Q7 of the EBNF identity discovery (ratified 2026-12-11 00:17) as R-TXT-109..115.
+**Files touched**: `docs/decisions.md` (+32 rows), `docs/log-inbox/codegen.md`, the Status of the prompt file
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Docs only; `docsDigest.test.ts` and `decisionsQuery.test.ts` 85/85 green, no count to update. `check:docs` B and E were red before this lane (older entries, front «codegen (textual)»), none on these files.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 72..79 and 80..83 provisional (spec headers: details to be confirmed), principle ratifications quoted in the body; 84..89 ratified 2026-12-06 «OK» (no time in source); 90..96 ratified 2026-12-08 22:26 «vai». R-TXT-71 is defined in no file, no row. 109..115 were free.
+**Prompt document name**: 2026-12-11 00:41
