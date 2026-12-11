@@ -179,7 +179,7 @@ describe('la corsia non mangia il tratto d\'approccio', () => {
         const edges = [shortZ('a', 500, 100, 600), shortZ('b', 500, 140, 640), shortZ('c', 500, 180, 680)];
         const shifts = computeLaneShifts(edges);
         const corridors = edges.map((e) => applyLaneShifts(e.points, shifts.get(e.id))[1].x);
-        expect(corridors).toEqual([494, 500, 506]);
+        expect(corridors).toEqual([506, 500, 494]);
         for (const e of edges) {
             const p = applyLaneShifts(e.points, shifts.get(e.id));
             expect(Math.abs(p[1].x - p[0].x)).toBeGreaterThanOrEqual(MIN_APPROACH_RUN);

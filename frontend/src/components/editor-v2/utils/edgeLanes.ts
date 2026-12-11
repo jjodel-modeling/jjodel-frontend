@@ -33,18 +33,32 @@ export interface Point {
     y: number;
 }
 
-/** Distanza minima fra due segmenti paralleli di archi diversi: e' il criterio. */
-export const LANE_MIN_GAP = 8;
+/**
+ * Distanza minima fra due segmenti paralleli di archi diversi: e' il criterio.
+ *
+ * Era 8 fino al 2026-12-11: due corridoi a 8px si leggono come una linea sola
+ * (scena Petri, P-2026-12-11-1050). 16 e' la misura scelta nella discovery
+ * `discovery_2026-12-11_lane_gap_nesting.md`, con griglie e scene 2010/2250 non peggiori.
+ */
+export const LANE_MIN_GAP = 16;
 
 /**
  * Passo con cui i pioli della scala si posano: un pixel sopra il criterio.
  *
- * Il criterio chiede `>= 8`, non `> 8`, e la geometria su cui la scala si calcola e'
+ * Il criterio chiede `>= LANE_MIN_GAP`, non `>`, e la geometria su cui la scala si calcola e'
  * ricostruita, non letta dal DOM: un residuo sub-pixel basta a far scendere una
  * coppia sotto soglia (misurato: 7,86px). Stesso rimedio, e stessa ragione, di
  * `AVOID_LANE` in `avoidNodeRects`.
  */
 const LANE_STEP = LANE_MIN_GAP + 1;
+
+/**
+ * Traslazione massima della scala intera per rispettare i limiti dei terminali
+ * (P-2026-12-11-1050). Oltre questa misura la scala si allontanerebbe troppo dai
+ * tracciati e si torna al clamp per piolo. 9px: il valore misurato nella discovery
+ * `discovery_2026-12-11_lane_gap_nesting.md`, senza peggiorare griglie e scene.
+ */
+const LANE_LADDER_SHIFT_MAX = 9;
 
 /**
  * Lunghezza del tratto d'approccio protetto a ciascun capo. È la sporgenza minima del
@@ -109,6 +123,13 @@ export interface LaneSegment {
      */
     minOffset?: number;
     maxOffset?: number;
+    /**
+     * Verso in cui l'arco piega a ciascun capo del segmento, sull'asse perpendicolare:
+     * -1, 0 o +1. `turnLo` al capo `from`, `turnHi` al capo `to`. Servono solo
+     * all'annidamento dentro un corridoio; assenti sugli ostacoli.
+     */
+    turnLo?: number;
+    turnHi?: number;
 }
 
 /** Polilinea di un arco, come la catena automatica la produce. */
@@ -191,6 +212,13 @@ export function collectLaneSegments(edges: LaneEdge[]): LaneSegment[] {
             if (i === 1) limit(pts[0], pts[1]);
             if (i === nSeg - 2) limit(pts[nSeg], pts[nSeg - 1]);
 
+            // Verso della piega ai due capi: dove va l'arco prima di `a` e dopo `b`.
+            const cross = horizontal ? 'y' as const : 'x' as const;
+            const along = horizontal ? 'x' as const : 'y' as const;
+            const turnA = Math.sign(pts[i - 1][cross] - a[cross]);
+            const turnB = Math.sign(pts[i + 2][cross] - b[cross]);
+            const [turnLo, turnHi] = a[along] <= b[along] ? [turnA, turnB] : [turnB, turnA];
+
             out.push({
                 edgeId: e.id,
                 segmentIndex: i,
@@ -201,6 +229,8 @@ export function collectLaneSegments(edges: LaneEdge[]): LaneSegment[] {
                 fixed: false,
                 minOffset,
                 maxOffset,
+                turnLo,
+                turnHi,
             });
         }
     }
@@ -264,6 +294,31 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
             : a.edgeId !== b.edgeId ? (a.edgeId < b.edgeId ? -1 : 1)
             : a.segmentIndex - b.segmentIndex));
 
+        // Annidamento (P-2026-12-11-1050): chi piega via prima sta dentro, chi prosegue
+        // sta fuori, cosí le pieghe non attraversano il corridoio del vicino. `vote(x, y)`
+        // > 0 dice che `x` vuole stare dopo `y`: un capo di `x` che cade dentro `y` piega
+        // verso +1. Scambi adiacenti solo quando i due voti concordano; l'ordine di
+        // partenza e' deterministico, quindi lo e' anche quello d'arrivo.
+        const inside = (v: number, o: LaneSegment) => v > o.from + 0.5 && v < o.to - 0.5;
+        const vote = (x: LaneSegment, y: LaneSegment) => {
+            let v = 0;
+            if (inside(x.from, y)) v += x.turnLo ?? 0;
+            if (inside(x.to, y)) v += x.turnHi ?? 0;
+            if (inside(y.from, x)) v -= y.turnLo ?? 0;
+            if (inside(y.to, x)) v -= y.turnHi ?? 0;
+            return Math.sign(v);
+        };
+        for (let pass = 0; pass < movable.length; pass++) {
+            let moved = false;
+            for (let i = 0; i + 1 < movable.length; i++) {
+                if (vote(movable[i], movable[i + 1]) > 0 && vote(movable[i + 1], movable[i]) < 0) {
+                    [movable[i], movable[i + 1]] = [movable[i + 1], movable[i]];
+                    moved = true;
+                }
+            }
+            if (!moved) break;
+        }
+
         const centre = movable.reduce((acc, s) => acc + s.at, 0) / movable.length;
         const span = (movable.length - 1) * LANE_STEP;
         const ladder = movable.map((_, k) => centre - span / 2 + k * LANE_STEP);
@@ -273,15 +328,30 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
         const blocked = (delta: number) => ladder.some((rung, k) =>
             fixed.some((f) => Math.abs(rung + delta - f.at) < LANE_MIN_GAP && overlaps(movable[k], f)));
 
-        let delta = 0;
-        if (blocked(0)) {
+        // La scala intera trasla dentro l'intersezione dei limiti di tutti i pioli
+        // (`minOffset`/`maxOffset`), cosí nessun piolo viene schiacciato sul vicino dal
+        // clamp qui sotto. Solo se l'intersezione esiste e la traslazione necessaria non
+        // supera `LANE_LADDER_SHIFT_MAX`; altrimenti si resta al comportamento di prima (base 0,
+        // clamp per piolo).
+        let lo = -Infinity, hi = Infinity;
+        movable.forEach((s, k) => {
+            lo = Math.max(lo, (s.minOffset ?? -Infinity) + s.at - ladder[k]);
+            hi = Math.min(hi, (s.maxOffset ?? Infinity) + s.at - ladder[k]);
+        });
+        const base0 = lo <= hi ? Math.min(Math.max(0, lo), hi) : 0;
+        const feasible = lo <= hi && Math.abs(base0) <= LANE_LADDER_SHIFT_MAX;
+        const base = feasible ? base0 : 0;
+        const inRange = (d: number) => !feasible || (d >= lo - 1e-6 && d <= hi + 1e-6);
+
+        let delta = base;
+        if (blocked(base)) {
             // Si prova a scostare tutta la scala, un passo alla volta e alternando i
             // due versi: vince il primo che libera, cioe' il piu' vicino.
             const tries: number[] = [];
             for (let k = 1; k <= fixed.length + movable.length + 1; k++) {
-                tries.push(k * LANE_STEP, -k * LANE_STEP);
+                tries.push(base + k * LANE_STEP, base - k * LANE_STEP);
             }
-            const found = tries.find((d) => !blocked(d));
+            const found = tries.find((d) => inRange(d) && !blocked(d));
             if (found !== undefined) delta = found;
         }
 
