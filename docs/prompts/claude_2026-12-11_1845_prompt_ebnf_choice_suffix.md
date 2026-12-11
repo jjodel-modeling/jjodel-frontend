@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-11-1845
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-11 · lane full · 85788406f (discovery), 47312ad63 (code) · R-TXT-116 registered · no quick fix (the EBNF language has no code-action provider), ticket in docs/log-inbox/codegen.md · log entry in docs/log-inbox/codegen.md
 Lane: full (more than 3 files)
 Front: codegen
 Depends: P-2026-12-11-0030 (rename identity on an EBNF Apply, merged as 950af50ae)
