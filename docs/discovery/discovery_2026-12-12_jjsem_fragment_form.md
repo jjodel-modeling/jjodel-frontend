@@ -8,7 +8,47 @@ Evidence tags: **read** (seen in the code or a document, cited `file:line`), **m
 
 ## 0. Answer in brief
 
-(to be filled at the end)
+The fragment form is buildable as pure sugar over today's core, and on Tiny it costs nothing in the core: Tiny
+written in five fragments (§2.3) desugars to `attr`/`rule` text that compiles to the same `OlProgram` as
+`tiny2.opsem` (same 7 positions and 8 operations on gcd2, same names, guards and writes, on three models, measured
+§3.3). The general case needs one additive core extension, owner equations, for owners that wire two slots differently
+and for hand-written owners of fragment-style children (§3.1).
+
+- **Q1 Syntax** (proposal, §2): `fragment C x [raises E] { items }`, items `source -> target [guard] / effects`,
+  sources `initial`, the binder, `final(x.f)`, `E(x.f)`; targets the binder, a slot, `final`, `done`, an exit,
+  `{ expr }`; the test node `x -> test e { true -> T ; false -> T }`. Five new keywords, three punctuation marks.
+- **Q2 Desugaring** (§3, measured): steps become rules in text order, wirings become `case s.owner` arms of one
+  generated `final` (and `E`) attribute on the control class, lists one `initial(block)`/`final(block)` pair.
+- **Q3 Lists** (§4): sequential flow is implicit, an empty list passes through (measured); only `final(each x.f)`
+  is written, for non-sequential lists. Writing it out needs three new words for no extra meaning.
+- **Q4 Named exits** (§5): `raises`, catches, implicit pass-through, all static attributes (desugared text measured);
+  a language warning on the containment graph, a program error per instance with its own message. `finally` needs a
+  pending-exit state and writing catches: out of v1. The composition of `opsemFragments.ts` already resolves exits by
+  owner (`:537-545`).
+- **Q5 Evaluation node** (§6): B qualifies when the test does not read `pc` and is boolean, checks the code has; A
+  needs several control classes and costs on gcd2 9 pc values instead of 7, 14 steps instead of 9, a configuration
+  bound 18432 instead of 3584 (worked). The pill previews its value in a run; `pc` stays on the position.
+- **Q6 Editing** (§7): eleven operations, each one replacement on spans the parser must add (fragment, item, source,
+  target, guard, effects); applied with Monaco `executeEdits` for undo; comments survive. Layout automatic in v1.
+- **Q7 Sharing** (§8): fragments on abstract classes, inherited item by item keyed by source; structural items stay
+  on the abstract class (equations, most specific), steps are emitted on the concrete classes (rules apply to all).
+- **Q8 Code** (§9): a new `opsemDesugar.ts` between parse and check; nine slices, S2 (the equality test) as the gate.
+  Critical zone: none.
+- **Q9** (§10): twelve questions, each with a recommendation.
+
+Premises, against the code:
+
+| Premise | Verdict |
+|---|---|
+| F1 sugar, one style per class | holds; a hand-written owner of fragment-style children cannot wire their final without owner equations (§3.1 case 2) |
+| F2 anonymous initial and final | holds; the owner wires the final with `case s.owner`, which fails for two slots wired differently (§3.1 case 1) |
+| F3 named exits, static | holds, measured on Tiny+Break+Continue; today's uncaught message is generic (§5.3) |
+| F4 `initial`/`final` reserved | holds; the Model view draws `initial` as a self-loop on every position until it skips it (§3.3 finding 1) |
+| F5 computed target | holds, `{ expr }` |
+| F6 slots from the metamodel | holds, with two refinements: mixed lists (§4.4), shallow A (§6.2) |
+| F7 B by default | holds; the code checks both conditions B needs (§6.1) |
+| F8 UML notation | holds; the B pill must not be a diamond (§10 question 4) |
+| F9 text is the source | holds; needs spans the parser lacks today and renumbers rules on insert (§7) |
 
 ## 1. Files read
 

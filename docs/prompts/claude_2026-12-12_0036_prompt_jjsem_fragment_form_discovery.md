@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-0036
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: full (Phase 1 discovery, read-only)
 Front: object-layer
 Depends: P-2026-12-10-2351 (Fragments view, merged as d2f90c385)
