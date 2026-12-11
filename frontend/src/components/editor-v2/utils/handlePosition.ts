@@ -267,6 +267,9 @@ export function computeSidePositions(
     const routes = nodePositions && approachEnabled(nodePositions) ? endpointRoutes.get(endpoints) : undefined;
     let coordOf = oppositeCoord;
     const band = new Map<SideEndpoint, number>();
+    // P-2026-12-11-1050: band 0 ends that tie on `run.far` are ordered by depth, so the
+    // run that turns away first stays inner. Ascending below the centre, descending above.
+    const tieDepth = new Map<SideEndpoint, number>();
     if (nodePositions && routes) {
         const coord = new Map<SideEndpoint, number | undefined>();
         const own = nodePositions.get(routes.ownNodeId);
@@ -284,7 +287,10 @@ export function computeSidePositions(
                 } else if (run.far > centre + halfExtent) {
                     band.set(e, 1);
                     coord.set(e, -run.depth);
-                } else coord.set(e, run.far);
+                } else {
+                    coord.set(e, run.far);
+                    if (run.far !== centre) tieDepth.set(e, run.far < centre ? run.depth : -run.depth);
+                }
                 return;
             }
             const approach = oppositeSide && e.oppositeNodeId && e.edgeType !== 'inheritance'
@@ -322,6 +328,9 @@ export function computeSidePositions(
             const bb = band.get(b) ?? 0;
             if (ba !== bb) return ba - bb;
             if (ca !== cb) return ca - cb;
+            const da = tieDepth.get(a);
+            const db = tieDepth.get(b);
+            if (da !== undefined && db !== undefined && da !== db) return da - db;
         }
         if (ca !== undefined && ca === cb) {
             const pa = proj(a);
