@@ -436,7 +436,74 @@ program check of §5.3 in the view.
 
 ## 6. Q5 The evaluation node
 
-(pending)
+### 6.1 What qualifies for B (read, then proposal)
+
+Every core expression is effect-free: the expression language has no assignment, and writes exist only as the effects
+of a rule (`opsemParse.ts:214-225`, read). So «pure» does not need a new analysis; it means three things the code
+already checks or can check:
+
+1. **Legal in a guard.** The test becomes the conjunct `& e` and `& !e` of two rule guards (§3.1), so it may read what
+   a guard reads: features, attributes, `eval`, state. Nothing else is needed.
+2. **Does not read `pc`.** The generated guard already says `pc = x`; a test that reads `pc` is either redundant or
+   contradicts it. The checker has the predicate: `readsPc` (`opsemCheck.ts:31-40`, read), used today the other way
+   round, to warn on a guard that never reads `pc` (`opsemCheck.ts:202`). The desugarer reports a test with
+   `readsPc(e)` as an error on the `test` item.
+3. **Boolean.** The compiler decides it on the instantiated residue with `isBooleanDyn` (`opsemCompile.ts:730-738`,
+   read): a literal, a boolean variable, `!`, or a comparison or connective. A test that instantiates to an integer is
+   an error on the `test` item, with the instance.
+
+A test is complementary by construction (`e` and `!e`), so a B node never adds a nondeterminism warning of its own
+(`opsemCompile.ts:741`, the pairwise check) and never deadlocks at its position (worked).
+
+### 6.2 How a language opts into A (read, then proposal)
+
+Today a semantics has exactly one control class: the compiler takes `of('control')[0].cls` (`opsemCompile.ts:270`,
+read). A needs the condition to be a position, so the language must make its class a control class too. Proposal:
+`control Stmt, Expr` (a list), or a common superclass in the metamodel named once. Two consequences, both worked:
+
+- **Depth.** With `Expr` a control class, F6 makes `BinaryExpr.left` and `.right` slots, and every subexpression a
+  position (deep A, an interpreter of expressions as steps). The shallow A of the mockup (only `w.cond` is a position)
+  needs a fragment on `Expr` that wires none of its slots and a rule that an unwired control-typed containment of a
+  fragment is data, not a slot. That is a refinement of F6, recommended in §10 only if A is ever wanted.
+- **The value.** A writes the condition's value into state that `w` then reads: `state Expr e .[val] : bool` and
+  `fragment Expr e { e -> final / e.[val] := eval(e) }`, `fragment While w { initial -> w.cond ; final(w.cond) -> w ;
+  w -> test w.cond.[val] { true -> w.body ; false -> final } ; final(w.body) -> w.cond }`. A `state` declaration
+  allocates its variable on every instance of its class, as `state Decl v` does on every `Decl` (read, `tiny2.opsem`),
+  so `state Expr` would put a variable on all 15 `Expr` instances of gcd2 (worked, counted on `gcd2.tiny:2-9`: two initial literals, four in the test of the while, three in each of the other three expressions), not on
+  the two conditions, unless the compiler drops variables that no rule writes or the state is declared on a subclass
+  `Cond`. Whether it does is not measured here; the table below counts only the two condition variables.
+
+### 6.3 What A costs on gcd2 (worked)
+
+`gcd2.tiny` (read, 10 lines): `a = 12`, `b = 8`, `while (!(a == b)) do if (b < a) then { set a := a - b } else
+{ set b := b - a }`. Positions in B: `w`, `i`, `b1`, `a1`, `b2`, `a2`, plus `done` (7 pc values, as measured in §3.3).
+
+| | B (today, and the default) | A shallow |
+|---|---|---|
+| pc values | 7 | 9 (`w.cond`, `i.cond` added) |
+| state variables | `a` 0..15, `b` 0..15, `even` bool | the same, plus two bools for the conditions |
+| steps per iteration | 4: `w`, `i`, `b1`, `a1` (or `b2`, `a2`) | 6: `w.cond`, `w`, `i.cond`, `i`, `b1`, `a1` |
+| steps to `done` from (12, 8) | 4 + 4 + 1 = 9 | 6 + 6 + 2 = 14 |
+| configuration bound | 7 × 16 × 16 × 2 = 3584 | 9 × 16 × 16 × 2 × 2 × 2 = 18432 |
+
+The run is two iterations: (12, 8) to (4, 8) by the `then` branch, to (4, 4) by the `else` branch, then the test is
+false. A multiplies the bound by about 5 on gcd2 (the two booleans and two positions) and the trace by 14/9; with deep
+A it is worse by one position per subexpression. Tiny stays in B (F7).
+
+### 6.4 How the views show a B node (proposal)
+
+- **Fragments view.** A pill attached to the position by a thin line (F7), holding the source text of the test,
+  `eval(w.cond)`, with two outgoing arcs labelled `true` and `false`. It has no initial or final of its own and no
+  incoming arc, so it cannot be read as a position.
+- **Model view.** The same pill on the instance position, holding the instantiated residue (`!(a = b)` over the M1
+  variables, as the guards of today's edges are shown), with the two edges leaving from it. Today each rule instance
+  is one edge; to group the two edges of a test under one pill the view needs to know they come from the same item.
+  The desugarer keeps a map from generated rule number to its origin (fragment, item, branch); the op trace already
+  maps each OL operation to its rule number (`opsemCompile.ts:607`, `opTrace`, read), so no change to `OlProgram` is
+  needed.
+- **Run.** `pc` never rests on the pill: it is on `w`. The pill previews the value of the test on the current state
+  with `opsemDynEval` (`opsemCompile.ts:184`, read) and highlights the arm that the next step takes; after the step, `pc`
+  is on that arm's target. No new state, no new step.
 
 ## 7. Q6 Editing as text patches
 
