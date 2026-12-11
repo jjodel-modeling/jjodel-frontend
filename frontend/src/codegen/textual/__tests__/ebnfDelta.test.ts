@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { inverseEbnf } from '../ebnfInverse';
 import { metamodelScript } from '../ebnfImport';
 import { deletionReferences, ebnfDelta, isEmptyDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import { renameAnchors } from '../ebnfAnchors';
 import type { TextMetamodel } from '../metamodel';
 
 const FIXTURES = join(__dirname, '../../../model/opsem/__tests__/fixtures');
@@ -95,6 +96,103 @@ describe('ebnfDelta', () => {
         const d = ebnfDelta(tiny2(), mm(edited));
         expect(d.sets).toEqual([set]);
         expect(d.lines.filter(l => l.startsWith('set '))).toEqual([]);
+    }, 60_000);
+});
+
+// P-2026-12-11-0030 (R-TXT-109, R-TXT-110, R-TXT-114): the lost and misassigned cases of
+// docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md §2.2, with the evidence of the stored text.
+describe('ebnfDelta with rename anchors from the stored text', () => {
+    let tiny2Inv: ReturnType<typeof inverseEbnf> | undefined;
+    const inv = (text: string): ReturnType<typeof inverseEbnf> => (text === TINY2 ? (tiny2Inv ??= inverseEbnf(TINY2)) : inverseEbnf(text));
+    const anchored = (base: string, edited: string) => {
+        const b = inv(base);
+        const a = inv(edited);
+        expect(a.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip')).toEqual([]);
+        return ebnfDelta(b.metamodel, a.metamodel, renameAnchors({ text: base, occurrences: b.occurrences }, { text: edited, occurrences: a.occurrences }));
+    };
+    const UNTIL = 'Until     ::= "until" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)\n';
+    const loop = TINY2.replace(/\bWhile\b/g, 'Loop').replace('Loop | If', 'Loop | Until | If');
+    const T3 = loop.replace(/^(If .*\n)/m, `${UNTIL}$1`);
+    const T3b = loop.replace(/^(Loop .*\n)/m, `${UNTIL}$1`);
+    const T4c = TINY2.replace('then=Stmt_', 'yes=Stmt_').replace('else=Stmt_', 'no=Stmt_');
+
+    it.each([['T3', T3], ['T3b', T3b]])('%s: a class renamed while a class with its features is added keeps its identity', (_n, edited) => {
+        const d = anchored(TINY2, edited);
+        expect(d.renames).toEqual([{ element: 'class', from: 'While', to: 'Loop' }]);
+        expect(d.deleted).toEqual({ classes: [], enumerations: [], features: [] });
+        expect(d.entries).toContainEqual({ kind: 'added', element: 'class', name: 'Until' });
+    }, 60_000);
+
+    it('T3 with no evidence: the tie is a row of the preview that says so, not a silent deletion (R-TXT-114)', () => {
+        const d = ebnfDelta(inv(TINY2).metamodel, inv(T3).metamodel);
+        const row = d.entries.find(e => e.kind === 'deleted' && e.element === 'class' && e.name === 'While');
+        expect(row?.detail).toMatch(/tie/);
+        expect(row?.detail).toMatch(/Loop/);
+        expect(row?.detail).toMatch(/Until/);
+    }, 60_000);
+
+    it('T4c: two features of one class renamed in one Apply are two renames', () => {
+        const d = anchored(TINY2, T4c);
+        expect(d.renames).toEqual([{ element: 'feature', from: 'If.then', to: 'yes' }, { element: 'feature', from: 'If.else', to: 'no' }]);
+        expect(d.lines).toEqual([]);
+        expect(d.sets).toEqual([]);
+    }, 60_000);
+
+    it('T4c with no evidence: each tied feature says so in its row', () => {
+        const d = ebnfDelta(inv(TINY2).metamodel, inv(T4c).metamodel);
+        const rows = d.entries.filter(e => e.kind === 'deleted' && e.element === 'feature');
+        expect(rows.map(r => r.name)).toEqual(['If.then', 'If.else']);
+        for (const r of rows) expect(r.detail).toMatch(/tie.*yes.*no|tie.*no.*yes/);
+    }, 60_000);
+
+    it('S1: two featureless abstract classes renamed are two renames', () => {
+        const edited = TINY2.replace(/\bStmt_/g, 'S_').replace(/extends Stmt\b/g, 'extends S').replace(/\bType_/g, 'Ty_').replace(/extends Type\b/g, 'extends Ty');
+        const d = anchored(TINY2, edited);
+        expect(d.renames).toEqual([{ element: 'class', from: 'Stmt', to: 'S' }, { element: 'class', from: 'Type', to: 'Ty' }]);
+        expect(d.lines).toEqual([]);
+        expect(d.sets).toEqual([]);
+    }, 60_000);
+
+    it('T5: two class names swapped are two renames, identity follows the position (R-TXT-110)', () => {
+        const edited = TINY2.replace(/^While(\s+)::=/m, '@@$1::=').replace(/^If(\s+)::=/m, 'While$1   ::=').replace(/^@@(\s+)::=/m, 'If$1   ::=');
+        const d = anchored(TINY2, edited);
+        expect(sorted(d.renames.map(r => `${r.from}>${r.to}`))).toEqual(['If>While', 'While>If']);
+        expect(d.entries.filter(e => e.kind !== 'renamed')).toEqual([]);
+        expect(d.lines).toEqual([]);
+    }, 60_000);
+
+    it('X4: a class renamed while a class with its features is added keeps its identity (expr)', () => {
+        const edited = EXPR.replace(/\bLine\b/g, 'Let').replace(/^(IntLit .*\n)/m, 'Def     ::= "def" name=NAME ["=" value=Expr_ (* 1 *)] ;\n$1');
+        const d = anchored(EXPR, edited);
+        expect(d.renames).toEqual([{ element: 'class', from: 'Line', to: 'Let' }]);
+        expect(d.deleted.classes).toEqual([]);
+        expect(d.sets).toEqual([]);
+        expect(d.entries).toContainEqual({ kind: 'added', element: 'class', name: 'Def' });
+    }, 60_000);
+
+    it('H1: a head-only rename keeps the class and its features (the dangling use is Q3)', () => {
+        const d = anchored(TINY2, TINY2.replace(/^While(\s+)::=/m, 'Loop $1::='));
+        expect(d.renames).toContainEqual({ element: 'class', from: 'While', to: 'Loop' });
+        expect(d.deleted).toEqual({ classes: [], enumerations: [], features: [] });
+        expect(d.lines.filter(l => /Loop\.|in Loop /.test(l))).toEqual([]);
+    }, 60_000);
+
+    it('H2: a head-only rename is a rename; its uses still name the old class, a type set Apply must not write as a string', () => {
+        const d = anchored(TINY2, TINY2.replace(/^Decl(\s+)::=/m, 'Var $1::='));
+        expect(d.renames).toEqual([{ element: 'class', from: 'Decl', to: 'Var' }]);
+        expect(d.deleted.classes).toEqual([]);
+        expect(d.sets.filter(s => s.prop === 'type').map(s => `${s.owner}.${s.feature}:${s.value}`)).toEqual(['Assign.target:Decl', 'VarRef.var:Decl']);
+    }, 60_000);
+
+    it('a literal typed over is a rename of the literal; with no evidence it stays a deletion and an addition', () => {
+        const base = TINY2 + 'Color     ::= "red" | "green" ;\n';
+        const edited = base.replace('"green"', '"blue"');
+        const d = anchored(base, edited);
+        expect(d.literalRenames).toEqual([{ from: 'Color.green', to: 'blue' }]);
+        expect(d.entries).toEqual([{ kind: 'renamed', element: 'literal', name: 'Color.blue', from: 'Color.green' }]);
+        expect(d.lines).toEqual([]);
+        const plain = ebnfDelta(inv(base).metamodel, inv(edited).metamodel);
+        expect(plain.lines).toEqual(['delete Color.green', 'create literal blue in Color']);
     }, 60_000);
 });
 

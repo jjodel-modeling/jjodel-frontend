@@ -13,7 +13,7 @@ import type { ClassAnnotation, ElementIds, FeatureAnnotation, OperatorAnnotation
 import { deriveBaseGrammar } from './baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
 import { ebnfTokens, isEbnfRule, parseEbnf } from './ebnfParse';
-import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule } from './ebnfParse';
+import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule, EbnfSpan } from './ebnfParse';
 import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
 import { classAncestors, classFeatures, isNameFeature } from './metamodel';
 import { CLIKE_STYLE, STYLE_CATALOG, styleOf } from './style';
@@ -28,11 +28,29 @@ export interface InverseIssue {
     readonly message: string;
 }
 
+/**
+ * Where an element of the metamodel stands in the text (P-2026-12-11-0030, R-TXT-109): the name token that defines it,
+ * or the one it is derived from. `name` as the record keys it (`C`, `C.f`, `E`), a literal `E.l`. `via` says how the
+ * token defines it: `rule` its rule head, `choice` the head of the choice or expression rule it is the abstract class
+ * of (`Stmt_`), `binary` and `unary` the head of the precedence cascade it is derived from (`Expr_`, R-TXT-83),
+ * `operator` the class word of its operator comment, `line` the class word of its abstract line (R-TXT-68), `assign`
+ * the feature name of its first assignment, `literal` the quoted literal. A feature an abstract class pulls up from its
+ * members stands at the first member rule that assigns it. The cascade's operator features stand nowhere.
+ */
+export interface ElementOccurrence {
+    readonly element: 'class' | 'enumeration' | 'feature' | 'literal';
+    readonly name: string;
+    readonly span: EbnfSpan;
+    readonly via: 'rule' | 'choice' | 'binary' | 'unary' | 'operator' | 'line' | 'assign' | 'literal';
+}
+
 export interface EbnfInverse {
     readonly metamodel: TextMetamodel;
     /** Keyed by element names (`C`, `Owner.f`, `E`); `namedIds` resolves it. */
     readonly record: SyntaxAnnotations;
     readonly issues: readonly InverseIssue[];
+    /** The source map of the metamodel's elements, in text order; always set by `inverseEbnf` (R-TXT-109). */
+    readonly occurrences?: readonly ElementOccurrence[];
 }
 
 /** The element ids of a metamodel keyed by name, a feature's lower bound its declared one (0 when it declares none). */
@@ -633,7 +651,74 @@ export function inverseEbnf(text: string): EbnfInverse {
     const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames, cascades: [...cascades.values()] };
     const { record, roundtrip } = recognizeRecord(metamodel, context);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
-    return { metamodel, record, issues };
+
+    // ---- Source map (P-2026-12-11-0030, R-TXT-109) ----------------------------------------------------------------------
+    const sourceMap: ElementOccurrence[] = [];
+    {
+        const placed = new Set<string>();
+        const put = (o: ElementOccurrence): void => {
+            const key = `${o.element}:${o.name}`;
+            if (placed.has(key)) return;
+            placed.add(key);
+            sourceMap.push(o);
+        };
+        const inMetamodel = new Set(metamodel.classes.map(c => c.name));
+        /** The span of the word `word` inside the comment `c`, which holds it. */
+        const wordIn = (c: EbnfComment, word: string): EbnfSpan | undefined => {
+            const m = new RegExp(`(^|[^A-Za-z0-9_])${word}(?![A-Za-z0-9_])`).exec(text.slice(c.span.start, c.span.end));
+            return m ? { start: c.span.start + m.index + m[1].length, end: c.span.start + m.index + m[1].length + word.length } : undefined;
+        };
+        // The first assignment of each feature name, per class it stands in.
+        const assignAt = new Map<string, Map<string, EbnfSpan>>();
+        const assigns = (cls: string, n: EbnfNode): void => {
+            const m = assignAt.get(cls) ?? new Map<string, EbnfSpan>();
+            assignAt.set(cls, m);
+            for (const x of nodes(n)) if (x.t === 'assign' && !m.has(x.feat)) m.set(x.feat, { start: x.span.start, end: x.span.start + x.feat.length });
+        };
+        for (const r of rules) {
+            if (byName.get(r.name) !== r) continue;
+            const k = kinds.get(r.name);
+            if (k === 'object') {
+                put({ element: 'class', name: r.name, span: r.nameSpan, via: 'rule' });
+                assigns(r.name, r.body);
+            } else if (k === 'enum') {
+                put({ element: 'enumeration', name: r.name, span: r.nameSpan, via: 'rule' });
+                for (const l of topAlts(r.body)) if (isQuoted(l)) put({ element: 'literal', name: `${r.name}.${l.text}`, span: l.span, via: 'literal' });
+            } else if (k === 'choice' || k === 'expr') {
+                const cls = r.name.slice(0, -1);
+                if (abstract.has(cls) && inMetamodel.has(cls)) put({ element: 'class', name: cls, span: r.nameSpan, via: 'choice' });
+                const cas = cascades.get(r.name);
+                if (cas?.binary) put({ element: 'class', name: cas.binary, span: r.nameSpan, via: 'binary' });
+                if (cas?.unary) put({ element: 'class', name: cas.unary, span: r.nameSpan, via: 'unary' });
+                if (k !== 'expr') continue;
+                for (const alt of topAlts(r.body)) {
+                    const c = [...commentsOf(alt), ...topItems(alt).flatMap(commentsOf)].find(x => x.attachment.k === 'operator');
+                    if (c?.attachment.k !== 'operator') continue;
+                    const span = wordIn(c, c.attachment.cls);
+                    if (span) put({ element: 'class', name: c.attachment.cls, span, via: 'operator' });
+                    assigns(c.attachment.cls, alt);
+                }
+            }
+        }
+        for (const i of items) {
+            if (isEbnfRule(i) || i.attachment.k !== 'abstract') continue;
+            const span = wordIn(i, i.attachment.cls);
+            if (span) put({ element: 'class', name: i.attachment.cls, span, via: 'line' });
+        }
+        // A feature stands at its class's assignment, else at the first rule of a subclass that assigns it.
+        for (const c of metamodel.classes) {
+            for (const f of [...(c.attributes ?? []), ...(c.references ?? [])]) {
+                let span = assignAt.get(c.name)?.get(f.name);
+                for (const [d, m] of assignAt) {
+                    if (span) break;
+                    if ((ancestorsOf.get(d) ?? []).includes(c.name)) span = m.get(f.name);
+                }
+                if (span) put({ element: 'feature', name: `${c.name}.${f.name}`, span, via: 'assign' });
+            }
+        }
+        sourceMap.sort((x, y) => x.span.start - y.span.start);
+    }
+    return { metamodel, record, issues, occurrences: sourceMap };
 }
 
 const pick = (f: SeenFeature): { lower?: number; upper?: number } => ({ ...(f.lower !== undefined ? { lower: f.lower } : {}), ...(f.upper !== undefined ? { upper: f.upper } : {}) });

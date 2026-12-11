@@ -9,11 +9,17 @@
  * a matched class: same name, else one left of the same kind on each side, else the unique one of the same kind and type.
  * Enumerations as classes, on their literals. A matched element keeps its identity: its rename runs before the lines.
  *
+ * P-2026-12-11-0030 (R-TXT-109, R-TXT-110, R-TXT-114): the renames the stored text is evidence of (ebnfAnchors.ts) pair
+ * first, before the same name, so two names swapped are two renames; a literal is renamed only on that evidence. A tie
+ * the structure cannot break stays a deletion and an addition, and its row says so (`detail`).
+ *
  * Pure: no store, no UI. The run is ui/openTextualTab.tsx `applyEbnf`.
  */
 
 import { metamodelScript } from './ebnfImport';
 import type { TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
+
+import type { RenameAnchors } from './ebnfAnchors';
 
 /** The key of a metamodel's EBNF text in its `_state`: the last applied text (Q2), absent until one is stored. */
 export const TEXTUAL_EBNF_KEY = 'textEbnf';
@@ -55,10 +61,18 @@ export type DeltaSet =
     | { readonly owner: string; readonly feature: string; readonly prop: 'lowerBound' | 'upperBound'; readonly value: number }
     | { readonly owner: string; readonly feature: string; readonly prop: 'containment'; readonly value: boolean };
 
+/** A literal renamed on the evidence of the text (R-TXT-109): `from` is `E.l` before the edit, `to` its new simple name. */
+export interface DeltaLiteralRename {
+    readonly from: string;
+    readonly to: string;
+}
+
 export interface EbnfDelta {
     readonly entries: readonly DeltaEntry[];
     /** Run first, each element resolved by its name before the edit, then renamed in place. */
     readonly renames: readonly DeltaRename[];
+    /** Run with `renames`, the literal resolved by its enumeration's and its own name before the edit (P-2026-12-11-0030). */
+    readonly literalRenames?: readonly DeltaLiteralRename[];
     /** The JjScript M2 lines run after the renames: deletions, creations, then the new features. */
     readonly lines: readonly string[];
     /** The property changes, set after the lines, when every type they name exists. */
@@ -88,17 +102,22 @@ function overlap(a: readonly string[], b: readonly string[]): number {
 }
 
 /**
- * Pairs `before` with `after` by name, then the rest by `similarity`: one left on each side pair; more pair when the score
- * is at least `threshold` and the best on both sides, strictly. Returns new name by old name.
+ * Pairs `before` with `after`: first the pairs of `pre` (the text's evidence) whose two ends exist and are free, then by
+ * name, then the rest by `similarity`: one left on each side pair (unless `lone` is false); more pair when the score is
+ * at least `threshold` and the best on both sides, strictly. Returns new name by old name. In `ties`, an element of
+ * `before` left unpaired with the names of `after` it scored best on, at `threshold` or more: a tie, not a deletion.
  */
-function pairNames<T extends { readonly name: string }>(before: readonly T[], after: readonly T[], similarity: (a: T, b: T) => number, threshold = 0.5): Map<string, string> {
+function pairNames<T extends { readonly name: string }>(before: readonly T[], after: readonly T[], similarity: (a: T, b: T) => number, threshold = 0.5,
+                                                         pre?: ReadonlyMap<string, string>, ties?: Map<string, string[]>, lone = true): Map<string, string> {
     const out = new Map<string, string>();
+    const beforeNames = new Set(before.map(x => x.name));
     const afterNames = new Set(after.map(x => x.name));
-    for (const b of before) if (afterNames.has(b.name)) out.set(b.name, b.name);
+    const taken = new Set<string>();
+    for (const [b, a] of pre ?? []) if (beforeNames.has(b) && afterNames.has(a) && !out.has(b) && !taken.has(a)) { out.set(b, a); taken.add(a); }
+    for (const b of before) if (!out.has(b.name) && afterNames.has(b.name) && !taken.has(b.name)) { out.set(b.name, b.name); taken.add(b.name); }
     const lostB = before.filter(b => !out.has(b.name));
-    const taken = new Set(out.values());
     const lostA = after.filter(a => !taken.has(a.name));
-    if (lostB.length === 1 && lostA.length === 1) {
+    if (lone && lostB.length === 1 && lostA.length === 1) {
         out.set(lostB[0].name, lostA[0].name);
         return out;
     }
@@ -116,17 +135,31 @@ function pairNames<T extends { readonly name: string }>(before: readonly T[], af
         const a = best(lostA, p => similarity(b, p));
         if (a && best(lostB, p => similarity(p, a)) === b) out.set(b.name, a.name);
     }
+    if (ties) {
+        const paired = new Set(out.values());
+        const free = lostA.filter(a => !paired.has(a.name));
+        for (const b of lostB) {
+            if (out.has(b.name) || !free.length) continue;
+            const top = Math.max(...free.map(a => similarity(b, a)));
+            if (top >= threshold) ties.set(b.name, free.filter(a => similarity(b, a) === top).map(a => a.name));
+        }
+    }
     return out;
 }
+
+/** The detail of a deletion the structure could not tell from a rename (R-TXT-114). */
+const tieDetail = (names: readonly string[] | undefined): { detail?: string } =>
+    (names?.length ? { detail: `tie: as close to ${names.join(', ')}; no evidence in the text, so deleted and added` } : {});
 
 const upperOf = (f: Feature): number => f.upper ?? (f.many ? -1 : 1);
 const lowerOf = (f: Feature): number => f.lower ?? 0;
 const bound = (n: number): string => (n < 0 ? '*' : String(n));
 
 /** The delta from `before` to `after` (both as the inverse reads them). */
-export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelta {
+export function ebnfDelta(before: TextMetamodel, after: TextMetamodel, anchors?: RenameAnchors): EbnfDelta {
     const entries: DeltaEntry[] = [];
     const renames: DeltaRename[] = [];
+    const literalRenames: DeltaLiteralRename[] = [];
     const deletions: string[] = [];
     const creations: string[] = [];
     const sets: DeltaSet[] = [];
@@ -134,13 +167,14 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
     const issues: string[] = [];
 
     // Enumerations.
-    const enumPairs = pairNames(before.enumerations, after.enumerations, (a, b) => overlap(a.literals, b.literals));
+    const enumTies = new Map<string, string[]>();
+    const enumPairs = pairNames(before.enumerations, after.enumerations, (a, b) => overlap(a.literals, b.literals), 0.5, anchors?.enumerations, enumTies);
     const enumAfter = new Map(after.enumerations.map(e => [e.name, e]));
     const matchedEnums = new Set(enumPairs.values());
     for (const e of before.enumerations) {
         const to = enumPairs.get(e.name);
         if (to === undefined) {
-            entries.push({ kind: 'deleted', element: 'enumeration', name: e.name });
+            entries.push({ kind: 'deleted', element: 'enumeration', name: e.name, ...tieDetail(enumTies.get(e.name)) });
             deletions.push(`delete ${e.name}`);
             deleted.enumerations.push(e.name);
             continue;
@@ -150,11 +184,25 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
             renames.push({ element: 'enumeration', from: e.name, to });
         }
         const n = enumAfter.get(to)!;
-        for (const l of e.literals) if (!n.literals.includes(l)) {
-            entries.push({ kind: 'deleted', element: 'literal', name: `${to}.${l}` });
-            deletions.push(`delete ${to}.${l}`);
+        // Literals by name, or renamed on the evidence of the text only: a literal has no structure to match on.
+        const litPre = new Map<string, string>();
+        for (const [f, t] of anchors?.literals ?? []) {
+            if (f.startsWith(`${e.name}.`) && t.startsWith(`${to}.`)) litPre.set(f.slice(e.name.length + 1), t.slice(to.length + 1));
         }
-        for (const l of n.literals) if (!e.literals.includes(l)) {
+        const asNamed = (ls: readonly string[]) => ls.map(name => ({ name }));
+        const litPairs = pairNames(asNamed(e.literals), asNamed(n.literals), () => 0, Infinity, litPre, undefined, false);
+        const keptLits = new Set(litPairs.values());
+        for (const l of e.literals) {
+            const m = litPairs.get(l);
+            if (m === undefined) {
+                entries.push({ kind: 'deleted', element: 'literal', name: `${to}.${l}` });
+                deletions.push(`delete ${to}.${l}`);
+            } else if (m !== l) {
+                entries.push({ kind: 'renamed', element: 'literal', name: `${to}.${m}`, from: `${e.name}.${l}` });
+                literalRenames.push({ from: `${e.name}.${l}`, to: m });
+            }
+        }
+        for (const l of n.literals) if (!keptLits.has(l)) {
             entries.push({ kind: 'added', element: 'literal', name: `${to}.${l}` });
             creations.push(`create literal ${l} in ${to}`);
         }
@@ -162,7 +210,8 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
     const newEnums: TextEnumeration[] = after.enumerations.filter(e => !matchedEnums.has(e.name));
 
     // Classes.
-    const classPairs = pairNames(before.classes, after.classes, (a, b) => overlap(featuresOf(a).map(f => f.name), featuresOf(b).map(f => f.name)));
+    const classTies = new Map<string, string[]>();
+    const classPairs = pairNames(before.classes, after.classes, (a, b) => overlap(featuresOf(a).map(f => f.name), featuresOf(b).map(f => f.name)), 0.5, anchors?.classes, classTies);
     const classRename = new Map(classPairs);
     for (const [from, to] of enumPairs) classRename.set(from, to);
     const renamedType = (t: string): string => classRename.get(t) ?? t;
@@ -174,7 +223,7 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
     for (const c of before.classes) {
         const to = classPairs.get(c.name);
         if (to === undefined) {
-            entries.push({ kind: 'deleted', element: 'class', name: c.name });
+            entries.push({ kind: 'deleted', element: 'class', name: c.name, ...tieDetail(classTies.get(c.name)) });
             deletions.push(`delete class ${c.name}`);
             deleted.classes.push(c.name);
             continue;
@@ -200,14 +249,19 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
         // Features of a matched class.
         const fb = featuresOf(c);
         const fa = featuresOf(n);
-        const featurePairs = pairNames(fb, fa, (x, y) => (x.kind === y.kind ? (renamedType(x.type) === y.type ? 1 : 0.5) : 0), 1);
+        const featurePre = new Map<string, string>();
+        for (const [f, t] of anchors?.features ?? []) {
+            if (f.startsWith(`${c.name}.`) && t.startsWith(`${to}.`)) featurePre.set(f.slice(c.name.length + 1), t.slice(to.length + 1));
+        }
+        const featureTies = new Map<string, string[]>();
+        const featurePairs = pairNames(fb, fa, (x, y) => (x.kind === y.kind ? (renamedType(x.type) === y.type ? 1 : 0.5) : 0), 1, featurePre, featureTies);
         const fAfter = new Map(fa.map(f => [f.name, f]));
         const matchedF = new Set<string>();
         for (const f of fb) {
             const fto = featurePairs.get(f.name);
             const g = fto === undefined ? undefined : fAfter.get(fto);
             if (!g || g.kind !== f.kind) {
-                entries.push({ kind: 'deleted', element: 'feature', name: `${c.name}.${f.name}` });
+                entries.push({ kind: 'deleted', element: 'feature', name: `${c.name}.${f.name}`, ...tieDetail(featureTies.get(f.name)) });
                 deletions.push(`delete ${f.kind} ${to}.${f.name}`);
                 deleted.features.push(`${c.name}.${f.name}`);
                 continue;
@@ -249,7 +303,7 @@ export function ebnfDelta(before: TextMetamodel, after: TextMetamodel): EbnfDelt
         featureLines.push(...script.lines.filter(l => l.startsWith('create attribute') || /^create (containment|reference) /.test(l)));
     }
 
-    return { entries, renames, lines: [...deletions, ...creations, ...featureLines], sets, deleted, issues };
+    return { entries, renames, literalRenames, lines: [...deletions, ...creations, ...featureLines], sets, deleted, issues };
 }
 
 /** Whether `delta` changes nothing. */
