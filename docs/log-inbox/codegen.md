@@ -413,3 +413,22 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Probe (gitignored `_tmp_ebnf_rename_probe.ts`, port 3146): rename While->Loop, swap IntLit<->VarRef, head-only Assign->Put keep class and feature ids, no temporary name left. A name read right after COMMIT was still the old one: the read-back polls the store. Head-only also adds a phantom Assign from its dangling use (Q3, out of scope). Commit 2 subject shortened ("through" -> "via"): 74 > 72 chars.
 **Prompt document name**: 2026-12-11 00:30
+
+## 2026-12-11 — feat(codegen): the suffix _ of an EBNF rule means a choice rule (P-2026-12-11-1845)
+**Prompt**: `claude_2026-12-11_1845_prompt_ebnf_choice_suffix.md`: measure what the inverse does with a suffixed object rule, an unsuffixed alternation and an alias, check that no printed grammar violates the rule, then add U1 and U2 as blocking errors and register R-TXT-116.
+**Files touched**: `85788406f`: `docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md` (new); `47312ad63`: `codegen/textual/ebnfInverse.ts`, `__tests__/ebnfDiagnostics.test.ts`; `60bc930d8`: `docs/decisions.md`, the Status of the prompt; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck 0, build exit 0. vitest `src/model/opsem` 110/110; `src/codegen/textual` non-ebnf files 1397 passed, 3 skipped; ebnf files 214 passed, 9 failed: `ebnfInverse` seed 133 A1/A2 (known; its text has no violation) and 7 timeouts in `ebnfDelta` at load average 42-77, 31/31 alone with `--testTimeout=300000`.
+**Out-of-scope changes**: yes. Six files over three commits plus this inbox, all declared by the prompt (above five, RC-11). The `InverseIssue.code` union gained two codes (rule 11, discovery §5).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: The checks are in `ebnfInverse.ts`, not `ebnfParse.ts`: inverse codes other than shape/roundtrip already block the import, the Apply and the draft save, and the parser does not classify rules by design. U1 exempts an expression rule only when it has its `"(" X_ ")"` alternative (discovery a4). Mutation bench: 4 of 4 killed. No user docs page of the dialect exists. Docs went in two commits: the inbox is committed alone (log-entry skill).
+**Prompt document name**: 2026-12-11 18:45
+
+## 2026-12-11 — ticket: No quick fix for an unsuffixed EBNF choice rule (R-TXT-116 U2)
+**Ticket**: The EBNF tab's Monaco language (`EBNF_LANGUAGE_ID`, `ui/textualMonaco.ts:230-231`) registers only a Monarch tokenizer, no code-action provider, so `choice-unsuffixed` has no quick fix. The fix the message names (rename the head to `X_` and every use of `X` as a reference) has to be typed by hand. A provider would need the rule spans that `parseEbnf` already returns.
+**Priority**: low
+**Found in**: P-2026-12-11-1845
+**Detail**: docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md
