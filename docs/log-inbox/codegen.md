@@ -387,3 +387,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: 34 edit scripts measured on tiny2 and expr: renames held when one candidate; lost on ties (rename + overlapping new class, two features renamed in one class, featureless classes, head-only rename), misassigned on swaps. R-TXT-94 sees no renames and no JjSem use of deleted features. Seven questions, first Phase 2 slice of 7 files. Written after a context-ceiling continuation from the lane handoff.
 **Prompt document name**: 2026-12-10 23:52
+
+## 2026-12-11 — feat(codegen): EBNF Apply rename identity from the stored text, slice 1 (P-2026-12-11-0030)
+**Prompt**: `claude_2026-12-11_0030_prompt_ebnf_rename_identity.md`: rename evidence from a token comparison of the stored applied text with the edited one (R-TXT-109), swaps as two renames through temporary names (R-TXT-110), ties surfaced in the preview (R-TXT-114, part). Continued after a context ceiling from the lane handoff.
+**Files touched**: `54d6ccaa1`: `codegen/textual/ebnfInverse.ts` (occurrences), `ebnfAnchors.ts` (new), `ebnfDelta.ts`, `__tests__/ebnfAnchors.test.ts` (new), `__tests__/ebnfDelta.test.ts`; `7c7d816e0`: `ui/openTextualTab.tsx`; this entry, the Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck 0, build exit 0; vitest `src/codegen/textual` + `src/model/opsem` 1706 passed, 3 failed: `cascade` (15 s timeout under load, 7/7 alone) and `ebnfInverse` seed 133 A1/A2 (output byte-identical with the base inverse, so not touched by the occurrences field). Probe on Tiny in the real app: ALL GREEN, 0 page or console errors.
+**Out-of-scope changes**: yes. Six code files, all declared by the prompt (above five, RC-11). In `openTextualTab.tsx` the prompt said `applyEbnf` only: `planEbnf` (its one call site of `ebnfDelta`, now passing the anchors) and `applyDeltaSets` (the H2 string fallback) were touched too.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probe (gitignored `_tmp_ebnf_rename_probe.ts`, port 3146): rename While->Loop, swap IntLit<->VarRef, head-only Assign->Put keep class and feature ids, no temporary name left. A name read right after COMMIT was still the old one: the read-back polls the store. Head-only also adds a phantom Assign from its dangling use (Q3, out of scope). Commit 2 subject shortened ("through" -> "via"): 74 > 72 chars.
+**Prompt document name**: 2026-12-11 00:30

@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-11-0030
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-11 · lane full · 54d6ccaa1, 7c7d816e0 · probe ALL GREEN (Tiny: rename, swap, head-only), checked by the session · log entry in docs/log-inbox/codegen.md
 Lane: full (more than 3 files)
 Front: codegen
 Depends: P-2026-12-10-2352 (discovery `docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md`, on the trunk)
