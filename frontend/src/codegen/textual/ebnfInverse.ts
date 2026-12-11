@@ -19,9 +19,13 @@ import { classAncestors, classFeatures, isNameFeature } from './metamodel';
 import { CLIKE_STYLE, STYLE_CATALOG, styleOf } from './style';
 import type { StyleBase } from './style';
 
-/** A located issue of the import: the parser's refusals, the shapes outside the image of the forward direction (A3), an A1 miss. */
+/**
+ * A located issue of the import: the parser's refusals, the shapes outside the image of the forward direction (A3), an A1
+ * miss; R-TXT-116, a rule with the suffix `_` that is not a choice rule (`choice-suffix`), an alternation of rules without
+ * it (`choice-unsuffixed`). Every code but `shape` and `roundtrip` is an error and blocks the import and the Apply.
+ */
 export interface InverseIssue {
-    readonly code: EbnfIssueCode | 'shape' | 'roundtrip';
+    readonly code: EbnfIssueCode | 'shape' | 'roundtrip' | 'choice-suffix' | 'choice-unsuffixed';
     readonly line: number;
     readonly column: number;
     readonly offset: number;
@@ -206,10 +210,21 @@ export function inverseEbnf(text: string): EbnfInverse {
         const e = (r.comments ?? []).find(c => c.attachment.k === 'extends')?.attachment;
         return e?.k === 'extends' ? e.supers : undefined;
     };
+    // R-TXT-116 (P-2026-12-11-1845): the suffix `_` names a choice rule and only that; an expression rule is the choice
+    // rule of a class with operators, and is told by its alternative `"(" X_ ")"`, which the printer always writes.
+    const choiceShaped = (r: EbnfRule): boolean => (r.body.t === 'seq' && r.body.items.length === 0) || r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule'));
+    const exprShaped = (r: EbnfRule): boolean => r.multiline && r.body.t === 'alt' && r.body.alts.some(a => a.t === 'seq' && a.items.length === 3
+        && a.items[0].t === 'quoted' && a.items[0].text === '(' && a.items[1].t === 'rule' && a.items[1].name === r.name && a.items[2].t === 'quoted' && a.items[2].text === ')');
     for (const r of rules) {
         if (r.name === 'Model') continue;
+        if (r.name.endsWith('_') && !choiceShaped(r) && !exprShaped(r)) {
+            issues.push({ code: 'choice-suffix', ...at(r.nameSpan.start), message: `\`${r.name}\` ends in \`_\`, the mark of a choice rule, but its body is not only references to rules: a choice rule is \`${r.name} ::= A | B ;\`, a rule of its own drops the \`_\` (R-TXT-116)` });
+        } else if (!r.name.endsWith('_') && r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')) {
+            const members = r.body.alts.map(a => (a as Extract<EbnfNode, { t: 'rule' }>).name).join(', ');
+            issues.push({ code: 'choice-unsuffixed', ...at(r.nameSpan.start), message: `\`${r.name}\` chooses among rules (${members}), so its name ends in \`_\`: rename the rule to \`${r.name}_\` and use \`${r.name}_\` where one of them can appear (R-TXT-116)` });
+        }
         if (r.multiline) kinds.set(r.name, 'expr');
-        else if (r.name.endsWith('_') && ((r.body.t === 'seq' && r.body.items.length === 0) || r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')))) kinds.set(r.name, 'choice');
+        else if (r.name.endsWith('_') && choiceShaped(r)) kinds.set(r.name, 'choice');
         else kinds.set(r.name, 'object');
     }
     // R-TXT-83 (P-2026-12-06-1940): a choice rule naming one rule, then levels `L ::= N {op N}` or `L ::= {op} N` with
