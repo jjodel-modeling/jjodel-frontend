@@ -260,3 +260,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Table matched. Model view unchanged (7 nodes, 8 solid, 3 dashed, same labels). Dagre was already in the main chunk via megamodelLayout.ts (3c8a9ca0b); Fragments code only in the lazy chunk. Monaco mark kept, but the editor is hidden under Fragments as under Model. Gates: typecheck 0, build 0; opsem green; textual reds: ebnfInverse seed 133 and 5 load timeouts (load ~41) in cascade, ebnfDelta, lowerBound. Two context ceilings.
 **Prompt document name**: 2026-12-10 23:51
+
+## 2026-12-12 — discovery: the fragment form of JjSem and its editing (P-2026-12-12-0036)
+**Prompt**: `claude_2026-12-12_0036_prompt_jjsem_fragment_form_discovery.md`: read-only discovery of a Montages-style fragment form of JjSem (sugar over rule/attr), its desugaring, lists, named exits, the evaluation node, editing as text patches, sharing, code plan, questions
+**Files touched**: `docs/discovery/discovery_2026-12-12_jjsem_fragment_form.md` (`aaa240b64`, `66e307b31`, `c8a5f01ea`, `e2cfbc865`, `ee4cc1a50`, `3043c53d7`, `ffd3dda4d`, `9959ed479`, final commit with §0); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Tiny in five fragments desugars to core that compiles to the same OlProgram as tiny2.opsem on gcd2, gcd2_free and an inline model (scratch test, 9 passed, deleted). General case needs owner equations. Nine slices, S2 the gate; no critical zone. Twelve questions in report §10. Session continued once after the context ceiling.
+**Prompt document name**: 2026-12-12 00:36
