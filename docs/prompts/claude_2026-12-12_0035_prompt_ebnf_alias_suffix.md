@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-0035
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-12 · lane fast · e117a7afe (code) · R-TXT-117 registered (provisional, unattended) · V2 measured in docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md §7 · log entry in docs/log-inbox/codegen.md
 Lane: fast
 Front: codegen
 Depends: P-2026-12-11-1845 (R-TXT-116, merged as 0936e3172)
