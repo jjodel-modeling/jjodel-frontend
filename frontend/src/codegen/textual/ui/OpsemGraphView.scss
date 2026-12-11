@@ -50,6 +50,11 @@
     &--model > .textual-tab__semantics-editor {
         display: none;
     }
+
+    // Fragments view (P-2026-12-10-2351): as the Model view, the cards take the editor's column.
+    &--fragments > .textual-tab__semantics-editor {
+        display: none;
+    }
 }
 
 .opsem-view-pane {
@@ -278,5 +283,148 @@
         margin: 0;
         padding: var(--space-2);
         color: var(--color-text-tertiary);
+    }
+}
+
+// P-2026-12-10-2351: the Fragments view, a scrolling column of cards that wraps when the width allows, each graph at
+// its natural size (no pan, no zoom).
+.opsem-frags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: flex-start;
+    gap: var(--space-3);
+    height: 100%;
+    padding: var(--space-3);
+    overflow: auto;
+    box-sizing: border-box;
+}
+
+.opsem-frag {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 280px;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    overflow: hidden;
+
+    &__head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-1);
+        padding: var(--space-2) var(--space-2) var(--space-1);
+        font-size: var(--text-xs);
+        font-weight: var(--font-medium);
+        color: var(--color-text-tertiary);
+    }
+
+    &__cls {
+        text-transform: uppercase;
+        letter-spacing: var(--tracking-wide);
+    }
+
+    &__binder {
+        font-family: var(--font-mono);
+        color: var(--color-text-secondary);
+    }
+
+    &__kind {
+        margin-left: auto;
+        text-transform: uppercase;
+        letter-spacing: var(--tracking-wide);
+        color: var(--color-text-disabled);
+    }
+
+    &__svg {
+        align-self: center;
+        flex: 0 0 auto;
+    }
+
+    &__entry circle {
+        fill: var(--color-bg-secondary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 1.25;
+    }
+
+    &__self {
+        rect {
+            fill: var(--color-canvas-accent-subtle);
+            stroke: var(--color-canvas-accent);
+            stroke-width: 2;
+        }
+    }
+
+    &__place rect {
+        fill: var(--color-bg-primary);
+    }
+
+    &__block {
+        rect {
+            fill: transparent;
+            stroke: var(--color-border-hover);
+            stroke-dasharray: 5 4;
+        }
+
+        text {
+            fill: var(--color-text-tertiary);
+        }
+    }
+
+    &__exit {
+        circle {
+            fill: var(--color-text-secondary);
+        }
+    }
+
+    &__exit-mark {
+        fill: var(--color-bg-primary);
+        font-weight: 600;
+    }
+
+    &__caption {
+        fill: var(--color-text-tertiary);
+    }
+
+    &__rules {
+        margin: 0;
+        padding: var(--space-1) 0;
+        list-style: none;
+        border-top: 1px solid var(--color-border-secondary);
+        background: var(--color-bg-primary);
+    }
+
+    &__rule {
+        display: flex;
+        gap: var(--space-2);
+        padding: 2px var(--space-2);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        color: var(--color-text-secondary);
+        cursor: default;
+
+        &--on {
+            background: var(--color-canvas-accent-subtle);
+            color: var(--color-text-primary);
+        }
+    }
+
+    &__numeral {
+        flex: 0 0 1.2em;
+        color: var(--color-text-tertiary);
+    }
+
+    &__rule--on &__numeral {
+        color: var(--color-canvas-accent);
+    }
+
+    &__text {
+        padding: 0;
+        background: none;
+        color: inherit;
+        font-family: inherit;
+        font-size: inherit;
+        white-space: pre-wrap;
     }
 }

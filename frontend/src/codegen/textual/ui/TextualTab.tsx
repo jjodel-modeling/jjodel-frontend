@@ -3223,7 +3223,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
         spanMarksRef.current = editor.createDecorationsCollection();
         let pointer: number | null = null;
         let caret: number | null = null;
-        const focus = () => { if (viewRef.current === 'model') setFocusOffset(pointer ?? caret); };
+        const focus = () => { if (viewRef.current !== 'text') setFocusOffset(pointer ?? caret); };
         editor.onDidChangeCursorPosition(e => { caret = editor.getModel()?.getOffsetAt(e.position) ?? null; focus(); });
         editor.onMouseMove(e => { pointer = e.target.position ? editor.getModel()?.getOffsetAt(e.target.position) ?? null : null; focus(); });
         editor.onMouseLeave(() => { pointer = null; focus(); });
@@ -3236,7 +3236,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
     const linked = graphText === draft;
     const modelReason = !modelId || !objects ? 'Open a model of this language to see its run graph' : null;
     useEffect(() => {
-        if (view === 'model' && !graphUi) void import('./OpsemGraphView').then(m => setGraphUi(m));
+        if (view !== 'text' && !graphUi) void import('./OpsemGraphView').then(m => setGraphUi(m));
         // The split changes the editor's width: Monaco measures again.
         const frame = requestAnimationFrame(() => editorRef.current?.layout());
         return () => cancelAnimationFrame(frame);
@@ -3253,7 +3253,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
     };
     const views: readonly { view: SemanticsView; label: string; icon: string; title: string; disabled: string | null }[] = [
         { view: 'text', label: 'Text', icon: 'bi-file-text', title: 'The semantics text only', disabled: null },
-        { view: 'fragments', label: 'Fragments', icon: 'bi-puzzle', title: 'Coming in the next slice', disabled: 'Coming in the next slice' },
+        { view: 'fragments', label: 'Fragments', icon: 'bi-puzzle', title: 'One control-flow fragment per statement class, beside the text', disabled: null },
         { view: 'model', label: 'Model', icon: 'bi-diagram-3', title: 'The positions the run of this model walks, beside the text', disabled: modelReason },
     ];
 
@@ -3277,7 +3277,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                     </span>
                 )}
             </div>
-            <div className={'opsem-view-split' + (view === 'model' && modelId && objects ? ' opsem-view-split--model' : '')}>
+            <div className={'opsem-view-split' + (view === 'model' && modelId && objects ? ' opsem-view-split--model' : '') + (view === 'fragments' ? ' opsem-view-split--fragments' : '')}>
                 <div className="textual-tab__semantics-editor">
                     <Editor width="100%" height="100%" language={OPSEM_LANGUAGE_ID} defaultValue={stored} theme={ui.TEXTUAL_THEME_ID}
                             beforeMount={monaco => { ui.registerTextualMonaco(monaco); registerOpsemMonaco(monaco); }}
@@ -3289,6 +3289,13 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                             <graphUi.OpsemGraphView text={graphText} mm={mm} objects={objects} modelId={modelId}
                                                     focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan} />
                         ) : 'Loading the Model view'}
+                    </div>
+                )}
+                {view === 'fragments' && (
+                    <div className={'opsem-view-pane' + (graphUi ? '' : ' opsem-view-pane--loading')}>
+                        {graphUi ? (
+                            <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan} />
+                        ) : 'Loading the Fragments view'}
                     </div>
                 )}
             </div>

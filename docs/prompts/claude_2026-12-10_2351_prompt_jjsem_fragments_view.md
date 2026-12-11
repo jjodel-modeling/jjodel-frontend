@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-10-2351
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-11 · lane jjsem-fragments-view · 755f2d62f, 02f7f2278 · fragments and cross-check (gcd2, gcd2_free, inline) green, view probed ALL GREEN, R-OPS-22..24 provisional unattended, ticket attr spans (low)
 Lane: full (more than 3 files)
 Front: object-layer
 Depends: P-2026-12-10-2350 (Model view labels: must be merged, this lane builds on its `place`), P-2026-12-10-2045 (Model view, cc4d98b38), P-2026-12-10-1900 (discovery, 1ed8f7d4b)
@@ -84,3 +84,10 @@ Out of scope: `opsemCompile.ts`, `opsemParse.ts`, `opsemTypes.ts`, `opsemGraph.t
 ## RIFERIMENTI
 
 `docs/discovery/discovery_2026-12-10_jjsem_fragments_view.md`; `docs/decisions.md` R-OPS-13..21; `docs/prompts/claude_2026-12-10_2045_prompt_jjsem_model_view.md` and `claude_2026-12-10_2350_prompt_jjsem_model_labels.md`; `frontend/src/model/opsem/__tests__/opsemGraph.test.ts` (the fixture loading to reuse). The mockup canvas https://claude.ai/artifact/AXx37Ntzr4DQrLsvksSUUW (artboards «While: control-flow fragment and JjSem text» and «Fragments of Assign, Block and If») is not reachable from a lane: the section «The view» carries what matters of it.
+
+## Notes after P-2026-12-10-2350 (added by the chat on 2026-12-11, before the launch)
+
+- The labels lane is merged (28d03fb48). In `OpsemGraphView.tsx` labels are drawn in their own layer above all paths, with class `opsem-graph__tag` and a `data-edge` key; they are no longer children of their edge's group. `place(graph, label)` kept its signature and runs dagre twice (the gap of a label from its edge grows with the slant of the edge). Label boxes are measured in the label's font. Fit is capped by the canvas width and may go below scale 1.
+- Log entries go to `docs/log-inbox/object-layer.md`, as the `log-entry` skill requires, not to `docs/claude-code-log.md`.
+- Decision rows: the header parentheses hold only the standard fields, in this order: `(2026-12-11, provisional, unattended, evidence: <class>, verified: <how>, reversible: trunk)`. Anything else goes after the closing parenthesis. A free-text header breaks `docs-digest` (it did for R-OPS-21, fixed in 20a70b064). Run `scripts/gates/__tests__/docsDigest.test.ts` and `decisionsQuery.test.ts` after writing R-OPS-22..24.
+- Known reds on the trunk now also include `ebnfInverse.test.ts` on seed 133 (A1, A2): ticket logged by P-2026-12-10-2350.
