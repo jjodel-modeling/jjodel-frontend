@@ -507,7 +507,70 @@ A it is worse by one position per subexpression. Tiny stays in B (F7).
 
 ## 7. Q6 Editing as text patches
 
-(pending)
+### 7.1 What the parser keeps today (read)
+
+Offsets exist: `OpsemSpan` is `{ start, end }`, 0-based, `end` exclusive (`opsemTypes.ts:16-20`, R-OPS-20). Only rules
+carry it: `span` from `rule` to the last effect and `guardSpan` (`opsemTypes.ts:94-99`, `opsemParse.ts:187-188`).
+Expressions carry a start `at` only, and a binary expression's `at` is its operator (log inbox, object-layer, entry of
+P-2026-12-10-2045 notes, line 199). `attr` declarations carry no span: open ticket «Spans on attr declarations»
+(`docs/log-inbox/object-layer.md:246-247`, read).
+
+### 7.2 The edit operations and their patches (proposal)
+
+Every edit of the card is one replacement `{ start, end, text }` on the semantics text, computed from spans of the
+fragment form. The form is the source (F9); the generated core is never edited, never shown as text, and has no spans
+of its own beyond the `at` of the item it came from.
+
+| Edit on the card | Text patch | Spans it needs |
+|---|---|---|
+| add an arc from a step source | insert `\n  x -> T` before the fragment's `}`, indented as the previous item | fragment `close` (the `}`), previous item's start column |
+| add a wiring arc (`final(x.f) -> T`) | the same insertion | the same |
+| retarget an arc | replace the target's text with the new target's text | item `target` |
+| delete an arc | delete the item's span through the end of its line when the line holds nothing else, else the item's span only | item `span`, line bounds from the text |
+| edit a guard | replace `[ ... ]`'s inside; add `[g]` after the target when there is none; delete `[ ... ]` with its leading space | item `guard` (the brackets), item `target` end |
+| edit an effect list | replace `/ ...` to the item's end; add ` / e` after the guard or target; delete it | item `effects` |
+| turn a step into a test | replace the item's target-guard tail with `test e { true -> T1 ; false -> T2 }` | item `target` start, item `span` end |
+| edit a test or a branch | the same as guard and target, on the `test` expression and the branch spans | `test`, each branch's `target`, `effects` |
+| add a catch | insert `E(x.f) -> T` as an item; add `raises E` to the raising fragment's head if absent | fragment `close`; fragment `head` end (after the binder or the last `raises` name) |
+| add a computed target | replace a target with `{ expr }`, the expression typed in an inline box | item `target` |
+| add a fragment for a class | append `fragment C x {\n}` after the last fragment | last fragment `span` |
+
+Spans the parser must keep, all optional and additive like R-OPS-20 (rule 11): on a fragment, `span`, `head` and
+`close`; on an item, `span`, `source`, `target`, `guard`, `effects`; on a test, `test` and each branch's `span`,
+`target`, `effects`. Expression ends are not needed: every patch replaces a whole delimited part (a target up to `[`,
+`/` or the line end, a guard between brackets, effects to the item end), and the item `span` ends at the last token,
+as the rule `span` does with `tokenEnd` (`opsemParse.ts:187`). The `attr` span ticket is independent of the form: the
+core `attr` declarations a hand-written semantics keeps still need it for the hover of R-OPS-24, and a fragment-style
+semantics does not, because the card points to its items, not to generated equations.
+
+### 7.3 What survives (worked)
+
+- **Comments and layout.** A patch replaces only the span of the part it edits; everything outside it, comments
+  included, is untouched. The lexer skips `--` comments (`opsemParse.ts:43`, read), so the parser cannot attach them, but no patch needs to: a comment
+  on the line of a deleted arc is lost with the line only when the delete rule above removes the whole line, and the
+  rule removes the whole line only when the item fills it, comment excluded. The safe form: delete the line only when,
+  after the item, the rest of the line is whitespace.
+- **Order.** Insertions go at the end of the fragment, never sorted. One consequence: rule numbers are text order
+  (`opsemParse.ts:188`) and appear in OL operation names (`r<k>_<id>`, `opsemCompile.ts:86`), so inserting a step in
+  an earlier fragment renumbers every later rule. Nothing persists op names today (the trace is recomputed each run),
+  but a saved run or a property naming an operation would break. Question in §10.
+- **Undo.** The patch is applied through Monaco's `executeEdits` on the editor of `SemanticsEditor`
+  (`TextualTab.tsx:3216-3228`, `onMount`, read), so it joins the editor's undo stack and the `onChange` that keeps the
+  draft (`TextualTab.tsx:3118`, `3284`, read) runs as for typing. No second source of truth.
+- **Invalid intermediate states.** A patch is built from the last parse that succeeded; when the text does not parse,
+  the card is read-only and says why (worked).
+
+### 7.4 Where node positions live (proposal)
+
+| Option | Cost | Survives text edits |
+|---|---|---|
+| automatic layout only (dagre, already used by `OpsemGraphView.tsx`, read by grep) | none | yes, trivially; the drawing moves when the text changes |
+| in the text as annotations (`@at(120, 40)` on an item) | grammar for annotations, a patch on every drag, noise in a text people write by hand | yes |
+| beside the text: a map node key to position, in the same metamodel annotation that holds the semantics text (R-OPS-10) | one more JSON field, keyed by the node keys the fragments view already computes (`opsemFragKey`, `opsemFragments.ts:43`) | a key that disappears drops its position; a renamed binder drops all positions of its fragment |
+
+Recommended: automatic layout only in v1. A fragment has a handful of nodes; positions are worth storing when cards
+grow, and then beside the text, never in it, because F9 makes the text the source and a drag is not an edit of the
+semantics.
 
 ## 8. Q7 Sharing
 
