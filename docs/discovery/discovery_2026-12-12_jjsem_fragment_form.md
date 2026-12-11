@@ -574,7 +574,63 @@ semantics.
 
 ## 8. Q7 Sharing
 
-(pending)
+### 8.1 The two lookups of the core (read)
+
+- **Equations go to the most specific class**: `call` picks the equation whose parameter class is the most specific
+  superclass of the argument's class (`opsemCompile.ts:298-305`).
+- **Rules go to every conforming instance**: the compiler instantiates each rule on every object whose class conforms
+  to the rule's class (`opsemCompile.ts:610-612`, `m.isA(this.cls(id), r.cls)`). A rule on an abstract class and a
+  rule on its subclass both fire on an instance of the subclass.
+
+### 8.2 Fragments on abstract classes, inherited by source (proposal)
+
+A fragment may sit on an abstract class, over the features the class declares. A subclass inherits its superclass's
+fragment **item by item, keyed by the item's source**: `initial`, the binder (all the steps from it, the test included,
+as one group), each `final(x.f)`, each `E(x.f)`. A subclass fragment that writes a source replaces the inherited items
+with that source; the others it inherits, with the binder renamed. A subclass with no fragment of its own inherits all
+of it. A class that is neither has hand-written rules (F1).
+
+Worked, on a language with `while` and `do ... while`, both under an abstract `Loop` that owns `body`:
+
+```
+fragment Loop l {                         -- the wiring every loop shares
+  final(l.body)    -> l
+  break(l.body)    -> final
+  continue(l.body) -> l
+}
+
+fragment While w {                        -- inherits the three items of Loop
+  w -> test eval(w.cond) { true -> w.body ; false -> final }
+}
+
+fragment DoWhile d {                      -- inherits them too; enters by the body
+  initial -> d.body
+  d -> test eval(d.cond) { true -> d.body ; false -> final }
+}
+```
+
+### 8.3 Desugaring against the two lookups (worked)
+
+- **Structural items** (`initial`, `final(x.f)`, `E(x.f)`) desugar to equations or `case s.owner` arms, so they can
+  stay on the abstract class: one arm `Loop l: l` in `final(Stmt s)`, one `Loop l: final(l)` in `break(Stmt s)`, and
+  an override arm of a subclass is sorted before it (most specific owner first, §3.1), which is exactly the
+  equations' lookup. Nothing is copied.
+- **Steps** must not stay on the abstract class: a `rule Loop l` would fire on every loop, next to the subclass's own
+  rules, and the two would be a nondeterminism warning at best and a wrong program at worst. The desugarer emits the
+  steps on each **concrete** class that inherits them, with the binder of that class, as if written there; a concrete
+  class that writes its own binder group gets only its own. Order: the generated rules of an inherited group go in
+  the place of the concrete class's fragment, or after the abstract fragment for a class with none (text order of
+  §3.1).
+- **Checks.** A concrete control class with no step group, inherited or written, is a class whose instances `pc`
+  reaches and leaves never: an error «`DoWhile` has no step» (worked). An abstract fragment that names a feature
+  only some subclasses have cannot happen, since features are inherited downward.
+
+Tiny is unaffected: `Stmt` owns no slot, and every fragment is on a concrete class (`tiny2.ebnf:6-9`, read).
+
+The alternative, whole replacement (a subclass fragment replaces the superclass fragment entirely), is simpler and
+cannot share a loop's catches between `While` and `DoWhile` without writing them twice. The stricter alternative, an
+error when a class with a fragment has a subclass with another, forbids the `Loop` example above. Recommended:
+inheritance by source; question in §10.
 
 ## 9. Q8 Code
 
