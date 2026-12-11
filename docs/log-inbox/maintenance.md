@@ -99,3 +99,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: GO by Alfonso 2026-12-10 22:37 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-side-switch-extent
 **Notes**: The 1325 approach key fired only on detours; at img1 scale (canvas = screenshot / 2) the pass-1 route of `transition` is direct, so the partner centre sorted it leftmost (report §3.2). Real code equals the Phase 1 prototype KN row on 16 scenes; grid10 73 -> 70, grid40 1204 =. Bench, interleaved A/B x3, medians within noise (body of `b2af99646`). Petri net (item 4) not addressed: separate lane, opened by the chat.
 **Prompt document name**: 2026-12-10 20:10
+
+## 2026-12-11 — fix: parallel corridors 16 px apart and nested (P-2026-12-11-1050)
+**Prompt**: `claude_2026-12-11_1050_prompt_lane_spacing_nesting.md`, two-phase lane full: in Alfonso's Petri net metamodel the corridors of `transition` and `arcTP` run 8 px apart, and `arcTP` takes the inner one and crosses `transition`. GO 12:10: gap 16, nesting in a shared corridor, KN tie-break on equal run end, cap stays 10 (separate lane), three test values.
+**Files touched**: Phase 1 `344ca8967`: `docs/discovery/discovery_2026-12-11_lane_gap_nesting.md`. Phase 2 `274b51d4f`: `frontend/src/components/editor-v2/utils/edgeLanes.ts`, `frontend/src/components/editor-v2/utils/handlePosition.ts`, `frontend/src/components/editor-v2/utils/__tests__/laneGapNesting.test.ts` (new), values only in `edgeLanes.test.ts`, `approachSideSwitch.test.ts`, `nodeLocalSwap.test.ts`. Uncommitted (RC-17): this entry, the prompt Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. New test 6/6 (4 red before); vitest src/components/editor-v2 5085/5086, the red one `dataManagerPicker.test.ts`, red on the clean tree too; three existing values changed as the GO listed; typecheck exit 0; build exit 0. Wider corridors and the new order are visible only on screen.
+**Out-of-scope changes**: yes. Six files in the code commit, all named by the GO (RC-11); nothing outside that list.
+**Layer Impact Report**: not-required
+**Smoke visivo**: GO by Alfonso 2026-12-11 18:49 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-lane-gap-nesting
+**Notes**: Real code equals the Phase 1 prototype (nest16, shift <= 9) on 24 scenes. Crossings 1618 -> 1574, pairs < 8 px 420 -> 370 (non-grid 29 -> 6); grid10 63 -> 62, grid40 1204 -> 1170, grid20 305 -> 306 (+1, measured in Phase 1); x300 one more short end (3 -> 4) with crossings 4 -> 1. Bench grid10 warm 3.02..3.27 ms vs 3.10..3.39. The test names in the two grid tests still say 1204.
+**Prompt document name**: 2026-12-11 10:50

@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-11-1050
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: Phase 1 eseguita
+Status: eseguito 2026-12-11, lane lane-gap-nesting, Phase 2 committed 274b51d4f
 Depends: none (node-local-repair merged, 6a0842f9f)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-11 10:45: «evitiamo situazioni tipo quella degli archi rossi dove le linee sono quasi sovrapposte»
 
