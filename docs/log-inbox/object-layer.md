@@ -242,3 +242,21 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Ticket**: `src/codegen/textual/__tests__/ebnfInverse.test.ts` fails `A1 on 200 seeds` and `A2 on 200 seeds` on seed 133. It is deterministic: red alone and red on the trunk tip `4f2a848a0` (measured in `~/jjodel-release`, clean tree). It is not in the list of known trunk reds of P-2026-12-10-2350.
 **Priority**: medium
 **Found in**: P-2026-12-10-2350
+
+## 2026-12-11 — ticket: Spans on attr declarations, so a Fragments dashed edge can point to its equation
+**Ticket**: `attr` declarations of a JjSem text carry no source span (R-OPS-20 added spans to rule declarations and guards only), so in the Fragments view a dashed edge names its attribute and, in the tooltip, the equation arm it comes from, but cannot point to that equation in the text or light it on hover as the mockup does (R-OPS-24). Fix: optional start and end offsets on `attr` declarations and their equations in `opsemTypes.ts` and `opsemParse.ts` (additive, as R-OPS-20), then the hover link in `OpsemFragmentsView`.
+**Priority**: low
+**Found in**: P-2026-12-10-2351
+
+## 2026-12-11 — feat: JjSem Fragments view, slice 2 (P-2026-12-10-2351)
+**Prompt**: `claude_2026-12-10_2351_prompt_jjsem_fragments_view.md`: one control-flow fragment per statement class of a JjSem semantics, from the text and the metamodel alone, composed and cross-checked against `opsemGraph` (R-OPS-13); the Fragments view in `SemanticsEditor`; R-OPS-22..24.
+**Files touched**: `755f2d62f`: `opsemFragments.ts`, `__tests__/opsemFragments.test.ts`. `02f7f2278`: `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `TextualTab.tsx` (`SemanticsEditor` only). Docs commit: R-OPS-22..24 in `decisions.md`, the Status flip, 8 crops `jjsem_fragments_view_*.png`, this entry and its ticket.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Table matched. Model view unchanged (7 nodes, 8 solid, 3 dashed, same labels). Dagre was already in the main chunk via megamodelLayout.ts (3c8a9ca0b); Fragments code only in the lazy chunk. Monaco mark kept, but the editor is hidden under Fragments as under Model. Gates: typecheck 0, build 0; opsem green; textual reds: ebnfInverse seed 133 and 5 load timeouts (load ~41) in cascade, ebnfDelta, lowerBound. Two context ceilings.
+**Prompt document name**: 2026-12-10 23:51

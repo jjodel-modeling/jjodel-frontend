@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-10-2351
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito 2026-12-11 · lane jjsem-fragments-view · 755f2d62f, 02f7f2278 · fragments and cross-check (gcd2, gcd2_free, inline) green, view probed ALL GREEN, R-OPS-22..24 provisional unattended, ticket attr spans (low)
 Lane: full (more than 3 files)
 Front: object-layer
 Depends: P-2026-12-10-2350 (Model view labels: must be merged, this lane builds on its `place`), P-2026-12-10-2045 (Model view, cc4d98b38), P-2026-12-10-1900 (discovery, 1ed8f7d4b)
