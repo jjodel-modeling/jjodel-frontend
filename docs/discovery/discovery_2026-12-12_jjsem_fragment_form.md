@@ -634,7 +634,57 @@ inheritance by source; question in §10.
 
 ## 9. Q8 Code
 
-(pending)
+### 9.1 Where the form enters (read)
+
+The text is parsed in four places: `lintOpsem` (`opsemCompile.ts:128-132`), `compileOpsem` on a string
+(`opsemCompile.ts:244-248`), and twice in `OpsemGraphView.tsx` (`:241` for the Model view, `:635` for the Fragments
+view); `textDebug.ts:27` reads only the `control` declaration. Every consumer downstream of the parse takes an
+`OpsemSpec` (`opsemFragments(spec, mm, text)`, `opsemFragments.ts:373`; `opsemGraph(result, spec, text)`,
+`opsemGraph.ts:105`). So the desugarer is one function `desugarOpsem(spec, mm) -> { spec, origin, diagnostics }`
+called right after the parse; the checker and the compiler see only the core, as F1 asks.
+
+### 9.2 Module by module (proposal)
+
+| Module | Reused | Changes |
+|---|---|---|
+| `opsemTypes.ts` | every type of the core | additive (rule 11): an `OpsemDecl` kind `fragment` with items, the `start C p` short form, optional spans of §7.2; `OPSEM_KEYWORDS` (`:109`) gains `fragment raises test initial final` |
+| `opsemParse.ts` | lexer, expression parser, recovery at a head | `{ } /` in the punctuation (`:21`), the `fragment` head in the heads (`:24`), the item parser, spans; `initial` and `final` callable like `eval` (`:293`) |
+| new `opsemDesugar.ts` | none | §3.1, §4, §5, §8 as one pass: slots from the metamodel (F6), rules in text order, arms most specific first, the default initial once, the exit walk and its checks, the origin map |
+| `opsemCheck.ts` | all of it, on the core | the checks of the form live in the desugarer (they need the metamodel's containment); the checker gets one: `initial` and `final` not written by hand for a class that has a fragment (F1) |
+| `opsemCompile.ts` | all of it | `lintOpsem` and `compileOpsem` call the desugarer; with owner equations (§3.1 (a)), about 20 lines in `call` |
+| `opsemFragments.ts` | the composition and the chase (`resolve`, `:519-548`) | reads the fragments from the form instead of deriving them from equations, when the text has a `fragment`; keeps derivation for a hand-written semantics; the cross-check of R-OPS-13 compares the composition of the written fragments with the compiled program |
+| `opsemGraph.ts` | all | skips the attribute `initial` among the statics (§3.3 finding 1); groups the two rules of a `test` by the origin map |
+| `OpsemGraphView.tsx` | both views, dagre | the initial dot and the final bull's eye (F8), the pill of B (§6.4), then the editing affordances |
+| `TextualTab.tsx` (`SemanticsEditor`) | the editor, its undo and draft | applies a patch with `executeEdits` (§7.3) |
+| `opsemMonaco.ts` | the Monarch | none of its own: it takes `OPSEM_KEYWORDS` (`opsemMonaco.ts:13`), so the new keywords color themselves; `{ } /` in its brackets and operators |
+
+`opsemModel.ts`, `opsemProps.ts`, `opsemSmv.ts` and the OL back end do not change: they see the core.
+
+### 9.3 Slices, in order (proposal)
+
+| Slice | Files (fewer than ten) | Closes with |
+|---|---|---|
+| S1 parse the form | `opsemTypes.ts`, `opsemParse.ts`, `opsemParse.test.ts` | tests: §2.3 parses to the expected declarations with spans; errors on a guard on a structural arc; the old fixtures parse unchanged |
+| S2 desugar Tiny | new `opsemDesugar.ts`, `opsemCompile.ts`, new fixture `tiny2/tiny2.frag.opsem`, new `opsemDesugar.test.ts` | the scratch test of §3.3 made permanent: same `OlProgram` as `tiny2.opsem` on gcd2, gcd2_free and the inline model; the `tiny2.oracle.test.ts` run on the fragment text too |
+| S3 the Fragments view reads the form | `opsemFragments.ts`, `opsemFragments.test.ts` | the fragments of §2.3 read as written, no ghost; the cross-check against the compiled program passes on Tiny |
+| S4 the views draw the form | `opsemGraph.ts`, `opsemGraph.test.ts`, `OpsemGraphView.tsx`, its `.scss` | `initial` is not a static edge; the two rules of a test share an origin; visual smoke on gcd2 (dot, bull's eye, pill) |
+| S5 named exits | `opsemDesugar.ts`, `opsemDesugar.test.ts`, new fixture `tiny3/` (ebnf with Break and Continue, the opsem, a loop model, an uncaught model) | break and continue resolve as in §5.2; the language warning and the program error of §5.3 with their messages |
+| S6 owner equations | `opsemTypes.ts`, `opsemParse.ts`, `opsemCheck.ts`, `opsemCompile.ts`, `opsemFragments.ts`, their tests | a `For` with `step` and `body` wired differently; a hand-written owner of fragment-style children |
+| S7 Monaco | `opsemMonaco.ts` | the keywords and `{ } /` are tokens; lint markers land on fragment items |
+| S8a patches, pure | new `opsemPatch.ts`, new `opsemPatch.test.ts` | each operation of §7.2 on the Tiny text: the patched text parses, the edit is the only difference, comments and blank lines survive |
+| S8b editing UI | `OpsemGraphView.tsx`, `TextualTab.tsx` | manual: an edit on the card is one undo step in the editor; an unparsable text makes the card read-only |
+
+S1 to S3 deliver the form without any change to what a user sees, and S2 is the gate: if the equality does not hold,
+nothing after it starts. S6 is independent of S3 to S5 and can move earlier if a language needs two-slot owners.
+Inheritance of §8 rides in S2 or a slice after S5, once a fixture has an abstract control class with slots; Tiny has
+none.
+
+### 9.4 Critical zone (read)
+
+None. No slice touches a file of `CLAUDE.md` §3.1: the opsem modules are under `frontend/src/model/opsem/`, the views
+under `frontend/src/codegen/textual/ui/`; neither is the sync layer, the D-L proxy, `VersionFixer.tsx`, `DV.tsx` or
+`defaultViewTemplate.ts`, and no slice changes persisted project state beyond the semantics text it already stores
+(stored layout, if ever chosen, is a new optional field and needs no migration).
 
 ## 10. Q9 Risks and questions for Alfonso
 
