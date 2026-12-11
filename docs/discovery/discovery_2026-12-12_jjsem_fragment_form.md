@@ -688,4 +688,47 @@ under `frontend/src/codegen/textual/ui/`; neither is the sync layer, the D-L pro
 
 ## 10. Q9 Risks and questions for Alfonso
 
-(pending)
+### 10.1 Risks (worked)
+
+| Risk | Where | Mitigation |
+|---|---|---|
+| The order of generated `case` arms decides the semantics (first arm that conforms wins) | §3.1, §8.3 | sort most specific owner first, then text order; test an override arm in S2 or the inheritance slice |
+| Diagnostics of generated declarations land on text that does not exist | §3.1, §5.3 | every generated declaration carries the `at` of its item; the desugarer's own messages for uncaught exits and missing wiring |
+| Inserting a step renumbers every later rule, and with it OL operation names | §7.3 | harmless while nothing persists op names; question 5 |
+| The Fragments view and the compiled program drift (the view reads the form, the program the core) | §9.2 | the cross-check of R-OPS-13 kept, on the composition of the written fragments |
+| `case s.owner` cannot wire two single slots of one owner differently, nor a hand-written owner | §3.1 | owner equations (question 1); the checker says so until then |
+| Mixed lists leave early | §4.4 | question 9 |
+| A multiplies the configuration space | §6.3 | B stays the default; question 10 |
+
+### 10.2 Questions
+
+1. **Owner equations** (`attr final(For f . step) = f`) as a core extension, or the `.slot` primitive, or neither for
+   now?
+   Recommended: owner equations, in slice S6, after Tiny works without them.
+2. **The default initial.** On a position class, may a fragment omit `initial -> x` (the initial is the position)?
+   Recommended: yes; the frame (`Program`) and classes entered elsewhere (`DoWhile`) write it.
+3. **Single-slot wiring.** Must `final(i.then) -> final` be written, or does an unwired single slot default to the
+   owner's final?
+   Recommended: written, in v1; an unwired slot is an error of the language check, which catches a forgotten loop-back.
+4. **Notation of B.** A pill joined to the position, or the UML choice diamond?
+   Recommended: the pill; a diamond is a pseudostate in UML and reads as a place `pc` could be at, which F7 forbids.
+5. **Rule numbering.** Accept that editing renumbers rules and OL operation names?
+   Recommended: accept in v1; when runs or properties start naming operations, name generated rules by origin
+   (`While_test_true`) instead of by number.
+6. **R-OPS-14 and R-OPS-17.** Amend R-OPS-14 to «`initial` and `final` are reserved and normative; `entry`, `exit`,
+   `next` are free», and R-OPS-17 to «fragments are editable; the text is the source; an edit is a text patch».
+   Recommended: ratify both in this wording, with this report as the evidence.
+7. **Layout.** Automatic only, or stored positions?
+   Recommended: automatic only in v1; stored later beside the text in the metamodel annotation, never in it.
+8. **Sharing.** Inheritance by source (§8.2), whole replacement, or an error on two fragments in one hierarchy?
+   Recommended: inheritance by source, steps emitted on the concrete classes.
+9. **Mixed lists.** Tighten F6: a many-valued feature is a list slot only when typed by the control class or a
+   subclass of it?
+   Recommended: yes; it excludes mixed lists by construction, and no fixture has one.
+10. **Option A.** Keep it designed but unbuilt?
+    Recommended: yes; build it only when a language asks, in the shallow form, with the F6 refinement of §6.2 and the
+    state on a `Cond` subclass.
+11. **`finally`.** Out of the first version?
+    Recommended: yes (§5.4); named exits without `finally` first.
+12. **Effect separator.** `/` as in UML transition labels?
+    Recommended: yes; `do` is JjEL's, and `/` cannot start an expression, so items need no separator.
