@@ -270,11 +270,169 @@ So positions, operation names, guards and writes are identical. Three side findi
 
 ## 4. Q3 Lists
 
-(pending)
+### 4.1 Implicit sequencing (proposal; measured on the inline model)
+
+Yes: a many-valued containment of control type (F6) is sequential by default, and the fragment writes only where the
+list is entered and where its end goes. The three implicit wirings are the ones §3.1 already generates:
+
+| Implicit wiring | Core it generates | Status |
+|---|---|---|
+| the list's initial is its first element's initial | `attr initial(block K b) = case b.first of K t: initial(t) ; else: final(b)` | measured, §3.3 |
+| an element's final is the next element's initial | the arm `C x: (case s.following of K t: initial(t) ; else: final(x.f))` of `final(K s)` | measured, §3.3 |
+| the last element's final is the list's final | the `else` of the same arm | measured, §3.3 |
+| an empty list passes through: its initial is its final | the `else` of `initial(block K b)` | measured: the inline model has an empty block, 10 positions, equal programs |
+
+`Block` and the `Program` frame then read (§2.3):
+
+```
+fragment Block k   { k -> k.stmts          final(k.stmts) -> final }
+fragment Program p { initial -> p.body     final(p.body) -> done }
+```
+
+### 4.2 Writing it out instead (worked)
+
+Written out, the flow inside a list is not one arc per element, because a fragment is per class and the elements are
+per instance: there is no `k.stmts[1]` in the language, and `opsemFragments.ts` already treats a list as a single
+place with `first` and `following` (`opsemFragments.ts:530-536`). So «writing it out» means a quantified item, which
+would have to be invented and written the same way in every list-owning fragment:
+
+```
+fragment Block k {
+  k -> k.stmts
+  final(each k.stmts) -> following(k.stmts)   -- every element to the next, the last one to ...
+  final(last k.stmts) -> final                -- ... the list's end
+  empty(k.stmts) -> final                     -- and the empty list
+}
+```
+
+Four items per list instead of two, three of them identical in every sequential language, and three new words (`each`,
+`last`, `empty`) for no extra meaning. `Program` would need the same four. The implicit form is shorter and has no
+case it cannot say that the explicit one can, except a non-sequential list.
+
+### 4.3 Deviations (proposal)
+
+The only deviation a v1 needs is a list whose elements do not flow into each other: the arms of a `switch` without
+fall-through, the alternatives of a nondeterministic choice. It is written with one keyword on the wiring item:
+
+```
+fragment Switch s {
+  s -> test ... { ... }                        -- the entry into an arm, computed
+  final(each s.arms) -> final                  -- every arm leaves the switch; no element-to-element flow
+}
+```
+
+Desugaring: `final(each x.f) -> T` emits the arm `C x: ⟦T⟧` of `final(K s)` instead of the `case s.following` arm,
+and no `final(block ...)` arm. It is the only extra word, and Tiny does not use it (worked).
+
+### 4.4 A caveat on mixed lists (worked)
+
+`case s.following of K t: ... ; else: ...` takes `else` when the next element is not of the control class `K`. In a
+list that mixes control and non-control elements (declarations and statements in one block, as in C), a statement
+followed by a declaration would leave the list early. Tiny keeps them apart (`tiny2.ebnf:2`, read: `Program` has its
+declarations and its body as two features), so it does not arise. The fix, when a language needs it, is a primitive
+«next control element» or the rule F6 tightened: a list is a slot only when its feature is typed by the control class
+or a subclass, which excludes mixed lists by construction. Recommended in §10.
 
 ## 5. Q4 Named exits
 
-(pending)
+### 5.1 Tiny with `break` and `continue`, on paper (worked; the desugared core measured)
+
+Grammar lines added to `tiny2.ebnf` (paper):
+
+```ebnf
+Break     ::= "break" ; (* extends Stmt *)
+Continue  ::= "continue" ; (* extends Stmt *)
+Stmt_     ::= While | If | Assign | Block | Break | Continue ;
+```
+
+Fragments added or changed against §2.3:
+
+```
+fragment Break b raises break {
+  b -> break                       -- a step: pc leaves b through the exit 'break'
+}
+
+fragment Continue c raises continue {
+  c -> continue
+}
+
+fragment While w {
+  w -> test eval(w.cond) {
+    true  -> w.body
+    false -> final
+  }
+  final(w.body)    -> w
+  break(w.body)    -> final        -- catch: a break inside the body leaves the loop
+  continue(w.body) -> w            -- catch: a continue goes back to the test
+}
+```
+
+`Program`, `Block`, `Assign`, `If` are unchanged: they do not catch, so they let both exits pass.
+
+### 5.2 Declaration, catch, propagation (proposal)
+
+- **Declaration.** `raises E` on the fragment that starts the exit; the step `x -> E` targets it. An exit name is
+  declared once per semantics by being raised; a catch of a name nobody raises is an error (worked).
+- **Catch.** `E(x.f) -> T`, a structural arc: no guard, no effect (§2.2).
+- **Propagation.** A fragment that has a control slot and no catch of `E` on it passes `E` up: the owner's exit `E` is
+  its own exit `E`. Nothing is written for it.
+
+Desugaring of §5.1 (worked; the same text was compiled in the scratch run, §3.3 evidence):
+
+```
+rule Break b:    pc = b -> pc := break(b)
+rule Continue c: pc = c -> pc := continue(c)
+attr break(Stmt s)    = case s.owner of While w: final(w) ; Block k: break(k) ; If i: break(i)
+attr continue(Stmt s) = case s.owner of While w: w        ; Block k: continue(k) ; If i: continue(i)
+```
+
+The resolution is static and per instance: `break(b)` is an attribute, evaluated at compile time on `b`, walking the
+owners one arm at a time until a `While` catches it. Measured in the scratch run on a Tiny+Break+Continue model: the
+break inside an `if` inside the block of a while resolves, through `If` and `Block`, to `done` by `final(w)` (the while is the last statement of the program);
+the continue, placed the same way, resolves to the `While` position.
+
+### 5.3 The two checks (proposal; the program case measured)
+
+- **On the language, a warning.** Over the containment graph of classes (a class `D` may sit in `C.f` when `f` is typed
+  by a superclass of `D`), for each raised exit `E`, walk upward from the raising class through classes that pass `E`;
+  if the walk reaches the frame class (the `start` class) or a class nobody contains, warn: «`break` can escape from
+  `Break` through `Block`, `If`, `Program`». Tiny with §5.1 gets this warning, rightly: `program { break }` is a
+  well-formed Tiny program.
+- **On a program, an error.** Per instance of a raising class whose walk of the owners ends without a catch. Today it
+  shows up only as the generic diagnostic of the generated equation: measured, `no-equation` «'case' has no arm for
+  Program and no else», at the generated line. The desugarer must report it on the `raises` item and the instance:
+  «uncaught `break` from b3 (line 4 of the model): no enclosing fragment catches it». Two ways: map the diagnostic of
+  the generated equation by its `at` (it already carries the fragment item, §3.1), or run the owner walk itself in the
+  desugarer's model pass before compiling. Recommended: the second, because the message names the exit and the
+  instance, not the `case`.
+
+### 5.4 `finally` (worked; out of v1)
+
+`try S finally F` changes a catch from a place into a piece of state. Whatever leaves `S` (normally, by `break`, by
+`continue`, by a `return` with a value) must run `F` first and then carry on to where it was going, and that
+destination is no longer a function of the instance alone: the same `F` ends in different places depending on why it
+was entered. So it needs:
+
+1. a state variable per `Try` instance holding the pending exit (`state Try t .[pending] : ...` over a domain of exit
+   names, which JjSem has no literal type for today, so an integer encoding);
+2. catches that write: `break(t.body) -> t.fin / t.[pending] := 1`, which breaks the rule that structural arcs carry no
+   effect (§2.2), so each such catch becomes a step through an extra position;
+3. a dispatch after `F`: `final(t.fin)` goes to a position on the `Try` whose guarded rules read `pending` and go on
+   to `final(t)`, `break(t)` or `continue(t)`;
+4. one more boolean or small-range variable per `Try` instance in the configuration space.
+
+Each of these is a change to the split between static wiring and dynamic steps that the rest of the form rests on;
+none is needed by Tiny or by any fixture. Out of a first version.
+
+### 5.5 Where it meets `opsemFragments.ts` (read)
+
+The composition walks owners already: an `exit` end of a fragment is resolved by finding the owner's place for the
+object and following the owner's link of the same `attr` from that key (`opsemFragments.ts:537-545`). A named exit is
+one more such attribute: `break(b)` is resolved by the owner's link `break` from `b`'s place, recursively, and a
+pass-through is a link whose target is the owner's own `exit` end of the same name. The chase is unchanged; the
+fragments read from the text (§9 slice S3) carry `break` links next to `final` links. The uncaught case is already a
+`ComposeError` there («no break link from ... in the fragment of Program», `opsemFragments.ts:543`), which is the per
+program check of §5.3 in the view.
 
 ## 6. Q5 The evaluation node
 
