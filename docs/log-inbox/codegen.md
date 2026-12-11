@@ -432,3 +432,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Priority**: low
 **Found in**: P-2026-12-11-1845
 **Detail**: docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md
+
+## 2026-12-12 — feat(codegen): aliases and expression rules of an EBNF take the suffix _ (P-2026-12-12-0035)
+**Prompt**: `claude_2026-12-12_0035_prompt_ebnf_alias_suffix.md`: close Q1 and Q2 of the 1845 discovery. V1, an unsuffixed alias `A ::= B ;` is an error; V2, measure then refuse an unsuffixed expression rule; register R-TXT-117 provisional and unattended.
+**Files touched**: `e117a7afe`: `codegen/textual/ebnfInverse.ts`, `__tests__/ebnfDiagnostics.test.ts`; `12832ed9e`: `docs/decisions.md`, `docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md` (§7 appended), the Status of the prompt; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Typecheck 0, build exit 0. vitest `src/codegen/textual` + `src/model/opsem` without `ebnfDelta`: 1702 passed, 3 skipped, 2 failed (`ebnfInverse` seed 133 A1/A2, known); `ebnfDelta` alone 31/31. Gate tests docsDigest + decisionsQuery 85/85.
+**Out-of-scope changes**: yes. Six files over three commits, all declared by the prompt (above five, RC-11). The `InverseIssue.code` union gained `expr-unsuffixed` (rule 11, as in 1845).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: V1 reuses `choice-unsuffixed` with its own message. V2 measured: Tiny with `Expr` gives class `Exp`, operator classes lose their features. 200 seeds, fixtures, opsem texts: 0 hits, control 1. Mutation bench 4 of 5 killed; the survivor, a redundant `Model` guard, was removed. R-TXT-117 narrows the published-grammar goal of R-TXT-74/78: see the closing report and discovery §7.
+**Prompt document name**: 2026-12-12 00:35
