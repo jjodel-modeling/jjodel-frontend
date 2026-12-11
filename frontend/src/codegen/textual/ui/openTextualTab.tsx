@@ -46,6 +46,7 @@ import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
+import { renameAnchors } from '../ebnfAnchors';
 import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfDelta, LostReference } from '../ebnfDelta';
@@ -545,8 +546,11 @@ export function planEbnf(metamodelId: string, text: string): EbnfPlan {
     const after = inverseEbnf(text);
     const errors = after.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip');
     if (errors.length) return { errors, delta: null, lost: [] };
-    const before = inverseEbnf(baseEbnf(lookup, metamodelId));
-    const delta = ebnfDelta(before.metamodel, after.metamodel);
+    const base = baseEbnf(lookup, metamodelId);
+    const before = inverseEbnf(base);
+    // Rename evidence from the stored text against the edited one (R-TXT-109, P-2026-12-11-0030).
+    const anchors = renameAnchors({ text: base, occurrences: before.occurrences }, { text, occurrences: after.occurrences });
+    const delta = ebnfDelta(before.metamodel, after.metamodel, anchors);
     return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)) };
 }
 
@@ -574,13 +578,59 @@ function applyDeltaSets(metamodelId: string, sets: readonly DeltaSet[]): string[
                 l.extends = supers;
                 break;
             }
-            case 'type': l.type = keyOf(ids.classes, s.value) ?? keyOf(ids.enums, s.value) ?? s.value; break;
+            case 'type': {
+                const t = keyOf(ids.classes, s.value) ?? keyOf(ids.enums, s.value);
+                // A reference names a class: unresolved it is not set, never set to the string (P-2026-12-11-0030, H2).
+                if (!t && l.className === 'DReference') { missed.push(`${at}.type`); break; }
+                l.type = t ?? s.value;
+                break;
+            }
             case 'lowerBound': l.lowerBound = s.value; break;
             case 'upperBound': l.upperBound = s.value; break;
             case 'containment': l.composition = s.value; break;
         }
     }
     return missed;
+}
+
+/** A rename of an EBNF Apply: the element's id before the edit, its name then, the new one, the names it must not clash in. */
+interface ApplyRename {
+    readonly id: string | undefined;
+    /** As the delta names it: `C`, `E`, `C.f`, `E.l`. */
+    readonly from: string;
+    readonly name: string;
+    readonly to: string;
+    /** Classifiers share one pool; features, the pool of their owner; literals, that of their enumeration. */
+    readonly scope: string;
+}
+
+/**
+ * Runs the renames through the L proxy (R-TXT-110): a target whose new name is the present name of another target in its
+ * scope (a swap, a chain) is renamed first to a temporary name, then every target to its new name, the direct ones first.
+ * Each name is read back from the store after its write, once the batch has reached it (a read right after the COMMIT
+ * still saw the old name: probe of P-2026-12-11-0030); the first that did not take stops the run. Returns the renames
+ * that did not take, by their `from`: unresolved ones included.
+ */
+async function runRenames(targets: readonly ApplyRename[]): Promise<string[]> {
+    const unresolved = targets.filter(t => !t.id).map(t => t.from);
+    if (unresolved.length) return unresolved;
+    const set = async (id: string, name: string): Promise<boolean> => {
+        (LPointerTargetable.fromPointer(id as any) as any).name = name;
+        for (let waited = 0; waited <= 4 * WRITE_SETTLE_MS; waited += 25) {
+            COMMIT(undefined, false);
+            if (lookupOf()[id]?.name === name) return true;
+            await sleep(25);
+        }
+        return false;
+    };
+    const held = (t: ApplyRename) => targets.some(u => u !== t && u.scope === t.scope && u.name === t.to);
+    const viaTemp = targets.filter(held);
+    for (let i = 0; i < viaTemp.length; i++) {
+        const t = viaTemp[i];
+        if (!(await set(t.id as string, `${t.to}__tmp${i}`))) return [t.from];
+    }
+    for (const t of [...targets.filter(t => !viaTemp.includes(t)), ...viaTemp]) if (!(await set(t.id as string, t.to))) return [t.from];
+    return [];
 }
 
 /**
@@ -598,23 +648,38 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
     if (delta.issues.length) return { ok: false, message: delta.issues.join('\n') };
     const ids0 = elementIdsOf(lookupOf() as any, metamodelId);
     const idOf = (m: Readonly<Record<string, string>>, n: string) => Object.keys(m).find(k => m[k] === n);
-    const targets = delta.renames.map(r => {
+    const targets: ApplyRename[] = delta.renames.map(r => {
         if (r.element === 'feature') {
             const [owner, name] = r.from.split('.');
-            return { id: Object.keys(ids0.features).find(k => ids0.features[k].owner === owner && ids0.features[k].name === name), to: r.to };
+            return { id: Object.keys(ids0.features).find(k => ids0.features[k].owner === owner && ids0.features[k].name === name), from: r.from, name, to: r.to, scope: `f:${owner}` };
         }
-        return { id: idOf(r.element === 'class' ? ids0.classes : ids0.enums, r.from), to: r.to };
+        return { id: idOf(r.element === 'class' ? ids0.classes : ids0.enums, r.from), from: r.from, name: r.from, to: r.to, scope: 'classifier' };
     });
+    for (const r of delta.literalRenames ?? []) {
+        const [owner, name] = r.from.split('.');
+        const enumId = idOf(ids0.enums, owner);
+        const lits: unknown[] = enumId && Array.isArray(lookupOf()[enumId]?.literals) ? lookupOf()[enumId].literals : [];
+        const id = lits.find((p): p is string => typeof p === 'string' && lookupOf()[p]?.name === name);
+        targets.push({ id, from: r.from, name, to: r.to, scope: `l:${owner}` });
+    }
     const primary = readSyntax(lookupOf() as any, metamodelId).record?.primary;
     const record = inverseEbnf(text).record;
     let outcome = { applied: 0, failed: 0 };
     let missed: string[] = [];
+    let unrenamed: string[] = [];
     const joined = delta.lines.join('\n');
     beginUndoGroup();
     U.userHasInteracted = true;
     try {
-        for (const t of targets) if (t.id) (LPointerTargetable.fromPointer(t.id as any) as any).name = t.to;
-        COMMIT(undefined, false);
+        unrenamed = await runRenames(targets);
+        if (unrenamed.length) {
+            // A rename that did not take: nothing after it runs, the text stays a draft, the record is not rewritten.
+            writeTextualEbnf(metamodelId, text, false);
+            U.isProjectModified = true;
+            const message = `Not renamed: ${unrenamed.join(', ')}; nothing else applied.`;
+            toast.warning(message, 'Apply EBNF');
+            return { ok: false, message };
+        }
         if (delta.lines.length) {
             window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_START, { detail: { script: joined, commandCount: delta.lines.length, mode: 'textual' } }));
             try {
