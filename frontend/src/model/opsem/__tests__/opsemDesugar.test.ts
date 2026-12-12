@@ -16,7 +16,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
-import { desugarOpsem, opsemArmKey } from '../opsemDesugar';
+import { desugarOpsem, opsemArmKey, opsemUncaughtExits } from '../opsemDesugar';
 import { opsemExprText } from '../opsemFragments';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemDecl, OpsemEffect, OpsemSpec } from '../opsemTypes';
@@ -541,5 +541,59 @@ describe('opsemDesugar S5: the language warning, and the errors of the names', (
         const catching = errors(parsed(text));
         expect(catching.map(d => d.code)).toEqual(['exit-name']);
         expect(text.slice(catching[0].span!.start, catching[0].span!.end)).toBe('continue(continue.body) -> continue');
+    });
+});
+
+describe('opsemDesugar S5: the program check, one error per uncaught instance', () => {
+    const UNCAUGHT = file3('uncaught3.tiny');
+    const parsedModel = parseText(UNCAUGHT, grammar3);
+    const objects = parsedModel.objects;
+    const breaks = objects.filter(o => o.cls === 'Break').map(o => o.id);
+    const program = objects.find(o => o.cls === 'Program')!;
+    // The break in the while is caught; the one in the then and the one in the block of the else are not.
+    const loop = objects.find(o => o.cls === 'While')!;
+    const caught = loop.slots.body as string;
+    const loose = breaks.filter(b => b !== caught);
+
+    it('uncaught3 has three breaks, one inside the loop', () => {
+        expect(breaks.length).toBe(3);
+        expect(breaks).toContain(caught);
+        expect(loose.length).toBe(2);
+    });
+
+    it('compile: one exit-uncaught per loose break, on the raising item, and no no-equation for them', () => {
+        const c = compileOpsem(FRAG3, mm3, objects);
+        expect(c.ok).toBe(false);
+        expect(c.program).toBeUndefined();
+        const errs = c.diagnostics.filter(d => d.severity === 'error');
+        expect(errs.map(d => [d.code, d.object, d.message])).toEqual(loose.map(id => ['exit-uncaught', id, `uncaught 'break' from ${id}: no enclosing fragment catches it`]));
+        for (const d of errs) expect(FRAG3.slice(d.span!.start, d.span!.end)).toBe('b -> break');
+        expect(c.diagnostics.some(d => d.code === 'no-equation')).toBe(false);
+        // The language warnings stay.
+        expect(c.diagnostics.filter(d => d.severity === 'warning').map(d => d.code)).toEqual(['exit-escape', 'exit-escape']);
+    });
+
+    it('the hand-written core shows what the check replaces: the generic no-equation on the Program', () => {
+        const c = compileOpsem(CORE3, mm3, objects);
+        expect(c.ok).toBe(false);
+        expect(c.diagnostics.map(d => [d.code, d.object])).toEqual(loose.map(() => ['no-equation', program.id]));
+    });
+
+    it('an object that carries its line gets it in the message', () => {
+        const lineOf = (start: number): number => UNCAUGHT.slice(0, start).split('\n').length;
+        const spans = new Map(parsedModel.spans.map(sp => [sp.id, sp.start]));
+        const withLines = objects.map(o => ({ ...o, line: lineOf(spans.get(o.id)!) }));
+        const c = compileOpsem(FRAG3, mm3, withLines);
+        expect(c.diagnostics.filter(d => d.code === 'exit-uncaught').map(d => d.message)).toEqual([
+            `uncaught 'break' from ${loose[0]} (line 5 of the model): no enclosing fragment catches it`,
+            `uncaught 'break' from ${loose[1]} (line 5 of the model): no enclosing fragment catches it`,
+        ]);
+    });
+
+    it('the pure check: nothing on loop3, nothing on a text without exits', () => {
+        const sugar = desugarOpsem(parsed(FRAG3), mm3);
+        expect(opsemUncaughtExits(sugar, mm3, MODELS3['loop3.tiny'])).toEqual({ diagnostics: [], generic: [] });
+        expect(opsemUncaughtExits(sugar, mm3, objects).diagnostics.length).toBe(2);
+        expect(opsemUncaughtExits(desugarOpsem(parsed(FRAG), mm), mm, MODELS['gcd2.tiny'])).toEqual({ diagnostics: [], generic: [] });
     });
 });

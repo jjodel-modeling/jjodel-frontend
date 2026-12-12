@@ -18,7 +18,7 @@
 import { exprKey } from './opsemCheck';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
-import type { TextMetamodel } from '../../codegen/textual/metamodel';
+import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
 import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS } from './opsemTypes';
 import type {
     OpsemArm, OpsemDecl, OpsemDiagnostic, OpsemEffect, OpsemExpr, OpsemFragItem, OpsemFragSlot, OpsemFragTarget, OpsemLoc,
@@ -74,6 +74,67 @@ export function desugarOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDesugarRe
     const fragments = spec.decls.filter((d): d is Fragment => d.k === 'fragment');
     if (fragments.length === 0) return { spec, diagnostics: [], origin: { rules: new Map(), arms: new Map() } };
     return new Desugarer(spec, fragments, opsemModel(mm, [])).run();
+}
+
+/** The program check of named exits (report §5.3, second check): its errors, and the generic diagnostics they replace. */
+export interface OpsemUncaughtExits {
+    /** One `exit-uncaught` error per instance of a raising class whose walk of the owners ends without a catch. */
+    readonly diagnostics: readonly OpsemDiagnostic[];
+    /**
+     * Where the compiler reports the same instance with the generic `no-equation` of the generated equation: the place of
+     * its `case`, and the owner the walk ended on (absent at a root). The caller drops those, so the instance has one error.
+     */
+    readonly generic: readonly { readonly line: number; readonly col: number; readonly object?: string }[];
+}
+
+/**
+ * The check on a program (report §5.3, P-2026-12-12-1205): per instance of a class whose rule raises a named exit `E`
+ * (`pc := E(x)`), walk the owners in the model through the arms of the generated `E(K s)`, as the compiler will; an
+ * owner with no arm, or no owner at all, leaves `E` uncaught. The error sits on the raising item and names the exit and
+ * the instance, with its line in the model when the object carries one. Pure; nothing when `sugar` has no exits.
+ */
+export function opsemUncaughtExits(sugar: OpsemDesugarResult, mm: TextMetamodel, objects: readonly TextObject[]): OpsemUncaughtExits {
+    const exits = sugar.exits ?? [];
+    if (exits.length === 0) return { diagnostics: [], generic: [] };
+    const m = opsemModel(mm, objects);
+    const diagnostics: OpsemDiagnostic[] = [];
+    const generic: { line: number; col: number; object?: string }[] = [];
+    const rules = sugar.spec.decls.filter((d): d is RuleDecl => d.k === 'rule');
+    for (const e of exits) {
+        const eq = sugar.spec.decls.find((d): d is AttrDecl => d.k === 'attr' && d.name === e && !d.block);
+        if (!eq || eq.body.k !== 'case') continue;
+        const { arms, at: caseAt } = eq.body;
+        const passes = (a: OpsemArm): boolean => a.body.k === 'call' && a.body.name === e && a.body.arg.k === 'name' && a.body.arg.name === a.binder;
+        const seen = new Set<string>();
+        for (const r of rules) {
+            const raises = r.effects.some(f => f.k === 'pc' && f.value.k === 'call' && f.value.name === e && f.value.arg.k === 'name' && f.value.arg.name === r.binder);
+            if (!raises) continue;
+            for (const id of m.preorder) {
+                if (seen.has(id) || !m.isA(m.objects.get(id)!.cls, r.cls)) continue;
+                seen.add(id);
+                let cur = id;
+                let end: string | undefined;
+                let caught = false;
+                for (;;) {
+                    const place = m.place.get(cur);
+                    if (!place) { end = undefined; break; }
+                    const arm = arms.find(a => a.lit === undefined && m.isA(m.objects.get(place.owner)!.cls, a.cls));
+                    if (!arm) { end = place.owner; break; }
+                    if (!passes(arm)) { caught = true; break; }
+                    cur = place.owner;
+                }
+                if (caught) continue;
+                const line = (m.objects.get(id) as { readonly line?: unknown }).line;
+                const where = typeof line === 'number' ? ` (line ${line} of the model)` : '';
+                diagnostics.push({
+                    severity: 'error', code: 'exit-uncaught', message: `uncaught '${e}' from ${id}${where}: no enclosing fragment catches it`,
+                    line: r.at.line, col: r.at.col, object: id, ...(r.span ? { span: r.span } : {}),
+                });
+                generic.push({ line: caseAt.line, col: caseAt.col, ...(end !== undefined ? { object: end } : {}) });
+            }
+        }
+    }
+    return { diagnostics, generic };
 }
 
 /** One arm of a generated `case <subject>.owner of ...`, with the depth of its class for the sort. */
