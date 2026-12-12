@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-1205
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-1110 (slice S4, the views draw the form, merged)
