@@ -184,7 +184,7 @@ export const OPSEM_KEYWORDS: readonly string[] = [
 ];
 
 /**
- * The keywords of the fragment form (P-2026-12-12-0125). Kept apart from `OPSEM_KEYWORDS` until the Monaco slice (S7),
- * so the editor's colouring does not change before the form is usable; the parser reserves both lists.
+ * The keywords of the fragment form (P-2026-12-12-0125). A list of its own beside `OPSEM_KEYWORDS`; the parser reserves
+ * both, and since the Monaco slice S7 (P-2026-12-12-1410) the editor colours both (`opsemMonaco.ts` reads the two lists).
  */
 export const OPSEM_FRAGMENT_KEYWORDS: readonly string[] = ['fragment', 'raises', 'test', 'initial', 'final'];
