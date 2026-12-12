@@ -717,3 +717,49 @@
         border-color: var(--color-canvas-accent);
     }
 }
+
+// The menu of Catch, Raise and Add fragment: absolute in a zero-height anchor under the bar, laid over the cards.
+.opsem-frags__menu-anchor {
+    position: relative;
+    flex: 0 0 0;
+    height: 0;
+    z-index: 5;
+}
+
+.opsem-frags__menu {
+    position: absolute;
+    top: 0;
+    min-width: 160px;
+    max-height: 240px;
+    margin: 0;
+    padding: var(--space-1) 0;
+    list-style: none;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    box-shadow: var(--shadow-md);
+    font-size: var(--text-xs);
+
+    &:focus {
+        outline: none;
+    }
+
+    &-item {
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-text-secondary);
+        font-family: var(--font-mono);
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover {
+            color: var(--color-text-primary);
+            background: var(--color-bg-secondary);
+        }
+
+        &--active {
+            color: var(--color-text-primary);
+            background: var(--color-canvas-accent-subtle);
+        }
+    }
+}

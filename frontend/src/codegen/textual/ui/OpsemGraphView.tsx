@@ -10,7 +10,7 @@
  * fragment of `opsemFragments` (P-2026-12-10-2351). Both views lay out through `place` on a neutral input.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
@@ -811,6 +811,24 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         else if (!root.contains(document.activeElement) || document.activeElement?.closest('.opsem-frags__bar')) root.focus({ preventScroll: true });
     }, [barMode]);
 
+    // An open menu hangs under the button of its operation, laid over the cards (report §4.3): its left edge is the
+    // button's, kept inside the view; the entry the arrows are on stays in sight.
+    const menuId = useId();
+    const anchorRef = useRef<HTMLDivElement>(null);
+    const [menuLeft, setMenuLeft] = useState(0);
+    useLayoutEffect(() => {
+        const op = edit.menu?.op;
+        const root = rootRef.current, anchor = anchorRef.current;
+        if (!op || !root || !anchor) return;
+        const b = root.querySelector<HTMLElement>(`.opsem-frags__bar [data-op="${op}"]`);
+        const m = anchor.querySelector<HTMLElement>('.opsem-frags__menu');
+        const left = b ? b.getBoundingClientRect().left - anchor.getBoundingClientRect().left : 0;
+        setMenuLeft(Math.max(0, Math.min(left, anchor.clientWidth - (m?.offsetWidth ?? 0) - 4)));
+    }, [edit.menu?.op]);
+    useEffect(() => {
+        anchorRef.current?.querySelector('.opsem-frags__menu-item--active')?.scrollIntoView({ block: 'nearest' });
+    }, [edit.menu?.index]);
+
     const onKeyDown = (ev: ReactKeyboardEvent<HTMLDivElement>): void => {
         if (ev.key === 'Escape') { run({ t: 'escape' }); return; }
         const t = ev.target as HTMLElement;
@@ -877,6 +895,32 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         </div>
     );
 
+    const onMenuKey = (ev: ReactKeyboardEvent<HTMLUListElement>): void => {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') run({ t: 'menu-move', by: ev.key === 'ArrowDown' ? 1 : -1 });
+        else if (ev.key === 'Enter' || ev.key === ' ') run({ t: 'menu-choose' });
+        else return;
+        ev.preventDefault();
+        ev.stopPropagation();
+    };
+    const menu = edit.menu;
+    // A zero-height anchor between the bar and the cards: the menu is absolute inside it, so it moves no card.
+    const menuAnchor = (
+        <div ref={anchorRef} className="opsem-frags__menu-anchor">
+            {menu && (
+                <ul className="opsem-frags__menu" role="listbox" tabIndex={0} style={{ left: menuLeft }} aria-label={bar.message ?? undefined}
+                    aria-activedescendant={menu.items.length ? `${menuId}-${menu.index}` : undefined} onKeyDown={onMenuKey}>
+                    {menu.items.map((item, i) => (
+                        <li key={item} id={`${menuId}-${i}`} role="option" aria-selected={i === menu.index}
+                            className={'opsem-frags__menu-item' + (i === menu.index ? ' opsem-frags__menu-item--active' : '')}
+                            onMouseDown={ev => ev.preventDefault()} onClick={() => run({ t: 'menu-choose', index: i })}>
+                            {item}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+
     if ('error' in built) {
         return (
             <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
@@ -904,6 +948,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     return (
         <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
             {editBar}
+            {menuAnchor}
             <div className="opsem-frags__body">
                 <div className="opsem-frags" aria-label="Fragments view: one control-flow fragment per class" onClick={() => run({ t: 'click', card: null, key: null })}>
                     {built.frags.fragments.map(f => {
