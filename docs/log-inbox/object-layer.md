@@ -429,3 +429,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Nine files, above five, all listed (opsemFragments.ts as allowed: compose drew a derived owner's exit equations as model links). exit-escape now warns once per class an exit escapes at. opsem+ui 331 -> 351, typecheck 0. Mutations: final as class eq red on the parse refusal test; unwired check off red on 2 owner-unwired tests; exit-name on owner eqs red on 7 (gates, F1, fragments). Gap: a hand-written list owner cannot wire an empty list (no block owner eq).
 **Prompt document name**: 2026-12-12 19:07
+
+## 2026-12-12 — discovery: JjSem fragment editing on its card, slice S8b Phase 1 (P-2026-12-12-1949)
+**Prompt**: `claude_2026-12-12_1949_prompt_jjsem_fragment_editing_discovery.md`: read-only discovery of how the Fragments card becomes an editor through text patches of `opsemPatch.ts`: mounting, one undo step, gesture anchors, gesture table, open points, slices, questions
+**Files touched**: `docs/discovery/discovery_2026-12-12_jjsem_fragment_editing_ui.md` (af95fd6f4, 58f638c5b, 5f2e5ebcf, 14a90fd68, 57e05ecec, 6b44654e9, 3d2b15215); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Q2 read only, no spike (Monaco does not run under vitest). Cmd+Z on the view runs the app undo (Navbar.tsx capture), so the card needs Undo/Redo buttons. Fragments view has no pan/zoom/drag; dashed links carry no span; any lint error blanks the whole view. Slices S8b-1..S8b-5, none in the critical zone. Seven questions with Recommended in report section 7.2. Session crossed one context ceiling (handoff).
+**Prompt document name**: 2026-12-12 19:49
