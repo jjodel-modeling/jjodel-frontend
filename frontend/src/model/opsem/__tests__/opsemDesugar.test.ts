@@ -16,7 +16,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
-import { desugarOpsem } from '../opsemDesugar';
+import { desugarOpsem, opsemArmKey } from '../opsemDesugar';
 import { opsemExprText } from '../opsemFragments';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemDecl, OpsemEffect, OpsemSpec } from '../opsemTypes';
@@ -165,7 +165,7 @@ describe('opsemDesugar: the declarations it writes', () => {
 
     it('a text without fragments is returned as it is: tiny2.opsem and tiny.opsem', () => {
         const s2 = parsed(CORE);
-        expect(desugarOpsem(s2, mm)).toEqual({ spec: s2, diagnostics: [] });
+        expect(desugarOpsem(s2, mm)).toEqual({ spec: s2, diagnostics: [], origin: { rules: new Map(), arms: new Map() } });
         expect(desugarOpsem(s2, mm).spec).toBe(s2);
         const s1 = parsed(tinyFile('tiny.opsem'));
         expect(desugarOpsem(s1, tiny().mm).spec).toBe(s1);
@@ -275,5 +275,52 @@ describe('opsemDesugar: diagnostics', () => {
     it('an owner that wires two single slots to different places needs owner equations: one diagnostic', () => {
         const { d, text } = one(swap('final(i.else) -> final', 'final(i.else) -> i'), 'fragment-unsupported');
         expect(text.slice(d.span!.start, d.span!.end)).toBe('final(i.else) -> i');
+    });
+});
+
+describe('opsemDesugar: the origin map (P-2026-12-12-1050)', () => {
+    const r = desugarOpsem(parsed(FRAG), mm);
+    const origin = r.origin!;
+    const item = (o: { span: { start: number; end: number } } | undefined): string => (o ? FRAG.slice(o.span.start, o.span.end) : '');
+
+    it('every generated rule has an origin, and it names the item the rule comes from', () => {
+        const rules = r.spec.decls.filter((d): d is Extract<OpsemDecl, { k: 'rule' }> => d.k === 'rule');
+        expect(rules.map(d => d.index)).toEqual([1, 2, 3, 4, 5, 6]);
+        expect([...origin.rules.keys()].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+        expect([...origin.rules].map(([n, o]) => [n, o.cls, o.item])).toEqual([
+            [1, 'Block', 0], [2, 'Assign', 0], [3, 'While', 0], [4, 'While', 0], [5, 'If', 0], [6, 'If', 0],
+        ]);
+        expect(item(origin.rules.get(1))).toBe('k -> k.stmts');
+        expect(item(origin.rules.get(2))).toBe('a -> final / a.target.[value] := eval(a.value)');
+    });
+
+    it('the two rules of a test share one origin', () => {
+        expect(origin.rules.get(3)).toBe(origin.rules.get(4));
+        expect(origin.rules.get(5)).toBe(origin.rules.get(6));
+        expect(item(origin.rules.get(3))).toMatch(/^w -> test eval\(w\.cond\) \{[\s\S]*false -> final\s*\}$/);
+    });
+
+    it('every generated arm has an origin: the initial of the frame, each wiring', () => {
+        expect([...origin.arms.keys()].sort()).toEqual([
+            opsemArmKey('final', true, 'Block'), opsemArmKey('final', true, 'Program'),
+            opsemArmKey('final', false, 'Block'), opsemArmKey('final', false, 'If'), opsemArmKey('final', false, 'Program'),
+            opsemArmKey('final', false, 'While'), opsemArmKey('initial', false, 'Program'),
+        ].sort());
+        expect(item(origin.arms.get(opsemArmKey('initial', false, 'Program')))).toBe('initial -> p.body');
+        expect(item(origin.arms.get(opsemArmKey('final', false, 'While')))).toBe('final(w.body) -> w');
+        // A list wiring gives two arms, one item.
+        expect(origin.arms.get(opsemArmKey('final', true, 'Block'))).toBe(origin.arms.get(opsemArmKey('final', false, 'Block')));
+        // If wires both slots alike: one arm, from the first of the two items.
+        expect(origin.arms.get(opsemArmKey('final', false, 'If'))).toMatchObject({ cls: 'If', item: 1 });
+        // Every arm of the generated case equations is in the map.
+        const arms = r.spec.decls.flatMap(d => (d.k === 'attr' && d.name === 'final' && d.body.k === 'case' ? d.body.arms.map(a => opsemArmKey('final', d.block, a.cls)) : []));
+        expect(arms.length).toBe(6);
+        for (const k of arms) expect(origin.arms.has(k), k).toBe(true);
+    });
+
+    it('a text without fragments gives an empty map', () => {
+        const o = desugarOpsem(parsed(CORE), mm).origin!;
+        expect(o.rules.size).toBe(0);
+        expect(o.arms.size).toBe(0);
     });
 });

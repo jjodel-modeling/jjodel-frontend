@@ -10,13 +10,20 @@
  * decide from those becomes a ghost, never a guess (R-OPS-23). The compiler is not shared on purpose: `opsemCompose`
  * instantiates the fragments on a model, and the test compares that with `opsemGraph` on the same model, which is the
  * guard against drift (discovery §9.4). Pure.
+ *
+ * A class with a written fragment (the fragment form, P-2026-12-12-1050, slice S3) is read, not derived: its items are
+ * its edges as written, with no symbolic evaluation and no ghost; rule numbers come from the desugarer's origin map, so
+ * they are those of the compiled program. Classes without one are derived as before from the core the desugarer writes,
+ * so a hand-written semantics reads as it did and a mixed one is read class by class (F1). A fragment the desugarer
+ * reports on (named exits, computed targets, any error inside it) is marked `unsupported` and not read at all.
  */
 
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
 import { OPSEM_DONE, opsemPositionName } from './opsemCompile';
+import { desugarOpsem } from './opsemDesugar';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
-import type { OpsemDecl, OpsemExpr, OpsemSpan, OpsemSpec } from './opsemTypes';
+import type { OpsemDecl, OpsemEffect, OpsemExpr, OpsemFragTarget, OpsemSpan, OpsemSpec } from './opsemTypes';
 
 // ── the fragments ────────────────────────────────────────────────────────────
 
@@ -78,6 +85,23 @@ export interface OpsemFragEdge {
     /** The other effects, as written (`a.target.[value] := eval(a.value)`). */
     readonly effects: readonly string[];
     readonly span?: OpsemSpan;
+    /** Of a written fragment: the `test` node (`OpsemFragTest.key`) this edge is a branch of, and which branch. */
+    readonly test?: { readonly key: string; readonly branch: boolean };
+}
+
+/**
+ * A `test` item of a written fragment: one node, with its two branches, each a rule of the compiled program. The edges
+ * stay one per rule, from `self`, as for a hand-written pair of rules; a view may route them through this node.
+ */
+export interface OpsemFragTest {
+    /** `test:<item index>`. */
+    readonly key: string;
+    /** The tested expression. */
+    readonly test: string;
+    readonly span: OpsemSpan;
+    readonly testSpan: OpsemSpan;
+    /** The numbers of the rules of the `true` and the `false` branch. */
+    readonly rules: { readonly true: number; readonly false: number };
 }
 
 /** A dashed edge: the value of a non-block attribute on a sub-position (R-OPS-14), kept even beside a solid one (R-OPS-15). */
@@ -108,6 +132,12 @@ export interface OpsemFragment {
     readonly edges: readonly OpsemFragEdge[];
     readonly links: readonly OpsemFragLink[];
     readonly rules: readonly OpsemFragRule[];
+    /** Read from a `fragment` of the text, not derived (P-2026-12-12-1050). Its links are the wirings, attribute `final`. */
+    readonly written?: boolean;
+    /** The `test` items of a written fragment. */
+    readonly tests?: readonly OpsemFragTest[];
+    /** A written fragment that is not read: why. It then has only its I and self, no edge, link or line. */
+    readonly unsupported?: readonly string[];
 }
 
 export interface OpsemFragments {
@@ -175,6 +205,7 @@ function pcSide(e: OpsemExpr): OpsemExpr | null {
 type AttrDecl = Extract<OpsemDecl, { k: 'attr' }>;
 type RuleDecl = Extract<OpsemDecl, { k: 'rule' }>;
 type StartDecl = Extract<OpsemDecl, { k: 'start' }>;
+type FragmentDecl = Extract<OpsemDecl, { k: 'fragment' }>;
 
 type Obj = { readonly k: 'obj'; readonly cls: string; readonly exact: boolean; readonly end: OpsemFragEnd; readonly text: string };
 
@@ -369,18 +400,27 @@ function endsOf(v: Sym, frame: boolean): { readonly end: OpsemFragEnd; readonly 
     }
 }
 
-/** The fragments of a parsed and checked `spec` on `mm`; `text`, its source, gives the rule lines. `null` without `control`. */
+/**
+ * The fragments of a parsed and checked `spec` on `mm`; `text`, its source, gives the rule lines. `null` without `control`.
+ * `spec` is the parsed one: with `fragment` declarations, it is desugared here, and the core is what the classes without
+ * a written fragment are derived from.
+ */
 export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string): OpsemFragments | null {
     const control = spec.decls.find((d): d is Extract<OpsemDecl, { k: 'control' }> => d.k === 'control')?.cls;
     if (!control) return null;
-    const startDecl = spec.decls.find((d): d is StartDecl => d.k === 'start');
-    const attrs = spec.decls.filter((d): d is AttrDecl => d.k === 'attr');
-    const rules = spec.decls.filter((d): d is RuleDecl => d.k === 'rule');
+    const writtenOf = new Map<string, FragmentDecl>();
+    for (const d of spec.decls) if (d.k === 'fragment' && !writtenOf.has(d.cls)) writtenOf.set(d.cls, d);
+    const sugar = writtenOf.size > 0 ? desugarOpsem(spec, mm) : null;
+    const core = sugar ? sugar.spec : spec;
+    const startDecl = core.decls.find((d): d is StartDecl => d.k === 'start');
+    const attrs = core.decls.filter((d): d is AttrDecl => d.k === 'attr');
+    const rules = core.decls.filter((d): d is RuleDecl => d.k === 'rule');
     const m = opsemModel(mm, []);
     const abstract = new Set(mm.classes.filter(c => c.isAbstract).map(c => c.name));
     const isConcrete = (cls: string): boolean => m.hasClass(cls) && !abstract.has(cls);
     const controlTyped = (cls: string) => m.features(cls).filter(f => f.kind === 'containment' && m.isA(f.type, control));
-    const linkAttrs = [...new Set(attrs.filter(a => !a.block).map(a => a.name))];
+    // The generated `initial` is where a position is entered, no exit: with fragments it is no dashed edge of a derived class.
+    const linkAttrs = [...new Set(attrs.filter(a => !a.block && !(sugar && a.name === 'initial')).map(a => a.name))];
 
     const build = (cls: string, frame: boolean): OpsemFragment => {
         const own = frame ? [] : rules.filter(r => m.isA(cls, r.cls));
@@ -462,12 +502,139 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         return { cls, binder, frame, nodes: [...nodes.values()], edges, links, rules: lines };
     };
 
+    /** A written fragment, read item by item (report §2.2, §3.1, §4.1). */
+    const read = (fd: FragmentDecl, frame: boolean): OpsemFragment => {
+        const { cls, binder } = fd;
+        const slice = (sp: OpsemSpan): string => (text !== undefined ? text.slice(sp.start, sp.end) : '');
+        const inside = (sp: OpsemSpan | undefined): boolean => sp !== undefined && fd.span.start <= sp.start && sp.end <= fd.span.end;
+        const problems = sugar!.diagnostics.filter(d => inside(d.span)).map(d => d.message);
+        const nodes = new Map<string, OpsemFragNode>();
+        const add = (n: OpsemFragNode): void => { if (!nodes.has(n.key)) nodes.set(n.key, n); };
+        add({ key: 'I', kind: 'entry', label: '' });
+        if (!frame) add({ key: 'self', kind: 'self', label: binder });
+        const notRead = (why: readonly string[]): OpsemFragment =>
+            ({ cls, binder, frame, nodes: [...nodes.values()].filter(n => n.kind === 'entry' || n.kind === 'self'), edges: [], links: [], rules: [], written: true, unsupported: why });
+        if (problems.length > 0) return notRead(problems);
+
+        /** A slot of the fragment, drawn on first mention: a sub-position, or a block with its places. Its `many`. */
+        const mention = (feature: string): boolean => {
+            const many = m.features(cls).find(f => f.name === feature)?.many ?? false;
+            if (!many) { add({ key: opsemFragKey({ k: 'sub', feature }), kind: 'sub', label: `${binder}.${feature}` }); return false; }
+            const block = `block:${feature}`;
+            add({ key: block, kind: 'block', label: `${binder}.${feature}` });
+            for (const place of ['first', 'element', 'following', 'last'] as const) {
+                add({ key: opsemFragKey({ k: 'place', feature, place }), kind: 'place', label: place, parent: block });
+            }
+            return true;
+        };
+        const noted = (end: OpsemFragEnd): OpsemFragEnd => {
+            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
+            return end;
+        };
+        const wiring = new Map<string, OpsemFragTarget>();
+        for (const item of fd.items) if (item.k === 'arc' && item.source.k === 'final' && !wiring.has(item.source.slot.feature)) wiring.set(item.source.slot.feature, item.target);
+
+        type Ends = { readonly end: OpsemFragEnd; readonly alt?: OpsemFragAlt }[];
+        /** Where a target sends the run: ⟦T⟧ of report §3.1, a list slot entered at its first element or, empty, passed through. */
+        const targetEnds = (t: OpsemFragTarget, seen: ReadonlySet<string> = new Set()): Ends => {
+            switch (t.k) {
+                case 'done': return [{ end: { k: 'done' } }];
+                case 'binder': case 'final':
+                    if (frame) { problems.push(`${cls} is a frame, no position: the target '${t.k === 'final' ? 'final' : t.name}' names none`); return []; }
+                    return [{ end: t.k === 'final' ? { k: 'exit', attr: 'final' } : { k: 'self' } }];
+                case 'slot': {
+                    const feature = t.slot.feature;
+                    if (!mention(feature)) return [{ end: { k: 'sub', feature } }];
+                    const w = wiring.get(feature);
+                    const empty = w && !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
+                    if (empty.length === 0 || empty.some(e => e.alt)) {
+                        problems.push(`the empty ${binder}.${feature} passes through to a target that is itself a list or none: not read yet`);
+                        return [];
+                    }
+                    return [
+                        { end: { k: 'place', feature, place: 'first' }, alt: { feature, empty: false } },
+                        ...empty.map(e => ({ end: e.end, alt: { feature, empty: true } })),
+                    ];
+                }
+                default: problems.push(`the target '${slice(t.span)}' is not read yet`); return [];
+            }
+        };
+        const guardText = (g: OpsemExpr): string => conjuncts(g).map(c => (precOf(c) < PREC['&'] ? `(${opsemExprText(c)})` : opsemExprText(c))).join(' & ');
+        const effectsText = (es: readonly OpsemEffect[]): string[] =>
+            es.flatMap(f => (f.k === 'state' ? [`${opsemExprText({ k: 'state', target: f.target, name: f.name, at: f.at })} := ${opsemExprText(f.value)}`] : []));
+
+        // The rule numbers of each item, from the origin map: the numbers of the compiled program.
+        const numbers = new Map<number, number[]>();
+        for (const [n, o] of sugar!.origin?.rules ?? []) {
+            if (o.cls !== cls || !inside(o.span)) continue;
+            numbers.set(o.item, [...(numbers.get(o.item) ?? []), n].sort((a, b) => a - b));
+        }
+
+        const edges: OpsemFragEdge[] = [];
+        const links: OpsemFragLink[] = [];
+        const lines: OpsemFragRule[] = [];
+        const tests: OpsemFragTest[] = [];
+        fd.items.forEach((item, index) => {
+            const rs = numbers.get(index) ?? [];
+            if (item.k === 'test') {
+                const key = `test:${index}`;
+                if (rs.length !== 2) { problems.push(`the test at line ${item.at.line} has ${rs.length} rules, not two`); return; }
+                tests.push({ key, test: opsemExprText(item.test), span: item.span, testSpan: item.testSpan, rules: { true: rs[0], false: rs[1] } });
+                const head = text !== undefined ? text.slice(item.span.start, item.testSpan.end) : '';
+                for (const [i, branch] of [item.branches.true, item.branches.false].entries()) {
+                    const yes = i === 0;
+                    const guard = guardText(yes ? item.test : { k: 'unary', op: '!', arg: item.test, at: item.test.at });
+                    const effects = effectsText(branch.effects);
+                    const to = branch.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(branch.target);
+                    for (const t of to) {
+                        edges.push({ rule: rs[i], from: { k: 'self' }, to: noted(t.end), guard, ...(t.alt ? { alt: t.alt } : {}), effects, span: item.span, test: { key, branch: yes } });
+                    }
+                    lines.push({ rule: rs[i], text: head ? `${head} { ${slice(branch.span)} }` : '', span: item.span });
+                }
+                return;
+            }
+            switch (item.source.k) {
+                case 'initial': {
+                    for (const t of targetEnds(item.target)) {
+                        edges.push({ rule: null, from: { k: 'entry' }, to: noted(t.end), guard: '', ...(t.alt ? { alt: t.alt } : {}), effects: [], span: item.span });
+                    }
+                    lines.push({ rule: null, text: slice(item.span), span: item.span });
+                    return;
+                }
+                case 'binder': {
+                    if (rs.length !== 1) { problems.push(`the step at line ${item.at.line} has ${rs.length} rules, not one`); return; }
+                    const guard = item.guard ? guardText(item.guard) : '';
+                    const effects = effectsText(item.effects);
+                    const to = item.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(item.target);
+                    for (const t of to) edges.push({ rule: rs[0], from: { k: 'self' }, to: noted(t.end), guard, ...(t.alt ? { alt: t.alt } : {}), effects, span: item.span });
+                    lines.push({ rule: rs[0], text: slice(item.span), span: item.span });
+                    return;
+                }
+                case 'final': {
+                    // A wiring is structural: a dashed edge of `final`, never a step (report §2.2). A list flows element to element.
+                    const feature = item.source.slot.feature;
+                    const many = mention(feature);
+                    const via = slice(item.span);
+                    const from: OpsemFragEnd = many ? { k: 'place', feature, place: 'last' } : { k: 'sub', feature };
+                    if (many) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via });
+                    for (const t of targetEnds(item.target)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via });
+                    return;
+                }
+                default: problems.push(`the catch at line ${item.at.line} is not read yet`);
+            }
+        });
+        if (problems.length > 0) return notRead(problems);
+        return { cls, binder, frame, nodes: [...nodes.values()], edges, links, rules: lines, written: true, tests };
+    };
+
     const frames: OpsemFragment[] = [];
     const fragments: OpsemFragment[] = [];
     for (const c of mm.classes) {
         if (!isConcrete(c.name)) continue;
-        if (m.isA(c.name, control)) fragments.push(build(c.name, false));
-        else if (controlTyped(c.name).length > 0) frames.push(build(c.name, true));
+        const fd = writtenOf.get(c.name);
+        if (m.isA(c.name, control)) fragments.push(fd ? read(fd, false) : build(c.name, false));
+        else if (fd || controlTyped(c.name).length > 0) frames.push(fd ? read(fd, true) : build(c.name, true));
     }
     return { control, start: startDecl ? { cls: startDecl.cls, binder: startDecl.binder } : null, fragments: [...frames, ...fragments] };
 }
@@ -496,6 +663,7 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
     const fragOf = (id: string): OpsemFragment => {
         const f = byCls.get(cls(id));
         if (!f) throw new ComposeError(`no fragment or frame for ${cls(id)} (${id})`);
+        if (f.unsupported?.length) throw new ComposeError(`the fragment of ${cls(id)} is not read: ${f.unsupported[0]}`);
         return f;
     };
     const lit = (id: string): string => {
@@ -515,6 +683,18 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         return opsemFragKey({ k: 'place', feature: p.feature, place: ids.indexOf(id) === ids.length - 1 ? 'last' : 'element' });
     };
 
+    /**
+     * The position the run enters `id` at: `id` itself, unless its fragment has an `initial` edge (a written fragment's
+     * `initial -> T` on a position class, report §3.1). Derived fragments of positions have none.
+     */
+    const enter = (id: string, depth: number): string => {
+        const f = byCls.get(cls(id));
+        const init = f && !f.frame ? f.edges.filter(e => e.rule === null && e.from.k === 'entry' && altHolds(id, e.alt)) : [];
+        if (init.length === 0) return lit(id);
+        if (init.length > 1) throw new ComposeError(`the fragment of ${cls(id)} has ${init.length} initial edges on ${id}`);
+        return resolve(init[0].to, id, null, depth + 1);
+    };
+
     /** `end` on the object `obj` of its fragment; `elem`, the element a link leaves from, gives `following`. */
     const resolve = (end: OpsemFragEnd, obj: string, elem: string | null, depth = 0): string => {
         if (depth > 256) throw new ComposeError(`the exit chase from ${obj} does not end`);
@@ -525,13 +705,13 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
                 const v = m.objects.get(obj)!.slots[end.feature];
                 const id = Array.isArray(v) ? v[0] : v;
                 if (typeof id !== 'string' || !m.objects.has(id)) throw new ComposeError(`${obj}.${end.feature} is empty`);
-                return lit(id);
+                return enter(id, depth);
             }
             case 'place': {
                 const ids = blockIds(obj, end.feature);
-                if (end.place === 'first' && ids.length > 0) return lit(ids[0]);
+                if (end.place === 'first' && ids.length > 0) return enter(ids[0], depth);
                 const i = elem === null ? -1 : ids.indexOf(elem);
-                if (end.place === 'following' && i >= 0 && i + 1 < ids.length) return lit(ids[i + 1]);
+                if (end.place === 'following' && i >= 0 && i + 1 < ids.length) return enter(ids[i + 1], depth);
                 throw new ComposeError(`the place ${end.place} of ${obj}.${end.feature} names no element`);
             }
             case 'exit': {

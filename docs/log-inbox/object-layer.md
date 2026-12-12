@@ -299,3 +299,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gate holds on gcd2, gcd2_free, inline: deeply equal programs, comments minus the rule line, equal dyn. opsem 146 tests, 6 consumer files 71, typecheck 0, nuXmv ran. Mutations (loop-back, branch swap, reverse rules) each killed by the gate on all three models. Two single slots wired alike share one owner arm (If); wired differently is diagnosed as S6. No origin map yet: lintOpsem returns the parsed spec, S3/S4 will need one.
 **Prompt document name**: 2026-12-12 02:00
+
+## 2026-12-12 — feat: JjSem fragment form, slice S3, the Fragments model reads the form (P-2026-12-12-1050)
+**Prompt**: `claude_2026-12-12_1050_prompt_jjsem_fragment_read.md`: slice S3, the desugarer's origin map; `opsemFragments` reads written fragments, derives the rest; cross-check and equality with tiny2.opsem; mixed text; three mutations
+**Files touched**: `opsemDesugar.ts`, `__tests__/opsemDesugar.test.ts` (`09d9a3963`); `opsemFragments.ts`, `__tests__/opsemFragments.test.ts` (`7e304bb41`); this inbox; Status line of the prompt. Six files
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Six files above five (RC-11), all named by the prompt; one S2 assertion in `opsemDesugar.test.ts` (no-fragment result shape) now carries the empty origin maps
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cross-check holds on gcd2, gcd2_free, inline; same composition as tiny2.opsem (next read as final, equal residues). Mixed text (Assign by hand) read class by class. opsem 165 tests, ui 21, typecheck 0. Mutations killed: loop-back dropped (8), branches swapped (9), wiring as step (11). `opsemTypes.ts` untouched. The React view still runs `checkOpsem` on the parsed spec, which rejects a fragment text (`no attribute 'initial'`): it shows the check error, no crash; for S4.
+**Prompt document name**: 2026-12-12 10:50
