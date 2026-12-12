@@ -20,8 +20,8 @@ import {
 import type { OpsemPatchAddress, OpsemPatchResult } from '../../../../model/opsem/opsemPatch';
 import type { OpsemSpec } from '../../../../model/opsem/opsemTypes';
 import {
-    exitPointClass, fragmentLayout, fragNodeClass, opsemFragAddress, opsemFragCandidates, opsemFragmentsOf, opsemFragSelectable,
-    opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
+    exitPointClass, fragmentLayout, fragNodeClass, opsemFragAddress, opsemFragCandidates, opsemFragErrorGate, opsemFragmentsGated,
+    opsemFragmentsOf, opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
 } from '../opsemFragLayout';
 import type { FragmentLayout } from '../opsemFragLayout';
 
@@ -403,5 +403,65 @@ describe('opsemFragSelectionAfter: the selection after a patch', () => {
         expect(after(FRAG, opsemPatchDelete(FRAG, s2, { fragment: 'Block', item: 0 }), sel)).toEqual(sel);
         const prog = { fragment: 'Program', item: 1 };
         expect(after(FRAG, opsemPatchDelete(FRAG, s2, { fragment: 'If', item: 1 }), prog)).toEqual(prog);
+    });
+});
+
+describe('the per-card error gate (S8b-1): an error inside a fragment makes only its card read-only', () => {
+    const BDY = apply(FRAG, opsemPatchRetarget(FRAG, specOf(FRAG), { fragment: 'While', item: 1 }, 'w.bdy'));
+    const SYNTAX = FRAG.replace('fragment If i {', 'fragment If i {{');
+    const OUTSIDE = FRAG.replace('eval IntLit = value', 'eval IntLit = nope');
+    const STATE = FRAG.replace('a.target.[value] := eval(a.value)', 'a.target.[nope] := eval(a.value)');
+    const codes = (ds: readonly { code: string }[] | undefined) => (ds ?? []).map(d => d.code);
+
+    it('the retarget of final(w.body) to w.bdy: the errors go to While, the other cards are read', () => {
+        expect(BDY).toContain('  final(w.body) -> w.bdy\n');
+        const lint = lintOpsem(BDY, mm);
+        const gate = opsemFragErrorGate(BDY, lint.spec, lint.diagnostics);
+        expect(gate.view).toEqual([]);
+        expect([...gate.cards.keys()]).toEqual(['While']);
+        expect(codes(gate.cards.get('While'))).toEqual(['unknown-feature']);
+        const g = opsemFragmentsGated(BDY, mm);
+        if ('error' in g) throw new Error(g.error);
+        expect(g.frags.fragments.map(f => [f.cls, f.unsupported === undefined])).toEqual([
+            ['Program', true], ['While', false], ['If', true], ['Assign', true], ['Block', true],
+        ]);
+        expect(codes(g.cards.get('While'))).toEqual(['unknown-feature']);
+    });
+
+    it('an error of the core check on a generated rule has no span: placed by its line, it goes to its card', () => {
+        const lint = lintOpsem(STATE, mm);
+        expect(lint.diagnostics.filter(d => d.severity === 'error').map(d => [d.code, d.span ?? null])).toEqual([['unknown-state', null]]);
+        const gate = opsemFragErrorGate(STATE, lint.spec, lint.diagnostics);
+        expect(gate.view).toEqual([]);
+        expect(codes(gate.cards.get('Assign'))).toEqual(['unknown-state']);
+        const g = opsemFragmentsGated(STATE, mm);
+        if ('error' in g) throw new Error(g.error);
+        expect(g.frags.fragments.find(f => f.cls === 'Assign')!.unsupported).toBeUndefined();
+    });
+
+    it('a syntax error blanks the view; an error outside every fragment blanks the view', () => {
+        const syn = lintOpsem(SYNTAX, mm);
+        expect(codes(opsemFragErrorGate(SYNTAX, syn.spec, syn.diagnostics).view)).toContain('syntax');
+        expect(opsemFragErrorGate(SYNTAX, syn.spec, syn.diagnostics).cards.size).toBe(0);
+        expect(opsemFragmentsGated(SYNTAX, mm)).toEqual({ error: expect.stringMatching(/syntax error/) });
+        const out = lintOpsem(OUTSIDE, mm);
+        const gate = opsemFragErrorGate(OUTSIDE, out.spec, out.diagnostics);
+        expect(codes(gate.view)).toEqual(['unknown-name']);
+        expect(gate.cards.size).toBe(0);
+        expect(opsemFragmentsGated(OUTSIDE, mm)).toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
+    });
+
+    it('the function the view calls today keeps its answers on the three texts', () => {
+        expect(opsemFragmentsOf(BDY, mm)).toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
+        expect(opsemFragmentsOf(SYNTAX, mm)).toEqual(opsemFragmentsGated(SYNTAX, mm));
+        expect('error' in opsemFragmentsOf(SYNTAX, mm)).toBe(true);
+        expect(opsemFragmentsOf(OUTSIDE, mm)).toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
+    });
+
+    it('on a clean text the gated function gives the fragments of today and no card error', () => {
+        const g = opsemFragmentsGated(FRAG, mm);
+        if ('error' in g) throw new Error(g.error);
+        expect(g.frags).toEqual((opsemFragmentsOf(FRAG, mm) as { frags: unknown }).frags);
+        expect(g.cards.size).toBe(0);
     });
 });

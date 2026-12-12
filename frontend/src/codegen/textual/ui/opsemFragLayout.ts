@@ -21,7 +21,7 @@ import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragment
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
 import { opsemModel } from '../../../model/opsem/opsemModel';
 import type { OpsemPatchAddress, OpsemPatchReplacement } from '../../../model/opsem/opsemPatch';
-import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
+import type { OpsemDecl, OpsemDiagnostic, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
 export const CHAR_W = 7;
@@ -361,4 +361,69 @@ export function opsemFragSelectionAfter(before: OpsemSpec, replacements: readonl
     if (item < 0) return null;
     const branch = selected?.branch !== undefined && decl.items[item].k === 'test' ? selected.branch : undefined;
     return branch === undefined ? { fragment: decl.cls, item } : { fragment: decl.cls, item, branch };
+}
+
+// ── the per-card error gate (P-2026-12-12-2014, slice S8b-1; report §5) ──────
+//
+// Measured on tiny2.frag.opsem: the desugarer's errors carry a `span` inside the fragment they are about (`unknown-feature`,
+// `fragment-unwired` on the head, `exit-not-raised`); the core check's errors on a rule generated from a fragment item carry
+// no span, only `line` and `col`, and those fall inside the item (`unknown-state` at the effect, `unknown-feature` at the
+// test expression, once per generated rule). So an error is placed by its span, else by its line and column.
+
+/** The offset of a 1-based `line` and `col` in `text`. */
+function offsetOf(text: string, line: number, col: number): number {
+    let at = 0;
+    for (let l = 1; l < line; l++) {
+        const n = text.indexOf('\n', at);
+        if (n < 0) return text.length;
+        at = n + 1;
+    }
+    return at + col - 1;
+}
+
+export interface OpsemFragGate {
+    /** The errors that blank the view: a syntax error, or an error outside every written fragment. */
+    readonly view: readonly OpsemDiagnostic[];
+    /** The errors inside the span of a written fragment, by its class: that card is read-only, with them. */
+    readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>;
+}
+
+/**
+ * Which lint errors make one card read-only and which blank the view (report §5, Q5). An error is placed at the start of
+ * its span, or at its line and column; inside the span of a `fragment` of `spec` it goes to that card, anywhere else, or
+ * when it is a syntax error, to the view. Warnings are neither.
+ */
+export function opsemFragErrorGate(text: string, spec: OpsemSpec, diagnostics: readonly OpsemDiagnostic[]): OpsemFragGate {
+    const frags = spec.decls.filter((d): d is FragmentDecl => d.k === 'fragment');
+    const view: OpsemDiagnostic[] = [];
+    const cards = new Map<string, OpsemDiagnostic[]>();
+    for (const d of diagnostics) {
+        if (d.severity !== 'error') continue;
+        const at = d.span ? d.span.start : offsetOf(text, d.line, d.col);
+        const f = d.code === 'syntax' ? undefined : frags.find(x => x.span.start <= at && at < x.span.end);
+        if (!f) { view.push(d); continue; }
+        cards.set(f.cls, [...(cards.get(f.cls) ?? []), d]);
+    }
+    return { view, cards };
+}
+
+export type OpsemFragGated = { readonly error: string } | { readonly frags: OpsemFragments; readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]> };
+
+/**
+ * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
+ * its card (`cards`), whose fragment `opsemFragments` gives as not read when the desugarer found it, and drawn otherwise;
+ * the view shows the card read-only either way. The messages of the view are those of `opsemFragmentsOf`. Not called by
+ * the view yet: slice S8b-2 switches it.
+ */
+export function opsemFragmentsGated(text: string, mm: TextMetamodel): OpsemFragGated {
+    const parsed = parseOpsem(text);
+    if (parsed.errors.length > 0) return { error: `The semantics has ${parsed.errors.length} syntax error${parsed.errors.length === 1 ? '' : 's'}: see Problems.` };
+    const lint = lintOpsem(text, mm);
+    const gate = opsemFragErrorGate(text, lint.spec, lint.diagnostics);
+    const n = gate.view.length;
+    if (n > 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.` };
+    const frags = opsemFragments(lint.spec, mm, text);
+    if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
+    if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
+    return { frags, cards: gate.cards };
 }
