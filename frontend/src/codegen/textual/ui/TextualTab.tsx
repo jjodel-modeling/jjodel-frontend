@@ -86,8 +86,12 @@ import type { PreviewKind } from './SyntaxForm';
 import { fieldKey, fieldPhrase, literalField, setLiteral, storedErrors, styleRefusal } from '../syntaxForm';
 import type { FieldRef, FormFault } from '../syntaxForm';
 import { useSyntaxDraft } from './useSyntaxDraft';
-import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
+import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemEditOperations, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
 import type { OpsemProblem } from './opsemMonaco';
+import type { OpsemCardPatched } from './opsemFragLayout';
+import { parseOpsem } from '../../../model/opsem/opsemParse';
+import { opsemPatchApply } from '../../../model/opsem/opsemPatch';
+import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { agreedSpans, breakpointLines, controlClassOf, statementAtLine, statementIdsOf, statementLabel, toggleLineBreakpoint } from './textDebug';
 import { decodeWatches, RUN_WATCHES_KEY, watchesPatch } from '../../../model/simulation/watchCodec';
 import { storedProfile } from '../../../components/editor-v2/sim/simRoleStatus';
@@ -3177,21 +3181,26 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
         if (editor && editor.getValue() !== stored) editor.setValue(stored);
     }, [stored]);
 
+    // P-2026-12-12-2052 (Q7): the lint of a text, its problems, markers and settled text; after a pause in typing, or at
+    // once after a card patch, an Undo or a Redo of the edit bar, so the cards draw the new text on the next render.
+    const lintNow = (text: string) => {
+        let found: readonly OpsemProblem[];
+        try {
+            found = opsemProblems(text, mm);
+        } catch (e) {
+            found = [{ severity: 'error', code: 'internal', message: `The semantics could not be checked: ${e instanceof Error ? e.message : String(e)}`,
+                startLine: 1, startCol: 1, endLine: 1, endCol: 2 }];
+        }
+        setProblems(found);
+        setSettled(text);
+        const model = editorRef.current?.getModel();
+        const monaco = monacoRef.current;
+        if (model && monaco) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, found));
+    };
+    const lintNowRef = useRef(lintNow);
+    lintNowRef.current = lintNow;
     useEffect(() => {
-        const timer = setTimeout(() => {
-            let found: readonly OpsemProblem[];
-            try {
-                found = opsemProblems(draft, mm);
-            } catch (e) {
-                found = [{ severity: 'error', code: 'internal', message: `The semantics could not be checked: ${e instanceof Error ? e.message : String(e)}`,
-                    startLine: 1, startCol: 1, endLine: 1, endCol: 2 }];
-            }
-            setProblems(found);
-            setSettled(draft);
-            const model = editorRef.current?.getModel();
-            const monaco = monacoRef.current;
-            if (model && monaco) monaco.editor.setModelMarkers(model, OPSEM_MARKER_OWNER, opsemMarkers(monaco, found));
-        }, OPSEM_LINT_DELAY_MS);
+        const timer = setTimeout(() => lintNowRef.current(draft), OPSEM_LINT_DELAY_MS);
         return () => clearTimeout(timer);
     }, [draft, mm]);
 
@@ -3209,9 +3218,60 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
         const editor = editorRef.current;
         if (!editor) return;
         const range = { startLineNumber: p.startLine, startColumn: p.startCol, endLineNumber: p.endLine, endColumn: p.endCol };
-        editor.setSelection(range);
-        editor.revealRangeInCenter(range);
-        editor.focus();
+        const show = () => {
+            editor.layout();
+            editor.setSelection(range);
+            editor.revealRangeInCenter(range);
+            editor.focus();
+        };
+        // P-2026-12-12-2052: under a graph view the editor is hidden; the Text view first, then the range once it is laid out.
+        if (viewRef.current === 'text') { show(); return; }
+        setView('text');
+        requestAnimationFrame(() => requestAnimationFrame(show));
+    };
+    /**
+     * P-2026-12-12-2052 (slice S8b-2, report §2): a card operation on the editor's text. The operation runs on
+     * `editor.getValue()` and its fresh parse, its replacements are checked by `opsemPatchApply`, then applied as one undo
+     * step (`pushUndoStop`, `executeEdits`, `pushUndoStop`, as the Text editor's path rewrite does); `onChange` makes the
+     * draft as typing does, and the lint runs at once.
+     */
+    const applyCardPatch = (op: OpsemPatchStep): OpsemCardPatched => {
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        if (!editor || !model) return { ok: false, reason: 'The editor is not ready yet' };
+        const text = editor.getValue();
+        const parsed = parseOpsem(text);
+        if (parsed.errors.length > 0) return { ok: false, reason: 'The semantics has syntax errors: fix them in Text first' };
+        const r = op(text, parsed.spec);
+        if (!r.ok) return r;
+        const checked = opsemPatchApply(text, r.replacements);
+        if (!checked.ok) return checked;
+        editor.pushUndoStop();
+        const applied = editor.executeEdits('opsem-card', opsemEditOperations(model, r.replacements));
+        editor.pushUndoStop();
+        if (!applied) return { ok: false, reason: 'The editor did not take the edit' };
+        const next = editor.getValue();
+        setDraft(next);
+        lintNow(next);
+        return { ok: true, before: parsed.spec, replacements: r.replacements };
+    };
+    /** The edit bar's Undo and Redo: the editor's own stack, which holds card patches and typing alike (report §2). */
+    const history = (what: 'undo' | 'redo') => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        editor.trigger('opsem-card', what, null);
+        const next = editor.getValue();
+        setDraft(next);
+        lintNow(next);
+    };
+    /** The editor's selection on the span of the card's selection, so the Text view shows it selected. */
+    const selectSpan = (span: OpsemSpan | null) => {
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        if (!editor || !model || !span) return;
+        const a = model.getPositionAt(span.start);
+        const b = model.getPositionAt(span.end);
+        editor.setSelection({ startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column });
     };
     const onMount: OnMount = (editor, monaco) => {
         editorRef.current = editor;
@@ -3234,6 +3294,9 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
     const runLives = modelId !== undefined && getSimOlText(modelId) !== null;
     const graphText = runLives ? stored : settled;
     const linked = graphText === draft;
+    // P-2026-12-12-2052: the cards take a gesture only while they draw the editor's text (R-OPS-16 and R-OPS-41 Q1).
+    const cardLock = runLives ? 'A run is live: the cards show the saved semantics, and edits wait for the run to stop'
+        : !linked ? 'Updating the cards' : null;
     const modelReason = !modelId || !objects ? 'Open a model of this language to see its run graph' : null;
     useEffect(() => {
         if (view !== 'text' && !graphUi) void import('./OpsemGraphView').then(m => setGraphUi(m));
@@ -3294,7 +3357,9 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                 {view === 'fragments' && (
                     <div className={'opsem-view-pane' + (graphUi ? '' : ' opsem-view-pane--loading')}>
                         {graphUi ? (
-                            <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan} />
+                            <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan}
+                                                        locked={cardLock} onPatch={applyCardPatch} onUndo={() => history('undo')}
+                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} />
                         ) : 'Loading the Fragments view'}
                     </div>
                 )}

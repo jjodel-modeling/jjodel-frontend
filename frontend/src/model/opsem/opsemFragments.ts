@@ -440,9 +440,10 @@ function endsOf(v: Sym, frame: boolean): { readonly end: OpsemFragEnd; readonly 
 /**
  * The fragments of a parsed and checked `spec` on `mm`; `text`, its source, gives the rule lines. `null` without `control`.
  * `spec` is the parsed one: with `fragment` declarations, it is desugared here, and the core is what the classes without
- * a written fragment are derived from.
+ * a written fragment are derived from. `tolerate` (P-2026-12-12-2052): codes of the desugarer's errors that do not stop a
+ * written fragment from being read; the card editor passes `fragment-unwired`, so a fragment under construction draws.
  */
-export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string): OpsemFragments | null {
+export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string, tolerate?: ReadonlySet<string>): OpsemFragments | null {
     const control = spec.decls.find((d): d is Extract<OpsemDecl, { k: 'control' }> => d.k === 'control')?.cls;
     if (!control) return null;
     const writtenOf = new Map<string, FragmentDecl>();
@@ -545,7 +546,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         const slice = (sp: OpsemSpan): string => (text !== undefined ? text.slice(sp.start, sp.end) : '');
         const inside = (sp: OpsemSpan | undefined): boolean => sp !== undefined && fd.span.start <= sp.start && sp.end <= fd.span.end;
         // Errors only: the one warning, `exit-escape`, is about the programs a raise may escape from, not the fragment.
-        const problems = sugar!.diagnostics.filter(d => d.severity === 'error' && inside(d.span)).map(d => d.message);
+        const problems = sugar!.diagnostics.filter(d => d.severity === 'error' && inside(d.span) && !tolerate?.has(d.code)).map(d => d.message);
         const nodes = new Map<string, OpsemFragNode>();
         const add = (n: OpsemFragNode): void => { if (!nodes.has(n.key)) nodes.set(n.key, n); };
         add({ key: 'I', kind: 'entry', label: '' });

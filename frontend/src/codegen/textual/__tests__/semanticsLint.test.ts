@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { tiny, tinyFile } from '../../../model/opsem/__tests__/tinyFixture';
 import { inverseEbnf } from '../ebnfInverse';
 import {
-    OPSEM_LANGUAGE_CONFIGURATION, OPSEM_MONARCH, opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems, opsemSpanRange,
+    OPSEM_LANGUAGE_CONFIGURATION, OPSEM_MONARCH, opsemEditOperations, opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems, opsemSpanRange,
 } from '../ui/opsemMonaco';
 import { shownModes } from '../ui/TextualTab';
 
@@ -205,4 +205,53 @@ describe('shownModes, the gate of the Semantics mode', () => {
         expect(shownModes(true, true)).toEqual(['ebnf', 'syntax', 'semantics']);
         expect(shownModes(true, false)).toEqual(['ebnf', 'syntax']);
     });
+});
+
+/**
+ * A text model as Monaco's `getPositionAt` reads it (P-2026-12-12-2052): lines end at LF or CRLF; an offset inside a
+ * line break, or past the end, is clamped to the end of its line.
+ */
+function fakeModel(text: string) {
+    return {
+        getPositionAt(offset: number) {
+            const o = Math.min(Math.max(0, offset), text.length);
+            let line = 1, start = 0;
+            for (let i = text.indexOf('\n'); i !== -1 && i < o; i = text.indexOf('\n', i + 1)) { line++; start = i + 1; }
+            let end = text.indexOf('\n', start);
+            if (end === -1) end = text.length;
+            if (end > start && text.charAt(end - 1) === '\r') end--;
+            return { lineNumber: line, column: Math.min(o, end) - start + 1 };
+        },
+    };
+}
+const range = (a: number, b: number, c: number, d: number) => ({ startLineNumber: a, startColumn: b, endLineNumber: c, endColumn: d });
+
+describe('opsemEditOperations, a card patch as Monaco edits (S8b-2)', () => {
+    const LF = 'fragment A a {\n  a -> final\n  final(a.x) -> a\n}\n';
+    const CRLF = LF.replace(/\n/g, '\r\n');
+
+    for (const [name, text] of [['LF', LF], ['CRLF', CRLF]] as const) {
+        const at = (s: string) => text.indexOf(s);
+
+        it(`${name}: one replacement, its end after its start (mutant: start position for both ends)`, () => {
+            const s = at('final\n'.replace('\n', name === 'LF' ? '\n' : '\r\n'));
+            expect(opsemEditOperations(fakeModel(text), [{ start: s, end: s + 5, text: 'done' }])).toEqual([{ range: range(2, 8, 2, 13), text: 'done' }]);
+        });
+
+        it(`${name}: two in one call, as a raise with its head, in their order`, () => {
+            const head = at('fragment'), step = at('final\n'.replace('\n', name === 'LF' ? '\n' : '\r\n'));
+            expect(opsemEditOperations(fakeModel(text), [{ start: head, end: head + 8, text: 'fragment' }, { start: step, end: step + 5, text: 'brk' }]))
+                .toEqual([{ range: range(1, 1, 1, 9), text: 'fragment' }, { range: range(2, 8, 2, 13), text: 'brk' }]);
+        });
+
+        it(`${name}: an insertion has an empty range`, () => {
+            const s = at('}');
+            expect(opsemEditOperations(fakeModel(text), [{ start: s, end: s, text: '  a -> done\n' }])).toEqual([{ range: range(4, 1, 4, 1), text: '  a -> done\n' }]);
+        });
+
+        it(`${name}: a replacement over lines ends on its last line`, () => {
+            const s = at('  a ->'), e = at('}');
+            expect(opsemEditOperations(fakeModel(text), [{ start: s, end: e, text: '' }])).toEqual([{ range: range(2, 1, 4, 1), text: '' }]);
+        });
+    }
 });

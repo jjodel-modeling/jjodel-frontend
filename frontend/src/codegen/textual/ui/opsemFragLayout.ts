@@ -407,13 +407,19 @@ export function opsemFragErrorGate(text: string, spec: OpsemSpec, diagnostics: r
     return { view, cards };
 }
 
-export type OpsemFragGated = { readonly error: string } | { readonly frags: OpsemFragments; readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]> };
+export type OpsemFragGated =
+    | { readonly error: string }
+    | { readonly frags: OpsemFragments; readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>; readonly spec?: OpsemSpec };
+
+/** The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged). */
+const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired']);
 
 /**
  * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
  * its card (`cards`), whose fragment `opsemFragments` gives as not read when the desugarer found it, and drawn otherwise;
- * the view shows the card read-only either way. The messages of the view are those of `opsemFragmentsOf`. Not called by
- * the view yet: slice S8b-2 switches it.
+ * the view shows the card read-only either way (`opsemFragCardMode`). The messages of the view are those of
+ * `opsemFragmentsOf`. Called by the view since P-2026-12-12-2052 (slice S8b-2): a fragment whose only errors are
+ * `fragment-unwired` is read, so it draws the items it has and stays editable; `spec` is the parse the addresses use.
  */
 export function opsemFragmentsGated(text: string, mm: TextMetamodel): OpsemFragGated {
     const parsed = parseOpsem(text);
@@ -422,8 +428,193 @@ export function opsemFragmentsGated(text: string, mm: TextMetamodel): OpsemFragG
     const gate = opsemFragErrorGate(text, lint.spec, lint.diagnostics);
     const n = gate.view.length;
     if (n > 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.` };
-    const frags = opsemFragments(lint.spec, mm, text);
+    const frags = opsemFragments(lint.spec, mm, text, UNDER_CONSTRUCTION);
     if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
     if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
-    return { frags, cards: gate.cards };
+    return { frags, cards: gate.cards, spec: lint.spec };
 }
+
+/** The function the Fragments view calls (P-2026-12-12-2052, slice S8b-2): the per-card gate, switched on. */
+export const opsemFragmentsForView: (text: string, mm: TextMetamodel) => OpsemFragGated = opsemFragmentsGated;
+
+// ── the edit bar of the Fragments view (P-2026-12-12-2052, slice S8b-2; report §4.1, §4.2, §5) ──
+//
+// The state of the bar and its transitions, pure, so they are tested without a DOM. The view holds the state, renders
+// `opsemEditBarView` of it, and applies what a step requests. The next slices add the pending pick and the text box to
+// `OpsemEditState` and `OpsemEditEvent`.
+
+/**
+ * What a card is to the editor. `editable`: written and read, with the line of its unwired slots when it has some (a
+ * fragment under construction). `error`: read-only, with its first error, drawn when `opsemFragments` read it. `unsupported`:
+ * not drawn yet, read-only. `derived`: written as rules.
+ */
+export type OpsemFragCardMode =
+    | { readonly kind: 'editable'; readonly error?: string }
+    | { readonly kind: 'error'; readonly error: string }
+    | { readonly kind: 'unsupported'; readonly reason: string }
+    | { readonly kind: 'derived' };
+
+/** The mode of a card of the gated fragments, from its errors in `cards`; `fragment-unsupported` is the not-drawn-yet case. */
+export function opsemFragCardMode(f: OpsemFragment, errors: readonly OpsemDiagnostic[] = []): OpsemFragCardMode {
+    if (!f.written) return { kind: 'derived' };
+    const errs = errors.filter(d => d.code !== 'fragment-unsupported');
+    if (errs.length === 0) return f.unsupported?.length ? { kind: 'unsupported', reason: f.unsupported[0] } : { kind: 'editable' };
+    if (!f.unsupported?.length && errs.every(d => UNDER_CONSTRUCTION.has(d.code))) return { kind: 'editable', error: errs[0].message };
+    return { kind: 'error', error: errs[0].message };
+}
+
+/** Why a card takes no gesture, as the edit bar says it; `null` for an editable card. */
+export function opsemFragReadOnlyReason(mode: OpsemFragCardMode): string | null {
+    switch (mode.kind) {
+        case 'derived': return 'Written as rules: edit them in Text';
+        case 'unsupported': return `Not drawn yet: ${mode.reason}`;
+        case 'error': return `Read-only while in error: ${mode.error}`;
+        default: return null;
+    }
+}
+
+const sameAddress = (a: OpsemPatchAddress | null, b: OpsemPatchAddress | null): boolean =>
+    a !== null && b !== null && a.fragment === b.fragment && a.item === b.item && a.branch === b.branch;
+
+/**
+ * The key of a card's layout that stands for `at`: the pill `test:<n>` for a whole test, else the first selectable arc
+ * whose address is `at`. `null` when the card draws none.
+ */
+export function opsemFragKeyOf(spec: OpsemSpec, f: OpsemFragment, at: OpsemPatchAddress): string | null {
+    if (at.fragment !== f.cls) return null;
+    if (at.branch === undefined && declOf(spec, f.cls)?.items[at.item]?.k === 'test') return `test:${at.item}`;
+    return opsemFragSelectable(f).edges.find(k => sameAddress(opsemFragAddress(spec, f, k), at)) ?? null;
+}
+
+/** What the edit bar works on: the text the view draws, its parse, its gated fragments, and why no gesture is taken. */
+export interface OpsemEditCtx {
+    readonly text: string;
+    readonly spec: OpsemSpec | null;
+    readonly fragments: readonly OpsemFragment[];
+    readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>;
+    /** A reason no card takes a gesture (a live run, R-OPS-41 Q1), or `null`. */
+    readonly locked: string | null;
+}
+
+/** A selected part of a card: its layout key, and its address when it is an item (`null` for a node, a target). */
+export interface OpsemEditSelection {
+    readonly card: string;
+    readonly key: string;
+    readonly at: OpsemPatchAddress | null;
+}
+
+export interface OpsemEditState {
+    readonly selected: OpsemEditSelection | null;
+    /** A refusal of the last operation, or why the card last clicked takes no gesture; cleared by the next action. */
+    readonly notice: { readonly kind: 'refusal' | 'readonly'; readonly text: string } | null;
+}
+
+export const OPSEM_EDIT_IDLE: OpsemEditState = { selected: null, notice: null };
+
+export type OpsemEditEvent =
+    /** A click (or Enter, Space) on a part of a card; `key` null on the empty area of a card, `card` null outside every card. */
+    | { readonly t: 'click'; readonly card: string | null; readonly key: string | null }
+    | { readonly t: 'escape' }
+    /** Delete, Backspace or the Delete button; `inBox` when the focus is in a text box, where the key is the box's. */
+    | { readonly t: 'delete'; readonly inBox: boolean }
+    | { readonly t: 'refused'; readonly reason: string }
+    /** A new parse of the drawn text; `patch` when a card patch made it: the parse before it and its replacements. */
+    | { readonly t: 'parsed'; readonly patch?: { readonly before: OpsemSpec; readonly replacements: readonly OpsemPatchReplacement[] } };
+
+export interface OpsemEditStep {
+    readonly state: OpsemEditState;
+    /** An operation the view runs through the editor: the delete of an item. */
+    readonly request?: { readonly op: 'delete'; readonly at: OpsemPatchAddress };
+}
+
+/** The card `cls` of `ctx` and its mode. */
+function cardOf(ctx: OpsemEditCtx, cls: string): { readonly f: OpsemFragment; readonly mode: OpsemFragCardMode } | null {
+    const f = ctx.fragments.find(x => x.cls === cls);
+    return f ? { f, mode: opsemFragCardMode(f, ctx.cards.get(cls)) } : null;
+}
+
+/** `key` of the card `cls` as a selection, when the card is editable and the key selectable there. */
+function selectionOf(ctx: OpsemEditCtx, cls: string, key: string): OpsemEditSelection | null {
+    const c = cardOf(ctx, cls);
+    if (!c || c.mode.kind !== 'editable' || !ctx.spec) return null;
+    const s = opsemFragSelectable(c.f);
+    if (s.edges.includes(key)) {
+        const at = opsemFragAddress(ctx.spec, c.f, key);
+        return at ? { card: cls, key, at } : null;
+    }
+    if (!s.nodes.includes(key)) return null;
+    // A pill is the whole test, an item; the other nodes are targets, with no address.
+    return { card: cls, key, at: key.startsWith('test:') ? opsemFragAddress(ctx.spec, c.f, key) : null };
+}
+
+/** The transitions of the edit bar (report §4.2, §4.3): pure, the request carried out by the view. */
+export function opsemEditReduce(state: OpsemEditState, ev: OpsemEditEvent, ctx: OpsemEditCtx): OpsemEditStep {
+    switch (ev.t) {
+        case 'click': {
+            if (ctx.locked !== null) return { state: OPSEM_EDIT_IDLE };
+            if (ev.card === null) return { state: OPSEM_EDIT_IDLE };
+            const c = cardOf(ctx, ev.card);
+            const why = c ? opsemFragReadOnlyReason(c.mode) : null;
+            if (why !== null) return { state: { selected: null, notice: { kind: 'readonly', text: why } } };
+            if (ev.key === null) return { state: OPSEM_EDIT_IDLE };
+            if (state.selected?.card === ev.card && state.selected.key === ev.key) return { state: OPSEM_EDIT_IDLE };
+            return { state: { selected: selectionOf(ctx, ev.card, ev.key), notice: null } };
+        }
+        case 'escape':
+            return { state: OPSEM_EDIT_IDLE };
+        case 'delete': {
+            if (ev.inBox || ctx.locked !== null || !state.selected?.at) return { state };
+            return { state: { ...state, notice: null }, request: { op: 'delete', at: state.selected.at } };
+        }
+        case 'refused':
+            return { state: { ...state, notice: { kind: 'refusal', text: ev.reason } } };
+        case 'parsed': {
+            const sel = state.selected;
+            if (ev.patch) {
+                if (!ctx.spec) return { state: OPSEM_EDIT_IDLE };
+                if (sel && sel.at === null) return { state: { selected: selectionOf(ctx, sel.card, sel.key), notice: null } };
+                const at = opsemFragSelectionAfter(ev.patch.before, ev.patch.replacements, ctx.spec, sel?.at ?? undefined);
+                const c = at ? cardOf(ctx, at.fragment) : null;
+                const key = at && c ? opsemFragKeyOf(ctx.spec, c.f, at) : null;
+                return { state: { selected: key && at ? selectionOf(ctx, at.fragment, key) : null, notice: null } };
+            }
+            return { state: { ...state, selected: sel ? selectionOf(ctx, sel.card, sel.key) : null } };
+        }
+    }
+}
+
+/** What the edit bar shows: a tone, the quoted text of the selection, a message, the actions that apply. */
+export interface OpsemEditBarView {
+    readonly tone: 'idle' | 'selected' | 'refusal' | 'readonly';
+    readonly quote: string | null;
+    readonly message: string | null;
+    readonly actions: readonly 'delete'[];
+}
+
+export const OPSEM_EDIT_IDLE_TEXT = 'Select an arc, a node or a slot to edit it';
+
+/** The text of a selection, on one line: its item's text, or the target a node stands for. */
+function quoteOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string {
+    const f = ctx.fragments.find(x => x.cls === sel.card);
+    const item = sel.at && ctx.spec ? declOf(ctx.spec, sel.at.fragment)?.items[sel.at.item] : undefined;
+    const text = item ? ctx.text.slice(item.span.start, item.span.end).replace(/\s+/g, ' ').trim() : (f ? opsemFragTargetOf(f, sel.key) : null) ?? sel.key;
+    return sel.at?.branch !== undefined ? `${sel.at.branch} branch of ${text}` : text;
+}
+
+/** The edit bar of `state` in `ctx` (report §4.1): a live run first, then a notice, then the selection, else idle. */
+export function opsemEditBarView(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarView {
+    if (ctx.locked !== null) return { tone: 'readonly', quote: null, message: ctx.locked, actions: [] };
+    if (state.notice?.kind === 'readonly') return { tone: 'readonly', quote: null, message: state.notice.text, actions: [] };
+    if (state.selected) {
+        const actions: readonly 'delete'[] = state.selected.at ? ['delete'] : [];
+        const refusal = state.notice?.kind === 'refusal' ? state.notice.text : null;
+        return { tone: refusal ? 'refusal' : 'selected', quote: quoteOf(ctx, state.selected), message: refusal, actions };
+    }
+    if (state.notice) return { tone: 'refusal', quote: null, message: state.notice.text, actions: [] };
+    return { tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [] };
+}
+
+/** What a card patch gave: the parse before it and its replacements, or the refusal of the operation or of the editor. */
+export type OpsemCardPatched =
+    | { readonly ok: true; readonly before: OpsemSpec; readonly replacements: readonly OpsemPatchReplacement[] }
+    | { readonly ok: false; readonly reason: string };
