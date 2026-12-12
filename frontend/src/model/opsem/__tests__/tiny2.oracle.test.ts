@@ -35,10 +35,10 @@ const inv = inverseEbnf(file('tiny2.ebnf'));
 const resolved = resolveAnnotations(inv.record, namedIds(inv.metamodel), inv.metamodel);
 const grammar = deriveConcreteGrammar(deriveBaseGrammar(inv.metamodel), withStyleOptions(styleOf(resolved.style.base), resolved), resolved);
 
-function compileCase(name: string) {
+function compileCase(name: string, semantics = 'tiny2.opsem') {
     const r = parseText(file(name), grammar);
     if (r.errors.length) throw new Error(`${name}: ${JSON.stringify(r.errors)}`);
-    const compiled = compileOpsem(file('tiny2.opsem'), inv.metamodel, r.objects);
+    const compiled = compileOpsem(file(semantics), inv.metamodel, r.objects);
     if (!compiled.ok || !compiled.program) throw new Error(`${name}: ${JSON.stringify(compiled.diagnostics)}`);
     const smv = opsemToSmv(compiled);
     if (!smv.ok) throw new Error(`${name}: ${JSON.stringify(smv.defects)}`);
@@ -166,20 +166,23 @@ describe('tiny2 oracle (form 2, P-2026-12-06-1940)', () => {
         expect(inv.record.primary).toBeUndefined();
     });
 
-    const gcd2 = compileCase('gcd2.tiny');
-    const free = compileCase('gcd2_free.tiny');
     const goal = (o: string) => (s: Vals): boolean => s[`${o}_pc`] === 'done' && s[`${o}_a`] === s[`${o}_b`];
 
-    it('gcd2 terminates with a = b = 4 (one run, deterministic); state counts recorded', () => {
-        const o = gcd2.o;
-        const all = [...reach(gcd2.flat).values()];
-        const done = all.filter(s => s[`${o}_pc`] === 'done');
-        expect(new Set(done.map(s => `${s[`${o}_a`]},${s[`${o}_b`]}`))).toEqual(new Set(['4,4']));
-        expect(all.some(s => s.halted === 'TRUE')).toBe(false);
-        // even is free: two initial states, each run 10 states long (Block steps included).
-        expect(gcd2.compiled.free).toEqual(['even']);
-        expect(all.length).toBe(GCD2_STATES);
-        expect(reach(free.flat).size).toBe(GCD2_FREE_STATES);
+    // P-2026-12-12-0200: the same acceptance on Tiny written in fragments, desugared before the check.
+    for (const semantics of ['tiny2.opsem', 'tiny2.frag.opsem']) describe(semantics, () => {
+        const gcd2 = compileCase('gcd2.tiny', semantics);
+        const free = compileCase('gcd2_free.tiny', semantics);
+
+        it('gcd2 terminates with a = b = 4 (one run, deterministic); state counts recorded', () => {
+            const o = gcd2.o;
+            const all = [...reach(gcd2.flat).values()];
+            const done = all.filter(s => s[`${o}_pc`] === 'done');
+            expect(new Set(done.map(s => `${s[`${o}_a`]},${s[`${o}_b`]}`))).toEqual(new Set(['4,4']));
+            expect(all.some(s => s.halted === 'TRUE')).toBe(false);
+            // even is free: two initial states, each run 10 states long (Block steps included).
+            expect(gcd2.compiled.free).toEqual(['even']);
+            expect(all.length).toBe(GCD2_STATES);
+            expect(reach(free.flat).size).toBe(GCD2_FREE_STATES);
     });
 
     it('F (pc = done & a = b) holds with the initial values and fails without (nucleus)', () => {
@@ -188,11 +191,12 @@ describe('tiny2 oracle (form 2, P-2026-12-06-1940)', () => {
     });
 
     it('nuXmv agrees on F (pc = done & a = b), where installed', () => {
-        const v1 = nuxmv(gcd2.smv, `F (${gcd2.o}_pc = done & ${gcd2.o}_a = ${gcd2.o}_b)`, 'gcd2');
-        const v2 = nuxmv(free.smv, `F (${free.o}_pc = done & ${free.o}_a = ${free.o}_b)`, 'gcd2_free');
+        const v1 = nuxmv(gcd2.smv, `F (${gcd2.o}_pc = done & ${gcd2.o}_a = ${gcd2.o}_b)`, `gcd2-${semantics}`);
+        const v2 = nuxmv(free.smv, `F (${free.o}_pc = done & ${free.o}_a = ${free.o}_b)`, `gcd2_free-${semantics}`);
         if (v1 === undefined || v2 === undefined) return;
         expect([v1, v2]).toEqual([true, false]);
     }, 120_000);
+    });
 });
 
 const GCD2_STATES = 20;
