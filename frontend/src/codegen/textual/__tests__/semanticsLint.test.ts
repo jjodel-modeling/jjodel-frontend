@@ -16,7 +16,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tiny, tinyFile } from '../../../model/opsem/__tests__/tinyFixture';
 import { inverseEbnf } from '../ebnfInverse';
-import { opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems, opsemSpanRange } from '../ui/opsemMonaco';
+import {
+    OPSEM_LANGUAGE_CONFIGURATION, OPSEM_MONARCH, opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems, opsemSpanRange,
+} from '../ui/opsemMonaco';
 import { shownModes } from '../ui/TextualTab';
 
 const TINY = tinyFile('tiny.opsem');
@@ -124,6 +126,73 @@ describe('opsemProblems on the fragment form: a span is the range (P-2026-12-12-
         expect(opsemSpanRange('abc', undefined)).toBeUndefined();
         expect(opsemSpanRange('ab\r\ncd', { start: 1, end: 6 })).toEqual({ startLine: 1, startCol: 2, endLine: 2, endCol: 3 });
         expect(opsemSpanRange('ab\r\ncd', { start: 0, end: 3 })).toEqual({ startLine: 1, startCol: 1, endLine: 1, endCol: 3 });
+    });
+});
+
+// ── P-2026-12-12-1410, slice S7: the tokens of the fragment form ─────────────────────
+
+/**
+ * A minimal Monarch runner over `OPSEM_MONARCH`, as in jjscriptLanguage.test.ts: the first matching rule of `root` wins,
+ * a `cases` guard is `@list`, a `~` whole-match regex or `@default`; blanks are skipped. Monaco's own tokenizer needs a
+ * browser and does not run under vitest here; the probe in the app measures it.
+ */
+function monarch(line: string): Array<[string, string]> {
+    const def = OPSEM_MONARCH as unknown as Record<string, unknown> & { tokenizer: { root: Array<[RegExp, string | { cases: Record<string, string> }]> } };
+    const out: Array<[string, string]> = [];
+    let pos = 0;
+    while (pos < line.length) {
+        if (/\s/.test(line[pos])) { pos++; continue; }
+        const rule = def.tokenizer.root.map(([re, action]) => {
+            const sticky = new RegExp(re.source, 'y');
+            sticky.lastIndex = pos;
+            const m = sticky.exec(line);
+            return m && m[0] !== '' ? { text: m[0], action } : undefined;
+        }).find(r => r !== undefined);
+        if (!rule) { out.push([line[pos], 'unmatched']); pos++; continue; }
+        let token = '';
+        if (typeof rule.action === 'string') token = rule.action;
+        else {
+            for (const [guard, t] of Object.entries(rule.action.cases)) {
+                if (guard === '@default'
+                    || (guard.startsWith('@') && (def[guard.slice(1)] as string[]).includes(rule.text))
+                    || (guard.startsWith('~') && new RegExp(`^(?:${guard.slice(1)})$`).test(rule.text))) { token = t; break; }
+            }
+        }
+        out.push([rule.text, token]);
+        pos += rule.text.length;
+    }
+    return out;
+}
+
+describe('the Monarch and the brackets of the fragment form (P-2026-12-12-1410)', () => {
+    it('the five words of the fragment form are keywords, true and false stay constants (mutant: final dropped from the keywords)', () => {
+        const keywords = OPSEM_MONARCH.keywords as string[];
+        for (const w of ['fragment', 'raises', 'test', 'initial', 'final']) expect(keywords).toContain(w);
+        expect(monarch('true false').map(t => t[1])).toEqual(['constant.language', 'constant.language']);
+    });
+
+    it('a fragment line tokenizes: keywords, a class, binders, { } as delimiters, / as an operator (mutants: final dropped; { } or / unmatched)', () => {
+        expect(monarch('fragment While w { w -> final / a.[x] := 1 }')).toEqual([
+            ['fragment', 'keyword'], ['While', 'type.identifier'], ['w', 'identifier'], ['{', 'delimiter'],
+            ['w', 'identifier'], ['->', 'operator.arrow'], ['final', 'keyword'], ['/', 'operator'],
+            ['a', 'identifier'], ['.[', 'delimiter'], ['x', 'identifier'], [']', 'delimiter'], [':=', 'operator.arrow'],
+            ['1', 'number'], ['}', 'delimiter'],
+        ]);
+        expect(monarch('w -> test eval(w.cond) { true -> w.body }').map(t => t.join(' '))).toEqual([
+            'w identifier', '-> operator.arrow', 'test keyword', 'eval keyword', '( delimiter', 'w identifier', '. delimiter',
+            'cond identifier', ') delimiter', '{ delimiter', 'true constant.language', '-> operator.arrow', 'w identifier',
+            '. delimiter', 'body identifier', '} delimiter',
+        ]);
+    });
+
+    it('a comment still wins over / and -: the rule order holds (mutant: the operator rule before the comment)', () => {
+        expect(monarch('a -- b / c')).toEqual([['a', 'identifier'], ['-- b / c', 'comment']]);
+    });
+
+    it('the language configuration pairs and auto-closes { } (mutant: the pair left out)', () => {
+        expect(OPSEM_LANGUAGE_CONFIGURATION.brackets).toContainEqual(['{', '}']);
+        expect(OPSEM_LANGUAGE_CONFIGURATION.autoClosingPairs).toContainEqual({ open: '{', close: '}' });
+        expect(OPSEM_LANGUAGE_CONFIGURATION.comments).toEqual({ lineComment: '--' });
     });
 });
 

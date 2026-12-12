@@ -12,7 +12,7 @@
 
 import type * as Monaco from 'monaco-editor';
 import { lintOpsem } from '../../../model/opsem/opsemCompile';
-import { OPSEM_KEYWORDS, OPSEM_PRIMITIVES } from '../../../model/opsem/opsemTypes';
+import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS, OPSEM_PRIMITIVES } from '../../../model/opsem/opsemTypes';
 import type { OpsemSeverity, OpsemSpan } from '../../../model/opsem/opsemTypes';
 import type { TextMetamodel } from '../metamodel';
 
@@ -122,10 +122,14 @@ export function opsemMarkers(monaco: typeof Monaco, problems: readonly OpsemProb
     }));
 }
 
-/** The concrete syntax of memo §4: `--` comments, keywords, classes capitalised, the operators and the effects. */
-const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
+/**
+ * The concrete syntax of memo §4: `--` comments, keywords, classes capitalised, the operators and the effects. The
+ * fragment form (P-2026-12-12-1410): its keywords are keywords everywhere, `{ }` delimiters, `/` an operator (R-OPS-36).
+ * Exported for the tests only.
+ */
+export const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
     tokenPostfix: '.jjscript',
-    keywords: [...OPSEM_KEYWORDS],
+    keywords: [...OPSEM_KEYWORDS, ...OPSEM_FRAGMENT_KEYWORDS],
     constants: ['true', 'false', 'done'],
     primitives: [...OPSEM_PRIMITIVES],
     tokenizer: {
@@ -142,10 +146,17 @@ const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
                 },
             }],
             [/->|:=/, 'operator.arrow'],
-            [/\?\?|!=|<=|>=|\.\.|[=<>+\-*!&|]/, 'operator'],
-            [/\.\[|[[\](),;:.]/, 'delimiter'],
+            [/\?\?|!=|<=|>=|\.\.|[=<>+\-*!&|/]/, 'operator'],
+            [/\.\[|[[\](){},;:.]/, 'delimiter'],
         ],
     },
+};
+
+/** The brackets of the text, `{ }` of the fragment form among them. Exported for the tests only. */
+export const OPSEM_LANGUAGE_CONFIGURATION: Monaco.languages.LanguageConfiguration = {
+    comments: { lineComment: '--' },
+    brackets: [['(', ')'], ['[', ']'], ['{', '}']],
+    autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }, { open: '{', close: '}' }],
 };
 
 let registered = false;
@@ -156,9 +167,5 @@ export function registerOpsemMonaco(monaco: typeof Monaco): void {
     registered = true;
     monaco.languages.register({ id: OPSEM_LANGUAGE_ID });
     monaco.languages.setMonarchTokensProvider(OPSEM_LANGUAGE_ID, OPSEM_MONARCH);
-    monaco.languages.setLanguageConfiguration(OPSEM_LANGUAGE_ID, {
-        comments: { lineComment: '--' },
-        brackets: [['(', ')'], ['[', ']']],
-        autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }],
-    });
+    monaco.languages.setLanguageConfiguration(OPSEM_LANGUAGE_ID, OPSEM_LANGUAGE_CONFIGURATION);
 }
