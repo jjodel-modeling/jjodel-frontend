@@ -103,6 +103,47 @@ describe('opsemCheck', () => {
         expect(codes('attr g(block Stmt b) = b.owner')).toEqual([]);
     });
 
+    it('owner equations: an unknown class, an unknown feature, an attribute or a reference in place of a containment', () => {
+        expect(codes('attr g(While w . body s) = s')).toEqual([]);
+        expect(codes('attr g(Foo f . body) = f')).toEqual(['unknown-class@4:1']);
+        expect(codes('attr g(While w . nope) = w')).toEqual(['unknown-feature@4:1']);
+        expect(codes('attr g(Program p . name) = p')).toEqual(['not-containment@4:1']);
+        expect(codes('attr g(Assign a . target) = a')).toEqual(['not-containment@4:1']);
+        // Any containment qualifies, not only one typed by the control class.
+        expect(codes('attr g(While w . cond c) = c')).toEqual([]);
+    });
+
+    it('owner equations: the owner binds as its class, the child as the type of the slot, an object even in a list slot', () => {
+        expect(codes('attr g(While w . body s) = w.cond')).toEqual([]);
+        expect(codes('attr g(While w . body s) = w.then')).toEqual(['unknown-feature@4:29']);
+        expect(codes('attr g(While w . body s) = s.cond ?? s.following')).toEqual([]);
+        expect(codes('attr g(While w . body s) = s.first')).toEqual(['navigation@4:29']);
+        expect(codes('attr g(While w . cond c) = c.left')).toEqual([]);
+        expect(codes('attr g(While w . cond c) = c.body')).toEqual(['unknown-feature@4:29']);
+        expect(codes('attr g(While w . body s) = t')).toEqual(['unknown-name@4:28']);
+    });
+
+    it('owner equations: duplicates by name, class and feature; an owner and a class equation of one name coexist', () => {
+        expect(codes('attr g(While w . body) = w\nattr g(While x . body s) = x')).toEqual(['duplicate-equation@5:1']);
+        expect(codes('attr g(While w . body) = w\nattr g(While w . cond) = w')).toEqual([]);
+        expect(codes('attr g(While w . body) = w\nattr g(While w) = w')).toEqual([]);
+        expect(codes('attr g(Stmt s) = s\nattr g(While w . body) = w\nattr g(If i . then) = i')).toEqual([]);
+    });
+
+    it('owner equations: an inherited containment qualifies, a subclass feature does not', () => {
+        const mm: TextMetamodel = {
+            classes: [
+                { name: 'Stmt', isAbstract: true },
+                { name: 'Program', references: [{ name: 'body', type: 'Stmt', containment: true, many: true }] },
+                { name: 'Loop', isAbstract: true, supers: ['Stmt'], references: [{ name: 'body', type: 'Stmt', containment: true, many: true }] },
+                { name: 'While', supers: ['Loop'], references: [{ name: 'extra', type: 'Stmt', containment: true }] },
+            ],
+            enumerations: [],
+        };
+        expect(codes('attr g(While w . body s) = s\nattr g(Loop l . body) = l', mm)).toEqual([]);
+        expect(codes('attr g(Loop l . extra) = l', mm)).toEqual(['unknown-feature@4:1']);
+    });
+
     it('shadowed-primitive: a metaclass feature named like a navigation primitive is a warning', () => {
         const mm: TextMetamodel = {
             classes: [
