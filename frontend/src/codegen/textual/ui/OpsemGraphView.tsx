@@ -24,7 +24,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
+import { CHAR_W, doneEyeClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
 import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -116,7 +116,8 @@ type Built = { readonly error: string } | { readonly graph: OpsemGraph; readonly
 function modelLayout(graph: OpsemGraph, label: (lit: string) => string): LayoutInput<ModelEdgeData> {
     const nodes = new Map<string, LayoutNode>();
     const addNode = (key: string, text: string, ghost: boolean): void => {
-        if (!nodes.has(key)) nodes.set(key, { key, label: text, ghost });
+        // P-2026-12-13-0015 (R-OPS-43): done is a bull's eye with its caption, sized as the final of a card.
+        if (!nodes.has(key)) nodes.set(key, { key, label: text, ghost, ...(key === OPSEM_DONE ? eyeSize(text) : {}) });
     };
     for (const n of graph.nodes) addNode(n.lit, label(n.lit), false);
     const edges: LayoutEdge<ModelEdgeData>[] = [];
@@ -203,6 +204,17 @@ function place<E>(input: LayoutInput<E>): Placed<E> {
     return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
 }
 
+/** The centre of the ring of a bull's eye drawn in the box `n` (the caption under it), as the nodes draw it. */
+const ringY = (n: Box): number => n.y - n.h / 2 + EXIT_R + 1;
+
+/** The points of an edge with its last point moved onto the ring of radius `r` about (`cx`, `cy`). */
+function endOnRing<P extends { readonly points: readonly { x: number; y: number }[] }>(e: P, cx: number, cy: number, r: number): P {
+    if (e.points.length < 2) return e;
+    const p = e.points[e.points.length - 2];
+    const d = Math.hypot(p.x - cx, p.y - cy) || 1;
+    return { ...e, points: [...e.points.slice(0, -1), { x: cx + (p.x - cx) * r / d, y: cy + (p.y - cy) * r / d }] };
+}
+
 /**
  * A smooth path through every one of dagre's points (Catmull-Rom as cubic segments), so the curve stays in the
  * corridor dagre routed beside the labels. The quadratic smoothing it replaces used the inner points as control points
@@ -250,7 +262,15 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
         document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
         return () => { live = false; };
     }, []);
-    const placed = useMemo(() => ('graph' in built ? place(modelLayout(built.graph, built.label)) : null), [built, fontsLoaded]);
+    const placed = useMemo(() => {
+        if (!('graph' in built)) return null;
+        const p = place(modelLayout(built.graph, built.label));
+        // The arcs into done end on its ring, as on the final of a card (P-2026-12-13-0015).
+        const d = p.nodes.get(OPSEM_DONE);
+        if (!d) return p;
+        const links = new Set(built.graph.links.filter(l => !l.hidden && l.to === OPSEM_DONE).map(l => `${l.attr}:${l.from}`));
+        return { ...p, edges: p.edges.map(e => (e.data?.edge?.to === OPSEM_DONE || (e.data?.attr !== undefined && links.has(e.key)) ? endOnRing(e, d.x, ringY(d), EXIT_R) : e)) };
+    }, [built, fontsLoaded]);
     const refit = useCallback((): void => {
         const el = canvasRef.current;
         if (!el || !placed) return;
@@ -381,6 +401,18 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                     {[...placed.nodes].map(([key, n]) => {
                         const current = key === currentLit;
                         const done = key === OPSEM_DONE;
+                        // P-2026-12-13-0015 (R-OPS-43): done is a bull's eye with its caption, current at the end of a run.
+                        if (done && !n.ghost) {
+                            const cy = ringY(n);
+                            return (
+                                <g key={key} className={doneEyeClass(currentLit)}>
+                                    <title>done: the run terminates here</title>
+                                    <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                    <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                    <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                                </g>
+                            );
+                        }
                         return (
                             <g key={key} className={'opsem-graph__node' + (n.ghost ? ' opsem-graph__node--ghost' : '') + (done ? ' opsem-graph__node--done' : '')
                                 + (current ? ' opsem-graph__node--current' : '')}>
@@ -437,6 +469,8 @@ export interface OpsemFragmentsViewProps {
     readonly onRedo?: () => void;
     /** Sets the editor's selection on the span of the selected item, so the Text view shows it selected. */
     readonly onSelectSpan?: (span: OpsemSpan | null) => void;
+    /** P-2026-12-13-0015: the model whose run the view follows, in a model's tab; without it no node is current. */
+    readonly modelId?: string;
 }
 
 // ruleNumeral, hotOf, FragEdgeData and fragmentLayout live in opsemFragLayout.ts, tested there (P-2026-12-12-1110).
@@ -466,10 +500,12 @@ interface FragmentCardProps {
      * nothing reflows) while the box is open. `head` is the first line of the label of `key`, `effects` its effects lines.
      */
     readonly boxed?: { readonly key: string; readonly line: 'head' | 'effects' | 'pill' } | null;
+    /** P-2026-12-13-0015: the current position of the run of the model shown, `done` at its end; `null` without a run. */
+    readonly current?: string | null;
 }
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
@@ -490,12 +526,10 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                 const d = Math.hypot(q.x - mark.x, q.y - mark.y) || 1;
                 e = { ...e0, points: [{ x: mark.x + (q.x - mark.x) * MARK_R / d, y: mark.y + (q.y - mark.y) * MARK_R / d }, ...e0.points.slice(1)] };
             }
-            const n = e.data && kinds.get(e.data.to) === 'exit' ? placed.nodes.get(e.data.to) : undefined;
-            if (!n || e.points.length < 2) return e;
-            const cx = n.x, cy = n.y - n.h / 2 + EXIT_R + 1;
-            const p = e.points[e.points.length - 2];
-            const d = Math.hypot(p.x - cx, p.y - cy) || 1;
-            return { ...e, points: [...e.points.slice(0, -1), { x: cx + (p.x - cx) * EXIT_R / d, y: cy + (p.y - cy) * EXIT_R / d }] };
+            // The final and, on a frame, done (P-2026-12-13-0015) are bull's eyes: their arcs end on the ring.
+            const k = e.data ? kinds.get(e.data.to) : undefined;
+            const n = e.data && k !== undefined && (k === 'exit' || fragDoneAsEye(k, f)) ? placed.nodes.get(e.data.to) : undefined;
+            return n ? endOnRing(e, n.x, ringY(n), EXIT_R) : e;
         });
         return { placed: { ...placed, edges }, kinds, tests, points, marks: [...marks.values()] };
     }, [f, fontsLoaded]);
@@ -675,6 +709,18 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             </g>
                         );
                     }
+                    // P-2026-12-13-0015 (R-OPS-42): done on a frame is the UML final node; a position, so current at the end.
+                    if (fragDoneAsEye(kind, f)) {
+                        const cy = ringY(n);
+                        return (
+                            <g key={key} data-node={key} className={doneEyeClass(current) + nodeClass(key)} {...nodeProps(key, n.label)}>
+                                <title>done: the run terminates here</title>
+                                <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                            </g>
+                        );
+                    }
                     const done = kind === 'done';
                     const tip = kind === 'ghost' ? `Not decided by class, containment and block position: ${n.label}`
                         : done ? 'done: the run terminates here'
@@ -729,7 +775,11 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
-export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan }: OpsemFragmentsViewProps) {
+export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId }: OpsemFragmentsViewProps) {
+    useSimVersion();
+    // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
+    const simRun = modelId ? getSimOlText(modelId) : null;
+    const currentLit = simRun ? (simRun.current === null ? OPSEM_DONE : opsemPositionName(simRun.current)) : null;
     const [hovered, setHovered] = useState<string | null>(null);
     // The check runs on the desugared core, so a text written in fragments draws (P-2026-12-12-1110, opsemFragLayout.ts);
     // since P-2026-12-12-2052 an error inside a written fragment goes with its card, not to the whole view.
@@ -1112,6 +1162,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                                           pendingEdge={edit.pick?.op === 'retarget' && edit.selected?.card === f.cls ? edit.selected.key : null}
                                           boxed={labelBox?.card === f.cls && labelBox.key !== null
                                               ? { key: labelBox.key, line: labelBox.op === 'edit-test' ? 'pill' : labelBox.op === 'effects' ? 'effects' : 'head' } : null}
+                                          current={currentLit}
                                           cardRef={el => { if (el) cardEls.current.set(f.cls, el); else cardEls.current.delete(f.cls); }} />
                         );
                     })}
