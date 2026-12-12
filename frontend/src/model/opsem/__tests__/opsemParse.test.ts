@@ -381,6 +381,40 @@ describe('opsemParse, the fragment form (P-2026-12-12-0125)', () => {
         expect(sha(ENTRY_NEXT_EXIT)).toBe('cfe871ffc1740d4fc5f18d8772fa94c9cd48ee2ab41556c8df65093799e57613');
     });
 
+    describe('final heads an owner equation, and only there (P-2026-12-12-1907)', () => {
+        const attrOf = (text: string): Extract<OpsemDecl, { k: 'attr' }> => {
+            const r = parseOpsem(text);
+            expect(r.errors).toEqual([]);
+            return r.spec.decls[0] as Extract<OpsemDecl, { k: 'attr' }>;
+        };
+        const refused = (text: string): unknown => parseOpsem(`${text}\ncontrol Stmt`);
+
+        it('attr final(D d . f) and attr final(D d . f s) parse as owner equations', () => {
+            expect(attrOf('attr final(While w . body) = w')).toMatchObject({ k: 'attr', name: 'final', cls: 'While', binder: 'w', slot: 'body', block: false });
+            expect(attrOf('attr final(While w . body) = w')).not.toHaveProperty('child');
+            const listed = attrOf('attr final(Block k . stmts s) = case s.following of Stmt t: initial(t) ; else: final(k)');
+            expect(listed).toMatchObject({ name: 'final', cls: 'Block', binder: 'k', slot: 'stmts', child: 's' });
+            expect(show(listed.body)).toBe('case s.following of Stmt t: initial(t); else: final(k)');
+        });
+
+        it("the class equations of final and every attr initial stay refused, with today's message", () => {
+            for (const [text, col] of [
+                ['attr final(Stmt s) = s', 6], ['attr final(block Stmt b) = b', 6], ['attr initial(While w . body) = w', 6],
+                ['attr initial(Stmt s) = s', 6], ['attr initial(block Stmt b) = b', 6],
+            ] as const) {
+                const word = text.slice(5, text.indexOf('('));
+                expect(refused(text)).toMatchObject({
+                    errors: [{ severity: 'error', code: 'syntax', message: `expected an attribute name, found '${word}'`, line: 1, col }],
+                    spec: { decls: [{ k: 'control', cls: 'Stmt' }] },
+                });
+            }
+        });
+
+        it('a raised exit name heads an owner equation as any attribute name does', () => {
+            expect(attrOf('attr break(While w . body) = w')).toMatchObject({ name: 'break', cls: 'While', slot: 'body' });
+        });
+    });
+
     it('start keeps its long form; initial and final are calls in an expression, members after a dot', () => {
         const r = parseOpsem('start P p = entry(p.body)\nattr f(C x) = initial(x.final) ?? final(x)');
         expect(r.errors).toEqual([]);

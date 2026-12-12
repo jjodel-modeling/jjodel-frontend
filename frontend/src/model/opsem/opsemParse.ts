@@ -172,7 +172,11 @@ class Parser {
                 return { k: 'state', cls, binder, name, domain, ...(init ? { init } : {}), where, at };
             }
             case 'attr': {
-                const name = this.ident('an attribute name').text;
+                // R-OPS-30 refined (P-2026-12-12-1907): `final` heads an owner equation `attr final(C x . f [s])`, the
+                // wiring of a hand-written owner; seen ahead by the dot after the binder, otherwise it stays reserved.
+                const ownerFinal = this.is('final') && this.peek().text === '(' && this.peek(2).kind === 'word'
+                    && this.peek(3).kind === 'word' && this.peek(4).kind === 'p' && this.peek(4).text === '.';
+                const name = ownerFinal ? this.next().text : this.ident('an attribute name').text;
                 this.expect('(');
                 let block = false;
                 if (this.is('block')) { this.next(); block = true; }
