@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0015
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, no discovery: the change is local and the places are named below)
 Front: object-layer
 Depends: P-2026-12-12-2255 (slice S8b-4, merged)
