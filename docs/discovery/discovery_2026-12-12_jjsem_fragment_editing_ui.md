@@ -6,7 +6,13 @@ Tags: **read** (from the code, with path and lines), **measured** (run here), **
 
 ## 0. Answer in brief
 
-(pending)
+1. **Mounting (read).** `SemanticsEditor` (`TextualTab.tsx:3107-3338`) owns the view, the draft, the linted text and, through Monaco's model, the undo stack. The editor stays mounted under the Fragments view, hidden by `display: none` (`OpsemGraphView.scss:49-57`): alive, but unable to take focus or show a mark. The cards draw `settled` (the draft 300 ms after the last change) or, while a run lives, the stored text (`TextualTab.tsx:3234-3235`). Report §7.3 of the form discovery holds, with two corrections: `executeEdits` needs a `pushUndoStop` on each side to be one step, and Cmd+Z cannot reach that step from the view.
+2. **One undo step (read; spike not run).** `pushUndoStop(); executeEdits('opsem-card', edits); pushUndoStop()` on the hidden editor, the recipe the Text editor already uses (`TextualTab.tsx:1849-1860`). The wrapper's `onChange` fires as for typing, because `SemanticsEditor` passes `defaultValue`. With the focus on the view, Cmd+Z is swallowed at window capture by `Navbar.tsx:1156-1180` and runs the **app's** undo (`1394-1403`), not the editor's. The card needs its own Undo and Redo buttons (`editor.trigger(..., 'undo')`).
+3. **Where gestures attach (read).** The Fragments view has no pan, zoom, drag or click handler, only hovers, so clicks collide with nothing. Arcs and labels carry `data-edge` (`rule:<i>`, `attr:<i>`); nodes carry only React keys. A solid arc gives its item through its `span`, a pill through `test:<n>`. A dashed arc (wiring, catch) has **no span**: `OpsemFragLink` needs an optional one.
+4. **Gestures (proposal, §4.3 table).** Click to select, Escape to clear. Actions sit in a reserved **edit bar** above the cards, not beside the selection. Targets are picked on highlighted nodes or from buttons in the bar. Text parts are edited in a box over the label. Delete/Backspace deletes. Undo/Redo are buttons. Six changes from the chat's draft, each with its reason in §4.1. Two gaps: to-test needs a composed patch (`opsemPatchCompose`), and a new frame needs an `initial` arc (a twelfth operation).
+5. **Open after a patch (read, then proposal).** Lint at once after a card patch, not after the 300 ms debounce. Only the edited card is laid out differently; scroll the selection into view. The view has no pan or zoom to keep. A lint error today **blanks the whole view** (`opsemFragLayout.ts:181-183`); proposal: a per-card error, with the edit bar and its Undo kept in every state.
+6. **Slices.** S8b-1 addresses, pure (6 files). S8b-2 apply, select, delete, undo (5). S8b-3 picks and menus (2-4). S8b-4 text boxes (2). Optional S8b-5 Cmd+Z through `Navbar.tsx` (2). S8b-2 to S8b-5 need Alfonso's eyes. None touches the critical zone.
+7. **Seven questions**, each with a recommendation (§7.2).
 
 ## 1. Mounting
 
@@ -218,4 +224,27 @@ Recommended: yes; the debounce is for typing, and without it the card shows the 
 
 ## 8. Files read
 
-(pending)
+Paths under `frontend/src/` unless stated. All read, none edited.
+
+| File | Lines |
+|---|---|
+| `codegen/textual/ui/TextualTab.tsx` | 1100-1129, 1204-1225, 1838-1861, 2262-2275, 3060-3338; grep windows for `SemanticsEditor`, `OpsemGraphView`, `onMount`, `undo`, decorations |
+| `codegen/textual/ui/OpsemGraphView.tsx` | 1-340, 400-675 |
+| `codegen/textual/ui/OpsemGraphView.scss` | 1-229, 288-437; selector outline of the rest |
+| `codegen/textual/ui/opsemFragLayout.ts` | 1-188 (whole) |
+| `codegen/textual/ui/opsemMonaco.ts` | 25 (grep) |
+| `model/opsem/opsemPatch.ts` | 1-427 (whole) |
+| `model/opsem/__tests__/opsemPatch.test.ts` | grep windows on operation 10, 428-437 |
+| `model/opsem/opsemFragments.ts` | 40-169, 538-702; grep of exports |
+| `model/opsem/opsemTypes.ts` | 130-175 |
+| `model/opsem/opsemDesugar.ts` | 244-256; grep of `report(` codes |
+| `components/editor-v2/EditorV2.tsx` | 3340-3399 (its own Cmd+Z, scoped to its element) |
+| `pages/components/Navbar.tsx` | 1150-1194, 1375-1419; grep of listeners (1485-1486) |
+| `utils/keyboardShortcuts.ts` | 25-60; grep of `UNDO` |
+| `codegen/textual/ui/EbnfTab.tsx`, `components/Jodie/ScriptEditorView.tsx` | grep of `executeEdits` (60, 73; 113) |
+| `frontend/node_modules/monaco-editor/esm/vs/editor/editor.api.d.ts` (0.52.2) | 2294-2298, 2795, 5983-5999; grep of `canUndo` (none, 9338 lines) |
+| `frontend/node_modules/@monaco-editor/react/dist/index.mjs` (4.7.0) | grep of `onDidChangeModelContent` |
+| `docs/discovery/discovery_2026-12-12_jjsem_fragment_form.md` | headings; 533-614 (§6.4, §7); 703-728 (§9.3, §9.4) |
+| `docs/decisions.md` | R-OPS-16 to R-OPS-18, R-OPS-23, R-OPS-29, R-OPS-37, R-OPS-40 (8902-8956); the rows of the prompt as injected |
+| `docs/log-inbox/object-layer.md` | 381-431 |
+| `docs/PROTOCOL.md` | 59 (P6 trailer) |
