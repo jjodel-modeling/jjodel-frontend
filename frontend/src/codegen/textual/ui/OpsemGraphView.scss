@@ -494,3 +494,156 @@
         stroke-width: 1.25;
     }
 }
+
+// P-2026-12-12-2052 (JjSem fragment form, slice S8b-2): the edit bar over the cards, the selection on a card, the error
+// line of a card in error. The bar has one height in every state, so the cards never move (report §4.1).
+.opsem-frags__view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+
+    &:focus {
+        outline: none;
+    }
+}
+
+.opsem-frags__body {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.opsem-frags__bar {
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 30px;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    border-bottom: 1px solid var(--color-border-secondary);
+    background: var(--color-bg-secondary);
+    box-sizing: border-box;
+    font-size: var(--text-xs);
+    overflow: hidden;
+
+    &-text {
+        flex: 1 1 auto;
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        color: var(--color-text-tertiary);
+
+        &--selected {
+            color: var(--color-text-secondary);
+        }
+
+        &--refusal {
+            color: var(--color-warning);
+        }
+    }
+
+    &-quote {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-sm);
+        background: var(--color-canvas-accent-subtle);
+        color: var(--color-text-primary);
+        font-family: var(--font-mono);
+    }
+
+    &-message {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    &-actions {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+    }
+
+    &-button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        height: 22px;
+        padding: 0 var(--space-2);
+        border: 1px solid var(--color-border-secondary);
+        border-radius: var(--radius-sm);
+        background: var(--color-bg-primary);
+        color: var(--color-text-secondary);
+        font-size: var(--text-xs);
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            color: var(--color-text-primary);
+            border-color: var(--color-border-hover);
+        }
+
+        &:disabled {
+            color: var(--color-text-disabled);
+            cursor: default;
+        }
+    }
+}
+
+.opsem-frag {
+    &__selectable {
+        cursor: pointer;
+
+        &:focus {
+            outline: none;
+        }
+    }
+
+    &__selected rect,
+    &__selected circle {
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2.5;
+    }
+
+    // One line in the error colour; it takes no width of its own, so the card keeps the width of its graph.
+    &__error {
+        width: 0;
+        min-width: 100%;
+        margin: 0;
+        padding: 0 var(--space-2) var(--space-1);
+        box-sizing: border-box;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: var(--text-xs);
+        color: var(--color-error);
+    }
+}
+
+.opsem-graph {
+    &__edge--selected &__line {
+        stroke: var(--color-canvas-accent);
+        stroke-width: 3;
+    }
+
+    &__edge.opsem-frag__selectable:focus-visible &__hit {
+        stroke: var(--color-canvas-accent-subtle);
+    }
+
+    &__tag-box {
+        fill: var(--color-canvas-accent-subtle);
+        stroke: var(--color-canvas-accent);
+        stroke-width: 1;
+    }
+
+    &__tag--selected &__label {
+        fill: var(--color-text-primary);
+        stroke: var(--color-canvas-accent-subtle);
+    }
+}
