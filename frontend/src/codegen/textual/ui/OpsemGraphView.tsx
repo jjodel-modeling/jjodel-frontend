@@ -828,16 +828,18 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const openBox = edit.box && edit.box.op !== 'binder' ? edit.box : undefined;
     const barMode = openBox ? `box:${openBox.op}:${openBox.card}:${openBox.key ?? ''}` : edit.pick ? 'pick' : edit.menu ? 'menu' : 'none';
     const lastMode = useRef(barMode);
+    // A box over a label mounts only once placeBox has measured its line, after this effect: the focus waits for it.
+    const boxFocus = useRef(false);
     useEffect(() => {
         const was = lastMode.current;
         lastMode.current = barMode;
         if (barMode === was) return;
         const root = rootRef.current;
         if (!root) return;
+        boxFocus.current = false;
         if (barMode.startsWith('box:')) {
             const input = root.querySelector<HTMLInputElement>('.opsem-frags__box-input');
-            input?.focus({ preventScroll: true });
-            input?.select();
+            if (input) { input.focus({ preventScroll: true }); input.select(); } else boxFocus.current = true;
         } else if (was.startsWith('box:') && barMode === 'none') focusSelected();
         else if (barMode === 'pick') root.querySelector<HTMLElement>('.opsem-frags__bar-target')?.focus({ preventScroll: true });
         else if (barMode === 'menu') root.querySelector<HTMLElement>('.opsem-frags__menu')?.focus({ preventScroll: true });
@@ -901,6 +903,14 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         setBoxAt({ left: r.left - a.left, top, width: Math.max(r.width, 160), height, hidden });
     }, []);
     useLayoutEffect(() => { placeBox(); }, [edit.box?.op, edit.box?.card, edit.box?.key, ctx, fontsLoaded, placeBox]);
+    useEffect(() => {
+        if (!boxFocus.current || !boxAt) return;
+        const input = rootRef.current?.querySelector<HTMLInputElement>('.opsem-frags__box-input');
+        if (!input) return;
+        boxFocus.current = false;
+        input.focus({ preventScroll: true });
+        input.select();
+    }, [boxAt]);
     useEffect(() => {
         if (!edit.box || edit.box.key === null) return;
         const scroller = rootRef.current?.querySelector('.opsem-frags');
