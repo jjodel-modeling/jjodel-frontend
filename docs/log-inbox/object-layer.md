@@ -351,3 +351,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: statics on loop3 held break:9, continue:9 (18 links, 15 drawn); now none. Optional 4th param `sugar` {origin, exits}. Test edges take the branch span. Mixed text: hand-written rule looked up by core number less earlier generated rules (before, it got no span). Focus: span or guardSpan. opsem+ui 216 -> 227, typecheck 0. Mutations killed: origin ignored (6), false guard (3), exits kept (1). Probe @1700 ALL GREEN.
 **Prompt document name**: 2026-12-12 12:41
+
+## 2026-12-12 — feat: JjSem slice S6a, owner equations in the core (P-2026-12-12-1305)
+**Prompt**: `claude_2026-12-12_1305_prompt_jjsem_owner_equations.md`: slice S6a, `attr NAME(CLASS x . feature [child])` parsed, checked and compiled; an owner equation matching the place of an object wins over its class equations; statics follow; gate tiny2.owner.opsem = tiny2.opsem
+**Files touched**: `opsemTypes.ts`, `opsemParse.ts`, `__tests__/opsemParse.test.ts` (`f1d461e7f`); `opsemCheck.ts`, `__tests__/opsemCheck.test.ts` (`059ff205d`); `opsemCompile.ts`, `__tests__/opsemCompile.test.ts`, `fixtures/tiny2/tiny2.owner.opsem` (`dff1678f9`, `15e56b141`); `docs/decisions.md` R-OPS-37; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (eight code files, above five: all in DOVE)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: opsem 197 -> 214, typecheck 0. New checker code `not-containment`. Mutations: class equations first (3 red: precedence, specificity, self-call), child bound to owner (3 red: inline gate, list slot, self-call), feature ignored survived the first suite (Tiny's If wires then and else alike) and is killed by the added test «the feature matters» (`15e56b141`). `final` is reserved in text (R-OPS-30), so the parser test uses `last`.
+**Prompt document name**: 2026-12-12 13:05
