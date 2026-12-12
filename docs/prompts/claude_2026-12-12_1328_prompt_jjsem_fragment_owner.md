@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-1328
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-1305 (slice S6a, owner equations in the core, merged)
