@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-1110
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-1050 (slice S3, the Fragments model reads written fragments, merged)
