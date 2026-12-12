@@ -403,3 +403,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: No span missing, parser untouched. opsem 242 -> 285, typecheck 0. Parts checked by parsing them in a one-line probe fragment. One-line fragment: insert after the last item behind ` ; `. Mutations: guard end -1 red on 2 op-5 tests; whole-line delete with a comment red on the trailing-comment test; insert without newline red on 7 insertion tests. To-test drops the step's guard and effects (S8b choice). No decision row.
 **Prompt document name**: 2026-12-12 14:38
+
+## 2026-12-12 — feat: JjSem fragment form, slice S5c, exit points in the Fragments view (P-2026-12-12-1816)
+**Prompt**: `claude_2026-12-12_1816_prompt_jjsem_fragment_exit_points.md`: the Fragments model reads raised and caught named exits, the composition resolves them through owners, the view draws UML exit points; rows R-OPS-38/39
+**Files touched**: `bd2e5c321` `opsemFragments.ts` + test; `b983eac7a` `opsemFragLayout.ts` + test, `OpsemGraphView.tsx`, `.scss`; `e5d6ffcec` `docs/decisions.md`; `d8b32fba6` four crops; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Seven listed files, above five, none outside the list. Card exit point is a layout node, slot exit point a mark at the arc start. opsem+ui 315 -> 331, typecheck 0. Mutations: catch as final link 4 red; pass-through dropped 3 red; card point with position class 1 red (fragNodeClass test). Probe tiny3 @1460/990 panel: 7 cards, Break/Continue 1 point + 1 arc, While 2 slot points on w.body, labels clear, no point current over 9 steps of loop3; tiny2 S4 counts, no point.
+**Prompt document name**: 2026-12-12 18:16

@@ -23,8 +23,8 @@ import type { OpsemFragment } from '../../../model/opsem/opsemFragments';
 import type { OpsemSpan } from '../../../model/opsem/opsemTypes';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, ENTRY_R, EXIT_R, fragmentLayout, hotOf, LINE_H, opsemFragmentsOf, PILL_H, ruleNumeral } from './opsemFragLayout';
-import type { FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode } from './opsemFragLayout';
+import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, opsemFragmentsOf, PILL_H, ruleNumeral } from './opsemFragLayout';
+import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode } from './opsemFragLayout';
 import './OpsemGraphView.scss';
 
 export interface OpsemGraphViewProps {
@@ -442,10 +442,23 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
-        const { input, kinds, tests } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
+        const { input, kinds, tests, points = [] } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
         const placed = place(input);
+        // The exit point of a catch sits where its arc leaves the slot node, on the node's border; the arc starts at its rim.
+        const marks = new Map<string, { readonly p: FragExitPoint; readonly x: number; readonly y: number }>();
+        for (const p of points) {
+            const e = p.edge === undefined ? undefined : placed.edges.find(x => x.key === p.edge);
+            if (e && e.points.length >= 2) marks.set(e.key, { p, x: e.points[0].x, y: e.points[0].y });
+        }
         // The exit is drawn as a circle at the top of its box (the caption under it): an edge ends on the circle, not on the box.
-        const edges = placed.edges.map(e => {
+        const edges = placed.edges.map(e0 => {
+            const mark = marks.get(e0.key);
+            let e = e0;
+            if (mark) {
+                const q = e0.points[1];
+                const d = Math.hypot(q.x - mark.x, q.y - mark.y) || 1;
+                e = { ...e0, points: [{ x: mark.x + (q.x - mark.x) * MARK_R / d, y: mark.y + (q.y - mark.y) * MARK_R / d }, ...e0.points.slice(1)] };
+            }
             const n = e.data && kinds.get(e.data.to) === 'exit' ? placed.nodes.get(e.data.to) : undefined;
             if (!n || e.points.length < 2) return e;
             const cx = n.x, cy = n.y - n.h / 2 + EXIT_R + 1;
@@ -453,9 +466,10 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
             const d = Math.hypot(p.x - cx, p.y - cy) || 1;
             return { ...e, points: [...e.points.slice(0, -1), { x: cx + (p.x - cx) * EXIT_R / d, y: cy + (p.y - cy) * EXIT_R / d }] };
         });
-        return { placed: { ...placed, edges }, kinds, tests };
+        return { placed: { ...placed, edges }, kinds, tests, points, marks: [...marks.values()] };
     }, [f, fontsLoaded]);
-    const { placed, kinds, tests } = laid;
+    const { placed, kinds, tests, points, marks } = laid;
+    const named = new Map(points.filter(p => p.at === 'card').map(p => [p.node, p]));
     const isOn = (e: PlacedEdge<FragEdgeData>): boolean => e.key === hoveredEdge || (e.data?.hot != null && e.data.hot === hot);
     const enter = (e: PlacedEdge<FragEdgeData>): void => { setHoveredEdge(e.key); onHot(e.data?.hot ?? null, e.data?.span ?? null); };
     const leave = (): void => { setHoveredEdge(null); onHot(null, null); };
@@ -496,7 +510,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                 </defs>
                 {/* The blocks under everything: their places and the edges between them are drawn inside. */}
                 {nodes.filter(x => x.kind === 'block').map(({ key, n }) => (
-                    <g key={key} className="opsem-frag__block">
+                    <g key={key} className={fragNodeClass('block')}>
                         <title>{`${n.label}: the places of a list of positions`}</title>
                         <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx={6} />
                         <text x={n.x - n.w / 2 + 8} y={n.y - n.h / 2 + LINE_H}>{n.label}</text>
@@ -535,7 +549,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                     // UML state-machine notation (premise F8): the initial a filled dot, the final a bull's eye.
                     if (kind === 'entry') {
                         return (
-                            <g key={key} className="opsem-frag__entry opsem-graph__initial">
+                            <g key={key} className={fragNodeClass('entry')}>
                                 <title>{f.frame ? 'initial: where the start declaration begins' : `initial: the entry of ${f.binder}`}</title>
                                 <circle cx={n.x} cy={n.y} r={ENTRY_R} />
                             </g>
@@ -545,17 +559,32 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                     if (kind === 'test') {
                         const t = tests.get(key);
                         return (
-                            <g key={key} className="opsem-graph__test">
+                            <g key={key} className={fragNodeClass('test')}>
                                 <title>{`test of ${f.binder}: ${t?.test ?? n.label}; a branch is taken, pc never rests here`}</title>
                                 <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
                                 <text className="opsem-graph__test-text" x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
+                    // A named exit is the UML exit point, a circle with a cross (P-2026-12-12-1816): no position, never current.
+                    const point = kind === 'exit' ? named.get(key) : undefined;
+                    if (point) {
+                        const cy = n.y - n.h / 2 + EXIT_R + 1;
+                        const r = EXIT_R / Math.SQRT2;
+                        return (
+                            <g key={key} className={fragNodeClass('exit', { named: true })} data-exit={point.exit}>
+                                <title>{point.tip}</title>
+                                <circle className="opsem-graph__exit-point-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                <line className="opsem-graph__exit-point-cross" x1={n.x - r} y1={cy - r} x2={n.x + r} y2={cy + r} />
+                                <line className="opsem-graph__exit-point-cross" x1={n.x - r} y1={cy + r} x2={n.x + r} y2={cy - r} />
+                                <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                            </g>
+                        );
+                    }
                     if (kind === 'exit') {
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
-                            <g key={key} className="opsem-frag__exit opsem-graph__final">
+                            <g key={key} className={fragNodeClass('exit')}>
                                 <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
@@ -570,11 +599,22 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                         : kind === 'place' ? `${n.label} of the block`
                         : n.label;
                     return (
-                        <g key={key} className={'opsem-graph__node' + (n.ghost ? ' opsem-graph__node--ghost' : '') + (done ? ' opsem-graph__node--done' : '')
-                            + (kind === 'self' ? ' opsem-frag__self' : '') + (kind === 'place' ? ' opsem-frag__place' : '')}>
+                        <g key={key} className={fragNodeClass(kind, { ghost: n.ghost })}>
                             <title>{tip}</title>
                             <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx={done ? n.h / 2 : 6} />
                             <text x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
+                        </g>
+                    );
+                })}
+                {/* The exit point of each catch, over the border of its slot node, where its arc leaves (P-2026-12-12-1816). */}
+                {marks.map(({ p, x, y }) => {
+                    const r = MARK_R / Math.SQRT2;
+                    return (
+                        <g key={p.key} className={exitPointClass('slot')} data-exit={p.exit} data-slot={p.node}>
+                            <title>{p.tip}</title>
+                            <circle className="opsem-graph__exit-point-ring" cx={x} cy={y} r={MARK_R} />
+                            <line className="opsem-graph__exit-point-cross" x1={x - r} y1={y - r} x2={x + r} y2={y + r} />
+                            <line className="opsem-graph__exit-point-cross" x1={x - r} y1={y + r} x2={x + r} y2={y - r} />
                         </g>
                     );
                 })}

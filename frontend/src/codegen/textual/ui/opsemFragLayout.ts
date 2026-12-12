@@ -7,6 +7,11 @@
  * R-OPS-28) is a pill node of the layout, joined to its position by an edge with no arrowhead and no label, and its two
  * rules leave the pill labelled `true` and `false` instead of carrying the guard and its negation. Derived fragments
  * have no tests and keep their guarded edges.
+ *
+ * A named exit (P-2026-12-12-1816, slice S5c, the notation ratified on 2026-12-12) is the UML exit point, a circle with
+ * a cross: the fragment's own is a node of the layout, sized as the final with its name under it, and the arc of a
+ * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc a dashed
+ * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
 import type { TextMetamodel } from '../metamodel';
@@ -47,6 +52,8 @@ export interface FragEdgeData {
     readonly hot: string | null;
     readonly span?: OpsemSpan;
     readonly tip: string;
+    /** Of a catch's arc: the named exit it carries from the exit point on its slot (P-2026-12-12-1816). */
+    readonly exit?: string;
 }
 
 /** What a node of a card is drawn as: a node of the fragment, or the pill of a test. */
@@ -58,12 +65,49 @@ export const ENTRY_R = 5;
 /** The pill of a test: its height, and the padding of its text on either side. */
 export const PILL_H = 22;
 export const PILL_PAD = 10;
+/** The radius of the exit point of a catch, on the border of its slot node; the card's own exit point has `EXIT_R`. */
+export const MARK_R = 5;
+
+/**
+ * An exit point of a card (P-2026-12-12-1816). `card`: the fragment's own named exit, the layout node `node`. `slot`: a
+ * catch, a mark on the border of the slot node `node` where the arc `edge` leaves it.
+ */
+export interface FragExitPoint {
+    readonly key: string;
+    readonly at: 'card' | 'slot';
+    readonly exit: string;
+    readonly node: string;
+    readonly edge?: string;
+    readonly tip: string;
+}
+
+/**
+ * The class of a node of a card, by what it is drawn as (P-2026-12-12-1816, moved here from the view so it is tested).
+ * A position is `opsem-graph__node`; an exit point is no position (never styled as one, never current), nor is a test.
+ */
+export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean; readonly ghost?: boolean } = {}): string {
+    switch (kind) {
+        case 'entry': return 'opsem-frag__entry opsem-graph__initial';
+        case 'test': return 'opsem-graph__test';
+        case 'block': return 'opsem-frag__block';
+        case 'exit': return o.named ? exitPointClass('card') : 'opsem-frag__exit opsem-graph__final';
+        default: return 'opsem-graph__node' + (o.ghost ? ' opsem-graph__node--ghost' : '') + (kind === 'done' ? ' opsem-graph__node--done' : '')
+            + (kind === 'self' ? ' opsem-frag__self' : '') + (kind === 'place' ? ' opsem-frag__place' : '');
+    }
+}
+
+/** The class of an exit point: the card's own, or the mark of a catch on its slot. */
+export function exitPointClass(at: FragExitPoint['at']): string {
+    return at === 'card' ? 'opsem-graph__exit-point' : 'opsem-graph__exit-point opsem-graph__exit-point--slot';
+}
 
 export interface FragmentLayout {
     readonly input: LayoutInput<FragEdgeData>;
     readonly kinds: ReadonlyMap<string, FragDrawKind>;
     /** The tests of a written fragment, by the key of their pill. */
     readonly tests: ReadonlyMap<string, OpsemFragTest>;
+    /** The exit points of the card: its named exits, then its catches (P-2026-12-12-1816). */
+    readonly points?: readonly FragExitPoint[];
 }
 
 /**
@@ -81,6 +125,9 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
         }
     });
+    const points: FragExitPoint[] = f.nodes.filter(n => n.kind === 'exit' && n.named !== undefined).map(n => ({
+        key: n.key, at: 'card', exit: n.named!, node: n.key, tip: `exit ${n.named}: raised here, caught by a fragment that contains ${f.binder}`,
+    }));
     const tests = new Map((f.tests ?? []).map(t => [t.key, t]));
     for (const t of tests.values()) {
         nodes.push({ key: t.key, label: t.test, width: Math.ceil(textWidth(t.test)) + 2 * PILL_PAD, height: PILL_H });
@@ -107,12 +154,17 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         edges.push({ key: `rule:${i}`, from: test ? test.key : opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
             data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
     });
+    const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
-        edges.push({ key: `attr:${i}`, from: opsemFragKey(l.from), to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
-            data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}` } });
+        const from = opsemFragKey(l.from);
+        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
+            data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
+        if (!l.caught) return;
+        const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
+        points.push({ key: `catch:${i}`, at: 'slot', exit: l.attr, node: from, edge: `attr:${i}`, tip: `${l.attr} of ${slot}: caught here` });
     });
-    return { input: { nodes, edges }, kinds, tests };
+    return { input: { nodes, edges }, kinds, tests, points };
 }
 
 export type FragBuilt = { readonly error: string } | { readonly frags: OpsemFragments };

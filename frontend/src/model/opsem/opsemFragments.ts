@@ -15,7 +15,12 @@
  * its edges as written, with no symbolic evaluation and no ghost; rule numbers come from the desugarer's origin map, so
  * they are those of the compiled program. Classes without one are derived as before from the core the desugarer writes,
  * so a hand-written semantics reads as it did and a mixed one is read class by class (F1). A fragment the desugarer
- * reports on (named exits, computed targets, any error inside it) is marked `unsupported` and not read at all.
+ * reports an error on (computed targets, any error inside it) is marked `unsupported` and not read at all.
+ *
+ * Named exits (P-2026-12-12-1816, slice S5c, report §5.5): a raising step `x -> E` is a solid edge to the end
+ * `{ k: 'exit', attr: E }`, whose node carries `named`; a catch `E(x.f) -> T` is a link of attribute `E` marked `caught`,
+ * as the wiring `final(x.f) -> T` is a link of `final`; the implicit pass-through is no item and gives nothing. The
+ * composition resolves an exit with no link in a written owner by the owner's own exit, up to a frame or a root.
  *
  * Owner equations (R-OPS-37, P-2026-12-12-1328): a written fragment whose slots are wired to different places is read
  * as written; a derived one reads the owner equations of its class as the wiring of its slots, and on a sub-position
@@ -70,6 +75,8 @@ export interface OpsemFragNode {
     readonly label: string;
     /** A place's block node. */
     readonly parent?: string;
+    /** Of an `exit` node of a written fragment: the named exit it stands for (P-2026-12-12-1816); absent on the final. */
+    readonly named?: string;
 }
 
 /** Which alternative of `b.first ?? e` an edge is: the block `x.feature` non-empty, or empty. */
@@ -116,6 +123,8 @@ export interface OpsemFragLink {
     readonly alt?: OpsemFragAlt;
     /** The equations and the `case` arms the value comes from, for a tooltip. */
     readonly via: string;
+    /** A catch `E(x.f) -> T` of a written fragment: `attr` is the named exit `E`, caught on the slot (P-2026-12-12-1816). */
+    readonly caught?: boolean;
 }
 
 /** A line of the text a fragment comes from. */
@@ -149,6 +158,8 @@ export interface OpsemFragments {
     readonly start: { readonly cls: string; readonly binder: string } | null;
     /** Frames first, then the fragments, each in the metamodel's class order. */
     readonly fragments: readonly OpsemFragment[];
+    /** The named exits of a fragment text, in the order of their first `raises` (P-2026-12-12-1816); absent when none. */
+    readonly exits?: readonly string[];
 }
 
 // ── the text of an expression ────────────────────────────────────────────────
@@ -531,7 +542,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         const { cls, binder } = fd;
         const slice = (sp: OpsemSpan): string => (text !== undefined ? text.slice(sp.start, sp.end) : '');
         const inside = (sp: OpsemSpan | undefined): boolean => sp !== undefined && fd.span.start <= sp.start && sp.end <= fd.span.end;
-        const problems = sugar!.diagnostics.filter(d => inside(d.span)).map(d => d.message);
+        // Errors only: the one warning, `exit-escape`, is about the programs a raise may escape from, not the fragment.
+        const problems = sugar!.diagnostics.filter(d => d.severity === 'error' && inside(d.span)).map(d => d.message);
         const nodes = new Map<string, OpsemFragNode>();
         const add = (n: OpsemFragNode): void => { if (!nodes.has(n.key)) nodes.set(n.key, n); };
         add({ key: 'I', kind: 'entry', label: '' });
@@ -552,7 +564,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             return true;
         };
         const noted = (end: OpsemFragEnd): OpsemFragEnd => {
-            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            if (end.k === 'exit' && end.attr !== 'final') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr, named: end.attr });
+            else if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
             else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
             return end;
         };
@@ -567,6 +580,10 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                 case 'binder': case 'final':
                     if (frame) { problems.push(`${cls} is a frame, no position: the target '${t.k === 'final' ? 'final' : t.name}' names none`); return []; }
                     return [{ end: t.k === 'final' ? { k: 'exit', attr: 'final' } : { k: 'self' } }];
+                case 'exit':
+                    // A raise: the run leaves `x` through its named exit, wired by the owner's catch or passed on (report §5).
+                    if (frame) { problems.push(`${cls} is a frame, no position: it cannot raise '${t.name}'`); return []; }
+                    return [{ end: { k: 'exit', attr: t.name } }];
                 case 'slot': {
                     const feature = t.slot.feature;
                     if (!mention(feature)) return [{ end: { k: 'sub', feature } }];
@@ -645,7 +662,20 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     for (const t of targetEnds(item.target)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via });
                     return;
                 }
-                default: problems.push(`the catch at line ${item.at.line} is not read yet`);
+                case 'exit': {
+                    // A catch is structural too: a link of the exit's name from the slot (report §5.5). On a list slot
+                    // every element catches it, so it leaves the element and the last place alike.
+                    const name = item.source.name;
+                    const feature = item.source.slot.feature;
+                    const many = mention(feature);
+                    const via = slice(item.span);
+                    const froms: OpsemFragEnd[] = many
+                        ? [{ k: 'place', feature, place: 'element' }, { k: 'place', feature, place: 'last' }]
+                        : [{ k: 'sub', feature }];
+                    const to = targetEnds(item.target);
+                    for (const from of froms) for (const t of to) links.push({ attr: name, from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, caught: true });
+                    return;
+                }
             }
         });
         if (problems.length > 0) return notRead(problems);
@@ -660,7 +690,11 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         if (m.isA(c.name, control)) fragments.push(fd ? read(fd, false) : build(c.name, false));
         else if (fd || controlTyped(c.name).length > 0) frames.push(fd ? read(fd, true) : build(c.name, true));
     }
-    return { control, start: startDecl ? { cls: startDecl.cls, binder: startDecl.binder } : null, fragments: [...frames, ...fragments] };
+    const exits = sugar?.exits ?? [];
+    return {
+        control, start: startDecl ? { cls: startDecl.cls, binder: startDecl.binder } : null, fragments: [...frames, ...fragments],
+        ...(exits.length > 0 ? { exits } : {}),
+    };
 }
 
 // ── the composition ──────────────────────────────────────────────────────────
@@ -678,7 +712,9 @@ class ComposeError extends Error {}
  * Instantiate `frags` on the M1 `objects` and compose them: one solid edge per rule and conforming position, one dashed
  * edge per attribute and position, every symbolic end resolved on the model. An exit of `o` resolves in the fragment of
  * `o`'s owner, through the dashed edge that leaves `o`'s place there, again while the target is an exit. A missing
- * fragment, link or slot is a failure, never a guess.
+ * fragment, link or slot is a failure, never a guess. A named exit (P-2026-12-12-1816) with no link in a written owner
+ * passes: it is the owner's own exit of that name, up to a frame or a root, where it is an uncaught exit. A catch is
+ * wiring, as in the Model view: no dashed edge of the composition.
  */
 export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: readonly TextObject[]): { readonly composition: OpsemComposition } | { readonly error: string } {
     const m = opsemModel(mm, objects);
@@ -719,6 +755,29 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         return resolve(init[0].to, id, null, depth + 1);
     };
 
+    const named = new Set(frags.exits ?? []);
+    /**
+     * The exit `attr` of `obj`, raised by `raiser`: the link of `attr` that leaves obj's place in its owner's fragment.
+     * A named exit with no such link passes a written owner that is a position, as the owner's own exit (report §5.5).
+     */
+    const exitOf = (attr: string, obj: string, raiser: string, depth: number): string => {
+        if (depth > 256) throw new ComposeError(`the exit chase from ${obj} does not end`);
+        const p = m.place.get(obj);
+        if (!p) {
+            if (named.has(attr)) throw new ComposeError(`uncaught '${attr}' from ${raiser}: it reaches the root ${obj} (${cls(obj)}) and no fragment catches it`);
+            throw new ComposeError(`${obj} has no owner to wire its ${attr}`);
+        }
+        const key = placeKey(obj);
+        const owner = fragOf(p.owner);
+        const link = owner.links.find(l => l.attr === attr && opsemFragKey(l.from) === key && altHolds(p.owner, l.alt));
+        if (link) return resolve(link.to, p.owner, obj, depth + 1);
+        if (named.has(attr) && owner.frame) {
+            throw new ComposeError(`uncaught '${attr}' from ${raiser}: it reaches the frame of ${cls(p.owner)} (${p.owner}) and no fragment catches it`);
+        }
+        if (named.has(attr) && owner.written) return exitOf(attr, p.owner, raiser, depth + 1);
+        throw new ComposeError(`no ${attr} link from ${key} in the fragment of ${cls(p.owner)}`);
+    };
+
     /** `end` on the object `obj` of its fragment; `elem`, the element a link leaves from, gives `following`. */
     const resolve = (end: OpsemFragEnd, obj: string, elem: string | null, depth = 0): string => {
         if (depth > 256) throw new ComposeError(`the exit chase from ${obj} does not end`);
@@ -738,15 +797,7 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
                 if (end.place === 'following' && i >= 0 && i + 1 < ids.length) return enter(ids[i + 1], depth);
                 throw new ComposeError(`the place ${end.place} of ${obj}.${end.feature} names no element`);
             }
-            case 'exit': {
-                // The owner's fragment wires the exit: the link of `attr` that leaves obj's place there.
-                const p = m.place.get(obj);
-                if (!p) throw new ComposeError(`${obj} has no owner to wire its ${end.attr}`);
-                const key = placeKey(obj);
-                const link = fragOf(p.owner).links.find(l => l.attr === end.attr && opsemFragKey(l.from) === key && altHolds(p.owner, l.alt));
-                if (!link) throw new ComposeError(`no ${end.attr} link from ${key} in the fragment of ${cls(p.owner)}`);
-                return resolve(link.to, p.owner, obj, depth + 1);
-            }
+            case 'exit': return exitOf(end.attr, obj, obj, depth);
             default: throw new ComposeError(`the ${end.k === 'ghost' ? `ghost ${end.text}` : 'entry'} of ${cls(obj)} cannot be resolved on ${obj}`);
         }
     };
@@ -766,7 +817,7 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
             if (!p) continue;
             const key = placeKey(id);
             for (const l of fragOf(p.owner).links) {
-                if (opsemFragKey(l.from) !== key || !altHolds(p.owner, l.alt)) continue;
+                if (l.caught || opsemFragKey(l.from) !== key || !altHolds(p.owner, l.alt)) continue;
                 links.push({ attr: l.attr, from: lit(id), to: resolve(l.to, p.owner, id) });
             }
         }

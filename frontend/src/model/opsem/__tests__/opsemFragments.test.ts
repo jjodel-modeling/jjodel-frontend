@@ -19,6 +19,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { checkOpsem } from '../opsemCheck';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
+import { desugarOpsem } from '../opsemDesugar';
 import { opsemCompose, opsemFragments } from '../opsemFragments';
 import type { OpsemFragEnd, OpsemFragment, OpsemFragments } from '../opsemFragments';
 import { opsemGraph } from '../opsemGraph';
@@ -409,7 +410,9 @@ function frags4(text: string): OpsemFragments {
 function crossCheck4(text: string, objects: readonly TextObject[]): void {
     const compiled = compileOpsem(text, mm4, objects);
     if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
-    const graph = opsemGraph(compiled, parseOpsem(text).spec, text)!;
+    // As the Model view builds it (OpsemGraphView): with the desugarer's result, which names the exits that are wiring.
+    const spec = parseOpsem(text).spec;
+    const graph = opsemGraph(compiled, spec, text, desugarOpsem(spec, mm4))!;
     const c = opsemCompose(frags4(text), mm4, objects);
     if ('error' in c) throw new Error(c.error);
     expect(c.composition.start).toBe(graph.start);
@@ -461,9 +464,11 @@ describe('opsemFragments: a For whose slots are wired apart, read as written (S6
         crossCheck4(NO_EXITS, objects);
     });
 
-    it('with its catches, For stays unsupported: a named exit is not read in this model yet', () => {
+    it('with its catches, For is read since S5c: the catches are links of the body, init and step pass (P-2026-12-12-1816)', () => {
         const f = frags4(FRAG4).fragments.find(x => x.cls === 'For')!;
-        expect(f.unsupported).toEqual(expect.arrayContaining([expect.stringContaining('the catch at line')]));
+        expect(f.unsupported).toBeUndefined();
+        expect(dashed(f)).toEqual(['final init → self', 'final body → step', 'final step → self', 'break body → exit', 'continue body → step']);
+        expect(f.links.filter(l => l.caught).map(l => l.attr)).toEqual(['break', 'continue']);
     });
 });
 
@@ -480,5 +485,115 @@ describe('opsemFragments: tiny4.opsem, For derived from its owner equations (S6b
 
     it('its only ghosts are values of entry, which the classes do not decide (entry(For f) differs from entry(Stmt s), R-OPS-23)', () => {
         expect(set(f.nodes.filter(n => n.kind === 'ghost').map(n => n.label))).toEqual(['entry(f.body)', 'entry(f.init)', 'entry(f.step)']);
+    });
+});
+
+// ── named exits in the Fragments view (P-2026-12-12-1816, slice S5c) ─────────
+
+const DIR3 = join(__dirname, 'fixtures', 'tiny3');
+const file3 = (name: string): string => readFileSync(join(DIR3, name), 'utf8');
+const inv3 = inverseEbnf(file3('tiny3.ebnf'));
+const mm3 = inv3.metamodel;
+const resolved3 = resolveAnnotations(inv3.record, namedIds(mm3), mm3);
+const grammar3 = deriveConcreteGrammar(deriveBaseGrammar(mm3), withStyleOptions(styleOf(resolved3.style.base), resolved3), resolved3);
+const FRAG3 = file3('tiny3.frag.opsem');
+
+const objectsOf3 = (program: string): readonly TextObject[] => {
+    const r = parseText(program, grammar3);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+};
+
+function frags3(text: string): OpsemFragments {
+    const lint = lintOpsem(text, mm3);
+    const errors = lint.diagnostics.filter(d => d.severity === 'error');
+    if (errors.length) throw new Error(JSON.stringify(errors));
+    const f = opsemFragments(lint.spec, mm3, text);
+    if (!f) throw new Error('no fragments');
+    return f;
+}
+
+/** R-OPS-13 over the metamodel of tiny3.ebnf. */
+function crossCheck3(text: string, objects: readonly TextObject[]): void {
+    const compiled = compileOpsem(text, mm3, objects);
+    if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+    const spec = parseOpsem(text).spec;
+    const graph = opsemGraph(compiled, spec, text, desugarOpsem(spec, mm3))!;
+    const c = opsemCompose(frags3(text), mm3, objects);
+    if ('error' in c) throw new Error(c.error);
+    expect(c.composition.start).toBe(graph.start);
+    expect(set(solidOf(c.composition.edges))).toEqual(set(solidOf(graph.edges)));
+    expect(c.composition.edges.length).toBe(graph.edges.length);
+    expect(set(dashedOf(c.composition.links))).toEqual(set(dashedOf(graph.links)));
+    expect(c.composition.links.length).toBe(graph.links.length);
+}
+
+describe('opsemFragments: tiny3.frag.opsem, named exits read (S5c)', () => {
+    const frags = frags3(FRAG3);
+    const byCls = new Map(frags.fragments.map(f => [f.cls, f]));
+    const exitNodes = (f: OpsemFragment) => f.nodes.filter(n => n.kind === 'exit').map(n => `${n.label}${n.named ? ` named:${n.named}` : ''}`);
+
+    it('seven fragments, none unsupported; the exits of the text in the order of their raises', () => {
+        expect(frags.fragments.map(f => f.cls)).toEqual(['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue']);
+        expect(frags.fragments.filter(f => f.unsupported)).toEqual([]);
+        expect(frags.exits).toEqual(['break', 'continue']);
+    });
+
+    it('Break b: the end exit of break, one solid edge into it with its rule number', () => {
+        const f = byCls.get('Break')!;
+        expect(exitNodes(f)).toEqual(['break named:break']);
+        expect(f.edges.map(e => [e.rule, e.from, e.to])).toEqual([[7, { k: 'self' }, { k: 'exit', attr: 'break' }]]);
+        expect(f.links).toEqual([]);
+        expect(f.rules.map(r => [r.rule, r.text])).toEqual([[7, 'b -> break']]);
+    });
+
+    it('Continue c: the end exit of continue, one solid edge into it', () => {
+        const f = byCls.get('Continue')!;
+        expect(exitNodes(f)).toEqual(['continue named:continue']);
+        expect(solid(f)).toEqual(['r8 self → exit']);
+    });
+
+    it('While w: the catches break (to the final) and continue (to the position) from its body, beside the final', () => {
+        const f = byCls.get('While')!;
+        expect(dashed(f)).toEqual(['final body → self', 'break body → exit', 'continue body → self']);
+        expect(f.links.map(l => [l.attr, l.caught ?? false, l.to])).toEqual([
+            ['final', false, { k: 'self' }], ['break', true, { k: 'exit', attr: 'final' }], ['continue', true, { k: 'self' }],
+        ]);
+        expect(f.links.map(l => l.via)).toEqual(['final(w.body)    -> w', 'break(w.body)    -> final', 'continue(w.body) -> w']);
+        expect(exitNodes(f)).toEqual(['final(w)']);
+    });
+
+    it('If, Block and Program: no exit node of a named exit and no exit link', () => {
+        for (const cls of ['If', 'Block', 'Program']) {
+            const f = byCls.get(cls)!;
+            expect(f.nodes.some(n => n.named !== undefined)).toBe(false);
+            expect(f.links.every(l => l.attr === 'final' && !l.caught)).toBe(true);
+        }
+    });
+
+    it('cross-check on loop3.tiny (R-OPS-13)', () => crossCheck3(FRAG3, objectsOf3(file3('loop3.tiny'))));
+
+    it('uncaught3.tiny: the composition names the exit and the raising instance', () => {
+        const objects = objectsOf3(file3('uncaught3.tiny'));
+        const c = opsemCompose(frags, mm3, objects);
+        expect('error' in c).toBe(true);
+        const error = 'error' in c ? c.error : '';
+        const raiser = /from (\S+):/.exec(error)?.[1];
+        expect(error).toMatch(/^uncaught 'break' from \S+: it reaches the frame of Program/);
+        expect(objects.find(o => o.id === raiser)?.cls).toBe('Break');
+    });
+});
+
+describe('opsemCompose: tiny4.frag.opsem on for4.tiny, catches on the body only, init and step pass (S5c)', () => {
+    it('cross-check (R-OPS-13)', () => crossCheck4(FRAG4, objectsOf4(file4('for4.tiny'))));
+});
+
+describe('opsemFragments: tiny2 has no named exit (S5c)', () => {
+    it('no exits, no named node, no caught link, in the fragment text, the core and the owner text', () => {
+        for (const fs of [writtenOf(FRAG), fragmentsOf(SEMANTICS), fragmentsOf(file('tiny2.owner.opsem'))]) {
+            expect('exits' in fs).toBe(false);
+            expect(fs.fragments.flatMap(f => f.nodes).some(n => 'named' in n)).toBe(false);
+            expect(fs.fragments.flatMap(f => f.links).some(l => 'caught' in l)).toBe(false);
+        }
     });
 });
