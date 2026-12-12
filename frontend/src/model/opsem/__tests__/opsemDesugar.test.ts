@@ -597,3 +597,51 @@ describe('opsemDesugar S5: the program check, one error per uncaught instance', 
         expect(opsemUncaughtExits(desugarOpsem(parsed(FRAG), mm), mm, MODELS['gcd2.tiny'])).toEqual({ diagnostics: [], generic: [] });
     });
 });
+
+// ── P-2026-12-12-1328, slice S6b: the form uses owner equations (report §3.1 case 1) ─
+
+const DIR4 = join(__dirname, 'fixtures', 'tiny4');
+const file4 = (name: string): string => readFileSync(join(DIR4, name), 'utf8');
+
+const CORE4 = file4('tiny4.opsem');
+const FRAG4 = file4('tiny4.frag.opsem');
+
+const inv4 = inverseEbnf(file4('tiny4.ebnf'));
+const mm4 = inv4.metamodel;
+const resolved4 = resolveAnnotations(inv4.record, namedIds(mm4), mm4);
+const grammar4 = deriveConcreteGrammar(deriveBaseGrammar(mm4), withStyleOptions(styleOf(resolved4.style.base), resolved4), resolved4);
+
+function model4(text: string): readonly TextObject[] {
+    const r = parseText(text, grammar4);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+}
+
+const MODELS4: Record<string, readonly TextObject[]> = {
+    'for4.tiny': model4(file4('for4.tiny')),
+    'loop3.tiny': model4(file3('loop3.tiny')),
+    'gcd2.tiny': model4(file('gcd2.tiny')),
+};
+
+describe('opsemDesugar S6b: the gate, Tiny with for in fragments compiles to the OlProgram of tiny4.opsem', () => {
+    for (const [name, objects] of Object.entries(MODELS4)) {
+        it(`${name}: the two programs are deeply equal`, () => {
+            const core = compileOpsem(CORE4, mm4, objects);
+            const frag = compileOpsem(FRAG4, mm4, objects);
+            expect(core.ok, JSON.stringify(core.diagnostics)).toBe(true);
+            expect(frag.ok, JSON.stringify(frag.diagnostics)).toBe(true);
+            expect(frag.diagnostics.filter(d => d.code !== 'exit-escape')).toEqual(core.diagnostics);
+            expect(comparable3(frag)).toEqual(comparable(core));
+            expect([...frag.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+
+    it('for4 has what the gate needs to see: two fors, one in a while, a break in the step slot of the second', () => {
+        const objects = MODELS4['for4.tiny'];
+        const fors = objects.filter(o => o.cls === 'For');
+        expect(fors.length).toBe(2);
+        const step = objects.find(o => o.id === fors[1].slots.step)!;
+        expect(step.cls).toBe('Break');
+        expect(objects.find(o => o.cls === 'While')!.slots.body).toBe(fors[1].id);
+    });
+});
