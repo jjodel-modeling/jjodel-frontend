@@ -168,11 +168,53 @@ The card accepts a gesture only while it draws the editor's text (`linked`, `Tex
 
 ## 6. Slices
 
-(pending)
+Phase 2, in order, each under ten files (proposal). Paths under `frontend/src/`. "Probe" is a DOM probe on localhost on the `tiny2` and `tiny3` fixtures already used by S5c (log inbox `object-layer.md`, S5c entry); "Eyes" marks what measures cannot accept.
+
+| Slice | Files | Closes with (test) | Probe by DOM measures | Eyes |
+|---|---|---|---|---|
+| **S8b-1 addresses, pure** | `model/opsem/opsemFragments.ts` (optional `span` on `OpsemFragLink`), `model/opsem/__tests__/opsemFragments.test.ts`, `codegen/textual/ui/opsemFragLayout.ts` (address of an arc or a pill, target of a node, candidate targets of a card, selection after a patch, per-card error gate), `codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `model/opsem/opsemPatch.ts` (`opsemPatchCompose`; `opsemPatchAddInitial` if Q4), `model/opsem/__tests__/opsemPatch.test.ts`: **6** | vitest: every arc and pill of the Tiny, tiny3 and inline cards resolves to the address whose item span it carries; a link carries its item's span; to-test composed is one replacement with the effects on both branches; a `w.bdy` retarget leaves the other cards drawn and the While card in error; mutation bench per the §5 sub-rules of `CLAUDE.md` | none (no UI) | no |
+| **S8b-2 apply, select, delete, undo** | `codegen/textual/ui/TextualTab.tsx` (`SemanticsEditor`: the apply path of §2, lint at once after a card patch, Undo/Redo through `trigger`, the Fragments view fed the draft if Q1, `reveal` to Text), `codegen/textual/ui/opsemMonaco.ts` (pure: replacements to Monaco ranges through `getPositionAt`), `codegen/textual/__tests__/semanticsLint.test.ts` (that mapping on a fake model), `codegen/textual/ui/OpsemGraphView.tsx` (edit bar, selection, `data-node`, `tabIndex`, Delete/Backspace, Escape), `codegen/textual/ui/OpsemGraphView.scss` (edit bar, selection style): **5** | vitest: the mapping; typecheck 0 | select an arc of While on tiny2, Delete: the card's `[data-edge^="rule:"]` count drops by the item's edges, the draft label reads "Unsaved changes"; Undo: count and the Text view's lines back byte for byte; one Undo undoes the whole patch; Cmd+Z with the focus on the card leaves the text unchanged (documents §2); the edit bar's height is equal with and without a selection | yes: the selection style, the edit bar |
+| **S8b-3 picks and menus** | `codegen/textual/ui/OpsemGraphView.tsx` (retarget, add step, wire, catch, raise, add fragment, start at), `codegen/textual/ui/OpsemGraphView.scss` (candidate and dimmed), `codegen/textual/ui/opsemFragLayout.ts` and its test if the candidate list needs more: **2 to 4** | vitest for any helper touched; typecheck 0 | per operation on tiny3: the Text view holds the expected item after the gesture; the number of `--candidate` nodes equals the helper's list for that card; Escape leaves the text and the selection unchanged | yes: highlighting, menus |
+| **S8b-4 text boxes** | `codegen/textual/ui/OpsemGraphView.tsx` (guard, effects, edit test, to test, new exit name; refusal beside the box), `codegen/textual/ui/OpsemGraphView.scss`: **2** | typecheck 0; the refusals are `opsemPatch`'s, already tested | the bounding boxes of every card are equal before and after a box opens (no layout shift); a refused guard (`[`) shows the reason and leaves the text unchanged; Enter applies, Escape restores the label | yes: the box over the label |
+| *S8b-5 Cmd+Z on the card (only if Q2 says (c))* | `pages/components/Navbar.tsx`, `codegen/textual/ui/OpsemGraphView.tsx`: **2** | typecheck 0 | Cmd+Z with the focus on a card undoes the card's patch and not the project | yes |
+
+Each of S8b-2 to S8b-4 registers its rule in `docs/decisions.md` if the chat wants one (edit bar; Undo buttons; per-card errors). Rule 19 of `CLAUDE.md`: S8b-1 touches six files, above five, and its prompt lists them.
+
+**Critical zone (read).** None. No slice touches a file of `CLAUDE.md` §3.1: the views are under `codegen/textual/ui/`, the model under `model/opsem/`, neither is the sync layer, the D-L proxy, `VersionFixer.tsx`, `DV.tsx` or `defaultViewTemplate.ts`. No slice changes persisted state beyond the semantics text, which the user stores with Save as today. S8b-5 touches `Navbar.tsx`, a global file outside this front and outside §3.1.
 
 ## 7. Risks and questions for Alfonso
 
-(pending)
+### 7.1 Risks (worked)
+
+- **Cmd+Z on the card undoes the project.** Today, and after S8b-2 unless S8b-5 lands: with the focus on the Fragments view, Cmd+Z commits the app's `UndoAction` (§2), which may revert an unrelated model edit or the last Save of the semantics. The draft survives (a dirty draft is never replaced, `TextualTab.tsx:3171-3178`), but the user expects the card's edit undone. The Undo button is the mitigation; its title says "Undo the last edit of the semantics (Cmd+Z here undoes the project)".
+- **A patch on a stale text.** The card draws `settled` or `stored`, the editor holds the draft (§1). Mitigated twice: the operation runs on `editor.getValue()` and its parse, and the card takes gestures only while `linked`.
+- **A whole view lost to one error.** Today's gate (§5); the per-card gate fixes it, but which errors of the core check fall inside a fragment is not measured.
+- **Computed targets** make their card read-only until the view draws them.
+- **Renumbering** of later rules on an insertion (R-OPS-29, accepted).
+- **Cost.** Every patch re-lays out every card with dagre and measures every label in the DOM (`measureLines`, `OpsemGraphView.tsx:71-94`). Not measured; seven cards on tiny3 (S5c probe) are small.
+
+### 7.2 Questions
+
+**Q1. Should the Fragments view draw the draft even while a run of the tab's model lives?** R-OPS-16 makes both views draw the stored text during a run (`TextualTab.tsx:3234-3235`); the Fragments view follows no run, and a card edit made during a run would show only after Save.
+Recommended: yes; R-OPS-16 stays for the Model view, the Fragments view always gets the draft.
+
+**Q2. How does Cmd+Z reach a card edit?** (b) Undo and Redo buttons on the edit bar only; (c) also teach `Navbar.tsx` to leave Cmd+Z to the Semantics views, which map it to the editor's undo.
+Recommended: (b) in S8b-2, (c) as its own small lane S8b-5 afterwards, since `Navbar.tsx` holds every global shortcut.
+
+**Q3. The actions in a reserved edit bar above the cards, not a bar floating beside the selection?**
+Recommended: the reserved bar; a card clips its content and a floating bar would cover the drawing and follow the scroll.
+
+**Q4. A twelfth operation, `initial -> T`, so a new frame can be given its start on the card?**
+Recommended: yes, `opsemPatchAddInitial` in S8b-1, invoked by "Start at" on a frame's initial dot.
+
+**Q5. An error inside a fragment makes only that card read-only, instead of blanking the view?**
+Recommended: yes, in S8b-1; a syntax error, or one outside every fragment, still blanks the view, with the edit bar and its Undo kept.
+
+**Q6. "To test" asks only the expression and sends both branches to the step's current target?**
+Recommended: yes; the user retargets one branch next, and the whole conversion is one composed patch and one undo step.
+
+**Q7. Lint at once after a card patch, skipping the 300 ms typing debounce?**
+Recommended: yes; the debounce is for typing, and without it the card shows the old drawing for 300 ms after each edit.
 
 ## 8. Files read
 
