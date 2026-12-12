@@ -20,10 +20,11 @@ import {
 import type { OpsemPatchAddress, OpsemPatchResult } from '../../../../model/opsem/opsemPatch';
 import type { OpsemSpec } from '../../../../model/opsem/opsemTypes';
 import {
-    exitPointClass, fragmentLayout, fragNodeClass, opsemFragAddress, opsemFragCandidates, opsemFragErrorGate, opsemFragmentsGated,
-    opsemFragmentsOf, opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
+    exitPointClass, fragmentLayout, fragNodeClass, OPSEM_EDIT_IDLE, OPSEM_EDIT_IDLE_TEXT, opsemEditBarView, opsemEditReduce, opsemFragAddress,
+    opsemFragCandidates, opsemFragCardMode, opsemFragErrorGate, opsemFragKeyOf, opsemFragmentsForView, opsemFragmentsGated, opsemFragmentsOf,
+    opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
 } from '../opsemFragLayout';
-import type { FragmentLayout } from '../opsemFragLayout';
+import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
 
 const DIR = join(__dirname, '..', '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures', 'tiny2');
 const file = (name: string): string => readFileSync(join(DIR, name), 'utf8');
@@ -451,7 +452,7 @@ describe('the per-card error gate (S8b-1): an error inside a fragment makes only
         expect(opsemFragmentsGated(OUTSIDE, mm)).toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
     });
 
-    it('the function the view calls today keeps its answers on the three texts', () => {
+    it('the old function, no longer called by the view, keeps its answers on the three texts', () => {
         expect(opsemFragmentsOf(BDY, mm)).toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
         expect(opsemFragmentsOf(SYNTAX, mm)).toEqual(opsemFragmentsGated(SYNTAX, mm));
         expect('error' in opsemFragmentsOf(SYNTAX, mm)).toBe(true);
@@ -463,5 +464,158 @@ describe('the per-card error gate (S8b-1): an error inside a fragment makes only
         if ('error' in g) throw new Error(g.error);
         expect(g.frags).toEqual((opsemFragmentsOf(FRAG, mm) as { frags: unknown }).frags);
         expect(g.cards.size).toBe(0);
+    });
+});
+
+// ── P-2026-12-12-2052 (slice S8b-2): the gate switched on, the edit bar ─────
+
+const ctxOf = (text: string, m: typeof mm = mm, locked: string | null = null): OpsemEditCtx => {
+    const g = opsemFragmentsForView(text, m);
+    if ('error' in g) throw new Error(g.error);
+    return { text, spec: g.spec ?? null, fragments: g.frags.fragments, cards: g.cards, locked };
+};
+const run = (ctx: OpsemEditCtx, evs: readonly OpsemEditEvent[], from: OpsemEditState = OPSEM_EDIT_IDLE) =>
+    evs.reduce((acc, ev) => opsemEditReduce(acc.state, ev, ctx), { state: from } as ReturnType<typeof opsemEditReduce>);
+const click = (card: string | null, key: string | null): OpsemEditEvent => ({ t: 'click', card, key });
+
+describe('the gate switched on (S8b-2): the function the view calls', () => {
+    const BDY = apply(FRAG, opsemPatchRetarget(FRAG, specOf(FRAG), { fragment: 'While', item: 1 }, 'w.bdy'));
+    const STATE = FRAG.replace('a.target.[value] := eval(a.value)', 'a.target.[nope] := eval(a.value)');
+    const modes = (text: string) => {
+        const g = opsemFragmentsForView(text, mm);
+        if ('error' in g) throw new Error(g.error);
+        return g.frags.fragments.map(f => [f.cls, opsemFragCardMode(f, g.cards.get(f.cls)).kind, f.unsupported === undefined]);
+    };
+
+    it('w.bdy: While in error and not drawn, the other cards drawn and editable (mutant: an error in a fragment blanks the view)', () => {
+        expect(modes(BDY)).toEqual([
+            ['Program', 'editable', true], ['While', 'error', false], ['If', 'editable', true], ['Assign', 'editable', true], ['Block', 'editable', true],
+        ]);
+    });
+
+    it('an error of the core check: Assign drawn but read-only, the others editable', () => {
+        expect(modes(STATE)).toEqual([
+            ['Program', 'editable', true], ['While', 'editable', true], ['If', 'editable', true], ['Assign', 'error', true], ['Block', 'editable', true],
+        ]);
+    });
+
+    it('a syntax error, an error outside every fragment: the whole view blank', () => {
+        expect(opsemFragmentsForView(FRAG.replace('fragment If i {', 'fragment If i {{'), mm)).toEqual({ error: expect.stringMatching(/syntax error/) });
+        expect(opsemFragmentsForView(FRAG.replace('eval IntLit = value', 'eval IntLit = nope'), mm))
+            .toEqual({ error: 'The semantics does not check against the metamodel (1 error): see Problems.' });
+    });
+
+    const UNWIRED = FRAG.replace('  final(w.body) -> w\n', '');
+
+    it('a fragment whose only errors are fragment-unwired: drawn with the items it has, editable, with its error line', () => {
+        expect(lintOpsem(UNWIRED, mm).diagnostics.filter(d => d.severity === 'error').map(d => d.code)).toEqual(['fragment-unwired']);
+        const ctx = ctxOf(UNWIRED);
+        const w = ctx.fragments.find(f => f.cls === 'While')!;
+        expect(w.unsupported).toBeUndefined();
+        const mode = opsemFragCardMode(w, ctx.cards.get('While'));
+        expect(mode).toEqual({ kind: 'editable', error: expect.stringMatching(/w\.body of While has no wiring/) });
+        expect(edgesOf(fragmentLayout(w))).toEqual([
+            'I → self [] start', 'self → test:0 [] test', 'test:0 → sub:body [③ true] rule', 'test:0 → exit:final [④ false] rule',
+        ]);
+        expect(run(ctx, [click('While', 'rule:0')]).state.selected).toEqual({ card: 'While', key: 'rule:0', at: { fragment: 'While', item: 0, branch: true } });
+    });
+
+    it('the same fragment with one more error of another code: read-only', () => {
+        const text = UNWIRED.replace('false -> final', 'false -> final / w.[nope] := 1');
+        expect(lintOpsem(text, mm).diagnostics.filter(d => d.severity === 'error').map(d => d.code).sort()).toEqual(['fragment-unwired', 'unknown-state']);
+        const ctx = ctxOf(text);
+        const w = ctx.fragments.find(f => f.cls === 'While')!;
+        expect(opsemFragCardMode(w, ctx.cards.get('While')).kind).toBe('error');
+        const s = run(ctx, [click('While', 'rule:0')]).state;
+        expect(s.selected).toBeNull();
+        expect(s.notice).toEqual({ kind: 'readonly', text: expect.stringMatching(/^Read-only while in error: /) });
+    });
+});
+
+describe('opsemEditReduce: the edit bar (S8b-2)', () => {
+    const ctx = ctxOf(FRAG);
+    const yes = { card: 'While', key: 'rule:0', at: { fragment: 'While', item: 0, branch: true } };
+
+    it('a click selects an arc, a pill, a node; a second click, Escape, the empty area of a card or of the view clear', () => {
+        expect(run(ctx, [click('While', 'rule:0')]).state).toEqual({ selected: yes, notice: null });
+        expect(run(ctx, [click('While', 'test:0')]).state.selected).toEqual({ card: 'While', key: 'test:0', at: { fragment: 'While', item: 0 } });
+        expect(run(ctx, [click('While', 'sub:body')]).state.selected).toEqual({ card: 'While', key: 'sub:body', at: null });
+        expect(run(ctx, [click('While', 'rule:0'), click('While', 'rule:0')]).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(run(ctx, [click('While', 'rule:0'), { t: 'escape' }]).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(run(ctx, [click('While', 'rule:0'), click('While', null)]).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(run(ctx, [click('While', 'rule:0'), click(null, null)]).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(run(ctx, [click('While', 'rule:0'), click('While', 'exit:final')]).state).toEqual(OPSEM_EDIT_IDLE);
+    });
+
+    it('Delete with a selection asks for the delete of its address; without one it does nothing', () => {
+        expect(run(ctx, [click('Assign', 'rule:0'), { t: 'delete', inBox: false }]).request).toEqual({ op: 'delete', at: { fragment: 'Assign', item: 0 } });
+        expect(run(ctx, [click('While', 'test:0'), { t: 'delete', inBox: false }]).request).toEqual({ op: 'delete', at: { fragment: 'While', item: 0 } });
+        expect(run(ctx, [{ t: 'delete', inBox: false }]).request).toBeUndefined();
+        expect(run(ctx, [click('While', 'self'), { t: 'delete', inBox: false }]).request).toBeUndefined();
+    });
+
+    it('Delete in a text box does nothing (mutant: Delete acts while the focus is in a box)', () => {
+        const s = run(ctx, [click('Assign', 'rule:0')]).state;
+        const step = opsemEditReduce(s, { t: 'delete', inBox: true }, ctx);
+        expect(step.request).toBeUndefined();
+        expect(step.state).toBe(s);
+    });
+
+    it('a refusal is shown and cleared by the next action', () => {
+        const refused = run(ctx, [click('While', 'rule:0'), { t: 'delete', inBox: false }, { t: 'refused', reason: 'a branch cannot be deleted' }]).state;
+        expect(refused).toEqual({ selected: yes, notice: { kind: 'refusal', text: 'a branch cannot be deleted' } });
+        expect(opsemEditBarView(refused, ctx)).toEqual({ tone: 'refusal', quote: expect.stringMatching(/^true branch of w -> test/), message: 'a branch cannot be deleted', actions: ['delete'] });
+        expect(run(ctx, [click('While', 'rule:1')], refused).state.notice).toBeNull();
+        expect(run(ctx, [{ t: 'escape' }], refused).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(run(ctx, [{ t: 'delete', inBox: false }], refused).state.notice).toBeNull();
+    });
+
+    it('after a patch the selection is the one opsemFragSelectionAfter gives', () => {
+        const s2 = specOf(FRAG);
+        const assign = run(ctx, [click('Assign', 'rule:0')]).state;
+        const r = okReps(opsemPatchRetarget(FRAG, s2, { fragment: 'Assign', item: 0 }, 'done'));
+        const after = ctxOf(apply(FRAG, opsemPatchRetarget(FRAG, s2, { fragment: 'Assign', item: 0 }, 'done')));
+        const expected = opsemFragSelectionAfter(s2, r, after.spec!, assign.selected!.at!);
+        expect(expected).toEqual({ fragment: 'Assign', item: 0 });
+        const step = opsemEditReduce(assign, { t: 'parsed', patch: { before: s2, replacements: r } }, after);
+        expect(step.state.selected).toEqual({ card: 'Assign', key: 'rule:0', at: expected });
+        const del = okReps(opsemPatchDelete(FRAG, s2, { fragment: 'While', item: 0 }));
+        const gone = ctxOf(apply(FRAG, opsemPatchDelete(FRAG, s2, { fragment: 'While', item: 0 })));
+        const pill = run(ctx, [click('While', 'test:0')]).state;
+        expect(opsemEditReduce(pill, { t: 'parsed', patch: { before: s2, replacements: del } }, gone).state).toEqual(OPSEM_EDIT_IDLE);
+        const add = okReps(opsemPatchAddStep(FRAG, s2, 'Block', 'done'));
+        const added = ctxOf(apply(FRAG, opsemPatchAddStep(FRAG, s2, 'Block', 'done')));
+        const at = opsemFragSelectionAfter(s2, add, added.spec!);
+        expect(opsemEditReduce(OPSEM_EDIT_IDLE, { t: 'parsed', patch: { before: s2, replacements: add } }, added).state.selected)
+            .toEqual({ card: 'Block', key: opsemFragKeyOf(added.spec!, added.fragments.find(f => f.cls === 'Block')!, at!), at });
+    });
+
+    it('a read-only card selects nothing and the bar says why', () => {
+        const derived = ctxOf(SEMANTICS);
+        const s = run(derived, [click('While', 'rule:0')]).state;
+        expect(s).toEqual({ selected: null, notice: { kind: 'readonly', text: 'Written as rules: edit them in Text' } });
+        expect(opsemEditBarView(s, derived)).toEqual({ tone: 'readonly', quote: null, message: 'Written as rules: edit them in Text', actions: [] });
+        const unread = ctxOf(FRAG.replace('false -> final', 'false -> { initial(w.body) }'));
+        expect(run(unread, [click('While', 'test:0')]).state.notice?.text).toMatch(/^Not drawn yet: /);
+    });
+
+    it('a live run: a click selects nothing, Delete asks nothing, the bar is read-only with its reason', () => {
+        const live = { ...ctx, locked: 'A run is live: edits wait for it to stop' };
+        expect(run(live, [click('While', 'rule:0')]).state).toEqual(OPSEM_EDIT_IDLE);
+        expect(opsemEditReduce({ selected: yes, notice: null }, { t: 'delete', inBox: false }, live).request).toBeUndefined();
+        expect(opsemEditBarView({ selected: yes, notice: null }, live)).toEqual({ tone: 'readonly', quote: null, message: 'A run is live: edits wait for it to stop', actions: [] });
+    });
+
+    it('the bar: idle text; the quote of an arc with Delete; a node quoted by its target, no action', () => {
+        expect(opsemEditBarView(OPSEM_EDIT_IDLE, ctx)).toEqual({ tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [] });
+        expect(opsemEditBarView(run(ctx, [click('While', 'attr:0')]).state, ctx)).toEqual({ tone: 'selected', quote: 'final(w.body) -> w', message: null, actions: ['delete'] });
+        expect(opsemEditBarView(run(ctx, [click('While', 'sub:body')]).state, ctx)).toEqual({ tone: 'selected', quote: 'w.body', message: null, actions: [] });
+    });
+
+    it('a new parse keeps a selection still selectable, and clears one that is gone', () => {
+        const s = run(ctx, [click('Block', 'attr:1')]).state;
+        expect(opsemEditReduce(s, { t: 'parsed' }, ctx).state).toEqual(s);
+        const fewer = ctxOf(FRAG.replace('  final(k.stmts) -> final\n', ''));
+        expect(opsemEditReduce(s, { t: 'parsed' }, fewer).state.selected).toBeNull();
     });
 });
