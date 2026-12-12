@@ -106,6 +106,31 @@ export function opsemProblems(text: string, mm: TextMetamodel): readonly OpsemPr
     });
 }
 
+/** What `opsemEditOperations` reads of a Monaco text model: the position of an offset, 1-based, as `getPositionAt` gives it. */
+export interface OpsemPositionModel {
+    getPositionAt(offset: number): { readonly lineNumber: number; readonly column: number };
+}
+
+/** A Monaco edit operation as `executeEdits` takes it: a range of 1-based lines and columns, the end exclusive, and its text. */
+export interface OpsemEditOperation {
+    readonly range: { readonly startLineNumber: number; readonly startColumn: number; readonly endLineNumber: number; readonly endColumn: number };
+    readonly text: string;
+}
+
+/**
+ * The replacements of an `opsemPatch` operation (0-based offsets of the text before the patch, the end exclusive) as Monaco
+ * edit operations (P-2026-12-12-2052, slice S8b-2): each end through the model's `getPositionAt`, so a CRLF text is
+ * located as Monaco counts it. The list keeps its order; Monaco applies it against the text before the edit, so no
+ * offset is shifted. An insertion has an empty range.
+ */
+export function opsemEditOperations(model: OpsemPositionModel, replacements: readonly { readonly start: number; readonly end: number; readonly text: string }[]): OpsemEditOperation[] {
+    return replacements.map(r => {
+        const a = model.getPositionAt(r.start);
+        const b = model.getPositionAt(r.end);
+        return { range: { startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column }, text: r.text };
+    });
+}
+
 /** «N errors, M warnings», the head of the problems list. */
 export function opsemProblemCounts(problems: readonly OpsemProblem[]): string {
     const errors = problems.filter(p => p.severity === 'error').length;
