@@ -4,7 +4,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { TextObject } from '../../../codegen/textual/metamodel';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { inverseEbnf, namedIds } from '../../../codegen/textual/ebnfInverse';
+import { resolveAnnotations, withStyleOptions } from '../../../codegen/textual/annotations';
+import { deriveBaseGrammar } from '../../../codegen/textual/baseGrammar';
+import { deriveConcreteGrammar } from '../../../codegen/textual/concreteGrammar';
+import { styleOf } from '../../../codegen/textual/style';
+import { parseText } from '../../../codegen/textual/parser';
+import type { TextMetamodel, TextObject } from '../../../codegen/textual/metamodel';
 import { olToSmv } from '../../objectLayer/olToSmv';
 import { compileOpsem, opsemDynText, opsemGuardText, opsemIdName, opsemOperationName, opsemPositionName } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
@@ -250,5 +258,171 @@ describe('opsemSmv: free variables (R-OL-20) and termination (R-OL-21)', () => {
     it('gcd: reaching done is termination, printed as DEFINE terminated', () => {
         const s = opsemToSmv(compile(tinyFile('gcd.tiny')));
         expect(s.ok && s.smv.split('\n').filter(l => /\bterminated :=/.test(l)).map(l => l.trim())).toEqual(['terminated := (gcd_pc = done);']);
+    });
+});
+
+// ── owner equations (P-2026-12-12-1305) ──────────────────────────────────────
+
+const TINY2_DIR = join(__dirname, 'fixtures', 'tiny2');
+const tiny2File = (name: string): string => readFileSync(join(TINY2_DIR, name), 'utf8');
+const TINY2_CORE = tiny2File('tiny2.opsem');
+const TINY2_OWNER = tiny2File('tiny2.owner.opsem');
+const tiny2Inv = inverseEbnf(tiny2File('tiny2.ebnf'));
+const tiny2Mm = tiny2Inv.metamodel;
+const tiny2Resolved = resolveAnnotations(tiny2Inv.record, namedIds(tiny2Mm), tiny2Mm);
+const tiny2Grammar = deriveConcreteGrammar(deriveBaseGrammar(tiny2Mm), withStyleOptions(styleOf(tiny2Resolved.style.base), tiny2Resolved), tiny2Resolved);
+
+function tiny2Model(text: string): readonly TextObject[] {
+    const r = parseText(text, tiny2Grammar);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+}
+
+/** The inline model of the S2 gate (`opsemDesugar.test.ts`): an empty block, a block of three, nested loops. */
+const TINY2_INLINE = `program e {
+  var n : 0..3 = 0
+  var f : 0..1 = 1
+  { }
+  { set n := 1 set n := 2 set n := 0 }
+  if (n < 1) then while (n < 2) do set n := n + 1 else { }
+  while (n < 3) do { if (0 < f) then set f := 0 else set n := n + 1 }
+}`;
+
+const TINY2_MODELS: Record<string, readonly TextObject[]> = {
+    'gcd2.tiny': tiny2Model(tiny2File('gcd2.tiny')),
+    'gcd2_free.tiny': tiny2Model(tiny2File('gcd2_free.tiny')),
+    inline: tiny2Model(TINY2_INLINE),
+};
+
+/** The comparison of the S2 gate (`opsemDesugar.test.ts`, `comparable`): the program with the rule lines taken out. */
+function comparable(r: OpsemCompileResult): unknown {
+    const program = JSON.parse(JSON.stringify(r.program, (k, v) => (k === 'comments'
+        ? Object.fromEntries(Object.entries(v as Record<string, string>).map(([op, c]) => [op, c.replace(/, line \d+\)/, ')')]))
+        : v)));
+    return {
+        ok: r.ok,
+        program,
+        free: r.free,
+        positions: [...(r.trace?.positions ?? [])],
+        operations: [...(r.trace?.operations ?? [])].map(([op, t]) => [op, t.rule, t.id]),
+        diagnostics: r.diagnostics.map(d => [d.severity, d.code, d.object]),
+    };
+}
+
+const staticsOf = (r: OpsemCompileResult): Record<string, Record<string, string>> =>
+    Object.fromEntries([...(r.statics ?? new Map())].map(([n, m]) => [n, Object.fromEntries(m)]));
+
+describe('opsemCompile: owner equations, the gate (tiny2.owner.opsem compiles as tiny2.opsem)', () => {
+    for (const [name, objects] of Object.entries(TINY2_MODELS)) {
+        it(`${name}: the two programs are deeply equal`, () => {
+            const core = compileOpsem(TINY2_CORE, tiny2Mm, objects);
+            const owner = compileOpsem(TINY2_OWNER, tiny2Mm, objects);
+            expect(core.ok, JSON.stringify(core.diagnostics)).toBe(true);
+            expect(owner.ok, JSON.stringify(owner.diagnostics)).toBe(true);
+            expect(owner.diagnostics).toEqual([]);
+            expect(comparable(owner)).toEqual(comparable(core));
+            expect([...owner.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+
+    it('the fixture has no case on the owner of a statement left, and keeps the two block equations', () => {
+        expect(TINY2_OWNER.split('\n').filter(l => !l.startsWith('--')).join('\n')).not.toMatch(/case s\.owner/);
+        const attrs = TINY2_OWNER.split('\n').filter(l => l.startsWith('attr '));
+        expect(attrs.filter(l => l.includes('block Stmt b'))).toHaveLength(2);
+        expect(attrs.filter(l => /attr next\(\w+ \w+ \. \w+/.test(l))).toHaveLength(5);
+    });
+
+    it('statics on gcd2: the same with owner equations as with tiny2.opsem', () => {
+        const objects = TINY2_MODELS['gcd2.tiny'];
+        const core = compileOpsem(TINY2_CORE, tiny2Mm, objects);
+        const owner = compileOpsem(TINY2_OWNER, tiny2Mm, objects);
+        expect(staticsOf(core).next).toBeDefined();
+        expect(staticsOf(owner)).toEqual(staticsOf(core));
+    });
+
+    it('the child binder in a list slot: the first, middle and last of a block resolve as tiny2.opsem resolves them', () => {
+        const objects = TINY2_MODELS.inline;
+        const core = staticsOf(compileOpsem(TINY2_CORE, tiny2Mm, objects)).next;
+        const owner = staticsOf(compileOpsem(TINY2_OWNER, tiny2Mm, objects)).next;
+        const block = objects.find(o => o.cls === 'Block' && Array.isArray(o.slots.stmts) && (o.slots.stmts as unknown[]).length === 3)!;
+        const [first, middle, last] = block.slots.stmts as string[];
+        const pos = (id: string): string => opsemPositionName(id);
+        expect([owner[first], owner[middle], owner[last]]).toEqual([core[first], core[middle], core[last]]);
+        expect([owner[first], owner[middle]]).toEqual([pos(middle), pos(last)]);
+        // The last of the block goes to the next of the block, the if after it in the program.
+        const [, , iff] = objects.find(o => o.cls === 'Program')!.slots.body as string[];
+        expect(owner[last]).toBe(pos(iff));
+    });
+});
+
+describe('opsemCompile: owner equations, lookup', () => {
+    it('precedence: in the body of a while the owner equation, anywhere else the class equation', () => {
+        const objects = TINY2_MODELS.inline;
+        const r = compileOpsem(`${TINY2_CORE}\nattr tag(Stmt s) = done\nattr tag(While w . body) = w\n`, tiny2Mm, objects);
+        expect(r.ok, JSON.stringify(r.diagnostics)).toBe(true);
+        const tag = staticsOf(r).tag;
+        const pos = (id: string): string => opsemPositionName(id);
+        const inWhile = new Map<string, string>();
+        for (const w of objects.filter(o => o.cls === 'While')) inWhile.set(w.slots.body as string, w.id);
+        const stmts = objects.filter(o => ['Assign', 'Block', 'While', 'If'].includes(o.cls)).map(o => o.id);
+        expect(inWhile.size).toBe(2);
+        for (const id of stmts) expect([id, tag[id]]).toEqual([id, inWhile.has(id) ? pos(inWhile.get(id)!) : 'done']);
+    });
+
+    /** Loop is abstract, has `body`, and While and Until inherit it; the owner equations differ by class. */
+    const LOOPS: TextMetamodel = {
+        classes: [
+            { name: 'Stmt', isAbstract: true },
+            { name: 'Program', references: [{ name: 'body', type: 'Stmt', containment: true, many: true }] },
+            { name: 'Loop', isAbstract: true, supers: ['Stmt'], references: [{ name: 'body', type: 'Stmt', containment: true, many: true }] },
+            { name: 'While', supers: ['Loop'] },
+            { name: 'Until', supers: ['Loop'] },
+            { name: 'Skip', supers: ['Stmt'] },
+        ],
+        enumerations: [],
+    };
+    const LOOP_OBJECTS: readonly TextObject[] = [
+        { id: 'p', cls: 'Program', slots: { body: ['w', 'u'] } },
+        { id: 'w', cls: 'While', slots: { body: ['s1'] } },
+        { id: 'u', cls: 'Until', slots: { body: ['s2'] } },
+        { id: 's1', cls: 'Skip', slots: {} },
+        { id: 's2', cls: 'Skip', slots: {} },
+    ];
+    const LOOP_SEM = 'control Stmt\nstart Program p = p.body.first\nrule Skip s: pc = s -> pc := done\nrule Loop l: pc = l -> pc := done\n';
+    const tagOf = (extra: string): Record<string, string> => {
+        const r = compileOpsem(LOOP_SEM + extra, LOOPS, LOOP_OBJECTS);
+        expect(r.ok, JSON.stringify(r.diagnostics)).toBe(true);
+        return staticsOf(r).tag;
+    };
+    const P = (id: string): string => opsemPositionName(id);
+
+    it('specificity and inheritance: a superclass owner equation through an inherited feature, the subclass one wins', () => {
+        const tag = tagOf('attr tag(Stmt s) = s\nattr tag(Loop l . body) = l\nattr tag(While w . body) = done\n');
+        expect(tag).toEqual({ s1: 'done', s2: P('u'), w: P('w'), u: P('u') });
+        // In either order of the text: the most specific owner class, not the first.
+        expect(tagOf('attr tag(Stmt s) = s\nattr tag(While w . body) = done\nattr tag(Loop l . body) = l\n')).toEqual(tag);
+        // Only the superclass one: both loops take it.
+        expect(tagOf('attr tag(Stmt s) = s\nattr tag(Loop l . body) = l\n')).toEqual({ s1: P('w'), s2: P('u'), w: P('w'), u: P('u') });
+    });
+
+    it('a root has no place, so only class equations apply to it; two owner equations on one class and feature are a duplicate', () => {
+        const r = compileOpsem(`${LOOP_SEM}attr tag(Loop l . body) = l\nattr tag(Loop k . body) = done\n`, LOOPS, LOOP_OBJECTS);
+        expect(r.diagnostics.map(d => [d.code, d.line])).toEqual([['duplicate-equation', 6]]);
+        // The program is a root: a call on it with no class equation has none, owner equations notwithstanding.
+        const root = compileOpsem(`${LOOP_SEM}attr tag(Program q . body) = done\nattr probe(Stmt s) = tag(s.owner)\n`, LOOPS, LOOP_OBJECTS);
+        expect(root.ok).toBe(true);
+        expect(staticsOf(root).tag).toEqual({ w: 'done', u: 'done' });
+        // w and u sit in the program, a root: tag(p) has no equation, so they have no probe; s1 and s2 do.
+        expect(staticsOf(root).probe).toEqual({ s1: 'done', s2: 'done' });
+        // With a class equation on Program, the root takes it.
+        const withClass = compileOpsem(`${LOOP_SEM}attr tag(Program q . body) = done\nattr tag(Program q) = q.body.first\nattr probe(Stmt s) = tag(s.owner)\n`, LOOPS, LOOP_OBJECTS);
+        expect(staticsOf(withClass).probe).toEqual({ w: P('w'), u: P('w'), s1: 'done', s2: 'done' });
+    });
+
+    it('an owner equation that calls itself on the owner is no cycle; one that calls itself on the child is', () => {
+        const ok = tagOf('attr tag(Stmt s) = s\nattr tag(Loop l . body s) = tag(l)\n');
+        expect(ok).toEqual({ s1: P('w'), s2: P('u'), w: P('w'), u: P('u') });
+        const r = compileOpsem(`${LOOP_SEM}attr tag(Stmt s) = s\nattr tag(Loop l . body s) = tag(s)\nrule While w: pc = w -> pc := tag(w.body.first)\n`, LOOPS, LOOP_OBJECTS);
+        expect(r.diagnostics.map(d => [d.code, d.object])).toContainEqual(['attr-cycle', 's1']);
     });
 });
