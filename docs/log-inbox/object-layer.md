@@ -487,3 +487,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-12 21:48
 
 **Ticket** (S8b-3): deleting `fragment While` in tiny3 leaves `owner-unwired` (an error of the frame, not of a card), so the whole Fragments view is blanked and Add fragment cannot bring While back from the card; only a class whose owner wiring survives can be re-added. Recommended: route `owner-unwired` to the card of the class it names, like `fragment-unwired`.
+
+## 2026-12-12 — feat: JjSem fragment form, slice S8b-4, text boxes on the card (P-2026-12-12-2255)
+**Prompt**: `claude_2026-12-12_2255_prompt_jjsem_fragment_edit_4.md`: Guard, Effects, Edit test, To test, computed target, New exit, binder of a new fragment as text boxes through `opsemEditReduce`; accelerators G E X Enter; `owner-unwired` no longer blanks the Fragments view
+**Files touched**: `c9d374d71` `opsemFragLayout.ts` + test, `OpsemGraphView.tsx`; `291b5b67a` `OpsemGraphView.tsx`, `.scss`; `32957806e` `OpsemGraphView.tsx`; `f3be4a48d` `OpsemGraphView.tsx` (focus fix); `c0d509a8d` three crops; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: opsem+ui+semanticsLint 448 -> 467, typecheck 0. Mutations red: Escape applying, empty guard as brackets, To test on a guarded step. Probe @1460/990: first run found label boxes unfocused (mounted after the focus effect), fixed in f3be4a48d; then tiny2 62/62, tiny3 37/39: the 2 FAIL are a wrong probe assumption (an unwritten While keeps a derived card), the other cards drawn and the bar line held. Commits 4 not 5: gate went with the reducer.
+**Prompt document name**: 2026-12-12 22:55
