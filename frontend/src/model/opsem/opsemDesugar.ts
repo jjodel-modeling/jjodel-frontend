@@ -19,6 +19,7 @@ import { exprKey } from './opsemCheck';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
 import type { TextMetamodel } from '../../codegen/textual/metamodel';
+import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS } from './opsemTypes';
 import type {
     OpsemArm, OpsemDecl, OpsemDiagnostic, OpsemEffect, OpsemExpr, OpsemFragItem, OpsemFragSlot, OpsemFragTarget, OpsemLoc,
     OpsemSpan, OpsemSpec,
@@ -117,8 +118,8 @@ class Desugarer {
         for (const f of fragments) for (const e of f.raises) if (!this.exits.includes(e)) this.exits.push(e);
     }
 
-    private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string): void {
-        this.out.push({ severity: 'error', code, message, line: at.line, col: at.col, ...(span ? { span } : {}) });
+    private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string, severity: 'error' | 'warning' = 'error'): void {
+        this.out.push({ severity, code, message, line: at.line, col: at.col, ...(span ? { span } : {}) });
     }
 
     run(): OpsemDesugarResult {
@@ -142,6 +143,7 @@ class Desugarer {
             if (!this.control) continue;
             this.generated.set(f, this.fragment(f));
         }
+        if (this.control) this.escapes();
         const rules = new Map<number, OpsemFragOrigin>();
         const decls = this.assemble(rules);
         return { spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin }, exits: this.exits };
@@ -159,6 +161,77 @@ class Desugarer {
             if (d.k === 'attr' && OPSEM_GENERATED_ATTRS.includes(d.name)) {
                 this.report('fragment-name', d.at, undefined,
                     `the attribute '${d.name}' is generated from the fragments of this semantics: it is not written by hand beside them`);
+            }
+        }
+        this.checkExitNames();
+    }
+
+    /**
+     * An exit name is the name of a generated attribute (report §5.2): it is no keyword, not `done`, no hand-written
+     * attribute or `where` function of the same semantics, and not the binder of a fragment that raises or catches it.
+     */
+    private checkExitNames(): void {
+        const reserved = new Set([...OPSEM_KEYWORDS, ...OPSEM_FRAGMENT_KEYWORDS]);
+        const hand = new Map<string, string>();
+        for (const d of this.spec.decls) {
+            if (d.k === 'attr' && !hand.has(d.name)) hand.set(d.name, `the hand-written attribute '${d.name}' at line ${d.at.line}`);
+            if (d.k === 'state') for (const w of d.where) if (!hand.has(w.name)) hand.set(w.name, `the function '${w.name}' of the where at line ${w.at.line}`);
+        }
+        const reported = new Set<string>();
+        for (const f of this.fragments) {
+            for (const e of f.raises) {
+                const clash = reserved.has(e) ? `the keyword '${e}'` : hand.get(e) ?? (e === f.binder ? `the binder '${f.binder}' of the fragment` : undefined);
+                if (clash && !reported.has(`${f.cls}|${e}`)) {
+                    reported.add(`${f.cls}|${e}`);
+                    this.report('exit-name', f.at, f.head, `the exit '${e}' of ${f.cls} has the name of ${clash}: an exit is a generated attribute, give it a name of its own`);
+                }
+            }
+            for (const item of f.items) {
+                if (item.source.k !== 'exit' || item.source.name !== f.binder || reported.has(`${f.cls}|${f.binder}`)) continue;
+                reported.add(`${f.cls}|${f.binder}`);
+                this.report('exit-name', item.at, item.span, `the exit '${f.binder}' caught in ${f.cls} has the name of the binder of the fragment: rename one of the two`);
+            }
+        }
+    }
+
+    /**
+     * The check on the language (report §5.3), a warning: over the containment graph of the metamodel's concrete classes,
+     * from each raising class upward through the owners that pass the exit, breadth first. Reaching a class that gives no
+     * arm (the frame, a class with no fragment) or one that nobody contains means a program can leave the exit uncaught;
+     * the warning names one shortest such path.
+     */
+    private escapes(): void {
+        const concrete = this.m.mm.classes.filter(c => !c.isAbstract).map(c => c.name);
+        const containers = (d: string): string[] => concrete.filter(c => this.m.features(c).some(x => x.kind === 'containment' && this.m.isA(d, x.type)));
+        for (const f of this.generated.keys()) {
+            // Only what an item raises: an unused `raises` has its own error.
+            const raised = new Set(f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]))
+                .flatMap(t => (t.k === 'exit' ? [t.name] : [])));
+            for (const e of f.raises.filter(x => raised.has(x))) {
+                const arms = (this.exitArms.get(e) ?? []).map((a, i) => ({ ...a, i })).sort((p, q) => q.depth - p.depth || p.i - q.i);
+                const kind = (c: string): 'pass' | 'catch' | undefined => {
+                    const a = arms.find(x => this.m.isA(c, x.arm.cls));
+                    if (!a) return undefined;
+                    const b = a.arm.body;
+                    return b.k === 'call' && b.name === e && b.arg.k === 'name' && b.arg.name === a.arm.binder ? 'pass' : 'catch';
+                };
+                const seen = new Set<string>([f.cls]);
+                const queue: { cls: string; path: string[] }[] = [{ cls: f.cls, path: [] }];
+                let escape: string[] | undefined;
+                while (queue.length > 0 && !escape) {
+                    const { cls, path } = queue.shift()!;
+                    const up = containers(cls);
+                    if (up.length === 0) { escape = path; break; }
+                    for (const c of up) {
+                        const k = kind(c);
+                        if (k === 'catch') continue;
+                        if (k === undefined) { escape = [...path, c]; break; }
+                        if (!seen.has(c)) { seen.add(c); queue.push({ cls: c, path: [...path, c] }); }
+                    }
+                }
+                if (!escape) continue;
+                const through = escape.length > 0 ? ` through ${escape.join(', ')}` : ': no class contains it';
+                this.report('exit-escape', f.at, f.head, `'${e}' can escape from ${f.cls}${through}`, 'warning');
             }
         }
     }

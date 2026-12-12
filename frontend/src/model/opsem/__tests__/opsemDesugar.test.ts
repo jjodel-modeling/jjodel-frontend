@@ -479,3 +479,67 @@ describe('opsemDesugar S5: raising, catches, pass-through', () => {
         expect(body(`r8_${cont}`)).toBe(body(`r7_${brk}`));
     });
 });
+
+describe('opsemDesugar S5: the language warning, and the errors of the names', () => {
+    const swap3 = (from: string, to: string): string => { expect(FRAG3).toContain(from); return FRAG3.replace(from, to); };
+    const errors = (spec: OpsemSpec) => desugarOpsem(spec, mm3).diagnostics.filter(d => d.severity === 'error');
+
+    it('tiny3: one warning per raised exit, on the raises head, naming a shortest path to the frame', () => {
+        const ds = desugarOpsem(parsed(FRAG3), mm3).diagnostics;
+        expect(ds.map(d => [d.severity, d.code, d.message])).toEqual([
+            ['warning', 'exit-escape', "'break' can escape from Break through Program"],
+            ['warning', 'exit-escape', "'continue' can escape from Continue through Program"],
+        ]);
+        expect(ds.map(d => FRAG3.slice(d.span!.start, d.span!.end))).toEqual(['fragment Break b raises break', 'fragment Continue c raises continue']);
+    });
+
+    it('a warning stops nothing: lint has no error, compile on loop3 succeeds with the warnings in its diagnostics', () => {
+        const lint = lintOpsem(FRAG3, mm3);
+        expect(lint.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(lint.diagnostics.map(d => d.code)).toEqual(['exit-escape', 'exit-escape']);
+        const c = compileOpsem(FRAG3, mm3, MODELS3['loop3.tiny']);
+        expect(c.ok).toBe(true);
+        expect(c.program).toBeDefined();
+        expect(c.diagnostics.map(d => [d.severity, d.code])).toEqual([['warning', 'exit-escape'], ['warning', 'exit-escape']]);
+    });
+
+    it('a frame that catches the exit closes every path: no warning for it', () => {
+        const text = swap3('  final(p.body) -> done\n', '  final(p.body) -> done\n  break(p.body) -> done\n');
+        const ds = desugarOpsem(parsed(text), mm3).diagnostics;
+        expect(ds.map(d => [d.code, d.message])).toEqual([['exit-escape', "'continue' can escape from Continue through Program"]]);
+        expect(compileOpsem(text, mm3, MODELS3['loop3.tiny']).ok).toBe(true);
+    });
+
+    it('exit-name: an exit named as a keyword (done, eval) is refused on the head', () => {
+        // The parser already refuses a keyword as an exit name; a spec built by other means meets the desugarer's check.
+        for (const name of ['done', 'eval']) {
+            const spec = JSON.parse(JSON.stringify(parsed(FRAG3)).replace(/"break"/g, `"${name}"`)) as OpsemSpec;
+            const ds = errors(spec);
+            expect(ds.map(d => d.code)).toEqual(['exit-name']);
+            expect(ds[0].message).toBe(`the exit '${name}' of Break has the name of the keyword '${name}': an exit is a generated attribute, give it a name of its own`);
+            expect(FRAG3.slice(ds[0].span!.start, ds[0].span!.end)).toBe('fragment Break b raises break');
+        }
+    });
+
+    it('exit-name: an exit named as a hand-written attribute or a where function of the same semantics', () => {
+        const attr = errors(parsed(`${FRAG3}\nattr break(Stmt s) = s\n`));
+        expect(attr.map(d => d.code)).toEqual(['exit-name']);
+        expect(attr[0].message).toContain("the hand-written attribute 'break' at line");
+        const spec = JSON.parse(JSON.stringify(parsed(FRAG3)).replace(/"break"/g, '"domain"')) as OpsemSpec;
+        const fn = errors(spec);
+        expect(fn.map(d => d.code)).toEqual(['exit-name']);
+        expect(fn[0].message).toContain("the function 'domain' of the where at line 6");
+    });
+
+    it('exit-name: an exit named as the binder of a fragment that uses it', () => {
+        // In a raising fragment the target reads as the binder, so the raises is also unused.
+        const raising = errors(parsed(swap3('fragment Break b raises break {\n  b -> break', 'fragment Break break raises break {\n  break -> break')));
+        expect(raising.map(d => d.code).sort()).toEqual(['exit-name', 'exit-unused']);
+        expect(raising.find(d => d.code === 'exit-name')!.message).toContain("the name of the binder 'break' of the fragment");
+        // A catching fragment whose binder is the exit's name.
+        const text = FRAG3.replace(/fragment While w \{[\s\S]*?\n\}\n/, m => m.replace(/\bw\b/g, 'continue'));
+        const catching = errors(parsed(text));
+        expect(catching.map(d => d.code)).toEqual(['exit-name']);
+        expect(text.slice(catching[0].span!.start, catching[0].span!.end)).toBe('continue(continue.body) -> continue');
+    });
+});
