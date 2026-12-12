@@ -1,0 +1,25 @@
+-- Tiny form 2 with break and continue: tiny2.opsem plus the core of report §5.2, with the names the desugarer generates (P-2026-12-12-1205).
+control Stmt
+start Program p = entry(p.body)
+
+state Decl v .[value] : domain(v.type) init v.init.value
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+
+attr entry(block Stmt b) = b.first ?? next(b)
+attr next(block Stmt b)  = case b.owner of Program: done ; Block k: next(k)
+attr next(Stmt s)        = s.following ?? case s.owner of Program: done ; Block k: next(k) ; While w: w ; If i: next(i)
+attr break(Stmt s)       = case s.owner of While w: next(w) ; Block k: break(k) ; If i: break(i)
+attr continue(Stmt s)    = case s.owner of While w: w       ; Block k: continue(k) ; If i: continue(i)
+
+eval BinaryExpr = case op of "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ; "<": eval(left) < eval(right) ; "==": eval(left) = eval(right) ; "&&": eval(left) & eval(right) ; "||": eval(left) | eval(right)
+eval UnaryExpr  = case op of "!": ! eval(operand) ; "-": - eval(operand)
+eval VarRef = var.[value]               eval IntLit = value
+
+rule Block k:  pc = k                  -> pc := entry(k.stmts)
+rule Assign a: pc = a                  -> pc := next(a), a.target.[value] := eval(a.value)
+rule While w:  pc = w &  eval(w.cond)  -> pc := w.body
+rule While w:  pc = w & !eval(w.cond)  -> pc := next(w)
+rule If i:     pc = i &  eval(i.cond)  -> pc := i.then
+rule If i:     pc = i & !eval(i.cond)  -> pc := i.else
+rule Break b:    pc = b                  -> pc := break(b)
+rule Continue c: pc = c                  -> pc := continue(c)

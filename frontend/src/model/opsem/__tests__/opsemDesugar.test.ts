@@ -324,3 +324,47 @@ describe('opsemDesugar: the origin map (P-2026-12-12-1050)', () => {
         expect(o.arms.size).toBe(0);
     });
 });
+
+// ── P-2026-12-12-1205, slice S5: named exits (report §5) ─────────────────────
+
+const DIR3 = join(__dirname, 'fixtures', 'tiny3');
+const file3 = (name: string): string => readFileSync(join(DIR3, name), 'utf8');
+
+const CORE3 = file3('tiny3.opsem');
+const FRAG3 = file3('tiny3.frag.opsem');
+
+const inv3 = inverseEbnf(file3('tiny3.ebnf'));
+const mm3 = inv3.metamodel;
+const resolved3 = resolveAnnotations(inv3.record, namedIds(mm3), mm3);
+const grammar3 = deriveConcreteGrammar(deriveBaseGrammar(mm3), withStyleOptions(styleOf(resolved3.style.base), resolved3), resolved3);
+
+function model3(text: string): readonly TextObject[] {
+    const r = parseText(text, grammar3);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+}
+
+const MODELS3: Record<string, readonly TextObject[]> = {
+    'loop3.tiny': model3(file3('loop3.tiny')),
+    'gcd2.tiny': model3(file('gcd2.tiny')),
+};
+
+/** The S2 comparison, with the language warning of the fragment text left out: the core text has no `raises` to warn on. */
+function comparable3(r: OpsemCompileResult): unknown {
+    const c = comparable(r) as { diagnostics: [string, string, string | undefined][] };
+    return { ...c, diagnostics: c.diagnostics.filter(([, code]) => code !== 'exit-escape') };
+}
+
+describe('opsemDesugar S5: the gate, Tiny with break and continue in fragments compiles to the OlProgram of tiny3.opsem', () => {
+    for (const [name, objects] of Object.entries(MODELS3)) {
+        it(`${name}: the two programs are deeply equal`, () => {
+            const core = compileOpsem(CORE3, mm3, objects);
+            const frag = compileOpsem(FRAG3, mm3, objects);
+            expect(core.ok, JSON.stringify(core.diagnostics)).toBe(true);
+            expect(frag.ok, JSON.stringify(frag.diagnostics)).toBe(true);
+            expect(frag.diagnostics.filter(d => d.code !== 'exit-escape')).toEqual(core.diagnostics);
+            expect(comparable3(frag)).toEqual(comparable(core));
+            expect([...frag.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+});

@@ -1,0 +1,51 @@
+-- Tiny form 2 with break and continue, in fragments (P-2026-12-12-1205, report §5.1). Same metamodel: tiny3.ebnf.
+control Stmt
+start Program p
+
+state Decl v .[value] : domain(v.type) init v.init.value
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+
+eval BinaryExpr = case op of "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ; "<": eval(left) < eval(right) ; "==": eval(left) = eval(right) ; "&&": eval(left) & eval(right) ; "||": eval(left) | eval(right)
+eval UnaryExpr  = case op of "!": ! eval(operand) ; "-": - eval(operand)
+eval VarRef = var.[value]               eval IntLit = value
+
+fragment Program p {          -- a frame: Program is no position (R-OPS-22)
+  initial -> p.body
+  final(p.body) -> done
+}
+
+fragment Block k {
+  k -> k.stmts
+  final(k.stmts) -> final
+}
+
+fragment Assign a {
+  a -> final / a.target.[value] := eval(a.value)
+}
+
+fragment While w {
+  w -> test eval(w.cond) {
+    true  -> w.body
+    false -> final
+  }
+  final(w.body)    -> w
+  break(w.body)    -> final        -- catch: a break inside the body leaves the loop
+  continue(w.body) -> w            -- catch: a continue goes back to the test
+}
+
+fragment If i {
+  i -> test eval(i.cond) {
+    true  -> i.then
+    false -> i.else
+  }
+  final(i.then) -> final
+  final(i.else) -> final
+}
+
+fragment Break b raises break {
+  b -> break                       -- a step: pc leaves b through the exit 'break'
+}
+
+fragment Continue c raises continue {
+  c -> continue
+}
