@@ -5,10 +5,11 @@
  */
 
 import type {
-    OpsemArm, OpsemBinaryOp, OpsemDecl, OpsemDiagnostic, OpsemDomain, OpsemDomainEq, OpsemEffect, OpsemExpr, OpsemLoc,
+    OpsemArm, OpsemBinaryOp, OpsemDecl, OpsemDiagnostic, OpsemDomain, OpsemDomainEq, OpsemEffect, OpsemExpr,
+    OpsemFragBranch, OpsemFragEffect, OpsemFragItem, OpsemFragSlot, OpsemFragSource, OpsemFragTarget, OpsemLoc, OpsemSpan,
     OpsemSpec,
 } from './opsemTypes';
-import { OPSEM_KEYWORDS } from './opsemTypes';
+import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS } from './opsemTypes';
 
 type TokenKind = 'word' | 'int' | 'p' | 'eof' | 'str';
 interface Token {
@@ -18,13 +19,16 @@ interface Token {
 }
 
 /** Longest first. */
-const PUNCT = ['..', '??', '!=', '<=', '>=', '->', ':=', '.', '[', ']', '(', ')', ':', ';', ',', '=', '<', '>', '+', '-', '*', '!', '&', '|'];
+const PUNCT = ['..', '??', '!=', '<=', '>=', '->', ':=', '.', '[', ']', '(', ')', ':', ';', ',', '=', '<', '>', '+', '-', '*', '!', '&', '|', '{', '}', '/'];
 
-const KEYWORDS = new Set(OPSEM_KEYWORDS);
-const DECL_HEADS = new Set(['control', 'start', 'state', 'attr', 'eval', 'rule']);
+const KEYWORDS = new Set([...OPSEM_KEYWORDS, ...OPSEM_FRAGMENT_KEYWORDS]);
+const DECL_HEADS = new Set(['control', 'start', 'state', 'attr', 'eval', 'rule', 'fragment']);
+
+/** `initial(x)` and `final(x)` are calls inside an expression, as `eval(e)` is (fragment form, P-2026-12-12-0125). */
+const CALLABLE_KEYWORDS = new Set(['eval', 'initial', 'final']);
 
 class OpsemSyntaxError extends Error {
-    constructor(message: string, readonly at: OpsemLoc) { super(message); }
+    constructor(message: string, readonly at: OpsemLoc, readonly span?: OpsemSpan) { super(message); }
 }
 
 function tokenize(text: string): { tokens: Token[]; errors: OpsemDiagnostic[] } {
@@ -101,6 +105,9 @@ class Parser {
         return this.next();
     }
 
+    /** The offset just past the last token read. */
+    private lastEnd(): number { return tokenEnd(this.tokens[Math.max(this.pos - 1, 0)]); }
+
     private atDeclHead(): boolean {
         if (this.t.kind !== 'word' || !DECL_HEADS.has(this.t.text)) return false;
         // `eval(` is a call inside an expression; `eval C` starts a declaration.
@@ -113,11 +120,11 @@ class Parser {
         while (this.t.kind !== 'eof') {
             const start = this.pos;
             try {
-                if (!this.atDeclHead()) this.fail('a declaration (control, start, state, attr, eval, rule)');
+                if (!this.atDeclHead()) this.fail('a declaration (control, start, state, attr, eval, rule, fragment)');
                 decls.push(this.decl());
             } catch (e) {
                 if (!(e instanceof OpsemSyntaxError)) throw e;
-                errors.push({ severity: 'error', code: 'syntax', message: e.message, line: e.at.line, col: e.at.col });
+                errors.push({ severity: 'error', code: 'syntax', message: e.message, line: e.at.line, col: e.at.col, ...(e.span ? { span: e.span } : {}) });
                 if (this.pos === start) this.next();
                 while (!this.atEof() && !this.atDeclHead()) this.next();
             }
@@ -133,10 +140,18 @@ class Parser {
                 return { k: 'control', cls: this.ident('a class').text, at };
             case 'start': {
                 const cls = this.ident('a class').text;
-                const binder = this.ident('a binder').text;
+                const binderTok = this.ident('a binder');
+                const binder = binderTok.text;
+                // The short form `start C p` (report §2.2): no `=`, the value is `initial(p)`.
+                if (!this.is('=')) {
+                    const value: OpsemExpr = { k: 'call', name: 'initial', arg: { k: 'name', name: binder, at: binderTok.at }, at: binderTok.at };
+                    return { k: 'start', cls, binder, value, at, short: true };
+                }
                 this.expect('=');
                 return { k: 'start', cls, binder, value: this.expr(), at };
             }
+            case 'fragment':
+                return this.fragment(at);
             case 'state': {
                 const cls = this.ident('a class').text;
                 const binder = this.ident('a binder').text;
@@ -188,6 +203,162 @@ class Parser {
                 return { k: 'rule', index: ++this.ruleCount, cls, binder, guard, effects, at, span, guardSpan };
             }
         }
+    }
+
+    /** `fragment C x [raises E {, E}] { items }`, items with no separator and an optional `;` after each. */
+    private fragment(at: OpsemLoc): OpsemDecl {
+        const cls = this.ident('a class').text;
+        const binder = this.ident('a binder').text;
+        const raises: string[] = [];
+        if (this.is('raises')) {
+            this.next();
+            raises.push(this.ident('an exit name').text);
+            while (this.is(',')) { this.next(); raises.push(this.ident('an exit name').text); }
+        }
+        const head = { start: at.offset, end: this.lastEnd() };
+        this.expect('{');
+        const items: OpsemFragItem[] = [];
+        while (!this.is('}')) {
+            if (this.atEof() || this.atDeclHead()) {
+                const found = this.atEof() ? 'the end of the text' : `'${this.t.text}'`;
+                throw new OpsemSyntaxError(`the fragment ${cls} ${binder} is not closed: expected '}', found ${found}`, this.t.at, { start: at.offset, end: this.lastEnd() });
+            }
+            items.push(this.fragItem(binder));
+            if (this.is(';')) this.next();
+        }
+        const closeTok = this.next();
+        const close = { start: closeTok.at.offset, end: tokenEnd(closeTok) };
+        return { k: 'fragment', cls, binder, raises, items, at, span: { start: at.offset, end: close.end }, head, close };
+    }
+
+    private fragItem(binder: string): OpsemFragItem {
+        const at = this.t.at;
+        const source = this.fragSource();
+        this.expect('->');
+        if (source.k === 'binder' && this.is('test')) return this.testItem(source, binder, at);
+        const target = this.fragTarget(binder);
+        let guard: OpsemExpr | undefined;
+        let guardSpan: OpsemSpan | undefined;
+        let guardAt: OpsemLoc | undefined;
+        if (this.is('[')) {
+            guardAt = this.next().at;
+            guard = this.expr();
+            this.expect(']');
+            guardSpan = { start: guardAt.offset, end: this.lastEnd() };
+        }
+        const { effects, effectsSpan, effectsAt } = this.fragEffects();
+        // Structural arcs are static, as attributes are (report §2.2): no guard, no effect.
+        if (source.k !== 'binder' && (guardSpan || effectsSpan)) {
+            const what = guardSpan ? 'a guard' : 'an effect';
+            throw new OpsemSyntaxError(
+                `${what} on a structural arc: an arc from ${source.k === 'initial' ? "'initial'" : source.k === 'final' ? "'final(...)'" : 'a named exit'} carries no guard and no effect`,
+                (guardAt ?? effectsAt)!, (guardSpan ?? effectsSpan)!,
+            );
+        }
+        return {
+            k: 'arc', source, target, ...(guard ? { guard, guardSpan } : {}), effects, ...(effectsSpan ? { effectsSpan } : {}),
+            at, span: { start: at.offset, end: this.lastEnd() },
+        };
+    }
+
+    /** `initial`, the binder, `final(x.f)`, or a named exit `E(x.f)`. */
+    private fragSource(): OpsemFragSource {
+        const t = this.t;
+        const start = t.at.offset;
+        if (this.is('initial')) { this.next(); return { k: 'initial', span: { start, end: tokenEnd(t) } }; }
+        if (this.is('final')) {
+            this.next();
+            this.expect('(');
+            const slot = this.fragSlot();
+            this.expect(')');
+            return { k: 'final', slot, span: { start, end: this.lastEnd() } };
+        }
+        const name = this.ident("an item (initial, final(x.f), the binder, a named exit E(x.f)) or '}'").text;
+        if (this.is('(')) {
+            this.next();
+            const slot = this.fragSlot();
+            this.expect(')');
+            return { k: 'exit', name, slot, span: { start, end: this.lastEnd() } };
+        }
+        return { k: 'binder', name, span: { start, end: tokenEnd(t) } };
+    }
+
+    /** The binder, `x.f`, `final`, `done`, a named exit, or `{ e }`. */
+    private fragTarget(binder: string): OpsemFragTarget {
+        const t = this.t;
+        const start = t.at.offset;
+        if (this.is('final')) { this.next(); return { k: 'final', span: { start, end: tokenEnd(t) } }; }
+        if (this.is('done')) { this.next(); return { k: 'done', span: { start, end: tokenEnd(t) } }; }
+        if (this.is('{')) {
+            this.next();
+            const expr = this.expr();
+            this.expect('}');
+            return { k: 'expr', expr, span: { start, end: this.lastEnd() } };
+        }
+        if (t.kind === 'word' && !KEYWORDS.has(t.text) && this.peek().text === '.') {
+            const slot = this.fragSlot();
+            return { k: 'slot', slot, span: slot.span };
+        }
+        const name = this.ident("a target (the binder, x.f, final, done, a named exit or '{ e }')").text;
+        const span = { start, end: tokenEnd(t) };
+        return name === binder ? { k: 'binder', name, span } : { k: 'exit', name, span };
+    }
+
+    private fragSlot(): OpsemFragSlot {
+        const b = this.ident('a binder');
+        this.expect('.');
+        const f = this.member('a feature');
+        return { binder: b.text, feature: f.text, span: { start: b.at.offset, end: tokenEnd(f) } };
+    }
+
+    /** `/ e {, e}`, or nothing. */
+    private fragEffects(): { effects: OpsemFragEffect[]; effectsSpan?: OpsemSpan; effectsAt?: OpsemLoc } {
+        if (!this.is('/')) return { effects: [] };
+        const slash = this.next();
+        const effects = [this.fragEffect()];
+        while (this.is(',')) { this.next(); effects.push(this.fragEffect()); }
+        return { effects, effectsSpan: { start: slash.at.offset, end: this.lastEnd() }, effectsAt: slash.at };
+    }
+
+    private fragEffect(): OpsemFragEffect {
+        const start = this.t.at.offset;
+        const f = this.effect();
+        const span = { start, end: this.lastEnd() };
+        if (f.k !== 'state') throw new OpsemSyntaxError("'pc :=' is not an effect of a fragment: the target is the next pc", f.at, span);
+        return { ...f, span };
+    }
+
+    /** `x -> test e { true -> T [/ effects] [;] false -> T [/ effects] }`, the branches in either order. */
+    private testItem(source: Extract<OpsemFragSource, { k: 'binder' }>, binder: string, at: OpsemLoc): OpsemFragItem {
+        const testTok = this.next();
+        const exprStart = this.t.at.offset;
+        const test = this.expr();
+        const testSpan = { start: exprStart, end: this.lastEnd() };
+        this.expect('{');
+        const seen: { true?: OpsemFragBranch; false?: OpsemFragBranch } = {};
+        while (!this.is('}')) {
+            const head = this.t;
+            const b = this.fragBranch(binder);
+            const key = b.value ? 'true' : 'false';
+            if (seen[key]) throw new OpsemSyntaxError(`the test has a second '${key}' branch`, head.at, b.span);
+            seen[key] = b;
+            if (this.is(';')) this.next();
+        }
+        const closeTok = this.next();
+        const span = { start: at.offset, end: tokenEnd(closeTok) };
+        const missing = !seen.true ? 'true' : !seen.false ? 'false' : undefined;
+        if (missing) throw new OpsemSyntaxError(`the test has no '${missing}' branch`, testTok.at, { start: testTok.at.offset, end: span.end });
+        return { k: 'test', source, test, testSpan, branches: { true: seen.true!, false: seen.false! }, at, span };
+    }
+
+    private fragBranch(binder: string): OpsemFragBranch {
+        const t = this.t;
+        if (!this.is('true') && !this.is('false')) this.fail("a branch 'true ->' or 'false ->'");
+        this.next();
+        this.expect('->');
+        const target = this.fragTarget(binder);
+        const { effects, effectsSpan } = this.fragEffects();
+        return { value: t.text === 'true', target, effects, ...(effectsSpan ? { effectsSpan } : {}), span: { start: t.at.offset, end: this.lastEnd() } };
     }
 
     private domainEq(): OpsemDomainEq {
@@ -290,7 +461,7 @@ class Parser {
                 case 'case': return this.caseExpr();
                 default: break;
             }
-            if (this.peek().text === '(' && (t.text === 'eval' || !KEYWORDS.has(t.text))) {
+            if (this.peek().text === '(' && (CALLABLE_KEYWORDS.has(t.text) || !KEYWORDS.has(t.text))) {
                 this.next();
                 this.next();
                 const arg = this.expr();

@@ -273,3 +273,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Tiny in five fragments desugars to core that compiles to the same OlProgram as tiny2.opsem on gcd2, gcd2_free and an inline model (scratch test, 9 passed, deleted). General case needs owner equations. Nine slices, S2 the gate; no critical zone. Twelve questions in report §10. Session continued once after the context ceiling.
 **Prompt document name**: 2026-12-12 00:36
+
+## 2026-12-12 — feat: JjSem fragment form, slice S1, the parser reads it (P-2026-12-12-0125)
+**Prompt**: `claude_2026-12-12_0125_prompt_jjsem_fragment_parse.md`: slice S1 of the fragment form, types and parser with spans, tests and mutations, R-OPS rows for the twelve answers of the discovery §10.2
+**Files touched**: `opsemTypes.ts`, `opsemParse.ts`, `__tests__/opsemParse.test.ts` (`928ae41ae`); `docs/decisions.md` (`783e7ca07`); this inbox; Status line of the prompt. Six files, all declared by the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Tiny §2.3 parses with no issue; opsem 123 tests, registry 85, typecheck 0. Fixtures hash to the pre-change parse. Mutations killed: structural check (3 tests), branch swap (2), span shift (1). Short `start C p` built. New keywords in OPSEM_FRAGMENT_KEYWORDS, not OPSEM_KEYWORDS, so Monaco is unchanged until S7. R-OPS-25..36; R-OPS-30 amends ratified R-OPS-14/17 and waits for Alfonso (RC-26).
+**Prompt document name**: 2026-12-12 01:25

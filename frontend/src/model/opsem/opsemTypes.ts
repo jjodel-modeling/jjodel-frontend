@@ -29,6 +29,8 @@ export interface OpsemDiagnostic {
     readonly line: number;
     readonly col: number;
     readonly object?: string;
+    /** The stretch the finding is about; set by the errors of the fragment form (P-2026-12-12-0125). */
+    readonly span?: OpsemSpan;
 }
 
 export type OpsemBinaryOp = '??' | '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*';
@@ -83,7 +85,8 @@ export type OpsemEffect =
 
 export type OpsemDecl =
     | { readonly k: 'control'; readonly cls: string; readonly at: OpsemLoc }
-    | { readonly k: 'start'; readonly cls: string; readonly binder: string; readonly value: OpsemExpr; readonly at: OpsemLoc }
+    /** `short`: written `start C p`, whose value is `initial(p)` (fragment form, P-2026-12-12-0125). */
+    | { readonly k: 'start'; readonly cls: string; readonly binder: string; readonly value: OpsemExpr; readonly at: OpsemLoc; readonly short?: boolean }
     | {
         readonly k: 'state'; readonly cls: string; readonly binder: string; readonly name: string;
         readonly domain: OpsemDomain; readonly init?: OpsemExpr; readonly where: readonly OpsemDomainEq[]; readonly at: OpsemLoc;
@@ -97,6 +100,68 @@ export type OpsemDecl =
     | {
         readonly k: 'rule'; readonly index: number; readonly cls: string; readonly binder: string; readonly guard: OpsemExpr;
         readonly effects: readonly OpsemEffect[]; readonly at: OpsemLoc; readonly span?: OpsemSpan; readonly guardSpan?: OpsemSpan;
+    }
+    /**
+     * `fragment C x [raises E, ...] { items }` (discovery_2026-12-12_jjsem_fragment_form.md §2.2, P-2026-12-12-0125).
+     * Parsed only: nothing desugars, checks or compiles it yet. `span`: from `fragment` to `}`; `head`: from
+     * `fragment` to the binder or the last raised exit; `close`: the `}`.
+     */
+    | {
+        readonly k: 'fragment'; readonly cls: string; readonly binder: string; readonly raises: readonly string[];
+        readonly items: readonly OpsemFragItem[]; readonly at: OpsemLoc; readonly span: OpsemSpan; readonly head: OpsemSpan;
+        readonly close: OpsemSpan;
+    };
+
+/** `x.f` in a fragment: the binder and a feature (any word after the dot). */
+export interface OpsemFragSlot {
+    readonly binder: string;
+    readonly feature: string;
+    readonly span: OpsemSpan;
+}
+
+/** Where an arc of a fragment starts: `initial`, the binder (a step), `final(x.f)` or a named exit `E(x.f)` (a catch). */
+export type OpsemFragSource =
+    | { readonly k: 'initial'; readonly span: OpsemSpan }
+    | { readonly k: 'binder'; readonly name: string; readonly span: OpsemSpan }
+    | { readonly k: 'final'; readonly slot: OpsemFragSlot; readonly span: OpsemSpan }
+    | { readonly k: 'exit'; readonly name: string; readonly slot: OpsemFragSlot; readonly span: OpsemSpan };
+
+/** Where an arc goes: the binder, a slot, `final`, `done`, a named exit, or a computed target `{ expr }`. */
+export type OpsemFragTarget =
+    | { readonly k: 'binder'; readonly name: string; readonly span: OpsemSpan }
+    | { readonly k: 'slot'; readonly slot: OpsemFragSlot; readonly span: OpsemSpan }
+    | { readonly k: 'final'; readonly span: OpsemSpan }
+    | { readonly k: 'done'; readonly span: OpsemSpan }
+    | { readonly k: 'exit'; readonly name: string; readonly span: OpsemSpan }
+    | { readonly k: 'expr'; readonly expr: OpsemExpr; readonly span: OpsemSpan };
+
+/** An effect after `/`: a state variable only, since the target is the new `pc`. */
+export type OpsemFragEffect = Extract<OpsemEffect, { k: 'state' }> & { readonly span: OpsemSpan };
+
+/** `true -> T / effects` or `false -> ...` of a `test`. `effectsSpan` runs from `/` to the last effect. */
+export interface OpsemFragBranch {
+    readonly value: boolean;
+    readonly target: OpsemFragTarget;
+    readonly effects: readonly OpsemFragEffect[];
+    readonly effectsSpan?: OpsemSpan;
+    readonly span: OpsemSpan;
+}
+
+/**
+ * An item of a fragment. An arc: `guardSpan` covers the brackets, `effectsSpan` runs from `/` to the last effect, `span`
+ * from the source to the last token before an optional `;`. A test: `x -> test e { true -> ... false -> ... }`, `span`
+ * to its `}`.
+ */
+export type OpsemFragItem =
+    | {
+        readonly k: 'arc'; readonly source: OpsemFragSource; readonly target: OpsemFragTarget; readonly guard?: OpsemExpr;
+        readonly guardSpan?: OpsemSpan; readonly effects: readonly OpsemFragEffect[]; readonly effectsSpan?: OpsemSpan;
+        readonly at: OpsemLoc; readonly span: OpsemSpan;
+    }
+    | {
+        readonly k: 'test'; readonly source: Extract<OpsemFragSource, { k: 'binder' }>; readonly test: OpsemExpr;
+        readonly testSpan: OpsemSpan; readonly branches: { readonly true: OpsemFragBranch; readonly false: OpsemFragBranch };
+        readonly at: OpsemLoc; readonly span: OpsemSpan;
     };
 
 export interface OpsemSpec {
@@ -110,3 +175,9 @@ export const OPSEM_KEYWORDS: readonly string[] = [
     'control', 'start', 'state', 'init', 'where', 'attr', 'block', 'eval', 'rule', 'case', 'of', 'else', 'bool', 'true',
     'false', 'done', 'pc', 'self',
 ];
+
+/**
+ * The keywords of the fragment form (P-2026-12-12-0125). Kept apart from `OPSEM_KEYWORDS` until the Monaco slice (S7),
+ * so the editor's colouring does not change before the form is usable; the parser reserves both lists.
+ */
+export const OPSEM_FRAGMENT_KEYWORDS: readonly string[] = ['fragment', 'raises', 'test', 'initial', 'final'];
