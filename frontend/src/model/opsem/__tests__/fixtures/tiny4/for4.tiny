@@ -10,4 +10,5 @@ program for4 {
   set m := 3
   while (m < 3)
     do for (set i := 0 ; i < 2 ; break) do set m := 2
+  set m := 1
 }

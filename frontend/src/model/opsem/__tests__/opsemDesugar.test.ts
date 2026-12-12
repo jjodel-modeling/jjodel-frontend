@@ -92,7 +92,10 @@ function declText(d: OpsemDecl): string {
         case 'control': return `control ${d.cls}`;
         case 'start': return `start ${d.cls} ${d.binder} = ${opsemExprText(d.value)}`;
         case 'state': return `state ${d.cls} ${d.binder} .[${d.name}]`;
-        case 'attr': return `attr ${d.name}(${d.block ? 'block ' : ''}${d.cls} ${d.binder}) = ${opsemExprText(d.body)}`;
+        case 'attr': {
+            const slot = d.slot !== undefined ? ` . ${d.slot}${d.child !== undefined ? ` ${d.child}` : ''}` : '';
+            return `attr ${d.name}(${d.block ? 'block ' : ''}${d.cls} ${d.binder}${slot}) = ${opsemExprText(d.body)}`;
+        }
         case 'eval': return `eval ${d.cls}`;
         case 'rule': return `rule ${d.index} ${d.cls} ${d.binder}: ${opsemExprText(d.guard)} -> ${d.effects.map(effectText).join(', ')}`;
         case 'fragment': return `fragment ${d.cls} ${d.binder}`;
@@ -273,9 +276,13 @@ describe('opsemDesugar: diagnostics', () => {
         expect(comparable(r, false)).toEqual(comparable(compileOpsem(CORE, mm, MODELS.inline), false));
     });
 
-    it('an owner that wires two single slots to different places needs owner equations: one diagnostic', () => {
-        const { d, text } = one(swap('final(i.else) -> final', 'final(i.else) -> i'), 'fragment-unsupported');
-        expect(text.slice(d.span!.start, d.span!.end)).toBe('final(i.else) -> i');
+    // S6b (P-2026-12-12-1328): what S2 reported as unsupported now generates owner equations.
+    it('an owner that wires two single slots to different places gets one owner equation per slot and no arm', () => {
+        const r = desugarOpsem(parsed(swap('final(i.else) -> final', 'final(i.else) -> i')), mm);
+        expect(r.diagnostics).toEqual([]);
+        const texts = r.spec.decls.map(declText);
+        expect(texts.filter(t => t.startsWith('attr final(If'))).toEqual(['attr final(If i . then) = final(i)', 'attr final(If i . else) = i']);
+        expect(texts.find(t => t.startsWith('attr final(Stmt s)'))).not.toContain('If i');
     });
 });
 
@@ -441,20 +448,26 @@ describe('opsemDesugar S5: raising, catches, pass-through', () => {
         expect(parseOpsem(bad).errors.map(e => e.message)).toEqual([expect.stringContaining('a guard on a structural arc')]);
     });
 
-    it('two slots of one owner that treat one exit differently: fragment-unsupported, as for the final', () => {
+    it('two slots of one owner that treat one exit differently: owner equations for the catches (S6b)', () => {
         const swap3 = (from: string, to: string): string => { expect(FRAG3).toContain(from); return FRAG3.replace(from, to); };
-        // Catches it in then, passes it in else.
-        const one3 = (text: string) => desugarOpsem(parsed(text), mm3).diagnostics.filter(d => d.severity === 'error');
+        const breakLines = (text: string): string[] => {
+            const r = desugarOpsem(parsed(text), mm3);
+            expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+            return r.spec.decls.map(declText).filter(t => t.startsWith('attr break('));
+        };
+        // Catches it in then, passes it in else: an owner equation for then, the pass-through arm stays for else.
         const a = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n');
-        const da = one3(a);
-        expect(da.map(d => d.code)).toEqual(['fragment-unsupported']);
-        expect(a.slice(da[0].span!.start, da[0].span!.end)).toBe('break(i.then) -> final');
-        expect(da[0].message).toBe("If catches it in i.then and passes it in i.else ('break'): that needs owner equations, not supported yet");
-        // Catches it in both, to two places.
+        expect(breakLines(a)).toEqual([
+            'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: break(i)',
+            'attr break(If i . then) = final(i)',
+        ]);
+        // Catches it in both, to two places: two owner equations, no arm of If.
         const b = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> i\n');
-        const db = one3(b);
-        expect(db.map(d => d.code)).toEqual(['fragment-unsupported']);
-        expect(b.slice(db[0].span!.start, db[0].span!.end)).toBe('break(i.else) -> i');
+        expect(breakLines(b)).toEqual([
+            'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w)',
+            'attr break(If i . then) = final(i)',
+            'attr break(If i . else) = i',
+        ]);
         // Catches it in both alike: one arm, from the first.
         const c = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> final\n');
         const rc = desugarOpsem(parsed(c), mm3);
@@ -643,5 +656,142 @@ describe('opsemDesugar S6b: the gate, Tiny with for in fragments compiles to the
         const step = objects.find(o => o.id === fors[1].slots.step)!;
         expect(step.cls).toBe('Break');
         expect(objects.find(o => o.cls === 'While')!.slots.body).toBe(fors[1].id);
+    });
+});
+
+describe('opsemDesugar S6b: the core it writes for For', () => {
+    const r = desugarOpsem(parsed(FRAG4), mm4);
+    const texts = r.spec.decls.map(declText);
+
+    it('For: its initial, its two rules, one owner equation per wiring and per catch; no arm of final for For', () => {
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        const start = texts.indexOf('attr initial(For f) = initial(f.init)');
+        expect(texts.slice(start)).toEqual([
+            'attr initial(For f) = initial(f.init)',
+            'rule 9 For f: pc = f & eval(f.cond) -> pc := initial(f.body)',
+            'rule 10 For f: pc = f & !eval(f.cond) -> pc := final(f)',
+            'attr final(For f . init) = f',
+            'attr final(For f . body) = initial(f.step)',
+            'attr final(For f . step) = f',
+            'attr break(For f . body) = final(f)',
+            'attr continue(For f . body) = initial(f.step)',
+        ]);
+        expect(texts.find(t => t.startsWith('attr final(Stmt s)'))).not.toContain('For f');
+        // The exits pass from init and step: For keeps the pass-through arm.
+        expect(texts.filter(t => /^attr (break|continue)\(Stmt s\)/.test(t))).toEqual([
+            'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: break(i) ; For f: break(f)',
+            'attr continue(Stmt s) = case s.owner of Block k: continue(k) ; While w: w ; If i: continue(i) ; For f: continue(f)',
+        ]);
+    });
+
+    it('every generated owner equation enters the origin map, under opsemArmKey with its slot', () => {
+        const o = r.origin!;
+        const item = (x: { span: { start: number; end: number } } | undefined): string => (x ? FRAG4.slice(x.span.start, x.span.end) : '');
+        expect(opsemArmKey('final', false, 'For', 'body')).toBe('final For . body');
+        expect(item(o.arms.get(opsemArmKey('final', false, 'For', 'init')))).toBe('final(f.init) -> f');
+        expect(item(o.arms.get(opsemArmKey('final', false, 'For', 'body')))).toBe('final(f.body) -> f.step');
+        expect(item(o.arms.get(opsemArmKey('final', false, 'For', 'step')))).toBe('final(f.step) -> f');
+        expect(item(o.arms.get(opsemArmKey('break', false, 'For', 'body')))).toBe('break(f.body)    -> final');
+        expect(item(o.arms.get(opsemArmKey('continue', false, 'For', 'body')))).toBe('continue(f.body) -> f.step');
+        expect(o.arms.has(opsemArmKey('final', false, 'For'))).toBe(false);
+        expect(o.arms.get(opsemArmKey('break', false, 'For'))).toMatchObject({ cls: 'For', item: -1 });
+        const owners = r.spec.decls.filter((d): d is Extract<OpsemDecl, { k: 'attr' }> => d.k === 'attr' && d.slot !== undefined);
+        expect(owners.length).toBe(5);
+        for (const d of owners) expect(o.arms.has(opsemArmKey(d.name, false, d.cls, d.slot)), d.name).toBe(true);
+        // Existing keys keep their form.
+        expect(opsemArmKey('final', true, 'Block')).toBe('final block Block');
+    });
+});
+
+describe('opsemDesugar S6b: for4, by the operations of the compiled program', () => {
+    const objects = MODELS4['for4.tiny'];
+    const c = compileOpsem(FRAG4, mm4, objects);
+    const byId = new Map(objects.map(o => [o.id, o]));
+    const program = objects.find(o => o.cls === 'Program')!;
+    const [outer, inner] = objects.filter(o => o.cls === 'For');
+    const loop = objects.find(o => o.cls === 'While')!;
+    const body = byId.get(outer.slots.body as string)!;
+    const stmts = body.slots.stmts as string[];
+    const ofCls = (ids: readonly string[], cls: string) => ids.flatMap(id => [id, ...Object.values(byId.get(id)!.slots).flat()])
+        .filter((x): x is string => typeof x === 'string' && byId.get(x)?.cls === cls);
+    const target = (op: string): string | undefined => {
+        const o = c.program!.classes[0].operations!.find(x => x.name === op);
+        expect(o, op).toBeDefined();
+        const lit = (o!.body[0] as unknown as { value: { value: string } }).value.value;
+        return c.trace!.positions.get(lit) ?? lit;
+    };
+    const top = program.slots.body as string[];
+
+    it('compiles, and the model has the shape the operations below read', () => {
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        expect(top.map(id => byId.get(id)!.cls)).toEqual(['For', 'Assign', 'While', 'Assign']);
+        expect(stmts.map(id => byId.get(id)!.cls)).toEqual(['If', 'If', 'Assign']);
+    });
+
+    it('the last statement of the body goes to the initial of the step', () => {
+        expect(target(`r2_${stmts[2]}`)).toBe(outer.slots.step);
+    });
+
+    it('the step goes to the for position, and so does the init', () => {
+        expect(target(`r2_${outer.slots.step as string}`)).toBe(outer.id);
+        expect(target(`r2_${outer.slots.init as string}`)).toBe(outer.id);
+    });
+
+    it('the continue goes to the initial of the step', () => {
+        const [cont] = ofCls([stmts[0]], 'Continue');
+        expect(target(`r8_${cont}`)).toBe(outer.slots.step);
+    });
+
+    it('the break in the body goes to the statement after the loop', () => {
+        const [brk] = ofCls([stmts[1]], 'Break');
+        expect(target(`r7_${brk}`)).toBe(top[1]);
+    });
+
+    it('the break in the step slot of the nested for is not caught by it and leaves the enclosing while', () => {
+        expect(loop.slots.body).toBe(inner.id);
+        const brk = inner.slots.step as string;
+        expect(byId.get(brk)!.cls).toBe('Break');
+        expect(target(`r7_${brk}`)).toBe(top[3]);
+    });
+
+    it('a for is entered at its init: the start is the init of the first for', () => {
+        expect(c.trace!.positions.get((c.program!.objects[0].values!.find(v => v.feature === 'pc')!.expr as { value: string }).value)).toBe(outer.slots.init);
+    });
+});
+
+describe('opsemDesugar S6b: the cores of tiny2 and tiny3 are those of the trunk', () => {
+    /** The printed core of tiny3.frag.opsem, taken on the trunk at 29e0c85bc before this slice. */
+    const EXPECTED_CORE3 = [
+        'control Stmt',
+        'start Program p = initial(p)',
+        'state Decl v .[value]',
+        'eval BinaryExpr',
+        'eval UnaryExpr',
+        'eval VarRef',
+        'eval IntLit',
+        'attr initial(Stmt s) = s',
+        'attr initial(block Stmt b1) = case b1.first of Stmt t: initial(t) ; else: final(b1)',
+        'attr final(block Stmt b1) = case b1.owner of Block k: final(k) ; Program p: done',
+        'attr final(Stmt s) = case s.owner of Block k: (case s.following of Stmt t: initial(t) ; else: final(k.stmts)) ; While w: w ; If i: final(i) ; '
+            + 'Program p: case s.following of Stmt t: initial(t) ; else: final(p.body)',
+        'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: break(i)',
+        'attr continue(Stmt s) = case s.owner of Block k: continue(k) ; While w: w ; If i: continue(i)',
+        'attr initial(Program p) = initial(p.body)',
+        'rule 1 Block k: pc = k -> pc := initial(k.stmts)',
+        'rule 2 Assign a: pc = a -> pc := final(a), a.target.[value] := eval(a.value)',
+        'rule 3 While w: pc = w & eval(w.cond) -> pc := initial(w.body)',
+        'rule 4 While w: pc = w & !eval(w.cond) -> pc := final(w)',
+        'rule 5 If i: pc = i & eval(i.cond) -> pc := initial(i.then)',
+        'rule 6 If i: pc = i & !eval(i.cond) -> pc := initial(i.else)',
+        'rule 7 Break b: pc = b -> pc := break(b)',
+        'rule 8 Continue c: pc = c -> pc := continue(c)',
+    ];
+
+    it('tiny2.frag.opsem and tiny3.frag.opsem: the printed core, and no owner equation', () => {
+        const r2 = desugarOpsem(parsed(FRAG), mm);
+        const r3 = desugarOpsem(parsed(FRAG3), mm3);
+        expect(r2.spec.decls.map(declText)).toEqual(EXPECTED_CORE);
+        expect(r3.spec.decls.map(declText)).toEqual(EXPECTED_CORE3);
+        for (const r of [r2, r3]) expect(r.spec.decls.some(d => d.k === 'attr' && d.slot !== undefined)).toBe(false);
     });
 });
