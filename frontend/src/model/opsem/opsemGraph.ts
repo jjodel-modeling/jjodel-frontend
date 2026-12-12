@@ -1,7 +1,8 @@
 /**
  * opsemGraph: the Model view of a semantics on one M1 model (R-OPS-13..15, R-OPS-19, P-2026-12-10-2045): the positions
  * `pc` walks, one node each plus `done`; a solid edge per rule instance, from the position its guard tests to the one
- * it writes into `pc`; a dashed edge per non-block attribute whose value on a position is a position. Read off a
+ * it writes into `pc`; a dashed edge per non-block attribute whose value on a position is a position, except the
+ * `initial` generated from a fragment text (P-2026-12-12-1110). Read off a
  * compile result and the parsed spec; nothing is evaluated here. Pure.
  */
 
@@ -129,7 +130,11 @@ export function opsemGraph(result: OpsemCompileResult, spec: OpsemSpec, text?: s
 
     const solid = new Set(edges.map(e => `${e.from}→${e.to}`));
     const links: OpsemGraphLink[] = [];
+    // The `initial` the desugarer generates for a fragment text is where a position is entered, not an exit: on Tiny it
+    // is a self-loop on every position, so it is no dashed edge (P-2026-12-12-1110, as in opsemFragments).
+    const generated = spec.decls.some(d => d.k === 'fragment');
     for (const [attr, byId] of result.statics ?? []) {
+        if (generated && attr === 'initial') continue;
         for (const [lit, id] of trace.positions) {
             if (id === null) continue;
             const to = byId.get(id);
