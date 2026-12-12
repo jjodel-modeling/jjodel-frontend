@@ -286,3 +286,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Tiny §2.3 parses with no issue; opsem 123 tests, registry 85, typecheck 0. Fixtures hash to the pre-change parse. Mutations killed: structural check (3 tests), branch swap (2), span shift (1). Short `start C p` built. New keywords in OPSEM_FRAGMENT_KEYWORDS, not OPSEM_KEYWORDS, so Monaco is unchanged until S7. R-OPS-25..36; R-OPS-30 amends ratified R-OPS-14/17 and waits for Alfonso (RC-26).
 **Prompt document name**: 2026-12-12 01:25
+
+## 2026-12-12 — feat: JjSem fragment form, slice S2, desugar Tiny, the gate holds (P-2026-12-12-0200)
+**Prompt**: `claude_2026-12-12_0200_prompt_jjsem_fragment_desugar.md`: slice S2, the desugarer between parse and check; Tiny in fragments must compile to the OlProgram of tiny2.opsem; tests, oracle on the fragment text, three mutations
+**Files touched**: `opsemDesugar.ts` (new), `opsemCompile.ts`, `__tests__/opsemDesugar.test.ts` (new), `__tests__/fixtures/tiny2/tiny2.frag.opsem` (new) (`cf9dd0971`); `__tests__/tiny2.oracle.test.ts` (`491a053f7`); this inbox; Status line of the prompt. Seven files
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Seven files above five (RC-11); the fixture is in `__tests__/fixtures/tiny2/`, where tiny2 lives, since the prompt's `model/opsem/fixtures/tiny2/` does not exist; the hook rides in the desugarer's commit, its tests compile through it
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gate holds on gcd2, gcd2_free, inline: deeply equal programs, comments minus the rule line, equal dyn. opsem 146 tests, 6 consumer files 71, typecheck 0, nuXmv ran. Mutations (loop-back, branch swap, reverse rules) each killed by the gate on all three models. Two single slots wired alike share one owner arm (If); wired differently is diagnosed as S6. No origin map yet: lintOpsem returns the parsed spec, S3/S4 will need one.
+**Prompt document name**: 2026-12-12 02:00

@@ -15,6 +15,7 @@ import type { JjelExpression } from '../../jjel/types/ast';
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
 import type { OlAttribute, OlOperation, OlProgram, OlType, OlValue } from '../objectLayer/olTypes';
 import { checkOpsem } from './opsemCheck';
+import { desugarOpsem } from './opsemDesugar';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
 import { parseOpsem } from './opsemParse';
@@ -128,7 +129,10 @@ const sortDiagnostics = (ds: OpsemDiagnostic[]): OpsemDiagnostic[] => ds.sort((a
 export function lintOpsem(text: string, mm: TextMetamodel): { readonly spec: OpsemSpec; readonly diagnostics: readonly OpsemDiagnostic[] } {
     const parsed = parseOpsem(text);
     if (parsed.errors.length > 0) return { spec: parsed.spec, diagnostics: parsed.errors };
-    return { spec: parsed.spec, diagnostics: checkOpsem(parsed.spec, mm) };
+    // The fragment form becomes core before the check (P-2026-12-12-0200); a text without fragments passes as is.
+    const sugar = desugarOpsem(parsed.spec, mm);
+    if (sugar.diagnostics.length === 0) return { spec: parsed.spec, diagnostics: checkOpsem(sugar.spec, mm) };
+    return { spec: parsed.spec, diagnostics: sortDiagnostics([...sugar.diagnostics, ...checkOpsem(sugar.spec, mm)]) };
 }
 
 // ── printing ─────────────────────────────────────────────────────────────────
@@ -246,7 +250,10 @@ export function compileOpsem(source: string | OpsemSpec, mm: TextMetamodel, obje
         if (parsed.errors.length > 0) return { ok: false, free: [], diagnostics: parsed.errors };
         spec = parsed.spec;
     } else spec = source;
-    const checked = checkOpsem(spec, mm);
+    // The fragment form becomes core before the check (P-2026-12-12-0200); a spec without fragments passes as is.
+    const sugar = desugarOpsem(spec, mm);
+    spec = sugar.spec;
+    const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm)]);
     if (errorsIn(checked)) return { ok: false, free: [], diagnostics: checked };
     return new Compiler(spec, opsemModel(mm, objects), [...checked]).run();
 }

@@ -1,0 +1,320 @@
+/**
+ * opsemDesugar: the fragment form of a semantics rewritten into the core declarations (`attr`, `rule`) between the
+ * parse and the check (docs/discovery/discovery_2026-12-12_jjsem_fragment_form.md §3 and §4, P-2026-12-12-0200).
+ *
+ * Slice S2 covers what Tiny needs: the default initial of a position class, `initial -> T`, steps with guards and
+ * effects, `test` items, the wiring `final(x.f) -> T` of single and list slots (a list flows sequentially, an empty
+ * list passes through), the frame and `done`. Named exits (`raises`, catches, raising) and computed targets `{ e }` get
+ * one `fragment-unsupported` diagnostic each and generate nothing. Pure: a spec without fragments comes back as is.
+ */
+
+import { exprKey } from './opsemCheck';
+import { opsemModel } from './opsemModel';
+import type { OpsemModel } from './opsemModel';
+import type { TextMetamodel } from '../../codegen/textual/metamodel';
+import type {
+    OpsemArm, OpsemDecl, OpsemDiagnostic, OpsemEffect, OpsemExpr, OpsemFragItem, OpsemFragSlot, OpsemFragTarget, OpsemLoc,
+    OpsemSpan, OpsemSpec,
+} from './opsemTypes';
+
+type Fragment = Extract<OpsemDecl, { k: 'fragment' }>;
+type RuleDecl = Extract<OpsemDecl, { k: 'rule' }>;
+type AttrDecl = Extract<OpsemDecl, { k: 'attr' }>;
+
+export interface OpsemDesugarResult {
+    /** The core spec: fragments replaced by the declarations they generate, everything else in place. */
+    readonly spec: OpsemSpec;
+    readonly diagnostics: readonly OpsemDiagnostic[];
+}
+
+/** The attribute names the desugarer generates (report §3.1); a hand-written equation of one of them collides. */
+export const OPSEM_GENERATED_ATTRS: readonly string[] = ['initial', 'final'];
+
+/** Rewrite the fragments of `spec` into core declarations against the metamodel `mm`. */
+export function desugarOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDesugarResult {
+    const fragments = spec.decls.filter((d): d is Fragment => d.k === 'fragment');
+    if (fragments.length === 0) return { spec, diagnostics: [] };
+    return new Desugarer(spec, fragments, opsemModel(mm, [])).run();
+}
+
+/** One arm of a generated `case <subject>.owner of ...`, with the depth of its class for the sort. */
+interface OwnerArm {
+    readonly arm: OpsemArm;
+    readonly depth: number;
+}
+
+class Desugarer {
+    private readonly out: OpsemDiagnostic[] = [];
+    private readonly control: string | undefined;
+    /** The generated binders must not shadow a fragment's binder inside an arm (report §3.3, `s`, `b`, `t`). */
+    private readonly s: string;
+    private readonly b: string;
+    private readonly t: string;
+    /** Arms of `attr final(K s) = case s.owner of ...` and of `attr final(block K b) = case b.owner of ...`. */
+    private readonly finalArms: OwnerArm[] = [];
+    private readonly finalBlockArms: OwnerArm[] = [];
+    private finalAt: OpsemLoc | undefined;
+    private finalBlockAt: OpsemLoc | undefined;
+    /** Per fragment, in text order: its `initial` equation and its rules. */
+    private readonly generated = new Map<Fragment, OpsemDecl[]>();
+
+    constructor(private readonly spec: OpsemSpec, private readonly fragments: readonly Fragment[], private readonly m: OpsemModel) {
+        this.control = spec.decls.find(d => d.k === 'control')?.cls;
+        const binders = new Set(fragments.map(f => f.binder));
+        const fresh = (base: string): string => {
+            if (!binders.has(base)) return base;
+            let i = 1;
+            while (binders.has(`${base}${i}`)) i++;
+            return `${base}${i}`;
+        };
+        this.s = fresh('s');
+        this.b = fresh('b');
+        this.t = fresh('t');
+    }
+
+    private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string): void {
+        this.out.push({ severity: 'error', code, message, line: at.line, col: at.col, ...(span ? { span } : {}) });
+    }
+
+    run(): OpsemDesugarResult {
+        if (!this.control) {
+            const f = this.fragments[0];
+            this.report('fragment-control', f.at, f.head, "the fragment form needs a 'control' declaration: it names the class whose instances are positions");
+        }
+        this.checkNames();
+        const seen = new Map<string, Fragment>();
+        for (const f of this.fragments) {
+            const earlier = seen.get(f.cls);
+            if (earlier) {
+                this.report('fragment-duplicate', f.at, f.head, `a second fragment of ${f.cls}: the first is at line ${earlier.at.line}`);
+                continue;
+            }
+            seen.set(f.cls, f);
+            if (!this.m.hasClass(f.cls)) {
+                this.report('unknown-class', f.at, f.head, `no class '${f.cls}' in the metamodel`);
+                continue;
+            }
+            if (!this.control) continue;
+            this.generated.set(f, this.fragment(f));
+        }
+        return { spec: { decls: this.assemble() }, diagnostics: this.out };
+    }
+
+    /** F1 (one style per class) and the generated attribute names against the hand-written ones. */
+    private checkNames(): void {
+        const fragmentOf = new Map(this.fragments.map(f => [f.cls, f]));
+        for (const d of this.spec.decls) {
+            if (d.k === 'rule' && fragmentOf.has(d.cls)) {
+                const f = fragmentOf.get(d.cls)!;
+                this.report('fragment-style', d.at, d.span,
+                    `${d.cls} has a fragment (line ${f.at.line}) and the hand-written rule ${d.index}: a class is written in one style, fragments or rules`);
+            }
+            if (d.k === 'attr' && OPSEM_GENERATED_ATTRS.includes(d.name)) {
+                this.report('fragment-name', d.at, undefined,
+                    `the attribute '${d.name}' is generated from the fragments of this semantics: it is not written by hand beside them`);
+            }
+        }
+    }
+
+    // ── one fragment ─────────────────────────────────────────────────────────
+
+    private fragment(f: Fragment): OpsemDecl[] {
+        const decls: OpsemDecl[] = [];
+        if (f.raises.length > 0) {
+            this.report('fragment-unsupported', f.at, f.head, `named exits ('raises ${f.raises.join(', ')}') are not supported yet`);
+        }
+        const wired = new Set<string>();
+        let initialSeen = false;
+        for (const item of f.items) {
+            const unsupported = this.unsupported(item);
+            if (unsupported) {
+                this.report('fragment-unsupported', item.at, item.span, `${unsupported} not supported yet`);
+                continue;
+            }
+            if (item.source.k === 'binder' && item.source.name !== f.binder) {
+                this.report('fragment-binder', item.at, item.source.span, `'${item.source.name}' is not the binder '${f.binder}' of the fragment ${f.cls}`);
+                continue;
+            }
+            if (item.k === 'test') {
+                decls.push(...this.test(f, item));
+                continue;
+            }
+            switch (item.source.k) {
+                case 'initial': {
+                    if (initialSeen) { this.report('fragment-duplicate', item.at, item.span, `a second 'initial' item in the fragment ${f.cls}`); break; }
+                    initialSeen = true;
+                    const body = this.target(f, item.target, item.at);
+                    if (body) decls.push({ k: 'attr', name: 'initial', block: false, cls: f.cls, binder: f.binder, body, at: item.at });
+                    break;
+                }
+                case 'binder': {
+                    const r = this.step(f, item, item.target, item.guard, item.effects, item.guardSpan ?? item.source.span);
+                    if (r) decls.push(r);
+                    break;
+                }
+                case 'final': {
+                    const slot = item.source.slot;
+                    const many = this.slot(f, slot, item.at);
+                    if (many === undefined) break;
+                    if (wired.has(slot.feature)) { this.report('fragment-duplicate', item.at, item.span, `a second wiring of final(${slot.binder}.${slot.feature})`); break; }
+                    wired.add(slot.feature);
+                    const body = this.target(f, item.target, item.at);
+                    if (body) this.wire(f, item, slot, many, body);
+                    break;
+                }
+                default: break;
+            }
+        }
+        // Every slot of control type is wired (report §10.2 Q3): an unwired one would leave its final undefined.
+        for (const feat of this.m.features(f.cls)) {
+            if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!) || wired.has(feat.name)) continue;
+            this.report('fragment-unwired', f.at, f.head, `the slot ${f.binder}.${feat.name} of ${f.cls} has no wiring: write 'final(${f.binder}.${feat.name}) -> ...'`);
+        }
+        return decls;
+    }
+
+    /** The reason an item is outside this slice, or `undefined`. */
+    private unsupported(item: OpsemFragItem): string | undefined {
+        if (item.source.k === 'exit') return `the catch '${item.source.name}(${item.source.slot.binder}.${item.source.slot.feature})' of a named exit is`;
+        const targets: OpsemFragTarget[] = item.k === 'test' ? [item.branches.true.target, item.branches.false.target] : [item.target];
+        for (const t of targets) {
+            if (t.k === 'exit') return `raising the named exit '${t.name}' is`;
+            if (t.k === 'expr') return 'a computed target { e } is';
+        }
+        return undefined;
+    }
+
+    /** `x.f` of the fragment `C x`: whether the slot is a list, or `undefined` with a diagnostic. */
+    private slot(f: Fragment, slot: OpsemFragSlot, at: OpsemLoc): boolean | undefined {
+        if (slot.binder !== f.binder) {
+            this.report('fragment-binder', at, slot.span, `'${slot.binder}' is not the binder '${f.binder}' of the fragment ${f.cls}`);
+            return undefined;
+        }
+        const feat = this.m.features(f.cls).find(x => x.name === slot.feature);
+        if (!feat) {
+            this.report('unknown-feature', at, slot.span, `no feature '${slot.feature}' in ${f.cls}`);
+            return undefined;
+        }
+        if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!)) {
+            this.report('fragment-slot', at, slot.span, `${f.cls}.${slot.feature} is no slot: a slot is a containment typed by the control class ${this.control}`);
+            return undefined;
+        }
+        return feat.many;
+    }
+
+    /** ⟦T⟧ of report §3.1, or `undefined` with a diagnostic. */
+    private target(f: Fragment, t: OpsemFragTarget, at: OpsemLoc): OpsemExpr | undefined {
+        const x: OpsemExpr = { k: 'name', name: f.binder, at };
+        switch (t.k) {
+            case 'binder': return x;
+            case 'slot': {
+                if (this.slot(f, t.slot, at) === undefined) return undefined;
+                return { k: 'call', name: 'initial', arg: { k: 'feature', target: x, name: t.slot.feature, at }, at };
+            }
+            case 'final': return { k: 'call', name: 'final', arg: x, at };
+            case 'done': return { k: 'done', at };
+            default: return undefined;
+        }
+    }
+
+    /** `x -> T [g] / E`: `rule C x: pc = x & g -> pc := ⟦T⟧, E`, no `pc :=` when `T` is the binder. */
+    private step(
+        f: Fragment, item: OpsemFragItem, t: OpsemFragTarget, g: OpsemExpr | undefined,
+        effects: readonly OpsemEffect[], guardSpan: OpsemSpan,
+    ): RuleDecl | undefined {
+        const at = item.at;
+        const value = this.target(f, t, at);
+        if (!value) return undefined;
+        const atPc: OpsemExpr = { k: 'binary', op: '=', left: { k: 'pc', at }, right: { k: 'name', name: f.binder, at }, at };
+        const guard: OpsemExpr = g ? { k: 'binary', op: '&', left: atPc, right: g, at } : atPc;
+        const core: OpsemEffect[] = effects.map(e => (e.k === 'state' ? { k: 'state', target: e.target, name: e.name, value: e.value, at: e.at } : e));
+        const all: OpsemEffect[] = t.k === 'binder' ? core : [{ k: 'pc', value, at }, ...core];
+        return { k: 'rule', index: 0, cls: f.cls, binder: f.binder, guard, effects: all, at, span: item.span, guardSpan };
+    }
+
+    /** `x -> test e { true -> T1 / E1 ; false -> T2 / E2 }`: the `true` rule, then the `false` one on `!e`. */
+    private test(f: Fragment, item: Extract<OpsemFragItem, { k: 'test' }>): RuleDecl[] {
+        const { true: yes, false: no } = item.branches;
+        const neg: OpsemExpr = { k: 'unary', op: '!', arg: item.test, at: item.test.at };
+        const r1 = this.step(f, item, yes.target, item.test, yes.effects, item.testSpan);
+        const r2 = this.step(f, item, no.target, neg, no.effects, item.testSpan);
+        return [r1, r2].filter((r): r is RuleDecl => r !== undefined);
+    }
+
+    /**
+     * `final(x.f) -> T`: an arm of `final(K s)`, and for a list also of `final(block K b)` (report §3.1, §4.1). The arm
+     * of `final(K s)` dispatches on the owner's class only, so an owner has one: two slots wired alike share it (Tiny's
+     * `If`), two wired differently need owner equations (report §3.1 (a), slice S6) and are not supported yet.
+     */
+    private wire(f: Fragment, item: OpsemFragItem, slot: OpsemFragSlot, many: boolean, body: OpsemExpr): void {
+        const at = item.at;
+        const x: OpsemExpr = { k: 'name', name: f.binder, at };
+        // An element's final is the next element's initial; the last one's is the list's final.
+        const own: OpsemExpr = !many ? body : {
+            k: 'case', subject: { k: 'feature', target: { k: 'name', name: this.s, at }, name: 'following', at },
+            arms: [{ cls: this.control!, binder: this.t, body: { k: 'call', name: 'initial', arg: { k: 'name', name: this.t, at }, at }, at }],
+            otherwise: { k: 'call', name: 'final', arg: { k: 'feature', target: x, name: slot.feature, at }, at },
+            at,
+        };
+        const earlier = this.finalArms.find(a => a.arm.cls === f.cls);
+        if (earlier) {
+            if (exprKey(earlier.arm.body) !== exprKey(own)) {
+                this.report('fragment-unsupported', at, item.span,
+                    `${f.cls} wires its slots to different places: that needs owner equations, not supported yet`);
+            }
+            return;
+        }
+        const depth = this.m.depth(f.cls);
+        this.finalAt ??= at;
+        this.finalArms.push({ arm: { cls: f.cls, binder: f.binder, body: own, at }, depth });
+        if (!many) return;
+        this.finalBlockArms.push({ arm: { cls: f.cls, binder: f.binder, body, at }, depth });
+        this.finalBlockAt ??= at;
+    }
+
+    // ── the result ───────────────────────────────────────────────────────────
+
+    /** The shared equations: the default initial, the list initial, `final(block K b)`, `final(K s)`. */
+    private shared(): AttrDecl[] {
+        const K = this.control!;
+        const first = this.fragments[0];
+        const out: AttrDecl[] = [];
+        // The default initial of a position class is the position, unless a fragment of K writes its own.
+        const ownOfK = this.fragments.some(f => f.cls === K && f.items.some(i => i.source.k === 'initial'));
+        if (!ownOfK) out.push({ k: 'attr', name: 'initial', block: false, cls: K, binder: this.s, body: { k: 'name', name: this.s, at: first.at }, at: first.at });
+        if (this.finalBlockAt) {
+            // A list's initial is its first element's; an empty list passes through, its initial is its final.
+            const at = this.finalBlockAt;
+            const b: OpsemExpr = { k: 'name', name: this.b, at };
+            out.push({
+                k: 'attr', name: 'initial', block: true, cls: K, binder: this.b, at,
+                body: {
+                    k: 'case', subject: { k: 'feature', target: b, name: 'first', at },
+                    arms: [{ cls: K, binder: this.t, body: { k: 'call', name: 'initial', arg: { k: 'name', name: this.t, at }, at }, at }],
+                    otherwise: { k: 'call', name: 'final', arg: b, at }, at,
+                },
+            });
+        }
+        const owner = (name: string, arms: readonly OwnerArm[], at: OpsemLoc): OpsemExpr => ({
+            k: 'case', subject: { k: 'feature', target: { k: 'name', name, at }, name: 'owner', at },
+            // `case` takes the first arm the owner conforms to: most specific owner first, then text order.
+            arms: arms.map((a, i) => ({ ...a, i })).sort((p, q) => q.depth - p.depth || p.i - q.i).map(a => a.arm), at,
+        });
+        if (this.finalBlockAt) out.push({ k: 'attr', name: 'final', block: true, cls: K, binder: this.b, body: owner(this.b, this.finalBlockArms, this.finalBlockAt), at: this.finalBlockAt });
+        if (this.finalAt) out.push({ k: 'attr', name: 'final', block: false, cls: K, binder: this.s, body: owner(this.s, this.finalArms, this.finalAt), at: this.finalAt });
+        return out;
+    }
+
+    /** Fragments out, core in, in place; the shared equations where the first fragment was; rules renumbered in text order. */
+    private assemble(): OpsemDecl[] {
+        const decls: OpsemDecl[] = [];
+        let sharedDone = false;
+        for (const d of this.spec.decls) {
+            if (d.k !== 'fragment') { decls.push(d); continue; }
+            if (!sharedDone && this.control) { decls.push(...this.shared()); sharedDone = true; }
+            decls.push(...(this.generated.get(d) ?? []));
+        }
+        let index = 0;
+        return decls.map(d => (d.k === 'rule' ? { ...d, index: ++index } : d));
+    }
+}
