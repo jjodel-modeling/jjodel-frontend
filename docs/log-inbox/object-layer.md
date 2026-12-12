@@ -472,3 +472,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-12 20:52
 
 **Ticket** (S8b-2): Cmd+Z with the focus on a card after a card delete leaves the semantics editor unchanged and undoes the project's last action: in the probe it reverted the stored `textSemantics` (1142 -> null), the write the probe itself had made. Behaviour left as is (Navbar path parked for Alfonso). The run lock holds only in a model's tab (`runLives` needs `modelId`); the language tab stays editable during a run.
+
+## 2026-12-12 — feat: JjSem fragment form, slice S8b-3, picks and menus on the card (P-2026-12-12-2148)
+**Prompt**: `claude_2026-12-12_2148_prompt_jjsem_fragment_edit_3.md`: Add step, Wire final, Retarget, Start at by a pick of the target; Catch, Raise, Add fragment by a menu; accelerators A W T C R; all through `opsemEditReduce`
+**Files touched**: `c6d2b8ffa` `opsemFragLayout.ts` + test; `a09e02117` `OpsemGraphView.tsx`, `.scss` (picks); `ae98fd786` same two (menus); `26341d5e1` three crops; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: opsem+ui+semanticsLint 430 -> 448, typecheck 0. Mutations: non-candidate confirm, Escape clearing selection, catch menu offering unraised exits, each red. Probe tiny3 @1460/990, two attempts: every operation, Text view, Undo byte-equal; pick 3 candidates = helper, bar 30 px, boxes unchanged; menu over the cards. Not measured: keyboard path @990; error line of a re-added card with a slot (deleting While blanks the view on owner-unwired). Re-added Break: no error, no slot.
+**Prompt document name**: 2026-12-12 21:48
+
+**Ticket** (S8b-3): deleting `fragment While` in tiny3 leaves `owner-unwired` (an error of the frame, not of a card), so the whole Fragments view is blanked and Add fragment cannot bring While back from the card; only a class whose owner wiring survives can be re-added. Recommended: route `owner-unwired` to the card of the class it names, like `fragment-unwired`.
