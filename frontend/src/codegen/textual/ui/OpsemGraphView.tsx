@@ -747,7 +747,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const lock = onPatch ? locked : 'The cards are read-only here';
     const ctx = useMemo<OpsemEditCtx>(() => ('error' in built
         ? { text, spec: null, fragments: [], cards: new Map(), locked: lock }
-        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm }), [built, text, lock, mm]);
+        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired }), [built, text, lock, mm]);
     const [edit, setEdit] = useState<OpsemEditState>(OPSEM_EDIT_IDLE);
     const editRef = useRef(edit);
     const ctxRef = useRef(ctx);
