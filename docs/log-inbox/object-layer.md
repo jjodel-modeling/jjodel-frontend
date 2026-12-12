@@ -442,3 +442,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Q2 read only, no spike (Monaco does not run under vitest). Cmd+Z on the view runs the app undo (Navbar.tsx capture), so the card needs Undo/Redo buttons. Fragments view has no pan/zoom/drag; dashed links carry no span; any lint error blanks the whole view. Slices S8b-1..S8b-5, none in the critical zone. Seven questions with Recommended in report section 7.2. Session crossed one context ceiling (handoff).
 **Prompt document name**: 2026-12-12 19:49
+
+## 2026-12-12 — feat: JjSem fragment form slice S8b-1, addresses and patches for the card editor (P-2026-12-12-2014)
+**Prompt**: `claude_2026-12-12_2014_prompt_jjsem_fragment_edit_1.md`: pure slice of S8b Phase 2: span on links of written fragments, address/target/candidate/selectable helpers, selection after a patch, `opsemPatchCompose` and step-to-test, operation 12 `opsemPatchAddInitial`, per-card error gate as a function not yet used by the view, row R-OPS-41
+**Files touched**: `opsemFragments.ts` + test (8ee034593); `opsemFragLayout.ts` + test (e09d48924, a90076cf9); `opsemPatch.ts` + test (08a25216a); `docs/decisions.md` R-OPS-41; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Seven files of the prompt, above five, all listed. opsem+ui 351 -> 390, typecheck 0. Core check errors on generated rules carry no span, only line/col inside the item; desugarer errors carry span. Mutations: false branch as true red on 4 address tests; compose last step only red on 2 compose tests; error in fragment to view red on 2 gate tests. Session crossed one context ceiling (handoff).
+**Prompt document name**: 2026-12-12 20:14
+
+**Ticket** (S8b-2): every control slot must be wired (`fragment-unwired`), so a fragment just added by operation 11 is in error and, under the per-card gate, read-only: the add-fragment then add-step flow on the card is blocked. Recommended: keep a card whose only errors are `fragment-unwired` editable.

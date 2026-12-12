@@ -125,6 +125,8 @@ export interface OpsemFragLink {
     readonly via: string;
     /** A catch `E(x.f) -> T` of a written fragment: `attr` is the named exit `E`, caught on the slot (P-2026-12-12-1816). */
     readonly caught?: boolean;
+    /** Of a written fragment: the span of the wiring or catch item the link comes from (P-2026-12-12-2014); absent when derived. */
+    readonly span?: OpsemSpan;
 }
 
 /** A line of the text a fragment comes from. */
@@ -658,8 +660,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const many = mention(feature);
                     const via = slice(item.span);
                     const from: OpsemFragEnd = many ? { k: 'place', feature, place: 'last' } : { k: 'sub', feature };
-                    if (many) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via });
-                    for (const t of targetEnds(item.target)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via });
+                    if (many) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via, span: item.span });
+                    for (const t of targetEnds(item.target)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, span: item.span });
                     return;
                 }
                 case 'exit': {
@@ -673,7 +675,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                         ? [{ k: 'place', feature, place: 'element' }, { k: 'place', feature, place: 'last' }]
                         : [{ k: 'sub', feature }];
                     const to = targetEnds(item.target);
-                    for (const from of froms) for (const t of to) links.push({ attr: name, from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, caught: true });
+                    for (const from of froms) for (const t of to) links.push({ attr: name, from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, caught: true, span: item.span });
                     return;
                 }
             }

@@ -425,3 +425,70 @@ export function opsemPatchAddFragment(text: string, spec: OpsemSpec, cls: string
     const nl = text.endsWith('\n');
     return done({ start: text.length, end: text.length, text: `${nl ? '\n' : '\n\n'}${block}${nl ? '\n' : ''}` });
 }
+
+/**
+ * Operation 12 (P-2026-12-12-2014, report discovery_2026-12-12_jjsem_fragment_editing_ui.md §4.4, Q4): adds `initial -> T`
+ * at the end of the fragment of `cls`, as the other insertions do: the start of a frame, or the entry of a position.
+ * Refused when the fragment has an `initial` item already: that one is retargeted instead.
+ */
+export function opsemPatchAddInitial(text: string, spec: OpsemSpec, cls: string, target: string): OpsemPatchResult {
+    const frag = fragmentOf(spec, cls);
+    if (typeof frag === 'string') return refuse(frag);
+    const at = frag.items.findIndex(i => i.k === 'arc' && i.source.k === 'initial');
+    if (at >= 0) return refuse(`the fragment ${cls} has an initial arc already, item ${at}: retarget it`);
+    const t = target.trim();
+    const bad = checkTarget(t);
+    if (bad) return refuse(bad);
+    return done(insertItem(text, frag, `initial -> ${t}`));
+}
+
+// ── composition ──────────────────────────────────────────────────────────────
+
+/** A step of a composed patch: an operation on the current text and its parsed spec. */
+export type OpsemPatchStep = (text: string, spec: OpsemSpec) => OpsemPatchResult;
+
+/**
+ * A sequence of operations as one patch (report §4.4): each step runs on the text the previous ones left and on its fresh
+ * parse, through `opsemPatchApply`; the result is one replacement, the text between the common prefix and the common
+ * suffix of the old and the new text (none when they are equal). Refused as a whole, with that step's reason, when a step
+ * refuses; refused when a step leaves a text that does not parse for the next.
+ */
+export function opsemPatchCompose(text: string, steps: readonly OpsemPatchStep[]): OpsemPatchResult {
+    let cur = text;
+    for (const [i, step] of steps.entries()) {
+        const parsed = parseOpsem(cur);
+        if (parsed.errors.length > 0) return refuse(`the text does not parse before step ${i + 1}: ${parsed.errors[0].message}`);
+        const r = step(cur, parsed.spec);
+        if (!r.ok) return r;
+        const a = opsemPatchApply(cur, r.replacements);
+        if (!a.ok) return refuse(a.reason);
+        cur = a.text;
+    }
+    if (cur === text) return done();
+    const max = Math.min(text.length, cur.length);
+    let p = 0;
+    while (p < max && text[p] === cur[p]) p++;
+    let s = 0;
+    while (s < max - p && text[text.length - 1 - s] === cur[cur.length - 1 - s]) s++;
+    return done({ start: p, end: text.length - s, text: cur.slice(p, cur.length - s) });
+}
+
+/**
+ * A step becomes a test as R-OPS-39 wants it, in one patch: refused while the step has a guard; both branches go to the
+ * step's current target and its effects are copied into both. Operation 7 then operation 6 on each branch, composed.
+ */
+export function opsemPatchStepToTest(text: string, spec: OpsemSpec, at: OpsemPatchAddress, test: string): OpsemPatchResult {
+    if (at.branch !== undefined) return refuse('a branch of a test does not become a test');
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const { item } = found;
+    if (!isStep(item)) return refuse(`the item ${at.item} of ${at.fragment} is not a step`);
+    if (item.guardSpan) return refuse(`the step ${at.item} of ${at.fragment} has a guard: remove it first, a test takes none`);
+    const target = text.slice(item.target.span.start, item.target.span.end);
+    const effects = item.effectsSpan ? text.slice(item.effectsSpan.start, item.effectsSpan.end).replace(/^\/\s*/, '') : undefined;
+    const steps: OpsemPatchStep[] = [(t, s) => opsemPatchToTest(t, s, at, test, target, target)];
+    if (effects !== undefined) {
+        for (const branch of [true, false]) steps.push((t, s) => opsemPatchSetEffects(t, s, { ...at, branch }, effects));
+    }
+    return opsemPatchCompose(text, steps);
+}

@@ -642,3 +642,68 @@ describe('opsemFragments: While by hand among fragments, its owner equations rea
         crossCheck3(HAND3, objectsOf3(file3('loop3.tiny')));
     });
 });
+
+// ── the span of a link (P-2026-12-12-2014, slice S8b-1) ──────────────────────
+
+const LINK_FIXTURES: readonly { readonly name: string; readonly dir: string; readonly mm: typeof mm }[] = [
+    { name: 'tiny2', dir: DIR, mm },
+    { name: 'tiny3', dir: DIR3, mm: mm3 },
+    { name: 'tiny4', dir: DIR4, mm: mm4 },
+];
+
+function fragsWith(text: string, m: typeof mm): OpsemFragments {
+    const lint = lintOpsem(text, m);
+    const errors = lint.diagnostics.filter(d => d.severity === 'error');
+    if (errors.length) throw new Error(JSON.stringify(errors));
+    const f = opsemFragments(lint.spec, m, text);
+    if (!f) throw new Error('no fragments');
+    return f;
+}
+
+describe('opsemFragments: a link of a written fragment carries the span of its item (S8b-1)', () => {
+    for (const fx of LINK_FIXTURES) {
+        it(`${fx.name}.frag.opsem: every link has the span of the wiring or catch item it comes from`, () => {
+            const text = readFileSync(join(fx.dir, `${fx.name}.frag.opsem`), 'utf8');
+            const decls = parseOpsem(text).spec.decls;
+            let count = 0;
+            for (const f of fragsWith(text, fx.mm).fragments) {
+                const decl = decls.find(d => d.k === 'fragment' && d.cls === f.cls);
+                expect(f.written).toBe(true);
+                if (decl?.k !== 'fragment') throw new Error(`no fragment ${f.cls}`);
+                for (const l of f.links) {
+                    expect(l.span).toBeDefined();
+                    const items = decl.items.filter(i => i.span.start === l.span!.start && i.span.end === l.span!.end);
+                    expect(items).toHaveLength(1);
+                    const item = items[0];
+                    if (item.k !== 'arc') throw new Error('a link from a test');
+                    expect(item.source.k === 'final' ? 'final' : item.source.k === 'exit' ? item.source.name : null).toBe(l.attr);
+                    expect(text.slice(l.span!.start, l.span!.end)).toBe(l.via);
+                    count++;
+                }
+            }
+            expect(count).toBeGreaterThan(0);
+        });
+
+        it(`${fx.name}.opsem: derived links carry no span, and keep the keys they had`, () => {
+            const text = readFileSync(join(fx.dir, `${fx.name}.opsem`), 'utf8');
+            const frags = fragsWith(text, fx.mm).fragments;
+            expect(frags.every(f => !f.written)).toBe(true);
+            for (const l of frags.flatMap(f => f.links)) {
+                expect(Object.keys(l).filter(k => !['attr', 'from', 'to', 'alt', 'via', 'caught'].includes(k))).toEqual([]);
+            }
+        });
+    }
+
+    it('a list slot gives two links of one item, both with its span', () => {
+        const links = writtenOf(FRAG).fragments.find(f => f.cls === 'Block')!.links;
+        expect(links).toHaveLength(2);
+        expect(links[0].span).toEqual(links[1].span);
+        expect(FRAG.slice(links[0].span!.start, links[0].span!.end)).toBe('final(k.stmts) -> final');
+    });
+
+    it('a mixed text: the derived Assign keeps no span, the written links have theirs', () => {
+        const frags = writtenOf(MIXED).fragments;
+        expect(frags.find(f => f.cls === 'Assign')!.written).toBeUndefined();
+        expect(frags.filter(f => f.written).flatMap(f => f.links).every(l => l.span !== undefined)).toBe(true);
+    });
+});
