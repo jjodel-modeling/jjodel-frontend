@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-1050
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-0200 (slice S2, desugaring, merged as 907bca3cc); R-OPS-30 ratified by Alfonso on 2026-12-12 10:35
