@@ -64,7 +64,40 @@ Consequences (worked): a card edit that becomes the editor's undo step is reacha
 
 ## 3. Where gestures attach
 
-(pending)
+**The view (read).** `OpsemFragmentsView` (`OpsemGraphView.tsx:642-675`) renders `div.opsem-frags`, a wrapping flex column of cards that scrolls (`overflow: auto`, `OpsemGraphView.scss:289-301`). It has **no pan, no zoom, no drag, no double click**: its comment says so (`OpsemGraphView.tsx:640`) and the only pointer handlers are hovers. Pan (pointer capture on drag), wheel zoom and double-click-to-fit belong to the Model view's canvas (`OpsemGraphView.tsx:269-303`, `328-329`). The chat's draft reason for "no drag" ("the canvas already uses drag for pan") is therefore wrong for this view; drag stays out for another reason (§4).
+
+**A card (read).** `FragmentCard` (`OpsemGraphView.tsx:441-636`): `article.opsem-frag` (`overflow: hidden`, `min-width: 280px`, `OpsemGraphView.scss:303-311`) holding:
+
+| Part | DOM | Identity it carries today | Handlers | Lines |
+|---|---|---|---|---|
+| head | `header.opsem-frag__head`: class, binder, `frame` tag | the class name as text; `aria-label` on the article | none | 478-484 |
+| card not read | `p.opsem-graph__unsupported` "Not drawn yet: ..." | none | none | 487-496 |
+| block of a list slot | `g.opsem-frag__block` (dashed rect, under everything) | React key only (`block:<feature>`) | none | 512-518 |
+| solid or dashed arc | `g.opsem-graph__edge--<kind>[data-edge]` with a transparent 10 px `path.opsem-graph__hit` and the visible `path.opsem-graph__line` | `data-edge` = `rule:<i>` (index into `fragment.edges`), `attr:<i>` (into `fragment.links`), `probe:test:<n>` (the line to a pill), `entry` (the implied I to self) | `mouseenter` / `mouseleave` | 519-530; keys `opsemFragLayout.ts:139-166`; hit stroke `OpsemGraphView.scss:179-183` |
+| label of an arc | `g.opsem-graph__tag[data-edge]`, `text` with one `tspan` per line | the same `data-edge` | the same hover | 531-547 |
+| initial | `g.opsem-frag__entry` circle | key `I` (React key only) | none | 550-557 |
+| pill of a test | `g.opsem-graph__test`, rect + text | key `test:<item index>` (React key only) | none | 559-568 |
+| exit point of the card | `g.opsem-graph__exit-point[data-exit]` | the exit name | none | 570-583 |
+| final | `g.opsem-frag__exit` bull's eye + caption | key `exit:final` (React key only) | none | 584-594 |
+| position, slot, place, done, ghost | `g.opsem-graph__node...` rect + text | key `self`, `sub:<f>`, `place:<f>:<place>`, `done`, `ghost:<text>` (React key only) | none | 595-607; keys `opsemFragments.ts:59-69` |
+| exit point of a catch | `g.opsem-graph__exit-point--slot[data-exit][data-slot]` | exit name, slot node key | none | 609-620 |
+| rule lines (R-OPS-24) | `ol.opsem-frag__rules > li.opsem-frag__rule` | `hotOf(cls, rule)`; `rule.span` | `mouseenter` / `mouseleave` | 622-633 |
+
+Hover today (read): an arc or a rule line sets the card's `hot` key, which lights every arc of that rule and its line (`--on`, `OpsemGraphView.tsx:473-475`, `626`), and passes the item's span to `markSpan`, which decorates the editor (`TextualTab.tsx:3244-3253`). In the Fragments view the editor is `display: none` (§1), so that decoration is **invisible**: what the user sees is the lit arc and the lit rule line, nothing else. The caret and pointer of the editor feed `focusOffset` back (`3224-3229`), which cannot change while the editor is hidden.
+
+**What a click or a double click would collide with (read, then worked).** Nothing on the cards: no click, double-click, pointer-down or key handler exists under `.opsem-frags`; the scroll of `.opsem-frags` is by wheel and scrollbar, not by drag. Three things to respect: (1) the `<title>` tooltips stay; (2) the code of the rule lines is selectable text (no `user-select: none` on `.opsem-frags`), so a click on a line selecting the item must not prevent a drag-select of its text; (3) the keyboard: `Navbar.tsx` swallows Cmd+Z, Cmd+Shift+Z, Cmd+Y, Cmd+S and others at window capture outside inputs (§2), but not Delete, Backspace, Escape, Enter, arrows or plain letters (`Navbar.tsx:1164-1180`: only with the modifier).
+
+**From the DOM to an `OpsemPatchAddress` (read, then worked).** An address is `{ fragment: cls, item: index in the fragment's items, branch? }` (`opsemPatch.ts:28-33`).
+
+- A card knows its fragment: `fragment.cls`. Only a **written** fragment (`fragment.written`, `opsemFragments.ts:148-149`) has items; a derived card (a class written as rules, built by `build`) has none to patch, and stays read-only.
+- A solid arc (`rule:<i>`) maps to `fragment.edges[i]`, which carries `span` = the span of its **item** (`opsemFragments.ts:632`, `641`, `651`) and, for a branch, `test: { key: 'test:<n>', branch }` (`632`). The item index is the `n` of a test key, or the index of the item of the parsed fragment whose `span.start` equals the edge's `span.start`. The parsed spec is at hand: `opsemFragmentsOf` parses and lints the same text (`opsemFragLayout.ts:178-187`). One item can give two edges (a list slot target: the non-empty and the empty alternative, `596-599`); both map to the same item, which is right.
+- The line to a pill (`probe:test:<n>`) and the pill itself map to item `n`.
+- A dashed arc (`attr:<i>`, a wiring or a catch) maps to `fragment.links[i]`, which has **no span and no item index** (`opsemFragments.ts:119-128`): only `via`, the item's text (`659`, `671`). A wiring on a list slot gives two links (element to following, and last to the target, `661-662`); a catch on a list slot gives two links (from element and from last, `672-676`). Matching `via` against the text is ambiguous when two items read the same. The fix is additive: an optional `span` on `OpsemFragLink`, set to `item.span` where the link is pushed (rule 11 allows an optional property). Slice S8b-2.
+- The implied `entry` edge (I to self, `opsemFragLayout.ts:139`) is no item: it cannot be retargeted or deleted; a written `initial -> ...` item replaces it (`138`) and is addressed like a step.
+- A node maps to a target text, not to an item: `self` to the binder, `sub:<f>` and the block `block:<f>` (and its `first` place) to the slot `x.f`, `exit:final` to `final`, `done` to `done`, `exit:<E>` to `E`. The other places (`element`, `following`, `last`) and ghosts name no target. This is what a target pick needs, and what an "add a step / wire / catch" needs to know its slot.
+- Rule lines carry `span` (`opsemFragments.ts:634`, `643`, `652`) and so map to their item; a wiring and a catch have **no rule line** (no `lines.push` at `655-678`), so they are reachable only by their dashed arc.
+
+What the DOM must gain for this (worked): `data-node={key}` on every node group, a `tabIndex` and a `role` on the selectable groups, and the address resolved by a pure helper in `opsemFragLayout.ts` (testable without the DOM, as `fragNodeClass` is). No element needs the address in an attribute: the view resolves it from `data-edge` / the node key at click time, on the spec of the text it draws.
 
 ## 4. The gestures
 
