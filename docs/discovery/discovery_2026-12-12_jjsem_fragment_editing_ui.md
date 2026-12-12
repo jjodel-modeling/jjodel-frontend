@@ -151,7 +151,20 @@ The card accepts a gesture only while it draws the editor's text (`linked`, `Tex
 
 ## 5. What the text patch leaves open
 
-(pending)
+**Where a new arc appears before the layout runs (read, then worked).** There is no "before": the card draws only what the text gives. Today the path is patch → `onChange` → `setDraft` → 300 ms debounce → `setSettled` + lint (`TextualTab.tsx:3180-3196`) → `graphText` → `opsemFragmentsOf` → every card laid out again. For 300 ms the card shows the old drawing and `linked` is false. Proposal: after a card patch `SemanticsEditor` runs the lint at once on the patched text (the user is not typing; the debounce exists for typing), so the new arc is drawn on the next render; the edit bar locks the gestures while `!linked` anyway (§4.3).
+
+**How the view avoids jumping (read, then worked).** Each card is laid out alone by dagre (`OpsemGraphView.tsx:443-470`, `useMemo` on the fragment and the fonts), so an edit moves only the edited card's drawing; the other cards get an equal input and dagre is deterministic, so they redraw identically (worked; not measured; they are recomputed, since every parse gives new fragment objects). The edited card can change its whole geometry (dagre ranks the graph again): accepted in v1, R-OPS-31 (automatic layout, no stored positions). Its size change reflows the cards after it (`flex-wrap`, `OpsemGraphView.scss:291-301`). Proposal: after a patch, the selection (or the edited card) is brought into view with `scrollIntoView({ block: 'nearest', inline: 'nearest' })`, which does nothing when it is already visible.
+
+**Pan and zoom after an edit (read).** The Fragments view has none (§3); its scroll is the scroll of `div.opsem-frags`, which the browser keeps as long as that element stays mounted. Today it does not when a text draws an error: `OpsemFragmentsView` returns the error `div` instead (`OpsemGraphView.tsx:655-662`) and the scroll is lost when the cards come back. The per-card gate below keeps `.opsem-frags` mounted for every error located in a fragment.
+
+**A lint error after a valid patch (read, then proposal).** `opsemPatch` checks only that a part parses (`opsemPatch.ts:7-10`); meaning is the lint's. A retarget to `w.bdy` parses, then the desugarer reports `unknown-feature` (`opsemDesugar.ts:535`). Today `opsemFragmentsOf` turns **any** lint error other than `fragment-unsupported` into one message for the whole view (`opsemFragLayout.ts:181-183`): every card vanishes. Proposal, slice S8b-1:
+
+- Errors whose span lies inside a written fragment's span go to that card, which shows its head, the drawing it can make or none, and the error in one line in `--color-error`, read-only. `opsemFragments` already gives such a fragment as not read (`opsemFragments.ts:546`, `553`), with its messages in `unsupported`; the card must tell an error from a construct not drawn yet ("Not drawn yet" is today's only wording, `OpsemGraphView.tsx:491-493`). Which lint errors carry a span inside a fragment (the desugarer's do; the core check's on generated rules are to be measured) is the first measure of S8b-1.
+- A syntax error, or an error outside every fragment, keeps today's message for the view.
+- The edit bar, with Undo, is drawn in every one of these states, so the edit that caused the error is one click away from undone.
+- The Problems list under the view stays visible in the Fragments view (`TextualTab.tsx:3302-3335`, outside the split) and already lists the error. Its click calls `reveal`, which selects and focuses the hidden editor (`3208-3215`) and so shows nothing; proposal: `reveal` switches the view to Text first.
+
+**Two more effects of a patch (worked).** A **computed target** (`{ e }`, the `Computed` button of the pick) is valid text, but the view does not draw it yet (`opsemFragments.ts:601`, `fragment-unsupported`): the card turns "Not drawn yet" and read-only; the `Computed` button says so in its title. Inserting a step **renumbers** the rules of every later fragment and so the numerals on their arcs and lines (R-OPS-29, accepted in v1); the hover key `rule:<n>` of the view is cleared on every patch so it does not light another rule.
 
 ## 6. Slices
 
