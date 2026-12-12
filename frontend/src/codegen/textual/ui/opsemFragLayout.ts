@@ -19,7 +19,9 @@ import { lintOpsem } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
 import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
-import type { OpsemSpan } from '../../../model/opsem/opsemTypes';
+import { opsemModel } from '../../../model/opsem/opsemModel';
+import type { OpsemPatchAddress, OpsemPatchReplacement } from '../../../model/opsem/opsemPatch';
+import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
 export const CHAR_W = 7;
@@ -185,4 +187,178 @@ export function opsemFragmentsOf(text: string, mm: TextMetamodel): FragBuilt {
     if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
     if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
     return { frags };
+}
+
+// ── addresses for the card editor (P-2026-12-12-2014, slice S8b-1) ───────────
+//
+// Report discovery_2026-12-12_jjsem_fragment_editing_ui.md §3, §4. An address is rebuilt from the current parse after
+// every patch (R-OPS-39): these helpers take the spec and the fragments of that parse and keep nothing.
+
+type FragmentDecl = Extract<OpsemDecl, { k: 'fragment' }>;
+
+/** The `fragment` declaration of `cls` in `spec`: the first, as `opsemFragments` reads it. */
+const declOf = (spec: OpsemSpec, cls: string): FragmentDecl | undefined =>
+    spec.decls.find((d): d is FragmentDecl => d.k === 'fragment' && d.cls === cls);
+
+/** A card whose drawing comes from items: written and read. A derived card or one not read has nothing to address. */
+const editable = (f: OpsemFragment): boolean => f.written === true && !f.unsupported;
+
+/** The index of the item of `decl` whose span is `span`, or -1. */
+const itemAt = (decl: FragmentDecl, span: OpsemSpan): number => decl.items.findIndex(i => i.span.start === span.start && i.span.end === span.end);
+
+/**
+ * The address of what a key of a card's layout stands for: an arc `rule:<i>` (a step, an `initial` arc, or a branch of a
+ * test, with its branch), a dashed arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
+ * pill `test:<n>` (the test). `null` for the implied `entry` edge, a node, a derived card or a card not read.
+ */
+export function opsemFragAddress(spec: OpsemSpec, f: OpsemFragment, key: string): OpsemPatchAddress | null {
+    if (!editable(f)) return null;
+    const decl = declOf(spec, f.cls);
+    if (!decl) return null;
+    const pill = /^(?:probe:)?test:(\d+)$/.exec(key);
+    if (pill) {
+        const item = Number(pill[1]);
+        return decl.items[item]?.k === 'test' ? { fragment: f.cls, item } : null;
+    }
+    const m = /^(rule|attr):(\d+)$/.exec(key);
+    if (!m) return null;
+    const part = m[1] === 'rule' ? f.edges[Number(m[2])] : f.links[Number(m[2])];
+    if (!part?.span) return null;
+    const item = itemAt(decl, part.span);
+    if (item < 0) return null;
+    const test = m[1] === 'rule' ? f.edges[Number(m[2])].test : undefined;
+    return test ? { fragment: f.cls, item, branch: test.branch } : { fragment: f.cls, item };
+}
+
+/**
+ * The target a node of a written card stands for, as an operation of `opsemPatch` takes it: the position `self` is the
+ * binder, a slot `sub:<f>`, its block `block:<f>` and the block's `first` place are `x.f`, the final is `final`, `done`
+ * is `done`, a named exit is its name. `null` for the other places, a ghost, the initial, a pill, a derived card.
+ */
+export function opsemFragTargetOf(f: OpsemFragment, key: string): string | null {
+    if (!f.written) return null;
+    const node = f.nodes.find(n => n.key === key);
+    if (!node) return null;
+    switch (node.kind) {
+        case 'self': return f.binder;
+        case 'sub': return node.label;
+        case 'block': return node.label;
+        case 'place': {
+            const m = /^place:(.+):first$/.exec(key);
+            return m ? `${f.binder}.${m[1]}` : null;
+        }
+        case 'exit': return node.named ?? 'final';
+        case 'done': return 'done';
+        default: return null;
+    }
+}
+
+/** A target a pick offers, with the keys of the nodes of the card that stand for it (none when the card does not draw it). */
+export interface OpsemFragCandidate {
+    readonly target: string;
+    readonly nodes: readonly string[];
+}
+
+export interface OpsemFragCandidates {
+    /** The binder, the slots drawn, `final`, `done`, the card's named exits; a frame has no binder and no final. */
+    readonly targets: readonly OpsemFragCandidate[];
+    /** The control-typed slots of the class that the card does not draw, as `x.f`, in feature order: the `Other slot` list. */
+    readonly other: readonly string[];
+}
+
+/**
+ * The candidate targets of a written card for a pick (report §4.1, §4.3). The binder, `final` and `done` are offered on a
+ * position even when the card does not draw them. A computed target `{ e }` is the caller's own box, not listed. A card
+ * not read is answered too, from what it draws (its I and self): an unwired control slot is the lint's `fragment-unwired`,
+ * so a slot the card does not draw is met only on a card not read. A derived card has no target to offer.
+ */
+export function opsemFragCandidates(frags: OpsemFragments, f: OpsemFragment, mm: TextMetamodel): OpsemFragCandidates {
+    if (!f.written) return { targets: [], other: [] };
+    const targets = new Map<string, string[]>();
+    const offer = (target: string, key?: string): void => {
+        const keys = targets.get(target) ?? [];
+        if (key !== undefined) keys.push(key);
+        targets.set(target, keys);
+    };
+    if (!f.frame) offer(f.binder);
+    for (const n of f.nodes) {
+        const t = opsemFragTargetOf(f, n.key);
+        if (t !== null && !(f.frame && (n.kind === 'self' || t === 'final'))) offer(t, n.key);
+    }
+    if (!f.frame) offer('final');
+    offer('done');
+    const m = opsemModel(mm, []);
+    const other = m.features(f.cls)
+        .filter(x => x.kind === 'containment' && m.isA(x.type, frags.control))
+        .map(x => `${f.binder}.${x.name}`)
+        .filter(t => !targets.has(t));
+    const order = (t: string): number => (t === f.binder ? 0 : t === 'final' ? 2 : t === 'done' ? 3 : f.nodes.some(n => n.named === t) ? 4 : 1);
+    const list = [...targets].map(([target, nodes]) => ({ target, nodes }));
+    return { targets: list.map((c, i) => ({ c, i })).sort((a, b) => order(a.c.target) - order(b.c.target) || a.i - b.i).map(x => x.c), other };
+}
+
+/** What a click may select on a card: keys of its layout's edges and nodes (report §4.2). */
+export interface OpsemFragSelectable {
+    readonly edges: readonly string[];
+    readonly nodes: readonly string[];
+}
+
+/**
+ * The selectable parts of a card: on a written card that is read, every arc that is an item (steps, `initial` arcs,
+ * branches, wirings, catches) and the line to a pill; the position, the slots, a block and its `first` place, the pills.
+ * Not the implied entry edge, ghosts, the other places, `done`, the final or an exit point. Nothing on a derived card or
+ * on a card not read.
+ */
+export function opsemFragSelectable(f: OpsemFragment): OpsemFragSelectable {
+    if (!editable(f)) return { edges: [], nodes: [] };
+    const l = fragmentLayout(f);
+    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry');
+    const nodes = l.input.nodes.map(n => n.key).filter(k => {
+        const kind = l.kinds.get(k);
+        return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'));
+    });
+    return { edges, nodes };
+}
+
+/**
+ * `offset` of the text before a patch, mapped into the text after it; `null` when the replacements remove it. An insertion
+ * at `offset` pushes it on.
+ */
+function offsetAfter(offset: number, replacements: readonly OpsemPatchReplacement[]): number | null {
+    let shift = 0;
+    for (const r of [...replacements].sort((a, b) => a.start - b.start)) {
+        if (r.start <= offset && offset < r.end) return null;
+        if (r.end <= offset) shift += r.text.length - (r.end - r.start);
+    }
+    return offset + shift;
+}
+
+/**
+ * The selection after a patch (report §4.3): carried as an offset, not an address. `selected`, an address in the text
+ * before the patch, travels as its item's start; with no `selected`, the patch is an insertion and the offset is the first
+ * non-blank character it inserts other than a `;`. After the new parse (`after`), the item whose span contains that offset is selected, in
+ * the fragment of `selected` (or the one that holds the insertion), keeping the branch where the item is still a test;
+ * nothing when the item went (a delete) or no item holds the offset.
+ */
+export function opsemFragSelectionAfter(before: OpsemSpec, replacements: readonly OpsemPatchReplacement[], after: OpsemSpec, selected?: OpsemPatchAddress): OpsemPatchAddress | null {
+    let offset: number | null;
+    if (selected) {
+        const item = declOf(before, selected.fragment)?.items[selected.item];
+        if (!item) return null;
+        offset = offsetAfter(item.span.start, replacements);
+    } else {
+        const ins = [...replacements].sort((a, b) => a.start - b.start).find(r => r.start === r.end && /[^\s;]/.test(r.text));
+        if (!ins) return null;
+        const shift = replacements.filter(r => r.end <= ins.start && r !== ins).reduce((n, r) => n + r.text.length - (r.end - r.start), 0);
+        offset = ins.start + shift + ins.text.search(/[^\s;]/);
+    }
+    if (offset === null) return null;
+    const at = offset;
+    const decls = after.decls.filter((d): d is FragmentDecl => d.k === 'fragment' && (selected ? d.cls === selected.fragment : d.span.start <= at && at < d.span.end));
+    const decl = decls[0];
+    if (!decl) return null;
+    const item = decl.items.findIndex(i => i.span.start <= at && at < i.span.end);
+    if (item < 0) return null;
+    const branch = selected?.branch !== undefined && decl.items[item].k === 'test' ? selected.branch : undefined;
+    return branch === undefined ? { fragment: decl.cls, item } : { fragment: decl.cls, item, branch };
 }
