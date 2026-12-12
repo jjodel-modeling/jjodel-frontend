@@ -132,9 +132,11 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
 /**
  * R-TXT-116 (P-2026-12-11-1845, docs/discovery/discovery_2026-12-11_ebnf_choice_suffix.md): the suffix `_` names a
  * choice rule and only that (U1, `choice-suffix`); an alternation of rules is named with it (U2, `choice-unsuffixed`).
+ * R-TXT-117 (P-2026-12-12-0035): so is an alias, a choice of one rule (V1, `choice-unsuffixed`), and an expression
+ * rule (V2, `expr-unsuffixed`).
  */
 const suffixIssues = (text: string): string[] => inverseEbnf(text).issues
-    .filter(i => i.code === 'choice-suffix' || i.code === 'choice-unsuffixed')
+    .filter(i => i.code === 'choice-suffix' || i.code === 'choice-unsuffixed' || i.code === 'expr-unsuffixed')
     .map(i => `${i.code}@${i.line}:${i.column} ${i.message}`);
 
 const OPSEM_EBNF = ['expr/expr.ebnf', 'tiny/tiny.ebnf', 'tiny2/tiny2.ebnf'];
@@ -170,17 +172,46 @@ describe('EBNF import: the suffix `_` means a choice rule (R-TXT-116)', () => {
         expect(suffixIssues('Model ::= {S} ;\nS ::= A | B ;\nA ::= "a" x=INT ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['choice-unsuffixed@2:1']);
         expect(suffixIssues('Model ::= {P} ;\nP ::= "p" {s+=S} ;\nS ::= A\n    | B ;\nA ::= "a" x=INT ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['choice-unsuffixed@3:1']);
     });
-    it('out of U2: the Model rule, a mixed alternation, an enumeration, a single-reference alias', () => {
+    it('out of U2: the Model rule, a mixed alternation, an enumeration', () => {
         expect(suffixIssues('Model ::= A | B ;\nA ::= "a" x=INT ;\nB ::= "b" y=INT ;\n')).toEqual([]);
         expect(suffixIssues('Model ::= {S} ;\nS ::= A | "b" ;\nA ::= "a" x=INT ;\n')).toEqual([]);
         expect(suffixIssues('Model ::= {S} ;\nS ::= A | v=INT ;\nA ::= "a" x=INT ;\n')).toEqual([]);
         expect(suffixIssues('Model ::= {P} ;\nP ::= "p" c=Color ;\nColor ::= "red" | "green" ;\n')).toEqual([]);
-        expect(suffixIssues('Model ::= {A} ;\nA ::= B ;\nB ::= "b" x=INT ;\n')).toEqual([]);
+    });
+    it('V1 (R-TXT-117): an unsuffixed alias is a choice of one rule, an error at its head naming the rename', () => {
+        expect(suffixIssues('Model ::= {P} ;\nP ::= "p" {a+=A} ;\nA ::= B ;\nB ::= "b" x=INT ;\n')).toEqual([
+            'choice-unsuffixed@3:1 `A` is a choice of one rule (B), so its name ends in `_`: rename the rule to `A_` and use `A_` where `A` is referenced (R-TXT-117)',
+        ]);
+        expect(suffixIssues('Model ::= {Expr} ;\nExpr ::= Sum ;\nSum ::= Atom {"+" Atom} ;\nAtom ::= IntLit | "(" Expr ")" ;\nIntLit ::= value=INT ;\n').map(m => m.split(' ')[0])).toEqual(['choice-unsuffixed@2:1']);
+    });
+    it('out of V1: the Model rule, the suffixed alias, a terminal, a sequence of one assignment', () => {
+        expect(suffixIssues('Model ::= A ;\nA ::= "a" x=INT ;\n')).toEqual([]);
+        expect(suffixIssues('Model ::= {P} ;\nP ::= "p" {a+=A_} ;\nA_ ::= B ;\nB ::= "b" x=INT ;\n')).toEqual([]);
+        expect(suffixIssues('Model ::= {P} ;\nP ::= "p" n=N ;\nN ::= INT ;\n')).toEqual([]);
+        expect(suffixIssues('Model ::= {P} ;\nP ::= "p" {a+=A} ;\nA ::= b=B ;\nB ::= "b" x=INT ;\n')).toEqual([]);
+    });
+    it('V2 (R-TXT-117): an unsuffixed expression rule is an error at its head (Tiny with `Expr`, measured to give the class `Exp`)', () => {
+        const tiny = readFileSync('src/model/opsem/__tests__/fixtures/tiny/tiny.ebnf', 'utf8').replace(/Expr_/g, 'Expr');
+        expect(suffixIssues(tiny)).toEqual([
+            'expr-unsuffixed@14:1 `Expr` spans several lines, so it reads as an expression rule, and an expression rule is named with the suffix `_`: rename the rule to `Expr_` and use `Expr_` where an expression can appear; a rule that is not an expression rule is written on one line (R-TXT-117)',
+        ]);
+    });
+    it('V2: any other unsuffixed rule over several lines, and V2 is a blocking error', () => {
+        const text = 'Model ::= {P} ;\nP ::= "p" f=Foo ;\nFoo ::= "a" x=INT\n    | "b" ;\n';
+        expect(suffixIssues(text).map(m => m.split(' ')[0])).toEqual(['expr-unsuffixed@3:1']);
+        expect(inverseEbnf(text).issues.map(i => i.code).some(c => c !== 'shape' && c !== 'roundtrip')).toBe(true);
+    });
+    it('out of V2: the Model rule over several lines, a cascade primary over several lines, a single-line rule', () => {
+        expect(suffixIssues('Model ::= {A}\n        | {B} ;\nA ::= "a" x=INT ;\nB ::= "b" y=INT ;\n')).toEqual([]);
+        const expr = readFileSync('src/model/opsem/__tests__/fixtures/expr/expr.ebnf', 'utf8').replace('Atom    ::= IntLit | VarRef | "(" Expr_ ")" ;', 'Atom    ::= IntLit\n          | VarRef\n          | "(" Expr_ ")" ;');
+        expect(expr).toContain('          | VarRef');
+        expect(suffixIssues(expr)).toEqual([]);
+        expect(suffixIssues('Model ::= {P} ;\nP ::= "p" f=Foo ;\nFoo ::= "a" x=INT | "b" ;\n')).toEqual([]);
     });
     it('out of both: expression rules and the levels of a precedence cascade (the opsem fixtures)', { timeout: 120_000 }, () => {
         for (const p of OPSEM_EBNF) expect(suffixIssues(readFileSync(`src/model/opsem/__tests__/fixtures/${p}`, 'utf8')), p).toEqual([]);
     });
-    it('every fixture, under every record and style, printed forward: neither check fires', { timeout: 300_000 }, async () => {
+    it('every fixture, under every record and style, printed forward: no check of R-TXT-116 or R-TXT-117 fires', { timeout: 300_000 }, async () => {
         const hits: string[] = [];
         for (const f of await fixtures()) {
             for (const [rn, r] of [['none', null] as const, ...f.records]) {

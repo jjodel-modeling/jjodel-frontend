@@ -113,3 +113,20 @@ User docs: no page documents the dialect. `grep -rli ebnf` over `docs/` outside 
 2. A multiline expression rule without `_` (`E ::= left=E "+" right=E (* … *) | … | "(" E ")"`) gets the class name `E` minus its last letter (`ebnfInverse.ts:327`; read, not run). Recommended: a check «an expression rule ends in `_`», in its own lane.
 3. U1 exempts only an expression rule with its `"(" Self ")"` alternative (§4). Recommended: keep it; it is what the printer emits and it catches a4.
 4. The `InverseIssue.code` union widens by two codes (§5). Recommended: accept it as the minimal form of the «distinct codes» the prompt asks for.
+
+## 7. 2026-12-12: the alias and the expression rule, measured (P-2026-12-12-0035)
+
+Tree: worktree `jjodel-w-ebnfalias`, branch `ebnf-alias-suffix`, HEAD `d62366b7c` before the check. Probe: a temporary vitest file in `frontend/src/codegen/textual/__tests__/`, deleted after the run; output `.agent-logs/alias-probe.md` (gitignored).
+
+| Case | Input | Metamodel | Issues |
+|---|---|---|---|
+| e1 | `tiny/tiny.ebnf` with every `Expr_` renamed `Expr` | abstract class `Exp`; `Or`..`Neg` extend `Exp` with no features (`left`, `right`, `operand` lost); `IntLit` and `VarRef` extend `Expr`, which is not a class; `If.cond : Exp` | `roundtrip@6:34` only (warning) |
+| e2 | `E ::= left=E "+" right=E (* Add, … *)` / `\| v=INT` / `\| "(" E ")" ;` used by `P ::= "p" e=E ;` | abstract class `""`; `Add` with `left`, `right` of no type; `P` loses `e` | `shape@2:1 e: the rule E is not defined`, `roundtrip` |
+| e3 | `tiny/tiny.ebnf` as is (control) | abstract `Expr`, operator classes with their features | none |
+| c2 | §2.1 c2 again | `A` concrete and empty, `B` does not extend it | `roundtrip@2:11` only |
+
+So Q2 of §6 holds as read: the class of an unsuffixed expression rule is its name less the last letter, with no blocking issue.
+
+After the check (e117a7afe): V1 reports `choice-unsuffixed` on c1/c2, V2 reports `expr-unsuffixed@14:1` on e1 and at the head of e2. Corpus, the same predicate the code uses: the forward-printed fixtures under every record and style (test `ebnfDiagnostics.test.ts`), the three opsem texts, and `generated(seed)` for seeds 1..200 copied verbatim from `ebnfInverse.test.ts` into a deleted probe: 0 hits on all three; positive control e1: 1 hit. Output `.agent-logs/seed-probe.md`.
+
+Mutation bench on the checks, against `ebnfDiagnostics.test.ts`: dropping V1, dropping the guard that keeps a U2 alternation from being reported twice, testing `multiline` instead of the kind `expr` (which would flag a cascade's primary), and dropping the suffix test of V2 each fail at least one test. A `Model` guard in V2 survived: `Model` never gets a kind, so it was removed.

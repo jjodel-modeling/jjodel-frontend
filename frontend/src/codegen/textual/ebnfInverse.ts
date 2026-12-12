@@ -22,10 +22,11 @@ import type { StyleBase } from './style';
 /**
  * A located issue of the import: the parser's refusals, the shapes outside the image of the forward direction (A3), an A1
  * miss; R-TXT-116, a rule with the suffix `_` that is not a choice rule (`choice-suffix`), an alternation of rules without
- * it (`choice-unsuffixed`). Every code but `shape` and `roundtrip` is an error and blocks the import and the Apply.
+ * it (`choice-unsuffixed`); R-TXT-117, an alias without it (`choice-unsuffixed`), an expression rule without it
+ * (`expr-unsuffixed`). Every code but `shape` and `roundtrip` is an error and blocks the import and the Apply.
  */
 export interface InverseIssue {
-    readonly code: EbnfIssueCode | 'shape' | 'roundtrip' | 'choice-suffix' | 'choice-unsuffixed';
+    readonly code: EbnfIssueCode | 'shape' | 'roundtrip' | 'choice-suffix' | 'choice-unsuffixed' | 'expr-unsuffixed';
     readonly line: number;
     readonly column: number;
     readonly offset: number;
@@ -215,6 +216,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     const choiceShaped = (r: EbnfRule): boolean => (r.body.t === 'seq' && r.body.items.length === 0) || r.body.t === 'rule' || (r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule'));
     const exprShaped = (r: EbnfRule): boolean => r.multiline && r.body.t === 'alt' && r.body.alts.some(a => a.t === 'seq' && a.items.length === 3
         && a.items[0].t === 'quoted' && a.items[0].text === '(' && a.items[1].t === 'rule' && a.items[1].name === r.name && a.items[2].t === 'quoted' && a.items[2].text === ')');
+    const unsuffixed = new Set<string>();
     for (const r of rules) {
         if (r.name === 'Model') continue;
         if (r.name.endsWith('_') && !choiceShaped(r) && !exprShaped(r)) {
@@ -222,6 +224,10 @@ export function inverseEbnf(text: string): EbnfInverse {
         } else if (!r.name.endsWith('_') && r.body.t === 'alt' && r.body.alts.every(a => a.t === 'rule')) {
             const members = r.body.alts.map(a => (a as Extract<EbnfNode, { t: 'rule' }>).name).join(', ');
             issues.push({ code: 'choice-unsuffixed', ...at(r.nameSpan.start), message: `\`${r.name}\` chooses among rules (${members}), so its name ends in \`_\`: rename the rule to \`${r.name}_\` and use \`${r.name}_\` where one of them can appear (R-TXT-116)` });
+            unsuffixed.add(r.name);
+        } else if (!r.name.endsWith('_') && r.body.t === 'rule') {
+            // R-TXT-117 V1 (P-2026-12-12-0035): an alias is a choice of one rule; unsuffixed it read as an empty class.
+            issues.push({ code: 'choice-unsuffixed', ...at(r.nameSpan.start), message: `\`${r.name}\` is a choice of one rule (${r.body.name}), so its name ends in \`_\`: rename the rule to \`${r.name}_\` and use \`${r.name}_\` where \`${r.name}\` is referenced (R-TXT-117)` });
         }
         if (r.multiline) kinds.set(r.name, 'expr');
         else if (r.name.endsWith('_') && choiceShaped(r)) kinds.set(r.name, 'choice');
@@ -286,6 +292,13 @@ export function inverseEbnf(text: string): EbnfInverse {
             for (const l of levels) kinds.set(l.rule, 'cascade');
             kinds.set(cur, 'cascade');
         }
+    }
+    // R-TXT-117 V2 (P-2026-12-12-0035): a rule over several lines reads as an expression rule, whose class is its name
+    // less the last character; unsuffixed, that cut a letter of the name (`Expr` gave `Exp`). A cascade's primary, an
+    // alternation of rules (U2, reported above) and `Model` (which gets no kind) are not expression rules.
+    for (const r of rules) {
+        if (r.name.endsWith('_') || kinds.get(r.name) !== 'expr' || unsuffixed.has(r.name)) continue;
+        issues.push({ code: 'expr-unsuffixed', ...at(r.nameSpan.start), message: `\`${r.name}\` spans several lines, so it reads as an expression rule, and an expression rule is named with the suffix \`_\`: rename the rule to \`${r.name}_\` and use \`${r.name}_\` where an expression can appear; a rule that is not an expression rule is written on one line (R-TXT-117)` });
     }
     const altsOf = (r: EbnfRule): readonly EbnfNode[] => {
         const c = cascades.get(r.name);
