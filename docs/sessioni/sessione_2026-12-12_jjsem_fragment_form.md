@@ -55,3 +55,19 @@ Session https://claude.ai/code/session_01DQt9R4txHz1kFkRdQpZBxQ. Fronts `object-
 - `lane-run merge --direct` refuses a branch whose prompt Status is not `eseguito`; a lane cannot run the status-flip skill by itself, so the prompt must authorise editing the line directly (done from S2 on).
 - The S2 prompt named a fixture folder that does not exist (`fixtures/tiny2/` instead of `__tests__/fixtures/tiny2/`): check paths on the tree before writing them.
 - Reds that appear only in the whole-suite run of a merge, under load: `cascade`, `ebnfDelta`, `lowerBound`, `ebnfDiagnostics`, `textDebug`. Each rerun alone was green.
+
+## Morning of 2026-12-12 (10:25 to 11:55), added to this checkpoint
+
+- Alfonso, 10:29 and 10:35: R-OPS-30 ratified (row updated in `13d5885ef`, pushed on his yes). Scope he asked for: the reserve covers `initial` and `final` standing alone or called; a metamodel feature of that name stays usable after a dot (`x.initial`), as do class names in another case and quoted literals. A metamodel class named exactly `initial` or `final` in lower case is not covered and not measured. Item 1 of Open above is closed.
+- Alfonso, 10:48: go on in lane auto.
+- **P-2026-12-12-1050, slice S3** (`09d9a3963`, `7e304bb41`, `b8b87852a`, `a20b70b02`; merge `c41f50cc9`). The desugarer returns an origin map (generated rule or arm to fragment item; the two rules of a test share one origin). `opsemFragments` reads a written fragment as written and derives the other classes as before; a mixed text is read class by class. Cross-check against the compiled program and equality with `tiny2.opsem` on gcd2, gcd2_free and the inline model (the only difference is the attribute name, `final` for `next`). Optional fields `written`, `tests`, `unsupported` on a fragment and `test` on an edge, type `OpsemFragTest`. opsem 165/165, three mutations caught.
+- **P-2026-12-12-1110, slice S4** (`a218e7a94`, `7d5da1738`, `3f7a98980`, `6deceb6f1`, `3693142b1`; merge `443cce4f3`; one context ceiling). The view goes through `lintOpsem`, so a fragment text renders (before, it showed the does-not-check message). Model view: no dashed self-loop from the generated `initial`. Fragments view: filled dot for the initial and bull's eye for the final on every card, derived ones included; on a written fragment a pill with the test text, an unarrowed line from the position, arcs labelled with the rule number and `true` or `false`. New helper `frontend/src/codegen/textual/ui/opsemFragLayout.ts` with its test. New classes `opsem-graph__initial`, `__final`, `__final-ring`, `__final-dot`, `__test`, `__test-text`, `__edge--test`, `__unsupported`; `opsem-frag__exit-mark` is unused and kept with a TODO cleanup. Probe in the app green on both texts at two widths; 197 tests in opsem and ui.
+- Direct merges P-2026-12-12-1101 and -1139 exited blocked on known reds and load timeouts, resolved by the chat.
+
+Open after the morning:
+
+1. Nobody has looked at the S4 crops: `docs/discovery/crops/jjsem_fragment_form_*.png` (five cards, the Model view, the While card on `tiny2.opsem`). The chat cannot view images; its GO rests on the DOM measures of the probe.
+2. On a fragment text the tooltips of the Model view show no rule span and no guard: `opsemGraph` reads the generated rules. Pass the origin map to it in S5.
+3. The demo project still holds the rule text; a fragment text must be pasted into its Semantics to see the pill in the app.
+4. Next slices: S5 named exits with a `tiny3` fixture, S6 owner equations, S7 Monaco, S8a text patches, S8b editing UI. Start them from a fresh chat.
+5. Veto still open on R-OPS-25..35 and R-TXT-117. Worktrees to add to the cleanup list: `~/jjodel-w-jjsemread`, `~/jjodel-w-jjsemdraw`.
