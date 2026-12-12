@@ -34,7 +34,11 @@ type Pt = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
 type Positions = Map<string, NodePosition>;
 
-/** Same cap as `avoidNodeRects` (AVOID_MAX_RECTS): above it no detour is computed, so there is none to read. */
+/**
+ * Same value as `avoidNodeRects`' AVOID_MAX_RECTS. Above it `avoidNodeRects` still routes detours
+ * (A* on a local set, P-2026-12-11-1935), but the approach passes (KN, switch, swap) stay off:
+ * there they cost more and add crossings (discovery_2026-12-11_avoid_above_cap.md H6).
+ */
 const MAX_OBSTACLES = 10;
 
 function boxOf(p: NodePosition | undefined): Box | undefined {

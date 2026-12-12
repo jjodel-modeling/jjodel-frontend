@@ -144,6 +144,15 @@ export interface LaneOffset {
     offset: number;
 }
 
+/** A node body, as `laneEdgesFromLayout` and `computeLaneShifts` receive it. */
+export type LaneRect = { x: number; y: number; width: number; height: number };
+
+/**
+ * Gap, in px, a lane shift keeps from a body beside the segment. 0.5 leaves every scene of
+ * at most 10 nodes unchanged; 8 moved one of them (discovery_2026-12-11_avoid_above_cap.md §3.4).
+ */
+const LANE_BODY_CLEARANCE = 0.5;
+
 const axis = (a: Point, b: Point) => ({
     horizontal: Math.abs(b.y - a.y) < Math.abs(b.x - a.x),
     length: Math.abs(b.x - a.x) + Math.abs(b.y - a.y),
@@ -160,7 +169,7 @@ const axis = (a: Point, b: Point) => ({
  * Escono perpendicolari dall'ancora e non si toccano: sono gli altri a scansarli. Un
  * arco a due soli segmenti (una L) contribuisce quindi solo ostacoli.
  */
-export function collectLaneSegments(edges: LaneEdge[]): LaneSegment[] {
+export function collectLaneSegments(edges: LaneEdge[], rects?: LaneRect[]): LaneSegment[] {
     const out: LaneSegment[] = [];
     for (const e of edges) {
         const pts = e.points;
@@ -211,6 +220,24 @@ export function collectLaneSegments(edges: LaneEdge[]): LaneSegment[] {
             };
             if (i === 1) limit(pts[0], pts[1]);
             if (i === nSeg - 2) limit(pts[nSeg], pts[nSeg - 1]);
+
+            // Limits from the bodies beside the segment (P-2026-12-11-1935): a shift stops
+            // LANE_BODY_CLEARANCE short of a body whose span overlaps the segment's, so the
+            // lanes never move a detour back into a node. A body the segment already runs
+            // through sets no limit.
+            if (rects) {
+                const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+                const hi = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+                for (const r of rects) {
+                    const [near, far, a0, a1] = horizontal
+                        ? [r.y, r.y + r.height, r.x, r.x + r.width]
+                        : [r.x, r.x + r.width, r.y, r.y + r.height];
+                    if (a1 <= lo || a0 >= hi) continue;
+                    if (at > near && at < far) continue;
+                    if (near >= at) maxOffset = Math.min(maxOffset, Math.max(0, near - LANE_BODY_CLEARANCE - at));
+                    else minOffset = Math.max(minOffset, Math.min(0, far + LANE_BODY_CLEARANCE - at));
+                }
+            }
 
             // Verso della piega ai due capi: dove va l'arco prima di `a` e dopo `b`.
             const cross = horizontal ? 'y' as const : 'x' as const;
@@ -368,9 +395,12 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
     return shifts;
 }
 
-/** Scorciatoia: dalle polilinee agli scostamenti, in un passo solo. */
-export function computeLaneShifts(edges: LaneEdge[]): Map<string, LaneOffset[]> {
-    return assignLanes(collectLaneSegments(edges));
+/**
+ * Scorciatoia: dalle polilinee agli scostamenti, in un passo solo. With `rects`, the node
+ * bodies bound each movable segment's shift (see `collectLaneSegments`); without, unchanged.
+ */
+export function computeLaneShifts(edges: LaneEdge[], rects?: LaneRect[]): Map<string, LaneOffset[]> {
+    return assignLanes(collectLaneSegments(edges, rects));
 }
 
 /**
