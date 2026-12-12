@@ -20,7 +20,8 @@ import { parseOpsem } from '../../../model/opsem/opsemParse';
 import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
 import { opsemModel } from '../../../model/opsem/opsemModel';
-import type { OpsemPatchAddress, OpsemPatchReplacement } from '../../../model/opsem/opsemPatch';
+import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchRaise, opsemPatchRetarget } from '../../../model/opsem/opsemPatch';
+import type { OpsemPatchAddress, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import type { OpsemDecl, OpsemDiagnostic, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
@@ -307,15 +308,17 @@ export interface OpsemFragSelectable {
  * The selectable parts of a card: on a written card that is read, every arc that is an item (steps, `initial` arcs,
  * branches, wirings, catches) and the line to a pill; the position, the slots, a block and its `first` place, the pills.
  * Not the implied entry edge, ghosts, the other places, `done`, the final or an exit point. Nothing on a derived card or
- * on a card not read.
+ * on a card not read. Given the parse (`spec`, P-2026-12-12-2148), also the initial dot `I` of a fragment with no `initial` item.
  */
-export function opsemFragSelectable(f: OpsemFragment): OpsemFragSelectable {
+export function opsemFragSelectable(f: OpsemFragment, spec?: OpsemSpec): OpsemFragSelectable {
     if (!editable(f)) return { edges: [], nodes: [] };
     const l = fragmentLayout(f);
     const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry');
     const nodes = l.input.nodes.map(n => n.key).filter(k => {
         const kind = l.kinds.get(k);
-        return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'));
+        return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'))
+            // P-2026-12-12-2148 (slice S8b-3, report §4.4): the initial dot of a fragment with no `initial` item, for Start at.
+            || (kind === 'entry' && spec !== undefined && !(declOf(spec, f.cls)?.items.some(i => i.k === 'arc' && i.source.k === 'initial') ?? true));
     });
     return { edges, nodes };
 }
@@ -494,6 +497,9 @@ export interface OpsemEditCtx {
     readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>;
     /** A reason no card takes a gesture (a live run, R-OPS-41 Q1), or `null`. */
     readonly locked: string | null;
+    /** P-2026-12-12-2148 (slice S8b-3): the gated fragments and the metamodel, for the candidates of a pick; without them no pick opens. */
+    readonly frags?: OpsemFragments;
+    readonly mm?: TextMetamodel;
 }
 
 /** A selected part of a card: its layout key, and its address when it is an item (`null` for a node, a target). */
@@ -503,13 +509,68 @@ export interface OpsemEditSelection {
     readonly at: OpsemPatchAddress | null;
 }
 
+/** The operations of slice S8b-3 (report §4.3 rows 1, 2, 3, 9, 10, 11, §4.4): those that end in a pick, and the menus. */
+export type OpsemEditPickOp = 'add-step' | 'wire' | 'retarget' | 'start' | 'catch';
+export type OpsemEditMenuOp = 'catch' | 'raise' | 'add-fragment';
+export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp;
+
+/** A target pick pending on the card `card`, for the selection; a catch carries the exit chosen in its menu. */
+export interface OpsemEditPick {
+    readonly op: OpsemEditPickOp;
+    readonly card: string;
+    readonly exit?: string;
+}
+
+/** An open menu of the edit bar: its entries, and the one the arrow keys are on. */
+export interface OpsemEditMenu {
+    readonly op: OpsemEditMenuOp;
+    readonly items: readonly string[];
+    readonly index: number;
+}
+
 export interface OpsemEditState {
     readonly selected: OpsemEditSelection | null;
     /** A refusal of the last operation, or why the card last clicked takes no gesture; cleared by the next action. */
     readonly notice: { readonly kind: 'refusal' | 'readonly'; readonly text: string } | null;
+    /** P-2026-12-12-2148: a target pick pending (absent when none). */
+    readonly pick?: OpsemEditPick;
+    /** P-2026-12-12-2148: an open menu (absent when none). */
+    readonly menu?: OpsemEditMenu;
 }
 
 export const OPSEM_EDIT_IDLE: OpsemEditState = { selected: null, notice: null };
+
+/** An operation of a pick or a menu, as data: `opsemEditPatchStep` turns it into the call of `opsemPatch`. */
+export type OpsemEditPatch =
+    | { readonly op: 'add-step'; readonly cls: string; readonly target: string }
+    | { readonly op: 'wire'; readonly cls: string; readonly slot: string; readonly target: string }
+    | { readonly op: 'retarget'; readonly at: OpsemPatchAddress; readonly target: string }
+    | { readonly op: 'start'; readonly cls: string; readonly target: string }
+    | { readonly op: 'catch'; readonly cls: string; readonly exit: string; readonly slot: string; readonly target: string }
+    | { readonly op: 'raise'; readonly at: OpsemPatchAddress; readonly exit: string }
+    | { readonly op: 'add-fragment'; readonly cls: string; readonly binder: string };
+
+/** The `opsemPatch` call of an operation. */
+export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
+    switch (p.op) {
+        case 'add-step': return (t, s) => opsemPatchAddStep(t, s, p.cls, p.target);
+        case 'wire': return (t, s) => opsemPatchAddWiring(t, s, p.cls, p.slot, p.target);
+        case 'retarget': return (t, s) => opsemPatchRetarget(t, s, p.at, p.target);
+        case 'start': return (t, s) => opsemPatchAddInitial(t, s, p.cls, p.target);
+        case 'catch': return (t, s) => opsemPatchAddCatch(t, s, p.cls, p.exit, p.slot, p.target);
+        case 'raise': return (t, s) => opsemPatchRaise(t, s, p.at, p.exit);
+        case 'add-fragment': return (t, s) => opsemPatchAddFragment(t, s, p.cls, p.binder);
+    }
+}
+
+/** Whether an operation inserts (the new item is selected after it) or edits the selected item (which stays selected). */
+export const opsemEditPatchInserts = (p: OpsemEditPatch): boolean => p.op !== 'retarget' && p.op !== 'raise';
+
+/** The card an operation is made on: the one brought into view after it. */
+export const opsemEditPatchCard = (p: OpsemEditPatch): string => ('at' in p ? p.at.fragment : p.cls);
+
+/** The accelerators of a selection (report §4.2), lower case. */
+export const OPSEM_EDIT_KEYS: Readonly<Record<string, OpsemEditOp>> = { a: 'add-step', w: 'wire', t: 'retarget', c: 'catch', r: 'raise' };
 
 export type OpsemEditEvent =
     /** A click (or Enter, Space) on a part of a card; `key` null on the empty area of a card, `card` null outside every card. */
@@ -518,13 +579,28 @@ export type OpsemEditEvent =
     /** Delete, Backspace or the Delete button; `inBox` when the focus is in a text box, where the key is the box's. */
     | { readonly t: 'delete'; readonly inBox: boolean }
     | { readonly t: 'refused'; readonly reason: string }
-    /** A new parse of the drawn text; `patch` when a card patch made it: the parse before it and its replacements. */
-    | { readonly t: 'parsed'; readonly patch?: { readonly before: OpsemSpec; readonly replacements: readonly OpsemPatchReplacement[] } };
+    /**
+     * A new parse of the drawn text; `patch` when a card patch made it: the parse before it and its replacements, and
+     * `insert` when the patch inserted (P-2026-12-12-2148: the new item is selected, not the node the patch was made from).
+     */
+    | { readonly t: 'parsed'; readonly patch?: { readonly before: OpsemSpec; readonly replacements: readonly OpsemPatchReplacement[]; readonly insert?: boolean } }
+    /** P-2026-12-12-2148: the button of an operation of the edit bar. */
+    | { readonly t: 'action'; readonly op: OpsemEditOp }
+    /** A plain letter key on the view (no modifier); `inBox` when the focus is in a text box. */
+    | { readonly t: 'key'; readonly key: string; readonly inBox: boolean }
+    /** The button of a candidate target in the edit bar, or of an other slot. */
+    | { readonly t: 'target'; readonly target: string }
+    /** The arrow keys in an open menu. */
+    | { readonly t: 'menu-move'; readonly by: number }
+    /** Enter in an open menu (`index` absent: the entry the arrows are on), or a click on its entry `index`. */
+    | { readonly t: 'menu-choose'; readonly index?: number };
 
 export interface OpsemEditStep {
     readonly state: OpsemEditState;
     /** An operation the view runs through the editor: the delete of an item. */
     readonly request?: { readonly op: 'delete'; readonly at: OpsemPatchAddress };
+    /** P-2026-12-12-2148: an operation of a pick or a menu, run through the editor as `opsemEditPatchStep` of it. */
+    readonly patch?: OpsemEditPatch;
 }
 
 /** The card `cls` of `ctx` and its mode. */
@@ -537,7 +613,7 @@ function cardOf(ctx: OpsemEditCtx, cls: string): { readonly f: OpsemFragment; re
 function selectionOf(ctx: OpsemEditCtx, cls: string, key: string): OpsemEditSelection | null {
     const c = cardOf(ctx, cls);
     if (!c || c.mode.kind !== 'editable' || !ctx.spec) return null;
-    const s = opsemFragSelectable(c.f);
+    const s = opsemFragSelectable(c.f, ctx.spec);
     if (s.edges.includes(key)) {
         const at = opsemFragAddress(ctx.spec, c.f, key);
         return at ? { card: cls, key, at } : null;
@@ -547,11 +623,139 @@ function selectionOf(ctx: OpsemEditCtx, cls: string, key: string): OpsemEditSele
     return { card: cls, key, at: key.startsWith('test:') ? opsemFragAddress(ctx.spec, c.f, key) : null };
 }
 
+/** The named exits some fragment of `spec` raises, in the order of the text, each once: the menus of Catch and Raise (R-OPS-39). */
+export function opsemFragRaisedExits(spec: OpsemSpec): string[] {
+    const out: string[] = [];
+    for (const d of spec.decls) if (d.k === 'fragment') for (const x of d.raises) if (!out.includes(x)) out.push(x);
+    return out;
+}
+
+/**
+ * The classes the Add fragment menu offers (report §4.3 row 11, R-OPS-40): the concrete control classes and the frames,
+ * in the order of the cards, that have no `fragment` and are not written by hand (no `rule`, no owner equation
+ * `attr N(C x . f)`, no `start` with a body): such a class with a fragment would be `fragment-style`.
+ */
+export function opsemFragAddable(spec: OpsemSpec, fragments: readonly OpsemFragment[]): string[] {
+    const taken = new Set<string>();
+    for (const d of spec.decls) {
+        if (d.k === 'fragment' || d.k === 'rule' || (d.k === 'attr' && d.slot !== undefined) || (d.k === 'start' && !d.short)) taken.add(d.cls);
+    }
+    return fragments.filter(f => !f.written && !taken.has(f.cls)).map(f => f.cls);
+}
+
+/** The binder Add fragment writes: the lower-case initial of the class. */
+export const opsemFragBinderOf = (cls: string): string => cls.charAt(0).toLowerCase();
+
+/** The candidates of a pick on the card `cls`, or `null` when the card takes none (not editable, no metamodel). */
+function candidatesOf(ctx: OpsemEditCtx, cls: string): OpsemFragCandidates | null {
+    const c = cardOf(ctx, cls);
+    if (!c || c.mode.kind !== 'editable' || !ctx.frags || !ctx.mm) return null;
+    return opsemFragCandidates(ctx.frags, c.f, ctx.mm);
+}
+
+/** The slot a selected node stands for (`x.f`), or `null` when the node is no slot. */
+function slotOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string | null {
+    const f = cardOf(ctx, sel.card)?.f;
+    const kind = f?.nodes.find(n => n.key === sel.key)?.kind;
+    const slot = kind === 'sub' || kind === 'block' || (kind === 'place' && sel.key.endsWith(':first'));
+    return f && slot ? opsemFragTargetOf(f, sel.key) : null;
+}
+
+/** An operation of the edit bar: its label, its accelerator, and the title that says what it does or why it is disabled. */
+export interface OpsemEditBarOp {
+    readonly op: OpsemEditOp;
+    readonly label: string;
+    readonly key: string | null;
+    readonly disabled: boolean;
+    readonly title: string;
+}
+
+const OP_LABEL: Readonly<Record<OpsemEditOp, string>> = {
+    'add-step': 'Add step', wire: 'Wire final', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
+};
+
+/**
+ * The operations of the state's selection (report §4.3): Add step on the position, Wire final and Catch on a slot,
+ * Retarget on an arc that is an item, Raise also on a step or a branch, Start at on the initial dot of a fragment with
+ * no `initial` item; with no selection, Add fragment. None while a run lives.
+ */
+function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
+    if (ctx.locked !== null || !ctx.spec) return [];
+    const spec = ctx.spec;
+    const op = (o: OpsemEditOp, does: string, why?: string): OpsemEditBarOp => {
+        const key = Object.keys(OPSEM_EDIT_KEYS).find(k => OPSEM_EDIT_KEYS[k] === o) ?? null;
+        return { op: o, label: OP_LABEL[o], key, disabled: why !== undefined, title: why ?? (key ? `${does} (${key.toUpperCase()})` : does) };
+    };
+    const sel = state.selected;
+    if (!sel) {
+        const none = opsemFragAddable(spec, ctx.fragments).length === 0;
+        return [op('add-fragment', 'Add an empty fragment for a class that has none', none ? 'Every control class and frame has a fragment or rules already' : undefined)];
+    }
+    const c = cardOf(ctx, sel.card);
+    if (!c || c.mode.kind !== 'editable') return [];
+    const exits = opsemFragRaisedExits(spec).length > 0;
+    if (sel.key === 'self') return [op('add-step', `Add a step from ${c.f.binder} to a target you pick`)];
+    if (sel.key === 'I') return [op('start', `Start ${c.f.cls} at a target you pick: writes initial -> T`)];
+    const slot = slotOf(ctx, sel);
+    if (slot !== null) {
+        return [
+            op('wire', `Wire the final of ${slot} to a target you pick`),
+            op('catch', `Catch an exit raised inside ${slot}, then pick its target`, exits ? undefined : 'No fragment raises an exit: raise one from a step first'),
+        ];
+    }
+    if (!sel.at || !/^(rule|attr):\d+$/.test(sel.key)) return [];
+    const item = declOf(spec, sel.at.fragment)?.items[sel.at.item];
+    const step = item !== undefined && (item.k === 'test' || (item.k === 'arc' && item.source.k === 'binder'));
+    return [
+        op('retarget', 'Send the selected arc to a target you pick'),
+        ...(step ? [op('raise', 'Leave through a named exit raised by some fragment', exits ? undefined : 'No exit is raised yet: name a new exit in Text for now')] : []),
+    ];
+}
+
+/** The pick confirmed on `target`: the operation, the selection kept. */
+function confirm(state: OpsemEditState, ctx: OpsemEditCtx, target: string): OpsemEditStep {
+    const sel = state.selected, pick = state.pick;
+    const kept: OpsemEditState = { selected: sel, notice: null };
+    if (!sel || !pick) return { state: kept };
+    const slot = slotOf(ctx, sel);
+    switch (pick.op) {
+        case 'add-step': return { state: kept, patch: { op: 'add-step', cls: pick.card, target } };
+        case 'start': return { state: kept, patch: { op: 'start', cls: pick.card, target } };
+        case 'retarget': return sel.at ? { state: kept, patch: { op: 'retarget', at: sel.at, target } } : { state: kept };
+        case 'wire': return slot ? { state: kept, patch: { op: 'wire', cls: pick.card, slot, target } } : { state: kept };
+        case 'catch': return slot && pick.exit ? { state: kept, patch: { op: 'catch', cls: pick.card, exit: pick.exit, slot, target } } : { state: kept };
+    }
+}
+
+/** The button of `op`, or its accelerator: a pick or a menu opens; the same button again closes its menu. */
+function act(state: OpsemEditState, op: OpsemEditOp, ctx: OpsemEditCtx): OpsemEditStep {
+    const o = opsOf(state, ctx).find(x => x.op === op);
+    if (!o || o.disabled || !ctx.spec) return { state };
+    const sel = state.selected;
+    if (state.menu?.op === op) return { state: { selected: sel, notice: null } };
+    switch (op) {
+        case 'add-fragment':
+            return { state: { selected: null, notice: null, menu: { op, items: opsemFragAddable(ctx.spec, ctx.fragments), index: 0 } } };
+        case 'catch': case 'raise':
+            return { state: { selected: sel, notice: null, menu: { op, items: opsemFragRaisedExits(ctx.spec), index: 0 } } };
+        default:
+            if (!sel || !candidatesOf(ctx, sel.card)) return { state };
+            return { state: { selected: sel, notice: null, pick: { op, card: sel.card } } };
+    }
+}
+
 /** The transitions of the edit bar (report §4.2, §4.3): pure, the request carried out by the view. */
 export function opsemEditReduce(state: OpsemEditState, ev: OpsemEditEvent, ctx: OpsemEditCtx): OpsemEditStep {
     switch (ev.t) {
         case 'click': {
             if (ctx.locked !== null) return { state: OPSEM_EDIT_IDLE };
+            // A click with a menu open closes it; during a pick, a candidate node confirms and anything else cancels.
+            if (state.menu) return { state: { selected: state.selected, notice: null } };
+            if (state.pick) {
+                const cands = ev.card === state.pick.card && ev.key !== null ? candidatesOf(ctx, state.pick.card) : null;
+                const hit = cands?.targets.find(t => t.nodes.includes(ev.key!));
+                return hit ? confirm(state, ctx, hit.target) : { state: { selected: state.selected, notice: null } };
+            }
             if (ev.card === null) return { state: OPSEM_EDIT_IDLE };
             const c = cardOf(ctx, ev.card);
             const why = c ? opsemFragReadOnlyReason(c.mode) : null;
@@ -561,24 +765,61 @@ export function opsemEditReduce(state: OpsemEditState, ev: OpsemEditEvent, ctx: 
             return { state: { selected: selectionOf(ctx, ev.card, ev.key), notice: null } };
         }
         case 'escape':
+            // A menu or a pick goes first, the selection stays; then the selection.
+            if (state.menu || state.pick) return { state: { selected: state.selected, notice: null } };
             return { state: OPSEM_EDIT_IDLE };
         case 'delete': {
-            if (ev.inBox || ctx.locked !== null || !state.selected?.at) return { state };
+            if (ev.inBox || ctx.locked !== null || state.pick || state.menu || !state.selected?.at) return { state };
             return { state: { ...state, notice: null }, request: { op: 'delete', at: state.selected.at } };
         }
         case 'refused':
-            return { state: { ...state, notice: { kind: 'refusal', text: ev.reason } } };
+            return { state: { selected: state.selected, notice: { kind: 'refusal', text: ev.reason } } };
         case 'parsed': {
             const sel = state.selected;
             if (ev.patch) {
                 if (!ctx.spec) return { state: OPSEM_EDIT_IDLE };
-                if (sel && sel.at === null) return { state: { selected: selectionOf(ctx, sel.card, sel.key), notice: null } };
-                const at = opsemFragSelectionAfter(ev.patch.before, ev.patch.replacements, ctx.spec, sel?.at ?? undefined);
+                const insert = ev.patch.insert === true;
+                if (sel && sel.at === null && !insert) return { state: { selected: selectionOf(ctx, sel.card, sel.key), notice: null } };
+                const at = opsemFragSelectionAfter(ev.patch.before, ev.patch.replacements, ctx.spec, insert ? undefined : sel?.at ?? undefined);
                 const c = at ? cardOf(ctx, at.fragment) : null;
                 const key = at && c ? opsemFragKeyOf(ctx.spec, c.f, at) : null;
                 return { state: { selected: key && at ? selectionOf(ctx, at.fragment, key) : null, notice: null } };
             }
-            return { state: { ...state, selected: sel ? selectionOf(ctx, sel.card, sel.key) : null } };
+            return { state: { selected: sel ? selectionOf(ctx, sel.card, sel.key) : null, notice: state.notice } };
+        }
+        case 'action':
+            return act(state, ev.op, ctx);
+        case 'key': {
+            if (ev.inBox || state.menu || state.pick) return { state };
+            const op = OPSEM_EDIT_KEYS[ev.key.toLowerCase()];
+            return op ? act(state, op, ctx) : { state };
+        }
+        case 'target': {
+            if (ctx.locked !== null || !state.pick) return { state };
+            const cands = candidatesOf(ctx, state.pick.card);
+            const ok = cands !== null && (cands.targets.some(t => t.target === ev.target) || cands.other.includes(ev.target));
+            return ok ? confirm(state, ctx, ev.target) : { state };
+        }
+        case 'menu-move': {
+            const m = state.menu;
+            if (!m || m.items.length === 0) return { state };
+            const n = m.items.length;
+            return { state: { ...state, menu: { ...m, index: (((m.index + ev.by) % n) + n) % n } } };
+        }
+        case 'menu-choose': {
+            const m = state.menu;
+            const item = m?.items[ev.index ?? m.index];
+            if (!m || item === undefined || ctx.locked !== null) return { state };
+            const sel = state.selected;
+            switch (m.op) {
+                case 'add-fragment':
+                    return { state: OPSEM_EDIT_IDLE, patch: { op: 'add-fragment', cls: item, binder: opsemFragBinderOf(item) } };
+                case 'raise':
+                    return sel?.at ? { state: { selected: sel, notice: null }, patch: { op: 'raise', at: sel.at, exit: item } } : { state };
+                case 'catch':
+                    if (!sel || !candidatesOf(ctx, sel.card)) return { state };
+                    return { state: { selected: sel, notice: null, pick: { op: 'catch', card: sel.card, exit: item } } };
+            }
         }
     }
 }
@@ -589,6 +830,12 @@ export interface OpsemEditBarView {
     readonly quote: string | null;
     readonly message: string | null;
     readonly actions: readonly 'delete'[];
+    /** P-2026-12-12-2148: the operations of the selection, or Add fragment with none; absent while a run lives or a pick is pending. */
+    readonly ops?: readonly OpsemEditBarOp[];
+    /** A pending pick: the candidate targets of the card, then the control slots the card does not draw. */
+    readonly pick?: { readonly targets: readonly string[]; readonly other: readonly string[] };
+    /** An open menu, under the button of its operation. */
+    readonly menu?: OpsemEditMenu;
 }
 
 export const OPSEM_EDIT_IDLE_TEXT = 'Select an arc, a node or a slot to edit it';
@@ -597,21 +844,52 @@ export const OPSEM_EDIT_IDLE_TEXT = 'Select an arc, a node or a slot to edit it'
 function quoteOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string {
     const f = ctx.fragments.find(x => x.cls === sel.card);
     const item = sel.at && ctx.spec ? declOf(ctx.spec, sel.at.fragment)?.items[sel.at.item] : undefined;
-    const text = item ? ctx.text.slice(item.span.start, item.span.end).replace(/\s+/g, ' ').trim() : (f ? opsemFragTargetOf(f, sel.key) : null) ?? sel.key;
+    const text = item ? ctx.text.slice(item.span.start, item.span.end).replace(/\s+/g, ' ').trim()
+        : sel.key === 'I' ? `initial of ${sel.card}` : (f ? opsemFragTargetOf(f, sel.key) : null) ?? sel.key;
     return sel.at?.branch !== undefined ? `${sel.at.branch} branch of ${text}` : text;
 }
+
+/** What a pick is the target of, in the sentence of the bar. */
+function pickWhat(ctx: OpsemEditCtx, sel: OpsemEditSelection, pick: OpsemEditPick): string {
+    const f = ctx.fragments.find(x => x.cls === pick.card);
+    const slot = slotOf(ctx, sel) ?? '?';
+    switch (pick.op) {
+        case 'add-step': return `a new step ${f?.binder ?? '?'} -> ?`;
+        case 'wire': return `final(${slot})`;
+        case 'retarget': return 'the selected arc';
+        case 'start': return `initial of ${pick.card}`;
+        case 'catch': return `${pick.exit ?? '?'}(${slot})`;
+    }
+}
+
+const MENU_TEXT: Readonly<Record<OpsemEditMenuOp, string>> = {
+    catch: 'Catch which exit? Arrows and Enter, Escape closes',
+    raise: 'Raise which exit? Arrows and Enter, Escape closes',
+    'add-fragment': 'Add a fragment for which class? Arrows and Enter, Escape closes',
+};
 
 /** The edit bar of `state` in `ctx` (report §4.1): a live run first, then a notice, then the selection, else idle. */
 export function opsemEditBarView(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarView {
     if (ctx.locked !== null) return { tone: 'readonly', quote: null, message: ctx.locked, actions: [] };
     if (state.notice?.kind === 'readonly') return { tone: 'readonly', quote: null, message: state.notice.text, actions: [] };
+    const ops = opsOf(state, ctx);
     if (state.selected) {
+        const quote = quoteOf(ctx, state.selected);
+        if (state.pick) {
+            const c = candidatesOf(ctx, state.pick.card);
+            return {
+                tone: 'selected', quote, message: `Pick the target of ${pickWhat(ctx, state.selected, state.pick)}`, actions: [],
+                pick: { targets: c ? c.targets.map(t => t.target) : [], other: c ? c.other : [] },
+            };
+        }
         const actions: readonly 'delete'[] = state.selected.at ? ['delete'] : [];
         const refusal = state.notice?.kind === 'refusal' ? state.notice.text : null;
-        return { tone: refusal ? 'refusal' : 'selected', quote: quoteOf(ctx, state.selected), message: refusal, actions };
+        const message = state.menu ? MENU_TEXT[state.menu.op] : refusal;
+        return { tone: refusal && !state.menu ? 'refusal' : 'selected', quote, message, actions, ops, ...(state.menu ? { menu: state.menu } : {}) };
     }
-    if (state.notice) return { tone: 'refusal', quote: null, message: state.notice.text, actions: [] };
-    return { tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [] };
+    if (state.menu) return { tone: 'idle', quote: null, message: MENU_TEXT[state.menu.op], actions: [], ops, menu: state.menu };
+    if (state.notice) return { tone: 'refusal', quote: null, message: state.notice.text, actions: [], ops };
+    return { tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [], ops };
 }
 
 /** What a card patch gave: the parse before it and its replacements, or the refusal of the operation or of the editor. */
