@@ -1151,3 +1151,36 @@ describe('opsemEditBarView: a box open (S8b-4)', () => {
         expect(opsemEditBarView(run(ctx, [click('While', 'test:0'), key('Enter')]).state, ctx).box?.where).toBe('pill');
     });
 });
+
+// ── the sizes every card hands to the layout (P-2026-12-13-0015) ─────────────
+//
+// The box of a card is dagre's over these sizes and the label boxes measured in the DOM font (`place` in the view), so
+// the bench pins the input: a node with no size takes the view's default. Only Program's `done` may move with the
+// bull's eye of P-2026-12-13-0015; the probe of that lane measures the boxes of the cards themselves.
+
+describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () => {
+    const sizes = (text: string, m: typeof mm): Record<string, string[]> => {
+        const b = opsemFragmentsOf(text, m);
+        if ('error' in b) throw new Error(b.error);
+        return Object.fromEntries(b.frags.fragments.map(f => [f.cls, fragmentLayout(f).input.nodes.map(n => `${n.key} ${n.width ?? '-'}x${n.height ?? '-'}`)]));
+    };
+    const PLACES = (b: string): string[] => [`block:${b} -x-`, ...['first', 'element', 'following', 'last'].map(p => `place:${b}:${p} -x-`)];
+    const COMMON = {
+        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 64x38', 'test:0 104x22'],
+        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 64x38', 'test:0 104x22'],
+        Assign: ['I 12x12', 'self -x-', 'exit:final 64x38'],
+        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 64x38'],
+    };
+
+    it('tiny2.frag.opsem', () => {
+        expect(sizes(FRAG, mm)).toEqual({ Program: ['I 12x12', ...PLACES('body'), 'done -x-'], ...COMMON });
+    });
+
+    it('tiny3.frag.opsem', () => {
+        expect(sizes(FRAG3, mm3)).toEqual({
+            Program: ['I 12x12', ...PLACES('body'), 'done -x-'], ...COMMON,
+            Break: ['I 12x12', 'self -x-', 'exit:break 43x38'],
+            Continue: ['I 12x12', 'self -x-', 'exit:continue 64x38'],
+        });
+    });
+});
