@@ -457,3 +457,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-12 20:14
 
 **Ticket** (S8b-2): every control slot must be wired (`fragment-unwired`), so a fragment just added by operation 11 is in error and, under the per-card gate, read-only: the add-fragment then add-step flow on the card is blocked. Recommended: keep a card whose only errors are `fragment-unwired` editable.
+
+## 2026-12-12 — feat: JjSem fragment form, slice S8b-2, the card applies a patch (P-2026-12-12-2052)
+**Prompt**: `claude_2026-12-12_2052_prompt_jjsem_fragment_edit_2.md`: apply path in `SemanticsEditor` as one undo step, lint at once, edit bar with Delete/Undo/Redo, selection, per-card error gate switched on, run lock, reveal to Text
+**Files touched**: `95ca19ba2` `opsemMonaco.ts`, `semanticsLint.test.ts`; `7ef30c1ff` `opsemFragLayout.ts` + test, `opsemFragments.ts`; `312aaf51a` `OpsemGraphView.tsx`, `.scss`; `7aa371f64` `TextualTab.tsx`; `b30b3142e` four crops; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Eight code files, above five: the seven listed plus `opsemFragments.ts` (optional `tolerate` codes, so an unwired fragment is read). opsem+ui+semanticsLint 408 -> 430, typecheck 0. Mutations: mapping start for both ends 6 red; Delete in a box 1 red; view gate back to opsemFragmentsOf 5 red. Probe tiny2 @1460/990: bar 30 px in all states, boxes unchanged, test delete 8 -> 3 data-edge, Undo byte-equal, w.bdy one card in error, run lock in the model tab. Session continued after a context ceiling.
+**Prompt document name**: 2026-12-12 20:52
+
+**Ticket** (S8b-2): Cmd+Z with the focus on a card after a card delete leaves the semantics editor unchanged and undoes the project's last action: in the probe it reverted the stored `textSemantics` (1142 -> null), the write the probe itself had made. Behaviour left as is (Navbar path parked for Alfonso). The run lock holds only in a model's tab (`runLives` needs `modelId`); the language tab stays editable during a run.
