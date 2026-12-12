@@ -6,6 +6,9 @@
  * effects, `test` items, the wiring `final(x.f) -> T` of single and list slots (a list flows sequentially, an empty
  * list passes through), the frame and `done`. Named exits (`raises`, catches, raising) and computed targets `{ e }` get
  * one `fragment-unsupported` diagnostic each and generate nothing. Pure: a spec without fragments comes back as is.
+ *
+ * The origin map (P-2026-12-12-1050, slice S3) names the fragment item each generated declaration comes from, so a view
+ * can show the rule numbers of the compiled program beside the item as written; it changes nothing that is generated.
  */
 
 import { exprKey } from './opsemCheck';
@@ -21,11 +24,31 @@ type Fragment = Extract<OpsemDecl, { k: 'fragment' }>;
 type RuleDecl = Extract<OpsemDecl, { k: 'rule' }>;
 type AttrDecl = Extract<OpsemDecl, { k: 'attr' }>;
 
+/** The fragment item a generated declaration comes from: its fragment's class, its index among the items, its span. */
+export interface OpsemFragOrigin {
+    readonly cls: string;
+    readonly item: number;
+    readonly span: OpsemSpan;
+}
+
+/** Where the generated declarations come from (P-2026-12-12-1050). Shared equations (the default initial, the list initial) have none. */
+export interface OpsemDesugarOrigin {
+    /** By rule number of the core (1-based, text order); the two rules of a `test` item share one origin. */
+    readonly rules: ReadonlyMap<number, OpsemFragOrigin>;
+    /** By `opsemArmKey`: the `initial(C x)` equation of an `initial` item, the arms `C x` of `final(K s)` and `final(block K b)`. */
+    readonly arms: ReadonlyMap<string, OpsemFragOrigin>;
+}
+
 export interface OpsemDesugarResult {
     /** The core spec: fragments replaced by the declarations they generate, everything else in place. */
     readonly spec: OpsemSpec;
     readonly diagnostics: readonly OpsemDiagnostic[];
+    /** The origin of each generated rule and arm; empty maps for a spec without fragments. */
+    readonly origin?: OpsemDesugarOrigin;
 }
+
+/** The key of a generated arm in `OpsemDesugarOrigin.arms`: `final Block`, `final block Block`, `initial Program`. */
+export const opsemArmKey = (attr: string, block: boolean, cls: string): string => `${attr}${block ? ' block' : ''} ${cls}`;
 
 /** The attribute names the desugarer generates (report §3.1); a hand-written equation of one of them collides. */
 export const OPSEM_GENERATED_ATTRS: readonly string[] = ['initial', 'final'];
@@ -33,7 +56,7 @@ export const OPSEM_GENERATED_ATTRS: readonly string[] = ['initial', 'final'];
 /** Rewrite the fragments of `spec` into core declarations against the metamodel `mm`. */
 export function desugarOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDesugarResult {
     const fragments = spec.decls.filter((d): d is Fragment => d.k === 'fragment');
-    if (fragments.length === 0) return { spec, diagnostics: [] };
+    if (fragments.length === 0) return { spec, diagnostics: [], origin: { rules: new Map(), arms: new Map() } };
     return new Desugarer(spec, fragments, opsemModel(mm, [])).run();
 }
 
@@ -57,6 +80,9 @@ class Desugarer {
     private finalBlockAt: OpsemLoc | undefined;
     /** Per fragment, in text order: its `initial` equation and its rules. */
     private readonly generated = new Map<Fragment, OpsemDecl[]>();
+    /** The origin of each generated rule, by the rule object before renumbering, and of each generated arm. */
+    private readonly ruleOrigin = new Map<RuleDecl, OpsemFragOrigin>();
+    private readonly armOrigin = new Map<string, OpsemFragOrigin>();
 
     constructor(private readonly spec: OpsemSpec, private readonly fragments: readonly Fragment[], private readonly m: OpsemModel) {
         this.control = spec.decls.find(d => d.k === 'control')?.cls;
@@ -97,7 +123,9 @@ class Desugarer {
             if (!this.control) continue;
             this.generated.set(f, this.fragment(f));
         }
-        return { spec: { decls: this.assemble() }, diagnostics: this.out };
+        const rules = new Map<number, OpsemFragOrigin>();
+        const decls = this.assemble(rules);
+        return { spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin } };
     }
 
     /** F1 (one style per class) and the generated attribute names against the hand-written ones. */
@@ -125,7 +153,8 @@ class Desugarer {
         }
         const wired = new Set<string>();
         let initialSeen = false;
-        for (const item of f.items) {
+        for (const [index, item] of f.items.entries()) {
+            const origin: OpsemFragOrigin = { cls: f.cls, item: index, span: item.span };
             const unsupported = this.unsupported(item);
             if (unsupported) {
                 this.report('fragment-unsupported', item.at, item.span, `${unsupported} not supported yet`);
@@ -136,7 +165,9 @@ class Desugarer {
                 continue;
             }
             if (item.k === 'test') {
-                decls.push(...this.test(f, item));
+                const rs = this.test(f, item);
+                for (const r of rs) this.ruleOrigin.set(r, origin);
+                decls.push(...rs);
                 continue;
             }
             switch (item.source.k) {
@@ -144,12 +175,15 @@ class Desugarer {
                     if (initialSeen) { this.report('fragment-duplicate', item.at, item.span, `a second 'initial' item in the fragment ${f.cls}`); break; }
                     initialSeen = true;
                     const body = this.target(f, item.target, item.at);
-                    if (body) decls.push({ k: 'attr', name: 'initial', block: false, cls: f.cls, binder: f.binder, body, at: item.at });
+                    if (body) {
+                        decls.push({ k: 'attr', name: 'initial', block: false, cls: f.cls, binder: f.binder, body, at: item.at });
+                        this.armOrigin.set(opsemArmKey('initial', false, f.cls), origin);
+                    }
                     break;
                 }
                 case 'binder': {
                     const r = this.step(f, item, item.target, item.guard, item.effects, item.guardSpan ?? item.source.span);
-                    if (r) decls.push(r);
+                    if (r) { this.ruleOrigin.set(r, origin); decls.push(r); }
                     break;
                 }
                 case 'final': {
@@ -159,7 +193,7 @@ class Desugarer {
                     if (wired.has(slot.feature)) { this.report('fragment-duplicate', item.at, item.span, `a second wiring of final(${slot.binder}.${slot.feature})`); break; }
                     wired.add(slot.feature);
                     const body = this.target(f, item.target, item.at);
-                    if (body) this.wire(f, item, slot, many, body);
+                    if (body) this.wire(f, item, slot, many, body, origin);
                     break;
                 }
                 default: break;
@@ -246,7 +280,7 @@ class Desugarer {
      * of `final(K s)` dispatches on the owner's class only, so an owner has one: two slots wired alike share it (Tiny's
      * `If`), two wired differently need owner equations (report §3.1 (a), slice S6) and are not supported yet.
      */
-    private wire(f: Fragment, item: OpsemFragItem, slot: OpsemFragSlot, many: boolean, body: OpsemExpr): void {
+    private wire(f: Fragment, item: OpsemFragItem, slot: OpsemFragSlot, many: boolean, body: OpsemExpr, origin: OpsemFragOrigin): void {
         const at = item.at;
         const x: OpsemExpr = { k: 'name', name: f.binder, at };
         // An element's final is the next element's initial; the last one's is the list's final.
@@ -267,8 +301,10 @@ class Desugarer {
         const depth = this.m.depth(f.cls);
         this.finalAt ??= at;
         this.finalArms.push({ arm: { cls: f.cls, binder: f.binder, body: own, at }, depth });
+        this.armOrigin.set(opsemArmKey('final', false, f.cls), origin);
         if (!many) return;
         this.finalBlockArms.push({ arm: { cls: f.cls, binder: f.binder, body, at }, depth });
+        this.armOrigin.set(opsemArmKey('final', true, f.cls), origin);
         this.finalBlockAt ??= at;
     }
 
@@ -305,8 +341,11 @@ class Desugarer {
         return out;
     }
 
-    /** Fragments out, core in, in place; the shared equations where the first fragment was; rules renumbered in text order. */
-    private assemble(): OpsemDecl[] {
+    /**
+     * Fragments out, core in, in place; the shared equations where the first fragment was; rules renumbered in text
+     * order, and the origin of each generated one written into `rules` under its new number.
+     */
+    private assemble(rules: Map<number, OpsemFragOrigin>): OpsemDecl[] {
         const decls: OpsemDecl[] = [];
         let sharedDone = false;
         for (const d of this.spec.decls) {
@@ -315,6 +354,12 @@ class Desugarer {
             decls.push(...(this.generated.get(d) ?? []));
         }
         let index = 0;
-        return decls.map(d => (d.k === 'rule' ? { ...d, index: ++index } : d));
+        return decls.map(d => {
+            if (d.k !== 'rule') return d;
+            const renumbered = { ...d, index: ++index };
+            const origin = this.ruleOrigin.get(d);
+            if (origin) rules.set(renumbered.index, origin);
+            return renumbered;
+        });
     }
 }
