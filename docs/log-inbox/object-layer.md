@@ -416,3 +416,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Seven listed files, above five, none outside the list. Card exit point is a layout node, slot exit point a mark at the arc start. opsem+ui 315 -> 331, typecheck 0. Mutations: catch as final link 4 red; pass-through dropped 3 red; card point with position class 1 red (fragNodeClass test). Probe tiny3 @1460/990 panel: 7 cards, Break/Continue 1 point + 1 arc, While 2 slot points on w.body, labels clear, no point current over 9 steps of loop3; tiny2 S4 counts, no point.
 **Prompt document name**: 2026-12-12 18:16
+
+## 2026-12-12 — feat: JjSem fragment form, slice S6c, a hand-written owner (P-2026-12-12-1907)
+**Prompt**: `claude_2026-12-12_1907_prompt_jjsem_hand_owner.md`: `final` heads an owner equation; a hand-written owner of fragment-style children wires its slots by owner equations; checks owner-unwired and one style per class; row R-OPS-40
+**Files touched**: `bc60be534` `opsemParse.ts` + test; `a6eceb7f8` `opsemDesugar.ts` + test; `0272e797d` `opsemFragments.ts` + test; `docs/decisions.md`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Nine files, above five, all listed (opsemFragments.ts as allowed: compose drew a derived owner's exit equations as model links). exit-escape now warns once per class an exit escapes at. opsem+ui 331 -> 351, typecheck 0. Mutations: final as class eq red on the parse refusal test; unwired check off red on 2 owner-unwired tests; exit-name on owner eqs red on 7 (gates, F1, fragments). Gap: a hand-written list owner cannot wire an empty list (no block owner eq).
+**Prompt document name**: 2026-12-12 19:07
