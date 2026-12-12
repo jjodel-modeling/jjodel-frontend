@@ -18,12 +18,12 @@ import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opse
 import { opsemGraph } from '../../../model/opsem/opsemGraph';
 import type { OpsemGraph, OpsemGraphEdge } from '../../../model/opsem/opsemGraph';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
-import { checkOpsem } from '../../../model/opsem/opsemCheck';
-import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
-import type { OpsemFragment, OpsemFragments, OpsemFragNode } from '../../../model/opsem/opsemFragments';
+import type { OpsemFragment } from '../../../model/opsem/opsemFragments';
 import type { OpsemSpan } from '../../../model/opsem/opsemTypes';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
+import { CHAR_W, ENTRY_R, EXIT_R, fragmentLayout, hotOf, LINE_H, opsemFragmentsOf, PILL_H, ruleNumeral } from './opsemFragLayout';
+import type { FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode } from './opsemFragLayout';
 import './OpsemGraphView.scss';
 
 export interface OpsemGraphViewProps {
@@ -58,14 +58,9 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
     const s = Math.max(ZOOM_MIN, Math.min(byWidth, Math.max(1, (canvas.height - 2 * FIT_PAD) / graph.height)));
     return { s, tx: (canvas.width - graph.width * s) / 2, ty: FIT_PAD };
 }
-/** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
-const CHAR_W = 7;
-const LINE_H = 14;
 /** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
 const LABEL_OFFSET = 6;
 const LABEL_PAD = 6;
-
-interface LabelLine { readonly text: string; readonly write: boolean }
 
 /**
  * The rendered widths of `lines` in the label's computed font: one hidden SVG with the classes the view draws them
@@ -99,14 +94,7 @@ function measureLines(lines: readonly LabelLine[]): number[] {
 
 interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
-/**
- * The neutral input of the layout (P-2026-12-10-2351): the Model view and the Fragments view both map their graphs
- * into it, so the dagre code is one. A node with no size gets the Model view's box for its label; a node with a
- * `parent` is laid out inside that node's box (a dagre compound; the parent has no edges of its own).
- */
-interface LayoutNode { readonly key: string; readonly label: string; readonly ghost?: boolean; readonly parent?: string; readonly width?: number; readonly height?: number }
-interface LayoutEdge<E> { readonly key: string; readonly from: string; readonly to: string; readonly lines: readonly LabelLine[]; readonly data: E }
-interface LayoutInput<E> { readonly nodes: readonly LayoutNode[]; readonly edges: readonly LayoutEdge<E>[]; readonly start?: string | null }
+// The neutral input of the layout (LayoutNode, LayoutEdge, LayoutInput) lives in opsemFragLayout.ts (P-2026-12-12-1110).
 
 interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
 interface Placed<E> {
@@ -436,56 +424,7 @@ export interface OpsemFragmentsViewProps {
     readonly onHoverSpan: (span: OpsemSpan | null) => void;
 }
 
-/** The numeral of a rule, as on its solid edges and its line (R-OPS-24): the rule's number in the whole text. */
-function ruleNumeral(rule: number): string {
-    return rule >= 1 && rule <= 20 ? String.fromCodePoint(0x2460 + rule - 1) : `(${rule})`;
-}
-
-/** What a solid edge or a rule line lights: its rule, or the start declaration of its frame. */
-const hotOf = (cls: string, rule: number | null): string => (rule === null ? `start:${cls}` : `rule:${rule}`);
-
-interface FragEdgeData {
-    readonly kind: 'start' | 'rule' | 'attr';
-    /** The key of the node the edge enters. */
-    readonly to: string;
-    readonly hot: string | null;
-    readonly span?: OpsemSpan;
-    readonly tip: string;
-}
-
-const EXIT_R = 10;
-const ENTRY_R = 5;
-
-/** A fragment as the layout's input: I and the exit sized as circles, the places inside their block. */
-function fragmentLayout(f: OpsemFragment): { readonly input: LayoutInput<FragEdgeData>; readonly kinds: ReadonlyMap<string, OpsemFragNode> } {
-    const kinds = new Map(f.nodes.map(n => [n.key, n]));
-    const nodes: LayoutNode[] = f.nodes.map(n => {
-        switch (n.kind) {
-            case 'entry': return { key: n.key, label: '', width: 2 * ENTRY_R + 2, height: 2 * ENTRY_R + 2 };
-            case 'block': return { key: n.key, label: `${n.label} «list»` };
-            case 'exit': return { key: n.key, label: n.label, width: Math.max(2 * EXIT_R + 4, n.label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
-            case 'ghost': return { key: n.key, label: n.label, ghost: true };
-            default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
-        }
-    });
-    const edges: LayoutEdge<FragEdgeData>[] = [];
-    if (!f.frame) edges.push({ key: 'entry', from: 'I', to: 'self', lines: [], data: { kind: 'start', to: 'self', hot: null, tip: `entry of ${f.binder}` } });
-    f.edges.forEach((e, i) => {
-        const alt = e.alt ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
-        const head = [e.rule === null ? '' : ruleNumeral(e.rule), e.guard, alt].filter(Boolean).join(' ');
-        const lines: LabelLine[] = [...(head ? [{ text: head, write: false }] : []), ...(e.effects.length ? [{ text: e.effects.join(', '), write: true }] : [])];
-        const what = e.rule === null ? `start of ${f.cls} ${f.binder}` : `rule ${e.rule} on ${f.binder}`;
-        const tip = `${what}${e.guard ? `: ${e.guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
-        edges.push({ key: `rule:${i}`, from: opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
-            data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
-    });
-    f.links.forEach((l, i) => {
-        const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
-        edges.push({ key: `attr:${i}`, from: opsemFragKey(l.from), to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
-            data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}` } });
-    });
-    return { input: { nodes, edges }, kinds };
-}
+// ruleNumeral, hotOf, FragEdgeData and fragmentLayout live in opsemFragLayout.ts, tested there (P-2026-12-12-1110).
 
 interface FragmentCardProps {
     readonly fragment: OpsemFragment;
@@ -498,33 +437,49 @@ interface FragmentCardProps {
 function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
-        const { input, kinds } = fragmentLayout(f);
+        // The pill of a test is sized in the font its text is drawn in, as the labels are.
+        const { input, kinds, tests } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
         const placed = place(input);
         // The exit is drawn as a circle at the top of its box (the caption under it): an edge ends on the circle, not on the box.
         const edges = placed.edges.map(e => {
-            const n = e.data && kinds.get(e.data.to)?.kind === 'exit' ? placed.nodes.get(e.data.to) : undefined;
+            const n = e.data && kinds.get(e.data.to) === 'exit' ? placed.nodes.get(e.data.to) : undefined;
             if (!n || e.points.length < 2) return e;
             const cx = n.x, cy = n.y - n.h / 2 + EXIT_R + 1;
             const p = e.points[e.points.length - 2];
             const d = Math.hypot(p.x - cx, p.y - cy) || 1;
             return { ...e, points: [...e.points.slice(0, -1), { x: cx + (p.x - cx) * EXIT_R / d, y: cy + (p.y - cy) * EXIT_R / d }] };
         });
-        return { placed: { ...placed, edges }, kinds };
+        return { placed: { ...placed, edges }, kinds, tests };
     }, [f, fontsLoaded]);
-    const { placed, kinds } = laid;
+    const { placed, kinds, tests } = laid;
     const isOn = (e: PlacedEdge<FragEdgeData>): boolean => e.key === hoveredEdge || (e.data?.hot != null && e.data.hot === hot);
     const enter = (e: PlacedEdge<FragEdgeData>): void => { setHoveredEdge(e.key); onHot(e.data?.hot ?? null, e.data?.span ?? null); };
     const leave = (): void => { setHoveredEdge(null); onHot(null, null); };
-    const nodes = [...placed.nodes].map(([key, n]) => ({ key, n, kind: kinds.get(key)?.kind ?? 'ghost' }));
+    const nodes = [...placed.nodes].map(([key, n]) => ({ key, n, kind: kinds.get(key) ?? 'ghost' }));
     const title = f.frame ? `Frame of ${f.cls}: where the run starts and how its blocks are wired` : `Fragment of ${f.cls}`;
+    const head = (
+        <header className="opsem-frag__head" title={title}>
+            <span className="opsem-frag__cls">{f.cls}</span>
+            <span className="opsem-frag__binder">{f.binder}</span>
+            {f.frame && <span className="opsem-frag__kind">frame</span>}
+        </header>
+    );
+
+    // A written fragment this slice does not read (named exits, computed targets): its name and one line, no graph.
+    if (f.unsupported?.length) {
+        return (
+            <article className={'opsem-frag' + (f.frame ? ' opsem-frag--frame' : '')} aria-label={title}>
+                {head}
+                <p className="opsem-graph__unsupported" title={f.unsupported.join('\n')}>
+                    {`Not drawn yet: ${f.unsupported[0]}`}
+                </p>
+            </article>
+        );
+    }
 
     return (
         <article className={'opsem-frag' + (f.frame ? ' opsem-frag--frame' : '')} aria-label={title}>
-            <header className="opsem-frag__head" title={title}>
-                <span className="opsem-frag__cls">{f.cls}</span>
-                <span className="opsem-frag__binder">{f.binder}</span>
-                {f.frame && <span className="opsem-frag__kind">frame</span>}
-            </header>
+            {head}
             <svg className="opsem-graph__svg opsem-frag__svg" width={placed.width} height={placed.height}
                  viewBox={`0 0 ${placed.width} ${placed.height}`} role="img" aria-label={`Control-flow fragment of ${f.cls}`}>
                 <defs>
@@ -550,7 +505,8 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                            onMouseEnter={() => enter(e)} onMouseLeave={leave}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                            <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#opsem-frag-arrow${on ? '-on' : ''})`} />
+                            {/* The line to the pill of a test has no arrowhead: the run does not go there, it is evaluated there. */}
+                            <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={e.data?.kind === 'test' ? undefined : `url(#opsem-frag-arrow${on ? '-on' : ''})`} />
                         </g>
                     );
                 })}
@@ -572,21 +528,33 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
                     );
                 })}
                 {nodes.filter(x => x.kind !== 'block').map(({ key, n, kind }) => {
+                    // UML state-machine notation (premise F8): the initial a filled dot, the final a bull's eye.
                     if (kind === 'entry') {
                         return (
-                            <g key={key} className="opsem-frag__entry">
-                                <title>{f.frame ? 'I: where the start declaration begins' : `I: the entry of ${f.binder}`}</title>
+                            <g key={key} className="opsem-frag__entry opsem-graph__initial">
+                                <title>{f.frame ? 'initial: where the start declaration begins' : `initial: the entry of ${f.binder}`}</title>
                                 <circle cx={n.x} cy={n.y} r={ENTRY_R} />
+                            </g>
+                        );
+                    }
+                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling.
+                    if (kind === 'test') {
+                        const t = tests.get(key);
+                        return (
+                            <g key={key} className="opsem-graph__test">
+                                <title>{`test of ${f.binder}: ${t?.test ?? n.label}; a branch is taken, pc never rests here`}</title>
+                                <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
+                                <text className="opsem-graph__test-text" x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
                     if (kind === 'exit') {
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
-                            <g key={key} className="opsem-frag__exit">
-                                <title>{`T: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
-                                <circle cx={n.x} cy={cy} r={EXIT_R} />
-                                <text className="opsem-frag__exit-mark" x={n.x} y={cy + 4} textAnchor="middle">T</text>
+                            <g key={key} className="opsem-frag__exit opsem-graph__final">
+                                <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
+                                <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
                                 <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                             </g>
                         );
@@ -623,24 +591,14 @@ function FragmentCard({ fragment: f, fontsLoaded, hot, onHot }: FragmentCardProp
     );
 }
 
-type FragBuilt = { readonly error: string } | { readonly frags: OpsemFragments };
-
 /**
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
 export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan }: OpsemFragmentsViewProps) {
     const [hovered, setHovered] = useState<string | null>(null);
-    const built = useMemo((): FragBuilt => {
-        const parsed = parseOpsem(text);
-        if (parsed.errors.length > 0) return { error: `The semantics has ${parsed.errors.length} syntax error${parsed.errors.length === 1 ? '' : 's'}: see Problems.` };
-        const n = checkOpsem(parsed.spec, mm).filter(d => d.severity === 'error').length;
-        if (n > 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.` };
-        const frags = opsemFragments(parsed.spec, mm, text);
-        if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
-        if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
-        return { frags };
-    }, [text, mm]);
+    // The check runs on the desugared core, so a text written in fragments draws (P-2026-12-12-1110, opsemFragLayout.ts).
+    const built = useMemo(() => opsemFragmentsOf(text, mm), [text, mm]);
 
     // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
     const [fontsLoaded, setFontsLoaded] = useState(0);

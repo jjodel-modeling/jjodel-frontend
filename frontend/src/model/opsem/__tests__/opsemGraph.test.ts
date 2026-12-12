@@ -101,6 +101,31 @@ describe('opsemGraph: the Model view of tiny2 on gcd2 (discovery §3.5)', () => 
     });
 });
 
+describe('opsemGraph: the Model view of tiny2.frag.opsem on gcd2 (P-2026-12-12-1110)', () => {
+    const FRAG = file('tiny2.frag.opsem');
+    const program = parseText(file('gcd2.tiny'), grammar);
+    const compiled = compileOpsem(FRAG, inv.metamodel, program.objects);
+    const graph = opsemGraph(compiled, parseOpsem(FRAG).spec, FRAG)!;
+    const name = gcd2Names(program.objects);
+    const n = (lit: string | null): string => (lit === null ? '?' : name.get(lit) ?? lit);
+    const { graph: core } = graphOf(file('gcd2.tiny'));
+
+    it('draws no generated initial: no dashed edge of it, no self-loop', () => {
+        expect(compiled.statics?.has('initial')).toBe(true);
+        expect(graph.links.filter(l => l.attr === 'initial')).toEqual([]);
+        expect(graph.links.filter(l => l.from === l.to)).toEqual([]);
+        expect(graph.edges.filter(e => e.from === e.to)).toEqual([]);
+    });
+
+    it('is the graph of tiny2.opsem: the same positions, solid edges and residues, the dashed final where tiny2 has next', () => {
+        expect(graph.nodes.map(x => n(x.lit))).toEqual(['w', 'i', 'b1', 'a1', 'b2', 'a2', 'done']);
+        expect(n(graph.start)).toBe('w');
+        const solid = (g: OpsemGraph) => g.edges.map(e => [`r${e.rule}`, e.from, e.to, e.residue, e.writes.join(', ')]);
+        expect(solid(graph)).toEqual(solid(core));
+        expect(graph.links.map(l => [l.attr, n(l.from), n(l.to), l.hidden])).toEqual(core.links.map(l => [l.attr === 'next' ? 'final' : l.attr, n(l.from), n(l.to), l.hidden]));
+    });
+});
+
 describe('opsemGraph: following in a block', () => {
     it('chains two statements of one block through next, not through the owner', () => {
         const { graph, objects } = graphOf('program p {\n  var a : 0..3 = 0\n  set a := 1\n  set a := 2\n}\n');

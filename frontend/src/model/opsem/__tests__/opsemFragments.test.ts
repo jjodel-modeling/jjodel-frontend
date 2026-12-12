@@ -213,8 +213,8 @@ const dashedOf = (links: readonly { attr: string; from: string; to: string }[], 
 
 /**
  * R-OPS-13 on a fragment text: the composition of the fragments as read equals the Model view of the compiled program.
- * One difference by construction, asserted and not hidden: the Model view also draws the generated `initial` as a
- * dashed edge (report §3.3, finding 1; S4 drops it), and on Tiny that is a self-loop on every position.
+ * Exactly, since S4 (P-2026-12-12-1110): the Model view no longer draws the generated `initial` (the self-loop on every
+ * position that S3 asserted as the one difference, report §3.3, finding 1).
  */
 function crossCheckWritten(text: string, objects: readonly TextObject[]): void {
     const compiled = compileOpsem(text, mm, objects);
@@ -224,11 +224,8 @@ function crossCheckWritten(text: string, objects: readonly TextObject[]): void {
     expect(c.start).toBe(graph.start);
     expect(set(solidOf(c.edges))).toEqual(set(solidOf(graph.edges)));
     expect(c.edges.length).toBe(graph.edges.length);
-    const initial = graph.links.filter(l => l.attr === 'initial');
-    expect(set(initial.map(l => `${l.from} → ${l.to}`))).toEqual(set(graph.nodes.filter(n => n.id !== null).map(n => `${n.lit} → ${n.lit}`)));
-    const rest = graph.links.filter(l => l.attr !== 'initial');
-    expect(set(dashedOf(c.links))).toEqual(set(dashedOf(rest)));
-    expect(c.links.length).toBe(rest.length);
+    expect(set(dashedOf(c.links))).toEqual(set(dashedOf(graph.links)));
+    expect(c.links.length).toBe(graph.links.length);
 }
 
 const MODELS3: Record<string, () => readonly TextObject[]> = {

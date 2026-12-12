@@ -378,6 +378,7 @@
         }
     }
 
+    // TODO: cleanup: no longer drawn since P-2026-12-12-1110 (the final is a bull's eye, no letter T).
     &__exit-mark {
         fill: var(--color-bg-primary);
         font-weight: 600;
@@ -426,5 +427,52 @@
         font-family: inherit;
         font-size: inherit;
         white-space: pre-wrap;
+    }
+}
+
+// P-2026-12-12-1110 (JjSem fragment form, slice S4): the notation of UML state machines on the cards (premise F8), the
+// pill of a test (R-OPS-28), the card of a fragment not drawn yet. After the .opsem-frag block, whose entry and exit
+// they refine (same specificity for the initial, so the order decides).
+.opsem-graph {
+    &__initial circle {
+        fill: var(--color-text-secondary);
+        stroke: none;
+    }
+
+    &__final &__final-ring {
+        fill: var(--color-bg-secondary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 1.5;
+    }
+
+    &__final &__final-dot {
+        fill: var(--color-text-secondary);
+    }
+
+    // The test is evaluated, pc never rests on it: a pill, no position styling, no current state.
+    &__test rect {
+        fill: var(--color-bg-primary);
+        stroke: var(--color-border-hover);
+        stroke-width: 1;
+    }
+
+    &__test-text {
+        fill: var(--color-text-secondary);
+    }
+
+    &__edge--test &__line {
+        stroke: var(--color-border-hover);
+        stroke-width: 1;
+    }
+
+    &__edge--on.opsem-graph__edge--test &__line {
+        stroke: var(--color-canvas-accent);
+    }
+
+    &__unsupported {
+        margin: 0;
+        padding: var(--space-1) var(--space-2) var(--space-2);
+        font-size: var(--text-xs);
+        color: var(--color-text-tertiary);
     }
 }
