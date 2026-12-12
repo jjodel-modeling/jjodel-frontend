@@ -216,19 +216,20 @@ describe('opsemDesugar: diagnostics', () => {
         return FRAG.replace(from, to);
     };
 
-    it('raises gives one diagnostic on the fragment head', () => {
-        const { d, text } = one(swap('fragment Assign a {', 'fragment Assign a raises brk {'), 'fragment-unsupported');
+    // S5 (P-2026-12-12-1205): named exits are read; these three now get the errors of the names, not 'fragment-unsupported'.
+    it('a raises that no item of its fragment raises: exit-unused on the fragment head', () => {
+        const { d, text } = one(swap('fragment Assign a {', 'fragment Assign a raises brk {'), 'exit-unused');
         expect(text.slice(d.span!.start, d.span!.end)).toBe('fragment Assign a raises brk');
     });
 
-    it('raising a named exit gives one diagnostic on the item', () => {
-        const { d, text } = one(swap('a -> final / a.target', 'a -> brk / a.target'), 'fragment-unsupported');
-        expect(text.slice(d.span!.start, d.span!.end)).toBe('a -> brk / a.target.[value] := eval(a.value)');
+    it('raising an exit the fragment does not declare: exit-not-raised on the target', () => {
+        const { d, text } = one(swap('a -> final / a.target', 'a -> brk / a.target'), 'exit-not-raised');
+        expect(text.slice(d.span!.start, d.span!.end)).toBe('brk');
     });
 
-    it('a catch gives one diagnostic on the item, and its slot counts as unwired', () => {
+    it('a catch of an exit nobody raises: exit-unknown on the item, and its slot counts as unwired', () => {
         const r = desugarOpsem(parsed(swap('final(w.body) -> w', 'brk(w.body) -> w')), mm);
-        expect(r.diagnostics.map(d => d.code)).toEqual(['fragment-unsupported', 'fragment-unwired']);
+        expect(r.diagnostics.map(d => d.code)).toEqual(['exit-unknown', 'fragment-unwired']);
         const text = swap('final(w.body) -> w', 'brk(w.body) -> w');
         expect(text.slice(r.diagnostics[0].span!.start, r.diagnostics[0].span!.end)).toBe('brk(w.body) -> w');
     });
@@ -243,7 +244,7 @@ describe('opsemDesugar: diagnostics', () => {
     it('none of them crashes the compiler: the errors come back as diagnostics', () => {
         const r = compileOpsem(swap('a -> final / a.target', 'a -> brk / a.target'), mm, MODELS['gcd2.tiny']);
         expect(r.ok).toBe(false);
-        expect(r.diagnostics.map(d => d.code)).toContain('fragment-unsupported');
+        expect(r.diagnostics.map(d => d.code)).toContain('exit-not-raised');
     });
 
     it('F1: a class with a fragment and a hand-written rule', () => {
@@ -367,4 +368,114 @@ describe('opsemDesugar S5: the gate, Tiny with break and continue in fragments c
             expect([...frag.dyn!]).toEqual([...core.dyn!]);
         });
     }
+});
+
+describe('opsemDesugar S5: raising, catches, pass-through', () => {
+    const r = desugarOpsem(parsed(FRAG3), mm3);
+    const lines = (cls: string | RegExp) => r.spec.decls.map(declText).filter(t => (typeof cls === 'string' ? t.includes(cls) : cls.test(t)));
+
+    it('the exits become one equation each, the raising steps rules 7 and 8; tiny3 desugars with no error', () => {
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(r.exits).toEqual(['break', 'continue']);
+        expect(lines(/^attr (break|continue)\(/)).toEqual([
+            'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: break(i)',
+            'attr continue(Stmt s) = case s.owner of Block k: continue(k) ; While w: w ; If i: continue(i)',
+        ]);
+        expect(lines(/^rule [78] /)).toEqual(['rule 7 Break b: pc = b -> pc := break(b)', 'rule 8 Continue c: pc = c -> pc := continue(c)']);
+        // The generated list binder steps aside from the binder b of Break.
+        expect(lines('attr initial(block')).toEqual(['attr initial(block Stmt b1) = case b1.first of Stmt t: initial(t) ; else: final(b1)']);
+    });
+
+    it('tiny2 has no exits: the field is empty and the S2 core is unchanged', () => {
+        const r2 = desugarOpsem(parsed(FRAG), mm);
+        expect(r2.exits).toEqual([]);
+        expect(r2.spec.decls.map(declText)).toEqual(EXPECTED_CORE);
+    });
+
+    it('loop3: the break goes to the statement after the loop, through If, Block and the catch of While; the continue to the While', () => {
+        const objects = MODELS3['loop3.tiny'];
+        const c = compileOpsem(FRAG3, mm3, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const byCls = (cls: string) => objects.filter(o => o.cls === cls).map(o => o.id);
+        const program = objects.find(o => o.cls === 'Program')!;
+        const after = (program.slots.body as string[]).at(-1)!;
+        expect(objects.find(o => o.id === after)!.cls).toBe('Assign');
+        const [brk] = byCls('Break');
+        const [cont] = byCls('Continue');
+        const [loop] = byCls('While');
+        const target = (op: string): string => {
+            const o = c.program!.classes[0].operations!.find(x => x.name === op)!;
+            const lit = (o.body[0] as unknown as { value: { value: string } }).value.value;
+            return c.trace!.positions.get(lit)!;
+        };
+        expect(target(`r7_${brk}`)).toBe(after);
+        expect(target(`r8_${cont}`)).toBe(loop);
+        // Both sit in an If in the Block of the While: the walk crosses two pass-through arms.
+        const owner = (id: string) => objects.find(o => Object.values(o.slots).some(v => v === id || (Array.isArray(v) && v.includes(id))))!;
+        expect([owner(brk).cls, owner(owner(brk).id).cls, owner(owner(owner(brk).id).id).cls]).toEqual(['If', 'Block', 'While']);
+        expect([owner(cont).cls, owner(owner(cont).id).cls, owner(owner(owner(cont).id).id).cls]).toEqual(['If', 'Block', 'While']);
+    });
+
+    it('the origin map has the raising rules, each catch and each pass-through arm', () => {
+        const o = r.origin!;
+        const item = (x: { span: { start: number; end: number } } | undefined): string => (x ? FRAG3.slice(x.span.start, x.span.end) : '');
+        expect(item(o.rules.get(7))).toBe('b -> break');
+        expect(item(o.rules.get(8))).toBe('c -> continue');
+        expect(item(o.arms.get(opsemArmKey('break', false, 'While')))).toBe('break(w.body)    -> final');
+        expect(item(o.arms.get(opsemArmKey('continue', false, 'While')))).toBe('continue(w.body) -> w');
+        for (const e of ['break', 'continue']) {
+            expect(o.arms.get(opsemArmKey(e, false, 'Block'))).toMatchObject({ cls: 'Block', item: -1 });
+            expect(item(o.arms.get(opsemArmKey(e, false, 'Block')))).toBe('fragment Block k');
+            expect(item(o.arms.get(opsemArmKey(e, false, 'If')))).toBe('fragment If i');
+            // A frame gets no arm; a class with no control slot neither.
+            expect(o.arms.has(opsemArmKey(e, false, 'Program'))).toBe(false);
+            expect(o.arms.has(opsemArmKey(e, false, 'Assign'))).toBe(false);
+        }
+        const arms = r.spec.decls.flatMap(d => (d.k === 'attr' && (d.name === 'break' || d.name === 'continue') && d.body.k === 'case' ? d.body.arms.map(a => opsemArmKey(d.name, false, a.cls)) : []));
+        expect(arms.length).toBe(6);
+        for (const k of arms) expect(o.arms.has(k), k).toBe(true);
+    });
+
+    it('a catch is structural: the parser rejects a guard or an effect on it', () => {
+        const bad = FRAG3.replace('break(w.body)    -> final', 'break(w.body)    -> final [w.cond]');
+        expect(parseOpsem(bad).errors.map(e => e.message)).toEqual([expect.stringContaining('a guard on a structural arc')]);
+    });
+
+    it('two slots of one owner that treat one exit differently: fragment-unsupported, as for the final', () => {
+        const swap3 = (from: string, to: string): string => { expect(FRAG3).toContain(from); return FRAG3.replace(from, to); };
+        // Catches it in then, passes it in else.
+        const one3 = (text: string) => desugarOpsem(parsed(text), mm3).diagnostics.filter(d => d.severity === 'error');
+        const a = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n');
+        const da = one3(a);
+        expect(da.map(d => d.code)).toEqual(['fragment-unsupported']);
+        expect(a.slice(da[0].span!.start, da[0].span!.end)).toBe('break(i.then) -> final');
+        expect(da[0].message).toBe("If catches it in i.then and passes it in i.else ('break'): that needs owner equations, not supported yet");
+        // Catches it in both, to two places.
+        const b = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> i\n');
+        const db = one3(b);
+        expect(db.map(d => d.code)).toEqual(['fragment-unsupported']);
+        expect(b.slice(db[0].span!.start, db[0].span!.end)).toBe('break(i.else) -> i');
+        // Catches it in both alike: one arm, from the first.
+        const c = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> final\n');
+        const rc = desugarOpsem(parsed(c), mm3);
+        expect(rc.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(rc.spec.decls.map(declText).filter(t => t.startsWith('attr break('))).toEqual(['attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: final(i)']);
+        expect(rc.origin!.arms.get(opsemArmKey('break', false, 'If'))).toMatchObject({ cls: 'If', item: 3 });
+    });
+
+    it('mixed style: a hand-written rule raises an exit a fragment declares', () => {
+        const text = FRAG3
+            .replace(/fragment Continue c raises continue \{\n {2}c -> continue\n\}\n/, 'rule Continue c: pc = c -> pc := break(c)\n')
+            .replace(/ {2}continue\(w\.body\) -> w[^\n]*\n/, '');
+        expect(text).toContain('rule Continue c: pc = c -> pc := break(c)');
+        expect(text).not.toContain('continue(w.body)');
+        const objects = MODELS3['loop3.tiny'];
+        const c = compileOpsem(text, mm3, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const [brk] = objects.filter(o => o.cls === 'Break').map(o => o.id);
+        const [cont] = objects.filter(o => o.cls === 'Continue').map(o => o.id);
+        const body = (op: string) => JSON.stringify(c.program!.classes[0].operations!.find(x => x.name === op)!.body);
+        // The hand-written continue leaves the loop as the break does.
+        expect(body(`r8_${cont}`)).toBe(body(`r7_${brk}`));
+    });
 });

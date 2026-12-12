@@ -4,8 +4,12 @@
  *
  * Slice S2 covers what Tiny needs: the default initial of a position class, `initial -> T`, steps with guards and
  * effects, `test` items, the wiring `final(x.f) -> T` of single and list slots (a list flows sequentially, an empty
- * list passes through), the frame and `done`. Named exits (`raises`, catches, raising) and computed targets `{ e }` get
- * one `fragment-unsupported` diagnostic each and generate nothing. Pure: a spec without fragments comes back as is.
+ * list passes through), the frame and `done`. Computed targets `{ e }` get one `fragment-unsupported` diagnostic each
+ * and generate nothing. Pure: a spec without fragments comes back as is.
+ *
+ * Slice S5 (P-2026-12-12-1205, report §5) adds named exits: raising `x -> E` with `E` in the fragment's `raises`, the
+ * catch `E(x.f) -> T`, and the implicit pass-through of a position class with a control slot that does not catch `E`.
+ * They become one `attr E(K s) = case s.owner of ...` per exit name.
  *
  * The origin map (P-2026-12-12-1050, slice S3) names the fragment item each generated declaration comes from, so a view
  * can show the rule numbers of the compiled program beside the item as written; it changes nothing that is generated.
@@ -24,7 +28,10 @@ type Fragment = Extract<OpsemDecl, { k: 'fragment' }>;
 type RuleDecl = Extract<OpsemDecl, { k: 'rule' }>;
 type AttrDecl = Extract<OpsemDecl, { k: 'attr' }>;
 
-/** The fragment item a generated declaration comes from: its fragment's class, its index among the items, its span. */
+/**
+ * The fragment item a generated declaration comes from: its fragment's class, its index among the items, its span. A
+ * pass-through arm of a named exit is written by no item: its origin is the fragment head, `item` -1 (P-2026-12-12-1205).
+ */
 export interface OpsemFragOrigin {
     readonly cls: string;
     readonly item: number;
@@ -35,7 +42,10 @@ export interface OpsemFragOrigin {
 export interface OpsemDesugarOrigin {
     /** By rule number of the core (1-based, text order); the two rules of a `test` item share one origin. */
     readonly rules: ReadonlyMap<number, OpsemFragOrigin>;
-    /** By `opsemArmKey`: the `initial(C x)` equation of an `initial` item, the arms `C x` of `final(K s)` and `final(block K b)`. */
+    /**
+     * By `opsemArmKey`: the `initial(C x)` equation of an `initial` item, the arms `C x` of `final(K s)` and
+     * `final(block K b)`, and the arms `C x` of `E(K s)` for a named exit `E`, catch or pass-through.
+     */
     readonly arms: ReadonlyMap<string, OpsemFragOrigin>;
 }
 
@@ -45,6 +55,11 @@ export interface OpsemDesugarResult {
     readonly diagnostics: readonly OpsemDiagnostic[];
     /** The origin of each generated rule and arm; empty maps for a spec without fragments. */
     readonly origin?: OpsemDesugarOrigin;
+    /**
+     * The named exits of the semantics, in the order of their first `raises` (P-2026-12-12-1205): each has a generated
+     * attribute of its name, beside the fixed `OPSEM_GENERATED_ATTRS`. Absent or empty when no fragment raises one.
+     */
+    readonly exits?: readonly string[];
 }
 
 /** The key of a generated arm in `OpsemDesugarOrigin.arms`: `final Block`, `final block Block`, `initial Program`. */
@@ -78,6 +93,9 @@ class Desugarer {
     private readonly finalBlockArms: OwnerArm[] = [];
     private finalAt: OpsemLoc | undefined;
     private finalBlockAt: OpsemLoc | undefined;
+    /** The named exits, in the order of their first `raises`; per exit, the arms of `attr E(K s) = case s.owner of ...`. */
+    private readonly exits: string[] = [];
+    private readonly exitArms = new Map<string, OwnerArm[]>();
     /** Per fragment, in text order: its `initial` equation and its rules. */
     private readonly generated = new Map<Fragment, OpsemDecl[]>();
     /** The origin of each generated rule, by the rule object before renumbering, and of each generated arm. */
@@ -96,6 +114,7 @@ class Desugarer {
         this.s = fresh('s');
         this.b = fresh('b');
         this.t = fresh('t');
+        for (const f of fragments) for (const e of f.raises) if (!this.exits.includes(e)) this.exits.push(e);
     }
 
     private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string): void {
@@ -125,7 +144,7 @@ class Desugarer {
         }
         const rules = new Map<number, OpsemFragOrigin>();
         const decls = this.assemble(rules);
-        return { spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin } };
+        return { spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin }, exits: this.exits };
     }
 
     /** F1 (one style per class) and the generated attribute names against the hand-written ones. */
@@ -148,10 +167,9 @@ class Desugarer {
 
     private fragment(f: Fragment): OpsemDecl[] {
         const decls: OpsemDecl[] = [];
-        if (f.raises.length > 0) {
-            this.report('fragment-unsupported', f.at, f.head, `named exits ('raises ${f.raises.join(', ')}') are not supported yet`);
-        }
         const wired = new Set<string>();
+        /** Per exit name, the catches of this fragment: the slot, the target's core, the item. */
+        const catches = new Map<string, { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>();
         let initialSeen = false;
         for (const [index, item] of f.items.entries()) {
             const origin: OpsemFragOrigin = { cls: f.cls, item: index, span: item.span };
@@ -196,9 +214,31 @@ class Desugarer {
                     if (body) this.wire(f, item, slot, many, body, origin);
                     break;
                 }
+                case 'exit': {
+                    const { name, slot } = item.source;
+                    if (!this.exits.includes(name)) {
+                        this.report('exit-unknown', item.at, item.span, `no fragment raises '${name}': a catch needs a fragment with 'raises ${name}'`);
+                        break;
+                    }
+                    if (this.slot(f, slot, item.at) === undefined) break;
+                    const list = catches.get(name) ?? [];
+                    if (list.some(c => c.feature === slot.feature)) { this.report('fragment-duplicate', item.at, item.span, `a second catch of ${name}(${slot.binder}.${slot.feature})`); break; }
+                    const body = this.target(f, item.target, item.at);
+                    if (!body) break;
+                    list.push({ feature: slot.feature, body, item, origin });
+                    catches.set(name, list);
+                    break;
+                }
                 default: break;
             }
         }
+        // A declared exit that no item of its fragment raises is a slip of the pen (report §5.2).
+        const raised = new Set(f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]))
+            .flatMap(t => (t.k === 'exit' ? [t.name] : [])));
+        for (const e of f.raises) {
+            if (!raised.has(e)) this.report('exit-unused', f.at, f.head, `the fragment ${f.cls} declares 'raises ${e}' and no item of it raises '${e}': write '${f.binder} -> ${e}'`);
+        }
+        this.exitArmsOf(f, catches);
         // Every slot of control type is wired (report §10.2 Q3): an unwired one would leave its final undefined.
         for (const feat of this.m.features(f.cls)) {
             if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!) || wired.has(feat.name)) continue;
@@ -209,13 +249,49 @@ class Desugarer {
 
     /** The reason an item is outside this slice, or `undefined`. */
     private unsupported(item: OpsemFragItem): string | undefined {
-        if (item.source.k === 'exit') return `the catch '${item.source.name}(${item.source.slot.binder}.${item.source.slot.feature})' of a named exit is`;
         const targets: OpsemFragTarget[] = item.k === 'test' ? [item.branches.true.target, item.branches.false.target] : [item.target];
         for (const t of targets) {
-            if (t.k === 'exit') return `raising the named exit '${t.name}' is`;
             if (t.k === 'expr') return 'a computed target { e } is';
         }
         return undefined;
+    }
+
+    /**
+     * The arms of `attr E(K s) = case s.owner of ...` this fragment gives (report §3.1, §5.2): for each exit, its catch,
+     * shared by the slots that catch it alike; or, on a position class with a control slot that catches nothing of it,
+     * the pass-through `C x: E(x)`. A frame catches or gives no arm. One exit treated two ways across the slots of one
+     * owner is the case of owner equations (report §3.1 (a), slice S6), not supported yet.
+     */
+    private exitArmsOf(f: Fragment, catches: ReadonlyMap<string, readonly { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>): void {
+        const slots = this.m.features(f.cls).filter(x => x.kind === 'containment' && this.m.isA(x.type, this.control!));
+        const position = this.m.isA(f.cls, this.control!);
+        const depth = this.m.depth(f.cls);
+        for (const e of this.exits) {
+            const cs = catches.get(e) ?? [];
+            if (cs.length === 0) {
+                if (!position || slots.length === 0) continue;
+                const at = f.at;
+                const body: OpsemExpr = { k: 'call', name: e, arg: { k: 'name', name: f.binder, at }, at };
+                this.pushExitArm(e, { arm: { cls: f.cls, binder: f.binder, body, at }, depth });
+                this.armOrigin.set(opsemArmKey(e, false, f.cls), { cls: f.cls, item: -1, span: f.head });
+                continue;
+            }
+            const passing = slots.filter(x => !cs.some(c => c.feature === x.name));
+            const other = cs.find(c => exprKey(c.body) !== exprKey(cs[0].body));
+            if (passing.length > 0 || other) {
+                const c = other ?? cs[0];
+                const why = other ? 'catches it in two slots to different places' : `catches it in ${f.binder}.${cs[0].feature} and passes it in ${f.binder}.${passing[0].name}`;
+                this.report('fragment-unsupported', c.item.at, c.item.span, `${f.cls} ${why} ('${e}'): that needs owner equations, not supported yet`);
+                continue;
+            }
+            const c = cs[0];
+            this.pushExitArm(e, { arm: { cls: f.cls, binder: f.binder, body: c.body, at: c.item.at }, depth });
+            this.armOrigin.set(opsemArmKey(e, false, f.cls), c.origin);
+        }
+    }
+
+    private pushExitArm(e: string, arm: OwnerArm): void {
+        this.exitArms.set(e, [...(this.exitArms.get(e) ?? []), arm]);
     }
 
     /** `x.f` of the fragment `C x`: whether the slot is a list, or `undefined` with a diagnostic. */
@@ -247,6 +323,13 @@ class Desugarer {
             }
             case 'final': return { k: 'call', name: 'final', arg: x, at };
             case 'done': return { k: 'done', at };
+            case 'exit': {
+                if (!f.raises.includes(t.name)) {
+                    this.report('exit-not-raised', at, t.span, `'${t.name}' is neither the binder '${f.binder}' nor an exit the fragment ${f.cls} raises: write 'fragment ${f.cls} ${f.binder} raises ${t.name}'`);
+                    return undefined;
+                }
+                return { k: 'call', name: t.name, arg: x, at };
+            }
             default: return undefined;
         }
     }
@@ -338,6 +421,12 @@ class Desugarer {
         });
         if (this.finalBlockAt) out.push({ k: 'attr', name: 'final', block: true, cls: K, binder: this.b, body: owner(this.b, this.finalBlockArms, this.finalBlockAt), at: this.finalBlockAt });
         if (this.finalAt) out.push({ k: 'attr', name: 'final', block: false, cls: K, binder: this.s, body: owner(this.s, this.finalArms, this.finalAt), at: this.finalAt });
+        // One equation per named exit, at its first arm (text order); with no arm at all, at the first fragment raising it.
+        for (const e of this.exits) {
+            const arms = this.exitArms.get(e) ?? [];
+            const at = arms[0]?.arm.at ?? this.fragments.find(f => f.raises.includes(e))!.at;
+            out.push({ k: 'attr', name: e, block: false, cls: K, binder: this.s, body: owner(this.s, arms, at), at });
+        }
         return out;
     }
 
