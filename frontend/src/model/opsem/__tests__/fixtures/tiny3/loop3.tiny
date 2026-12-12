@@ -1,0 +1,12 @@
+program loop3 {
+  var n : 0..3 = 0
+  var m : 0..3 = 0
+  while (n < 4)
+    do {
+      if (n == 2) then break else set m := n
+      set n := n + 1
+      if (n < 2) then continue else set m := 1
+      set m := 0
+    }
+  set m := 3
+}

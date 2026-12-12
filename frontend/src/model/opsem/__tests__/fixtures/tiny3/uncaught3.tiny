@@ -1,0 +1,6 @@
+program uncaught3 {
+  var n : 0..3 = 0
+  while (n < 3) do break
+  set n := 1
+  if (n < 1) then break else { break }
+}

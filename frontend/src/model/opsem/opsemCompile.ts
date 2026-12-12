@@ -15,7 +15,7 @@ import type { JjelExpression } from '../../jjel/types/ast';
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
 import type { OlAttribute, OlOperation, OlProgram, OlType, OlValue } from '../objectLayer/olTypes';
 import { checkOpsem } from './opsemCheck';
-import { desugarOpsem } from './opsemDesugar';
+import { desugarOpsem, opsemUncaughtExits } from './opsemDesugar';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
 import { parseOpsem } from './opsemParse';
@@ -255,7 +255,12 @@ export function compileOpsem(source: string | OpsemSpec, mm: TextMetamodel, obje
     spec = sugar.spec;
     const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm)]);
     if (errorsIn(checked)) return { ok: false, free: [], diagnostics: checked };
-    return new Compiler(spec, opsemModel(mm, objects), [...checked]).run();
+    // Named exits left uncaught by this model (P-2026-12-12-1205): one error per instance, in place of the generic one.
+    const uncaught = opsemUncaughtExits(sugar, mm, objects);
+    const compiled = new Compiler(spec, opsemModel(mm, objects), [...checked]).run();
+    if (uncaught.diagnostics.length === 0) return compiled;
+    const generic = (d: OpsemDiagnostic): boolean => d.code === 'no-equation' && uncaught.generic.some(g => g.line === d.line && g.col === d.col && g.object === d.object);
+    return { ok: false, free: compiled.free, diagnostics: sortDiagnostics([...compiled.diagnostics.filter(d => !generic(d)), ...uncaught.diagnostics]) };
 }
 
 class Compiler {

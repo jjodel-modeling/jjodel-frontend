@@ -325,3 +325,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Probe ALL GREEN on both texts at panels 1460 and 990: five cards, one dot each, bull's eye on every final, no I/T, While and If one pill + unarrowed line + arcs true/false, no label crossed or outside card, pill never current over 4 steps of gcd2; Model view 7 positions, 8 solid, 3 dashed, no self-loop. tiny2.opsem keeps guarded edges. Gates: typecheck 0, opsem+ui 197 tests. Unsupported fragment: card with one line, no svg.
 **Prompt document name**: 2026-12-12 11:10
+
+## 2026-12-12 — feat: JjSem fragment form, slice S5, named exits (P-2026-12-12-1205)
+**Prompt**: `claude_2026-12-12_1205_prompt_jjsem_fragment_exits.md`: slice S5, named exits in fragments (raising, catch, implicit pass-through), the escape warning, the name errors, the program check of uncaught exits hooked in `compileOpsem`; tiny3 fixtures and the equality gate
+**Files touched**: five tiny3 fixtures and `opsemDesugar.test.ts` (`0e0bf7bba`); `opsemDesugar.ts`, `opsemDesugar.test.ts` (`9c9047f4d`, `0d9bd7821`); `opsemDesugar.ts`, `opsemCompile.ts`, `opsemDesugar.test.ts` (`9ddbabf29`); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Eight code files above five (RC-11), all in the prompt's list; none beyond it
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gate green: tiny3.frag.opsem = tiny3.opsem on loop3 and gcd2; S2 gate untouched. Codes: exit-not-raised, exit-unknown, exit-unused, exit-name, exit-escape (warning), exit-uncaught. opsem 167 -> 187 tests, typecheck 0. Mutations killed: pass-through dropped (9), break catch swapped (6), program check skipped (2). Escape path is BFS-shortest: `through Program` on tiny3. Model view may draw break/continue as dashed statics (read, not measured).
+**Prompt document name**: 2026-12-12 12:05

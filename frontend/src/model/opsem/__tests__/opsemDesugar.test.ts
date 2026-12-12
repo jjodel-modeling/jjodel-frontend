@@ -16,7 +16,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
-import { desugarOpsem, opsemArmKey } from '../opsemDesugar';
+import { desugarOpsem, opsemArmKey, opsemUncaughtExits } from '../opsemDesugar';
 import { opsemExprText } from '../opsemFragments';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemDecl, OpsemEffect, OpsemSpec } from '../opsemTypes';
@@ -216,19 +216,20 @@ describe('opsemDesugar: diagnostics', () => {
         return FRAG.replace(from, to);
     };
 
-    it('raises gives one diagnostic on the fragment head', () => {
-        const { d, text } = one(swap('fragment Assign a {', 'fragment Assign a raises brk {'), 'fragment-unsupported');
+    // S5 (P-2026-12-12-1205): named exits are read; these three now get the errors of the names, not 'fragment-unsupported'.
+    it('a raises that no item of its fragment raises: exit-unused on the fragment head', () => {
+        const { d, text } = one(swap('fragment Assign a {', 'fragment Assign a raises brk {'), 'exit-unused');
         expect(text.slice(d.span!.start, d.span!.end)).toBe('fragment Assign a raises brk');
     });
 
-    it('raising a named exit gives one diagnostic on the item', () => {
-        const { d, text } = one(swap('a -> final / a.target', 'a -> brk / a.target'), 'fragment-unsupported');
-        expect(text.slice(d.span!.start, d.span!.end)).toBe('a -> brk / a.target.[value] := eval(a.value)');
+    it('raising an exit the fragment does not declare: exit-not-raised on the target', () => {
+        const { d, text } = one(swap('a -> final / a.target', 'a -> brk / a.target'), 'exit-not-raised');
+        expect(text.slice(d.span!.start, d.span!.end)).toBe('brk');
     });
 
-    it('a catch gives one diagnostic on the item, and its slot counts as unwired', () => {
+    it('a catch of an exit nobody raises: exit-unknown on the item, and its slot counts as unwired', () => {
         const r = desugarOpsem(parsed(swap('final(w.body) -> w', 'brk(w.body) -> w')), mm);
-        expect(r.diagnostics.map(d => d.code)).toEqual(['fragment-unsupported', 'fragment-unwired']);
+        expect(r.diagnostics.map(d => d.code)).toEqual(['exit-unknown', 'fragment-unwired']);
         const text = swap('final(w.body) -> w', 'brk(w.body) -> w');
         expect(text.slice(r.diagnostics[0].span!.start, r.diagnostics[0].span!.end)).toBe('brk(w.body) -> w');
     });
@@ -243,7 +244,7 @@ describe('opsemDesugar: diagnostics', () => {
     it('none of them crashes the compiler: the errors come back as diagnostics', () => {
         const r = compileOpsem(swap('a -> final / a.target', 'a -> brk / a.target'), mm, MODELS['gcd2.tiny']);
         expect(r.ok).toBe(false);
-        expect(r.diagnostics.map(d => d.code)).toContain('fragment-unsupported');
+        expect(r.diagnostics.map(d => d.code)).toContain('exit-not-raised');
     });
 
     it('F1: a class with a fragment and a hand-written rule', () => {
@@ -322,5 +323,277 @@ describe('opsemDesugar: the origin map (P-2026-12-12-1050)', () => {
         const o = desugarOpsem(parsed(CORE), mm).origin!;
         expect(o.rules.size).toBe(0);
         expect(o.arms.size).toBe(0);
+    });
+});
+
+// ── P-2026-12-12-1205, slice S5: named exits (report §5) ─────────────────────
+
+const DIR3 = join(__dirname, 'fixtures', 'tiny3');
+const file3 = (name: string): string => readFileSync(join(DIR3, name), 'utf8');
+
+const CORE3 = file3('tiny3.opsem');
+const FRAG3 = file3('tiny3.frag.opsem');
+
+const inv3 = inverseEbnf(file3('tiny3.ebnf'));
+const mm3 = inv3.metamodel;
+const resolved3 = resolveAnnotations(inv3.record, namedIds(mm3), mm3);
+const grammar3 = deriveConcreteGrammar(deriveBaseGrammar(mm3), withStyleOptions(styleOf(resolved3.style.base), resolved3), resolved3);
+
+function model3(text: string): readonly TextObject[] {
+    const r = parseText(text, grammar3);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+}
+
+const MODELS3: Record<string, readonly TextObject[]> = {
+    'loop3.tiny': model3(file3('loop3.tiny')),
+    'gcd2.tiny': model3(file('gcd2.tiny')),
+};
+
+/** The S2 comparison, with the language warning of the fragment text left out: the core text has no `raises` to warn on. */
+function comparable3(r: OpsemCompileResult): unknown {
+    const c = comparable(r) as { diagnostics: [string, string, string | undefined][] };
+    return { ...c, diagnostics: c.diagnostics.filter(([, code]) => code !== 'exit-escape') };
+}
+
+describe('opsemDesugar S5: the gate, Tiny with break and continue in fragments compiles to the OlProgram of tiny3.opsem', () => {
+    for (const [name, objects] of Object.entries(MODELS3)) {
+        it(`${name}: the two programs are deeply equal`, () => {
+            const core = compileOpsem(CORE3, mm3, objects);
+            const frag = compileOpsem(FRAG3, mm3, objects);
+            expect(core.ok, JSON.stringify(core.diagnostics)).toBe(true);
+            expect(frag.ok, JSON.stringify(frag.diagnostics)).toBe(true);
+            expect(frag.diagnostics.filter(d => d.code !== 'exit-escape')).toEqual(core.diagnostics);
+            expect(comparable3(frag)).toEqual(comparable(core));
+            expect([...frag.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+});
+
+describe('opsemDesugar S5: raising, catches, pass-through', () => {
+    const r = desugarOpsem(parsed(FRAG3), mm3);
+    const lines = (cls: string | RegExp) => r.spec.decls.map(declText).filter(t => (typeof cls === 'string' ? t.includes(cls) : cls.test(t)));
+
+    it('the exits become one equation each, the raising steps rules 7 and 8; tiny3 desugars with no error', () => {
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(r.exits).toEqual(['break', 'continue']);
+        expect(lines(/^attr (break|continue)\(/)).toEqual([
+            'attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: break(i)',
+            'attr continue(Stmt s) = case s.owner of Block k: continue(k) ; While w: w ; If i: continue(i)',
+        ]);
+        expect(lines(/^rule [78] /)).toEqual(['rule 7 Break b: pc = b -> pc := break(b)', 'rule 8 Continue c: pc = c -> pc := continue(c)']);
+        // The generated list binder steps aside from the binder b of Break.
+        expect(lines('attr initial(block')).toEqual(['attr initial(block Stmt b1) = case b1.first of Stmt t: initial(t) ; else: final(b1)']);
+    });
+
+    it('tiny2 has no exits: the field is empty and the S2 core is unchanged', () => {
+        const r2 = desugarOpsem(parsed(FRAG), mm);
+        expect(r2.exits).toEqual([]);
+        expect(r2.spec.decls.map(declText)).toEqual(EXPECTED_CORE);
+    });
+
+    it('loop3: the break goes to the statement after the loop, through If, Block and the catch of While; the continue to the While', () => {
+        const objects = MODELS3['loop3.tiny'];
+        const c = compileOpsem(FRAG3, mm3, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const byCls = (cls: string) => objects.filter(o => o.cls === cls).map(o => o.id);
+        const program = objects.find(o => o.cls === 'Program')!;
+        const after = (program.slots.body as string[]).at(-1)!;
+        expect(objects.find(o => o.id === after)!.cls).toBe('Assign');
+        const [brk] = byCls('Break');
+        const [cont] = byCls('Continue');
+        const [loop] = byCls('While');
+        const target = (op: string): string => {
+            const o = c.program!.classes[0].operations!.find(x => x.name === op)!;
+            const lit = (o.body[0] as unknown as { value: { value: string } }).value.value;
+            return c.trace!.positions.get(lit)!;
+        };
+        expect(target(`r7_${brk}`)).toBe(after);
+        expect(target(`r8_${cont}`)).toBe(loop);
+        // Both sit in an If in the Block of the While: the walk crosses two pass-through arms.
+        const owner = (id: string) => objects.find(o => Object.values(o.slots).some(v => v === id || (Array.isArray(v) && v.includes(id))))!;
+        expect([owner(brk).cls, owner(owner(brk).id).cls, owner(owner(owner(brk).id).id).cls]).toEqual(['If', 'Block', 'While']);
+        expect([owner(cont).cls, owner(owner(cont).id).cls, owner(owner(owner(cont).id).id).cls]).toEqual(['If', 'Block', 'While']);
+    });
+
+    it('the origin map has the raising rules, each catch and each pass-through arm', () => {
+        const o = r.origin!;
+        const item = (x: { span: { start: number; end: number } } | undefined): string => (x ? FRAG3.slice(x.span.start, x.span.end) : '');
+        expect(item(o.rules.get(7))).toBe('b -> break');
+        expect(item(o.rules.get(8))).toBe('c -> continue');
+        expect(item(o.arms.get(opsemArmKey('break', false, 'While')))).toBe('break(w.body)    -> final');
+        expect(item(o.arms.get(opsemArmKey('continue', false, 'While')))).toBe('continue(w.body) -> w');
+        for (const e of ['break', 'continue']) {
+            expect(o.arms.get(opsemArmKey(e, false, 'Block'))).toMatchObject({ cls: 'Block', item: -1 });
+            expect(item(o.arms.get(opsemArmKey(e, false, 'Block')))).toBe('fragment Block k');
+            expect(item(o.arms.get(opsemArmKey(e, false, 'If')))).toBe('fragment If i');
+            // A frame gets no arm; a class with no control slot neither.
+            expect(o.arms.has(opsemArmKey(e, false, 'Program'))).toBe(false);
+            expect(o.arms.has(opsemArmKey(e, false, 'Assign'))).toBe(false);
+        }
+        const arms = r.spec.decls.flatMap(d => (d.k === 'attr' && (d.name === 'break' || d.name === 'continue') && d.body.k === 'case' ? d.body.arms.map(a => opsemArmKey(d.name, false, a.cls)) : []));
+        expect(arms.length).toBe(6);
+        for (const k of arms) expect(o.arms.has(k), k).toBe(true);
+    });
+
+    it('a catch is structural: the parser rejects a guard or an effect on it', () => {
+        const bad = FRAG3.replace('break(w.body)    -> final', 'break(w.body)    -> final [w.cond]');
+        expect(parseOpsem(bad).errors.map(e => e.message)).toEqual([expect.stringContaining('a guard on a structural arc')]);
+    });
+
+    it('two slots of one owner that treat one exit differently: fragment-unsupported, as for the final', () => {
+        const swap3 = (from: string, to: string): string => { expect(FRAG3).toContain(from); return FRAG3.replace(from, to); };
+        // Catches it in then, passes it in else.
+        const one3 = (text: string) => desugarOpsem(parsed(text), mm3).diagnostics.filter(d => d.severity === 'error');
+        const a = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n');
+        const da = one3(a);
+        expect(da.map(d => d.code)).toEqual(['fragment-unsupported']);
+        expect(a.slice(da[0].span!.start, da[0].span!.end)).toBe('break(i.then) -> final');
+        expect(da[0].message).toBe("If catches it in i.then and passes it in i.else ('break'): that needs owner equations, not supported yet");
+        // Catches it in both, to two places.
+        const b = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> i\n');
+        const db = one3(b);
+        expect(db.map(d => d.code)).toEqual(['fragment-unsupported']);
+        expect(b.slice(db[0].span!.start, db[0].span!.end)).toBe('break(i.else) -> i');
+        // Catches it in both alike: one arm, from the first.
+        const c = swap3('  final(i.else) -> final\n', '  final(i.else) -> final\n  break(i.then) -> final\n  break(i.else) -> final\n');
+        const rc = desugarOpsem(parsed(c), mm3);
+        expect(rc.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(rc.spec.decls.map(declText).filter(t => t.startsWith('attr break('))).toEqual(['attr break(Stmt s) = case s.owner of Block k: break(k) ; While w: final(w) ; If i: final(i)']);
+        expect(rc.origin!.arms.get(opsemArmKey('break', false, 'If'))).toMatchObject({ cls: 'If', item: 3 });
+    });
+
+    it('mixed style: a hand-written rule raises an exit a fragment declares', () => {
+        const text = FRAG3
+            .replace(/fragment Continue c raises continue \{\n {2}c -> continue\n\}\n/, 'rule Continue c: pc = c -> pc := break(c)\n')
+            .replace(/ {2}continue\(w\.body\) -> w[^\n]*\n/, '');
+        expect(text).toContain('rule Continue c: pc = c -> pc := break(c)');
+        expect(text).not.toContain('continue(w.body)');
+        const objects = MODELS3['loop3.tiny'];
+        const c = compileOpsem(text, mm3, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const [brk] = objects.filter(o => o.cls === 'Break').map(o => o.id);
+        const [cont] = objects.filter(o => o.cls === 'Continue').map(o => o.id);
+        const body = (op: string) => JSON.stringify(c.program!.classes[0].operations!.find(x => x.name === op)!.body);
+        // The hand-written continue leaves the loop as the break does.
+        expect(body(`r8_${cont}`)).toBe(body(`r7_${brk}`));
+    });
+});
+
+describe('opsemDesugar S5: the language warning, and the errors of the names', () => {
+    const swap3 = (from: string, to: string): string => { expect(FRAG3).toContain(from); return FRAG3.replace(from, to); };
+    const errors = (spec: OpsemSpec) => desugarOpsem(spec, mm3).diagnostics.filter(d => d.severity === 'error');
+
+    it('tiny3: one warning per raised exit, on the raises head, naming a shortest path to the frame', () => {
+        const ds = desugarOpsem(parsed(FRAG3), mm3).diagnostics;
+        expect(ds.map(d => [d.severity, d.code, d.message])).toEqual([
+            ['warning', 'exit-escape', "'break' can escape from Break through Program"],
+            ['warning', 'exit-escape', "'continue' can escape from Continue through Program"],
+        ]);
+        expect(ds.map(d => FRAG3.slice(d.span!.start, d.span!.end))).toEqual(['fragment Break b raises break', 'fragment Continue c raises continue']);
+    });
+
+    it('a warning stops nothing: lint has no error, compile on loop3 succeeds with the warnings in its diagnostics', () => {
+        const lint = lintOpsem(FRAG3, mm3);
+        expect(lint.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(lint.diagnostics.map(d => d.code)).toEqual(['exit-escape', 'exit-escape']);
+        const c = compileOpsem(FRAG3, mm3, MODELS3['loop3.tiny']);
+        expect(c.ok).toBe(true);
+        expect(c.program).toBeDefined();
+        expect(c.diagnostics.map(d => [d.severity, d.code])).toEqual([['warning', 'exit-escape'], ['warning', 'exit-escape']]);
+    });
+
+    it('a frame that catches the exit closes every path: no warning for it', () => {
+        const text = swap3('  final(p.body) -> done\n', '  final(p.body) -> done\n  break(p.body) -> done\n');
+        const ds = desugarOpsem(parsed(text), mm3).diagnostics;
+        expect(ds.map(d => [d.code, d.message])).toEqual([['exit-escape', "'continue' can escape from Continue through Program"]]);
+        expect(compileOpsem(text, mm3, MODELS3['loop3.tiny']).ok).toBe(true);
+    });
+
+    it('exit-name: an exit named as a keyword (done, eval) is refused on the head', () => {
+        // The parser already refuses a keyword as an exit name; a spec built by other means meets the desugarer's check.
+        for (const name of ['done', 'eval']) {
+            const spec = JSON.parse(JSON.stringify(parsed(FRAG3)).replace(/"break"/g, `"${name}"`)) as OpsemSpec;
+            const ds = errors(spec);
+            expect(ds.map(d => d.code)).toEqual(['exit-name']);
+            expect(ds[0].message).toBe(`the exit '${name}' of Break has the name of the keyword '${name}': an exit is a generated attribute, give it a name of its own`);
+            expect(FRAG3.slice(ds[0].span!.start, ds[0].span!.end)).toBe('fragment Break b raises break');
+        }
+    });
+
+    it('exit-name: an exit named as a hand-written attribute or a where function of the same semantics', () => {
+        const attr = errors(parsed(`${FRAG3}\nattr break(Stmt s) = s\n`));
+        expect(attr.map(d => d.code)).toEqual(['exit-name']);
+        expect(attr[0].message).toContain("the hand-written attribute 'break' at line");
+        const spec = JSON.parse(JSON.stringify(parsed(FRAG3)).replace(/"break"/g, '"domain"')) as OpsemSpec;
+        const fn = errors(spec);
+        expect(fn.map(d => d.code)).toEqual(['exit-name']);
+        expect(fn[0].message).toContain("the function 'domain' of the where at line 6");
+    });
+
+    it('exit-name: an exit named as the binder of a fragment that uses it', () => {
+        // In a raising fragment the target reads as the binder, so the raises is also unused.
+        const raising = errors(parsed(swap3('fragment Break b raises break {\n  b -> break', 'fragment Break break raises break {\n  break -> break')));
+        expect(raising.map(d => d.code).sort()).toEqual(['exit-name', 'exit-unused']);
+        expect(raising.find(d => d.code === 'exit-name')!.message).toContain("the name of the binder 'break' of the fragment");
+        // A catching fragment whose binder is the exit's name.
+        const text = FRAG3.replace(/fragment While w \{[\s\S]*?\n\}\n/, m => m.replace(/\bw\b/g, 'continue'));
+        const catching = errors(parsed(text));
+        expect(catching.map(d => d.code)).toEqual(['exit-name']);
+        expect(text.slice(catching[0].span!.start, catching[0].span!.end)).toBe('continue(continue.body) -> continue');
+    });
+});
+
+describe('opsemDesugar S5: the program check, one error per uncaught instance', () => {
+    const UNCAUGHT = file3('uncaught3.tiny');
+    const parsedModel = parseText(UNCAUGHT, grammar3);
+    const objects = parsedModel.objects;
+    const breaks = objects.filter(o => o.cls === 'Break').map(o => o.id);
+    const program = objects.find(o => o.cls === 'Program')!;
+    // The break in the while is caught; the one in the then and the one in the block of the else are not.
+    const loop = objects.find(o => o.cls === 'While')!;
+    const caught = loop.slots.body as string;
+    const loose = breaks.filter(b => b !== caught);
+
+    it('uncaught3 has three breaks, one inside the loop', () => {
+        expect(breaks.length).toBe(3);
+        expect(breaks).toContain(caught);
+        expect(loose.length).toBe(2);
+    });
+
+    it('compile: one exit-uncaught per loose break, on the raising item, and no no-equation for them', () => {
+        const c = compileOpsem(FRAG3, mm3, objects);
+        expect(c.ok).toBe(false);
+        expect(c.program).toBeUndefined();
+        const errs = c.diagnostics.filter(d => d.severity === 'error');
+        expect(errs.map(d => [d.code, d.object, d.message])).toEqual(loose.map(id => ['exit-uncaught', id, `uncaught 'break' from ${id}: no enclosing fragment catches it`]));
+        for (const d of errs) expect(FRAG3.slice(d.span!.start, d.span!.end)).toBe('b -> break');
+        expect(c.diagnostics.some(d => d.code === 'no-equation')).toBe(false);
+        // The language warnings stay.
+        expect(c.diagnostics.filter(d => d.severity === 'warning').map(d => d.code)).toEqual(['exit-escape', 'exit-escape']);
+    });
+
+    it('the hand-written core shows what the check replaces: the generic no-equation on the Program', () => {
+        const c = compileOpsem(CORE3, mm3, objects);
+        expect(c.ok).toBe(false);
+        expect(c.diagnostics.map(d => [d.code, d.object])).toEqual(loose.map(() => ['no-equation', program.id]));
+    });
+
+    it('an object that carries its line gets it in the message', () => {
+        const lineOf = (start: number): number => UNCAUGHT.slice(0, start).split('\n').length;
+        const spans = new Map(parsedModel.spans.map(sp => [sp.id, sp.start]));
+        const withLines = objects.map(o => ({ ...o, line: lineOf(spans.get(o.id)!) }));
+        const c = compileOpsem(FRAG3, mm3, withLines);
+        expect(c.diagnostics.filter(d => d.code === 'exit-uncaught').map(d => d.message)).toEqual([
+            `uncaught 'break' from ${loose[0]} (line 5 of the model): no enclosing fragment catches it`,
+            `uncaught 'break' from ${loose[1]} (line 5 of the model): no enclosing fragment catches it`,
+        ]);
+    });
+
+    it('the pure check: nothing on loop3, nothing on a text without exits', () => {
+        const sugar = desugarOpsem(parsed(FRAG3), mm3);
+        expect(opsemUncaughtExits(sugar, mm3, MODELS3['loop3.tiny'])).toEqual({ diagnostics: [], generic: [] });
+        expect(opsemUncaughtExits(sugar, mm3, objects).diagnostics.length).toBe(2);
+        expect(opsemUncaughtExits(desugarOpsem(parsed(FRAG), mm), mm, MODELS['gcd2.tiny'])).toEqual({ diagnostics: [], generic: [] });
     });
 });
