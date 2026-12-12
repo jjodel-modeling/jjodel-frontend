@@ -323,3 +323,105 @@ export function opsemPatchSetEffects(text: string, spec: OpsemSpec, at: OpsemPat
     if (span) return done({ start: span.start, end: span.end, text: `/ ${e}` });
     return done({ start: anchor, end: anchor, text: ` / ${e}` });
 }
+
+/** An exit name, as `raises` declares it: one identifier that is not a keyword. */
+function checkExitName(name: string): string | undefined {
+    if (name === '') return 'an empty exit name';
+    const { spec, errors } = parseOpsem(`fragment Z ${PROBE_BINDER} raises ${name} { }`);
+    const frag = spec.decls[0];
+    if (errors.length > 0 || frag?.k !== 'fragment' || frag.raises.length !== 1 || frag.raises[0] !== name) return `'${name}' does not read as an exit name`;
+    return undefined;
+}
+
+/** A test expression, as `x -> test e { ... }` reads it. */
+function checkTestExpr(expr: string): string | undefined {
+    if (expr === '') return 'an empty test expression';
+    const item = probeItem(probeFragment(`${PROBE_BINDER} -> test ${expr} { true -> final false -> final }`), 'a test expression', expr);
+    if (typeof item === 'string') return item;
+    return item.k === 'test' ? undefined : `'${expr}' does not read as a test expression`;
+}
+
+/**
+ * Operation 7: turns a step into a test, `x -> test e { true -> T1 ; false -> T2 }`, on one line. The replacement runs
+ * from the step's target to its end, so the step's guard and effects go with it (a test takes no guard; its effects sit
+ * on the branches): the caller moves them first if it wants them kept.
+ */
+export function opsemPatchToTest(text: string, spec: OpsemSpec, at: OpsemPatchAddress, test: string, whenTrue: string, whenFalse: string): OpsemPatchResult {
+    if (at.branch !== undefined) return refuse('a branch of a test does not become a test');
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const { item } = found;
+    if (!isStep(item)) return refuse(`the item ${at.item} of ${at.fragment} is not a step`);
+    const e = test.trim(), t1 = whenTrue.trim(), t2 = whenFalse.trim();
+    const bad = checkTestExpr(e) ?? checkTarget(t1) ?? checkTarget(t2);
+    if (bad) return refuse(bad);
+    return done({ start: item.target.span.start, end: item.span.end, text: `test ${e} { true -> ${t1} ; false -> ${t2} }` });
+}
+
+/** Operation 8: replaces the expression of a test. */
+export function opsemPatchSetTest(text: string, spec: OpsemSpec, at: OpsemPatchAddress, test: string): OpsemPatchResult {
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const { item } = found;
+    if (item.k !== 'test') return refuse(`the item ${at.item} of ${at.fragment} is not a test`);
+    const e = test.trim();
+    const bad = checkTestExpr(e);
+    if (bad) return refuse(bad);
+    return done({ start: item.testSpan.start, end: item.testSpan.end, text: e });
+}
+
+/** Operation 9: adds a catch `E(x.f) -> T` at the end of the fragment of `cls`; some fragment must raise `E`. */
+export function opsemPatchAddCatch(text: string, spec: OpsemSpec, cls: string, exit: string, slot: string, target: string): OpsemPatchResult {
+    const frag = fragmentOf(spec, cls);
+    if (typeof frag === 'string') return refuse(frag);
+    const x = exit.trim(), s = slot.trim(), t = target.trim();
+    const bad = checkExitName(x) ?? checkSlot(s) ?? checkTarget(t);
+    if (bad) return refuse(bad);
+    if (!spec.decls.some(d => d.k === 'fragment' && d.raises.includes(x))) {
+        return refuse(`the exit ${x} is raised by no fragment: raise it from a step first`);
+    }
+    return done(insertItem(text, frag, `${x}(${s}) -> ${t}`));
+}
+
+/**
+ * Operation 10: raises the exit `E` from a step (or a test's branch): retargets it to `E`, and adds `E` to the `raises`
+ * of its fragment when the head does not have it: ` raises E` after the binder, or `, E` after the last raised exit.
+ */
+export function opsemPatchRaise(text: string, spec: OpsemSpec, at: OpsemPatchAddress, exit: string): OpsemPatchResult {
+    const found = arcOrBranchOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const { frag, item, part } = found;
+    if (item.source.k !== 'binder') return refuse(`the item ${at.item} of ${at.fragment} is not a step: only a step raises an exit`);
+    const x = exit.trim();
+    const bad = checkExitName(x);
+    if (bad) return refuse(bad);
+    if (x === frag.binder) return refuse(`the exit cannot be named ${x}: it is the binder of ${frag.cls}`);
+    const retarget: OpsemPatchReplacement = { start: part.target.span.start, end: part.target.span.end, text: x };
+    if (frag.raises.includes(x)) return done(retarget);
+    const end = frag.head.end;
+    return done({ start: end, end, text: frag.raises.length === 0 ? ` raises ${x}` : `, ${x}` }, retarget);
+}
+
+/**
+ * Operation 11: adds an empty fragment `fragment C x {` / `}` for a class that has none: after the last fragment, past
+ * the end of the line of its `}` (a comment there stays with it), behind a blank line; at the end of a text that has no
+ * fragment.
+ */
+export function opsemPatchAddFragment(text: string, spec: OpsemSpec, cls: string, binder: string): OpsemPatchResult {
+    const c = cls.trim(), b = binder.trim();
+    const probe = parseOpsem(`fragment ${c} ${b} { }`);
+    const head = probe.spec.decls[0];
+    if (probe.errors.length > 0 || head?.k !== 'fragment' || head.cls !== c || head.binder !== b) {
+        return refuse(`'fragment ${c} ${b}' does not read as the head of a fragment`);
+    }
+    const frags = spec.decls.filter((d): d is Fragment => d.k === 'fragment');
+    if (frags.some(f => f.cls === c)) return refuse(`the class ${c} has a fragment already`);
+    const block = `fragment ${c} ${b} {\n}`;
+    if (frags.length > 0) {
+        const at = lineEnd(text, Math.max(...frags.map(f => f.span.end)));
+        return done({ start: at, end: at, text: `\n\n${block}` });
+    }
+    if (text.length === 0) return done({ start: 0, end: 0, text: `${block}\n` });
+    const nl = text.endsWith('\n');
+    return done({ start: text.length, end: text.length, text: `${nl ? '\n' : '\n\n'}${block}${nl ? '\n' : ''}` });
+}

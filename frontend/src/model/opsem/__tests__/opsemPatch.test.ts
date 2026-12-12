@@ -13,8 +13,8 @@ import { inverseEbnf } from '../../../codegen/textual/ebnfInverse';
 import { lintOpsem } from '../opsemCompile';
 import { parseOpsem } from '../opsemParse';
 import {
-    opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete, opsemPatchRetarget, opsemPatchSetEffects,
-    opsemPatchSetGuard,
+    opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete,
+    opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchToTest,
 } from '../opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchReplacement, OpsemPatchResult } from '../opsemPatch';
 import type { OpsemDecl, OpsemSpec } from '../opsemTypes';
@@ -88,13 +88,13 @@ function itemFrom(binder: string, itemText: string): unknown {
 /**
  * Applies the operation and checks the three properties of the slice: the result parses; the parsed spec equals the
  * original but for the items of `cls`, which become `items(original items)`; the text outside the replaced ranges is
- * unchanged. Comments and blank lines are kept unless `dropsLines`.
+ * unchanged. Comments and blank lines are kept unless `dropsLines`. `raises`, when given, is the fragment's new list.
  */
-function check(text: string, r: OpsemPatchResult, cls: string, items: (old: unknown[]) => unknown[], dropsLines = false): string {
+function check(text: string, r: OpsemPatchResult, cls: string, items: (old: unknown[]) => unknown[], dropsLines = false, raises?: string[]): string {
     const reps = ok(r);
     const out = applied(text, reps);
     const a = strip(spec(text)), b = strip(spec(out));
-    const expected = { decls: a.decls.map((d: any) => (d.k === 'fragment' && d.cls === cls ? { ...d, items: items(d.items) } : d)) };
+    const expected = { decls: a.decls.map((d: any) => (d.k === 'fragment' && d.cls === cls ? { ...d, items: items(d.items), ...(raises ? { raises } : {}) } : d)) };
     expect(b).toEqual(expected);
     const o = outside(text, out, reps);
     expect(o.after).toBe(o.before);
@@ -347,5 +347,135 @@ describe('operation 6: the effects of a step or a branch', () => {
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Block', item: 0 }, 'pc := k'))).toMatch(/does not read as an effect list/);
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Block', item: 0 }, undefined))).toBe('the step has no effects to remove');
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'While', item: 0, branch: false }, undefined))).toBe('the branch has no effects to remove');
+    });
+});
+
+describe('operation 7: a step becomes a test', () => {
+    it('replaces the target to the end of the step with a one-line test', () => {
+        const out = check(T2, opsemPatchToTest(T2, spec(T2), { fragment: 'Block', item: 0 }, 'true', 'k.stmts', 'final'), 'Block',
+            replaceAt(0, itemFrom('k', 'k -> test true { true -> k.stmts ; false -> final }')));
+        expect(out).toContain('fragment Block k {\n  k -> test true { true -> k.stmts ; false -> final }\n  final(k.stmts) -> final\n}');
+        noSyntaxError(out);
+    });
+
+    it('the step\'s effects go with its tail', () => {
+        const out = check(T2, opsemPatchToTest(T2, spec(T2), { fragment: 'Assign', item: 0 }, 'eval(a.value) < 3', 'final', 'done'), 'Assign',
+            replaceAt(0, itemFrom('a', 'a -> test eval(a.value) < 3 { true -> final false -> done }')));
+        expect(out).toContain('  a -> test eval(a.value) < 3 { true -> final ; false -> done }\n}');
+    });
+
+    it('refuses a structural arc, a test, a branch, a bad expression or target', () => {
+        const s = spec(T2);
+        expect(refused(opsemPatchToTest(T2, s, { fragment: 'Block', item: 1 }, 'true', 'final', 'done'))).toBe('the item 1 of Block is not a step');
+        expect(refused(opsemPatchToTest(T2, s, { fragment: 'While', item: 0 }, 'true', 'final', 'done'))).toBe('the item 0 of While is not a step');
+        expect(refused(opsemPatchToTest(T2, s, { fragment: 'While', item: 0, branch: true }, 'true', 'final', 'done'))).toBe('a branch of a test does not become a test');
+        expect(refused(opsemPatchToTest(T2, s, { fragment: 'Block', item: 0 }, '(a', 'final', 'done'))).toMatch(/does not read as a test expression/);
+        expect(refused(opsemPatchToTest(T2, s, { fragment: 'Block', item: 0 }, 'true', '', 'done'))).toBe('an empty target');
+    });
+});
+
+describe('operation 8: the expression of a test', () => {
+    it('replaces the test expression only, and back', () => {
+        const at = { fragment: 'While', item: 0 };
+        const out = check(T2, opsemPatchSetTest(T2, spec(T2), at, '!eval(w.cond) & true'), 'While',
+            replaceAt(0, itemFrom('w', 'w -> test !eval(w.cond) & true { true -> w.body false -> final }')));
+        expect(out).toContain('  w -> test !eval(w.cond) & true {\n    true  -> w.body\n');
+        noSyntaxError(out);
+        expect(applied(out, ok(opsemPatchSetTest(out, spec(out), at, 'eval(w.cond)')))).toBe(T2);
+    });
+
+    it('refuses an item that is not a test, and an empty expression', () => {
+        expect(refused(opsemPatchSetTest(T2, spec(T2), { fragment: 'Assign', item: 0 }, 'true'))).toBe('the item 0 of Assign is not a test');
+        expect(refused(opsemPatchSetTest(T2, spec(T2), { fragment: 'If', item: 0 }, ' '))).toBe('an empty test expression');
+    });
+});
+
+describe('operation 9: add a catch', () => {
+    it('inserts E(x.f) -> T at the end of the fragment', () => {
+        const out = check(T3, opsemPatchAddCatch(T3, spec(T3), 'If', 'break', 'i.then', 'final'), 'If', plus(itemFrom('i', 'break(i.then) -> final')));
+        expect(out).toContain('  final(i.else) -> final\n  break(i.then) -> final\n}');
+        const back = applied(out, ok(opsemPatchDelete(out, spec(out), { fragment: 'If', item: 3 })));
+        expect(back).toBe(T3);
+    });
+
+    it('refuses an exit raised by no fragment, and a name that is not an exit name', () => {
+        expect(refused(opsemPatchAddCatch(T3, spec(T3), 'If', 'ret', 'i.then', 'final'))).toBe('the exit ret is raised by no fragment: raise it from a step first');
+        expect(refused(opsemPatchAddCatch(T2, spec(T2), 'While', 'break', 'w.body', 'final'))).toBe('the exit break is raised by no fragment: raise it from a step first');
+        expect(refused(opsemPatchAddCatch(T3, spec(T3), 'If', 'final', 'i.then', 'final'))).toBe("'final' does not read as an exit name");
+        expect(refused(opsemPatchAddCatch(T3, spec(T3), 'If', 'a b', 'i.then', 'final'))).toBe("'a b' does not read as an exit name");
+    });
+});
+
+describe('operation 10: raise an exit from a step', () => {
+    it('on a fragment without raises: two replacements, raises E after the binder', () => {
+        const r = opsemPatchRaise(T3, spec(T3), { fragment: 'Assign', item: 0 }, 'ret');
+        expect(ok(r)).toHaveLength(2);
+        const out = check(T3, r, 'Assign', replaceAt(0, itemFrom('a', 'a -> ret / a.target.[value] := eval(a.value)')), false, ['ret']);
+        expect(out).toContain('fragment Assign a raises ret {\n  a -> ret / a.target');
+    });
+
+    it('on a fragment that raises another exit: , E after the last one', () => {
+        const r = opsemPatchRaise(T3, spec(T3), { fragment: 'Break', item: 0 }, 'stop');
+        expect(ok(r)).toHaveLength(2);
+        const out = check(T3, r, 'Break', replaceAt(0, itemFrom('b', 'b -> stop')), false, ['break', 'stop']);
+        expect(out).toContain('fragment Break b raises break, stop {\n  b -> stop                       -- a step');
+    });
+
+    it('with the exit already raised: one replacement, the retarget', () => {
+        const away = applied(T3, ok(opsemPatchRetarget(T3, spec(T3), { fragment: 'Break', item: 0 }, 'final')));
+        const r = opsemPatchRaise(away, spec(away), { fragment: 'Break', item: 0 }, 'break');
+        expect(ok(r)).toHaveLength(1);
+        expect(applied(away, ok(r))).toBe(T3);
+    });
+
+    it('from a branch of a test', () => {
+        const out = check(T3, opsemPatchRaise(T3, spec(T3), { fragment: 'If', item: 0, branch: false }, 'ret'), 'If',
+            replaceAt(0, itemFrom('i', 'i -> test eval(i.cond) { true -> i.then false -> ret }')), false, ['ret']);
+        expect(out).toContain('fragment If i raises ret {');
+    });
+
+    it('refuses a structural arc, the binder as exit name, a keyword', () => {
+        expect(refused(opsemPatchRaise(T3, spec(T3), { fragment: 'While', item: 1 }, 'ret'))).toBe('the item 1 of While is not a step: only a step raises an exit');
+        expect(refused(opsemPatchRaise(T3, spec(T3), { fragment: 'Break', item: 0 }, 'b'))).toBe('the exit cannot be named b: it is the binder of Break');
+        expect(refused(opsemPatchRaise(T3, spec(T3), { fragment: 'Break', item: 0 }, 'done'))).toBe("'done' does not read as an exit name");
+    });
+});
+
+describe('operation 11: add a fragment', () => {
+    const EMPTY = { k: 'fragment', cls: 'Skip', binder: 's', raises: [], items: [] };
+
+    it('after the last fragment, behind a blank line; a step then goes in it', () => {
+        const reps = ok(opsemPatchAddFragment(T2, spec(T2), 'Skip', 's'));
+        const out = applied(T2, reps);
+        expect(out).toBe(`${T2.replace(/\n$/, '')}\n\nfragment Skip s {\n}${T2.endsWith('\n') ? '\n' : ''}`);
+        expect(strip(spec(out)).decls).toEqual([...strip(spec(T2)).decls, EMPTY]);
+        const o = outside(T2, out, reps);
+        expect(o.after).toBe(o.before);
+        expect(comments(out)).toEqual(comments(T2));
+        expect(blankLines(out)).toBeGreaterThanOrEqual(blankLines(T2));
+        noSyntaxError(out);
+        const step = applied(out, ok(opsemPatchAddStep(out, spec(out), 'Skip', 'final')));
+        expect(step).toContain('fragment Skip s {\n  s -> final\n}');
+    });
+
+    it('at the end of tiny2.opsem, which has no fragment', () => {
+        const core = file('tiny2/tiny2.opsem');
+        const out = applied(core, ok(opsemPatchAddFragment(core, spec(core), 'Skip', 's')));
+        expect(out.startsWith(core)).toBe(true);
+        expect(out.slice(core.length)).toBe(core.endsWith('\n') ? '\nfragment Skip s {\n}\n' : '\n\nfragment Skip s {\n}');
+        expect(strip(spec(out)).decls).toEqual([...strip(spec(core)).decls, EMPTY]);
+        expect(comments(out)).toEqual(comments(core));
+    });
+
+    it('past a comment on the line of the last }', () => {
+        const text = 'fragment A a { a -> final }  -- end\n';
+        expect(applied(text, ok(opsemPatchAddFragment(text, spec(text), 'B', 'b')))).toBe('fragment A a { a -> final }  -- end\n\nfragment B b {\n}\n');
+        expect(applied('', ok(opsemPatchAddFragment('', spec(''), 'B', 'b')))).toBe('fragment B b {\n}\n');
+    });
+
+    it('refuses a class that has a fragment, and a head that does not parse', () => {
+        expect(refused(opsemPatchAddFragment(T2, spec(T2), 'While', 'x'))).toBe('the class While has a fragment already');
+        expect(refused(opsemPatchAddFragment(T2, spec(T2), 'Skip', 'final'))).toBe("'fragment Skip final' does not read as the head of a fragment");
+        expect(refused(opsemPatchAddFragment(T2, spec(T2), 'Skip s', 't'))).toBe("'fragment Skip s t' does not read as the head of a fragment");
     });
 });
