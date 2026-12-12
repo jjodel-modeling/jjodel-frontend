@@ -91,7 +91,14 @@ export type OpsemDecl =
         readonly k: 'state'; readonly cls: string; readonly binder: string; readonly name: string;
         readonly domain: OpsemDomain; readonly init?: OpsemExpr; readonly where: readonly OpsemDomainEq[]; readonly at: OpsemLoc;
     }
-    | { readonly k: 'attr'; readonly name: string; readonly block: boolean; readonly cls: string; readonly binder: string; readonly body: OpsemExpr; readonly at: OpsemLoc }
+    /**
+     * `slot`: an owner equation `attr f(C x . feature [child])` (P-2026-12-12-1305): the value for an object sitting in
+     * the containment `feature` of an owner of class `C`, bound to `binder`; `child` binds that object. Never with `block`.
+     */
+    | {
+        readonly k: 'attr'; readonly name: string; readonly block: boolean; readonly cls: string; readonly binder: string; readonly body: OpsemExpr; readonly at: OpsemLoc;
+        readonly slot?: string; readonly child?: string;
+    }
     | { readonly k: 'eval'; readonly cls: string; readonly binder?: string; readonly body: OpsemExpr; readonly at: OpsemLoc }
     /**
      * `index`: 1-based, in text order among the rules. `span`: the declaration, from `rule` to its last effect;

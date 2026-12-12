@@ -120,6 +120,30 @@ describe('opsemParse', () => {
         expect(r.spec.decls.map(d => (d.k === 'state' ? d.domain.k : ''))).toEqual(['range', 'bool', 'call']);
         expect(parseOpsem('state V v .[x] : 3').errors.map(e => e.message)).toEqual(["expected 'bool', a range 'lo .. hi' or a domain function, found the end of the text"]);
     });
+
+    it('owner equations (P-2026-12-12-1305): C x . feature, with and without a child binder, a keyword as the feature', () => {
+        const r = parseOpsem('attr last(For f . step) = f\nattr next(Block k . stmts s) = s.following ?? next(k)\nattr next(If i . else) = next(i)\nattr g(C x) = x');
+        expect(r.errors).toEqual([]);
+        const attrs = r.spec.decls as readonly Extract<OpsemDecl, { k: 'attr' }>[];
+        expect(attrs.map(d => [d.name, d.block, d.cls, d.binder, d.slot, d.child, show(d.body)])).toEqual([
+            ['last', false, 'For', 'f', 'step', undefined, 'f'],
+            ['next', false, 'Block', 'k', 'stmts', 's', '(s.following ?? next(k))'],
+            ['next', false, 'If', 'i', 'else', undefined, 'next(i)'],
+            ['g', false, 'C', 'x', undefined, undefined, 'x'],
+        ]);
+        // A class equation carries neither field, so it is the same object as before the owner form.
+        expect('slot' in attrs[3] || 'child' in attrs[3]).toBe(false);
+        expect(attrs[0].at).toMatchObject({ line: 1, col: 1 });
+    });
+
+    it('owner equations: block with a slot, a missing feature, a second word after the child are located errors', () => {
+        expect(parseOpsem('attr f(block C x . g) = 1').errors.map(e => [e.line, e.col, e.message])).toEqual([
+            [1, 18, "an owner equation takes no 'block': write attr f(C x . feature [child])"],
+        ]);
+        expect(parseOpsem('attr f(C x . ) = 1').errors.map(e => [e.col, e.message])).toEqual([[14, "expected a feature name, found ')'"]]);
+        expect(parseOpsem('attr f(C x . g c d) = 1').errors.map(e => [e.col, e.message])).toEqual([[18, "expected ')', found 'd'"]]);
+        expect(parseOpsem('attr f(C x . g done) = 1').errors.map(e => [e.col, e.message])).toEqual([[16, "expected a child binder or ')', found 'done'"]]);
+    });
 });
 
 type FragmentDecl = Extract<OpsemDecl, { k: 'fragment' }>;
