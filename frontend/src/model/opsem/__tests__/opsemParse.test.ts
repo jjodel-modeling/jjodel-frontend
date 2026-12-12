@@ -4,8 +4,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseOpsem } from '../opsemParse';
-import type { OpsemDecl, OpsemExpr } from '../opsemTypes';
+import type { OpsemDecl, OpsemExpr, OpsemFragEffect, OpsemFragItem, OpsemFragSource, OpsemFragTarget, OpsemSpan } from '../opsemTypes';
 import { tinyFile } from './tinyFixture';
 
 /** The expression as a compact string, for precedence and associativity. */
@@ -116,5 +119,248 @@ describe('opsemParse', () => {
         expect(r.errors).toEqual([]);
         expect(r.spec.decls.map(d => (d.k === 'state' ? d.domain.k : ''))).toEqual(['range', 'bool', 'call']);
         expect(parseOpsem('state V v .[x] : 3').errors.map(e => e.message)).toEqual(["expected 'bool', a range 'lo .. hi' or a domain function, found the end of the text"]);
+    });
+});
+
+type FragmentDecl = Extract<OpsemDecl, { k: 'fragment' }>;
+
+const showSource = (x: OpsemFragSource): string => {
+    switch (x.k) {
+        case 'initial': return 'initial';
+        case 'binder': return x.name;
+        case 'final': return `final(${x.slot.binder}.${x.slot.feature})`;
+        case 'exit': return `${x.name}(${x.slot.binder}.${x.slot.feature})`;
+    }
+};
+/** A named exit target prints as `^E`, so that it cannot be mistaken for the binder. */
+const showTarget = (x: OpsemFragTarget): string => {
+    switch (x.k) {
+        case 'binder': return x.name;
+        case 'slot': return `${x.slot.binder}.${x.slot.feature}`;
+        case 'final': case 'done': return x.k;
+        case 'exit': return `^${x.name}`;
+        case 'expr': return `{${show(x.expr)}}`;
+    }
+};
+const showEffects = (fs: readonly OpsemFragEffect[]): string => (fs.length === 0 ? '' : ` / ${fs.map(f => `${show(f.target)}.[${f.name}] := ${show(f.value)}`).join(', ')}`);
+const showItem = (it: OpsemFragItem): string => (it.k === 'arc'
+    ? `${showSource(it.source)} -> ${showTarget(it.target)}${it.guard ? ` [${show(it.guard)}]` : ''}${showEffects(it.effects)}`
+    : `${showSource(it.source)} -> test ${show(it.test)} { true -> ${showTarget(it.branches.true.target)}${showEffects(it.branches.true.effects)} ; false -> ${showTarget(it.branches.false.target)}${showEffects(it.branches.false.effects)} }`);
+
+const fragments = (decls: readonly OpsemDecl[]): FragmentDecl[] => decls.filter((d): d is FragmentDecl => d.k === 'fragment');
+const cut = (text: string, s: OpsemSpan | undefined): string => (s ? text.slice(s.start, s.end) : '<no span>');
+const sha = (text: string): string => createHash('sha256').update(JSON.stringify(parseOpsem(text))).digest('hex');
+
+/** Report discovery_2026-12-12_jjsem_fragment_form.md §2.3, verbatim. */
+const TINY_FRAGMENTS = `-- Tiny form 2 in fragments (P-2026-12-12-0036, proposal). Same metamodel: tiny2.ebnf.
+control Stmt
+start Program p
+
+state Decl v .[value] : domain(v.type) init v.init.value
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+
+eval BinaryExpr = case op of "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ; "<": eval(left) < eval(right) ; "==": eval(left) = eval(right) ; "&&": eval(left) & eval(right) ; "||": eval(left) | eval(right)
+eval UnaryExpr  = case op of "!": ! eval(operand) ; "-": - eval(operand)
+eval VarRef = var.[value]               eval IntLit = value
+
+fragment Program p {          -- a frame: Program is no position (R-OPS-22)
+  initial -> p.body
+  final(p.body) -> done
+}
+
+fragment Block k {
+  k -> k.stmts
+  final(k.stmts) -> final
+}
+
+fragment Assign a {
+  a -> final / a.target.[value] := eval(a.value)
+}
+
+fragment While w {
+  w -> test eval(w.cond) {
+    true  -> w.body
+    false -> final
+  }
+  final(w.body) -> w
+}
+
+fragment If i {
+  i -> test eval(i.cond) {
+    true  -> i.then
+    false -> i.else
+  }
+  final(i.then) -> final
+  final(i.else) -> final
+}
+`;
+
+const TINY2 = readFileSync(join(__dirname, 'fixtures', 'tiny2', 'tiny2.opsem'), 'utf8');
+const ENTRY_NEXT_EXIT = 'attr entry(block Stmt b) = b.first ?? next(b)\nattr next(Stmt s) = s.following ?? exit(s)\nattr exit(Stmt s) = done\nrule A a: pc = a -> pc := next(a), a.[entry] := 1';
+
+describe('opsemParse, the fragment form (P-2026-12-12-0125)', () => {
+    it('reads Tiny in fragments (report §2.3) with no issue: five fragments, state and eval as in tiny2.opsem', () => {
+        const r = parseOpsem(TINY_FRAGMENTS);
+        expect(r.errors).toEqual([]);
+        expect(r.spec.decls.map(d => d.k)).toEqual(['control', 'start', 'state', 'eval', 'eval', 'eval', 'eval', 'fragment', 'fragment', 'fragment', 'fragment', 'fragment']);
+        const start = r.spec.decls[1];
+        expect(start).toMatchObject({ k: 'start', cls: 'Program', binder: 'p', short: true });
+        expect(show((start as Extract<OpsemDecl, { k: 'start' }>).value)).toBe('initial(p)');
+        expect(fragments(r.spec.decls).map(f => [f.cls, f.binder, f.raises, f.items.map(showItem)])).toEqual([
+            ['Program', 'p', [], ['initial -> p.body', 'final(p.body) -> done']],
+            ['Block', 'k', [], ['k -> k.stmts', 'final(k.stmts) -> final']],
+            ['Assign', 'a', [], ['a -> final / a.target.[value] := eval(a.value)']],
+            ['While', 'w', [], ['w -> test eval(w.cond) { true -> w.body ; false -> final }', 'final(w.body) -> w']],
+            ['If', 'i', [], ['i -> test eval(i.cond) { true -> i.then ; false -> i.else }', 'final(i.then) -> final', 'final(i.else) -> final']],
+        ]);
+        // The kinds behind the strings: a binder target is not a named exit, a slot is not a binder.
+        const w = fragments(r.spec.decls)[3];
+        expect(w.items.map(i => [i.source.k, i.k === 'arc' ? i.target.k : `${i.branches.true.target.k}/${i.branches.false.target.k}`])).toEqual([['binder', 'slot/final'], ['final', 'binder']]);
+        // state and eval are those of tiny2.opsem, declaration for declaration.
+        const core = (decls: readonly OpsemDecl[]): string[] => decls.flatMap(d => (d.k === 'eval' ? [`eval ${d.cls}: ${show(d.body)}`]
+            : d.k === 'state' ? [`state ${d.cls} ${d.binder}.[${d.name}] ${d.domain.k} init ${show(d.init!)} where ${d.where.map(x => `${x.name}(${x.cls}${x.binder ? ` ${x.binder}` : ''}) ${x.domain.k}`).join('; ')}`] : []));
+        const tiny2 = parseOpsem(TINY2);
+        expect(core(r.spec.decls)).toEqual(core(tiny2.spec.decls));
+        expect(core(r.spec.decls)).toHaveLength(5);
+    });
+
+    it('spans of the While fragment slice back to the written text', () => {
+        const r = parseOpsem(TINY_FRAGMENTS);
+        const w = fragments(r.spec.decls).find(f => f.cls === 'While')!;
+        const from = TINY_FRAGMENTS.indexOf('fragment While w');
+        expect(cut(TINY_FRAGMENTS, w.span)).toBe(TINY_FRAGMENTS.slice(from, TINY_FRAGMENTS.indexOf('\n}', from) + 2));
+        expect(cut(TINY_FRAGMENTS, w.head)).toBe('fragment While w');
+        expect(cut(TINY_FRAGMENTS, w.close)).toBe('}');
+        const [test, wiring] = w.items;
+        if (test.k !== 'test' || wiring.k !== 'arc') throw new Error('While: a test, then an arc');
+        expect(cut(TINY_FRAGMENTS, test.span)).toBe('w -> test eval(w.cond) {\n    true  -> w.body\n    false -> final\n  }');
+        expect(cut(TINY_FRAGMENTS, test.source.span)).toBe('w');
+        expect(cut(TINY_FRAGMENTS, test.testSpan)).toBe('eval(w.cond)');
+        expect(cut(TINY_FRAGMENTS, test.branches.true.span)).toBe('true  -> w.body');
+        expect(cut(TINY_FRAGMENTS, test.branches.false.span)).toBe('false -> final');
+        expect(cut(TINY_FRAGMENTS, test.branches.true.target.span)).toBe('w.body');
+        expect(cut(TINY_FRAGMENTS, test.branches.false.target.span)).toBe('final');
+        expect(cut(TINY_FRAGMENTS, wiring.span)).toBe('final(w.body) -> w');
+        expect(cut(TINY_FRAGMENTS, wiring.source.span)).toBe('final(w.body)');
+        expect(cut(TINY_FRAGMENTS, wiring.target.span)).toBe('w');
+        const assign = fragments(r.spec.decls).find(f => f.cls === 'Assign')!.items[0];
+        if (assign.k !== 'arc') throw new Error('Assign: an arc');
+        expect(cut(TINY_FRAGMENTS, assign.effectsSpan)).toBe('/ a.target.[value] := eval(a.value)');
+        expect(cut(TINY_FRAGMENTS, assign.effects[0].span)).toBe('a.target.[value] := eval(a.value)');
+    });
+
+    it('raises, a catch, a guard, effects, a computed target, a raise, and ; between items', () => {
+        const text = 'fragment Loop w raises break, continue {\n'
+            + '  w -> w.body [x.[n] < 3] / x.[n] := x.[n] + 1, w.[k] := 0\n'
+            + '  w -> { initial(g.target) } ; final(w.body) -> w\n'
+            + '  break(w.body) -> final\n'
+            + '  continue(w.body) -> w;\n'
+            + '  w -> break\n'
+            + '}\ncontrol Stmt';
+        const r = parseOpsem(text);
+        expect(r.errors).toEqual([]);
+        expect(r.spec.decls.map(d => d.k)).toEqual(['fragment', 'control']);
+        const f = r.spec.decls[0] as FragmentDecl;
+        expect(f.raises).toEqual(['break', 'continue']);
+        expect(cut(text, f.head)).toBe('fragment Loop w raises break, continue');
+        expect(f.items.map(showItem)).toEqual([
+            'w -> w.body [(x.[n] < 3)] / x.[n] := (x.[n] + 1), w.[k] := 0',
+            'w -> {initial(g.target)}',
+            'final(w.body) -> w',
+            'break(w.body) -> final',
+            'continue(w.body) -> w',
+            'w -> ^break',
+        ]);
+        expect(f.items.map(i => `${i.source.k}>${i.k === 'arc' ? i.target.k : 'test'}`)).toEqual([
+            'binder>slot', 'binder>expr', 'final>binder', 'exit>final', 'exit>binder', 'binder>exit',
+        ]);
+        const [guarded, computed] = f.items;
+        if (guarded.k !== 'arc' || computed.k !== 'arc') throw new Error('arcs');
+        expect(cut(text, guarded.guardSpan)).toBe('[x.[n] < 3]');
+        expect(cut(text, guarded.effectsSpan)).toBe('/ x.[n] := x.[n] + 1, w.[k] := 0');
+        expect(guarded.effects.map(e => cut(text, e.span))).toEqual(['x.[n] := x.[n] + 1', 'w.[k] := 0']);
+        expect(cut(text, guarded.span)).toBe('w -> w.body [x.[n] < 3] / x.[n] := x.[n] + 1, w.[k] := 0');
+        expect(cut(text, computed.target.span)).toBe('{ initial(g.target) }');
+        expect(cut(text, computed.span)).toBe('w -> { initial(g.target) }');
+    });
+
+    describe('errors carry a span, and the declarations after them are read', () => {
+        const one = (text: string): { message: string; span: string; decls: string[] } => {
+            const r = parseOpsem(text);
+            expect(r.errors).toHaveLength(1);
+            return { message: r.errors[0].message, span: cut(text, r.errors[0].span), decls: r.spec.decls.map(d => d.k) };
+        };
+
+        it('a guard on an arc from initial', () => {
+            expect(one('fragment A a {\n  initial -> a.body [a.[n] < 3]\n}\ncontrol Stmt')).toEqual({
+                message: "a guard on a structural arc: an arc from 'initial' carries no guard and no effect", span: '[a.[n] < 3]', decls: ['control'],
+            });
+        });
+
+        it('an effect on an arc from final(slot)', () => {
+            expect(one('fragment A a {\n  final(a.body) -> final / a.[n] := 1\n}\ncontrol Stmt')).toEqual({
+                message: "an effect on a structural arc: an arc from 'final(...)' carries no guard and no effect", span: '/ a.[n] := 1', decls: ['control'],
+            });
+        });
+
+        it('a guard on a catch E(slot)', () => {
+            expect(one('fragment A a raises e {\n  e(a.body) -> final [true] / a.[n] := 1\n}\ncontrol Stmt')).toEqual({
+                message: 'a guard on a structural arc: an arc from a named exit carries no guard and no effect', span: '[true]', decls: ['control'],
+            });
+        });
+
+        it('a test with a missing branch', () => {
+            expect(one('fragment A a {\n  a -> test eval(a.c) { true -> final }\n}\ncontrol Stmt')).toEqual({
+                message: "the test has no 'false' branch", span: 'test eval(a.c) { true -> final }', decls: ['control'],
+            });
+        });
+
+        it('a test with a repeated branch', () => {
+            expect(one('fragment A a {\n  a -> test eval(a.c) { true -> final ; true -> a.body ; false -> final }\n}\ncontrol Stmt')).toEqual({
+                message: "the test has a second 'true' branch", span: 'true -> a.body', decls: ['control'],
+            });
+        });
+
+        it('an unclosed fragment, before the next declaration and at the end of the text', () => {
+            expect(one('fragment A a {\n  a -> final\nrule A a: pc = a -> pc := done')).toEqual({
+                message: "the fragment A a is not closed: expected '}', found 'rule'", span: 'fragment A a {\n  a -> final', decls: ['rule'],
+            });
+            expect(parseOpsem('fragment A a {\n  a -> final\nrule A a: pc = a -> pc := done').spec.decls[0]).toMatchObject({ k: 'rule', index: 1 });
+            expect(one('control Stmt\nfragment A a { a -> final')).toEqual({
+                message: "the fragment A a is not closed: expected '}', found the end of the text", span: 'fragment A a { a -> final', decls: ['control'],
+            });
+        });
+
+        it("'pc :=' is no effect of a fragment", () => {
+            expect(one('fragment A a { a -> final / pc := a }\ncontrol Stmt')).toMatchObject({ span: 'pc := a', decls: ['control'] });
+        });
+    });
+
+    it('the .opsem fixtures parse exactly as before the fragment form (hashes taken at the start of P-2026-12-12-0125)', () => {
+        const tiny = tinyFile('tiny.opsem');
+        for (const [text, hash, counts, rules] of [
+            [tiny, '0f7f521c2fea72e04f1bb8892eb617c02f181457444e1c06e2e7f023aa097c34', { control: 1, start: 1, state: 1, attr: 3, eval: 11, rule: 6 }, ['1 Assign', '2 While', '3 While', '4 If', '5 If', '6 Skip']],
+            [TINY2, '67c366b7ae845c61335b1b4219222346c7c7928619aa65491ff1d8112cb44f1c', { control: 1, start: 1, state: 1, attr: 3, eval: 4, rule: 6 }, ['1 Block', '2 Assign', '3 While', '4 While', '5 If', '6 If']],
+        ] as const) {
+            const r = parseOpsem(text);
+            expect(r.errors).toEqual([]);
+            expect(r.spec.decls.reduce((m: Record<string, number>, d) => ({ ...m, [d.k]: (m[d.k] ?? 0) + 1 }), {})).toEqual(counts);
+            expect(r.spec.decls.flatMap(d => (d.k === 'rule' ? [`${d.index} ${d.cls}`] : []))).toEqual(rules);
+            expect(sha(text)).toBe(hash);
+        }
+    });
+
+    it('entry, next and exit stay free identifiers: a text naming attributes so parses as before', () => {
+        const r = parseOpsem(ENTRY_NEXT_EXIT);
+        expect(r.errors).toEqual([]);
+        expect(r.spec.decls.map(d => (d.k === 'attr' ? d.name : d.k))).toEqual(['entry', 'next', 'exit', 'rule']);
+        expect(sha(ENTRY_NEXT_EXIT)).toBe('cfe871ffc1740d4fc5f18d8772fa94c9cd48ee2ab41556c8df65093799e57613');
+    });
+
+    it('start keeps its long form; initial and final are calls in an expression, members after a dot', () => {
+        const r = parseOpsem('start P p = entry(p.body)\nattr f(C x) = initial(x.final) ?? final(x)');
+        expect(r.errors).toEqual([]);
+        expect(r.spec.decls[0]).not.toHaveProperty('short');
+        expect(show((r.spec.decls[1] as Extract<OpsemDecl, { k: 'attr' }>).body)).toBe('(initial(x.final) ?? final(x))');
     });
 });
