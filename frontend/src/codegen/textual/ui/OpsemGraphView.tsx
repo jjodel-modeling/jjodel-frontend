@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
 import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
@@ -24,8 +24,8 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
-import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
+import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
+import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
 
@@ -461,10 +461,15 @@ interface FragmentCardProps {
     readonly candidates?: ReadonlyMap<string, string> | null;
     /** The arc being retargeted, drawn dashed while the pick is pending. */
     readonly pendingEdge?: string | null;
+    /**
+     * P-2026-12-12-2255 (slice S8b-4): the label line or the pill a text box lies over: hidden (`visibility: hidden`, so
+     * nothing reflows) while the box is open. `head` is the first line of the label of `key`, `effects` its effects lines.
+     */
+    readonly boxed?: { readonly key: string; readonly line: 'head' | 'effects' | 'pill' } | null;
 }
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
@@ -510,6 +515,8 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
         onClick: (ev: ReactMouseEvent) => { ev.stopPropagation(); onPick?.(f.cls, key); },
         onKeyDown: (ev: ReactKeyboardEvent) => {
             if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            // P-2026-12-12-2255: Enter on the selected pill (or the line to it) is Edit test: it goes on to the view's keys.
+            if (ev.key === 'Enter' && selectedKey === key && /^(?:probe:)?test:\d+$/.test(key)) return;
             ev.preventDefault();
             ev.stopPropagation();
             onPick?.(f.cls, key);
@@ -608,10 +615,15 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             {sel && <rect className="opsem-graph__tag-box" x={e.label.x - e.label.w / 2} y={e.label.y - e.label.h / 2} width={e.label.w} height={e.label.h} rx={4} />}
                             {/* Left-aligned: the numeral opens the label, the effects line starts under it. */}
                             <text className="opsem-graph__label" x={e.label.x - e.label.w / 2 + LABEL_PAD} y={e.label.y - e.label.h / 2 + LINE_H - 1} textAnchor="start">
-                                {e.lines.map((line, i) => (
-                                    <tspan key={i} x={e.label!.x - e.label!.w / 2 + LABEL_PAD} dy={i === 0 ? 0 : LINE_H}
-                                           className={line.write ? 'opsem-graph__label-write' : undefined}>{line.text}</tspan>
-                                ))}
+                                {e.lines.map((line, i) => {
+                                    // P-2026-12-12-2255: the line a text box lies over is hidden under it, in place.
+                                    const under = boxed?.key === e.key && ((boxed.line === 'head' && i === 0) || (boxed.line === 'effects' && line.write));
+                                    const cls = [line.write ? 'opsem-graph__label-write' : '', under ? 'opsem-frag__boxed' : ''].filter(Boolean).join(' ');
+                                    return (
+                                        <tspan key={i} x={e.label!.x - e.label!.w / 2 + LABEL_PAD} dy={i === 0 ? 0 : LINE_H}
+                                               className={cls || undefined}>{line.text}</tspan>
+                                    );
+                                })}
                             </text>
                         </g>
                     );
@@ -633,7 +645,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             <g key={key} data-node={key} className={fragNodeClass('test') + nodeClass(key)} {...nodeProps(key, `the test ${t?.test ?? n.label}`)}>
                                 <title>{`test of ${f.binder}: ${t?.test ?? n.label}; a branch is taken, pc never rests here`}</title>
                                 <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
-                                <text className="opsem-graph__test-text" x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
+                                <text className={'opsem-graph__test-text' + (boxed?.line === 'pill' && boxed.key === key ? ' opsem-frag__boxed' : '')} x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
@@ -710,6 +722,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
 const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
     catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
+    guard: 'bi-funnel', effects: 'bi-pencil', 'to-test': 'bi-signpost-2', 'edit-test': 'bi-input-cursor-text',
 };
 
 /**
@@ -734,7 +747,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const lock = onPatch ? locked : 'The cards are read-only here';
     const ctx = useMemo<OpsemEditCtx>(() => ('error' in built
         ? { text, spec: null, fragments: [], cards: new Map(), locked: lock }
-        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm }), [built, text, lock, mm]);
+        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired }), [built, text, lock, mm]);
     const [edit, setEdit] = useState<OpsemEditState>(OPSEM_EDIT_IDLE);
     const editRef = useRef(edit);
     const ctxRef = useRef(ctx);
@@ -743,6 +756,15 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     onPatchRef.current = onPatch;
     const rootRef = useRef<HTMLDivElement>(null);
     const cardEls = useRef(new Map<string, HTMLElement>());
+    /** P-2026-12-12-2255: the focus on the selected arc, pill or node when it takes one, else on the view. */
+    const focusSelected = useCallback((): void => {
+        const root = rootRef.current;
+        if (!root) return;
+        const sel = editRef.current.selected;
+        const card = sel ? cardEls.current.get(sel.card) : undefined;
+        const el = sel ? card?.querySelector<SVGElement>(`[data-edge="${CSS.escape(sel.key)}"][tabindex], [data-node="${CSS.escape(sel.key)}"][tabindex]`) : null;
+        (el ?? root).focus({ preventScroll: true });
+    }, []);
     // The patch the next parse comes from, and the card it was made on.
     const pending = useRef<{ readonly card: string; readonly patch: { readonly before: NonNullable<OpsemEditCtx['spec']>; readonly replacements: Extract<OpsemCardPatched, { ok: true }>['replacements']; readonly insert?: boolean } } | null>(null);
 
@@ -762,7 +784,11 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
             const p = step.patch;
             const r = apply(opsemEditPatchStep(p));
             if (!r.ok) run({ t: 'refused', reason: r.reason });
-            else pending.current = { card: opsemEditPatchCard(p), patch: { before: r.before, replacements: r.replacements, insert: opsemEditPatchInserts(p) } };
+            else {
+                pending.current = { card: opsemEditPatchCard(p), patch: { before: r.before, replacements: r.replacements, insert: opsemEditPatchInserts(p) } };
+                // P-2026-12-12-2255: a box whose text was applied closes.
+                run({ t: 'applied' });
+            }
         }
         return step;
     }, []);
@@ -780,9 +806,9 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
             const card = cardEls.current.get(editRef.current.selected?.card ?? p.card);
             const el = card?.querySelector<SVGElement>('.opsem-graph__edge--selected, .opsem-frag__selected') ?? card;
             el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            // The deleted arc took the focus with it: keep the keys of the view working.
+            // The deleted arc took the focus with it: keep the keys of the view working (P-2026-12-12-2255: on the selected thing).
             const root = rootRef.current;
-            if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+            if (root && !root.contains(document.activeElement)) focusSelected();
         });
     }, [ctx, run]);
 
@@ -797,16 +823,25 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     }, [edit.selected, onSelectSpan]);
 
     // A pick opening puts the focus on its first candidate button (the keyboard path); a pick or a menu closing gives it
-    // back to the view when it went with them, so Escape and the accelerators keep working.
-    const barMode = edit.pick ? 'pick' : edit.menu ? 'menu' : 'none';
+    // back to the view when it went with them, so Escape and the accelerators keep working. P-2026-12-12-2255: a text box
+    // opening takes the focus with its text selected; closing, it gives the focus back to the selected thing.
+    const openBox = edit.box && edit.box.op !== 'binder' ? edit.box : undefined;
+    const barMode = openBox ? `box:${openBox.op}:${openBox.card}:${openBox.key ?? ''}` : edit.pick ? 'pick' : edit.menu ? 'menu' : 'none';
     const lastMode = useRef(barMode);
+    // A box over a label mounts only once placeBox has measured its line, after this effect: the focus waits for it.
+    const boxFocus = useRef(false);
     useEffect(() => {
         const was = lastMode.current;
         lastMode.current = barMode;
         if (barMode === was) return;
         const root = rootRef.current;
         if (!root) return;
-        if (barMode === 'pick') root.querySelector<HTMLElement>('.opsem-frags__bar-target')?.focus({ preventScroll: true });
+        boxFocus.current = false;
+        if (barMode.startsWith('box:')) {
+            const input = root.querySelector<HTMLInputElement>('.opsem-frags__box-input');
+            if (input) { input.focus({ preventScroll: true }); input.select(); } else boxFocus.current = true;
+        } else if (was.startsWith('box:') && barMode === 'none') focusSelected();
+        else if (barMode === 'pick') root.querySelector<HTMLElement>('.opsem-frags__bar-target')?.focus({ preventScroll: true });
         else if (barMode === 'menu') root.querySelector<HTMLElement>('.opsem-frags__menu')?.focus({ preventScroll: true });
         else if (!root.contains(document.activeElement) || document.activeElement?.closest('.opsem-frags__bar')) root.focus({ preventScroll: true });
     }, [barMode]);
@@ -829,10 +864,71 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         anchorRef.current?.querySelector('.opsem-frags__menu-item--active')?.scrollIntoView({ block: 'nearest' });
     }, [edit.menu?.index]);
 
+    // P-2026-12-12-2255: a text box over a label or a pill is absolute in a zero-height anchor under the bar, laid over
+    // the cards at the client rect of the line it hides (not a foreignObject: a card clips its overflow, and a 160 px box
+    // near the right edge of a card would be cut). It follows the cards when they scroll.
+    const boxAnchorRef = useRef<HTMLDivElement>(null);
+    const [boxAt, setBoxAt] = useState<{ readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly hidden: boolean } | null>(null);
+    const placeBox = useCallback((): void => {
+        const b = editRef.current.box;
+        const anchor = boxAnchorRef.current, root = rootRef.current;
+        const card = b ? cardEls.current.get(b.card) : undefined;
+        if (!b || b.key === null || !anchor || !root || !card) { setBoxAt(null); return; }
+        const k = CSS.escape(b.key);
+        let r: DOMRect | null = null;
+        let below = false;
+        if (b.op === 'edit-test') r = card.querySelector(`[data-node="${k}"] rect`)?.getBoundingClientRect() ?? null;
+        else {
+            const hidden = [...card.querySelectorAll<SVGTSpanElement>(`.opsem-graph__tag[data-edge="${k}"] .opsem-frag__boxed`)].map(x => x.getBoundingClientRect());
+            if (hidden.length > 0) {
+                const top = Math.min(...hidden.map(x => x.top)), bottom = Math.max(...hidden.map(x => x.bottom));
+                const left = Math.min(...hidden.map(x => x.left)), right = Math.max(...hidden.map(x => x.right));
+                r = new DOMRect(left, top, right - left, bottom - top);
+            } else {
+                // Effects on a label that has none: under its head line; an arc with no label: on the middle of its line.
+                const head = card.querySelector(`.opsem-graph__tag[data-edge="${k}"] tspan`)?.getBoundingClientRect();
+                if (head) { r = head; below = true; }
+                else {
+                    const line = card.querySelector(`[data-edge="${k}"] .opsem-graph__line`)?.getBoundingClientRect();
+                    if (line) r = new DOMRect(line.left + line.width / 2 - 80, line.top + line.height / 2 - LINE_H / 2, 0, LINE_H);
+                }
+            }
+        }
+        if (!r) { setBoxAt(null); return; }
+        const a = anchor.getBoundingClientRect();
+        const body = root.querySelector('.opsem-frags')?.getBoundingClientRect();
+        const top = (below ? r.bottom : r.top) - a.top;
+        const height = Math.max(r.height, LINE_H + 4);
+        const hidden = body !== undefined && (a.top + top + height < body.top || a.top + top > body.bottom);
+        setBoxAt({ left: r.left - a.left, top, width: Math.max(r.width, 160), height, hidden });
+    }, []);
+    useLayoutEffect(() => { placeBox(); }, [edit.box?.op, edit.box?.card, edit.box?.key, ctx, fontsLoaded, placeBox]);
+    useEffect(() => {
+        if (!boxFocus.current || !boxAt) return;
+        const input = rootRef.current?.querySelector<HTMLInputElement>('.opsem-frags__box-input');
+        if (!input) return;
+        boxFocus.current = false;
+        input.focus({ preventScroll: true });
+        input.select();
+    }, [boxAt]);
+    useEffect(() => {
+        if (!edit.box || edit.box.key === null) return;
+        const scroller = rootRef.current?.querySelector('.opsem-frags');
+        scroller?.addEventListener('scroll', placeBox, { passive: true });
+        window.addEventListener('resize', placeBox);
+        return () => { scroller?.removeEventListener('scroll', placeBox); window.removeEventListener('resize', placeBox); };
+    }, [edit.box, placeBox]);
+
     const onKeyDown = (ev: ReactKeyboardEvent<HTMLDivElement>): void => {
         if (ev.key === 'Escape') { run({ t: 'escape' }); return; }
         const t = ev.target as HTMLElement;
         const inBox = t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+        // P-2026-12-12-2255: Enter on a selected pill (its own handler lets it through) is Edit test; not on a button or a menu.
+        if (ev.key === 'Enter' && !inBox && t.tagName !== 'BUTTON' && t.getAttribute('role') !== 'listbox') {
+            const before = editRef.current;
+            if (run({ t: 'key', key: 'Enter', inBox }).state !== before) ev.preventDefault();
+            return;
+        }
         // The accelerators of a selection (report §4.2): a plain letter; the reducer ignores it in a box, a menu, a pick.
         if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
             const before = editRef.current;
@@ -844,6 +940,20 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         if (run({ t: 'delete', inBox }).request) ev.preventDefault();
     };
     const bar = opsemEditBarView(edit, ctx);
+    /** P-2026-12-12-2255: the input of a text box; it keeps its own text, Enter applies it, Escape cancels. */
+    const boxInput = (b: OpsemEditBarBox, style?: CSSProperties) => (
+        <input key={`${b.op}:${b.card}:${b.key ?? ''}`} className="opsem-frags__box-input" type="text" defaultValue={b.text}
+               aria-label={b.label} placeholder={b.placeholder} spellCheck={false} autoComplete="off" aria-invalid={b.refusal !== null}
+               style={style} onClick={ev => ev.stopPropagation()}
+               onKeyDown={ev => {
+                   // The keys of a box are its own: none reaches the view's accelerators or the menu around it.
+                   ev.stopPropagation();
+                   if (ev.key === 'Enter') { ev.preventDefault(); run({ t: 'box-apply', text: ev.currentTarget.value }); }
+                   else if (ev.key === 'Escape') { ev.preventDefault(); run({ t: 'escape' }); }
+               }} />
+    );
+    const refusalOf = (b: OpsemEditBarBox) => (b.refusal === null ? null
+        : <span className="opsem-frags__box-refusal" role="alert" title={b.refusal}>{b.refusal}</span>);
     const opButton = (o: OpsemEditBarOp) => (
         <button key={o.op} type="button" data-op={o.op} disabled={o.disabled} title={o.title}
                 className={'opsem-frags__bar-button' + (edit.menu?.op === o.op ? ' opsem-frags__bar-button--open' : '')}
@@ -873,6 +983,18 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                         <button key={t} type="button" className="opsem-frags__bar-target opsem-frags__bar-target--other" title={`Pick ${t}, a slot the card does not draw`}
                                 onClick={() => run({ t: 'target', target: t })}>{t}</button>
                     ))}
+                    {/* P-2026-12-12-2255: a target computed by an expression, typed in a box of the bar. */}
+                    <button type="button" className="opsem-frags__bar-target opsem-frags__bar-target--computed" title={OPSEM_EDIT_COMPUTED_TITLE}
+                            onClick={() => run({ t: 'computed' })}>Computed</button>
+                </span>
+            )}
+            {/* P-2026-12-12-2255: the box of a computed target or of a new exit name, in the bar. */}
+            {bar.box?.where === 'bar' && (
+                <span className="opsem-frags__bar-box">
+                    {bar.box.op === 'computed' && <code aria-hidden="true">{'{'}</code>}
+                    {boxInput(bar.box)}
+                    {bar.box.op === 'computed' && <code aria-hidden="true">{'}'}</code>}
+                    {refusalOf(bar.box)}
                 </span>
             )}
             <span className="opsem-frags__bar-actions">
@@ -916,7 +1038,35 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                             {item}
                         </li>
                     ))}
+                    {/* P-2026-12-12-2255: the last entry of Raise, a new exit name typed in a box. */}
+                    {menu.more !== undefined && (
+                        <li id={`${menuId}-${menu.items.length}`} role="option" aria-selected={menu.index === menu.items.length}
+                            className={'opsem-frags__menu-item opsem-frags__menu-item--more' + (menu.index === menu.items.length ? ' opsem-frags__menu-item--active' : '')}
+                            onMouseDown={ev => ev.preventDefault()} onClick={() => run({ t: 'menu-choose', index: menu.items.length })}>
+                            {menu.more}
+                        </li>
+                    )}
+                    {/* P-2026-12-12-2255: the binder of the new fragment, prefilled with the initial of the class. */}
+                    {bar.box?.where === 'menu' && (
+                        <li role="none" className="opsem-frags__menu-binder">
+                            <span>binder</span>
+                            {boxInput(bar.box)}
+                            {refusalOf(bar.box)}
+                        </li>
+                    )}
                 </ul>
+            )}
+        </div>
+    );
+    // P-2026-12-12-2255: the box over a label or a pill, in its own zero-height anchor, so it moves no card.
+    const labelBox = bar.box && (bar.box.where === 'label' || bar.box.where === 'pill') ? bar.box : undefined;
+    const boxAnchor = (
+        <div ref={boxAnchorRef} className="opsem-frags__box-anchor">
+            {labelBox && boxAt && (
+                <div className="opsem-frags__box" style={{ left: boxAt.left, top: boxAt.top, visibility: boxAt.hidden ? 'hidden' : undefined }}>
+                    {boxInput(labelBox, { width: boxAt.width, height: boxAt.height })}
+                    {refusalOf(labelBox)}
+                </div>
             )}
         </div>
     );
@@ -949,6 +1099,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
             {editBar}
             {menuAnchor}
+            {boxAnchor}
             <div className="opsem-frags__body">
                 <div className="opsem-frags" aria-label="Fragments view: one control-flow fragment per class" onClick={() => run({ t: 'click', card: null, key: null })}>
                     {built.frags.fragments.map(f => {
@@ -959,6 +1110,8 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                                           takes={ctx.locked === null && mode.kind === 'editable'} onPick={onPick} spec={built.spec ?? null}
                                           candidates={pickCard?.cls === f.cls ? candidates : null}
                                           pendingEdge={edit.pick?.op === 'retarget' && edit.selected?.card === f.cls ? edit.selected.key : null}
+                                          boxed={labelBox?.card === f.cls && labelBox.key !== null
+                                              ? { key: labelBox.key, line: labelBox.op === 'edit-test' ? 'pill' : labelBox.op === 'effects' ? 'effects' : 'head' } : null}
                                           cardRef={el => { if (el) cardEls.current.set(f.cls, el); else cardEls.current.delete(f.cls); }} />
                         );
                     })}

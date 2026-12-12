@@ -763,3 +763,97 @@
         }
     }
 }
+
+// P-2026-12-12-2255 (JjSem fragment form, slice S8b-4): the text boxes. A box over a label or a pill is absolute in a
+// zero-height anchor under the bar, laid over the cards; the line it edits stays in place, hidden, so nothing reflows.
+// The boxes of the bar (a computed target, a new exit) sit in the bar's 30 px; the binder box closes the Add fragment menu.
+.opsem-frag__boxed {
+    visibility: hidden;
+}
+
+.opsem-frags__box-anchor {
+    position: relative;
+    flex: 0 0 0;
+    height: 0;
+    z-index: 6;
+}
+
+.opsem-frags__box {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+}
+
+.opsem-frags__box-input {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 22px;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-canvas-accent);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+
+    &:focus {
+        outline: none;
+        box-shadow: 0 0 0 2px var(--color-canvas-accent-subtle);
+    }
+
+    &[aria-invalid='true'] {
+        border-color: var(--color-error);
+    }
+}
+
+.opsem-frags__box-refusal {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    color: var(--color-error);
+    font-size: var(--text-xs);
+}
+
+.opsem-frags__bar-box {
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+
+    .opsem-frags__box-input {
+        width: 200px;
+    }
+}
+
+.opsem-frags__bar-target--computed {
+    border-style: dotted;
+    background: var(--color-bg-primary);
+    font-family: inherit;
+}
+
+.opsem-frags__menu-item--more {
+    border-top: 1px solid var(--color-border-secondary);
+    font-family: inherit;
+    font-style: italic;
+}
+
+.opsem-frags__menu-binder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border-top: 1px solid var(--color-border-secondary);
+    color: var(--color-text-tertiary);
+
+    .opsem-frags__box-input {
+        width: 100px;
+    }
+}
