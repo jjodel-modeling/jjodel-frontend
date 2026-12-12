@@ -647,3 +647,73 @@
         stroke: var(--color-canvas-accent-subtle);
     }
 }
+
+// P-2026-12-12-2148 (JjSem fragment form, slice S8b-3): a pending pick. The candidates of the card take the accent
+// outline, the other nodes fade; colours and outlines only, so nothing moves. The candidate buttons of the bar sit in
+// one row that scrolls sideways inside the bar's 30 px.
+.opsem-frag {
+    &__candidate rect,
+    &__candidate circle {
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2;
+        stroke-dasharray: 4 2;
+    }
+
+    &__dimmed {
+        opacity: 0.35;
+    }
+}
+
+.opsem-graph__edge--pending .opsem-graph__line {
+    stroke: var(--color-canvas-accent);
+    stroke-dasharray: 5 4;
+}
+
+.opsem-frags__bar {
+    &-picks {
+        flex: 0 1 auto;
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-width: 0;
+        max-width: 60%;
+        height: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        scrollbar-width: thin;
+    }
+
+    &-target {
+        flex: 0 0 auto;
+        height: 22px;
+        padding: 0 var(--space-2);
+        border: 1px solid var(--color-canvas-accent);
+        border-radius: var(--radius-sm);
+        background: var(--color-canvas-accent-subtle);
+        color: var(--color-text-primary);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: var(--color-bg-primary);
+        }
+
+        &--other {
+            border-style: dashed;
+            background: var(--color-bg-primary);
+        }
+    }
+
+    &-other {
+        flex: 0 0 auto;
+        color: var(--color-text-tertiary);
+    }
+
+    &-button--open {
+        color: var(--color-text-primary);
+        border-color: var(--color-canvas-accent);
+    }
+}

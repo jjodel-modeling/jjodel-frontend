@@ -20,12 +20,12 @@ import { opsemGraph } from '../../../model/opsem/opsemGraph';
 import type { OpsemGraph, OpsemGraphEdge } from '../../../model/opsem/opsemGraph';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
 import type { OpsemFragment } from '../../../model/opsem/opsemFragments';
-import type { OpsemDecl, OpsemSpan } from '../../../model/opsem/opsemTypes';
+import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditReduce, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
-import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditCtx, OpsemEditEvent, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
+import { CHAR_W, ENTRY_R, EXIT_R, exitPointClass, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
+import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
 
@@ -455,10 +455,16 @@ interface FragmentCardProps {
     /** A click (or Enter, Space) on a part of the card (`key`) or on its empty area (`null`). */
     readonly onPick?: (card: string, key: string | null) => void;
     readonly cardRef?: (el: HTMLElement | null) => void;
+    /** P-2026-12-12-2148 (slice S8b-3): the parse, so the initial dot of a fragment with no `initial` item is selectable. */
+    readonly spec?: OpsemSpec | null;
+    /** A pick pending on this card: the target of each candidate node (`opsemFragCandidates`); the other nodes are dimmed. */
+    readonly candidates?: ReadonlyMap<string, string> | null;
+    /** The arc being retargeted, drawn dashed while the pick is pending. */
+    readonly pendingEdge?: string | null;
 }
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
@@ -492,9 +498,9 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
     const named = new Map(points.filter(p => p.at === 'card').map(p => [p.node, p]));
     // P-2026-12-12-2052 (slice S8b-2, report §4.2): what a click selects here, and the selection lit as hover lights.
     const selectable = useMemo(() => {
-        const s = takes && mode?.kind === 'editable' ? opsemFragSelectable(f) : { edges: [], nodes: [] };
+        const s = takes && mode?.kind === 'editable' ? opsemFragSelectable(f, spec ?? undefined) : { edges: [], nodes: [] };
         return { edges: new Set(s.edges), nodes: new Set(s.nodes) };
-    }, [f, takes, mode?.kind]);
+    }, [f, takes, mode?.kind, spec]);
     const hot = hotIn ?? placed.edges.find(e => e.key === selectedKey)?.data?.hot ?? null;
     const pickProps = (key: string, label: string) => ({
         tabIndex: 0,
@@ -509,9 +515,15 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
             onPick?.(f.cls, key);
         },
     });
-    const nodeProps = (key: string, label: string) => (selectable.nodes.has(key) ? pickProps(key, `Select ${label}`) : {});
+    // During a pick (P-2026-12-12-2148) a candidate node takes the click that confirms; a node that is none is dimmed.
+    const nodeProps = (key: string, label: string) => {
+        const target = candidates?.get(key);
+        if (target !== undefined) return pickProps(key, `Pick ${target} as the target`);
+        return selectable.nodes.has(key) ? pickProps(key, `Select ${label}`) : {};
+    };
     const nodeClass = (key: string): string =>
-        (selectable.nodes.has(key) ? ' opsem-frag__selectable' : '') + (selectedKey === key ? ' opsem-frag__selected' : '');
+        (selectable.nodes.has(key) || candidates?.has(key) ? ' opsem-frag__selectable' : '') + (selectedKey === key ? ' opsem-frag__selected' : '')
+        + (candidates ? (candidates.has(key) ? ' opsem-frag__candidate' : ' opsem-frag__dimmed') : '');
     const onCard = (ev: ReactMouseEvent): void => { ev.stopPropagation(); onPick?.(f.cls, null); };
     const errorText = mode && (mode.kind === 'error' || mode.kind === 'editable') ? mode.error : undefined;
     const errorLine = errorText === undefined ? null : (
@@ -572,7 +584,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     const can = selectable.edges.has(e.key);
                     return (
                         <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${e.data?.kind ?? 'rule'}` + (on ? ' opsem-graph__edge--on' : '')
-                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === e.key ? ' opsem-graph__edge--selected' : '')}
+                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === e.key ? ' opsem-graph__edge--selected' : '') + (pendingEdge === e.key ? ' opsem-graph__edge--pending' : '')}
                            onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? pickProps(e.key, `Select the arc: ${e.data?.tip ?? e.key}`) : {})}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
@@ -608,7 +620,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     // UML state-machine notation (premise F8): the initial a filled dot, the final a bull's eye.
                     if (kind === 'entry') {
                         return (
-                            <g key={key} data-node={key} className={fragNodeClass('entry')}>
+                            <g key={key} data-node={key} className={fragNodeClass('entry') + nodeClass(key)} {...nodeProps(key, `the initial of ${f.cls}`)}>
                                 <title>{f.frame ? 'initial: where the start declaration begins' : `initial: the entry of ${f.binder}`}</title>
                                 <circle cx={n.x} cy={n.y} r={ENTRY_R} />
                             </g>
@@ -631,7 +643,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         const r = EXIT_R / Math.SQRT2;
                         return (
-                            <g key={key} data-node={key} className={fragNodeClass('exit', { named: true })} data-exit={point.exit}>
+                            <g key={key} data-node={key} className={fragNodeClass('exit', { named: true }) + nodeClass(key)} data-exit={point.exit} {...nodeProps(key, point.exit)}>
                                 <title>{point.tip}</title>
                                 <circle className="opsem-graph__exit-point-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <line className="opsem-graph__exit-point-cross" x1={n.x - r} y1={cy - r} x2={n.x + r} y2={cy + r} />
@@ -643,7 +655,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     if (kind === 'exit') {
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
-                            <g key={key} data-node={key} className={fragNodeClass('exit')}>
+                            <g key={key} data-node={key} className={fragNodeClass('exit') + nodeClass(key)} {...nodeProps(key, 'final')}>
                                 <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
@@ -694,6 +706,12 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
     );
 }
 
+/** The Bootstrap icon of each operation of the edit bar (P-2026-12-12-2148), beside its text label. */
+const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
+    'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
+    catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
+};
+
 /**
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
@@ -716,7 +734,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const lock = onPatch ? locked : 'The cards are read-only here';
     const ctx = useMemo<OpsemEditCtx>(() => ('error' in built
         ? { text, spec: null, fragments: [], cards: new Map(), locked: lock }
-        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock }), [built, text, lock]);
+        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm }), [built, text, lock, mm]);
     const [edit, setEdit] = useState<OpsemEditState>(OPSEM_EDIT_IDLE);
     const editRef = useRef(edit);
     const ctxRef = useRef(ctx);
@@ -726,7 +744,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const rootRef = useRef<HTMLDivElement>(null);
     const cardEls = useRef(new Map<string, HTMLElement>());
     // The patch the next parse comes from, and the card it was made on.
-    const pending = useRef<{ readonly card: string; readonly patch: { readonly before: NonNullable<OpsemEditCtx['spec']>; readonly replacements: Extract<OpsemCardPatched, { ok: true }>['replacements'] } } | null>(null);
+    const pending = useRef<{ readonly card: string; readonly patch: { readonly before: NonNullable<OpsemEditCtx['spec']>; readonly replacements: Extract<OpsemCardPatched, { ok: true }>['replacements']; readonly insert?: boolean } } | null>(null);
 
     const run = useCallback((ev: OpsemEditEvent): OpsemEditStep => {
         const step = opsemEditReduce(editRef.current, ev, ctxRef.current);
@@ -738,6 +756,13 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
             const r = apply((t, spec) => opsemPatchDelete(t, spec, at));
             if (!r.ok) run({ t: 'refused', reason: r.reason });
             else pending.current = { card: at.fragment, patch: { before: r.before, replacements: r.replacements } };
+        }
+        // P-2026-12-12-2148 (slice S8b-3): a pick confirmed or a menu entry chosen, one patch and one undo step.
+        if (step.patch && apply) {
+            const p = step.patch;
+            const r = apply(opsemEditPatchStep(p));
+            if (!r.ok) run({ t: 'refused', reason: r.reason });
+            else pending.current = { card: opsemEditPatchCard(p), patch: { before: r.before, replacements: r.replacements, insert: opsemEditPatchInserts(p) } };
         }
         return step;
     }, []);
@@ -771,14 +796,45 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         if (item) onSelectSpan(item.span);
     }, [edit.selected, onSelectSpan]);
 
+    // A pick opening puts the focus on its first candidate button (the keyboard path); a pick or a menu closing gives it
+    // back to the view when it went with them, so Escape and the accelerators keep working.
+    const barMode = edit.pick ? 'pick' : edit.menu ? 'menu' : 'none';
+    const lastMode = useRef(barMode);
+    useEffect(() => {
+        const was = lastMode.current;
+        lastMode.current = barMode;
+        if (barMode === was) return;
+        const root = rootRef.current;
+        if (!root) return;
+        if (barMode === 'pick') root.querySelector<HTMLElement>('.opsem-frags__bar-target')?.focus({ preventScroll: true });
+        else if (barMode === 'menu') root.querySelector<HTMLElement>('.opsem-frags__menu')?.focus({ preventScroll: true });
+        else if (!root.contains(document.activeElement) || document.activeElement?.closest('.opsem-frags__bar')) root.focus({ preventScroll: true });
+    }, [barMode]);
+
     const onKeyDown = (ev: ReactKeyboardEvent<HTMLDivElement>): void => {
         if (ev.key === 'Escape') { run({ t: 'escape' }); return; }
-        if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
         const t = ev.target as HTMLElement;
         const inBox = t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+        // The accelerators of a selection (report §4.2): a plain letter; the reducer ignores it in a box, a menu, a pick.
+        if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+            const before = editRef.current;
+            const step = run({ t: 'key', key: ev.key, inBox });
+            if (step.state !== before) ev.preventDefault();
+            return;
+        }
+        if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
         if (run({ t: 'delete', inBox }).request) ev.preventDefault();
     };
     const bar = opsemEditBarView(edit, ctx);
+    const opButton = (o: OpsemEditBarOp) => (
+        <button key={o.op} type="button" data-op={o.op} disabled={o.disabled} title={o.title}
+                className={'opsem-frags__bar-button' + (edit.menu?.op === o.op ? ' opsem-frags__bar-button--open' : '')}
+                aria-haspopup={o.op === 'catch' || o.op === 'raise' || o.op === 'add-fragment' ? 'listbox' : undefined}
+                aria-expanded={o.op === 'catch' || o.op === 'raise' || o.op === 'add-fragment' ? edit.menu?.op === o.op : undefined}
+                onClick={() => run({ t: 'action', op: o.op })}>
+            <i className={`bi ${OP_ICON[o.op]}`} aria-hidden="true" />{o.label}
+        </button>
+    );
     const editBar = (
         <div className="opsem-frags__bar" role="toolbar" aria-label="Edit the fragments">
             <span className={`opsem-frags__bar-text opsem-frags__bar-text--${bar.tone}`} role="status"
@@ -786,7 +842,23 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                 {bar.quote !== null && <code className="opsem-frags__bar-quote">{bar.quote}</code>}
                 {bar.message !== null && <span className="opsem-frags__bar-message">{bar.message}</span>}
             </span>
+            {/* A pending pick: the candidates as buttons (the keyboard path), then the control slots the card does not
+                draw; one row that scrolls sideways inside the bar's height. */}
+            {bar.pick && (
+                <span className="opsem-frags__bar-picks" role="group" aria-label="Candidate targets">
+                    {bar.pick.targets.map(t => (
+                        <button key={t} type="button" className="opsem-frags__bar-target" title={`Pick ${t} as the target`}
+                                onClick={() => run({ t: 'target', target: t })}>{t}</button>
+                    ))}
+                    {bar.pick.other.length > 0 && <span className="opsem-frags__bar-other">Other slot</span>}
+                    {bar.pick.other.map(t => (
+                        <button key={t} type="button" className="opsem-frags__bar-target opsem-frags__bar-target--other" title={`Pick ${t}, a slot the card does not draw`}
+                                onClick={() => run({ t: 'target', target: t })}>{t}</button>
+                    ))}
+                </span>
+            )}
             <span className="opsem-frags__bar-actions">
+                {bar.ops?.map(opButton)}
                 {bar.actions.includes('delete') && (
                     <button type="button" className="opsem-frags__bar-button" title="Delete the selected item from the semantics (Delete or Backspace)"
                             onClick={() => run({ t: 'delete', inBox: false })}>
@@ -823,6 +895,11 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const hot = hovered ?? (focusRule === null ? null : hotOf('', focusRule));
     const onHot = (h: string | null, span: OpsemSpan | null): void => { setHovered(h); onHoverSpan(span); };
     const onPick = (card: string, key: string | null): void => { run({ t: 'click', card, key }); };
+    // A pending pick: the target each candidate node of its card stands for (`opsemFragCandidates`).
+    const pickCard = edit.pick ? built.frags.fragments.find(f => f.cls === edit.pick!.card) : undefined;
+    const candidates = pickCard
+        ? new Map(opsemFragCandidates(built.frags, pickCard, mm).targets.flatMap(t => t.nodes.map(n => [n, t.target] as const)))
+        : null;
 
     return (
         <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
@@ -834,7 +911,9 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                         return (
                             <FragmentCard key={f.cls} fragment={f} fontsLoaded={fontsLoaded} hot={hot} onHot={onHot} mode={mode}
                                           selectedKey={edit.selected?.card === f.cls ? edit.selected.key : null}
-                                          takes={ctx.locked === null && mode.kind === 'editable'} onPick={onPick}
+                                          takes={ctx.locked === null && mode.kind === 'editable'} onPick={onPick} spec={built.spec ?? null}
+                                          candidates={pickCard?.cls === f.cls ? candidates : null}
+                                          pendingEdge={edit.pick?.op === 'retarget' && edit.selected?.card === f.cls ? edit.selected.key : null}
                                           cardRef={el => { if (el) cardEls.current.set(f.cls, el); else cardEls.current.delete(f.cls); }} />
                         );
                     })}
