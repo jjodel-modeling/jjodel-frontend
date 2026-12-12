@@ -360,3 +360,125 @@ describe('opsemFragments: what the form has and this slice does not read', () =>
         expect('error' in c && c.error).toMatch(/the fragment of While is not read/);
     });
 });
+
+// ── owner equations (P-2026-12-12-1328, slice S6b) ───────────────────────────
+
+describe('opsemFragments: tiny2.owner.opsem reads its owner equations as the wiring of the slots (S6b)', () => {
+    const OWNER = file('tiny2.owner.opsem');
+    const a = fragmentsOf(OWNER);
+    const b = fragmentsOf(SEMANTICS);
+
+    it('the same fragments as tiny2.opsem, edge for edge and node for node, no ghost', () => {
+        const shape = (fs: OpsemFragments) => fs.fragments.map(f => ({ cls: f.cls, solid: solid(f), dashed: dashed(f), nodes: f.nodes.map(n => `${n.kind}:${n.label}`) }));
+        expect(shape(a)).toEqual(shape(b));
+        expect(a.fragments.flatMap(f => f.nodes).filter(n => n.kind === 'ghost')).toEqual([]);
+        expect(a.fragments.some(f => f.unsupported)).toBe(false);
+    });
+
+    it('the dashed edge of While names the owner equation it comes from', () => {
+        expect(a.fragments.find(f => f.cls === 'While')!.links.map(l => l.via)).toEqual(['next(While w . body)']);
+    });
+
+    it('cross-check on gcd2', () => crossCheck(OWNER, objectsOf(file('gcd2.tiny'))));
+    it('cross-check on gcd2_free', () => crossCheck(OWNER, objectsOf(file('gcd2_free.tiny'))));
+});
+
+const DIR4 = join(__dirname, 'fixtures', 'tiny4');
+const file4 = (name: string): string => readFileSync(join(DIR4, name), 'utf8');
+const inv4 = inverseEbnf(file4('tiny4.ebnf'));
+const mm4 = inv4.metamodel;
+const resolved4 = resolveAnnotations(inv4.record, namedIds(mm4), mm4);
+const grammar4 = deriveConcreteGrammar(deriveBaseGrammar(mm4), withStyleOptions(styleOf(resolved4.style.base), resolved4), resolved4);
+
+const objectsOf4 = (program: string): readonly TextObject[] => {
+    const r = parseText(program, grammar4);
+    if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+    return r.objects;
+};
+
+function frags4(text: string): OpsemFragments {
+    const lint = lintOpsem(text, mm4);
+    const errors = lint.diagnostics.filter(d => d.severity === 'error');
+    if (errors.length) throw new Error(JSON.stringify(errors));
+    const f = opsemFragments(lint.spec, mm4, text);
+    if (!f) throw new Error('no fragments');
+    return f;
+}
+
+/** R-OPS-13 over the metamodel of tiny4.ebnf, as `crossCheckWritten` does over that of tiny2. */
+function crossCheck4(text: string, objects: readonly TextObject[]): void {
+    const compiled = compileOpsem(text, mm4, objects);
+    if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+    const graph = opsemGraph(compiled, parseOpsem(text).spec, text)!;
+    const c = opsemCompose(frags4(text), mm4, objects);
+    if ('error' in c) throw new Error(c.error);
+    expect(c.composition.start).toBe(graph.start);
+    expect(set(solidOf(c.composition.edges))).toEqual(set(solidOf(graph.edges)));
+    expect(c.composition.edges.length).toBe(graph.edges.length);
+    expect(set(dashedOf(c.composition.links))).toEqual(set(dashedOf(graph.links)));
+    expect(c.composition.links.length).toBe(graph.links.length);
+}
+
+const FRAG4 = file4('tiny4.frag.opsem');
+
+/** tiny4.frag.opsem with no named exit: no Break, no Continue, no catch. */
+const NO_EXITS = FRAG4
+    .replace(/fragment Break b raises break \{[^}]*\}\n\n/, '')
+    .replace(/fragment Continue c raises continue \{[^}]*\}\n\n/, '')
+    .split('\n').filter(l => !/^\s*(break|continue)\(/.test(l)).join('\n');
+
+/** Two fors, one with an empty step inside an if, a while around nothing in particular. */
+const FOR_INLINE = [
+    'program f {',
+    '  var i : 0..3 = 0',
+    '  var m : 0..3 = 0',
+    '  for (set i := 0 ; i < 3 ; set i := i + 1) do { set m := i }',
+    '  if (m < 2) then for (set i := 1 ; i < 2 ; { }) do set i := 2 else { }',
+    '  set m := 0',
+    '}',
+    '',
+].join('\n');
+
+describe('opsemFragments: a For whose slots are wired apart, read as written (S6b)', () => {
+    it('the text without exits has no Break, Continue or catch', () => {
+        expect(NO_EXITS).not.toMatch(/fragment Break|fragment Continue|break\(|continue\(/);
+        expect(NO_EXITS).toMatch(/fragment For f/);
+    });
+
+    it('the card of For: written, not unsupported, the wiring as written', () => {
+        const fs = frags4(NO_EXITS);
+        const f = fs.fragments.find(x => x.cls === 'For')!;
+        expect(f.written).toBe(true);
+        expect(f.unsupported).toBeUndefined();
+        expect(solid(f)).toEqual(['start I → init', 'r7 self → body [eval(f.cond)]', 'r8 self → exit [!eval(f.cond)]']);
+        expect(dashed(f)).toEqual(['final init → self', 'final body → step', 'final step → self']);
+        expect(fs.fragments.some(x => x.unsupported)).toBe(false);
+    });
+
+    it('cross-check on two fors, one with an empty step inside an if', () => {
+        const objects = objectsOf4(FOR_INLINE);
+        expect(objects.filter(o => o.cls === 'For').length).toBe(2);
+        crossCheck4(NO_EXITS, objects);
+    });
+
+    it('with its catches, For stays unsupported: a named exit is not read in this model yet', () => {
+        const f = frags4(FRAG4).fragments.find(x => x.cls === 'For')!;
+        expect(f.unsupported).toEqual(expect.arrayContaining([expect.stringContaining('the catch at line')]));
+    });
+});
+
+describe('opsemFragments: tiny4.opsem, For derived from its owner equations (S6b)', () => {
+    const fs = frags4(file4('tiny4.opsem'));
+    const f = fs.fragments.find(x => x.cls === 'For')!;
+
+    it('the wiring of For is read from its owner equations, not from the class equation of next(Stmt), which has no For arm', () => {
+        expect(f.written ?? false).toBe(false);
+        expect(set(dashed(f).filter(l => l.startsWith('next ')))).toEqual(['next body → ?entry(f.step)', 'next init → self', 'next step → self']);
+        expect(set(dashed(f).filter(l => l.startsWith('break ')))).toEqual(['break body → exit', 'break init → exit', 'break step → exit']);
+        expect(f.links.filter(l => l.attr === 'next').map(l => l.via)).toEqual(expect.arrayContaining(['next(For f . init)', 'next(For f . step)']));
+    });
+
+    it('its only ghosts are values of entry, which the classes do not decide (entry(For f) differs from entry(Stmt s), R-OPS-23)', () => {
+        expect(set(f.nodes.filter(n => n.kind === 'ghost').map(n => n.label))).toEqual(['entry(f.body)', 'entry(f.init)', 'entry(f.step)']);
+    });
+});

@@ -11,6 +11,12 @@
  * catch `E(x.f) -> T`, and the implicit pass-through of a position class with a control slot that does not catch `E`.
  * They become one `attr E(K s) = case s.owner of ...` per exit name.
  *
+ * Slice S6b (P-2026-12-12-1328, report §3.1 case 1) uses the owner equations of the core (R-OPS-37) where S2 and S5
+ * reported `fragment-unsupported`: an owner whose slots are wired to different places gets one `attr final(C x . f)`
+ * per wiring and no arm of `final(K s)`, a list slot among them `attr final(C x . f s)` for its elements beside its arm
+ * of `final(block K b)`; a catch that the other slots do not share becomes `attr E(C x . f)`, and the slots that pass
+ * keep the pass-through arm. A fragment whose slots agree keeps the arm it had: its generated core is unchanged.
+ *
  * The origin map (P-2026-12-12-1050, slice S3) names the fragment item each generated declaration comes from, so a view
  * can show the rule numbers of the compiled program beside the item as written; it changes nothing that is generated.
  */
@@ -45,7 +51,8 @@ export interface OpsemDesugarOrigin {
     readonly rules: ReadonlyMap<number, OpsemFragOrigin>;
     /**
      * By `opsemArmKey`: the `initial(C x)` equation of an `initial` item, the arms `C x` of `final(K s)` and
-     * `final(block K b)`, and the arms `C x` of `E(K s)` for a named exit `E`, catch or pass-through.
+     * `final(block K b)`, and the arms `C x` of `E(K s)` for a named exit `E`, catch or pass-through; by `opsemArmKey`
+     * with a slot, each generated owner equation `final(C x . f)` and `E(C x . f)` (P-2026-12-12-1328).
      */
     readonly arms: ReadonlyMap<string, OpsemFragOrigin>;
 }
@@ -63,8 +70,12 @@ export interface OpsemDesugarResult {
     readonly exits?: readonly string[];
 }
 
-/** The key of a generated arm in `OpsemDesugarOrigin.arms`: `final Block`, `final block Block`, `initial Program`. */
-export const opsemArmKey = (attr: string, block: boolean, cls: string): string => `${attr}${block ? ' block' : ''} ${cls}`;
+/**
+ * The key of a generated arm in `OpsemDesugarOrigin.arms`: `final Block`, `final block Block`, `initial Program`. With
+ * `slot`, the key of a generated owner equation `attr final(For f . body)`: `final For . body` (P-2026-12-12-1328).
+ */
+export const opsemArmKey = (attr: string, block: boolean, cls: string, slot?: string): string =>
+    `${attr}${block ? ' block' : ''} ${cls}${slot !== undefined ? ` . ${slot}` : ''}`;
 
 /** The attribute names the desugarer generates (report §3.1); a hand-written equation of one of them collides. */
 export const OPSEM_GENERATED_ATTRS: readonly string[] = ['initial', 'final'];
@@ -101,10 +112,13 @@ export function opsemUncaughtExits(sugar: OpsemDesugarResult, mm: TextMetamodel,
     const generic: { line: number; col: number; object?: string }[] = [];
     const rules = sugar.spec.decls.filter((d): d is RuleDecl => d.k === 'rule');
     for (const e of exits) {
-        const eq = sugar.spec.decls.find((d): d is AttrDecl => d.k === 'attr' && d.name === e && !d.block);
+        const eq = sugar.spec.decls.find((d): d is AttrDecl => d.k === 'attr' && d.name === e && !d.block && d.slot === undefined);
         if (!eq || eq.body.k !== 'case') continue;
         const { arms, at: caseAt } = eq.body;
-        const passes = (a: OpsemArm): boolean => a.body.k === 'call' && a.body.name === e && a.body.arg.k === 'name' && a.body.arg.name === a.binder;
+        // The owner equations of `E` (P-2026-12-12-1328): one matching the place wins over the arms, as in the compiler.
+        const owners = sugar.spec.decls.filter((d): d is AttrDecl => d.k === 'attr' && d.name === e && d.slot !== undefined);
+        const passes = (a: { readonly binder?: string; readonly body: OpsemExpr }): boolean =>
+            a.body.k === 'call' && a.body.name === e && a.body.arg.k === 'name' && a.body.arg.name === a.binder;
         const seen = new Set<string>();
         for (const r of rules) {
             const raises = r.effects.some(f => f.k === 'pc' && f.value.k === 'call' && f.value.name === e && f.value.arg.k === 'name' && f.value.arg.name === r.binder);
@@ -118,7 +132,10 @@ export function opsemUncaughtExits(sugar: OpsemDesugarResult, mm: TextMetamodel,
                 for (;;) {
                     const place = m.place.get(cur);
                     if (!place) { end = undefined; break; }
-                    const arm = arms.find(a => a.lit === undefined && m.isA(m.objects.get(place.owner)!.cls, a.cls));
+                    const ownerCls = m.objects.get(place.owner)!.cls;
+                    const byOwner = owners.filter(d => d.slot === place.feature && m.isA(ownerCls, d.cls))
+                        .reduce<AttrDecl | undefined>((best, d) => (!best || m.depth(d.cls) > m.depth(best.cls) ? d : best), undefined);
+                    const arm = byOwner ?? arms.find(a => a.lit === undefined && m.isA(ownerCls, a.cls));
                     if (!arm) { end = place.owner; break; }
                     if (!passes(arm)) { caught = true; break; }
                     cur = place.owner;
@@ -135,6 +152,15 @@ export function opsemUncaughtExits(sugar: OpsemDesugarResult, mm: TextMetamodel,
         }
     }
     return { diagnostics, generic };
+}
+
+/** A wiring `final(x.f) -> T` of a fragment: its slot, whether a list, the target's core, the item and its origin. */
+interface Wiring {
+    readonly feature: string;
+    readonly many: boolean;
+    readonly body: OpsemExpr;
+    readonly item: OpsemFragItem;
+    readonly origin: OpsemFragOrigin;
 }
 
 /** One arm of a generated `case <subject>.owner of ...`, with the depth of its class for the sort. */
@@ -158,6 +184,8 @@ class Desugarer {
     /** The named exits, in the order of their first `raises`; per exit, the arms of `attr E(K s) = case s.owner of ...`. */
     private readonly exits: string[] = [];
     private readonly exitArms = new Map<string, OwnerArm[]>();
+    /** Per exit, the places that catch it through a generated owner equation `attr E(C x . f)`: class and slot. */
+    private readonly exitOwners = new Map<string, { readonly cls: string; readonly feature: string }[]>();
     /** Per fragment, in text order: its `initial` equation and its rules. */
     private readonly generated = new Map<Fragment, OpsemDecl[]>();
     /** The origin of each generated rule, by the rule object before renumbering, and of each generated arm. */
@@ -263,14 +291,18 @@ class Desugarer {
      */
     private escapes(): void {
         const concrete = this.m.mm.classes.filter(c => !c.isAbstract).map(c => c.name);
-        const containers = (d: string): string[] => concrete.filter(c => this.m.features(c).some(x => x.kind === 'containment' && this.m.isA(d, x.type)));
+        // The places that hold a `d`: a concrete class and one of its containments; a catch is per slot (P-2026-12-12-1328).
+        const containers = (d: string): { cls: string; feature: string }[] => concrete.flatMap(c => this.m.features(c)
+            .filter(x => x.kind === 'containment' && this.m.isA(d, x.type)).map(x => ({ cls: c, feature: x.name })));
         for (const f of this.generated.keys()) {
             // Only what an item raises: an unused `raises` has its own error.
             const raised = new Set(f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]))
                 .flatMap(t => (t.k === 'exit' ? [t.name] : [])));
             for (const e of f.raises.filter(x => raised.has(x))) {
                 const arms = (this.exitArms.get(e) ?? []).map((a, i) => ({ ...a, i })).sort((p, q) => q.depth - p.depth || p.i - q.i);
-                const kind = (c: string): 'pass' | 'catch' | undefined => {
+                const owners = this.exitOwners.get(e) ?? [];
+                const kind = (c: string, feature: string): 'pass' | 'catch' | undefined => {
+                    if (owners.some(o => o.feature === feature && this.m.isA(c, o.cls))) return 'catch';
                     const a = arms.find(x => this.m.isA(c, x.arm.cls));
                     if (!a) return undefined;
                     const b = a.arm.body;
@@ -283,8 +315,8 @@ class Desugarer {
                     const { cls, path } = queue.shift()!;
                     const up = containers(cls);
                     if (up.length === 0) { escape = path; break; }
-                    for (const c of up) {
-                        const k = kind(c);
+                    for (const { cls: c, feature } of up) {
+                        const k = kind(c, feature);
                         if (k === 'catch') continue;
                         if (k === undefined) { escape = [...path, c]; break; }
                         if (!seen.has(c)) { seen.add(c); queue.push({ cls: c, path: [...path, c] }); }
@@ -304,6 +336,8 @@ class Desugarer {
         const wired = new Set<string>();
         /** Per exit name, the catches of this fragment: the slot, the target's core, the item. */
         const catches = new Map<string, { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>();
+        /** The wirings `final(x.f) -> T` of this fragment, in text order: generated once all are known (P-2026-12-12-1328). */
+        const wirings: Wiring[] = [];
         let initialSeen = false;
         for (const [index, item] of f.items.entries()) {
             const origin: OpsemFragOrigin = { cls: f.cls, item: index, span: item.span };
@@ -345,7 +379,7 @@ class Desugarer {
                     if (wired.has(slot.feature)) { this.report('fragment-duplicate', item.at, item.span, `a second wiring of final(${slot.binder}.${slot.feature})`); break; }
                     wired.add(slot.feature);
                     const body = this.target(f, item.target, item.at);
-                    if (body) this.wire(f, item, slot, many, body, origin);
+                    if (body) wirings.push({ feature: slot.feature, many, body, item, origin });
                     break;
                 }
                 case 'exit': {
@@ -372,7 +406,8 @@ class Desugarer {
         for (const e of f.raises) {
             if (!raised.has(e)) this.report('exit-unused', f.at, f.head, `the fragment ${f.cls} declares 'raises ${e}' and no item of it raises '${e}': write '${f.binder} -> ${e}'`);
         }
-        this.exitArmsOf(f, catches);
+        this.wire(f, wirings, decls);
+        this.exitArmsOf(f, catches, decls);
         // Every slot of control type is wired (report §10.2 Q3): an unwired one would leave its final undefined.
         for (const feat of this.m.features(f.cls)) {
             if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!) || wired.has(feat.name)) continue;
@@ -394,9 +429,13 @@ class Desugarer {
      * The arms of `attr E(K s) = case s.owner of ...` this fragment gives (report §3.1, §5.2): for each exit, its catch,
      * shared by the slots that catch it alike; or, on a position class with a control slot that catches nothing of it,
      * the pass-through `C x: E(x)`. A frame catches or gives no arm. One exit treated two ways across the slots of one
-     * owner is the case of owner equations (report §3.1 (a), slice S6), not supported yet.
+     * owner (P-2026-12-12-1328, report §3.1 (a)): each catch becomes an owner equation `attr E(C x . f) = ⟦T⟧`, pushed
+     * on `decls`, and the slots that pass keep the pass-through arm of a position class.
      */
-    private exitArmsOf(f: Fragment, catches: ReadonlyMap<string, readonly { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>): void {
+    private exitArmsOf(
+        f: Fragment, catches: ReadonlyMap<string, readonly { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>,
+        decls: OpsemDecl[],
+    ): void {
         const slots = this.m.features(f.cls).filter(x => x.kind === 'containment' && this.m.isA(x.type, this.control!));
         const position = this.m.isA(f.cls, this.control!);
         const depth = this.m.depth(f.cls);
@@ -413,9 +452,16 @@ class Desugarer {
             const passing = slots.filter(x => !cs.some(c => c.feature === x.name));
             const other = cs.find(c => exprKey(c.body) !== exprKey(cs[0].body));
             if (passing.length > 0 || other) {
-                const c = other ?? cs[0];
-                const why = other ? 'catches it in two slots to different places' : `catches it in ${f.binder}.${cs[0].feature} and passes it in ${f.binder}.${passing[0].name}`;
-                this.report('fragment-unsupported', c.item.at, c.item.span, `${f.cls} ${why} ('${e}'): that needs owner equations, not supported yet`);
+                for (const c of cs) {
+                    decls.push({ k: 'attr', name: e, block: false, cls: f.cls, binder: f.binder, slot: c.feature, body: c.body, at: c.item.at });
+                    this.armOrigin.set(opsemArmKey(e, false, f.cls, c.feature), c.origin);
+                    this.exitOwners.set(e, [...(this.exitOwners.get(e) ?? []), { cls: f.cls, feature: c.feature }]);
+                }
+                if (passing.length === 0 || !position) continue;
+                const at = f.at;
+                const body: OpsemExpr = { k: 'call', name: e, arg: { k: 'name', name: f.binder, at }, at };
+                this.pushExitArm(e, { arm: { cls: f.cls, binder: f.binder, body, at }, depth });
+                this.armOrigin.set(opsemArmKey(e, false, f.cls), { cls: f.cls, item: -1, span: f.head });
                 continue;
             }
             const c = cs[0];
@@ -493,36 +539,57 @@ class Desugarer {
     }
 
     /**
-     * `final(x.f) -> T`: an arm of `final(K s)`, and for a list also of `final(block K b)` (report §3.1, §4.1). The arm
-     * of `final(K s)` dispatches on the owner's class only, so an owner has one: two slots wired alike share it (Tiny's
-     * `If`), two wired differently need owner equations (report §3.1 (a), slice S6) and are not supported yet.
+     * The wirings `final(x.f) -> T` of one fragment (report §3.1, §4.1). Slots that agree share one arm `C x` of
+     * `final(K s)`, from the first wiring, and a list slot also gives its arm of `final(block K b)`: the core of S2.
+     * Slots wired to different places (P-2026-12-12-1328, report §3.1 case 1) get no arm of `final(K s)`: each single
+     * slot an owner equation `attr final(C x . f) = ⟦T⟧`, a list slot `attr final(C x . f s) = case s.following of
+     * K t: initial(t) ; else: final(x.f)` for its elements beside its block arm. Two list slots to different places
+     * would need two block arms for one owner: a block has no owner equation yet.
      */
-    private wire(f: Fragment, item: OpsemFragItem, slot: OpsemFragSlot, many: boolean, body: OpsemExpr, origin: OpsemFragOrigin): void {
-        const at = item.at;
-        const x: OpsemExpr = { k: 'name', name: f.binder, at };
-        // An element's final is the next element's initial; the last one's is the list's final.
-        const own: OpsemExpr = !many ? body : {
-            k: 'case', subject: { k: 'feature', target: { k: 'name', name: this.s, at }, name: 'following', at },
-            arms: [{ cls: this.control!, binder: this.t, body: { k: 'call', name: 'initial', arg: { k: 'name', name: this.t, at }, at }, at }],
-            otherwise: { k: 'call', name: 'final', arg: { k: 'feature', target: x, name: slot.feature, at }, at },
-            at,
+    private wire(f: Fragment, wirings: readonly Wiring[], decls: OpsemDecl[]): void {
+        if (wirings.length === 0) return;
+        const own = (w: Wiring): OpsemExpr => {
+            const at = w.item.at;
+            const x: OpsemExpr = { k: 'name', name: f.binder, at };
+            // An element's final is the next element's initial; the last one's is the list's final.
+            return !w.many ? w.body : {
+                k: 'case', subject: { k: 'feature', target: { k: 'name', name: this.s, at }, name: 'following', at },
+                arms: [{ cls: this.control!, binder: this.t, body: { k: 'call', name: 'initial', arg: { k: 'name', name: this.t, at }, at }, at }],
+                otherwise: { k: 'call', name: 'final', arg: { k: 'feature', target: x, name: w.feature, at }, at },
+                at,
+            };
         };
-        const earlier = this.finalArms.find(a => a.arm.cls === f.cls);
-        if (earlier) {
-            if (exprKey(earlier.arm.body) !== exprKey(own)) {
-                this.report('fragment-unsupported', at, item.span,
-                    `${f.cls} wires its slots to different places: that needs owner equations, not supported yet`);
-            }
+        const depth = this.m.depth(f.cls);
+        const lists = wirings.filter(w => w.many);
+        const block = (w: Wiring): void => {
+            this.finalBlockArms.push({ arm: { cls: f.cls, binder: f.binder, body: w.body, at: w.item.at }, depth });
+            this.armOrigin.set(opsemArmKey('final', true, f.cls), w.origin);
+            this.finalBlockAt ??= w.item.at;
+        };
+        const first = own(wirings[0]);
+        if (wirings.every(w => exprKey(own(w)) === exprKey(first))) {
+            const w = wirings[0];
+            this.finalAt ??= w.item.at;
+            this.finalArms.push({ arm: { cls: f.cls, binder: f.binder, body: first, at: w.item.at }, depth });
+            this.armOrigin.set(opsemArmKey('final', false, f.cls), w.origin);
+            if (w.many) block(w);
             return;
         }
-        const depth = this.m.depth(f.cls);
-        this.finalAt ??= at;
-        this.finalArms.push({ arm: { cls: f.cls, binder: f.binder, body: own, at }, depth });
-        this.armOrigin.set(opsemArmKey('final', false, f.cls), origin);
-        if (!many) return;
-        this.finalBlockArms.push({ arm: { cls: f.cls, binder: f.binder, body, at }, depth });
-        this.armOrigin.set(opsemArmKey('final', true, f.cls), origin);
-        this.finalBlockAt ??= at;
+        const apart = lists.find(w => exprKey(w.body) !== exprKey(lists[0].body));
+        if (apart) {
+            this.report('fragment-unsupported', apart.item.at, apart.item.span,
+                `${f.cls} wires its list slots ${f.binder}.${lists[0].feature} and ${f.binder}.${apart.feature} to different places: `
+                + 'that needs an owner equation of a block, and a block has none yet');
+            return;
+        }
+        for (const w of wirings) {
+            decls.push({
+                k: 'attr', name: 'final', block: false, cls: f.cls, binder: f.binder, slot: w.feature,
+                ...(w.many ? { child: this.s } : {}), body: own(w), at: w.item.at,
+            });
+            this.armOrigin.set(opsemArmKey('final', false, f.cls, w.feature), w.origin);
+        }
+        if (lists.length > 0) block(lists[0]);
     }
 
     // ── the result ───────────────────────────────────────────────────────────

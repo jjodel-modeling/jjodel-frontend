@@ -16,6 +16,10 @@
  * they are those of the compiled program. Classes without one are derived as before from the core the desugarer writes,
  * so a hand-written semantics reads as it did and a mixed one is read class by class (F1). A fragment the desugarer
  * reports on (named exits, computed targets, any error inside it) is marked `unsupported` and not read at all.
+ *
+ * Owner equations (R-OPS-37, P-2026-12-12-1328): a written fragment whose slots are wired to different places is read
+ * as written; a derived one reads the owner equations of its class as the wiring of its slots, and on a sub-position
+ * of `x` an owner equation of its slot wins over the class equations, as in the compiler.
  */
 
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
@@ -269,6 +273,12 @@ class Evaluator {
         return classes.every(c => pick(c) === first) ? { v: first } : undefined;
     }
 
+    /** Whether an owner equation of `name` may hold an object of class `cls`: its slot's type admits it. */
+    private placed(name: string, cls: string): boolean {
+        return this.attrs.some(a => a.name === name && a.slot !== undefined
+            && this.m.features(a.cls).some(f => f.name === a.slot && f.kind === 'containment' && (this.m.isA(cls, f.type) || this.m.isA(f.type, cls))));
+    }
+
     private text(e: OpsemExpr, env: Env): string {
         return opsemExprText(e, n => textOf(env.get(n)) ?? n);
     }
@@ -361,23 +371,37 @@ class Evaluator {
             return { k: 'alts', alts };
         }
         let d: AttrDecl | undefined;
+        let env: Env;
         if (arg.k === 'block') {
             d = this.mostSpecific(this.attrs.filter(a => a.name === name && a.block), arg.cls);
+            env = new Map(d ? [[d.binder, arg]] : []);
         } else if (arg.k === 'obj') {
-            const own = this.attrs.filter(a => a.name === name && !a.block);
-            const picked = this.uniform(arg, cls => this.mostSpecific(own, cls));
-            if (!picked) return undefined;
-            d = picked.v;
-            // T: the value on `x` depends on its owner, unknown here (R-OPS-22). A frame is no position: it has none.
-            if (d && arg.end.k === 'self') return this.frame ? undefined : { k: 'exit', attr: name };
+            // A sub-position or a block place of `x` sits in a known slot of `x`: an owner equation of that slot, by the
+            // class of `x`, wins over the class equations (R-OPS-37, opsemCompile `attrEquation`). Its class is exact.
+            const feature = arg.end.k === 'sub' || arg.end.k === 'place' ? arg.end.feature : undefined;
+            const byOwner = feature === undefined ? undefined : this.mostSpecific(this.attrs.filter(a => a.name === name && a.slot === feature), this.x.cls);
+            if (byOwner) {
+                d = byOwner;
+                env = new Map<string, Sym>([[d.binder, this.x], ...(d.child !== undefined ? [[d.child, arg] as [string, Sym]] : [])]);
+            } else {
+                const own = this.attrs.filter(a => a.name === name && !a.block && a.slot === undefined);
+                const picked = this.uniform(arg, cls => this.mostSpecific(own, cls));
+                if (!picked) return undefined;
+                d = picked.v;
+                // T: the value on `x` depends on its owner, unknown here (R-OPS-22), and so does the owner equation
+                // that may apply to it. A frame is no position: it has none.
+                if (arg.end.k === 'self' && (d || this.placed(name, arg.cls))) return this.frame ? undefined : { k: 'exit', attr: name };
+                env = new Map(d ? [[d.binder, arg]] : []);
+            }
         } else return undefined;
         if (!d) return NONE;
         const key = `${name}|${symKey(arg)}`;
         if (this.inProgress.has(key)) return undefined;
         this.inProgress.add(key);
         try {
-            this.steps.push(`${d.name}(${d.block ? 'block ' : ''}${d.cls} ${d.binder})`);
-            return this.ev(d.body, new Map([[d.binder, arg]]));
+            const slot = d.slot !== undefined ? ` . ${d.slot}${d.child !== undefined ? ` ${d.child}` : ''}` : '';
+            this.steps.push(`${d.name}(${d.block ? 'block ' : ''}${d.cls} ${d.binder}${slot})`);
+            return this.ev(d.body, env);
         } finally {
             this.inProgress.delete(key);
         }

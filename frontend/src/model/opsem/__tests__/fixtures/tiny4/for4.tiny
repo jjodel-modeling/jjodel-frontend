@@ -1,0 +1,14 @@
+program for4 {
+  var i : 0..3 = 0
+  var m : 0..3 = 0
+  for (set i := 0 ; i < 3 ; set i := i + 1)
+    do {
+      if (i == 1) then continue else set m := i
+      if (m == 2) then break else set m := 1
+      set m := 0
+    }
+  set m := 3
+  while (m < 3)
+    do for (set i := 0 ; i < 2 ; break) do set m := 2
+  set m := 1
+}
