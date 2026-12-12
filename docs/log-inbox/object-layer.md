@@ -377,3 +377,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: opsem+ui 244 -> 272, typecheck 0. opsemArmKey gets an optional 4th param `slot` (key `final For . body`). tiny4.opsem derives For with ghosts of entry only: entry(For f) differs from entry(Stmt s) (R-OPS-23). tiny4.ebnf: three features in one bracket group lose the `)`, so one per group. Mutations killed: body final to for (5 red), break catch dropped (11 red), class equations first in Fragments (2 red). No decision row. Context ceiling crossed once, resumed from handoff.
 **Prompt document name**: 2026-12-12 13:28
+
+## 2026-12-12 — feat: JjSem fragment form, slice S7, Monaco tokens and span ranges (P-2026-12-12-1410)
+**Prompt**: `claude_2026-12-12_1410_prompt_jjsem_fragment_monaco.md`: slice S7, the Semantics editor colours the fragment form (five keywords, `{ }` brackets, `/` operator) and a lint finding with a span is a marker on that span
+**Files touched**: `opsemMonaco.ts`, `__tests__/semanticsLint.test.ts` (`1b5244a97` ranges, `0b3381716` tokens); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: fallito (one probe check: `{` and `(` share token class mtk11 but differ in Monaco's bracket-pair depth class; the other checks pass)
+**Notes**: opsem+ui+lint 281 -> 290, typecheck 0. Monaco tokenizer does not run under vitest: an in-test Monarch runner. Mutations: span ignored 3 red, end inclusive 4 red, final dropped 2 red (+ { }, /, pair, comment order, \r trim, 1 each). `test`/`raises`: reserved as binder and name, usable after a dot; the Monarch colours them keyword there too. Probe @1700: fragment=control mtk18, w mtk14, 0 errors; broken line 31, one error at 31:22-28. opsemTypes untouched. No decision row.
+**Prompt document name**: 2026-12-12 14:10

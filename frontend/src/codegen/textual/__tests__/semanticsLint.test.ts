@@ -12,8 +12,13 @@ vi.mock('../../../jjscript', () => ({ buildEvalContext: () => ({}) }));
 vi.mock('../../../components/editor-v2/sim/simBridge', () => ({ evalContextFor: () => ({}) }));
 vi.mock('../../../components/abstract/DockManager', () => ({ default: { closeTab: () => true } }));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tiny, tinyFile } from '../../../model/opsem/__tests__/tinyFixture';
-import { opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems } from '../ui/opsemMonaco';
+import { inverseEbnf } from '../ebnfInverse';
+import {
+    OPSEM_LANGUAGE_CONFIGURATION, OPSEM_MONARCH, opsemMarkers, opsemNamedRange, opsemProblemCounts, opsemProblemRange, opsemProblems, opsemSpanRange,
+} from '../ui/opsemMonaco';
 import { shownModes } from '../ui/TextualTab';
 
 const TINY = tinyFile('tiny.opsem');
@@ -59,6 +64,135 @@ describe('opsemProblems, the lint of the Semantics mode', () => {
         const monaco = { MarkerSeverity: { Error: 8, Warning: 4 } } as any;
         const e = { code: 'x', message: 'm', startLine: 1, startCol: 1, endLine: 1, endCol: 2 };
         expect(opsemMarkers(monaco, [{ ...e, severity: 'error' }, { ...e, severity: 'warning' }]).map(m => m.severity)).toEqual([8, 4]);
+    });
+});
+
+// ── P-2026-12-12-1410, slice S7: a finding with a span is located on it ──────────────
+
+const DIR3 = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures', 'tiny3');
+const FRAG3 = readFileSync(join(DIR3, 'tiny3.frag.opsem'), 'utf8');
+const MM3 = inverseEbnf(readFileSync(join(DIR3, 'tiny3.ebnf'), 'utf8')).metamodel;
+
+/** The text a problem's range covers, its lines joined by `\n`. */
+function covered(text: string, p: { startLine: number; startCol: number; endLine: number; endCol: number }): string {
+    const lines = text.split(/\r?\n/);
+    if (p.startLine === p.endLine) return lines[p.startLine - 1].slice(p.startCol - 1, p.endCol - 1);
+    return [lines[p.startLine - 1].slice(p.startCol - 1), ...lines.slice(p.startLine, p.endLine - 1), lines[p.endLine - 1].slice(0, p.endCol - 1)].join('\n');
+}
+
+const row = (p: { code: string; startLine: number; startCol: number; endLine: number; endCol: number }) => [p.code, p.startLine, p.startCol, p.endLine, p.endCol];
+
+/** A `test` item missing its false branch, written on four lines: the parser's error spans from `test` to `}`. */
+const TEST4 = 'fragment A a {\n  a -> test\n    eval(a.c) {\n    true -> final\n  }\n}\ncontrol Stmt';
+
+describe('opsemProblems on the fragment form: a span is the range (P-2026-12-12-1410)', () => {
+    it('tiny3: the two exit-escape warnings, each on its raises head, and no error (mutants: the span ignored; the end column inclusive)', () => {
+        const ps = opsemProblems(FRAG3, MM3);
+        const lines = FRAG3.split('\n');
+        const head = (h: string) => { const l = lines.findIndex(x => x.startsWith(h)) + 1; return ['exit-escape', l, 1, l, h.length + 1]; };
+        expect(ps.filter(p => p.severity === 'error')).toEqual([]);
+        expect(ps.map(p => [p.severity, ...row(p)])).toEqual([
+            ['warning', ...head('fragment Break b raises break')],
+            ['warning', ...head('fragment Continue c raises continue')],
+        ]);
+        expect(ps.map(p => covered(FRAG3, p))).toEqual(['fragment Break b raises break', 'fragment Continue c raises continue']);
+    });
+
+    it('a guard on a structural arc: one error whose range is the span of the item\'s guard, not one identifier (mutants: the span ignored; the end column inclusive)', () => {
+        const text = 'fragment A a {\n  initial -> a.body [a.[n] < 3]\n}\ncontrol Stmt';
+        const ps = opsemProblems(text, tiny().mm);
+        expect(ps.map(p => [p.severity, ...row(p)])).toEqual([['error', 'syntax', 2, 21, 2, 32]]);
+        expect(covered(text, ps[0])).toBe('[a.[n] < 3]');
+    });
+
+    it('an error on a test item written on four lines: endLine past startLine, both columns right (mutants: the span ignored; the end column inclusive)', () => {
+        const ps = opsemProblems(TEST4, tiny().mm);
+        expect(ps.map(p => [p.severity, ...row(p)])).toEqual([['error', 'syntax', 2, 8, 5, 4]]);
+        expect(covered(TEST4, ps[0])).toBe('test\n    eval(a.c) {\n    true -> final\n  }');
+    });
+
+    it('CRLF line ends give the lines and columns of LF ones', () => {
+        const crlf = (t: string) => t.replace(/\n/g, '\r\n');
+        for (const [text, mm] of [[TEST4, tiny().mm], [FRAG3, MM3], [TINY.replace('control Stmt\n', 'control Stmtx\n'), tiny().mm]] as const) {
+            const lf = opsemProblems(text, mm).map(row);
+            expect(lf.length).toBeGreaterThan(0);
+            expect(opsemProblems(crlf(text), mm).map(row)).toEqual(lf);
+        }
+    });
+
+    it('an empty or inverted span is no range, so the finding keeps today\'s; a \\r before a line end is in no column (mutants: the guard dropped; the \\r trim dropped)', () => {
+        expect(opsemSpanRange('abc', { start: 1, end: 1 })).toBeUndefined();
+        expect(opsemSpanRange('abc', { start: 2, end: 1 })).toBeUndefined();
+        expect(opsemSpanRange('abc', undefined)).toBeUndefined();
+        expect(opsemSpanRange('ab\r\ncd', { start: 1, end: 6 })).toEqual({ startLine: 1, startCol: 2, endLine: 2, endCol: 3 });
+        expect(opsemSpanRange('ab\r\ncd', { start: 0, end: 3 })).toEqual({ startLine: 1, startCol: 1, endLine: 1, endCol: 3 });
+    });
+});
+
+// ── P-2026-12-12-1410, slice S7: the tokens of the fragment form ─────────────────────
+
+/**
+ * A minimal Monarch runner over `OPSEM_MONARCH`, as in jjscriptLanguage.test.ts: the first matching rule of `root` wins,
+ * a `cases` guard is `@list`, a `~` whole-match regex or `@default`; blanks are skipped. Monaco's own tokenizer needs a
+ * browser and does not run under vitest here; the probe in the app measures it.
+ */
+function monarch(line: string): Array<[string, string]> {
+    const def = OPSEM_MONARCH as unknown as Record<string, unknown> & { tokenizer: { root: Array<[RegExp, string | { cases: Record<string, string> }]> } };
+    const out: Array<[string, string]> = [];
+    let pos = 0;
+    while (pos < line.length) {
+        if (/\s/.test(line[pos])) { pos++; continue; }
+        const rule = def.tokenizer.root.map(([re, action]) => {
+            const sticky = new RegExp(re.source, 'y');
+            sticky.lastIndex = pos;
+            const m = sticky.exec(line);
+            return m && m[0] !== '' ? { text: m[0], action } : undefined;
+        }).find(r => r !== undefined);
+        if (!rule) { out.push([line[pos], 'unmatched']); pos++; continue; }
+        let token = '';
+        if (typeof rule.action === 'string') token = rule.action;
+        else {
+            for (const [guard, t] of Object.entries(rule.action.cases)) {
+                if (guard === '@default'
+                    || (guard.startsWith('@') && (def[guard.slice(1)] as string[]).includes(rule.text))
+                    || (guard.startsWith('~') && new RegExp(`^(?:${guard.slice(1)})$`).test(rule.text))) { token = t; break; }
+            }
+        }
+        out.push([rule.text, token]);
+        pos += rule.text.length;
+    }
+    return out;
+}
+
+describe('the Monarch and the brackets of the fragment form (P-2026-12-12-1410)', () => {
+    it('the five words of the fragment form are keywords, true and false stay constants (mutant: final dropped from the keywords)', () => {
+        const keywords = OPSEM_MONARCH.keywords as string[];
+        for (const w of ['fragment', 'raises', 'test', 'initial', 'final']) expect(keywords).toContain(w);
+        expect(monarch('true false').map(t => t[1])).toEqual(['constant.language', 'constant.language']);
+    });
+
+    it('a fragment line tokenizes: keywords, a class, binders, { } as delimiters, / as an operator (mutants: final dropped; { } or / unmatched)', () => {
+        expect(monarch('fragment While w { w -> final / a.[x] := 1 }')).toEqual([
+            ['fragment', 'keyword'], ['While', 'type.identifier'], ['w', 'identifier'], ['{', 'delimiter'],
+            ['w', 'identifier'], ['->', 'operator.arrow'], ['final', 'keyword'], ['/', 'operator'],
+            ['a', 'identifier'], ['.[', 'delimiter'], ['x', 'identifier'], [']', 'delimiter'], [':=', 'operator.arrow'],
+            ['1', 'number'], ['}', 'delimiter'],
+        ]);
+        expect(monarch('w -> test eval(w.cond) { true -> w.body }').map(t => t.join(' '))).toEqual([
+            'w identifier', '-> operator.arrow', 'test keyword', 'eval keyword', '( delimiter', 'w identifier', '. delimiter',
+            'cond identifier', ') delimiter', '{ delimiter', 'true constant.language', '-> operator.arrow', 'w identifier',
+            '. delimiter', 'body identifier', '} delimiter',
+        ]);
+    });
+
+    it('a comment still wins over / and -: the rule order holds (mutant: the operator rule before the comment)', () => {
+        expect(monarch('a -- b / c')).toEqual([['a', 'identifier'], ['-- b / c', 'comment']]);
+    });
+
+    it('the language configuration pairs and auto-closes { } (mutant: the pair left out)', () => {
+        expect(OPSEM_LANGUAGE_CONFIGURATION.brackets).toContainEqual(['{', '}']);
+        expect(OPSEM_LANGUAGE_CONFIGURATION.autoClosingPairs).toContainEqual({ open: '{', close: '}' });
+        expect(OPSEM_LANGUAGE_CONFIGURATION.comments).toEqual({ lineComment: '--' });
     });
 });
 

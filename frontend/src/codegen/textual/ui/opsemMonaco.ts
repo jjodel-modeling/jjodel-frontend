@@ -4,14 +4,16 @@
  *
  * The tokens come from the memo's concrete syntax, the keywords from `OPSEM_KEYWORDS`. The Monarch's postfix is
  * `.jjscript`, so the Text tab's theme (textualMonaco.ts, the JjTL palette under `jjscriptThemeRules`) colours it with no
- * rule of its own. A diagnostic of `lintOpsem` carries a start only; `opsemProblems` gives it an end: the identifier
- * that starts there, else one character, or the name the message quotes when the line holds it. Pure but for `registerOpsemMonaco`, which takes Monaco as an argument.
+ * rule of its own. A diagnostic of `lintOpsem` that carries a `span` (the fragment form, P-2026-12-12-1410) is located on
+ * that span, over several lines when it has several; one without carries a start only, and `opsemProblems` gives it an
+ * end: the identifier that starts there, else one character, or the name the message quotes when the line holds it.
+ * Pure but for `registerOpsemMonaco`, which takes Monaco as an argument.
  */
 
 import type * as Monaco from 'monaco-editor';
 import { lintOpsem } from '../../../model/opsem/opsemCompile';
-import { OPSEM_KEYWORDS, OPSEM_PRIMITIVES } from '../../../model/opsem/opsemTypes';
-import type { OpsemSeverity } from '../../../model/opsem/opsemTypes';
+import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS, OPSEM_PRIMITIVES } from '../../../model/opsem/opsemTypes';
+import type { OpsemSeverity, OpsemSpan } from '../../../model/opsem/opsemTypes';
 import type { TextMetamodel } from '../metamodel';
 
 export const OPSEM_LANGUAGE_ID = 'jjodel-opsem';
@@ -62,14 +64,43 @@ export function opsemNamedRange(lines: readonly string[], line: number, col: num
     return m ? { line: r.line, startCol: m.index + 1, endCol: m.index + 1 + name.length } : r;
 }
 
-/** The lint of `text` against `mm` (parse, then check), each finding with its range. */
+/** The 1-based line and column of the 0-based `offset` of `text`, clamped to the text; a `\r` before `\n` is in no column. */
+function opsemOffsetPosition(text: string, offset: number): { readonly line: number; readonly col: number } {
+    const o = Math.min(Math.max(0, offset), text.length);
+    let line = 1;
+    let lineStart = 0;
+    for (let i = text.indexOf('\n'); i !== -1 && i < o; i = text.indexOf('\n', i + 1)) {
+        line++;
+        lineStart = i + 1;
+    }
+    let lineEnd = text.indexOf('\n', lineStart);
+    if (lineEnd === -1) lineEnd = text.length;
+    if (lineEnd > lineStart && text.charAt(lineEnd - 1) === '\r') lineEnd--;
+    return { line, col: Math.min(o, lineEnd) - lineStart + 1 };
+}
+
+/**
+ * The range of `span` (0-based offsets, end exclusive) in `text`: 1-based lines and columns, the end exclusive, from the
+ * span's first character to the one after its last. `undefined` for no span, an empty or an inverted one.
+ */
+export function opsemSpanRange(text: string, span: OpsemSpan | undefined): { readonly startLine: number; readonly startCol: number; readonly endLine: number; readonly endCol: number } | undefined {
+    if (!span || !(span.end > span.start)) return undefined;
+    const start = opsemOffsetPosition(text, span.start);
+    const end = opsemOffsetPosition(text, span.end);
+    return { startLine: start.line, startCol: start.col, endLine: end.line, endCol: end.col };
+}
+
+/** The lint of `text` against `mm` (parse, then check), each finding with its range: its span when it has one. */
 export function opsemProblems(text: string, mm: TextMetamodel): readonly OpsemProblem[] {
     if (text.trim() === '') return [];
     const lines = text.split(/\r?\n/);
     return lintOpsem(text, mm).diagnostics.map(d => {
+        const message = d.object ? `${d.message} (${d.object})` : d.message;
+        const s = opsemSpanRange(text, d.span);
+        if (s) return { severity: d.severity, code: d.code, message, ...s };
         const r = opsemNamedRange(lines, d.line, d.col, d.message);
         return {
-            severity: d.severity, code: d.code, message: d.object ? `${d.message} (${d.object})` : d.message,
+            severity: d.severity, code: d.code, message,
             startLine: r.line, startCol: r.startCol, endLine: r.line, endCol: r.endCol,
         };
     });
@@ -91,10 +122,14 @@ export function opsemMarkers(monaco: typeof Monaco, problems: readonly OpsemProb
     }));
 }
 
-/** The concrete syntax of memo §4: `--` comments, keywords, classes capitalised, the operators and the effects. */
-const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
+/**
+ * The concrete syntax of memo §4: `--` comments, keywords, classes capitalised, the operators and the effects. The
+ * fragment form (P-2026-12-12-1410): its keywords are keywords everywhere, `{ }` delimiters, `/` an operator (R-OPS-36).
+ * Exported for the tests only.
+ */
+export const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
     tokenPostfix: '.jjscript',
-    keywords: [...OPSEM_KEYWORDS],
+    keywords: [...OPSEM_KEYWORDS, ...OPSEM_FRAGMENT_KEYWORDS],
     constants: ['true', 'false', 'done'],
     primitives: [...OPSEM_PRIMITIVES],
     tokenizer: {
@@ -111,10 +146,17 @@ const OPSEM_MONARCH: Monaco.languages.IMonarchLanguage = {
                 },
             }],
             [/->|:=/, 'operator.arrow'],
-            [/\?\?|!=|<=|>=|\.\.|[=<>+\-*!&|]/, 'operator'],
-            [/\.\[|[[\](),;:.]/, 'delimiter'],
+            [/\?\?|!=|<=|>=|\.\.|[=<>+\-*!&|/]/, 'operator'],
+            [/\.\[|[[\](){},;:.]/, 'delimiter'],
         ],
     },
+};
+
+/** The brackets of the text, `{ }` of the fragment form among them. Exported for the tests only. */
+export const OPSEM_LANGUAGE_CONFIGURATION: Monaco.languages.LanguageConfiguration = {
+    comments: { lineComment: '--' },
+    brackets: [['(', ')'], ['[', ']'], ['{', '}']],
+    autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }, { open: '{', close: '}' }],
 };
 
 let registered = false;
@@ -125,9 +167,5 @@ export function registerOpsemMonaco(monaco: typeof Monaco): void {
     registered = true;
     monaco.languages.register({ id: OPSEM_LANGUAGE_ID });
     monaco.languages.setMonarchTokensProvider(OPSEM_LANGUAGE_ID, OPSEM_MONARCH);
-    monaco.languages.setLanguageConfiguration(OPSEM_LANGUAGE_ID, {
-        comments: { lineComment: '--' },
-        brackets: [['(', ')'], ['[', ']']],
-        autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }],
-    });
+    monaco.languages.setLanguageConfiguration(OPSEM_LANGUAGE_ID, OPSEM_LANGUAGE_CONFIGURATION);
 }
