@@ -390,3 +390,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: fallito (one probe check: `{` and `(` share token class mtk11 but differ in Monaco's bracket-pair depth class; the other checks pass)
 **Notes**: opsem+ui+lint 281 -> 290, typecheck 0. Monaco tokenizer does not run under vitest: an in-test Monarch runner. Mutations: span ignored 3 red, end inclusive 4 red, final dropped 2 red (+ { }, /, pair, comment order, \r trim, 1 each). `test`/`raises`: reserved as binder and name, usable after a dot; the Monarch colours them keyword there too. Probe @1700: fragment=control mtk18, w mtk14, 0 errors; broken line 31, one error at 31:22-28. opsemTypes untouched. No decision row.
 **Prompt document name**: 2026-12-12 14:10
+
+## 2026-12-12 — feat: JjSem fragment form, slice S8a, edits as text patches (P-2026-12-12-1438)
+**Prompt**: `claude_2026-12-12_1438_prompt_jjsem_fragment_patch.md`: slice S8a, a pure module that turns the eleven edits of a fragment card (report §7.2) into replacements on the semantics text, from spans only; no UI
+**Files touched**: `opsemTypes.ts` (one comment, `fe1f4f892`); new `opsemPatch.ts` and `__tests__/opsemPatch.test.ts` (`d353912e4` ops 1-6, `d19c5af74` ops 7-11); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No span missing, parser untouched. opsem 242 -> 285, typecheck 0. Parts checked by parsing them in a one-line probe fragment. One-line fragment: insert after the last item behind ` ; `. Mutations: guard end -1 red on 2 op-5 tests; whole-line delete with a comment red on the trailing-comment test; insert without newline red on 7 insertion tests. To-test drops the step's guard and effects (S8b choice). No decision row.
+**Prompt document name**: 2026-12-12 14:38
