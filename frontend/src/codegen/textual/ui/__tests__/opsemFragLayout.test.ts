@@ -25,6 +25,7 @@ import {
     opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
+    doneEyeClass, eyeSize, fragDoneAsEye,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1152,6 +1153,58 @@ describe('opsemEditBarView: a box open (S8b-4)', () => {
     });
 });
 
+// ── `done` drawn as a bull's eye (P-2026-12-13-0015, R-OPS-42, R-OPS-43) ─────
+
+describe("fragDoneAsEye and doneEyeClass: done on the card of a frame", () => {
+    const program = fragsOf(FRAG).find(f => f.cls === 'Program')!;
+    const toDone = apply(FRAG, opsemPatchRetarget(FRAG, specOf(FRAG), { fragment: 'Assign', item: 0 }, 'done'));
+    const assign = fragsOf(toDone).find(f => f.cls === 'Assign')!;
+
+    it('done on a frame is a bull\'s eye, sized as the final with its caption', () => {
+        expect(program.frame).toBe(true);
+        expect(kindsOf(fragmentLayout(program))).toContain('done:done');
+        expect(fragDoneAsEye('done', program)).toBe(true);
+        const n = fragmentLayout(program).input.nodes.find(x => x.key === 'done')!;
+        expect([n.width, n.height]).toEqual([eyeSize('done').width, eyeSize('done').height]);
+        expect(eyeSize('done')).toEqual({ width: 36, height: 38 });
+    });
+
+    it('done on a card with a binder (Assign retargeted to done) stays the pill', () => {
+        expect(assign.frame).toBe(false);
+        expect(kindsOf(fragmentLayout(assign))).toContain('done:done');
+        expect(fragDoneAsEye('done', assign)).toBe(false);
+        const n = fragmentLayout(assign).input.nodes.find(x => x.key === 'done')!;
+        expect([n.width, n.height]).toEqual([undefined, undefined]);
+        expect(fragNodeClass('done')).toBe('opsem-graph__node opsem-graph__node--done');
+    });
+
+    it('a final is not affected: not a done eye, its class and size as before', () => {
+        expect(fragDoneAsEye('exit', program)).toBe(false);
+        expect(fragDoneAsEye('self', program)).toBe(false);
+        expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
+        const fin = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!).input.nodes.find(x => x.key === 'exit:final')!;
+        expect([fin.width, fin.height]).toEqual([64, 38]);
+    });
+
+    it('the class of the eye: the current state exactly when done is the current position, never an exit point', () => {
+        expect(doneEyeClass('done')).toBe('opsem-graph__final opsem-graph__final--done opsem-graph__node--current');
+        for (const at of [null, 'p.body', 'final']) expect(doneEyeClass(at)).toBe('opsem-graph__final opsem-graph__final--done');
+        for (const at of ['done', null]) {
+            expect(doneEyeClass(at)).not.toContain(exitPointClass('card'));
+            expect(doneEyeClass(at)).not.toContain('opsem-frag__exit');
+        }
+    });
+
+    it('done on the frame Program of tiny3 is still a pick candidate', () => {
+        const b = opsemFragmentsOf(FRAG3, mm3);
+        if ('error' in b) throw new Error(b.error);
+        const p3 = b.frags.fragments.find(f => f.cls === 'Program')!;
+        const c = opsemFragCandidates(b.frags, p3, mm3).targets.find(t => t.target === 'done');
+        expect(c).toEqual({ target: 'done', nodes: ['done'] });
+        expect(fragDoneAsEye('done', p3)).toBe(true);
+    });
+});
+
 // ── the sizes every card hands to the layout (P-2026-12-13-0015) ─────────────
 //
 // The box of a card is dagre's over these sizes and the label boxes measured in the DOM font (`place` in the view), so
@@ -1173,12 +1226,12 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
     };
 
     it('tiny2.frag.opsem', () => {
-        expect(sizes(FRAG, mm)).toEqual({ Program: ['I 12x12', ...PLACES('body'), 'done -x-'], ...COMMON });
+        expect(sizes(FRAG, mm)).toEqual({ Program: ['I 12x12', ...PLACES('body'), 'done 36x38'], ...COMMON });
     });
 
     it('tiny3.frag.opsem', () => {
         expect(sizes(FRAG3, mm3)).toEqual({
-            Program: ['I 12x12', ...PLACES('body'), 'done -x-'], ...COMMON,
+            Program: ['I 12x12', ...PLACES('body'), 'done 36x38'], ...COMMON,
             Break: ['I 12x12', 'self -x-', 'exit:break 43x38'],
             Continue: ['I 12x12', 'self -x-', 'exit:continue 64x38'],
         });

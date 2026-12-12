@@ -15,7 +15,7 @@
  */
 
 import type { TextMetamodel } from '../metamodel';
-import { lintOpsem } from '../../../model/opsem/opsemCompile';
+import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
 import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
@@ -99,6 +99,27 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     }
 }
 
+/** The size of a bull's eye with its caption under it, as the layout gets it: the final, and `done` drawn as one. */
+export function eyeSize(label: string): { readonly width: number; readonly height: number } {
+    return { width: Math.max(2 * EXIT_R + 4, label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
+}
+
+/**
+ * P-2026-12-13-0015 (R-OPS-42): whether a node is `done` drawn as a bull's eye, the UML final node with its caption.
+ * On the card of a frame it is; inside a fragment with a binder `done` stays the pill (`fragNodeClass('done')`).
+ */
+export function fragDoneAsEye(kind: FragDrawKind, f: { readonly frame: boolean }): boolean {
+    return kind === 'done' && f.frame;
+}
+
+/**
+ * The class of `done` drawn as a bull's eye (R-OPS-42, R-OPS-43): the ring, dot and caption of the final. Unlike the
+ * final, `done` is a position: it takes the current state when it is the current position `current` of the run.
+ */
+export function doneEyeClass(current: string | null): string {
+    return 'opsem-graph__final opsem-graph__final--done' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
+}
+
 /** The class of an exit point: the card's own, or the mark of a catch on its slot. */
 export function exitPointClass(at: FragExitPoint['at']): string {
     return at === 'card' ? 'opsem-graph__exit-point' : 'opsem-graph__exit-point opsem-graph__exit-point--slot';
@@ -123,7 +144,8 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         switch (n.kind) {
             case 'entry': return { key: n.key, label: '', width: 2 * ENTRY_R + 2, height: 2 * ENTRY_R + 2 };
             case 'block': return { key: n.key, label: `${n.label} «list»` };
-            case 'exit': return { key: n.key, label: n.label, width: Math.max(2 * EXIT_R + 4, n.label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
+            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label) };
+            case 'done': return fragDoneAsEye('done', f) ? { key: n.key, label: n.label, ...eyeSize(n.label) } : { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
             case 'ghost': return { key: n.key, label: n.label, ghost: true };
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
         }
