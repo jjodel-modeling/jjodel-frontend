@@ -15,6 +15,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
 import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
+import { desugarOpsem } from '../../../model/opsem/opsemDesugar';
 import { opsemGraph } from '../../../model/opsem/opsemGraph';
 import type { OpsemGraph, OpsemGraphEdge } from '../../../model/opsem/opsemGraph';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
@@ -229,7 +230,8 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
         const parsed = parseOpsem(text);
         if (parsed.errors.length > 0) return { error: `The semantics has ${parsed.errors.length} syntax error${parsed.errors.length === 1 ? '' : 's'}: see Problems.` };
         const result = compileOpsem(parsed.spec, mm, objects);
-        const graph = opsemGraph(result, parsed.spec, text);
+        // The origin of the generated rules and the named exits, for a text in fragments (P-2026-12-12-1241).
+        const graph = opsemGraph(result, parsed.spec, text, result.ok ? desugarOpsem(parsed.spec, mm) : undefined);
         if (!graph || !result.trace) {
             const n = result.diagnostics.filter(d => d.severity === 'error').length;
             return { error: `The semantics does not compile on this model (${n} error${n === 1 ? '' : 's'}): see Problems.` };
@@ -311,7 +313,9 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
 
     const run = getSimOlText(modelId);
     const currentLit = run ? (run.current === null ? OPSEM_DONE : opsemPositionName(run.current)) : null;
-    const focusRule = focusOffset === null ? null : built.graph.edges.find(e => e.span && e.span.start <= focusOffset && focusOffset < e.span.end)?.rule ?? null;
+    // The rules under the cursor: in a rule, a fragment item or branch, or a test expression (both branches of it).
+    const inside = (s: OpsemSpan | undefined): boolean => s !== undefined && focusOffset !== null && s.start <= focusOffset && focusOffset < s.end;
+    const focusRules = new Set(built.graph.edges.filter(e => inside(e.span) || inside(e.guardSpan)).map(e => e.rule));
     const enter = (key: string, edge?: OpsemGraphEdge): void => { setHovered(key); onHoverSpan(edge?.span ?? null); };
     const leave = (): void => { setHovered(null); onHoverSpan(null); };
     const labelOf = built.label;
@@ -342,7 +346,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                        visibility={box ? undefined : 'hidden'}>
                     {placed.edges.map(e => {
                         const edge = e.data?.edge;
-                        const on = e.key === hovered || (edge !== undefined && edge.rule === focusRule);
+                        const on = e.key === hovered || (edge !== undefined && focusRules.has(edge.rule));
                         const kind = e.key === START ? 'start' : edge ? 'rule' : 'attr';
                         return (
                             <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')}
@@ -357,7 +361,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                     {placed.edges.map(e => {
                         if (!e.label) return null;
                         const edge = e.data?.edge;
-                        const on = e.key === hovered || (edge !== undefined && edge.rule === focusRule);
+                        const on = e.key === hovered || (edge !== undefined && focusRules.has(edge.rule));
                         const kind = edge ? 'rule' : 'attr';
                         return (
                             <g key={`label:${e.key}`} data-edge={e.key} className={`opsem-graph__tag opsem-graph__tag--${kind}` + (on ? ' opsem-graph__tag--on' : '')}
