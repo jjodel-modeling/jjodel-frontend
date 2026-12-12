@@ -795,3 +795,106 @@ describe('opsemDesugar S6b: the cores of tiny2 and tiny3 are those of the trunk'
         for (const r of [r2, r3]) expect(r.spec.decls.some(d => d.k === 'attr' && d.slot !== undefined)).toBe(false);
     });
 });
+
+describe('opsemDesugar S6b: a list slot beside a single slot wired differently (an inline semantics)', () => {
+    // tiny3.ebnf with its statements replaced: Try owns a list and a single slot, Seq two lists. The derived notation
+    // closes a Try with a '}' of its own: `try finally S do { S* } }`.
+    const EBNF = file3('tiny3.ebnf')
+        .replace(/^While .*\n(?:.*\n)*?Continue .*\n/m, [
+            'Try       ::= "try" ["finally" fin=Stmt_ (* 1 *)] ["do" "{" {stmts+=Stmt_} "}"] ; (* extends Stmt *)',
+            'Seq       ::= "seq" "[" {left+=Stmt_} "]" "[" {right+=Stmt_} "]" ; (* extends Stmt *)',
+            'Assign    ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)',
+            '',
+        ].join('\n'))
+        .replace('Stmt_     ::= While | If | Assign | Block | Break | Continue ;', 'Stmt_     ::= Try | Seq | Assign ;');
+    const invT = inverseEbnf(EBNF);
+    const mmT = invT.metamodel;
+    const resT = resolveAnnotations(invT.record, namedIds(mmT), mmT);
+    const grammarT = deriveConcreteGrammar(deriveBaseGrammar(mmT), withStyleOptions(styleOf(resT.style.base), resT), resT);
+    const modelT = (text: string): readonly TextObject[] => {
+        const r = parseText(text, grammarT);
+        if (r.errors.length) throw new Error(JSON.stringify(r.errors));
+        return r.objects;
+    };
+    const SEM = [
+        'control Stmt',
+        'start Program p',
+        'state Decl v .[value] : domain(v.type) init v.init.value',
+        '  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi',
+        'eval BinaryExpr = case op of "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ; "<": eval(left) < eval(right) ; "==": eval(left) = eval(right) ; "&&": eval(left) & eval(right) ; "||": eval(left) | eval(right)',
+        'eval UnaryExpr  = case op of "!": ! eval(operand) ; "-": - eval(operand)',
+        'eval VarRef = var.[value]',
+        'eval IntLit = value',
+        'fragment Program p {',
+        '  initial -> p.body',
+        '  final(p.body) -> done',
+        '}',
+        'fragment Assign a {',
+        '  a -> final / a.target.[value] := eval(a.value)',
+        '}',
+        'fragment Try y {',
+        '  y -> y.stmts',
+        '  final(y.stmts) -> y.fin',
+        '  final(y.fin) -> final',
+        '}',
+        'fragment Seq q {',
+        '  q -> q.left',
+        '  final(q.left) -> final',
+        '  final(q.right) -> final',
+        '}',
+        '',
+    ].join('\n');
+
+    it('the element equation is an owner equation with the child binder, the block equation keeps its arm', () => {
+        const r = desugarOpsem(parsed(SEM), mmT);
+        expect(r.diagnostics).toEqual([]);
+        const texts = r.spec.decls.map(declText);
+        expect(texts.filter(t => t.startsWith('attr final(Try'))).toEqual([
+            'attr final(Try y . stmts s) = case s.following of Stmt t: initial(t) ; else: final(y.stmts)',
+            'attr final(Try y . fin) = final(y)',
+        ]);
+        expect(texts.find(t => t.startsWith('attr final(block'))).toBe('attr final(block Stmt b) = case b.owner of Try y: initial(y.fin) ; Seq q: final(q) ; Program p: done');
+        expect(texts.find(t => t.startsWith('attr final(Stmt s)'))).not.toContain('Try y');
+        expect(r.origin!.arms.get(opsemArmKey('final', true, 'Try'))).toBe(r.origin!.arms.get(opsemArmKey('final', false, 'Try', 'stmts')));
+    });
+
+    it('on a model: the elements chain, the last goes to the initial of fin, fin to the final of the try', () => {
+        const objects = modelT('program e { var n : 0..3 = 0 try finally set n := 3 do { set n := 1 set n := 2 } } set n := 0 }');
+        const c = compileOpsem(SEM, mmT, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const program = objects.find(o => o.cls === 'Program')!;
+        const [tr, after] = program.slots.body as string[];
+        const tryObj = objects.find(o => o.id === tr)!;
+        const [s1, s2] = tryObj.slots.stmts as string[];
+        const fin = tryObj.slots.fin as string;
+        const target = (op: string): string => {
+            const o = c.program!.classes[0].operations!.find(x => x.name === op)!;
+            const lit = (o.body[0] as unknown as { value: { value: string } }).value.value;
+            return c.trace!.positions.get(lit) ?? lit;
+        };
+        // Rules in text order: 1 the step of Assign, 2 of Try, 3 of Seq.
+        const assign = (id: string) => `r1_${id}`;
+        expect(target(`r2_${tr}`)).toBe(s1);
+        expect(target(assign(s1))).toBe(s2);
+        expect(target(assign(s2))).toBe(fin);
+        expect(target(assign(fin))).toBe(after);
+    });
+
+    it('an empty list passes through to where it is wired: the try steps to fin', () => {
+        const objects = modelT('program e { var n : 0..3 = 0 try finally set n := 3 do { } } }');
+        const c = compileOpsem(SEM, mmT, objects);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        const tryObj = objects.find(o => o.cls === 'Try')!;
+        const o = c.program!.classes[0].operations!.find(x => x.name === `r2_${tryObj.id}`)!;
+        const lit = (o.body[0] as unknown as { value: { value: string } }).value.value;
+        expect(c.trace!.positions.get(lit)).toBe(tryObj.slots.fin);
+    });
+
+    it('two list slots of one owner wired differently: fragment-unsupported, naming the reason', () => {
+        const text = SEM.replace('  final(q.right) -> final', '  final(q.right) -> q');
+        const r = desugarOpsem(parsed(text), mmT);
+        expect(r.diagnostics.map(d => d.code)).toEqual(['fragment-unsupported']);
+        expect(r.diagnostics[0].message).toBe('Seq wires its list slots q.left and q.right to different places: that needs an owner equation of a block, and a block has none yet');
+        expect(text.slice(r.diagnostics[0].span!.start, r.diagnostics[0].span!.end)).toBe('final(q.right) -> q');
+    });
+});

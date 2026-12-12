@@ -582,10 +582,6 @@ class Desugarer {
                 + 'that needs an owner equation of a block, and a block has none yet');
             return;
         }
-        if (lists.length > 0) {
-            this.report('fragment-unsupported', lists[0].item.at, lists[0].item.span, `${f.cls} wires a list slot apart from a single slot: not supported yet`);
-            return;
-        }
         for (const w of wirings) {
             decls.push({
                 k: 'attr', name: 'final', block: false, cls: f.cls, binder: f.binder, slot: w.feature,
