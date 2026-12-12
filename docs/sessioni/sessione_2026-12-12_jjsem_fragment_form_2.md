@@ -67,3 +67,71 @@ All by the chat on Alfonso's delegation, provisional, he keeps a veto. None amen
 - A direct merge takes about ten minutes and drives the load average to 30 to 55; a lane launched during it would time out its tests. Waiting for the load to fall under 20 cost three to four minutes per slice.
 - Load timeouts seen in the whole-suite run of the merges today: `cascade` (in all six), `ebnfDelta` (three), `lowerBound` (one). Rerun alone, all green.
 - A probe check on Monaco must compare the token class (`mtkN`), not the whole class attribute: bracket pairs add a depth class.
+
+# Chat C-2026-12-12-1200, second part: exit points, hand-written owners and the card editor, slices S5c to S8b-4 (2026-12-12 18:10 to 2026-12-13 00:25)
+
+## State at the end
+
+- Trunk `alfonso-frontend-jjtl` at `51de60ce9` (merge of slice S8b-4) plus this checkpoint. Pushed with this checkpoint: Alfonso said yes at 00:20 to closing now with the checkpoint and the push.
+- Phase 2 of S8b is complete: every operation of `opsemPatch.ts` can be invoked on a card of the Fragments view. The text stays the source; an edit is one text patch and one undo step.
+- One lane is still running and is NOT merged: `P-2026-12-13-0015` (done drawn as a bull's eye), worktree `~/jjodel-w-jjsemdone`, branch `jjsem-done-bullseye`, from `51de60ce9`. To merge tomorrow, after reading its report and looking at its crops.
+- Whole-suite vitest on the trunk: 18468 tests, 7 red, none new (the five known reds, plus `cascade` and one `ebnfDelta` test that time out under load).
+
+## Decisions
+
+- R-OPS-38 (ratified by Alfonso 18:10): exit points in UML notation, a circle with a cross on the border of the slot.
+- R-OPS-39 (ratified by Alfonso 18:10): the five rules of the card editor.
+- R-OPS-40 (ratified by Alfonso 18:18, his word: procedi): `final` and raised exit names may head an owner equation only.
+- R-OPS-41 (provisional, chat on the delegation of Alfonso of 19:53, his veto): the recommendations of the S8b discovery. Q1 and the change to `Navbar.tsx` are left to him.
+- 2026-12-12 23:20, Alfonso (his words: metti il bull eye a done): on a frame card `done` is drawn as a bull's eye with the caption `done`. The rows are registered by `P-2026-12-13-0015`, not merged yet. The Model view follows by the reading of the chat, provisional.
+
+## Done
+
+| Slice | Prompt | Merge | Gate tests |
+|---|---|---|---|
+| S5c exit points in the Fragments view | P-2026-12-12-1816 | `0c666db87` | 315 to 331 |
+| S6c hand-written owner equations | P-2026-12-12-1907 | `3b4e48e06` | 331 to 351 |
+| S8b discovery (report, slices S8b-1 to S8b-5, Q1 to Q7) | P-2026-12-12-1949 | `19c5e37f4` | none |
+| S8b-1 addresses and patches, pure | P-2026-12-12-2014 | `1a7934575` | 351 to 390 |
+| S8b-2 apply, select, delete, undo | P-2026-12-12-2052 | `c41fdaeb8` | 408 to 430 |
+| S8b-3 picks and menus | P-2026-12-12-2148 | `d13d8f1ab` | 430 to 448 |
+| S8b-4 text boxes, `owner-unwired` routed to the bar | P-2026-12-12-2255 | `51de60ce9` | 448 to 467 |
+
+Every lane saw its three mutations red and reverted them. Every merge lane stopped on the same two red gates (`vitest` on known reds, `check:docs` on old entries of other lanes) and was resolved by the chat after comparing the reds before and after.
+
+Pushes of this chat: `ddd75ec30..51333c4f2` (50 commits), `51333c4f2..c41fdaeb8` (48 commits), and the one that carries this checkpoint.
+
+## Seen on the crops
+
+The chat looked at eleven of the crops under `docs/discovery/crops/` (staged from the Mac, read-only). Nothing below is in a slice; Alfonso decides.
+
+- `final` labels in a list box (cards `Program` and `Block`): the dashed arcs cross the solid arc of the non-empty case and the second label sits far from its arc.
+- The selected arc is too heavy: its width and its arrowhead dominate the card.
+- `While` after the Delete of its test: `w.body` stays as an orphan node with its `final` arc. True to the text, but it reads as a layout fault.
+- `done` is offered as a pick candidate on `While`. Legal, usually wrong in a normal fragment.
+- The guard box: a cyan sliver of the label highlight shows behind the box; the placeholder is cut at 160 px.
+- A refusal: the reason is truncated with dots and runs past the border of the card.
+- After To test on `Assign`: the two branches go to the same target; the left arc bulges to the border of the card and crosses its own label.
+
+## Open
+
+- S8b-4, not measured in the app (unit tests only): a guard removed by an empty box, three refusals (empty test, `pc :=` in the effects, a keyword as an exit name), a typed binder. Its probe on tiny3 had 2 fails of 39 that the lane attributes to its own probe; the chat did not verify that.
+- Writing Tiny on the cards alone still needs the Text view for the `state`, `eval` and `where` declarations. A computed target `{ expr }` is written but the card then shows `Not drawn yet` and is read-only.
+- Q1: the Fragments view drawing the draft during a run. It amends R-OPS-16 (ratified): parked. Today the cards are read-only while a run lives.
+- S8b-5: Cmd+Z on a card undoes the project, not the edit. The fix goes through `Navbar.tsx`: parked.
+- Block owner equations (two list slots wired differently; the empty list of a hand-written owner).
+- The exit point of a raising card is drawn inside the card, not on its frame.
+- Veto of Alfonso on R-OPS-37 and R-OPS-41.
+- Not built: inheritance of fragments (R-OPS-32); a type check of guards, tests and effects in the lint.
+- Small: `x.final` and `x.test` coloured as keywords after a dot; the tooltip of an unguarded edge ends with a bare colon; `check:docs` red on old entries of other lanes.
+- About 21 worktrees `~/jjodel-w-...` and their branches: removed only on his request.
+- Moving a project from tiny2 to tiny3 took Alfonso two steps (EBNF Apply, then the syntax), with errors in between that read as bugs. Not this front.
+
+## Lessons
+
+- A lane that must read `OpsemGraphView.tsx` (over 1100 lines) reaches the context ceiling before it commits. S8b-4 took three sessions: design only, then the code, then the probe. The next prompts name the places to grep and forbid reading the file whole.
+- `lane-run handoff` then `resume --fresh` recovered every ceiling today (nine lanes, at most two resumes each). `resume --text` is refused after a ceiling.
+- One lane process stayed alive and idle 14 minutes after its final result (an idle language server child). Rule adopted: 5 minutes idle after the final result, TERM the worker.
+- The in-app probe found a real bug that 467 unit tests did not: the boxes over a label did not take the focus. The probe stays a condition of the merge.
+- A merge runs the whole suite twice and drove the load average up to 140 with the system VM and the browser busy. No lane is launched during a merge.
+- The chat can look at crops: staged through the device bridge with read-only access to `docs/discovery/crops`. The measures of the probes stay the acceptance; looking found seven faults the measures did not.
