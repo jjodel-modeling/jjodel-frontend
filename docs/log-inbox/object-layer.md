@@ -364,3 +364,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: opsem 197 -> 214, typecheck 0. New checker code `not-containment`. Mutations: class equations first (3 red: precedence, specificity, self-call), child bound to owner (3 red: inline gate, list slot, self-call), feature ignored survived the first suite (Tiny's If wires then and else alike) and is killed by the added test «the feature matters» (`15e56b141`). `final` is reserved in text (R-OPS-30), so the parser test uses `last`.
 **Prompt document name**: 2026-12-12 13:05
+
+## 2026-12-12 — feat: JjSem slice S6b, the fragment form uses owner equations (P-2026-12-12-1328)
+**Prompt**: `claude_2026-12-12_1328_prompt_jjsem_fragment_owner.md`: slice S6b, a fragment whose slots are wired apart (For, exits caught on one slot) desugars to owner equations; the Fragments model reads and chases owner equations; gate tiny4.frag.opsem = tiny4.opsem on for4, loop3, gcd2
+**Files touched**: `fixtures/tiny4/{tiny4.ebnf,tiny4.frag.opsem,tiny4.opsem,for4.tiny}`, `__tests__/opsemDesugar.test.ts` (`ba2eac304`); `opsemDesugar.ts` (`791857634`, `8fdcc1830`); `opsemFragments.ts`, `__tests__/opsemFragments.test.ts` (`358ac2c90`); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (eight code files, above five: all in DOVE)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: opsem+ui 244 -> 272, typecheck 0. opsemArmKey gets an optional 4th param `slot` (key `final For . body`). tiny4.opsem derives For with ghosts of entry only: entry(For f) differs from entry(Stmt s) (R-OPS-23). tiny4.ebnf: three features in one bracket group lose the `)`, so one per group. Mutations killed: body final to for (5 red), break catch dropped (11 red), class equations first in Fragments (2 red). No decision row. Context ceiling crossed once, resumed from handoff.
+**Prompt document name**: 2026-12-12 13:28
