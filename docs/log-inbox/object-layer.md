@@ -338,3 +338,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gate green: tiny3.frag.opsem = tiny3.opsem on loop3 and gcd2; S2 gate untouched. Codes: exit-not-raised, exit-unknown, exit-unused, exit-name, exit-escape (warning), exit-uncaught. opsem 167 -> 187 tests, typecheck 0. Mutations killed: pass-through dropped (9), break catch swapped (6), program check skipped (2). Escape path is BFS-shortest: `through Program` on tiny3. Model view may draw break/continue as dashed statics (read, not measured).
 **Prompt document name**: 2026-12-12 12:05
+
+## 2026-12-12 — feat: JjSem fragment form, slice S5b, the Model view reads the origin map (P-2026-12-12-1241)
+**Prompt**: `claude_2026-12-12_1241_prompt_jjsem_fragment_origin.md`: slice S5b, Model view edges of a fragment text get the item span, the guard as written and its span from the origin map; generated exit attributes are no dashed edges
+**Files touched**: `opsemGraph.ts`, `__tests__/opsemGraph.test.ts` (`96ff934b7`); `OpsemGraphView.tsx` (`be2ee703f`); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: statics on loop3 held break:9, continue:9 (18 links, 15 drawn); now none. Optional 4th param `sugar` {origin, exits}. Test edges take the branch span. Mixed text: hand-written rule looked up by core number less earlier generated rules (before, it got no span). Focus: span or guardSpan. opsem+ui 216 -> 227, typecheck 0. Mutations killed: origin ignored (6), false guard (3), exits kept (1). Probe @1700 ALL GREEN.
+**Prompt document name**: 2026-12-12 12:41
