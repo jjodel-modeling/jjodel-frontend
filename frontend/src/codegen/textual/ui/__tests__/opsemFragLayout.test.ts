@@ -24,6 +24,7 @@ import {
     opsemFragCandidates, opsemFragCardMode, opsemFragErrorGate, opsemFragKeyOf, opsemFragmentsForView, opsemFragmentsGated, opsemFragmentsOf,
     opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
+    OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -788,7 +789,9 @@ describe('opsemEditReduce: menus (S8b-3)', () => {
         expect(opsemFragRaisedExits(specOf(raisesNone))).toEqual(['break']);
     });
 
-    it('no raised exit: Catch and Raise disabled with their reason; their keys do nothing', () => {
+    // P-2026-12-12-2255 changed this test: Raise is now enabled with no raised exit (it opens the box of a new name),
+    // and a step offers Guard, Effects and To test.
+    it('no raised exit: Catch disabled with its reason and its key does nothing; Raise opens the box of a new exit', () => {
         const c = ctxOf(FRAG);
         const slot = run(c, [click('While', 'sub:body')]).state;
         expect(opsemEditBarView(slot, c).ops).toEqual([
@@ -799,9 +802,12 @@ describe('opsemEditReduce: menus (S8b-3)', () => {
         const arc = run(c, [click('Assign', 'rule:0')]).state;
         expect(opsemEditBarView(arc, c).ops).toEqual([
             { op: 'retarget', label: 'Retarget', key: 't', disabled: false, title: 'Send the selected arc to a target you pick (T)' },
-            { op: 'raise', label: 'Raise', key: 'r', disabled: true, title: 'No exit is raised yet: name a new exit in Text for now' },
+            { op: 'guard', label: 'Guard', key: 'g', disabled: false, title: 'Add a guard to the step (G)' },
+            { op: 'effects', label: 'Effects', key: 'e', disabled: false, title: 'Edit the effects, as one text; empty removes them (E)' },
+            { op: 'to-test', label: 'To test', key: 'x', disabled: false, title: 'Turn the step into a test: both branches go to its target with its effects (X)' },
+            { op: 'raise', label: 'Raise', key: 'r', disabled: false, title: 'Leave through a new named exit (R)' },
         ]);
-        expect(run(c, [key('r')], arc).state).toBe(arc);
+        expect(run(c, [key('r')], arc).state).toEqual({ ...arc, box: { op: 'new-exit', card: 'Assign', key: null, text: '' } });
     });
 
     it('Add fragment: the menu of the classes with neither a fragment nor rules; Break deleted in the text, added again', () => {
@@ -809,7 +815,10 @@ describe('opsemEditReduce: menus (S8b-3)', () => {
         expect(opsemFragAddable(c.spec!, c.fragments)).toEqual(['Break']);
         expect(opsemFragAddable(ctx.spec!, ctx.fragments)).toEqual([]);
         const step = run(c, [act('add-fragment')]);
-        expect(step.state).toEqual({ selected: null, notice: null, menu: { op: 'add-fragment', items: ['Break'], index: 0 } });
+        // P-2026-12-12-2255 changed this expectation: the menu opens with the box of the binder beside it.
+        expect(step.state).toEqual({
+            selected: null, notice: null, menu: { op: 'add-fragment', items: ['Break'], index: 0 }, box: { op: 'binder', card: 'Break', key: null, text: 'b' },
+        });
         const chosen = run(c, [{ t: 'menu-choose' }], step.state);
         expect(chosen.patch).toEqual({ op: 'add-fragment', cls: 'Break', binder: 'b' });
         expect(chosen.state).toEqual(OPSEM_EDIT_IDLE);
@@ -868,6 +877,277 @@ describe('opsemEditBarView: a pick and a menu (S8b-3)', () => {
         expect(opsemEditBarView(add, ctxOf(NO_BREAK, mm3))).toEqual({
             tone: 'idle', quote: null, message: 'Add a fragment for which class? Arrows and Enter, Escape closes', actions: [],
             ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })], menu: { op: 'add-fragment', items: ['Break'], index: 0 },
+            // P-2026-12-12-2255 changed this expectation: the binder box beside the menu.
+            box: { op: 'binder', where: 'menu', card: 'Break', key: null, text: 'b', label: 'Binder', placeholder: 'binder', refusal: null },
         });
+    });
+});
+
+// ── P-2026-12-12-2255 (slice S8b-4): text boxes on the card ────────────────
+
+const boxApply = (text: string): OpsemEditEvent => ({ t: 'box-apply', text });
+/** The text after one more patch step, from the box apply of `evs` on `ctx`. */
+const patchOf = (ctx: OpsemEditCtx, evs: readonly OpsemEditEvent[], from?: OpsemEditState): OpsemEditPatch => {
+    const p = run(ctx, evs, from).patch;
+    if (!p) throw new Error('no patch');
+    return p;
+};
+const NO_WHILE = FRAG3.replace(/\nfragment While w \{\n[\s\S]*?\n\}\n/, '\n');
+
+describe('opsemEditReduce: the box (S8b-4)', () => {
+    const ctx = ctxOf(FRAG);
+    const blockStep = { card: 'Block', key: 'rule:0', at: { fragment: 'Block', item: 0 } };
+
+    it('Guard opens the box over the step with its guard, or empty; G is its accelerator', () => {
+        const s = run(ctx, [click('Block', 'rule:0'), key('g')]).state;
+        expect(s).toEqual({ selected: blockStep, notice: null, box: { op: 'guard', card: 'Block', key: 'rule:0', text: '' } });
+        expect(run(ctx, [click('Block', 'rule:0'), act('guard')]).state).toEqual(s);
+        const guarded = FRAG.replace('k -> k.stmts', 'k -> k.stmts [ true ]');
+        expect(run(ctxOf(guarded), [click('Block', 'rule:0'), key('G')]).state.box?.text).toBe('true');
+    });
+
+    it('a guard set on the step of Block and removed gives back the original text', () => {
+        const p = patchOf(ctx, [click('Block', 'rule:0'), key('g'), boxApply(' true ')]);
+        expect(p).toEqual({ op: 'guard', at: blockStep.at, guard: 'true' });
+        const set = applyPatch(FRAG, p);
+        expect(itemTexts(set, 'Block')[0]).toBe('k -> k.stmts [true]');
+        const c2 = ctxOf(set);
+        const open = run(c2, [click('Block', 'rule:0'), key('g')]).state;
+        expect(open.box?.text).toBe('true');
+        const removed = patchOf(c2, [boxApply('')], open);
+        expect(removed).toEqual({ op: 'guard', at: blockStep.at, guard: undefined });
+        expect(applyPatch(set, removed)).toBe(FRAG);
+    });
+
+    it('an empty guard is removed, not written as empty brackets (mutant: [] written)', () => {
+        const guarded = FRAG.replace('k -> k.stmts', 'k -> k.stmts [true]');
+        const c = ctxOf(guarded);
+        const p = patchOf(c, [click('Block', 'rule:0'), key('g'), boxApply('   ')]);
+        expect(p).toEqual({ op: 'guard', at: blockStep.at, guard: undefined });
+        const out = applyPatch(guarded, p);
+        expect(out).not.toContain('[]');
+        expect(out).toBe(FRAG);
+        // A box that opened empty and is applied empty closes with nothing to do.
+        const none = run(ctx, [click('Block', 'rule:0'), key('g'), boxApply('')]);
+        expect(none.patch).toBeUndefined();
+        expect(none.state).toEqual({ selected: blockStep, notice: null });
+    });
+
+    it('the effects of Assign replaced, and removed with an empty box; E on a branch edits the branch', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('e')]).state;
+        expect(s.box).toEqual({ op: 'effects', card: 'Assign', key: 'rule:0', text: 'a.target.[value] := eval(a.value)' });
+        const p = patchOf(ctx, [boxApply('a.target.[value] := 0')], s);
+        expect(itemTexts(applyPatch(FRAG, p), 'Assign')).toEqual(['a -> final / a.target.[value] := 0']);
+        expect(itemTexts(applyPatch(FRAG, patchOf(ctx, [boxApply('')], s)), 'Assign')).toEqual(['a -> final']);
+        const branch = run(ctx, [click('While', 'rule:1'), key('e')]).state;
+        expect(branch.box).toEqual({ op: 'effects', card: 'While', key: 'rule:1', text: '' });
+        expect(patchOf(ctx, [boxApply('w.[n] := 1')], branch)).toEqual({ op: 'effects', at: { fragment: 'While', item: 0, branch: false }, effects: 'w.[n] := 1' });
+    });
+
+    it('the test of While replaced from its pill, by the button and by Enter on the selected pill', () => {
+        const s = run(ctx, [click('While', 'test:0'), key('Enter')]).state;
+        expect(s.box).toEqual({ op: 'edit-test', card: 'While', key: 'test:0', text: 'eval(w.cond)' });
+        expect(run(ctx, [click('While', 'test:0'), act('edit-test')]).state).toEqual(s);
+        expect(run(ctx, [click('While', 'probe:test:0'), act('edit-test')]).state.box?.key).toBe('test:0');
+        const p = patchOf(ctx, [boxApply(' true ')], s);
+        expect(p).toEqual({ op: 'edit-test', at: { fragment: 'While', item: 0 }, test: 'true' });
+        expect(applyPatch(FRAG, p)).toBe(FRAG.replace('w -> test eval(w.cond) {', 'w -> test true {'));
+        // Enter on a selection that is not a pill opens nothing.
+        const arc = run(ctx, [click('Assign', 'rule:0')]).state;
+        expect(run(ctx, [key('Enter')], arc).state).toBe(arc);
+    });
+
+    it('the step of Assign turned into a test, its effects on both branches, as one replacement', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('x')]).state;
+        expect(s.box).toEqual({ op: 'to-test', card: 'Assign', key: 'rule:0', text: '' });
+        const p = patchOf(ctx, [boxApply('a.ok')], s);
+        expect(p).toEqual({ op: 'to-test', at: { fragment: 'Assign', item: 0 }, test: 'a.ok' });
+        expect(opsemEditPatchInserts(p)).toBe(false);
+        const r = okReps(opsemEditPatchStep(p)(FRAG, specOf(FRAG)));
+        expect(r).toHaveLength(1);
+        const out = applyPatch(FRAG, p);
+        const item = specOf(out).decls.find(d => d.k === 'fragment' && d.cls === 'Assign');
+        expect(item?.k === 'fragment' && item.items[0].k).toBe('test');
+        expect(itemTexts(out, 'Assign')[0]).toBe('a -> test a.ok { true -> final / a.target.[value] := eval(a.value) ; false -> final / a.target.[value] := eval(a.value) }');
+    });
+
+    it('To test is not offered on a step with a guard (mutant: offered anyway)', () => {
+        const guarded = FRAG.replace('a -> final / a.target', 'a -> final [true] / a.target');
+        const c = ctxOf(guarded);
+        const sel = run(c, [click('Assign', 'rule:0')]).state;
+        expect(opsemEditBarView(sel, c).ops?.find(o => o.op === 'to-test'))
+            .toEqual({ op: 'to-test', label: 'To test', key: 'x', disabled: true, title: 'Remove the guard first: a test takes none' });
+        expect(run(c, [key('x')], sel).state).toBe(sel);
+        expect(run(c, [act('to-test')], sel).state).toBe(sel);
+        // Not on a branch, nor on a wiring.
+        expect(opsemEditBarView(run(ctx, [click('While', 'rule:0')]).state, ctx).ops?.map(o => o.op)).toEqual(['retarget', 'effects', 'raise']);
+        expect(opsemEditBarView(run(ctx, [click('While', 'attr:0')]).state, ctx).ops?.map(o => o.op)).toEqual(['retarget']);
+    });
+
+    it('a refusal keeps the box open with its reason; the next apply clears it', () => {
+        const s = run(ctx, [click('Block', 'rule:0'), key('g'), boxApply('(')]);
+        const r = opsemEditPatchStep(s.patch!)(FRAG, specOf(FRAG));
+        expect(r.ok).toBe(false);
+        const reason = (r as { reason: string }).reason;
+        const refused = run(ctx, [{ t: 'refused', reason }], s.state).state;
+        expect(refused).toEqual({ selected: blockStep, notice: null, box: { op: 'guard', card: 'Block', key: 'rule:0', text: '', refusal: reason } });
+        expect(opsemEditBarView(refused, ctx).box?.refusal).toBe(reason);
+        const again = run(ctx, [boxApply('true')], refused);
+        expect(again.state.box).toEqual({ op: 'guard', card: 'Block', key: 'rule:0', text: '' });
+        expect(again.patch).toEqual({ op: 'guard', at: blockStep.at, guard: 'true' });
+        // The view applied it: the box closes, the selection stays.
+        expect(run(ctx, [{ t: 'applied' }], again.state).state).toEqual({ selected: blockStep, notice: null });
+    });
+
+    it('Escape closes the box, keeps the selection, applies nothing (mutant: Escape applies the text of the box)', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('e')]).state;
+        const esc = run(ctx, [ESC], s);
+        expect(esc.patch).toBeUndefined();
+        expect(esc.request).toBeUndefined();
+        expect(esc.state).toEqual({ selected: s.selected, notice: null });
+        const g = run(ctx, [click('Block', 'rule:0'), key('g'), ESC]);
+        expect(g.patch).toBeUndefined();
+        expect(g.state).toEqual({ selected: blockStep, notice: null });
+    });
+
+    it('while a box is open the accelerators and Delete do nothing', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('g')]).state;
+        for (const k of ['t', 'g', 'e', 'x', 'r', 'Enter']) expect(run(ctx, [key(k)], s).state, k).toBe(s);
+        for (const inBox of [true, false]) {
+            const d = opsemEditReduce(s, { t: 'delete', inBox }, ctx);
+            expect(d.request).toBeUndefined();
+            expect(d.state).toBe(s);
+        }
+    });
+
+    it('a click closes the box and keeps the selection; the button of another op opens its own box', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('g')]).state;
+        expect(run(ctx, [click('While', 'rule:0')], s).state).toEqual({ selected: s.selected, notice: null });
+        expect(run(ctx, [act('guard')], s).state).toEqual({ selected: s.selected, notice: null });
+        expect(run(ctx, [act('effects')], s).state.box?.op).toBe('effects');
+        expect(run(ctx, [act('retarget')], s).state).toEqual({ selected: s.selected, notice: null, pick: { op: 'retarget', card: 'Assign' } });
+    });
+
+    it('a new parse drops an open box', () => {
+        const s = run(ctx, [click('Assign', 'rule:0'), key('g')]).state;
+        expect(run(ctx, [{ t: 'parsed' }], s).state.box).toBeUndefined();
+    });
+});
+
+describe('opsemEditReduce: the boxes of the bar (S8b-4)', () => {
+    const ctx = ctxOf(FRAG3, mm3);
+
+    it('Raise: the menu ends with New exit, its box raises a typed exit; Assign raising stop adds raises stop to its head', () => {
+        const menu = run(ctx, [click('Assign', 'rule:0'), key('r')]).state;
+        expect(menu.menu).toEqual({ op: 'raise', items: ['break', 'continue'], index: 0, more: OPSEM_EDIT_NEW_EXIT });
+        const last = run(ctx, [{ t: 'menu-move', by: -1 }], menu).state;
+        expect(last.menu?.index).toBe(2);
+        expect(run(ctx, [{ t: 'menu-move', by: 1 }], last).state.menu?.index).toBe(0);
+        const box = run(ctx, [{ t: 'menu-choose' }], last).state;
+        expect(box).toEqual({ selected: menu.selected, notice: null, box: { op: 'new-exit', card: 'Assign', key: null, text: '' } });
+        expect(run(ctx, [{ t: 'menu-choose', index: 2 }], menu).state).toEqual(box);
+        const p = patchOf(ctx, [boxApply('stop')], box);
+        expect(p).toEqual({ op: 'raise', at: { fragment: 'Assign', item: 0 }, exit: 'stop' });
+        const out = applyPatch(FRAG3, p);
+        expect(out).toContain('fragment Assign a raises stop {');
+        expect(itemTexts(out, 'Assign')).toEqual(['a -> stop / a.target.[value] := eval(a.value)']);
+        const bar = opsemEditBarView(box, ctx);
+        expect(bar.box).toEqual({ op: 'new-exit', where: 'bar', card: 'Assign', key: null, text: '', label: 'New exit name', placeholder: 'exit name', refusal: null });
+        expect(bar.ops).toBeUndefined();
+        expect(run(ctx, [ESC], box).state).toEqual({ selected: menu.selected, notice: null });
+    });
+
+    it('a new fragment with a typed binder; the arrows reset the binder to the initial of the class', () => {
+        const c = ctxOf(NO_BREAK, mm3);
+        const s = run(c, [act('add-fragment')]).state;
+        const p = patchOf(c, [boxApply('brk')], s);
+        expect(p).toEqual({ op: 'add-fragment', cls: 'Break', binder: 'brk' });
+        const out = applyPatch(NO_BREAK, p);
+        expect(specOf(out).decls.some(d => d.k === 'fragment' && d.cls === 'Break' && d.binder === 'brk')).toBe(true);
+        expect(run(c, [{ t: 'menu-move', by: 1 }], s).state.box).toEqual({ op: 'binder', card: 'Break', key: null, text: 'b' });
+        expect(run(c, [ESC], s).state).toEqual(OPSEM_EDIT_IDLE);
+    });
+
+    it('a computed target: the Computed button of a pick opens a box, written { expr } through the operation of the pick', () => {
+        const picking = run(ctx, [click('Assign', 'rule:0'), key('t')]).state;
+        const s = run(ctx, [{ t: 'computed' }], picking).state;
+        expect(s).toEqual({ ...picking, box: { op: 'computed', card: 'Assign', key: null, text: '' } });
+        const bar = opsemEditBarView(s, ctx);
+        expect(bar.box).toEqual({ op: 'computed', where: 'bar', card: 'Assign', key: null, text: '', label: 'Computed target', placeholder: 'expression', refusal: null });
+        expect(bar.message).toBe('Expression of the computed target: Enter applies, Escape cancels');
+        expect(bar.pick).toBeUndefined();
+        const step = run(ctx, [boxApply('a.next')], s);
+        expect(step.patch).toEqual({ op: 'retarget', at: { fragment: 'Assign', item: 0 }, target: '{ a.next }' });
+        expect(step.state.pick).toEqual(picking.pick);
+        expect(itemTexts(applyPatch(FRAG3, step.patch), 'Assign')).toEqual(['a -> { a.next } / a.target.[value] := eval(a.value)']);
+        // Escape goes back to the pick; a candidate click confirms it.
+        expect(run(ctx, [ESC], s).state).toEqual(picking);
+        expect(run(ctx, [click('Assign', 'exit:final')], s).patch).toEqual({ op: 'retarget', at: { fragment: 'Assign', item: 0 }, target: 'final' });
+        // A step after it: the card is not drawn yet, read-only.
+        const after = ctxOf(applyPatch(FRAG3, step.patch), mm3);
+        expect(opsemFragCardMode(after.fragments.find(f => f.cls === 'Assign')!, after.cards.get('Assign')).kind).toBe('unsupported');
+    });
+
+    it('the refusals of opsemPatch reach the box with their reason', () => {
+        const reasonOf = (c: OpsemEditCtx, text: string, evs: readonly OpsemEditEvent[]): string => {
+            const step = run(c, evs);
+            const r = opsemEditPatchStep(step.patch!)(text, specOf(text));
+            if (r.ok) throw new Error('not refused');
+            return run(c, [{ t: 'refused', reason: r.reason }], step.state).state.box!.refusal!;
+        };
+        const c2 = ctxOf(FRAG);
+        expect(reasonOf(c2, FRAG, [click('Block', 'rule:0'), key('g'), boxApply('(')])).toMatch(/./);
+        expect(reasonOf(c2, FRAG, [click('While', 'test:0'), key('Enter'), boxApply('  ')])).toBe('an empty test expression');
+        expect(reasonOf(c2, FRAG, [click('Assign', 'rule:0'), key('x'), boxApply('')])).toBe('an empty test expression');
+        expect(reasonOf(c2, FRAG, [click('Assign', 'rule:0'), key('e'), boxApply('pc := a')])).toMatch(/pc/);
+        expect(reasonOf(ctx, FRAG3, [click('Assign', 'rule:0'), key('r'), { t: 'menu-choose', index: 2 }, boxApply('fragment')])).toBe("'fragment' does not read as an exit name");
+    });
+});
+
+describe('owner-unwired: a class that still has to get its fragment (S8b-4)', () => {
+    it('tiny3 without the fragment of While: the other cards drawn and editable, the line in the idle bar, While first in Add fragment', () => {
+        const codes = lintOpsem(NO_WHILE, mm3).diagnostics.filter(d => d.severity === 'error');
+        expect(codes.map(d => d.code)).toEqual(['owner-unwired']);
+        expect(opsemFragUnwiredClasses(codes)).toEqual(['While']);
+        const g = opsemFragmentsForView(NO_WHILE, mm3);
+        if ('error' in g) throw new Error(g.error);
+        expect(g.unwired).toEqual(['While']);
+        const ctx = { ...ctxOf(NO_WHILE, mm3), unwired: g.unwired };
+        const editable = ctx.fragments.filter(f => f.written).map(f => [f.cls, opsemFragCardMode(f, ctx.cards.get(f.cls)).kind]);
+        expect(editable.map(([c]) => c).sort()).toEqual(['Assign', 'Block', 'Break', 'Continue', 'If', 'Program']);
+        expect(editable.every(([, k]) => k === 'editable')).toBe(true);
+        expect(run(ctx, [click('Assign', 'rule:0')]).state.selected?.key).toBe('rule:0');
+        const bar = opsemEditBarView(OPSEM_EDIT_IDLE, ctx);
+        expect(bar).toEqual({ tone: 'refusal', quote: null, message: 'While has no fragment yet: Add fragment', actions: [], ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })] });
+        expect(opsemEditUnwiredText(['While', 'If'])).toBe('While, If have no fragment yet: Add fragment');
+        const menu = run(ctx, [act('add-fragment')]).state.menu;
+        expect(menu?.items[0]).toBe('While');
+        const p = patchOf(ctx, [act('add-fragment'), { t: 'menu-choose' }]);
+        expect(p).toEqual({ op: 'add-fragment', cls: 'While', binder: 'w' });
+        const out = applyPatch(NO_WHILE, p);
+        const back = opsemFragmentsForView(out, mm3);
+        if ('error' in back) throw new Error(back.error);
+        expect(back.unwired).toBeUndefined();
+        const w = back.frags.fragments.find(f => f.cls === 'While')!;
+        expect(opsemFragCardMode(w, back.cards.get('While'))).toEqual({ kind: 'editable', error: expect.stringMatching(/has no wiring/) });
+    });
+
+    it('with one more error outside every fragment the view is blank as today', () => {
+        const text = NO_WHILE.replace('eval IntLit = value', 'eval IntLit = nope');
+        expect(text).not.toBe(NO_WHILE);
+        expect(opsemFragmentsForView(text, mm3)).toEqual({ error: expect.stringMatching(/does not check against the metamodel \(2 errors\)/) });
+    });
+});
+
+describe('opsemEditBarView: a box open (S8b-4)', () => {
+    const ctx = ctxOf(FRAG);
+
+    it('a guard box over its label: the message, the box, no operation and no Delete', () => {
+        const s = run(ctx, [click('Block', 'rule:0'), key('g')]).state;
+        expect(opsemEditBarView(s, ctx)).toEqual({
+            tone: 'selected', quote: 'k -> k.stmts', message: 'Guard of the step: Enter applies, empty removes it, Escape cancels', actions: [],
+            box: { op: 'guard', where: 'label', card: 'Block', key: 'rule:0', text: '', label: 'Guard', placeholder: 'guard, empty removes it', refusal: null },
+        });
+        expect(opsemEditBarView(run(ctx, [click('While', 'test:0'), key('Enter')]).state, ctx).box?.where).toBe('pill');
     });
 });
