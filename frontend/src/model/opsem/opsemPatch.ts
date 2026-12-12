@@ -1,0 +1,325 @@
+/**
+ * opsemPatch: the edits of a fragment card as text patches on the semantics text (slice S8a,
+ * discovery_2026-12-12_jjsem_fragment_form.md §7.2, §7.3; R-OPS-30: the text is the source, an edit is a text patch).
+ *
+ * Every operation takes the text, its parsed spec (`parseOpsem(text).spec`), an address and the new parts as text, and
+ * returns the replacements to make, computed from the spans of the parsed nodes and the text around them (line bounds,
+ * indentation). Nothing is printed again from the parsed form: what is not replaced stays byte for byte, comments and
+ * blank lines included. The operations do not check the meaning of the parts (a slot that names no feature, an
+ * expression that does not type): that is the lint's job after the patch. They refuse a part that would not parse as
+ * what it stands for, by parsing it inside a one-line probe fragment. Pure (P-2026-12-12-1438).
+ */
+
+import { parseOpsem } from './opsemParse';
+import type { OpsemDecl, OpsemFragBranch, OpsemFragItem, OpsemSpan, OpsemSpec } from './opsemTypes';
+
+/** One replacement on the semantics text: the offsets of `OpsemSpan` (0-based, `end` exclusive); `start === end` inserts. */
+export interface OpsemPatchReplacement {
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+}
+
+/** What an operation gives back: the replacements, or a refusal with its reason in words. */
+export type OpsemPatchResult =
+    | { readonly ok: true; readonly replacements: readonly OpsemPatchReplacement[] }
+    | { readonly ok: false; readonly reason: string };
+
+/** An item of a fragment: the fragment by class name, the item by its 0-based position, and a test's branch where it applies. */
+export interface OpsemPatchAddress {
+    readonly fragment: string;
+    readonly item: number;
+    readonly branch?: boolean;
+}
+
+export type OpsemPatchApplied =
+    | { readonly ok: true; readonly text: string }
+    | { readonly ok: false; readonly reason: string };
+
+type Fragment = Extract<OpsemDecl, { k: 'fragment' }>;
+type Arc = Extract<OpsemFragItem, { k: 'arc' }>;
+
+const refuse = (reason: string): OpsemPatchResult => ({ ok: false, reason });
+const done = (...replacements: OpsemPatchReplacement[]): OpsemPatchResult => ({
+    ok: true, replacements: [...replacements].sort((a, b) => a.start - b.start),
+});
+
+/**
+ * Applies `replacements` to `text`, from the last to the first. Refuses a replacement outside the text, two that
+ * overlap, and two insertions at the same offset (their order would be a guess).
+ */
+export function opsemPatchApply(text: string, replacements: readonly OpsemPatchReplacement[]): OpsemPatchApplied {
+    for (const r of replacements) {
+        if (!(r.start >= 0 && r.start <= r.end && r.end <= text.length)) {
+            return { ok: false, reason: `the replacement ${r.start}..${r.end} is not inside the text (0..${text.length})` };
+        }
+    }
+    const sorted = [...replacements].sort((a, b) => a.start - b.start || a.end - b.end);
+    for (let i = 1; i < sorted.length; i++) {
+        const a = sorted[i - 1], b = sorted[i];
+        if (b.start < a.end) return { ok: false, reason: `the replacements ${a.start}..${a.end} and ${b.start}..${b.end} overlap` };
+        if (a.start === a.end && b.start === b.end && a.start === b.start) {
+            return { ok: false, reason: `two insertions at the same offset ${a.start}` };
+        }
+    }
+    let out = text;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+        const r = sorted[i];
+        out = out.slice(0, r.start) + r.text + out.slice(r.end);
+    }
+    return { ok: true, text: out };
+}
+
+// ── lookups ──────────────────────────────────────────────────────────────────
+
+function fragmentOf(spec: OpsemSpec, cls: string): Fragment | string {
+    const found = spec.decls.filter((d): d is Fragment => d.k === 'fragment' && d.cls === cls);
+    if (found.length === 0) return `no fragment for the class ${cls}`;
+    if (found.length > 1) return `${found.length} fragments for the class ${cls}: the address is ambiguous`;
+    return found[0];
+}
+
+function itemOf(spec: OpsemSpec, at: OpsemPatchAddress): { frag: Fragment; item: OpsemFragItem } | string {
+    const frag = fragmentOf(spec, at.fragment);
+    if (typeof frag === 'string') return frag;
+    if (!Number.isInteger(at.item) || at.item < 0 || at.item >= frag.items.length) {
+        return `the item index ${at.item} is out of range: the fragment ${frag.cls} has ${frag.items.length} item(s)`;
+    }
+    return { frag, item: frag.items[at.item] };
+}
+
+const isStep = (item: OpsemFragItem): item is Arc => item.k === 'arc' && item.source.k === 'binder';
+
+/** The arc or the branch an address names, for the edits that act on a target and its effects. */
+function arcOrBranchOf(spec: OpsemSpec, at: OpsemPatchAddress): { frag: Fragment; item: OpsemFragItem; part: Arc | OpsemFragBranch } | string {
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return found;
+    const { item } = found;
+    if (item.k === 'test') {
+        if (at.branch === undefined) return `the item ${at.item} of ${at.fragment} is a test: name its branch, true or false`;
+        return { ...found, part: item.branches[at.branch ? 'true' : 'false'] };
+    }
+    if (at.branch !== undefined) return `the item ${at.item} of ${at.fragment} is an arc: it has no branch`;
+    return { ...found, part: item };
+}
+
+// ── text around a span ───────────────────────────────────────────────────────
+
+const lineStart = (text: string, offset: number): number => text.lastIndexOf('\n', offset - 1) + 1;
+const lineEnd = (text: string, offset: number): number => {
+    const n = text.indexOf('\n', offset);
+    return n < 0 ? text.length : n;
+};
+const blank = (s: string): boolean => /^[ \t\r]*$/.test(s);
+
+/** The start of the white space that runs back from `offset`, never before `floor`; stops at a comment or any other text. */
+function whiteBefore(text: string, offset: number, floor: number): number {
+    let i = offset;
+    while (i > floor && /\s/.test(text[i - 1])) i--;
+    return i;
+}
+
+/** The offset past the `;` that may close an item at `end`, on the same line, or `end` when there is none. */
+function pastSemicolon(text: string, end: number): number {
+    let i = end;
+    while (text[i] === ' ' || text[i] === '\t') i++;
+    return text[i] === ';' ? i + 1 : end;
+}
+
+// ── probes: does a part parse as what it stands for ─────────────────────────
+
+/** Parses `probe` alone and returns its only fragment's only item, or the reason it does not parse as one. */
+function probeItem(probe: string, what: string, part: string): OpsemFragItem | string {
+    const { spec, errors } = parseOpsem(probe);
+    const frag = spec.decls[0];
+    if (errors.length > 0 || spec.decls.length !== 1 || frag.k !== 'fragment' || frag.items.length !== 1) {
+        return `'${part}' does not read as ${what}${errors.length > 0 ? `: ${errors[0].message}` : ''}`;
+    }
+    return frag.items[0];
+}
+
+const PROBE_BINDER = 'z';
+const probeFragment = (items: string): string => `fragment Z ${PROBE_BINDER} { ${items} }`;
+
+/** A target: the binder or an exit, a slot `x.f`, `final`, `done`, or `{ e }`. */
+function checkTarget(target: string): string | undefined {
+    if (target === '') return 'an empty target';
+    const item = probeItem(probeFragment(`${PROBE_BINDER} -> ${target}`), 'a target', target);
+    if (typeof item === 'string') return item;
+    if (item.k !== 'arc' || item.guard || item.effects.length > 0) return `'${target}' does not read as a target`;
+    return undefined;
+}
+
+function checkGuard(guard: string): string | undefined {
+    if (guard === '') return 'an empty guard: to remove the guard pass no guard';
+    const item = probeItem(probeFragment(`${PROBE_BINDER} -> final [${guard}]`), 'a guard', guard);
+    if (typeof item === 'string') return item;
+    if (item.k !== 'arc' || !item.guard || item.effects.length > 0) return `'${guard}' does not read as a guard`;
+    return undefined;
+}
+
+function checkEffects(effects: string): string | undefined {
+    if (effects === '') return 'an empty effect list: to remove the effects pass no effects';
+    const item = probeItem(probeFragment(`${PROBE_BINDER} -> final / ${effects}`), 'an effect list', effects);
+    if (typeof item === 'string') return item;
+    if (item.k !== 'arc' || item.guard || item.effects.length === 0) return `'${effects}' does not read as an effect list`;
+    return undefined;
+}
+
+/** A slot `x.f`, as a wiring or a catch names it. */
+function checkSlot(slot: string): string | undefined {
+    if (slot === '') return 'an empty slot';
+    const item = probeItem(probeFragment(`final(${slot}) -> final`), 'a slot x.f', slot);
+    return typeof item === 'string' ? item : undefined;
+}
+
+// ── insertion of an item ─────────────────────────────────────────────────────
+
+/**
+ * The replacement that adds `item` at the end of `frag`. When the `}` stands first on its line, the item goes on a line
+ * of its own just above it, indented as the previous item (two spaces in an empty fragment). When the `}` shares its line
+ * with the items (`fragment A a { a -> final }`), the item goes on that line after the last one, separated by ` ; ` unless
+ * a `;` already closes it: `{ a -> final ; NEW }`; in an empty one-line fragment, `{ NEW }`.
+ */
+function insertItem(text: string, frag: Fragment, item: string): OpsemPatchReplacement {
+    const close = frag.close.start;
+    const closeLine = lineStart(text, close);
+    const last = frag.items[frag.items.length - 1];
+    if (blank(text.slice(closeLine, close))) {
+        let indent = '  ';
+        if (last) {
+            const before = text.slice(lineStart(text, last.span.start), last.span.start);
+            if (blank(before)) indent = before;
+        }
+        return { start: closeLine, end: closeLine, text: `${indent}${item}\n` };
+    }
+    if (!last) {
+        const spaced = /\s/.test(text[close - 1] ?? '');
+        return { start: close, end: close, text: `${spaced ? '' : ' '}${item} ` };
+    }
+    const semi = pastSemicolon(text, last.span.end);
+    if (semi > last.span.end) return { start: semi, end: semi, text: ` ${item}` };
+    return { start: last.span.end, end: last.span.end, text: ` ; ${item}` };
+}
+
+/** Operation 1: adds a step `x -> T [g] / e` at the end of the fragment of `cls`; `x` is its binder. */
+export function opsemPatchAddStep(text: string, spec: OpsemSpec, cls: string, target: string, guard?: string, effects?: string): OpsemPatchResult {
+    const frag = fragmentOf(spec, cls);
+    if (typeof frag === 'string') return refuse(frag);
+    const t = target.trim();
+    const bad = checkTarget(t) ?? (guard !== undefined ? checkGuard(guard.trim()) : undefined) ?? (effects !== undefined ? checkEffects(effects.trim()) : undefined);
+    if (bad) return refuse(bad);
+    const g = guard !== undefined ? ` [${guard.trim()}]` : '';
+    const e = effects !== undefined ? ` / ${effects.trim()}` : '';
+    return done(insertItem(text, frag, `${frag.binder} -> ${t}${g}${e}`));
+}
+
+/** Operation 2: adds a wiring arc `final(x.f) -> T` at the end of the fragment of `cls`. */
+export function opsemPatchAddWiring(text: string, spec: OpsemSpec, cls: string, slot: string, target: string): OpsemPatchResult {
+    const frag = fragmentOf(spec, cls);
+    if (typeof frag === 'string') return refuse(frag);
+    const s = slot.trim(), t = target.trim();
+    const bad = checkSlot(s) ?? checkTarget(t);
+    if (bad) return refuse(bad);
+    return done(insertItem(text, frag, `final(${s}) -> ${t}`));
+}
+
+/** Operation 3: replaces the target of an arc, or of a test's branch, with `target`. */
+export function opsemPatchRetarget(text: string, spec: OpsemSpec, at: OpsemPatchAddress, target: string): OpsemPatchResult {
+    const found = arcOrBranchOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const t = target.trim();
+    const bad = checkTarget(t);
+    if (bad) return refuse(bad);
+    const span = found.part.target.span;
+    return done({ start: span.start, end: span.end, text: t });
+}
+
+/**
+ * Operation 4: deletes an item. When nothing but white space shares its lines, the lines go with it. Otherwise only its
+ * own text goes (its `;` and the blanks after them included), so a trailing comment or a neighbour on the line stays; the
+ * last item of a one-line fragment takes the ` ; ` before it, so `{ a ; b }` becomes `{ a }`.
+ */
+export function opsemPatchDelete(text: string, spec: OpsemSpec, at: OpsemPatchAddress): OpsemPatchResult {
+    if (at.branch !== undefined) return refuse('a branch is not deleted alone: delete the test, or retarget the branch');
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const { span } = found.item;
+    const first = lineStart(text, span.start);
+    const semi = pastSemicolon(text, span.end);
+    const last = lineEnd(text, semi);
+    if (blank(text.slice(first, span.start)) && blank(text.slice(semi, last))) {
+        return done({ start: first, end: Math.min(last + 1, text.length), text: '' });
+    }
+    let end = semi;
+    while (text[end] === ' ' || text[end] === '\t') end++;
+    let start = span.start;
+    if (semi === span.end) {
+        // No `;` of its own: a `;` before it on the line belongs to the previous item, and goes with this one.
+        let i = span.start;
+        while (i > first && (text[i - 1] === ' ' || text[i - 1] === '\t')) i--;
+        if (text[i - 1] === ';' && i - 1 >= first) {
+            start = whiteBefore(text, i - 1, first);
+            end = span.end;
+        }
+    }
+    return done({ start, end, text: '' });
+}
+
+/** The step an address names for a guard or its effects, or the reason the item takes none. */
+function stepOf(spec: OpsemSpec, at: OpsemPatchAddress, what: 'a guard' | 'an effect'): Arc | string {
+    if (at.branch !== undefined && what === 'a guard') return 'a branch of a test takes no guard';
+    const found = itemOf(spec, at);
+    if (typeof found === 'string') return found;
+    const { item } = found;
+    if (item.k === 'test') {
+        return what === 'a guard'
+            ? `the item ${at.item} of ${at.fragment} is a test, which takes no guard`
+            : `the item ${at.item} of ${at.fragment} is a test: its effects sit on its branches, name a branch`;
+    }
+    if (item.source.k !== 'binder') return `${what} on a structural arc: the item ${at.item} of ${at.fragment} starts from ${item.source.k === 'initial' ? "'initial'" : item.source.k === 'final' ? "'final(...)'" : 'a named exit'}`;
+    return item;
+}
+
+/** Operation 5: sets, replaces (`guard` given) or removes (`guard` undefined) the guard of a step. */
+export function opsemPatchSetGuard(text: string, spec: OpsemSpec, at: OpsemPatchAddress, guard: string | undefined): OpsemPatchResult {
+    const step = stepOf(spec, at, 'a guard');
+    if (typeof step === 'string') return refuse(step);
+    if (guard === undefined) {
+        if (!step.guardSpan) return refuse(`the step ${at.item} of ${at.fragment} has no guard to remove`);
+        return done({ start: whiteBefore(text, step.guardSpan.start, step.target.span.end), end: step.guardSpan.end, text: '' });
+    }
+    const g = guard.trim();
+    const bad = checkGuard(g);
+    if (bad) return refuse(bad);
+    if (step.guardSpan) return done({ start: step.guardSpan.start, end: step.guardSpan.end, text: `[${g}]` });
+    const end = step.target.span.end;
+    return done({ start: end, end, text: ` [${g}]` });
+}
+
+/** Operation 6: sets, replaces (`effects` given, without the `/`) or removes the effects of a step or of a branch. */
+export function opsemPatchSetEffects(text: string, spec: OpsemSpec, at: OpsemPatchAddress, effects: string | undefined): OpsemPatchResult {
+    let part: Arc | OpsemFragBranch;
+    let anchor: number;
+    if (at.branch === undefined) {
+        const step = stepOf(spec, at, 'an effect');
+        if (typeof step === 'string') return refuse(step);
+        part = step;
+        anchor = (step.guardSpan ?? step.target.span).end;
+    } else {
+        const found = arcOrBranchOf(spec, at);
+        if (typeof found === 'string') return refuse(found);
+        part = found.part;
+        anchor = part.target.span.end;
+    }
+    const span: OpsemSpan | undefined = part.effectsSpan;
+    if (effects === undefined) {
+        if (!span) return refuse(`the ${at.branch === undefined ? 'step' : 'branch'} has no effects to remove`);
+        return done({ start: whiteBefore(text, span.start, anchor), end: span.end, text: '' });
+    }
+    const e = effects.trim();
+    const bad = checkEffects(e);
+    if (bad) return refuse(bad);
+    if (span) return done({ start: span.start, end: span.end, text: `/ ${e}` });
+    return done({ start: anchor, end: anchor, text: ` / ${e}` });
+}
