@@ -17,6 +17,7 @@ import { parseText } from '../../../codegen/textual/parser';
 import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, opsemDynInfix, opsemPositionName } from '../opsemCompile';
 import type { OpsemDyn } from '../opsemCompile';
+import { desugarOpsem } from '../opsemDesugar';
 import { opsemDropDoubleNegation, opsemGraph, opsemGuardSource } from '../opsemGraph';
 import type { OpsemGraph } from '../opsemGraph';
 import { parseOpsem } from '../opsemParse';
@@ -133,6 +134,125 @@ describe('opsemGraph: following in a block', () => {
         const [s1, s2] = body.map(opsemPositionName);
         expect(graph.links.map(l => [l.from, l.to])).toEqual([[s1, s2], [s2, 'done']]);
         expect(graph.edges.map(e => [e.from, e.to])).toEqual([[s1, s2], [s2, 'done']]);
+    });
+});
+
+/** The edge fields the origin map may change (P-2026-12-12-1241); the rest must stay as the core text gives them. */
+const stripSource = (g: OpsemGraph) => ({ ...g, edges: g.edges.map(({ span: _s, guard: _g, guardSpan: _gs, ...e }) => e) });
+
+describe('opsemGraph: the origin map on tiny2.frag.opsem (P-2026-12-12-1241)', () => {
+    const FRAG = file('tiny2.frag.opsem');
+    const spec = parseOpsem(FRAG).spec;
+    const program = parseText(file('gcd2.tiny'), grammar);
+    const compiled = compileOpsem(FRAG, inv.metamodel, program.objects);
+    const graph = opsemGraph(compiled, spec, FRAG, desugarOpsem(spec, inv.metamodel))!;
+    const classOf = new Map(program.objects.map(o => [o.id, o.cls]));
+    const { graph: core } = graphOf(file('gcd2.tiny'));
+
+    it('gives every edge a span inside the fragment of the class of its object', () => {
+        expect(graph.edges).toHaveLength(8);
+        for (const e of graph.edges) {
+            const f = spec.decls.find((d): d is Extract<OpsemDecl, { k: 'fragment' }> => d.k === 'fragment' && d.cls === classOf.get(e.id))!;
+            expect(e.span).toBeDefined();
+            expect(f.span.start <= e.span!.start && e.span!.end <= f.span.end).toBe(true);
+        }
+    });
+
+    it('gives the two While edges the test as written and its negation, on the span of the test and of each branch', () => {
+        const w = graph.edges.filter(e => classOf.get(e.id) === 'While');
+        expect(w.map(e => e.guard)).toEqual(['eval(w.cond)', '!(eval(w.cond))']);
+        expect(w.map(e => FRAG.slice(e.guardSpan!.start, e.guardSpan!.end))).toEqual(['eval(w.cond)', 'eval(w.cond)']);
+        expect(w.map(e => FRAG.slice(e.span!.start, e.span!.end))).toEqual(['true  -> w.body', 'false -> final']);
+    });
+
+    it('gives the Assign edges no guard: their item has none', () => {
+        const a = graph.edges.filter(e => classOf.get(e.id) === 'Assign');
+        expect(a).toHaveLength(2);
+        for (const e of a) {
+            expect([e.guard, e.guardSpan]).toEqual([undefined, undefined]);
+            expect(FRAG.slice(e.span!.start, e.span!.end)).toBe('a -> final / a.target.[value] := eval(a.value)');
+        }
+    });
+
+    it('changes nothing else: rules, ends, residues and writes are those of tiny2.opsem', () => {
+        expect(stripSource(graph).edges.map(e => [e.rule, e.from, e.to, e.residue, e.writes])).toEqual(stripSource(core).edges.map(e => [e.rule, e.from, e.to, e.residue, e.writes]));
+    });
+
+    it('reads a guarded arc: the guard inside the brackets, as written, and its span', () => {
+        const text = FRAG.replace('a -> final / a.target', 'a -> final [ true ] / a.target');
+        const s = parseOpsem(text).spec;
+        const g = opsemGraph(compileOpsem(text, inv.metamodel, program.objects), s, text, desugarOpsem(s, inv.metamodel))!;
+        const a = g.edges.filter(e => classOf.get(e.id) === 'Assign');
+        expect(a.map(e => [e.guard, text.slice(e.guardSpan!.start, e.guardSpan!.end)])).toEqual([['true', 'true'], ['true', 'true']]);
+    });
+});
+
+describe('opsemGraph: a text without fragments is drawn as before (P-2026-12-12-1241)', () => {
+    const spec = parseOpsem(SEMANTICS).spec;
+    const compiled = compileOpsem(SEMANTICS, inv.metamodel, parseText(file('gcd2.tiny'), grammar).objects);
+    const before = opsemGraph(compiled, spec, SEMANTICS)!;
+
+    it('is the same graph with no origin, an empty origin, or the desugarer result', () => {
+        expect(opsemGraph(compiled, spec, SEMANTICS, {})).toEqual(before);
+        expect(opsemGraph(compiled, spec, SEMANTICS, { origin: { rules: new Map(), arms: new Map() }, exits: [] })).toEqual(before);
+        expect(opsemGraph(compiled, spec, SEMANTICS, desugarOpsem(spec, inv.metamodel))).toEqual(before);
+    });
+
+    it('takes span, guard and guard span from the parsed rule of the same number', () => {
+        const rules = new Map(spec.decls.flatMap(d => (d.k === 'rule' ? [[d.index, d] as const] : [])));
+        expect(before.edges.map(e => [e.span, e.guardSpan, e.guard])).toEqual(before.edges.map(e => {
+            const d = rules.get(e.rule)!;
+            return [d.span, d.guardSpan, SEMANTICS.slice(d.guardSpan!.start, d.guardSpan!.end)];
+        }));
+    });
+});
+
+describe('opsemGraph: a mixed text keeps the hand-written rule (P-2026-12-12-1241)', () => {
+    const FRAG = file('tiny2.frag.opsem');
+    const RULE = 'rule Assign a: pc = a -> pc := final(a), a.target.[value] := eval(a.value)';
+    const MIXED = FRAG.replace(/fragment Assign a \{\n {2}a -> final \/ a\.target\.\[value\] := eval\(a\.value\)\n\}/, RULE);
+    const spec = parseOpsem(MIXED).spec;
+    const program = parseText(file('gcd2.tiny'), grammar);
+    const compiled = compileOpsem(MIXED, inv.metamodel, program.objects);
+    const graph = opsemGraph(compiled, spec, MIXED, desugarOpsem(spec, inv.metamodel))!;
+    const classOf = new Map(program.objects.map(o => [o.id, o.cls]));
+
+    it('gives the Assign edges the span and the guard of their own rule, numbered after the Block rule', () => {
+        expect(MIXED).toContain(RULE);
+        const a = graph.edges.filter(e => classOf.get(e.id) === 'Assign');
+        expect(a.map(e => [e.rule, MIXED.slice(e.span!.start, e.span!.end), e.guard])).toEqual([[2, RULE, 'pc = a'], [2, RULE, 'pc = a']]);
+        const w = graph.edges.filter(e => classOf.get(e.id) === 'While');
+        expect(w.map(e => e.guard)).toEqual(['eval(w.cond)', '!(eval(w.cond))']);
+    });
+});
+
+describe('opsemGraph: named exits on tiny3.frag.opsem with loop3 (P-2026-12-12-1241)', () => {
+    const DIR3 = join(__dirname, 'fixtures', 'tiny3');
+    const file3 = (name: string): string => readFileSync(join(DIR3, name), 'utf8');
+    const inv3 = inverseEbnf(file3('tiny3.ebnf'));
+    const res3 = resolveAnnotations(inv3.record, namedIds(inv3.metamodel), inv3.metamodel);
+    const grammar3 = deriveConcreteGrammar(deriveBaseGrammar(inv3.metamodel), withStyleOptions(styleOf(res3.style.base), res3), res3);
+    const FRAG3 = file3('tiny3.frag.opsem');
+    const spec = parseOpsem(FRAG3).spec;
+    const program = parseText(file3('loop3.tiny'), grammar3);
+    const compiled = compileOpsem(FRAG3, inv3.metamodel, program.objects);
+    const graph = opsemGraph(compiled, spec, FRAG3, desugarOpsem(spec, inv3.metamodel))!;
+    const ofClass = (cls: string) => program.objects.filter(o => o.cls === cls).map(o => o.id);
+
+    it('draws no link of the generated exit attributes, which the compile does hold', () => {
+        expect([compiled.statics?.has('break'), compiled.statics?.has('continue')]).toEqual([true, true]);
+        expect(graph.links.filter(l => l.attr === 'break' || l.attr === 'continue')).toEqual([]);
+        expect(graph.links.length).toBeGreaterThan(0);
+    });
+
+    it('sends break past the loop and continue back to the While, by solid edges', () => {
+        const [w] = ofClass('While');
+        const [brk] = ofClass('Break');
+        const [cont] = ofClass('Continue');
+        const out = graph.edges.find(e => e.id === w && e.guard === '!(eval(w.cond))')!;
+        expect(out.to).not.toBe('done');
+        expect(graph.edges.filter(e => e.id === brk).map(e => e.to)).toEqual([out.to]);
+        expect(graph.edges.filter(e => e.id === cont).map(e => e.to)).toEqual([opsemPositionName(w)]);
     });
 });
 
