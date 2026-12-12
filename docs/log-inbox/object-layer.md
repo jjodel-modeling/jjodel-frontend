@@ -312,3 +312,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Cross-check holds on gcd2, gcd2_free, inline; same composition as tiny2.opsem (next read as final, equal residues). Mixed text (Assign by hand) read class by class. opsem 165 tests, ui 21, typecheck 0. Mutations killed: loop-back dropped (8), branches swapped (9), wiring as step (11). `opsemTypes.ts` untouched. The React view still runs `checkOpsem` on the parsed spec, which rejects a fragment text (`no attribute 'initial'`): it shows the check error, no crash; for S4.
 **Prompt document name**: 2026-12-12 10:50
+
+## 2026-12-12 — feat: JjSem fragment form, slice S4, the views draw the form (P-2026-12-12-1110)
+**Prompt**: `claude_2026-12-12_1110_prompt_jjsem_fragment_draw.md`: slice S4, a fragment text renders (desugar first); Model view drops the generated `initial`; UML dot and bull's eye replace I/T; a written test is a pill with arcs `true`/`false`
+**Files touched**: `opsemGraph.ts`, `opsemGraph.test.ts`, `opsemFragments.test.ts` (`a218e7a94`); `OpsemGraphView.tsx`, `OpsemGraphView.scss`, new `opsemFragLayout.ts` and its test (`7d5da1738`); seven crops (`3f7a98980`); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Seven code files above five (RC-11); beyond the list: `opsemFragments.test.ts` (the S3 cross-check made strict lives there), `opsemFragLayout.ts` and its test (pure helper the prompt anticipated)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Probe ALL GREEN on both texts at panels 1460 and 990: five cards, one dot each, bull's eye on every final, no I/T, While and If one pill + unarrowed line + arcs true/false, no label crossed or outside card, pill never current over 4 steps of gcd2; Model view 7 positions, 8 solid, 3 dashed, no self-loop. tiny2.opsem keeps guarded edges. Gates: typecheck 0, opsem+ui 197 tests. Unsupported fragment: card with one line, no svg.
+**Prompt document name**: 2026-12-12 11:10
