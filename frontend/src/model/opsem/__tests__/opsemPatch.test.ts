@@ -13,8 +13,9 @@ import { inverseEbnf } from '../../../codegen/textual/ebnfInverse';
 import { lintOpsem } from '../opsemCompile';
 import { parseOpsem } from '../opsemParse';
 import {
-    opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete,
-    opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchToTest,
+    opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply,
+    opsemPatchCompose, opsemPatchDelete, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard,
+    opsemPatchSetTest, opsemPatchStepToTest, opsemPatchToTest,
 } from '../opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchReplacement, OpsemPatchResult } from '../opsemPatch';
 import type { OpsemDecl, OpsemSpec } from '../opsemTypes';
@@ -477,5 +478,88 @@ describe('operation 11: add a fragment', () => {
         expect(refused(opsemPatchAddFragment(T2, spec(T2), 'While', 'x'))).toBe('the class While has a fragment already');
         expect(refused(opsemPatchAddFragment(T2, spec(T2), 'Skip', 'final'))).toBe("'fragment Skip final' does not read as the head of a fragment");
         expect(refused(opsemPatchAddFragment(T2, spec(T2), 'Skip s', 't'))).toBe("'fragment Skip s t' does not read as the head of a fragment");
+    });
+});
+
+// ── slice S8b-1 (P-2026-12-12-2014): composed patches and operation 12 ───────
+
+describe('opsemPatchCompose and the conversion of a step into a test (R-OPS-39)', () => {
+    const at = { fragment: 'Assign', item: 0 };
+
+    it('a step with effects becomes a test in one replacement: both branches to its target, its effects on both; undone by the inverse', () => {
+        const r = opsemPatchStepToTest(T2, spec(T2), at, 'eval(a.value) < 3');
+        const reps = ok(r);
+        expect(reps).toHaveLength(1);
+        const out = check(T2, r, 'Assign', replaceAt(0, itemFrom('a',
+            'a -> test eval(a.value) < 3 { true -> final / a.target.[value] := eval(a.value) ; false -> final / a.target.[value] := eval(a.value) }')));
+        const item = fragments(out).find(f => f.cls === 'Assign')!.items[0];
+        if (item.k !== 'test') throw new Error('not a test');
+        for (const b of [item.branches.true, item.branches.false]) {
+            expect(out.slice(b.target.span.start, b.target.span.end)).toBe('final');
+            expect(out.slice(b.effectsSpan!.start, b.effectsSpan!.end)).toBe('/ a.target.[value] := eval(a.value)');
+        }
+        noSyntaxError(out);
+        const [rep] = reps;
+        const inverse = { start: rep.start, end: rep.start + rep.text.length, text: T2.slice(rep.start, rep.end) };
+        expect(applied(out, [inverse])).toBe(T2);
+    });
+
+    it('a step without effects: one replacement, branches to its target, no effects', () => {
+        const out = check(T2, opsemPatchStepToTest(T2, spec(T2), { fragment: 'Block', item: 0 }, 'true'), 'Block',
+            replaceAt(0, itemFrom('k', 'k -> test true { true -> k.stmts ; false -> k.stmts }')));
+        expect(out).toContain('  k -> test true { true -> k.stmts ; false -> k.stmts }\n');
+    });
+
+    it('refuses a step with a guard, a structural arc, a test, a branch', () => {
+        const guarded = applied(T2, ok(opsemPatchSetGuard(T2, spec(T2), at, 'true')));
+        expect(refused(opsemPatchStepToTest(guarded, spec(guarded), at, 'true'))).toBe('the step 0 of Assign has a guard: remove it first, a test takes none');
+        expect(refused(opsemPatchStepToTest(T2, spec(T2), { fragment: 'Block', item: 1 }, 'true'))).toBe('the item 1 of Block is not a step');
+        expect(refused(opsemPatchStepToTest(T2, spec(T2), { fragment: 'While', item: 0 }, 'true'))).toBe('the item 0 of While is not a step');
+        expect(refused(opsemPatchStepToTest(T2, spec(T2), { ...at, branch: true }, 'true'))).toBe('a branch of a test does not become a test');
+    });
+
+    it('a sequence whose second step refuses is refused with its reason, and changes nothing', () => {
+        const r = opsemPatchCompose(T2, [
+            (t, s) => opsemPatchRetarget(t, s, at, 'done'),
+            (t, s) => opsemPatchSetGuard(t, s, { fragment: 'Block', item: 1 }, 'true'),
+        ]);
+        expect(r).toEqual({ ok: false, reason: "a guard on a structural arc: the item 1 of Block starts from 'final(...)'" });
+    });
+
+    it('the steps see the text the previous ones left; no step, or no change, is no replacement', () => {
+        const r = opsemPatchCompose(T2, [
+            (t, s) => opsemPatchAddStep(t, s, 'Block', 'done'),
+            (t, s) => opsemPatchRetarget(t, s, { fragment: 'Block', item: 2 }, 'final'),
+        ]);
+        expect(ok(r)).toHaveLength(1);
+        expect(applied(T2, ok(r))).toBe(applied(T2, ok(opsemPatchAddStep(T2, spec(T2), 'Block', 'final'))));
+        expect(ok(opsemPatchCompose(T2, []))).toEqual([]);
+        const there = (t: string, s: OpsemSpec) => opsemPatchRetarget(t, s, at, 'done');
+        const back = (t: string, s: OpsemSpec) => opsemPatchRetarget(t, s, at, 'final');
+        expect(ok(opsemPatchCompose(T2, [there, back]))).toEqual([]);
+    });
+});
+
+describe('operation 12: add an initial arc', () => {
+    const EMPTY_FRAME = T2.replace('  initial -> p.body\n  final(p.body) -> done\n', '');
+
+    it('on an empty frame fragment: initial -> T on a line of its own; with the wiring added, tiny2 again', () => {
+        const out = check(EMPTY_FRAME, opsemPatchAddInitial(EMPTY_FRAME, spec(EMPTY_FRAME), 'Program', 'p.body'), 'Program', plus(itemFrom('p', 'initial -> p.body')));
+        expect(out).toContain('fragment Program p {          -- a frame: Program is no position (R-OPS-22)\n  initial -> p.body\n}');
+        noSyntaxError(out);
+        expect(applied(out, ok(opsemPatchAddWiring(out, spec(out), 'Program', 'p.body', 'done')))).toBe(T2);
+    });
+
+    it('refuses a fragment that has an initial item, and a bad target', () => {
+        expect(refused(opsemPatchAddInitial(T2, spec(T2), 'Program', 'p.body'))).toBe('the fragment Program has an initial arc already, item 0: retarget it');
+        expect(refused(opsemPatchAddInitial(EMPTY_FRAME, spec(EMPTY_FRAME), 'Program', 'final [true]'))).toMatch(/does not read as a target/);
+        expect(refused(opsemPatchAddInitial(T2, spec(T2), 'Loop', 'done'))).toBe('no fragment for the class Loop');
+    });
+
+    it('on a one-line fragment, and on an empty one', () => {
+        const out = applied(ONE_LINE, ok(opsemPatchAddInitial(ONE_LINE, spec(ONE_LINE), 'A', 'a')));
+        expect(out).toBe('control Stmt\nfragment A a { a -> final ; initial -> a }\n');
+        expect(lintOpsem(out, MM2).diagnostics.filter(d => d.code === 'syntax')).toEqual([]);
+        expect(applied('fragment A a { }', ok(opsemPatchAddInitial('fragment A a { }', spec('fragment A a { }'), 'A', 'a')))).toBe('fragment A a { initial -> a }');
     });
 });
