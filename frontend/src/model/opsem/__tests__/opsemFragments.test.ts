@@ -597,3 +597,48 @@ describe('opsemFragments: tiny2 has no named exit (S5c)', () => {
         }
     });
 });
+
+// ── a hand-written owner of fragment-style children (P-2026-12-12-1907, slice S6c) ─
+
+describe('opsemFragments: While by hand among fragments, its owner equations read as its wiring (S6c)', () => {
+    const WHILE_FRAGMENT = /fragment While w \{\n[\s\S]*?\n\}\n/;
+    const WHILE_BY_HAND = [
+        'rule While w: pc = w &  eval(w.cond) -> pc := initial(w.body)',
+        'rule While w: pc = w & !eval(w.cond) -> pc := final(w)',
+        'attr final(While w . body) = w',
+        '',
+    ].join('\n');
+    const HAND2 = FRAG.replace(WHILE_FRAGMENT, WHILE_BY_HAND);
+    const HAND3 = FRAG3.replace(WHILE_FRAGMENT, `${WHILE_BY_HAND}attr break(While w . body) = final(w)\nattr continue(While w . body) = w\n`);
+
+    it('tiny2: While derived, the link final from its body slot to its position, no ghost', () => {
+        expect(HAND2).not.toBe(FRAG);
+        const frags = writtenOf(HAND2);
+        expect(frags.fragments.map(f => [f.cls, f.written ?? false])).toEqual([
+            ['Program', true], ['While', false], ['If', true], ['Assign', true], ['Block', true],
+        ]);
+        const w = frags.fragments.find(f => f.cls === 'While')!;
+        expect(dashed(w)).toEqual(['final body → self']);
+        expect(w.links.map(l => l.via)).toEqual(['final(While w . body)']);
+        expect(solid(w)).toEqual(['r3 self → body [eval(w.cond)]', 'r4 self → exit [!eval(w.cond)]']);
+        expect(frags.fragments.flatMap(f => f.nodes).filter(n => n.kind === 'ghost')).toEqual([]);
+        expect(w.unsupported).toBeUndefined();
+    });
+
+    it('tiny2: cross-check on gcd2 (R-OPS-13)', () => crossCheckWritten(HAND2, objectsOf(file('gcd2.tiny'))));
+
+    it('tiny3: While derived with its catches by hand; cross-check on loop3.tiny (R-OPS-13)', () => {
+        expect(HAND3).not.toBe(FRAG3);
+        const w = frags3(HAND3).fragments.find(f => f.cls === 'While')!;
+        expect(w.written ?? false).toBe(false);
+        expect(w.nodes.filter(n => n.kind === 'ghost')).toEqual([]);
+        // The owner equations are read as the wiring of the body: final to the position, break to the final, continue back.
+        expect(dashed(w)).toEqual(['final body → self', 'break body → exit', 'continue body → self']);
+        expect(w.links.map(l => l.via)).toEqual(['final(While w . body)', 'break(While w . body)', 'continue(While w . body)']);
+        // A named exit is wiring, not a link of the model, though a derived link carries no `caught`.
+        expect(w.links.some(l => l.caught)).toBe(false);
+        const c = opsemCompose(frags3(HAND3), mm3, objectsOf3(file3('loop3.tiny')));
+        expect('error' in c ? c.error : c.composition.links.map(l => l.attr).filter(a => a !== 'final')).toEqual([]);
+        crossCheck3(HAND3, objectsOf3(file3('loop3.tiny')));
+    });
+});

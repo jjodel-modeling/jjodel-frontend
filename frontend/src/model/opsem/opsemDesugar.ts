@@ -17,6 +17,10 @@
  * of `final(block K b)`; a catch that the other slots do not share becomes `attr E(C x . f)`, and the slots that pass
  * keep the pass-through arm. A fragment whose slots agree keeps the arm it had: its generated core is unchanged.
  *
+ * Slice S6c (P-2026-12-12-1907, report §3.1 case 2) checks a hand-written owner of fragment-style children: its owner
+ * equations `attr final(C x . f)` and `attr E(C x . f)` are its wiring, with no generated arm and no implicit pass-through;
+ * a control slot it leaves unwired is `owner-unwired`, a fragment class that also writes one is `fragment-style`.
+ *
  * The origin map (P-2026-12-12-1050, slice S3) names the fragment item each generated declaration comes from, so a view
  * can show the rule numbers of the compiled program beside the item as written; it changes nothing that is generated.
  */
@@ -247,12 +251,47 @@ class Desugarer {
                 this.report('fragment-style', d.at, d.span,
                     `${d.cls} has a fragment (line ${f.at.line}) and the hand-written rule ${d.index}: a class is written in one style, fragments or rules`);
             }
-            if (d.k === 'attr' && OPSEM_GENERATED_ATTRS.includes(d.name)) {
+            // A hand-written owner wires the final of its slots with `attr final(C x . f)` (P-2026-12-12-1907).
+            const ownerWiring = d.k === 'attr' && d.slot !== undefined && (d.name === 'final' || this.exits.includes(d.name));
+            if (d.k === 'attr' && OPSEM_GENERATED_ATTRS.includes(d.name) && !(ownerWiring && d.name === 'final')) {
                 this.report('fragment-name', d.at, undefined,
                     `the attribute '${d.name}' is generated from the fragments of this semantics: it is not written by hand beside them`);
             }
+            if (d.k === 'attr' && ownerWiring && fragmentOf.has(d.cls)) {
+                const f = fragmentOf.get(d.cls)!;
+                this.report('fragment-style', d.at, undefined,
+                    `${d.cls} has a fragment (line ${f.at.line}) and the hand-written owner equation ${d.name}(${d.cls} ${d.binder} . ${d.slot}): a class is written in one style, fragments or rules`);
+            }
         }
         this.checkExitNames();
+        this.checkHandWired(fragmentOf);
+    }
+
+    /**
+     * Every control slot of a hand-written class is wired (R-OPS-27, P-2026-12-12-1907): a concrete class that no
+     * fragment covers, itself or an ancestor, writes `attr final(C x . f)` for each containment typed by the control
+     * class, or an owner equation of an ancestor does. The error sits on the class's first rule or equation, or on the
+     * `control` declaration when it has none, and shows the line to write.
+     */
+    private checkHandWired(fragmentOf: ReadonlyMap<string, Fragment>): void {
+        const K = this.control;
+        if (!K) return;
+        const owners = this.spec.decls.filter((d): d is AttrDecl => d.k === 'attr' && d.name === 'final' && d.slot !== undefined);
+        const control = this.spec.decls.find(d => d.k === 'control')!;
+        for (const c of this.m.mm.classes) {
+            if (c.isAbstract || [...fragmentOf.keys()].some(f => this.m.isA(c.name, f))) continue;
+            const first = this.spec.decls.find((d): d is Extract<OpsemDecl, { k: 'rule' | 'attr' | 'eval' }> =>
+                (d.k === 'rule' || d.k === 'attr' || d.k === 'eval') && d.cls === c.name);
+            const x = first?.binder ?? c.name.charAt(0).toLowerCase();
+            for (const feat of this.m.features(c.name)) {
+                if (feat.kind !== 'containment' || !this.m.isA(feat.type, K)) continue;
+                if (owners.some(d => d.slot === feat.name && this.m.isA(c.name, d.cls))) continue;
+                const at = first?.at ?? control.at;
+                const span = first?.k === 'rule' ? first.span : undefined;
+                const line = `attr final(${c.name} ${x} . ${feat.name}${feat.many ? ' s' : ''}) = ...`;
+                this.report('owner-unwired', at, span, `the slot ${x}.${feat.name} of ${c.name} has no wiring: write '${line}'`);
+            }
+        }
     }
 
     /**
@@ -263,7 +302,8 @@ class Desugarer {
         const reserved = new Set([...OPSEM_KEYWORDS, ...OPSEM_FRAGMENT_KEYWORDS]);
         const hand = new Map<string, string>();
         for (const d of this.spec.decls) {
-            if (d.k === 'attr' && !hand.has(d.name)) hand.set(d.name, `the hand-written attribute '${d.name}' at line ${d.at.line}`);
+            // An owner equation named by an exit is the wiring of that exit (P-2026-12-12-1907), not a clash.
+            if (d.k === 'attr' && d.slot === undefined && !hand.has(d.name)) hand.set(d.name, `the hand-written attribute '${d.name}' at line ${d.at.line}`);
             if (d.k === 'state') for (const w of d.where) if (!hand.has(w.name)) hand.set(w.name, `the function '${w.name}' of the where at line ${w.at.line}`);
         }
         const reported = new Set<string>();
@@ -301,30 +341,40 @@ class Desugarer {
             for (const e of f.raises.filter(x => raised.has(x))) {
                 const arms = (this.exitArms.get(e) ?? []).map((a, i) => ({ ...a, i })).sort((p, q) => q.depth - p.depth || p.i - q.i);
                 const owners = this.exitOwners.get(e) ?? [];
+                // The hand-written owner equations of `e` (P-2026-12-12-1907): the most specific one on the slot wins
+                // over the arms, as in the compiler; `attr E(C x . f) = E(x)` passes the exit on, any other body catches it.
+                const hand = this.spec.decls.filter((d): d is AttrDecl => d.k === 'attr' && d.name === e && d.slot !== undefined);
+                const passes = (body: OpsemExpr, binder: string | undefined): boolean =>
+                    body.k === 'call' && body.name === e && body.arg.k === 'name' && body.arg.name === binder;
                 const kind = (c: string, feature: string): 'pass' | 'catch' | undefined => {
                     if (owners.some(o => o.feature === feature && this.m.isA(c, o.cls))) return 'catch';
+                    const byOwner = hand.filter(d => d.slot === feature && this.m.isA(c, d.cls))
+                        .reduce<AttrDecl | undefined>((best, d) => (!best || this.m.depth(d.cls) > this.m.depth(best.cls) ? d : best), undefined);
+                    if (byOwner) return passes(byOwner.body, byOwner.binder) ? 'pass' : 'catch';
                     const a = arms.find(x => this.m.isA(c, x.arm.cls));
                     if (!a) return undefined;
-                    const b = a.arm.body;
-                    return b.k === 'call' && b.name === e && b.arg.k === 'name' && b.arg.name === a.arm.binder ? 'pass' : 'catch';
+                    return passes(a.arm.body, a.arm.binder) ? 'pass' : 'catch';
                 };
+                // One warning per class the exit escapes at, each with a shortest path to it, in the order the walk
+                // meets them: an escape through a hand-written owner is not hidden behind the frame (P-2026-12-12-1907).
                 const seen = new Set<string>([f.cls]);
                 const queue: { cls: string; path: string[] }[] = [{ cls: f.cls, path: [] }];
-                let escape: string[] | undefined;
-                while (queue.length > 0 && !escape) {
+                const escapes = new Map<string, string[]>();
+                while (queue.length > 0) {
                     const { cls, path } = queue.shift()!;
                     const up = containers(cls);
-                    if (up.length === 0) { escape = path; break; }
+                    if (up.length === 0) { if (!escapes.has(`^${cls}`)) escapes.set(`^${cls}`, path); continue; }
                     for (const { cls: c, feature } of up) {
                         const k = kind(c, feature);
                         if (k === 'catch') continue;
-                        if (k === undefined) { escape = [...path, c]; break; }
+                        if (k === undefined) { if (!escapes.has(c)) escapes.set(c, [...path, c]); continue; }
                         if (!seen.has(c)) { seen.add(c); queue.push({ cls: c, path: [...path, c] }); }
                     }
                 }
-                if (!escape) continue;
-                const through = escape.length > 0 ? ` through ${escape.join(', ')}` : ': no class contains it';
-                this.report('exit-escape', f.at, f.head, `'${e}' can escape from ${f.cls}${through}`, 'warning');
+                for (const escape of escapes.values()) {
+                    const through = escape.length > 0 ? ` through ${escape.join(', ')}` : ': no class contains it';
+                    this.report('exit-escape', f.at, f.head, `'${e}' can escape from ${f.cls}${through}`, 'warning');
+                }
             }
         }
     }

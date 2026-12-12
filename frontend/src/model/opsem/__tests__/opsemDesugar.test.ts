@@ -794,6 +794,26 @@ describe('opsemDesugar S6b: the cores of tiny2 and tiny3 are those of the trunk'
         expect(r3.spec.decls.map(declText)).toEqual(EXPECTED_CORE3);
         for (const r of [r2, r3]) expect(r.spec.decls.some(d => d.k === 'attr' && d.slot !== undefined)).toBe(false);
     });
+
+    it('tiny4.frag.opsem: the printed core of the trunk, taken at 0c666db87 before S6c (P-2026-12-12-1907)', () => {
+        // The trunk's core of tiny3 with the arms of For on the exits, then For: its initial, rules, owner equations.
+        const rest = [
+            'attr initial(For f) = initial(f.init)',
+            'rule 9 For f: pc = f & eval(f.cond) -> pc := initial(f.body)',
+            'rule 10 For f: pc = f & !eval(f.cond) -> pc := final(f)',
+            'attr final(For f . init) = f',
+            'attr final(For f . body) = initial(f.step)',
+            'attr final(For f . step) = f',
+            'attr break(For f . body) = final(f)',
+            'attr continue(For f . body) = initial(f.step)',
+        ];
+        const EXPECTED_CORE4 = [
+            ...EXPECTED_CORE3.map(t => (/^attr (break|continue)\(Stmt s\)/.test(t) ? `${t} ; For f: ${t.slice(5, t.indexOf('('))}(f)` : t)),
+            ...rest,
+        ];
+        expect(EXPECTED_CORE4.length).toBe(30);
+        expect(desugarOpsem(parsed(FRAG4), mm4).spec.decls.map(declText)).toEqual(EXPECTED_CORE4);
+    });
 });
 
 describe('opsemDesugar S6b: a list slot beside a single slot wired differently (an inline semantics)', () => {
@@ -896,5 +916,152 @@ describe('opsemDesugar S6b: a list slot beside a single slot wired differently (
         expect(r.diagnostics.map(d => d.code)).toEqual(['fragment-unsupported']);
         expect(r.diagnostics[0].message).toBe('Seq wires its list slots q.left and q.right to different places: that needs an owner equation of a block, and a block has none yet');
         expect(text.slice(r.diagnostics[0].span!.start, r.diagnostics[0].span!.end)).toBe('final(q.right) -> q');
+    });
+});
+
+// ── P-2026-12-12-1907, slice S6c: a hand-written owner of fragment-style children (report §3.1 case 2, §3.2) ─
+
+/** The fragment of `cls` in `text`, from its head to its closing brace at the start of a line. */
+const fragmentRe = (cls: string): RegExp => new RegExp(`fragment ${cls} \\w+ \\{\\n[\\s\\S]*?\\n\\}\\n`);
+const handWritten = (text: string, cls: string, core: string): string => {
+    expect(text).toMatch(fragmentRe(cls));
+    return text.replace(fragmentRe(cls), core);
+};
+
+const WHILE_RULES = [
+    'rule While w: pc = w &  eval(w.cond) -> pc := initial(w.body)',
+    'rule While w: pc = w & !eval(w.cond) -> pc := final(w)',
+].join('\n');
+const WHILE_BY_HAND = `${WHILE_RULES}\nattr final(While w . body) = w\n`;
+const BLOCK_CORE = [
+    'rule Block k: pc = k -> pc := initial(k.stmts)',
+    'attr final(Block k . stmts s) = case s.following of Stmt t: initial(t) ; else: final(k)',
+].join('\n');
+const BLOCK_PASS = 'attr break(Block k . stmts) = break(k)\nattr continue(Block k . stmts) = continue(k)';
+
+/** Gate 1: tiny2.frag.opsem with While by hand. */
+const HAND2 = handWritten(FRAG, 'While', WHILE_BY_HAND);
+/** Gate 2: tiny3.frag.opsem with While by hand, its catches as owner equations. */
+const HAND3_WHILE = handWritten(FRAG3, 'While', `${WHILE_BY_HAND}attr break(While w . body) = final(w)\nattr continue(While w . body) = w\n`);
+/** Gate 3: tiny3.frag.opsem with Block by hand, passing both exits on. */
+const HAND3_BLOCK = handWritten(FRAG3, 'Block', `${BLOCK_CORE}\n${BLOCK_PASS}\n`);
+
+describe('opsemDesugar S6c: the gate, a hand-written owner compiles to the OlProgram of the core', () => {
+    for (const [name, objects] of Object.entries(MODELS)) {
+        it(`tiny2 with While by hand, ${name}: deeply equal to tiny2.opsem`, () => {
+            const core = compileOpsem(CORE, mm, objects);
+            const hand = compileOpsem(HAND2, mm, objects);
+            expect(hand.ok, JSON.stringify(hand.diagnostics)).toBe(true);
+            expect(hand.diagnostics).toEqual([]);
+            expect(comparable(hand)).toEqual(comparable(core));
+            expect([...hand.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+    for (const [name, text] of [['While', HAND3_WHILE], ['Block', HAND3_BLOCK]] as const) {
+        it(`tiny3 with ${name} by hand, loop3.tiny: deeply equal to tiny3.opsem`, () => {
+            const objects = MODELS3['loop3.tiny'];
+            const core = compileOpsem(CORE3, mm3, objects);
+            const hand = compileOpsem(text, mm3, objects);
+            expect(hand.ok, JSON.stringify(hand.diagnostics)).toBe(true);
+            expect(hand.diagnostics.filter(d => d.code !== 'exit-escape')).toEqual(core.diagnostics);
+            expect(comparable3(hand)).toEqual(comparable(core));
+            expect([...hand.dyn!]).toEqual([...core.dyn!]);
+        });
+    }
+
+    it('the hand-written owner gets no generated arm: its owner equations stand beside the generated core', () => {
+        const r = desugarOpsem(parsed(HAND3_WHILE), mm3);
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        const texts = r.spec.decls.map(declText);
+        expect(texts.filter(t => /^attr \w+\(While/.test(t))).toEqual([
+            'attr final(While w . body) = w',
+            'attr break(While w . body) = final(w)',
+            'attr continue(While w . body) = w',
+        ]);
+        for (const name of ['final', 'break', 'continue']) expect(texts.find(t => t.startsWith(`attr ${name}(Stmt s)`))).not.toContain('While w');
+        // The language warning: the catch by hand closes the path through While, the frame stays.
+        expect(r.diagnostics.map(d => d.message)).toEqual([
+            "'break' can escape from Break through Program",
+            "'continue' can escape from Continue through Program",
+        ]);
+    });
+
+    it('a text without fragments may write attr final(D d . f): it parses and compiles, as the same attribute', () => {
+        const text = `${CORE}\nattr final(While w . body) = w\n`;
+        expect(parseOpsem(text).errors).toEqual([]);
+        const c = compileOpsem(text, mm, MODELS['gcd2.tiny']);
+        expect(c.ok, JSON.stringify(c.diagnostics)).toBe(true);
+        expect(comparable(c)).toEqual(comparable(compileOpsem(CORE, mm, MODELS['gcd2.tiny'])));
+    });
+});
+
+describe('opsemDesugar S6c: the checks of a hand-written owner', () => {
+    const errorsOf = (text: string, m = mm3) => desugarOpsem(parsed(text), m).diagnostics.filter(d => d.severity === 'error');
+
+    it('no implicit pass-through: Block by hand without its pass-through leaves the exits inside it uncaught', () => {
+        const text = handWritten(FRAG3, 'Block', `${BLOCK_CORE}\n`);
+        expect(errorsOf(text)).toEqual([]);
+        const objects = MODELS3['loop3.tiny'];
+        const byId = new Map(objects.map(o => [o.id, o]));
+        const loop = objects.find(o => o.cls === 'While')!;
+        const block = byId.get(loop.slots.body as string)!;
+        expect(block.cls).toBe('Block');
+        const inside = (cls: string) => (block.slots.stmts as string[]).flatMap(id => Object.values(byId.get(id)!.slots).flat())
+            .filter((x): x is string => typeof x === 'string' && byId.get(x)?.cls === cls);
+        const [brk] = inside('Break');
+        const [cont] = inside('Continue');
+        const c = compileOpsem(text, mm3, objects);
+        expect(c.ok).toBe(false);
+        expect(c.diagnostics.filter(d => d.severity === 'error').map(d => [d.code, d.object, d.message])).toEqual([
+            ['exit-uncaught', brk, `uncaught 'break' from ${brk}: no enclosing fragment catches it`],
+            ['exit-uncaught', cont, `uncaught 'continue' from ${cont}: no enclosing fragment catches it`],
+        ]);
+        // The walk on the language names the hand-written owner, beside the frame.
+        expect(desugarOpsem(parsed(text), mm3).diagnostics.map(d => [d.code, d.message])).toEqual([
+            ['exit-escape', "'break' can escape from Break through Program"],
+            ['exit-escape', "'break' can escape from Break through Block"],
+            ['exit-escape', "'continue' can escape from Continue through Program"],
+            ['exit-escape', "'continue' can escape from Continue through Block"],
+        ]);
+    });
+
+    it('a pass-through by hand is read as a pass: with it, the walk goes on above the Block', () => {
+        expect(desugarOpsem(parsed(HAND3_BLOCK), mm3).diagnostics.map(d => d.message)).toEqual([
+            "'break' can escape from Break through Program",
+            "'continue' can escape from Continue through Program",
+        ]);
+    });
+
+    it('the unwired slot: While by hand without attr final(While w . body) is owner-unwired, on its first rule', () => {
+        const text = handWritten(FRAG, 'While', `${WHILE_RULES}\n`);
+        const ds = errorsOf(text, mm);
+        expect(ds.map(d => [d.code, d.message])).toEqual([
+            ['owner-unwired', "the slot w.body of While has no wiring: write 'attr final(While w . body) = ...'"],
+        ]);
+        expect(text.slice(ds[0].span!.start, ds[0].span!.end)).toBe('rule While w: pc = w &  eval(w.cond) -> pc := initial(w.body)');
+        expect(ds[0].line).toBe(text.split('\n').findIndex(l => l.startsWith('rule While')) + 1);
+    });
+
+    it('the unwired slot of a class with no rule lands on the control declaration; a list slot shows its child binder', () => {
+        const text = handWritten(FRAG, 'Block', '');
+        const ds = errorsOf(text, mm);
+        expect(ds.map(d => [d.code, d.message, d.line, d.col])).toEqual([
+            ['owner-unwired', "the slot b.stmts of Block has no wiring: write 'attr final(Block b . stmts s) = ...'", 2, 1],
+        ]);
+        expect(ds[0].span).toBeUndefined();
+    });
+
+    it('one style per class: a fragment of While and a hand-written owner equation of final or of an exit', () => {
+        const fin = errorsOf(`${FRAG}\nattr final(While w . body) = w\n`, mm);
+        expect(fin.map(d => [d.code, d.message])).toEqual([
+            ['fragment-style', 'While has a fragment (line 26) and the hand-written owner equation final(While w . body): a class is written in one style, fragments or rules'],
+        ]);
+        const brk = errorsOf(`${FRAG3}\nattr break(While w . body) = final(w)\n`);
+        expect(brk.map(d => d.code)).toEqual(['fragment-style']);
+    });
+
+    it('exit-name still refuses the class equation of a raised exit, not its owner equation', () => {
+        expect(errorsOf(`${HAND3_WHILE}\nattr break(Stmt s) = s\n`).map(d => d.code)).toEqual(['exit-name']);
+        expect(errorsOf(HAND3_WHILE)).toEqual([]);
     });
 });

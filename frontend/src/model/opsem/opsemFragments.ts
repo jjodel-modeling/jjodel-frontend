@@ -817,7 +817,9 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
             if (!p) continue;
             const key = placeKey(id);
             for (const l of fragOf(p.owner).links) {
-                if (l.caught || opsemFragKey(l.from) !== key || !altHolds(p.owner, l.alt)) continue;
+                // A named exit is wiring, as in the Model view: a catch, and the link of a derived owner that wires it by
+                // hand with `attr E(C x . f)`, which carries no `caught` (P-2026-12-12-1907).
+                if (l.caught || named.has(l.attr) || opsemFragKey(l.from) !== key || !altHolds(p.owner, l.alt)) continue;
                 links.push({ attr: l.attr, from: lit(id), to: resolve(l.to, p.owner, id) });
             }
         }
