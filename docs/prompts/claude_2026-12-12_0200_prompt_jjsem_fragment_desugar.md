@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-0200
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-0125 (slice S1, the parser of the fragment form, merged)
