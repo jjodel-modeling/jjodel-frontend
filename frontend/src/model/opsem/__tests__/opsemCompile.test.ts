@@ -369,6 +369,19 @@ describe('opsemCompile: owner equations, lookup', () => {
         for (const id of stmts) expect([id, tag[id]]).toEqual([id, inWhile.has(id) ? pos(inWhile.get(id)!) : 'done']);
     });
 
+    it('the feature matters: the then and the else of one if wired differently, as cure (a) is meant for', () => {
+        const objects = TINY2_MODELS.inline;
+        const r = compileOpsem(`${TINY2_CORE}\nattr tag(Stmt s) = done\nattr tag(If i . then) = i\n`, tiny2Mm, objects);
+        expect(r.ok, JSON.stringify(r.diagnostics)).toBe(true);
+        const tag = staticsOf(r).tag;
+        const ifs = objects.filter(o => o.cls === 'If');
+        expect(ifs).toHaveLength(2);
+        for (const i of ifs) {
+            expect(tag[i.slots.then as string]).toBe(opsemPositionName(i.id));
+            expect(tag[i.slots.else as string]).toBe('done');
+        }
+    });
+
     /** Loop is abstract, has `body`, and While and Until inherit it; the owner equations differ by class. */
     const LOOPS: TextMetamodel = {
         classes: [
