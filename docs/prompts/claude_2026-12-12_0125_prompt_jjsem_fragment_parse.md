@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-12-0125
 Chat: C-2026-12-10-2336
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-12-0036 (discovery, report docs/discovery/discovery_2026-12-12_jjsem_fragment_form.md)
