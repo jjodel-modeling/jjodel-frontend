@@ -8941,6 +8941,8 @@ Evidence: the prompt P-2026-12-05-0215 (Alfonso 2026-12-05 02:03, the small-step
   **`finally` is out of the first version: named exits come without it.** Discovery §5.4, §10.2 Q11.
 - **R-OPS-36** (2026-12-12, ratified by Alfonso 2026-12-12 01:08, registered by P-2026-12-12-0125, evidence: read, verified: none, reversible: trunk).
   **The effect separator of a fragment item is `/`, as in UML transition labels `[guard] / effect`.** `do` is JjEL's (`CLAUDE.md` §12.6), and `/` cannot start an expression, so items need no separator; the parser reads it from P-2026-12-12-0125. Discovery §2.2, §10.2 Q12.
+- **R-OPS-37** (2026-12-12, provisional, unattended, evidence: measured, verified: agent, reversible: trunk). Decided by the chat C-2026-12-12-1200 on the delegation of Alfonso of 2026-12-12, who keeps a veto; registered by P-2026-12-12-1305.
+  **Owner equations are written `attr NAME(CLASS x . feature [child])`: `x` binds the owner, the optional `child` the object in the slot; an owner equation matching the place of an object wins over the equations by its class, and the two styles coexist under one name.** Among owner equations the most specific owner class wins, ties to the first in the text; a root has no place and takes class equations only. Any containment feature of the class, own or inherited, qualifies, not only one typed by the control class. `block` with a slot is out (a syntax error). Refines R-OPS-25; measured: `tiny2.owner.opsem` compiles to the `OlProgram` of `tiny2.opsem` on three models.
 
 ## R-LN: language navigator and the model's execution surface (decisions 2026-12-10)
 

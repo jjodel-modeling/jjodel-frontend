@@ -185,6 +185,19 @@ export function checkOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDiagnostic[
             }
             case 'attr': {
                 const known = knownClass(d.cls, d.at);
+                if (d.slot !== undefined) {
+                    // An owner equation (P-2026-12-12-1305): the slot is a containment of the class, own or inherited;
+                    // the owner binds as the class, the child as the type of the slot, an object even in a list slot.
+                    duplicate(`attr ${d.name}(${d.cls} . ${d.slot})`, d.at, `attribute ${d.name}(${d.cls} . ${d.slot})`);
+                    const f = known ? model.features(d.cls).find(x => x.name === d.slot) : undefined;
+                    if (known && !f) report('unknown-feature', d.at, `no feature '${d.slot}' in ${d.cls}`);
+                    if (f && f.kind !== 'containment') report('not-containment', d.at, `${d.cls}.${d.slot} is ${f.kind === 'attribute' ? 'an attribute' : 'a reference'}, not a containment`);
+                    const childType: StaticType = f?.kind === 'containment' ? { k: 'obj', cls: f.type } : ANY;
+                    const binders: [string, StaticType][] = [[d.binder, objType(d.cls, known)]];
+                    if (d.child !== undefined) binders.push([d.child, childType]);
+                    expr(d.body, scope('static', binders));
+                    break;
+                }
                 duplicate(`attr ${d.name}(${d.block ? 'block ' : ''}${d.cls})`, d.at, `attribute ${d.name}(${d.block ? 'block ' : ''}${d.cls})`);
                 expr(d.body, scope('static', [[d.binder, known ? (d.block ? { k: 'block', cls: d.cls } : { k: 'obj', cls: d.cls }) : ANY]]));
                 break;

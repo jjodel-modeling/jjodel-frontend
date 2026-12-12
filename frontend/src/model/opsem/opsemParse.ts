@@ -178,9 +178,18 @@ class Parser {
                 if (this.is('block')) { this.next(); block = true; }
                 const cls = this.ident('a class').text;
                 const binder = this.ident('a binder').text;
+                // An owner equation (P-2026-12-12-1305): `C x . feature [child]`, recognised by the dot.
+                let slot: string | undefined;
+                let child: string | undefined;
+                if (this.is('.')) {
+                    if (block) throw new OpsemSyntaxError("an owner equation takes no 'block': write attr f(C x . feature [child])", this.t.at);
+                    this.next();
+                    slot = this.member('a feature name').text;
+                    if (!this.is(')')) child = this.ident("a child binder or ')'").text;
+                }
                 this.expect(')');
                 this.expect('=');
-                return { k: 'attr', name, block, cls, binder, body: this.expr(), at };
+                return { k: 'attr', name, block, cls, binder, ...(slot !== undefined ? { slot } : {}), ...(child !== undefined ? { child } : {}), body: this.expr(), at };
             }
             case 'eval': {
                 const cls = this.ident('a class').text;

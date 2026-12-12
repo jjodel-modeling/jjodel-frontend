@@ -417,9 +417,7 @@ class Compiler {
                 this.inProgress.delete(key);
             }
         }
-        let d: AttrDecl | undefined;
-        if (arg.k === 'block') d = this.mostSpecific(this.attrs.filter(x => x.name === name && x.block), arg.cls);
-        else if (arg.k === 'obj') d = this.mostSpecific(this.attrs.filter(x => x.name === name && !x.block), this.cls(arg.id));
+        const d = this.attrEquation(name, arg);
         if (!d) {
             const what = arg.k === 'block' ? `a block of ${arg.cls}` : arg.k === 'obj' ? `${this.cls(arg.id)}` : `a ${arg.k} value`;
             throw new CompileError('no-equation', `no equation of '${name}' for ${what}`, at, arg.k === 'obj' ? arg.id : arg.k === 'block' ? arg.owner : undefined);
@@ -432,12 +430,28 @@ class Compiler {
         }
         this.inProgress.add(key);
         try {
-            const v = this.ev(d.body, { dynamic: false, binders: new Map([[d.binder, arg]]) });
+            const place = d.slot !== undefined && arg.k === 'obj' ? this.m.place.get(arg.id) : undefined;
+            const binders = new Map<string, Val>(place ? [[d.binder, { k: 'obj', id: place.owner }]] : [[d.binder, arg]]);
+            if (place && d.child !== undefined) binders.set(d.child, arg);
+            const v = this.ev(d.body, { dynamic: false, binders });
             this.attrMemo.set(key, v);
             return v;
         } finally {
             this.inProgress.delete(key);
         }
+    }
+
+    /**
+     * The equation of `name` for `arg` (P-2026-12-12-1305): on an object with a place, first the owner equations of
+     * its containment feature by the class of its owner, the most specific, ties to the first in the text; then, and on
+     * a root, the equations by its own class. On a block, the block equations.
+     */
+    private attrEquation(name: string, arg: Val): AttrDecl | undefined {
+        if (arg.k === 'block') return this.mostSpecific(this.attrs.filter(x => x.name === name && x.block), arg.cls);
+        if (arg.k !== 'obj') return undefined;
+        const place = this.m.place.get(arg.id);
+        const byOwner = place ? this.mostSpecific(this.attrs.filter(x => x.name === name && x.slot === place.feature), this.cls(place.owner)) : undefined;
+        return byOwner ?? this.mostSpecific(this.attrs.filter(x => x.name === name && !x.block && x.slot === undefined), this.cls(arg.id));
     }
 
     private equal(a: Val, b: Val): boolean {
@@ -687,7 +701,7 @@ class Compiler {
         for (const name of names) {
             const byId = new Map<string, string>();
             for (const id of this.positions.keys()) {
-                if (!this.mostSpecific(this.attrs.filter(d => d.name === name && !d.block), this.cls(id))) continue;
+                if (!this.attrEquation(name, { k: 'obj', id })) continue;
                 let v: Val;
                 try {
                     v = this.call(name, { k: 'obj', id }, this.controlAt);
