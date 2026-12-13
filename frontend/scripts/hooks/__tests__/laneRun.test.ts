@@ -96,6 +96,8 @@ function lab(opts: { claudeIn?: 'path' | 'home' } = {}): Lab {
         PATH: `${bin}:/usr/bin:/bin`,
         FAKE_STATE: state,
         FAKE_SESSION: SESSION,
+        // RC-57: start defers above a load of 20; the real load never defers a test lab.
+        LANE_RUN_LOADAVG: '0',
     };
     return { home, worktree, state, bin, lanes: join(home, '.jjodel-lanes'), env };
 }

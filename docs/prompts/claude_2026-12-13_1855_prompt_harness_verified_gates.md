@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1855
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane harness-verified-gates · cb38cc938 and the docs commit
 Lane: full (more than three files, harness scripts and governance docs; short discovery inside the lane)
 Front: harness
 Depends: none

@@ -90,7 +90,8 @@ function lab(text: string, opts: { docs?: boolean; settings?: object; log?: stri
         mkdirSync(join(worktree, '.claude'), { recursive: true });
         writeFileSync(join(worktree, '.claude', 'settings.json'), JSON.stringify(opts.settings));
     }
-    const env: Record<string, string> = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_STATE: state, FAKE_SESSION: SESSION };
+    // RC-57: LANE_RUN_LOADAVG, so the real load never defers a start of this lab.
+    const env: Record<string, string> = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_STATE: state, FAKE_SESSION: SESSION, LANE_RUN_LOADAVG: '0' };
     return { root, home, worktree, state, env };
 }
 

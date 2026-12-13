@@ -2,12 +2,13 @@
  * lane-run.mjs: the chat's launcher for Claude Code lanes (P16, RC-20).
  *
  * Starts a lane from its committed prompt file, resumes it with a message, and
- * reports its state. It never pushes. What it keeps lives in
+ * reports its state. It pushes only from the worker of a green direct merge
+ * (RC-57, PUSH_POLICY), never from a session and never --force. What it keeps lives in
  * ~/.jjodel-lanes/<Prompt-ID>/; it writes in a repo only where a command below
  * says so (merge, with --launch, moves the prompt it rendered into the tree and
  * commits it alone).
  *
- *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>]
+ *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>]
  *                runs `claude -p` in <worktree> with the prompt file on stdin
  *                (the path as given, absolute or relative to the caller's
  *                directory, then relative to the worktree; refused, naming both,
@@ -61,6 +62,20 @@
  *                IDs are the prompt's tokens the register has, and the
  *                `<SERIES>-<n>` tokens of its series. A CLI failure other than
  *                an ID not found refuses the start.
+ *                Load (RC-57): the command start, after its refusals and before
+ *                anything is written, defers with exit 4 and the one line
+ *                `deferred: load <x> above <limit>` on stderr when the 1-minute
+ *                load average is above 20 (--max-load <n> overrides; the env
+ *                LANE_RUN_LOADAVG stubs the reading); the same start can be
+ *                retried. Merges, chains and resumes are not gated by load.
+ *                Go-ahead by default (RC-57): without --critical-zone-goahead,
+ *                a prompt whose DOVE names a CLAUDE.md 3.2 file and that
+ *                demands the Layer Impact Report gets its own Prompt-ID as the
+ *                RC-30 go-ahead, printed `goahead: <id> (...)` and written to
+ *                goahead.txt; DOVE naming one without the report prints
+ *                `goahead: none: ...`. Never for --auto (RC-36) or a merge
+ *                prompt; tier and effort read the explicit flag alone. resume
+ *                of a lane with no goahead.txt runs the same rule on its prompt.
  *   resume <Prompt-ID> <message-file> | --text "<message>" | - [--effort <level>]
  *                `claude -p --resume <session id>` with the message on stdin, in
  *                the worktree recorded at start: a resume runs in the caller's
@@ -202,14 +217,19 @@
  *                `by hand:` line: the cp, add, commit and start of that launch.
  *                --governance-goahead, Alfonso's yes (RC-26), lets --launch past a
  *                governance file changed on the branch and nothing else; the
- *                Findings and the commit body record it. Without --launch it
+ *                Findings and the commit body record it. Not needed (RC-57),
+ *                --launch and --direct alike, when every branch commit touching
+ *                a governance file names a Prompt-ID that a docs/decisions.md
+ *                row cites, the row's header reading `decided by Alfonso` or
+ *                `ratified by Alfonso` (rows read at both tips); printed
+ *                `governance: changed on the branch: ...; cited by <row> (RC-57)`. Without --launch it
  *                reaches only the commit of the `by hand:` line. With --chat the
  *                prompt's Request: starts with the chat's URL: --chat-url, else
  *                the newest docs/prompts/ file with that Chat: and an https://
  *                Request:, else the Claude-Session: trailer of the newest commit
  *                that added such a prompt; else `Request: none (…)` and a
  *                warning line. Never a reason to fail the merge.
- *   merge ... --direct [--launch]
+ *   merge ... --direct [--no-push] [--launch]
  *                the same measurement, and when every precondition holds (no
  *                conflict outside the union files, each union hunk a pure
  *                insertion, governance unchanged on the branch, no code file
@@ -240,6 +260,28 @@
  *                (launchctl kickstart -k, then up to 30 s for 4700/api to answer
  *                200) and records `board` in result.json: restarted, not-running-here,
  *                no-agent or failed; never a reason to fail the merge.
+ *                Rerun (RC-57): vitest the only red gate, its red files run
+ *                alone once (same engine, same npm); each present, no failure,
+ *                not red at import, as many tests as expected turns the gate
+ *                green, `rerun: <files>` in result.json, the summary and the go
+ *                closure's Notes; otherwise the red stays.
+ *                Rotation (RC-57): every gate green, into the trunk, the merge
+ *                commit's docs/claude-code-log.md above 40 entries, the worker
+ *                runs `npm run log:rotate -- --fold --rotate --write` and commits
+ *                the log files alone (`docs: rotate the prompt log at merge`),
+ *                then check:addonly and check:docs on it; a refusal or a red
+ *                check undoes it, leaves the merge and is reported (result.json
+ *                `rotation`).
+ *                Push (RC-57): every gate green, the worker runs `git push origin
+ *                <b>` for the receiving branch and, into the trunk, the merged
+ *                branch, each through PUSH_POLICY (the trunk or a lane branch;
+ *                never main, master, release*, auto/*), decided in the foreground
+ *                (`push:` line) and written to push.txt: `pushed <b> <remote sha>`,
+ *                `skipped: --no-push`, `skipped: no remote origin`, `refused (exit
+ *                2): <reason>` (a branch outside the policy, or lane-run run inside
+ *                a Claude Code session: CLAUDECODE=1 or JJODEL_LANE_LOG), or
+ *                `failed (exit <n>): git push origin <b>: ...`, which turns the
+ *                outcome blocked, the merge left in place, never forced.
  *                A failed precondition falls back, saying why: the
  *                rendered prompt is launched with --launch, parked without.
  *   chain <worktree> <prompt-1> [<prompt-2> ...] [--merge-after [--into <trunk>]] [--limit <minutes>] [--chat <id>] [--tier heavy|light] [--no-draw "<reason>"] [--request <file>] [--effort <level>]
@@ -389,7 +431,7 @@ import {
     readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { get as httpGet } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, loadavg, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRITICAL_FILES } from './hooks/critical-zone.mjs';
@@ -427,6 +469,19 @@ const REPO = resolve(dirname(SELF), '..', '..');
 const TEMPLATES = join(dirname(SELF), 'lane-templates');
 const DEFAULT_TRUNK = 'alfonso-frontend-jjtl';
 const GOVERNANCE = ['CLAUDE.md', 'AGENTS.md', 'docs/PROTOCOL.md', '.claude/settings.json'];
+// RC-57: the branches a green direct merge pushes to origin, in one place. The trunk, or a lane
+// branch (one lowercase segment, no slash); never main, master, release*, auto/* (RC-37), whatever
+// the other two say. Anything else is refused with its reason in push.txt.
+const PUSH_POLICY = {
+    trunk: DEFAULT_TRUNK,
+    lane: /^[a-z0-9][a-z0-9._-]*$/,
+    never: [/^main$/, /^master$/, /^release/, /^auto\//],
+};
+// RC-57: start defers above this 1-minute load average (--max-load <n> overrides; LANE_RUN_LOADAVG stubs the reading).
+const MAX_LOAD = 20;
+// RC-57: a direct merge rotates the prompt log when the active log holds more entries than this (P9).
+const ROTATE_ABOVE = 40;
+const LOG_ENTRY = /^## (\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})? — /;
 const LISTED_MAX = 40;
 const SUBJECT_MAX = 72;
 const WAIT_MAX_S = 170;
@@ -458,6 +513,8 @@ const WRAPPER =
     'echo $? > "$code.tmp" && mv "$code.tmp" "$code"\n';
 
 class Refusal extends Error {}
+/** RC-57: a start deferred on load, exit 4, its one line printed bare; nothing was written, the same start can be retried. */
+class Deferred extends Refusal {}
 
 function refuse(message) {
     throw new Refusal(message);
@@ -793,6 +850,29 @@ function goAheadOption(rest, id) {
     if (!v || !PROMPT_ID.test(v)) refuse('--critical-zone-goahead needs the Prompt-ID of this lane');
     if (id && v !== id) refuse('--critical-zone-goahead ' + v + ' is not the Prompt-ID of this lane (' + id + ')');
     return v;
+}
+
+/**
+ * RC-57: the go-ahead of RC-30 by default. A prompt whose DOVE names a file of CLAUDE.md 3.2 and
+ * that demands the Layer Impact Report gets its own Prompt-ID; null when DOVE names none. Never
+ * asked for an --auto lane (RC-36) or a merge prompt: the callers skip it.
+ */
+function defaultGoAhead(text, id) {
+    const { dove } = promptParts(text);
+    const named = SECTION_32_NAMES.find((n) => (dove || '').includes(n));
+    if (!named) return null;
+    if (!/Layer Impact Report/.test(text)) return { goAhead: null, line: 'goahead: none: DOVE names ' + named + ' but the prompt does not demand the Layer Impact Report' };
+    return { goAhead: id, line: 'goahead: ' + id + ' (DOVE names ' + named + ', the prompt demands the Layer Impact Report; RC-57)' };
+}
+
+/** RC-57: the 1-minute load average start is admitted under; LANE_RUN_LOADAVG stubs the reading. */
+function admitLoad(rest) {
+    const given = option(rest, '--max-load');
+    if (given !== null && !(Number(given) > 0)) refuse('--max-load takes a positive number: ' + given);
+    const limit = given === null ? MAX_LOAD : Number(given);
+    const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
+    const load = stub !== '' ? Number(stub) : loadavg()[0];
+    if (Number.isFinite(load) && load > limit) throw new Deferred('deferred: load ' + load.toFixed(2) + ' above ' + limit);
 }
 
 /** The auto.json of a lane started with --auto (RC-36), its gh-empty/ folder made sure of; null for any other lane. */
@@ -1420,7 +1500,7 @@ async function injection(worktree, text) {
 }
 
 async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
-    if (!worktreeArg || !promptArg) refuse('usage: lane-run start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>]');
+    if (!worktreeArg || !promptArg) refuse('usage: lane-run start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>]');
     const worktree = resolve(worktreeArg);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) refuse('not a directory: ' + worktree);
     settingsTree = worktree;
@@ -1435,9 +1515,12 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     const auto = rest.includes('--auto');
     if (auto && rest.includes('--critical-zone-goahead')) refuse('--auto refuses --critical-zone-goahead: an automatic lane never edits the critical zone (RC-36)');
     if (auto && headerStatus(text) !== 'da eseguire') refuse('--auto starts only a prompt that reads `Status: da eseguire`: ' + promptFile + ' reads `Status: ' + headerStatus(text) + '`');
-    const goAhead = goAheadOption(rest, id);
+    const explicitGoAhead = goAheadOption(rest, id);
+    // RC-57: without the flag, the go-ahead by default; the tier and the effort read the flag alone, as before.
+    const byDefault = explicitGoAhead || auto || ctx.merge ? null : defaultGoAhead(text, id);
+    const goAhead = explicitGoAhead || (byDefault && byDefault.goAhead) || null;
     // RC-45: every refusal of the draw here; the draw itself only once every other refusal has passed (settleTier).
-    const plan = planTier(text, { ...ctx, goahead: Boolean(goAhead) }, tierOption(rest), noDrawOption(rest));
+    const plan = planTier(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tierOption(rest), noDrawOption(rest));
     const request = requestOption(rest);
     // RC-43: a prompt names its request; the merge prompts lane-run renders are exempt (their Lane line, also on a launch by hand).
     const { header } = promptParts(text);
@@ -1470,11 +1553,13 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     const f = laneFiles(id);
     if (existsSync(f.session)) refuse(id + ' already has a session (' + readTrim(f.session) + '): use resume');
     if (isRunning(f)) refuse(id + ' is running');
+    // RC-57: the command start (not a merge, not a chain) is admitted on load, before anything is written.
+    if (ctx.cli) admitLoad(rest);
     // AM-5: the cited decisions and log entries, read before the draw and before anything is written (fail closed).
     const injected = await injection(worktree, text);
     const tier = settleTier(plan);
     // AM-7: the effort of the tier the lane runs, --effort over it.
-    const routed = laneEffort(text, { ...ctx, goahead: Boolean(goAhead) }, tier.tier);
+    const routed = laneEffort(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tier.tier);
     const effort = effortOverride || routed.effort;
     const effortWhy = effortOverride ? '--effort' : routed.why;
     const light = tier.tier === 'light' ? lightModelChoice() : null;
@@ -1507,6 +1592,7 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     console.log('tier: ' + tier.line);
     console.log('draw: ' + tier.draw);
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
+    if (byDefault) console.log(byDefault.line);
     if (light && light.source === 'constant') console.log('light model: constant (settings env not set, B7)');
     console.log('injected: ' + injected.bytes + ' bytes (' + injected.rows + ' decision rows' + (injected.missing.length ? ', not found: ' + injected.missing.join(', ') : '') + '; ' + injected.entries + ' log entries)');
     if (injected.trimmed) console.log('injected: trimmed to headers');
@@ -1605,6 +1691,14 @@ function resumeLocked(idArg, rest) {
 
     // An automatic lane keeps the flags and environment of --auto and never gets a go-ahead (RC-36).
     const autoRun = readAuto(f);
+    // RC-57: a lane started before the default go-ahead holds no goahead.txt: the rule runs on its prompt, once.
+    if (!autoRun && !existsSync(f.goahead)) {
+        const p = findLanePrompt(f, id);
+        const promptText = p ? readFileSync(p, 'utf8') : '';
+        const byDefault = p && !/^Lane:\s*full \(merge\b/m.test(promptParts(promptText).header) ? defaultGoAhead(promptText, id) : null;
+        if (byDefault && byDefault.goAhead) writeFileSync(f.goahead, byDefault.goAhead + '\n');
+        if (byDefault) console.log(byDefault.line);
+    }
     const goAhead = !autoRun && existsSync(f.goahead) ? readTrim(f.goahead) : null;
     const from = existsSync(f.log) ? statSync(f.log).size : 0;
     const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
@@ -2490,6 +2584,36 @@ function measureMerge(cwd, o) {
     };
 }
 
+/**
+ * RC-57: a governance change needs no --governance-goahead when every commit of the branch that
+ * touches a governance file names a Prompt-ID that a row of docs/decisions.md cites, the row's
+ * header (between `**ID** (` and the first `):`) reading `decided by Alfonso` or `ratified by
+ * Alfonso`. The rows are read at both tips. The ids of the citing rows, or null when a commit is not covered.
+ */
+function governanceCited(cwd, m) {
+    if (!m.governance.length) return null;
+    const log = git(cwd, ['log', '--format=%H%x1f%B%x1e', m.base + '..' + m.branchTip, '--', ...GOVERNANCE]).out;
+    const bodies = log.split('\x1e').filter((x) => x.trim() !== '').map((x) => x.split('\x1f')[1] || '');
+    if (!bodies.length) return null;
+    const rows = [];
+    for (const tip of [m.branchTip, m.trunkTip]) {
+        const r = git(cwd, ['show', tip + ':docs/decisions.md'], [0, 128]);
+        if (r.status !== 0) continue;
+        for (const line of r.out.split('\n')) {
+            const h = /^\s*-\s+\*\*([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+)\*\*\s*\((.*?)\):/.exec(line);
+            if (h && /\b(decided|ratified) by Alfonso\b/.test(h[2])) rows.push({ id: h[1], text: line });
+        }
+    }
+    const citing = new Set();
+    for (const body of bodies) {
+        const ids = [...new Set(body.match(/P-\d{4}-\d{2}-\d{2}-\d{4}/g) || [])];
+        const row = rows.find((x) => ids.some((p) => x.text.includes(p)));
+        if (!row) return null;
+        citing.add(row.id);
+    }
+    return [...citing];
+}
+
 /** What refuses --launch, measured: stated in the prompt's COSA as well. A governance go-ahead lifts the governance finding only. */
 function mergeFindings(m, o, liftGovernance = false) {
     const out = [];
@@ -2605,14 +2729,15 @@ function mergeValues(m, o, id, when, findings, goahead = null) {
 }
 
 function parseMerge(rest) {
-    const o = { launch: false, governanceGoahead: false, direct: false };
+    const o = { launch: false, governanceGoahead: false, direct: false, noPush: false };
     const positional = [];
     const valued = { '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait' };
-    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
+    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--launch') o.launch = true;
         else if (a === '--direct') o.direct = true;
+        else if (a === '--no-push') o.noPush = true;
         else if (a === '--governance-goahead') o.governanceGoahead = true;
         else if (a.startsWith('--governance-goahead=')) refuse('--governance-goahead takes no value; ' + usage);
         else if (a in valued) {
@@ -2686,8 +2811,11 @@ async function mergeLocked(o, lock, owner, launched) {
     const when = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     // Alfonso's yes on a governance change: lifted only by a launch; the by-hand commit records it all the same.
     const goahead = o.governanceGoahead && m.governance.length ? when : null;
-    const findings = mergeFindings(m, o, Boolean(o.launch && goahead));
-    const direct = o.direct ? directFindings(m, o) : null;
+    // RC-57: a governance change a decision of Alfonso's words cites is lifted without the flag, --launch and --direct alike.
+    const cited = governanceCited(o.top, m);
+    m.cited = cited;
+    const findings = mergeFindings(m, o, Boolean(cited) || Boolean(o.launch && goahead));
+    const direct = o.direct ? directFindings(m, o, Boolean(cited)) : null;
     const goDirect = direct !== null && direct.findings.length === 0;
     const slug = o.branch.replace(/[^A-Za-z0-9._-]+/g, '-');
     const file = join(dir, 'claude_' + date + '_' + hhmm + (o.mode === 'into' ? '_prompt_merge_' + slug : '_prompt_' + slug + '_take_trunk') + '.md');
@@ -2698,6 +2826,10 @@ async function mergeLocked(o, lock, owner, launched) {
         : 'none (rendered by lane-run, no chat URL known for ' + (o.chat || 'no --chat') + ')';
     if (!url) console.log('warning: no chat URL for ' + (o.chat ? 'chat ' + o.chat : '(no --chat)') + ': the merge prompt reads `Request: none` and the lane board shows it without a chat link (RC-43)');
     const values = mergeValues(m, o, id, when, findings, o.launch ? goahead : null);
+    if (cited && !goahead) {
+        values.findings = [values.findings, '**Findings.** governance files changed on the branch: ' + quote(m.governance) + '; no `--governance-goahead` needed: cited by ' +
+            cited.join(', ') + ', decided or ratified by Alfonso (RC-57)'].filter((x) => x !== '').join('\n\n');
+    }
     if (direct) {
         const note = goDirect
             ? '**Direct.** Merged by `lane-run merge --direct`, no session: the gates and the outcome are in `' + join(laneFiles(id).dir, 'result.json') + '`.'
@@ -2716,7 +2848,7 @@ async function mergeLocked(o, lock, owner, launched) {
     console.log('base: ' + m.short.base);
     console.log('conflicts: ' + (m.conflicts.length ? m.conflicts.length + ': ' + m.conflicts.join(', ') : 'none'));
     console.log('files: ' + m.branchFiles.length + ' on the branch side, ' + m.trunkFiles.length + ' on the trunk side; both sides: ' + plain(m.both));
-    console.log('governance: ' + (m.governance.length ? 'changed on the branch: ' + m.governance.join(', ') : 'unchanged on the branch'));
+    console.log('governance: ' + (m.governance.length ? 'changed on the branch: ' + m.governance.join(', ') + (cited ? '; cited by ' + cited.join(', ') + ' (RC-57)' : '') : 'unchanged on the branch'));
     console.log('branch commits: ' + m.branchCommits.length);
     console.log('trunk commits: ' + m.trunkCommits.length);
     console.log('branch prompts: ' + plain(m.prompts.map((p) => p.name + ' ' + (p.done ? 'eseguito' : p.status || 'no Status line'))).replace(/, /g, '; '));
@@ -2734,6 +2866,7 @@ async function mergeLocked(o, lock, owner, launched) {
     const subjectLine = 'docs: add prompt ' + id + ', merge ' + (o.mode === 'into' ? o.branch + ' into ' + o.trunk : o.trunk + ' into ' + o.branch);
     const message = [subjectLine, modelTrailer() + '; lane tier heavy (a merge that falls back to a session)'];
     if (goahead) message.push("Governance go-ahead: Alfonso's yes, " + goahead + ' (--governance-goahead).');
+    else if (cited) message.push('Governance cited by ' + cited.join(', ') + ' (decided or ratified by Alfonso, RC-57).');
     const byHand = 'by hand: cp ' + shWord(parked) + ' ' + shWord(file) + ' && git -C ' + shWord(o.top) + ' add -- ' + shWord(rel) +
         ' && git -C ' + shWord(o.top) + ' commit ' + message.map((x) => '-m ' + shWord(x)).join(' ') + ' -- ' + shWord(rel) +
         ' && lane-run start ' + shWord(o.top) + ' ' + shWord(rel);
@@ -2758,7 +2891,7 @@ async function mergeLocked(o, lock, owner, launched) {
     git(o.top, ['commit', '-q', ...message.flatMap((x) => ['-m', x]), '--', rel]);
     console.log('launch: committed ' + shortSha(o.top, 'HEAD'));
     launched.id = id;
-    return start(o.top, file, o.effort ? ['--effort', o.effort] : [], { merge: true, governanceGoahead: Boolean(goahead) });
+    return start(o.top, file, o.effort ? ['--effort', o.effort] : [], { merge: true, governanceGoahead: Boolean(goahead || cited) });
 }
 
 // ── merge --direct ───────────────────────────────────────────────────────────
@@ -3012,9 +3145,9 @@ function treeLockLines() {
  * --launch (P16, question 3 of the report of P-2026-09-27-2330). Also the union
  * texts and the incoming side's test files, which the worker needs.
  */
-function directFindings(m, o) {
+function directFindings(m, o, liftGovernance = false) {
     const into = o.mode === 'into';
-    const out = mergeFindings(m, o, false);
+    const out = mergeFindings(m, o, liftGovernance);
     if (!into) {
         const code = m.both.filter(isCode);
         if (code.length) out.push('code files changed on both sides since the base; step 5 of the template is a reading no script does: ' + quote(code));
@@ -3084,7 +3217,8 @@ function directMessage(m, o, id, when, values, tag) {
         '',
         'Measured by lane-run merge at ' + when + ': git merge-tree --write-tree --name-only: ' + values.conflicts.replace(/`/g, '') + '. Files changed since the base: ' +
             values.branchFileCount + ' on the branch side, ' + values.trunkFileCount + ' on the trunk side; on both sides: ' + values.bothSides.replace(/`/g, '') +
-            '. Governance files changed on the branch: none. Branch prompts: ' + values.branchPrompts.replace(/`/g, '') + '.',
+            '. Governance files changed on the branch: ' +
+            (m.governance.length && m.cited ? m.governance.join(', ') + ', cited by ' + m.cited.join(', ') + ' (decided or ratified by Alfonso, RC-57)' : 'none') + '. Branch prompts: ' + values.branchPrompts.replace(/`/g, '') + '.',
         union.length ? 'Union resolutions, the trunk\'s block first, then the branch\'s: ' + union.join(', ') + '.' : 'No union resolution.',
         'Probes on the resolved merge, each once: ' + (m.probeList.rows.length + m.probeList.headings.length) + (m.probeList.control ? '; the control ' + m.probeList.control + ' absent' : '') + '.',
         'What the branch brings, by the titles of its prompts: ' + (m.prompts.length ? m.prompts.map((p) => p.title || p.name).join('; ') : 'none') + '.',
@@ -3093,6 +3227,31 @@ function directMessage(m, o, id, when, values, tag) {
     lines.push('The gates run on this commit in the same worker; the result is in ~/.jjodel-lanes/' + id + '/result.json.');
     lines.push('', 'Model: none (lane-run merge --direct; ' + (o.chat ? 'chat ' + o.chat + ', ' : '') + modelTrailer().replace(/^Model:\s*/, '') + ')');
     return values.mergeSubject + '\n\n' + lines.join('\n') + '\n';
+}
+
+/** RC-57: why PUSH_POLICY refuses a branch, or null when lane-run may push it. */
+function pushRefusal(b) {
+    if (PUSH_POLICY.never.some((x) => x.test(b))) return b + ' is never pushed by lane-run';
+    if (b === PUSH_POLICY.trunk || PUSH_POLICY.lane.test(b)) return null;
+    return b + ' is neither ' + PUSH_POLICY.trunk + ' nor a lane branch';
+}
+
+/**
+ * RC-57: what the worker of a direct merge pushes after green gates, decided in the foreground:
+ * the receiving branch, and into the trunk the merged lane branch too, each through PUSH_POLICY.
+ * Refused from inside a Claude Code session (RC-19: a session never pushes, not even through lane-run).
+ */
+function pushPlan(o) {
+    if (o.noPush) return { state: 'skipped', reason: '--no-push', branches: [] };
+    if (process.env.CLAUDECODE === '1' || process.env.JJODEL_LANE_LOG) {
+        return { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    }
+    const branches = o.mode === 'into' ? [o.trunk, o.branch] : [o.branch];
+    for (const b of branches) {
+        const why = pushRefusal(b);
+        if (why) return { state: 'refused', reason: why + ' (PUSH_POLICY, RC-57)', branches: [] };
+    }
+    return { state: 'planned', reason: null, branches };
 }
 
 /** The foreground of a direct merge: the prompt committed alone, the rollback tag, the worker started. */
@@ -3126,10 +3285,12 @@ function mergeDirect({ o, m, id, when, file, parked, rel, values, direct, messag
         incomingTip: direct.incoming.tip, incomingTree: direct.incoming.tree, incomingTests: direct.incoming.tests, deletedTests: direct.incoming.deleted,
         union: direct.union, probes: m.probeList, tag, prompt: file,
         message: directMessage({ ...m, union: direct.union }, o, id, when, values, tag),
+        push: pushPlan(o),
     };
     writeFileSync(join(f.dir, 'direct.json'), JSON.stringify(plan, null, 1) + '\n');
     closeSync(openSync(f.log, 'a'));
     launch(f, ENGINE.path, o.top, '/dev/null', [SELF, 'direct-run', id]);
+    console.log('push: ' + (plan.push.state === 'planned' ? 'after green gates, origin ' + plan.push.branches.join(' ') : plan.push.state + ': ' + plan.push.reason));
     console.log('direct: worker started, lane folder ' + f.dir);
     console.log('log: ' + f.log);
     return 0;
@@ -3307,6 +3468,77 @@ function boardLine(b) {
  * The detached worker of a direct merge: the template's steps 4 to 7 without a
  * session. Its stdout is the lane's log.jsonl, so it prints events only.
  */
+/**
+ * RC-57: inside the tree lock, after a green merge commit, a prompt log above ROTATE_ABOVE entries
+ * rotates in one docs-only commit (`log:rotate -- --fold --rotate --write`), then check:addonly and
+ * check:docs on it. A refusal or a red check undoes the rotation and leaves the merge as it is.
+ */
+function rotateAtMerge(plan, res, run, frontend) {
+    const LOG = 'docs/claude-code-log.md';
+    const shown = git(plan.top, ['show', 'HEAD:' + LOG], [0, 128]);
+    if (shown.status !== 0) return null;
+    const entries = shown.out.split('\n').filter((l) => LOG_ENTRY.test(l)).length;
+    if (entries <= ROTATE_ABOVE) return null;
+    const isLog = (p) => p === LOG || p === 'docs/claude-code-log-archive.md' || INBOX_FILE.test(p);
+    const changed = () => nonEmpty(git(plan.top, ['status', '--porcelain', '--untracked-files=all']).out).map((l) => l.slice(3)).filter(isLog);
+    const tail = (text) => nonEmpty(text).slice(-5).join(' | ');
+    const undo = () => {
+        for (const p of changed()) {
+            if (git(plan.top, ['cat-file', '-e', 'HEAD:' + p], [0, 128]).status === 0) git(plan.top, ['checkout', 'HEAD', '--', p]);
+            else rmSync(join(plan.top, p), { force: true });
+        }
+    };
+    const r = run('log-rotate', frontend, ['run', 'log:rotate', '--', '--fold', '--rotate', '--write']);
+    const files = changed();
+    if (r.code !== 0 || !files.length) {
+        undo();
+        return { state: 'refused', entries, reason: r.code !== 0 ? 'log:rotate exit ' + r.code + ': ' + tail(r.text) : 'log:rotate changed no log file' };
+    }
+    git(plan.top, ['add', '--', ...files]);
+    git(plan.top, ['commit', '-q', '-m', 'docs: rotate the prompt log at merge (' + plan.promptId + ')', '-m', 'Model: none (lane-run merge --direct)', '--', ...files]);
+    const commit = git(plan.top, ['rev-parse', 'HEAD']).out.trim();
+    for (const check of ['check:addonly', 'check:docs']) {
+        const c = run('rotation-' + check.replace(':', '-'), frontend, ['run', check]);
+        if (c.code !== 0) {
+            git(plan.top, ['reset', '-q', '--hard', res.merge]);
+            return { state: 'refused', entries, reason: check + ' exit ' + c.code + ' on the rotation commit, undone: ' + tail(c.text) };
+        }
+    }
+    return { state: 'rotated', entries, commit, files };
+}
+
+/**
+ * RC-57: the push of a green direct merge, from this process, never --force: `git push origin <b>`
+ * per branch of the plan decided in the foreground, then the remote head by ls-remote. push.txt
+ * holds one line per branch, or the one reason nothing was pushed.
+ */
+function pushAfterMerge(plan, f) {
+    const p = plan.push || { state: 'skipped', reason: 'direct.json holds no push plan', branches: [] };
+    const out = { state: p.state, lines: [], pushed: [] };
+    if (p.state === 'skipped') out.lines.push('skipped: ' + p.reason);
+    else if (p.state === 'refused') out.lines.push('refused (exit 2): ' + p.reason);
+    else if (git(plan.top, ['remote', 'get-url', 'origin'], [0, 2, 128]).status !== 0) {
+        out.state = 'skipped';
+        out.lines.push('skipped: no remote origin');
+    } else {
+        out.state = 'pushed';
+        const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+        for (const b of p.branches) {
+            const r = spawnSync('git', ['push', 'origin', b], { cwd: plan.top, env, encoding: 'utf8' });
+            if (r.error || r.status !== 0) {
+                out.state = 'failed';
+                out.lines.push('failed (exit ' + (r.status === null ? 1 : r.status) + '): git push origin ' + b + ': ' + nonEmpty(r.stderr || (r.error && r.error.message) || '').slice(0, 4).join(' | '));
+                break;
+            }
+            const sha = (git(plan.top, ['ls-remote', 'origin', 'refs/heads/' + b]).out.split(/\s/)[0] || '').trim();
+            out.pushed.push({ branch: b, sha });
+            out.lines.push('pushed ' + b + ' ' + sha);
+        }
+    }
+    writeFileSync(join(f.dir, 'push.txt'), out.lines.join('\n') + '\n');
+    return out;
+}
+
 async function directRun(idArg) {
     const id = checkId(idArg);
     const f = laneFiles(id);
@@ -3314,7 +3546,7 @@ async function directRun(idArg) {
     const res = {
         kind: 'direct', mode: plan.mode, promptId: id, branch: plan.branch, trunk: plan.trunk, tree: plan.top, tag: plan.tag,
         promptCommit: plan.promptCommit, merge: null, union: Object.keys(plan.union), gates: [], ok: false, outcome: 'blocked',
-        reason: null, port3001: null, closure: null, nodeModules: [], board: null,
+        reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
     };
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
     try {
@@ -3375,6 +3607,7 @@ async function directRun(idArg) {
         res.merge = git(plan.top, ['rev-parse', 'HEAD']).out.trim();
 
         // The gates of the template on the merge commit, every one of them, no fail-fast.
+        let rerunCandidates = [];
         for (const name of GATES) {
             if (name === 'typecheck') {
                 const after = typeErrors(run(name, frontend, ['run', 'typecheck']).text);
@@ -3391,6 +3624,7 @@ async function directRun(idArg) {
                 const red = Object.values(after).filter((x) => x.importRed).length;
                 const hooks = Object.entries(after).filter(([k]) => k.startsWith('scripts/hooks/')).reduce((s, [, x]) => s + x.tests, 0);
                 const ok = differ.length === 0 && failedTests === 0;
+                if (!ok) rerunCandidates = [...new Set([...differ, ...Object.keys(after).filter((k) => after[k].failed > 0)])].sort();
                 res.gates.push({
                     name, ok,
                     detail: tests + ' tests in ' + Object.keys(after).length + ' files, ' + red + ' red at import, hooks ' + hooks +
@@ -3400,6 +3634,19 @@ async function directRun(idArg) {
                 const code = run(name, frontend, ['run', name]).code;
                 res.gates.push({ name, ok: code === 0, detail: 'exit ' + code });
             }
+        }
+        // RC-57: vitest the only red gate, its red files run alone once, at the same engine and npm. Each
+        // must be present, with no failure, not red at import, and as many tests as expected; then the gate is green.
+        const vitestGate = res.gates.find((g) => g.name === 'vitest');
+        if (vitestGate && !vitestGate.ok && rerunCandidates.length && res.gates.every((g) => g.ok || g === vitestGate)) {
+            const alone = vitest('rerun', frontend, rerunCandidates);
+            const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
+                (!expected[k] || expected[k].tests === alone[k].tests));
+            if (green) {
+                vitestGate.ok = true;
+                vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' green alone';
+                res.rerun = rerunCandidates;
+            } else vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' still red alone';
         }
         // check:addonly, apart from GATES above: unlike a red typecheck/vitest/build/etc, which
         // leaves the merge commit for inspection, a merge commit that rewrites an add-only log
@@ -3423,6 +3670,16 @@ async function directRun(idArg) {
             res.ok = res.gates.every((g) => g.ok);
             res.outcome = res.ok ? 'hard-stop' : 'blocked';
             if (!res.ok) res.reason = 'red gates: ' + res.gates.filter((g) => !g.ok).map((g) => g.name).join(', ') + '; the merge commit stays';
+            // RC-57: every gate green, the prompt log rotates above ROTATE_ABOVE entries (into the trunk only), then the push.
+            if (res.ok && plan.mode === 'into') res.rotation = rotateAtMerge(plan, res, run, frontend);
+            if (res.ok) {
+                res.push = pushAfterMerge(plan, f);
+                if (res.push.state === 'failed') {
+                    res.ok = false;
+                    res.outcome = 'blocked';
+                    res.reason = 'push failed: ' + res.push.lines[res.push.lines.length - 1] + '; the merge commit stays, nothing forced';
+                }
+            }
             // Every gate green: a merge that changes the board restarts it, never failing the merge (P-2026-10-18-1752).
             if (res.ok && nonEmpty(git(plan.top, ['diff', '--name-only', res.merge + '^1', res.merge, '--', BOARD_DIR]).out).length) {
                 res.board = await restartBoard(plan.top);
@@ -3450,6 +3707,9 @@ async function directRun(idArg) {
         ...res.gates.map((g) => '- ' + g.name + ': ' + (g.ok ? 'ok' : 'RED') + ', ' + g.detail),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
+        ...(res.rerun ? ['Rerun alone, green: ' + res.rerun.join(', ') + '.'] : []),
+        ...(res.rotation ? ['Rotation: ' + (res.rotation.state === 'rotated' ? 'the prompt log rotated in ' + res.rotation.commit.slice(0, 9) : 'refused, the merge stays: ' + res.rotation.reason) + '.'] : []),
+        ...(res.push ? res.push.lines.map((x) => 'Push: ' + x) : []),
         res.reason ? 'Reason: ' + res.reason : 'Every gate green. 3001 is ' + res.port3001 + '; the chat runs the visual check, then `lane-run go ' + id + ' --smoke "..."`.',
         'Outcome: ' + res.outcome,
     ];
@@ -3721,7 +3981,8 @@ function directEntry(plan, res, smoke, date) {
     const commits = nonEmpty(git(cwd, ['rev-list', plan.base + '..' + plan.incomingTip]).out).length;
     const incomingSide = into ? 'the branch side' : 'the trunk side';
     let notes = (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
-        'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.';
+        'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.' +
+        (res.rerun && res.rerun.length ? ' rerun: ' + res.rerun.map((p) => '`' + p + '`').join(', ') + ' (green alone, RC-57).' : '');
     if (notes.length > NOTES_MAX) notes = notes.slice(0, NOTES_MAX - 3) + '...';
     return [
         '## ' + date + ' — ' + (into ? 'merge: ' + plan.branch + ' into ' + plan.trunk : 'merge: ' + plan.branch + ' takes ' + plan.trunk) + ' (' + res.promptId + ')',
@@ -4168,7 +4429,7 @@ async function main(argv) {
     if (setup.code !== undefined) return setup.code;
     const [command, ...rest] = setup.argv;
     if (command === 'monitor') return monitor(rest);
-    if (command === 'start') return start(rest[0], rest[1], rest.slice(2));
+    if (command === 'start') return start(rest[0], rest[1], rest.slice(2), { cli: true });
     if (command === 'resume' && rest[0] === '--fresh') {
         if (rest.length !== 2) refuse('usage: lane-run resume --fresh <Prompt-ID>');
         return freshResume(rest[1]);
@@ -4200,7 +4461,7 @@ async function main(argv) {
 main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err) => {
-        console.error('lane-run: ' + (err && err.message ? err.message : String(err)));
-        process.exit(err instanceof Busy ? 3 : err instanceof Refusal ? 2 : 1);
+        console.error(err instanceof Deferred ? err.message : 'lane-run: ' + (err && err.message ? err.message : String(err)));
+        process.exit(err instanceof Deferred ? 4 : err instanceof Busy ? 3 : err instanceof Refusal ? 2 : 1);
     },
 );
