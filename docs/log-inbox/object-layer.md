@@ -569,3 +569,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: det is 1.65-1.96x slower in BDD; detr has the hand models' BDD structure, no robust gain; detn refused by nuXmv (ASSIGN range); reachable sets equal by hash. Load 21 to 4.6. No `timeout` binary on the Mac: the 120 s limit is the script's spawnSync timeout. Recommendation adopted: keep today's emission.
 **Prompt document name**: 2026-12-13 01:46
+
+## 2026-12-13 — merge: ol-smv-deterministic-discovery into alfonso-frontend-jjtl (P-2026-12-13-0306)
+
+**Prompt**: `claude_2026-12-13_0306_prompt_merge_ol-smv-deterministic-discovery.md`: direct merge of the deterministic OL SMV emission discovery (docs only)
+**Files touched**: merge `c4627f373`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: direct merge blocked on vitest and check:docs. The only red not red before it, lowerBound.test.ts, is a known trunk load-timeout red; load 231 during the run. check:docs red only on older entries of other lanes (B and E).
+**Prompt document name**: 2026-12-13 03:06
