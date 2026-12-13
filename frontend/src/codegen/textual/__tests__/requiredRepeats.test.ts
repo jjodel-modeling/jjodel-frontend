@@ -4,13 +4,15 @@
  * that is not adjacent, stays two features. Reading only: the printer is unchanged in this slice.
  */
 
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ClassAnnotation, FeatureAnnotation, SyntaxAnnotations } from '../annotations';
 import { ebnfDelta, isEmptyDelta } from '../ebnfDelta';
-import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
+import { forwardEbnf, inverseEbnf, spaces } from '../ebnfInverse';
 import type { TextMetamodel } from '../metamodel';
 import { classFeatures, isNameFeature } from '../metamodel';
 import type { StyleBase } from '../style';
+import { fixtures, underStyles } from './ebnfFixtures';
 
 const featuresOf = (inv: ReturnType<typeof inverseEbnf>, cls: string) => {
     const c = inv.metamodel.classes.find(x => x.name === cls)!;
@@ -250,5 +252,145 @@ describe('R-TXT-118 slice 2: the seeds in the one-or-more form', () => {
         // `{ops+=Term_ (* 1..* *) ";"}`, are left as written, as the probe left them: `f+=X ";" {f+=X ";"}` is not this slice's form.
         expect({ rewritten, texts: texts > 0 }).toEqual({ rewritten: 81, texts: true });
         expect(differ.slice(0, 2).join('\n\n'), `${differ.length} of ${texts} texts differ`).toBe('');
+    });
+});
+
+// ---- Slice 3: the old forms keep their record (P-2026-12-13-0608) -----------------------------------------------------
+
+/** The metamodel and record of a text, as one digest (requiredParts.test.ts). */
+const digest = (text: string): string => {
+    const inv = inverseEbnf(text);
+    return createHash('sha256').update(JSON.stringify({ metamodel: inv.metamodel, record: inv.record })).digest('hex').slice(0, 16);
+};
+
+type CorpusText = { readonly label: string; readonly mm: TextMetamodel; readonly record: SyntaxAnnotations | null };
+
+/** The corpus of the discovery: every fixture of `ebnfFixtures.ts` with each record under the three styles, and the 200 seeds. */
+async function corpus(): Promise<CorpusText[]> {
+    const out: CorpusText[] = [];
+    for (const f of await fixtures()) {
+        for (const [rn, r] of [['none', null] as const, ...f.records]) {
+            for (const [sn, rec] of underStyles(r)) out.push({ label: `${f.name} / ${rn} / ${sn}`, mm: f.mm, record: rec });
+        }
+    }
+    for (const seed of SEEDS) out.push({ label: `seed ${seed}`, ...generated(seed) });
+    return out;
+}
+
+/** A bounds comment of a repetition or a list of lower bound 1 or more, `(* 1..* *)`, `(* Alpha 2..3 *)`. */
+const REPEAT_BOUND = /\(\* (?:\w+ )?[1-9]\d*\.\.(?:\*|\d+) \*\)/;
+
+/**
+ * The form printed between slices 1 and 3, from the bracketed print: each single required part bare (slice 1), a
+ * repetition or list of lower bound 1 or more still in its bracketed part with its bounds comment.
+ */
+const midForm = (bracketed: string): string => bracketed.replace(
+    new RegExp(`\\[((?:${LIT} )*)(\\w+)=(\\w+) \\(\\* (?:(\\w+) )?1 \\*\\)((?: ${LIT})*)\\]`, 'g'),
+    (_m, pre: string, f: string, x: string, t: string | undefined, post: string) => `${pre}${f}=${x}${TYPE(t)}${post}`);
+
+/** A language with a 1..* containment and a 1..* list, in the old form, as the printer wrote it before slice 1. */
+const HAND_OLD = `Model ::= {Sys | Part} ;
+Sys   ::= "Sys" [name=NAME (* 1 *)] "{" ["parts" "{" {parts+=Part (* 1..* *)} "}"] "}" ;
+Part  ::= "Part" [name=NAME (* 1 *)] "{" ["vals" ("[" [vals+=INT {"," vals+=INT}] "]") (* 1..* *)] ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] "}" ;
+`;
+
+/**
+ * The digest of the metamodel and record of each corpus text whose bracketed print holds a repetition or list of lower
+ * bound 1 or more: [old form, the form printed between slices 1 and 3]. Taken on 9c270bf22, before the first edit of
+ * slice 3.
+ */
+const PINNED: Readonly<Record<string, readonly [string, string]>> = {
+    'seed 1': ['3ec6eca12b2dd037', '3ec6eca12b2dd037'],
+    'seed 3': ['7d4cb8e68bf76b17', '7d4cb8e68bf76b17'],
+    'seed 4': ['d8a8423080b540c1', 'd8a8423080b540c1'],
+    'seed 16': ['1635e2566c178f4a', '1635e2566c178f4a'],
+    'seed 18': ['fd48e6bb40005f05', 'fd48e6bb40005f05'],
+    'seed 19': ['ada403d3b974363c', 'ada403d3b974363c'],
+    'seed 23': ['a51c9686914b46f0', 'a51c9686914b46f0'],
+    'seed 26': ['2b31e3757ac895e3', '2b31e3757ac895e3'],
+    'seed 28': ['2de6facc3e5ce6ca', '2de6facc3e5ce6ca'],
+    'seed 30': ['a511cb1e9e922d98', 'a511cb1e9e922d98'],
+    'seed 33': ['97763f654a525a50', '97763f654a525a50'],
+    'seed 34': ['f5ee584112313584', 'f5ee584112313584'],
+    'seed 35': ['2bdf8b6dd9909b85', '2bdf8b6dd9909b85'],
+    'seed 37': ['42962010a0d520ba', '42962010a0d520ba'],
+    'seed 38': ['c4b703a050dbc640', 'c4b703a050dbc640'],
+    'seed 43': ['26b0e1566ec713c5', '26b0e1566ec713c5'],
+    'seed 45': ['ee40e1bd2b6f4cc2', 'ee40e1bd2b6f4cc2'],
+    'seed 53': ['b31c9d0759d5c885', 'b31c9d0759d5c885'],
+    'seed 56': ['b0f140c92f598fa5', 'b0f140c92f598fa5'],
+    'seed 58': ['d2cccc7be5cc51e6', 'd2cccc7be5cc51e6'],
+    'seed 67': ['f5ccebfc3f13c4c9', 'f5ccebfc3f13c4c9'],
+    'seed 68': ['da11b3b040d2a945', 'da11b3b040d2a945'],
+    'seed 70': ['b17f424318ddd41e', 'b17f424318ddd41e'],
+    'seed 71': ['55d214c9341da240', '55d214c9341da240'],
+    'seed 74': ['b7fb9f463c6b2ca6', 'b7fb9f463c6b2ca6'],
+    'seed 76': ['205b9a4a491f950e', '205b9a4a491f950e'],
+    'seed 77': ['9edf50beb48be3a8', '9edf50beb48be3a8'],
+    'seed 83': ['978a8350754e9946', 'eed38ca7a6a7d2b1'],
+    'seed 85': ['9278ac17e337dfe2', '9278ac17e337dfe2'],
+    'seed 86': ['ed7a204f1fe29608', 'ed7a204f1fe29608'],
+    'seed 92': ['aeb3c7a7377b96a2', 'aeb3c7a7377b96a2'],
+    'seed 93': ['ced056da1af86623', 'ced056da1af86623'],
+    'seed 95': ['fa8ddac151783c81', 'fa8ddac151783c81'],
+    'seed 102': ['7ab1fa9d2088807d', '7ab1fa9d2088807d'],
+    'seed 103': ['a4e7a026079d3411', 'a4e7a026079d3411'],
+    'seed 104': ['e72d10ce4594e629', 'e72d10ce4594e629'],
+    'seed 105': ['2b11b644d81042ac', '2b11b644d81042ac'],
+    'seed 109': ['f2d413330aeb8f3b', 'f2d413330aeb8f3b'],
+    'seed 111': ['2deee99c79f4ee0d', '2deee99c79f4ee0d'],
+    'seed 121': ['83cc0491543e563a', '83cc0491543e563a'],
+    'seed 124': ['e135a6ba41e1b501', 'e135a6ba41e1b501'],
+    'seed 126': ['760ad53d771c4827', '760ad53d771c4827'],
+    'seed 127': ['6f12782d8f2b28e1', '6f12782d8f2b28e1'],
+    'seed 129': ['3beeb74704fa98fa', '3beeb74704fa98fa'],
+    'seed 131': ['cc1c9c098d71a2c0', 'cc1c9c098d71a2c0'],
+    'seed 134': ['f14aca3707ea9d89', 'f14aca3707ea9d89'],
+    'seed 136': ['afa24944df584aef', 'afa24944df584aef'],
+    'seed 147': ['2084104e8e334d33', '2084104e8e334d33'],
+    'seed 149': ['ab007244ae67cae5', 'ab007244ae67cae5'],
+    'seed 150': ['030a0bb1e7a89779', '030a0bb1e7a89779'],
+    'seed 151': ['59bda91d9e42101c', '59bda91d9e42101c'],
+    'seed 152': ['ca802f6cb7163651', 'ca802f6cb7163651'],
+    'seed 153': ['9a30c264485f6b1f', '9a30c264485f6b1f'],
+    'seed 156': ['048214b086805e7e', '048214b086805e7e'],
+    'seed 160': ['8ad1b3c92acf8148', '8ad1b3c92acf8148'],
+    'seed 162': ['5bde7d9e3fe639cf', '5bde7d9e3fe639cf'],
+    'seed 166': ['4cf8405d8dc06242', '4cf8405d8dc06242'],
+    'seed 167': ['5b3c6cc0a92c154a', '5b3c6cc0a92c154a'],
+    'seed 168': ['e4a61d9e55949176', 'e4a61d9e55949176'],
+    'seed 170': ['a7058b6d524a7801', 'a7058b6d524a7801'],
+    'seed 173': ['cf62709e318bb288', 'cf62709e318bb288'],
+    'seed 176': ['16d1ff1ed0e13e3b', '16d1ff1ed0e13e3b'],
+    'seed 177': ['9528b81dc61cadff', '9528b81dc61cadff'],
+    'seed 178': ['20163f0cca56ac88', '20163f0cca56ac88'],
+    'seed 179': ['b4f6a26a2e88a3ad', 'b4f6a26a2e88a3ad'],
+    'seed 187': ['3157908311477f6f', '3157908311477f6f'],
+    'seed 188': ['b9e9339efe8a4029', 'b9e9339efe8a4029'],
+    'seed 192': ['13ec909985e18995', '13ec909985e18995'],
+    'seed 194': ['929ca18cb82f0c20', '929ca18cb82f0c20'],
+    'seed 198': ['09e59b15a0758ee1', '09e59b15a0758ee1'],
+};
+
+describe('R-TXT-118 slice 3: the old forms keep the record they had before the slice', () => {
+    it('a hand language in the old form, and in the form of slices 1 and 2', () => {
+        expect(digest(HAND_OLD)).toBe('369d90f91ae087f1');
+        expect(digest(midForm(HAND_OLD))).toBe('369d90f91ae087f1');
+    });
+
+    it('every corpus text holding a repetition or list of lower bound 1 or more, in both old forms', { timeout: 600_000 }, async () => {
+        const seen: string[] = [];
+        const lost: string[] = [];
+        for (const c of await corpus()) {
+            const old = forwardEbnf(c.mm, c.record, { bracketed: true });
+            if (!REPEAT_BOUND.test(old)) continue;
+            seen.push(c.label);
+            const pin = PINNED[c.label];
+            if (!pin) continue;
+            const got = [digest(old), digest(midForm(old))];
+            if (got[0] !== pin[0] || got[1] !== pin[1]) lost.push(`${c.label}: ${got.join(' ')} instead of ${pin.join(' ')}`);
+        }
+        expect(seen).toEqual(Object.keys(PINNED));
+        expect(lost).toEqual([]);
     });
 });
