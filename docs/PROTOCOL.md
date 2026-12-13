@@ -405,8 +405,9 @@ gates stay: the ratification of a decision, and the visual GO, on every lane unt
 after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequence is in `docs/HARNESS-DOCS.md` §7.
 
 - **Launch and resume (RC-20).** The chat starts a lane from its committed prompt file with
-  `frontend/scripts/lane-run.mjs start <worktree> <prompt-file>`, run by an absolute node
-  (`~/.local/bin/node`), and sends the GO and every later message to the same session with
+  `frontend/scripts/lane-run.mjs start <worktree> <prompt-file>`, run by any node: `lane-run` re-execs under
+  the engine of the tree's `.nvmrc` and runs every session, worker and gate on it (P-2026-12-13-1301,
+  `docs/harness/gates.md`), and sends the GO and every later message to the same session with
   `lane-run resume <Prompt-ID> <message-file>`. A session started without a resume is new, so the `/clear` of a
   prompt is implicit. `lane-run` runs `claude -p` in bypass mode (RC-19) and in the worktree recorded at start: a
   resume runs in the caller's directory, not the session's (measured 2026-09-26,
