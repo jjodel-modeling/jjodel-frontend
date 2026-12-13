@@ -173,3 +173,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: RC-56 is provisional, in P16 only: no row in docs/decisions.md yet. A merge session's lock is released lazily (its exit.txt), since no lane-run process outlives it; the worker removes its lock itself. A lane resumed after it exits does not retake the lock; runningIn still blocks merges while it runs.
 **Prompt document name**: 2026-12-13 10:20
+
+## 2026-12-13 — merge: lane-run-trunk-lock into alfonso-frontend-jjtl (P-2026-12-13-1055)
+**Prompt**: `claude_2026-12-13_1055_prompt_merge_lane-run-trunk-lock.md`: one --no-ff merge of a8f3fb518 (lane-run-trunk-lock, 4 commits, base 08e7ed19b) into the trunk; governance file docs/PROTOCOL.md on Alfonso's yes.
+**Files touched**: merge `e5624db58`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunLock.test.ts` (new), `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `docs/PROTOCOL.md`, `docs/log-inbox/harness.md`, the P-2026-12-13-1020 prompt; then this inbox and this prompt's Status line.
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no. Zero conflicts, no union, probe once. typecheck, typecheck:scripts, build exit 0; check:agents, check:scripts, check:addonly PASS; hooks 1007 of 1007 (trunk 1000 + 7). vitest 737 files, 18571 tests, 20 failed: the trunk tip's red set, no new failure (ebnfDiagnostics timed out under load, 28/28 alone). check:docs 3/5, B and E as on the tip.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Partial because the trunk tip f844c9be3 was already red (left by a72777686): requiredRepeats (4 assertions), dataManagerPicker (selection box-shadow), 15 s timeouts under load (dcnToEsm, ebnfDelta, cascade, lowerBound, requiredParts), check:docs B (Corregge missing, claude-code-log.md:18 and :28) and E (front "codegen (textual)"). Gates judged on that set by ACK of chat C-2026-12-13-0108. Separate lane owed.
+**Prompt document name**: 2026-12-13 10:55
