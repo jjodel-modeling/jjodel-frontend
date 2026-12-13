@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0415
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, tests only)
 Front: codegen
 Depends: P-2026-12-13-0150 (slice 1, merged on the trunk as 62d81d660)
