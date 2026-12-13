@@ -274,6 +274,13 @@
  *                lane stops (P-2026-09-27-1030). Waits for its /health, prints the
  *                URL, the pid and the log (~/.jjodel-lanes/_monitor/), and opens
  *                the page as an app window unless --no-open.
+ *   exec [--engine <path>] -- <command> [<arg>...]
+ *                runs <command> on the tree's engine (P-2026-12-13-1651): the
+ *                lane board's agent, the dev server on 3001, a gate run by hand.
+ *                Prints `engine: ...` on stderr, puts the engine's directory
+ *                first on the PATH (`node` is the engine itself), then execs the
+ *                command (same pid) on a node with process.execve, else spawns
+ *                it, forwards TERM, INT, HUP and QUIT, and exits with its code.
  *   track <Prompt-ID> | --sync [--dry-run]
  *                the lane's card on the board of docs/harness/fronts.json (RC-44,
  *                lane-tracking.mjs): an issue of the board's repo whose title
@@ -363,7 +370,8 @@
  * PATH (sessions, workers, gates) and passed to descendants in LANE_RUN_ENGINE,
  * so a worker or a lane-run inside a session keeps it, override included.
  * LANE_RUN_NVMRC stands in for the .nvmrc and LANE_RUN_HOMEBREW for the
- * Homebrew prefixes (the tests).
+ * Homebrew prefixes (the tests); LANE_RUN_EXEC_SPAWN=1 makes exec spawn on a
+ * node that has process.execve (the tests).
  * LANE_RUN_NOW=YYYY-MM-DDTHH:mm stands in for the clock (the tests), and
  * LANE_RUN_NPM for the npm of the gates (else the one beside the engine), and
  * LANE_RUN_LIGHT_MODEL for LIGHT_MODEL (empty or `null`: no light model), and
@@ -389,7 +397,7 @@ import {
     readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { get as httpGet } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { constants as osConstants, homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRITICAL_FILES } from './hooks/critical-zone.mjs';
@@ -553,6 +561,34 @@ function engineLine() {
 }
 
 /**
+ * The engine this process should run its children on: `--engine <flag>`, else an
+ * inherited LANE_RUN_ENGINE, else the `declared` .nvmrc major when the running node
+ * has another, else the running node. { path, version (null when inherited without
+ * one), override }; refuses an --engine that is no node and a declared major not installed.
+ */
+function wantedEngine(flag, declared) {
+    const env = process.env;
+    if (flag !== null) {
+        const path = resolve(flag);
+        const version = engineVersion(path);
+        if (!version) refuse('--engine ' + flag + ': not an executable node that answers --version');
+        return { path, version, override: true };
+    }
+    if (env.LANE_RUN_ENGINE) {
+        return { path: env.LANE_RUN_ENGINE, version: env.LANE_RUN_ENGINE_VERSION || null, override: env.LANE_RUN_ENGINE_OVERRIDE === '1' };
+    }
+    if (declared !== null && majorOf(process.version) !== majorOf(declared)) {
+        const found = findEngine(majorOf(declared));
+        if (!found) {
+            refuse('node ' + majorOf(declared) + ' (.nvmrc ' + declared + ') is not installed: looked in ' + nvmVersionsDir() + ', ' +
+                homebrewPrefixes().map((p) => join(p, 'opt', 'node@' + majorOf(declared))).join(', ') + ', Homebrew node and the PATH; install it or pass --engine <path>');
+        }
+        return { ...found, override: false };
+    }
+    return { path: process.execPath, version: process.version, override: false };
+}
+
+/**
  * `--engine <path>` taken out of argv; for a command of ENGINE_COMMANDS, ENGINE
  * settled (the flag, else an inherited LANE_RUN_ENGINE, else the .nvmrc major
  * when the running node has another, else the running node), handed to the
@@ -562,6 +598,8 @@ function engineLine() {
  */
 function engineSetup(argv) {
     const rest = [...argv];
+    // exec reads its own --engine, before its `--`: what follows belongs to the command it runs.
+    if (rest[0] === 'exec') return { argv: rest };
     const at = rest.indexOf('--engine');
     let flag = null;
     if (at !== -1) {
@@ -577,24 +615,7 @@ function engineSetup(argv) {
     const hop = env.LANE_RUN_ENGINE_HOP === '1';
     delete env.LANE_RUN_ENGINE_HOP;
     const declared = declaredEngine();
-    let want;
-    if (flag !== null) {
-        const path = resolve(flag);
-        const version = engineVersion(path);
-        if (!version) refuse('--engine ' + flag + ': not an executable node that answers --version');
-        want = { path, version, override: true };
-    } else if (env.LANE_RUN_ENGINE) {
-        want = { path: env.LANE_RUN_ENGINE, version: env.LANE_RUN_ENGINE_VERSION || null, override: env.LANE_RUN_ENGINE_OVERRIDE === '1' };
-    } else if (declared !== null && majorOf(process.version) !== majorOf(declared)) {
-        const found = findEngine(majorOf(declared));
-        if (!found) {
-            refuse('node ' + majorOf(declared) + ' (.nvmrc ' + declared + ') is not installed: looked in ' + nvmVersionsDir() + ', ' +
-                homebrewPrefixes().map((p) => join(p, 'opt', 'node@' + majorOf(declared))).join(', ') + ', Homebrew node and the PATH; install it or pass --engine <path>');
-        }
-        want = { ...found, override: false };
-    } else {
-        want = { path: process.execPath, version: process.version, override: false };
-    }
+    const want = wantedEngine(flag, declared);
     if (!hop && !sameBinary(want.path, process.execPath)) {
         /** @type {Record<string, string | undefined>} */
         const childEnv = { ...env, LANE_RUN_ENGINE: want.path, LANE_RUN_ENGINE_HOP: '1' };
@@ -616,6 +637,76 @@ function engineSetup(argv) {
     // process.env.PATH stays as it came, for the lookups of this process (onPath); each spawn puts the engine first.
     if (!ENGINE_WORKERS.includes(rest[0])) console.log('engine: ' + engineLine());
     return { argv: rest };
+}
+
+// exec forwards these to the command it spawned when the running node cannot execve.
+const EXEC_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'];
+
+/**
+ * exec [--engine <path>] -- <command> [<arg>...] (P-2026-12-13-1651): any process
+ * on the tree's engine, for what lane-run does not launch itself (the lane board's
+ * agent, the dev server on 3001, a gate the chat runs by hand). The engine is the
+ * one wantedEngine resolves, printed as `engine: ...` on stderr (stdout is the
+ * command's); its directory goes first on the PATH and LANE_RUN_ENGINE is handed
+ * down, as for a session. `node` is the engine binary itself; another bare name
+ * is looked up on that PATH. On a node with process.execve the command replaces
+ * this process (same pid, what launchd and a kill by pid expect); else it is
+ * spawned, the signals above are forwarded, and its exit code is this one's
+ * (128 + the signal number when a signal ended it). Refused (exit 2) before the
+ * command starts: no `--`, no command, a bad --engine, an engine not installed,
+ * a command not found.
+ */
+async function execCommand(args) {
+    const usage = 'usage: lane-run exec [--engine <path>] -- <command> [<arg>...]';
+    const sep = args.indexOf('--');
+    if (sep === -1 || sep === args.length - 1) refuse(usage);
+    const opts = args.slice(0, sep);
+    let flag = null;
+    if (opts.length > 0) {
+        if (opts.length !== 2 || opts[0] !== '--engine' || !opts[1] || opts[1].startsWith('--')) refuse(usage);
+        flag = opts[1];
+    }
+    const [command, ...commandArgs] = args.slice(sep + 1);
+    const declared = declaredEngine();
+    const want = wantedEngine(flag, declared);
+    const version = want.version || engineVersion(want.path);
+    if (!version) refuse('the engine ' + want.path + ' is not an executable node that answers --version');
+    ENGINE = { path: want.path, version, override: want.override, declared };
+    const env = { ...process.env };
+    delete env.LANE_RUN_ENGINE_HOP;
+    env.PATH = dirname(ENGINE.path) + delimiter + (env.PATH || '');
+    env.LANE_RUN_ENGINE = ENGINE.path;
+    env.LANE_RUN_ENGINE_VERSION = ENGINE.version;
+    if (ENGINE.override) env.LANE_RUN_ENGINE_OVERRIDE = '1';
+    else delete env.LANE_RUN_ENGINE_OVERRIDE;
+    let file;
+    if (command === 'node') file = ENGINE.path;
+    else if (command.includes('/')) file = resolve(command);
+    else file = env.PATH.split(delimiter).filter(Boolean).map((d) => join(d, command)).find(isExecutable) ?? null;
+    if (!file || !isExecutable(file)) refuse(command + ': not an executable on the PATH with the engine first');
+    console.error('engine: ' + engineLine());
+    // LANE_RUN_EXEC_SPAWN=1 takes the spawn path on a node that has execve (the tests).
+    if (typeof process.execve === 'function' && process.env.LANE_RUN_EXEC_SPAWN !== '1') {
+        delete env.LANE_RUN_EXEC_SPAWN;
+        process.execve(file, [command, ...commandArgs], env);
+    }
+    delete env.LANE_RUN_EXEC_SPAWN;
+    return new Promise((done) => {
+        const child = spawn(file, commandArgs, { stdio: 'inherit', env, argv0: command });
+        const forward = (signal) => {
+            try {
+                child.kill(signal);
+            } catch {
+                // the child is already gone: its exit settles the code
+            }
+        };
+        for (const s of EXEC_SIGNALS) process.on(s, forward);
+        child.on('error', (err) => {
+            console.error('lane-run: ' + command + ' did not start: ' + err.message);
+            done(126);
+        });
+        child.on('exit', (code, signal) => done(code !== null ? code : 128 + (osConstants.signals[signal] || 0)));
+    });
 }
 
 function laneFiles(id) {
@@ -4168,6 +4259,7 @@ async function main(argv) {
     if (setup.code !== undefined) return setup.code;
     const [command, ...rest] = setup.argv;
     if (command === 'monitor') return monitor(rest);
+    if (command === 'exec') return execCommand(rest);
     if (command === 'start') return start(rest[0], rest[1], rest.slice(2));
     if (command === 'resume' && rest[0] === '--fresh') {
         if (rest.length !== 2) refuse('usage: lane-run resume --fresh <Prompt-ID>');
@@ -4194,6 +4286,7 @@ async function main(argv) {
         'go <Prompt-ID> --smoke "<text>" [--step <n>] | status <Prompt-ID> [--limit <minutes>] | resolve <Prompt-ID> --why "<text>" | ' +
         'merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>] | ' +
         'wait <Prompt-ID>|--any <ids> [--max <s>] | probe <worktree> <probe.ts> --port <n> | monitor [--port <n>] [--no-open] | ' +
+        'exec [--engine <path>] -- <command> [<arg>...] | ' +
         'track <Prompt-ID>|--sync [--dry-run] | ticket --front <slug> --priority <p> --found <id> --title "<t>" --body-file <f> | ticket --backfill [--plan <f>] [--dry-run]');
 }
 

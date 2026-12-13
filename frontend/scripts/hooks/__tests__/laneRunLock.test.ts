@@ -1,6 +1,6 @@
 import { describe, test, expect, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, realpathSync, rmSync, readdirSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -237,7 +237,7 @@ describe('lane-run merge, the tree lock', { timeout: 60000 }, () => {
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
     });
 
-    test('kills "--wait ignored", "--wait never gives up": with --wait the merge polls until the running lane exits, then proceeds; a lane that outlives the limit still refuses with exit 3', () => {
+    test('kills "--wait ignored", "--wait never gives up": with --wait the merge polls until the running lane exits, then proceeds; a lane that outlives the limit still refuses with exit 3', async () => {
         const l = lab();
         const d = runningLane(l);
         const short = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--wait', '1']);
@@ -245,12 +245,30 @@ describe('lane-run merge, the tree lock', { timeout: 60000 }, () => {
         expect(short.stdout).toContain(`busy: ${OTHER_ID} is running in`);
         expect(short.stderr).toContain('(waited 1 s)');
         nothingWritten(l);
-        // The lane exits in about a second: its exit code written, as the wrapper writes it.
-        spawnSync('/bin/sh', ['-c', `(sleep 1; echo 0 > '${join(d, 'exit.txt')}') >/dev/null 2>&1 &`]);
-        const out = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--direct', '--wait', '20']);
-        expect(out.status, out.stderr).toBe(0);
-        expect(out.stdout).toContain(`busy: ${OTHER_ID} is running in`);
-        expect(out.stdout).toContain('direct: worker started');
+        // The lane exits only once the merge has seen it running and printed its first wait line: its exit code
+        // written then, as the wrapper writes it. No wall clock (P-2026-12-13-1651): under load a fixed delay let
+        // the lane exit before the merge's first check, and the merge never waited.
+        const busyLine = `busy: ${OTHER_ID} is running in`;
+        const child = spawn(process.execPath, [SCRIPT, 'merge', 'feat', '--into', 'trunk', '--direct', '--wait', '60'], {
+            cwd: l.repo, env: l.env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 50000,
+        });
+        let stdout = '';
+        let stderr = '';
+        let freed = false;
+        child.stdout.on('data', (b: Buffer) => {
+            stdout += b.toString();
+            if (!freed && stdout.includes(busyLine)) {
+                freed = true;
+                writeFileSync(join(d, 'exit.txt'), '0\n');
+            }
+        });
+        child.stderr.on('data', (b: Buffer) => {
+            stderr += b.toString();
+        });
+        const status = await new Promise<number | null>((res) => child.on('close', (c) => res(c)));
+        expect(status, stderr).toBe(0);
+        expect(freed).toBe(true);
+        expect(stdout.indexOf(busyLine)).toBeLessThan(stdout.indexOf('direct: worker started'));
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
     });
 
