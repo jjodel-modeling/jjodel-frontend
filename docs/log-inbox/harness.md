@@ -240,3 +240,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile (harness and docs only, nothing under frontend/src; 3001 answers 200)
 **Notes**: zero conflicts, no union. Vitest 18623 tests in 741 files as expected (trunk 18605/740 + 18): 8 failed, 4 requiredRepeats as on the trunk tip and 4 timeouts at load ~20 that pass alone (64/64). Hooks 1032/26 (1014 + 18). check:addonly, typecheck, typecheck:scripts, build, check:agents, check:scripts pass; check:docs 4/5, B red only on entries the merge does not touch.
 **Prompt document name**: 2026-12-13 20:47
+
+## 2026-12-13 — feat: discovery cache keyed by blob sha, Phase 1 never skipped (P-2026-12-13-1856)
+**Prompt**: `claude_2026-12-13_1856_prompt_discovery_cache_phase1.md`: Phase 1 report on a cache of discovery findings keyed by git blob sha; Phase 2 (chat C-2026-12-13-1850, unattended) implements its §6 with `skip: never`: sidecar index per report, `## Findings in scope` injected by lane-run start, 1-in-4 sampling check.
+**Files touched**: `6ccc0a5bf`: `docs/discovery/discovery_2026-12-13_discovery_cache.md`; `81c899b15`: `frontend/scripts/gates/findings-index.ts` (new), `frontend/scripts/gates/__tests__/findings-index.test.ts` (new), `frontend/scripts/lane-run.mjs`, `frontend/package.json`; docs commit: `docs/PROTOCOL.md` (P4, P16), `docs/HARNESS-DOCS.md` §4.2, `docs/decisions.md` (RC-58), `.claude/skills/discovery-report/SKILL.md`, the prompt's Status line, this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. New suite 18 of 18; bench 6 of 6 mutants killed. typecheck, typecheck:scripts, check:scripts exit 0. Full vitest 742 files, 7 red, all in frontend/src identical to trunk tip 53c965c72: requiredRepeats 4 as on the tip, the rest timeouts at load 300-518 (four files rerun alone still time out at load 518).
+**Out-of-scope changes**: yes. Nine files, over the five of rule 19, confirmed by the Phase 2 message (report §6.7); the lab's test Prompt-ID sits before FRONT_FROM to avoid a fronts.json fixture.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Session b8f289de continued d7e26379 after its context ceiling. docs/discovery/index/ is not created here (no back-fill): the cache switches on with the first report that runs `npm run findings -- --write`; until then start's stdin is unchanged. Stale is judged before reusability, so an inferred finding on changed files is listed stale. Report: docs/discovery/discovery_2026-12-13_discovery_cache.md §6.
+**Prompt document name**: 2026-12-13 18:56
