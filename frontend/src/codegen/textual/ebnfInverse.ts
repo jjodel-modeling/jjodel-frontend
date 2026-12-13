@@ -169,6 +169,29 @@ const repeatOf = (a: EbnfNode, b: EbnfNode | undefined): Extract<EbnfNode, { t: 
     return same ? again : undefined;
 };
 
+const sameValue = (x: EbnfNode, y: EbnfNode): boolean =>
+    (x.t === 'tok' ? y.t === 'tok' && y.terminal === x.terminal : x.t === 'rule' ? y.t === 'rule' && y.name === x.name : x.t === 'xref' && y.t === 'xref');
+
+/**
+ * R-TXT-118 slice 3 (P-2026-12-13-0608): one or more as `S {S}`, for a run S of two or more items from `i`, one
+ * assignment `f+=X` and literals, followed by a repetition of the same run: `ops+=Term_ ";" {ops+=Term_ ";"}`,
+ * `"each" ps+=P {"each" ps+=P}`. The assignment of S, the repetition and the index after it; else undefined.
+ */
+const runRepeat = (items: readonly EbnfNode[], i: number): { a: Extract<EbnfNode, { t: 'assign' }>; star: EbnfNode; next: number } | undefined => {
+    const alike = (x: EbnfNode, y: EbnfNode): boolean => (x.t === 'quoted' ? y.t === 'quoted' && y.text === x.text
+        : x.t === 'assign' && y.t === 'assign' && y.op === x.op && y.feat === x.feat && sameValue(x.item, y.item));
+    for (let L = 2; i + L < items.length; L++) {
+        const run = items.slice(i, i + L);
+        if (!run.every(x => x.t === 'quoted' || x.t === 'assign')) return undefined;
+        const b = items[i + L];
+        if (b.t !== 'star') continue;
+        const again = b.item.t === 'seq' ? b.item.items : [b.item];
+        const assigns = run.filter((x): x is Extract<EbnfNode, { t: 'assign' }> => x.t === 'assign');
+        if (again.length === L && assigns.length === 1 && assigns[0].op === '+=' && run.every((x, m) => alike(x, again[m]))) return { a: assigns[0], star: b, next: i + L + 1 };
+    }
+    return undefined;
+};
+
 /** Every node, depth first. */
 function nodes(n: EbnfNode, out: EbnfNode[] = []): EbnfNode[] {
     out.push(n);
@@ -190,9 +213,16 @@ const isQuoted = (n: EbnfNode): n is EbnfQuoted => n.t === 'quoted';
  * is rewritten only where its form implies one value (not under a repetition, an alternative or another part), with no
  * comment of its own (`else name`), when its direct assignments, through sequences and groups, are one or more and each
  * carries its own comment declaring the bounds 1. Anything else is left as written.
+ *
+ * R-TXT-118 slice 3 (P-2026-12-13-0608): the old form of a part holding one repetition or list of lower bound 1 or
+ * more, `["ps" "{" {ps+=P (* 1..* *)} "}"]`, `["vs" ("[" [vs+=INT {"," vs+=INT}] "]") (* 1..* *)]`, loses its brackets
+ * the same way (not a groupBy subset, `["low" {items+=Item_low}]`, whose brackets the printer keeps). A bound exactly
+ * 1..* is blanked too, a reference keeping its type, and so are a list's inner brackets: the list comes out in the new
+ * form, `"vs" ("[" vs+=INT {"," vs+=INT} "]")`. A repetition comes out as `{ps+=P}`, not as `ps+=P {ps+=P}`, which the
+ * blanks cannot write; `ruled` reads the two alike. Other bounds keep their comment, as the printer does.
  */
 export function legacyRequiredParts(text: string): string {
-    if (!text.includes('[')) return text;
+    if (!text.includes('[') && !text.includes('{')) return text;
     const chars = text.split('');
     const put = (start: number, end: number, by = ''): void => {
         for (let i = start; i < end; i++) chars[i] = i - start < by.length ? by[i - start] : ' ';
@@ -205,27 +235,63 @@ export function legacyRequiredParts(text: string): string {
         const c = own(a)?.attachment;
         return c?.k === 'feature' && !!c.bounds && c.bounds.lower >= 1 && c.bounds.upper === 1;
     };
+    const blankBound = (c: EbnfComment): void => {
+        const type = c.attachment.k === 'feature' ? c.attachment.type : undefined;
+        put(c.span.start, c.span.end, type ? `(* ${type} *)` : '');
+    };
+    // Slice 3: the bounds comments inside a node, and the repetitions and lists a part holds through sequences and groups.
+    const boundsIn = (n: EbnfNode): EbnfComment[] => nodes(n).flatMap(commentsOf).filter(c => c.attachment.k === 'feature' && !!c.attachment.bounds);
+    const repeated = (c: EbnfComment): boolean => c.attachment.k === 'feature' && !!c.attachment.bounds && c.attachment.bounds.lower >= 1 && c.attachment.bounds.upper !== 1;
+    const oneOrMore = (c: EbnfComment): boolean => c.attachment.k === 'feature' && c.attachment.bounds?.lower === 1 && c.attachment.bounds.upper < 0;
+    const repeatsIn = (n: EbnfNode): EbnfNode[] =>
+        (n.t === 'seq' ? (bareListItem(n) ? [n] : n.items.flatMap(repeatsIn)) : n.t === 'group' ? repeatsIn(n.item) : n.t === 'star' || n.t === 'list' ? [n] : []);
+    const groupSubset = (n: Extract<EbnfNode, { t: 'opt' }>): boolean => {
+        const [s, ...rest] = topItems(n.item);
+        return !!s && isQuoted(s) && rest.flatMap(x => nodes(x)).some(a => a.t === 'assign' && a.op === '+=' && a.item.t === 'rule' && a.item.name.endsWith(`_${s.text}`));
+    };
+    /** The inner brackets of a list, `"[" [x {"," x}] "]"`, blanked. */
+    const blankList = (n: EbnfNode): void => {
+        if (n.t === 'seq') { const body = n.items[1]; put(body.span.start, body.span.start + 1); put(body.span.end - 1, body.span.end); return; }
+        if (n.t !== 'list') return;
+        const open = text.indexOf('[', n.open.span.end);
+        const close = text.lastIndexOf(']', n.close.span.start);
+        if (open >= 0 && open < n.item.span.start && close >= n.again.span.end) { put(open, open + 1); put(close, close + 1); }
+    };
     const walk = (n: EbnfNode, one: boolean): void => {
         switch (n.t) {
             case 'seq': n.items.forEach(c => walk(c, one)); return;
             case 'group': walk(n.item, one); return;
             case 'opt': {
                 const assigns = direct(n.item);
-                const unwrap = one && commentsOf(n).length === 0 && assigns.length > 0 && assigns.every(required)
-                    && text[n.span.start] === '[' && text[n.span.end - 1] === ']';
+                const bare = one && commentsOf(n).length === 0 && text[n.span.start] === '[' && text[n.span.end - 1] === ']';
+                const unwrap = bare && assigns.length > 0 && assigns.every(required);
                 if (unwrap) {
                     put(n.span.start, n.span.start + 1);
                     put(n.span.end - 1, n.span.end);
-                    for (const a of assigns) {
-                        const c = own(a)!;
-                        const type = c.attachment.k === 'feature' ? c.attachment.type : undefined;
-                        put(c.span.start, c.span.end, type ? `(* ${type} *)` : '');
-                    }
+                    for (const a of assigns) blankBound(own(a)!);
                 }
-                walk(n.item, unwrap);
+                const reps = bare && !unwrap && assigns.length === 0 && !groupSubset(n) ? repeatsIn(n.item) : [];
+                const bounds = boundsIn(n.item);
+                const repeat = reps.length === 1 && bounds.length === 1 && repeated(bounds[0]);
+                if (repeat) {
+                    put(n.span.start, n.span.start + 1);
+                    put(n.span.end - 1, n.span.end);
+                    // A star's own bound is blanked by the star, met with `one` below.
+                    if (reps[0].t !== 'star' && oneOrMore(bounds[0])) { blankBound(bounds[0]); blankList(reps[0]); }
+                }
+                walk(n.item, unwrap || repeat);
                 return;
             }
-            case 'star': case 'list': walk(n.item, false); return;
+            case 'star': {
+                // Slice 3: a repetition met where the form implies one value, `{f+=X (* 1..* *)}` or with its literals
+                // `{"each" f+=X (* 1..* *)}`, `{f+=X (* 1..* *) ";"}`: its bound 1..* is the new form's `f+=X {f+=X}`.
+                const bounds = boundsIn(n);
+                const assigns = nodes(n.item).filter(x => x.t === 'assign');
+                if (one && bounds.length === 1 && oneOrMore(bounds[0]) && assigns.length === 1) blankBound(bounds[0]);
+                walk(n.item, false);
+                return;
+            }
+            case 'list': walk(n.item, false); return;
             case 'alt': n.alts.forEach(a => walk(a, false)); return;
             default: return;
         }
@@ -460,7 +526,14 @@ export function inverseEbnf(text: string): EbnfInverse {
         const step = (items: readonly EbnfNode[], i: number, ctx: Ctx, inherited: readonly EbnfComment[]): number => {
             const a = items[i];
             const again = repeatOf(a, items[i + 1]);
-            if (!again || a.t !== 'assign') { walk(a, ctx, inherited); return i + 1; }
+            if (!again || a.t !== 'assign') {
+                const run = runRepeat(items, i);
+                if (!run) { walk(a, ctx, inherited); return i + 1; }
+                const all = [...items.slice(i, run.next), ...nodes(run.star)];
+                const comment = featureComment([...all.flatMap(x => [...commentsOf(x), ...(x.t === 'assign' ? commentsOf(x.item) : [])]), ...inherited]);
+                out.push({ feat: run.a.feat, op: run.a.op, item: run.a.item, ctx: ctx === 'one' ? 'some' : 'many', ...(comment ? { comment } : {}) });
+                return run.next;
+            }
             const comment = featureComment([...commentsOf(a), ...commentsOf(a.item), ...commentsOf(items[i + 1]), ...commentsOf(again), ...commentsOf(again.item), ...inherited]);
             out.push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', ...(comment ? { comment } : {}) });
             return i + 2;
@@ -913,10 +986,31 @@ const TIGHT_BEFORE = new Set([']', '}', ')', '=', '+=']);
 const forwardLayout = (ts: readonly { text: string }[]): string =>
     ts.map((t, i) => (i === 0 || TIGHT_AFTER.has(ts[i - 1].text) || TIGHT_BEFORE.has(t.text) ? '' : ' ') + t.text).join('');
 
+/**
+ * R-TXT-118 slice 3 (P-2026-12-13-0608): one or more read as zero or more, `S {S}` as `{S}`, on the tokens of a text, for
+ * a run S holding an assignment. The old form of a repetition rewritten by `legacyRequiredParts`, `{ps+=P}`, and the new
+ * print, `ps+=P {ps+=P}`, compare alike; the bounds are the metamodel's, never the record's, so nothing is lost.
+ */
+function someAsMany<T extends { readonly text: string }>(ts: readonly T[]): T[] {
+    const out = [...ts];
+    for (let j = out.length - 1; j > 0; j--) {
+        if (out[j].text !== '{') continue;
+        let k = j;
+        for (let depth = 0; k < out.length; k++) {
+            if (out[k].text === '{') depth++;
+            else if (out[k].text === '}' && --depth === 0) break;
+        }
+        const n = k - j - 1;
+        if (k >= out.length || n < 1 || j < n || !out.slice(j + 1, k).some(t => t.text === '+=')) continue;
+        if (out.slice(j - n, j).every((t, m) => t.text === out[j + 1 + m].text)) { out.splice(j - n, n); j -= n; }
+    }
+    return out;
+}
+
 function ruled(text: string): Ruled {
     const rules = new Map<string, string>();
     const keys = new Map<string, string>();
-    const tokens = ebnfTokens(text);
+    const tokens = someAsMany(ebnfTokens(text));
     for (const r of parseEbnf(text).rules) {
         if (rules.has(r.name)) continue;
         const own = tokens.filter(t => t.start >= r.span.start && t.end <= r.span.end);

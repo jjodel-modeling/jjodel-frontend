@@ -7,11 +7,16 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ClassAnnotation, FeatureAnnotation, SyntaxAnnotations } from '../annotations';
+import { resolveAnnotations, withStyleOptions } from '../annotations';
+import { deriveBaseGrammar } from '../baseGrammar';
+import { deriveConcreteGrammar } from '../concreteGrammar';
 import { ebnfDelta, isEmptyDelta } from '../ebnfDelta';
-import { forwardEbnf, inverseEbnf, spaces } from '../ebnfInverse';
+import { forwardEbnf, inverseEbnf, legacyRequiredParts, namedIds, spaces } from '../ebnfInverse';
 import type { TextMetamodel } from '../metamodel';
 import { classFeatures, isNameFeature } from '../metamodel';
+import { parseText } from '../parser';
 import type { StyleBase } from '../style';
+import { styleOf } from '../style';
 import { fixtures, underStyles } from './ebnfFixtures';
 
 const featuresOf = (inv: ReturnType<typeof inverseEbnf>, cls: string) => {
@@ -239,7 +244,8 @@ describe('R-TXT-118 slice 2: the seeds in the one-or-more form', () => {
         let rewritten = 0;
         for (const seed of SEEDS) {
             const { mm, record } = generated(seed);
-            const old = forwardEbnf(mm, record);
+            // The print before slice 3: since slice 3 the printer writes one or more itself.
+            const old = midForm(forwardEbnf(mm, record, { bracketed: true }));
             const now = canon(old);
             if (now === old) continue;
             texts++;
@@ -372,25 +378,180 @@ const PINNED: Readonly<Record<string, readonly [string, string]>> = {
     'seed 198': ['09e59b15a0758ee1', '09e59b15a0758ee1'],
 };
 
+/**
+ * Seeds 43 and 58: the record asks `layout: 'line'` for Delta and for Charlie, which the grammar refused before slice 3
+ * (every part after the optional name was optional, `headConflicts`) and applies since (the part holding the 1..* list
+ * is required, `requiredPart`). The text stored before the slice was printed without the line: its record is the one
+ * without that layout, whose bracketed print is the stored text byte for byte (measured against b38c9a478).
+ */
+const REFUSED_LINE: Readonly<Record<string, string>> = { 'seed 43': 'Delta', 'seed 58': 'Charlie' };
+
+const stored = (c: CorpusText): SyntaxAnnotations | null => {
+    const cls = REFUSED_LINE[c.label];
+    const own = cls ? c.record?.classes?.[cls] : undefined;
+    if (!c.record || !own) return c.record;
+    const { layout: _line, ...rest } = own;
+    return { ...c.record, classes: { ...c.record.classes, [cls]: rest } };
+};
+
+/**
+ * '' when `text` reads back to the metamodel of `ref` and to a record that prints the same grammar, hence every model
+ * the same way (canonically equal, R2 of the discovery); else where they differ.
+ */
+const canonicallyEqual = (text: string, ref: string): string => {
+    const a = inverseEbnf(text);
+    const b = inverseEbnf(ref);
+    if (JSON.stringify(a.metamodel) !== JSON.stringify(b.metamodel)) return 'the metamodel differs';
+    return forwardEbnf(b.metamodel, a.record) === forwardEbnf(b.metamodel, b.record) ? '' : 'the records print different grammars';
+};
+
 describe('R-TXT-118 slice 3: the old forms keep the record they had before the slice', () => {
     it('a hand language in the old form, and in the form of slices 1 and 2', () => {
         expect(digest(HAND_OLD)).toBe('369d90f91ae087f1');
-        expect(digest(midForm(HAND_OLD))).toBe('369d90f91ae087f1');
+        // The form of slices 1 and 2 keeps its metamodel and a record that prints every model the same way (chat C-2026-12-12-1200, 06:37).
+        expect(canonicallyEqual(midForm(HAND_OLD), HAND_OLD)).toBe('');
     });
 
     it('every corpus text holding a repetition or list of lower bound 1 or more, in both old forms', { timeout: 600_000 }, async () => {
         const seen: string[] = [];
         const lost: string[] = [];
+        const canonical: string[] = [];
         for (const c of await corpus()) {
-            const old = forwardEbnf(c.mm, c.record, { bracketed: true });
+            const old = forwardEbnf(c.mm, stored(c), { bracketed: true });
             if (!REPEAT_BOUND.test(old)) continue;
             seen.push(c.label);
             const pin = PINNED[c.label];
             if (!pin) continue;
-            const got = [digest(old), digest(midForm(old))];
-            if (got[0] !== pin[0] || got[1] !== pin[1]) lost.push(`${c.label}: ${got.join(' ')} instead of ${pin.join(' ')}`);
+            // The old bracketed form, the form of every stored text: the record byte for byte.
+            if (digest(old) !== pin[0]) lost.push(`${c.label}: ${digest(old)} instead of ${pin[0]}`);
+            // The form of slices 1 and 2: byte for byte, or the same metamodel and a record printing every model the same way.
+            const mid = midForm(old);
+            if (digest(mid) === pin[1]) continue;
+            const why = canonicallyEqual(mid, old);
+            if (why) lost.push(`${c.label} (slices 1-2 form): ${why}`);
+            else canonical.push(c.label);
         }
         expect(seen).toEqual(Object.keys(PINNED));
         expect(lost).toEqual([]);
+        // Measured on this tree: two records print the same text (R2 of the discovery), the search picks the other one.
+        expect(canonical).toEqual(['seed 18', 'seed 92', 'seed 104', 'seed 147', 'seed 149', 'seed 162']);
+    });
+});
+
+/** A text with its white space collapsed and none before a closing bracket: the blanks of the legacy rewrite aside. */
+const tight = (t: string): string => spaces(t).replace(/ ([\]}])/g, '$1');
+
+describe('R-TXT-118 slice 3: the legacy rewrite of an old repetition part, length-preserving', () => {
+    it('a part holding a 1..* repetition or list loses its brackets and its bound; a list its inner brackets', () => {
+        const now = legacyRequiredParts(HAND_OLD);
+        expect(now.length).toBe(HAND_OLD.length);
+        expect(tight(now)).toBe(tight(`Model ::= {Sys | Part} ;
+Sys   ::= "Sys" name=NAME "{" "parts" "{" {parts+=Part} "}" "}" ;
+Part  ::= "Part" name=NAME "{" "vals" ("[" vals+=INT {"," vals+=INT} "]") ["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")] "}" ;
+`));
+    });
+
+    it('a repetition printed bare, with its literals, loses its bound 1..*; a reference keeps its type', () => {
+        expect(tight(legacyRequiredParts('A ::= "a" {"each0" ps+=P (* 1..* *)} {ops+=T_ (* 1..* *) ";"} ;'))).toBe('A ::= "a" {"each0" ps+=P} {ops+=T_ ";"} ;');
+        expect(tight(legacyRequiredParts('A ::= "a" ["rs" ("[" [rs+=REF {"," rs+=REF}] "]") (* B 1..* *)] ;'))).toBe('A ::= "a" "rs" ("[" rs+=REF {"," rs+=REF} "]") (* B *) ;');
+    });
+
+    it('other bounds keep their comment, the part its brackets only if it is a groupBy subset or optional', () => {
+        expect(tight(legacyRequiredParts('A ::= "a" ["ps" "{" {ps+=P (* 2..5 *)} "}"] ;'))).toBe('A ::= "a" "ps" "{" {ps+=P (* 2..5 *)} "}" ;');
+        for (const text of ['A ::= "a" ["low" {items+=Item_low (* 1..* *)}] ;', 'A ::= "a" ["ps" "{" {ps+=P} "}"] ;', 'A ::= "a" ["vs" ("[" [vs+=INT {"," vs+=INT}] "]")] ;']) {
+            expect(legacyRequiredParts(text)).toBe(text);
+        }
+    });
+});
+
+describe('R-TXT-118 slice 3: one or more as `S {S}`, S one assignment and literals', () => {
+    it('a repetition with a terminator, `ops+=T_ ";" {ops+=T_ ";"}`, reads as one feature 1..*', () => {
+        expect(boundsOf('Model ::= {A} ;\nA ::= "a" "{" ps+=P ";" {ps+=P ";"} "}" ;\nP ::= "p" v=INT ;\n', 'A', 'ps')).toEqual(['P[1..*]']);
+    });
+
+    it('a repetition with an item keyword, `"each" ps+=P {"each" ps+=P}`, reads as one feature 1..*', () => {
+        expect(boundsOf('Model ::= {A} ;\nA ::= "a" "{" "each" ps+=P {"each" ps+=P} "}" ;\nP ::= "p" v=INT ;\n', 'A', 'ps')).toEqual(['P[1..*]']);
+    });
+
+    it('a run whose literals differ from the repetition stays two features', () => {
+        expect(boundsOf('Model ::= {A} ;\nA ::= "a" "{" ps+=P ";" {ps+=P ","} "}" ;\nP ::= "p" v=INT ;\n', 'A', 'ps')).toEqual(['P[1..1]', 'P[0..*]']);
+    });
+});
+
+describe('R-TXT-118 slice 3: the new print of one or more', () => {
+    it('the hand language prints its 1..* block and list bare, as one or more', () => {
+        const inv = inverseEbnf(HAND_OLD);
+        const text = forwardEbnf(inv.metamodel, inv.record);
+        expect(text).toContain('"parts" "{" parts+=Part {parts+=Part} "}"');
+        expect(text).toContain('"vals" ("[" vals+=INT {"," vals+=INT} "]")');
+        expect(text).toContain('["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")]');
+        expect(canonicallyEqual(text, HAND_OLD)).toBe('');
+    });
+
+    it('other bounds keep their comment: a 2..* repetition is not printed as one or more', () => {
+        const text = 'Model ::= {A} ;\nA ::= "a" "{" ["ps" "{" {ps+=P (* 2..* *)} "}"] "}" ;\nP ::= "p" v=INT ;\n';
+        const inv = inverseEbnf(text);
+        const now = forwardEbnf(inv.metamodel, inv.record);
+        expect(now).toContain('{ps+=P (* 2..* *)}');
+        expect(now).not.toContain('ps+=P {ps+=P}');
+    });
+
+    it('every corpus text holding a repetition or list of lower bound 1 or more, printed in the new form', { timeout: 600_000 }, async () => {
+        let changed = 0;
+        const differ: string[] = [];
+        for (const c of await corpus()) {
+            const old = forwardEbnf(c.mm, stored(c), { bracketed: true });
+            if (!REPEAT_BOUND.test(old)) continue;
+            const now = forwardEbnf(c.mm, stored(c));
+            if (now === midForm(old)) continue;
+            changed++;
+            const why = canonicallyEqual(now, old);
+            if (why) differ.push(`${c.label}: ${why}`);
+        }
+        // Measured on this tree: every one of the 70 texts changes its print (a part holding a 1..3 repetition prints bare too).
+        expect(changed).toBe(70);
+        expect(differ).toEqual([]);
+    });
+
+    it('the two Pascal repetitions with a terminator of the seeds read back as one feature 1..*', () => {
+        const found: string[] = [];
+        for (const seed of SEEDS) {
+            const { mm, record } = generated(seed);
+            if (!forwardEbnf(mm, record, { bracketed: true }).includes('{ops+=Term_ (* 1..* *) ";"}')) continue;
+            const now = forwardEbnf(mm, record);
+            expect(now).toContain('ops+=Term_ ";" {ops+=Term_ ";"}');
+            expect(boundsOf(now, 'Nar', 'ops')).toEqual(['Term[1..*]']);
+            found.push(`seed ${seed}`);
+        }
+        expect(found.length).toBe(2);
+    });
+});
+
+const grammarOf = (mm: TextMetamodel, record: SyntaxAnnotations) => {
+    const resolved = resolveAnnotations(record, namedIds(mm), mm);
+    return deriveConcreteGrammar(deriveBaseGrammar(mm), withStyleOptions(styleOf(resolved.style.base), resolved), resolved);
+};
+
+describe('R-TXT-118 slice 3: a part holding a repetition of lower bound 1 or more is required for the parser', () => {
+    const inv = inverseEbnf(forwardEbnf(inverseEbnf(HAND_OLD).metamodel, inverseEbnf(HAND_OLD).record));
+    const g = grammarOf(inv.metamodel, inv.record!);
+
+    it('a complete model reads clean', () => {
+        expect(parseText('Sys s { parts { Part p { vals [1, 2] } } }', g).errors).toEqual([]);
+    });
+
+    it('a model whose 1..* block part is missing reads back with an error naming the feature', () => {
+        const errors = parseText('Sys s { }', g).errors.map(e => e.message);
+        expect(errors.length).toBeGreaterThan(0);
+        expect(errors.join('\n')).toContain('parts');
+    });
+
+    it('a model whose 1..* list part is missing reads back with an error naming the feature', () => {
+        const errors = parseText('Part p { tags ["x"] }', g).errors.map(e => e.message);
+        expect(errors.join('\n')).toContain('vals');
+    });
+
+    it('a 0..* part missing reads clean, as today', () => {
+        expect(parseText('Part p { vals [1] }', g).errors).toEqual([]);
     });
 });
