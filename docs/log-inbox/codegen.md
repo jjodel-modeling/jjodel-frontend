@@ -445,3 +445,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: V1 reuses `choice-unsuffixed` with its own message. V2 measured: Tiny with `Expr` gives class `Exp`, operator classes lose their features. 200 seeds, fixtures, opsem texts: 0 hits, control 1. Mutation bench 4 of 5 killed; the survivor, a redundant `Model` guard, was removed. R-TXT-117 narrows the published-grammar goal of R-TXT-74/78: see the closing report and discovery §7.
 **Prompt document name**: 2026-12-12 00:35
+
+## 2026-12-13 — discovery(codegen): required parts of the EBNF dialect without brackets (P-2026-12-13-0106)
+**Prompt**: `claude_2026-12-13_0106_prompt_ebnf_required_parts_discovery.md`: measure what printing a required part as `f=X` (no brackets, no bounds comment) and one-or-more as `f+=X {f+=X}` touches, plan the slices for Phase 2.
+**Files touched**: `docs/discovery/discovery_2026-12-13_ebnf_required_parts.md` (`80ff069a8`, `0e5459f95`, `7e2912c98`, `12745db24`); this entry; the Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Same metamodel in both forms (Tiny3, 198/198 corpus texts); the record search breaks (73/198), so slice 1 needs a length-preserving legacy rewrite in inverseEbnf. f+=X {f+=X} gives a duplicate feature today. The nodeText ctx guard is declared intent, no mutation kills it. Scratch probes deleted. Context soft ceiling hit, handoff sealed.
+**Prompt document name**: 2026-12-13 01:06
