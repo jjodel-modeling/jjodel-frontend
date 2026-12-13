@@ -125,3 +125,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: requiredRepeats: 27/27 on node 26.8.1, 4 red on 23.3.0, same tree; its generator sorts with a random comparator and slice 3 pinned on node 26, ebnfInverse pins on 22/23. Hard stop, options in the discovery. dataManagerPicker 39/39. check:docs A C D E pass, B red only on simulation.md:205 (pre-existing, out of scope). tsc exit 0. check:addonly exit 0.
 **Prompt document name**: 2026-12-13 12:10
+
+## 2026-12-13 — merge: trunk-reds-fix into alfonso-frontend-jjtl (P-2026-12-13-1333)
+
+**Prompt**: `claude_2026-12-13_1333_prompt_merge_trunk-reds-fix.md`: direct merge of the trunk reds fixes (P-2026-12-13-1210), second attempt
+**Files touched**: merge `e0d8b03e8`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: the first attempt (P-2026-12-13-1250) was rolled back by its worker at 13:27 on check:addonly, because the branch rewrote two entries of the add-only `docs/claude-code-log.md`; the chat reverted that commit on the branch (`5954af97f`) and relaunched. This merge: check:addonly green, no red after it that was not red before (dataManagerPicker fixed), check:docs red only on the two 2026-12-04 entries, left to P-2026-12-13-1300 with a Log-Repair trailer.
+**Prompt document name**: 2026-12-13 13:33
