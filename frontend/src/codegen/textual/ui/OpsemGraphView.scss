@@ -461,6 +461,27 @@
         fill: var(--color-canvas-accent);
     }
 
+    // P-2026-12-13-2245: `done` ends the run, drawn as the BPMN terminate end event: one circle with a thick stroke (twice
+    // the ring of the final) and a filled disc. A position, current at the end of a run in the tokens of a current node.
+    &__terminate &__terminate-ring {
+        fill: var(--color-bg-secondary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 3;
+    }
+
+    &__terminate &__terminate-disc {
+        fill: var(--color-text-secondary);
+    }
+
+    &__terminate.opsem-graph__node--current &__terminate-ring {
+        fill: var(--color-canvas-accent-subtle);
+        stroke: var(--color-canvas-accent);
+    }
+
+    &__terminate.opsem-graph__node--current &__terminate-disc {
+        fill: var(--color-canvas-accent);
+    }
+
     // The test is evaluated, pc never rests on it: a pill, no position styling, no current state.
     &__test rect {
         fill: var(--color-bg-primary);

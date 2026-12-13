@@ -24,7 +24,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneEyeClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcMarkerEnd, opsemArrowId, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcMarkerEnd, opsemArrowId, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -403,14 +403,14 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                     {[...placed.nodes].map(([key, n]) => {
                         const current = key === currentLit;
                         const done = key === OPSEM_DONE;
-                        // P-2026-12-13-0015 (R-OPS-43): done is a bull's eye with its caption, current at the end of a run.
+                        // P-2026-12-13-2245 (was R-OPS-43's bull's eye): done is the BPMN terminate with its caption, current at the end of a run.
                         if (done && !n.ghost) {
                             const cy = ringY(n);
                             return (
-                                <g key={key} className={doneEyeClass(currentLit)}>
+                                <g key={key} className={doneTerminateClass(currentLit)}>
                                     <title>done: the run terminates here</title>
-                                    <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
-                                    <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                    <circle className="opsem-graph__terminate-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                    <circle className="opsem-graph__terminate-disc" cx={n.x} cy={cy} r={TERMINATE_DISC_R} />
                                     <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                                 </g>
                             );
@@ -706,21 +706,21 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
                             <g key={key} data-node={key} className={fragNodeClass('exit') + nodeClass(key)} {...nodeProps(key, 'final')}>
-                                <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
+                                <title>{`final: ${n.label}(${f.binder}), wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
                                 <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
-                    // P-2026-12-13-0015 (R-OPS-42): done on a frame is the UML final node; a position, so current at the end.
+                    // P-2026-12-13-2245 (was R-OPS-42's bull's eye): done on a frame is the BPMN terminate; a position, so current at the end.
                     if (fragDoneAsEye(kind, f)) {
                         const cy = ringY(n);
                         return (
-                            <g key={key} data-node={key} className={doneEyeClass(current) + nodeClass(key)} {...nodeProps(key, n.label)}>
+                            <g key={key} data-node={key} className={doneTerminateClass(current) + nodeClass(key)} {...nodeProps(key, n.label)}>
                                 <title>done: the run terminates here</title>
-                                <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
-                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                <circle className="opsem-graph__terminate-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                <circle className="opsem-graph__terminate-disc" cx={n.x} cy={cy} r={TERMINATE_DISC_R} />
                                 <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                             </g>
                         );
