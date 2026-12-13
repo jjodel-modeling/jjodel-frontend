@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1301
 Chat: C-2026-12-13-0108
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane lane-run-node-engine · 492ca1f07
 Lane: full (short discovery inside the lane, then the fix; hard stop if the choice of the engine is not clear-cut)
 Front: harness
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 12:49 («si» to aligning lanes and gates on the same node version)
