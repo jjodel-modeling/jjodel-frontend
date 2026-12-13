@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0150
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done; this branch starts from its tip)
 Front: codegen
 Depends: P-2026-12-13-0106 (the discovery, on this branch)
