@@ -1,0 +1,1007 @@
+[
+ {
+  "id": "count10",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 54.502083,
+  "exit": 0,
+  "rssMB": 31.046875,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 10)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 10",
+    "holds": false
+   }
+  ],
+  "reachable": 22,
+  "diameter": 22,
+  "peakNodes": 2044,
+  "peakLive": 608,
+  "bddVars": 17,
+  "runs": 3
+ },
+ {
+  "id": "count10",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 82.97375,
+  "exit": 0,
+  "rssMB": 39.375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 10)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 10",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count10",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 57.89604200000008,
+  "exit": 0,
+  "rssMB": 30.953125,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 10)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 10",
+    "holds": false
+   }
+  ],
+  "reachable": 22,
+  "diameter": 22,
+  "peakNodes": 1022,
+  "peakLive": 326,
+  "bddVars": 13,
+  "runs": 3
+ },
+ {
+  "id": "count10",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 113.91458399999999,
+  "exit": 0,
+  "rssMB": 38.84375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 10)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 10",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count100",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 69.07445800000005,
+  "exit": 0,
+  "rssMB": 31.59375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 100)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 100",
+    "holds": false
+   }
+  ],
+  "reachable": 202,
+  "diameter": 202,
+  "peakNodes": 9198,
+  "peakLive": 2037,
+  "bddVars": 23,
+  "runs": 3
+ },
+ {
+  "id": "count100",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 309.17212500000005,
+  "exit": 0,
+  "rssMB": 42.875,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 100)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 100",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count100",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 69.75391600000012,
+  "exit": 0,
+  "rssMB": 31.21875,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 100)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 100",
+    "holds": false
+   }
+  ],
+  "reachable": 202,
+  "diameter": 202,
+  "peakNodes": 6132,
+  "peakLive": 1611,
+  "bddVars": 19,
+  "runs": 3
+ },
+ {
+  "id": "count100",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 309.8705,
+  "exit": 0,
+  "rssMB": 42.359375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 100)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 100",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 304.411959,
+  "exit": 0,
+  "rssMB": 35.453125,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "reachable": 2002,
+  "diameter": 2002,
+  "peakNodes": 74606,
+  "peakLive": 13766,
+  "bddVars": 29,
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 15890.686917,
+  "exit": 0,
+  "rssMB": 53.234375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 179.37599999999657,
+  "exit": 0,
+  "rssMB": 34.40625,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "reachable": 2002,
+  "diameter": 2002,
+  "peakNodes": 57232,
+  "peakLive": 13191,
+  "bddVars": 25,
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 19537.574458000003,
+  "exit": 0,
+  "rssMB": 55.71875,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 299.8264999999956,
+  "exit": 0,
+  "rssMB": 34.75,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "reachable": 2002,
+  "diameter": 2002,
+  "peakNodes": 57232,
+  "peakLive": 13220,
+  "bddVars": 25,
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "detr",
+  "engine": "ic3",
+  "ms": 17838.420125000004,
+  "exit": 0,
+  "rssMB": 47.171875,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_12_8_w15",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 59.26066699999501,
+  "exit": 0,
+  "rssMB": 31.421875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 4 & gcd_b = 4))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 8,
+  "diameter": 8,
+  "peakNodes": 4088,
+  "peakLive": 2498,
+  "bddVars": 28,
+  "runs": 3
+ },
+ {
+  "id": "gcd_12_8_w15",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 111.94374999997672,
+  "exit": 0,
+  "rssMB": 41.71875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 4 & gcd_b = 4))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_12_8_w15",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 55.46187500000815,
+  "exit": 0,
+  "rssMB": 31.0625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 4 & gcd_b = 4))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 8,
+  "diameter": 8,
+  "peakNodes": 3066,
+  "peakLive": 1496,
+  "bddVars": 23,
+  "runs": 3
+ },
+ {
+  "id": "gcd_12_8_w15",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 90.97420799999963,
+  "exit": 0,
+  "rssMB": 40.703125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 4 & gcd_b = 4))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_15_1_w15",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 55.67591600000742,
+  "exit": 0,
+  "rssMB": 31.421875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 44,
+  "diameter": 44,
+  "peakNodes": 5110,
+  "peakLive": 2778,
+  "bddVars": 28,
+  "runs": 3
+ },
+ {
+  "id": "gcd_15_1_w15",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 187.30904100000043,
+  "exit": 0,
+  "rssMB": 42.171875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_15_1_w15",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 57.91500000000815,
+  "exit": 0,
+  "rssMB": 31.0625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 44,
+  "diameter": 44,
+  "peakNodes": 4088,
+  "peakLive": 1546,
+  "bddVars": 23,
+  "runs": 3
+ },
+ {
+  "id": "gcd_15_1_w15",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 124.70712500001537,
+  "exit": 0,
+  "rssMB": 40.984375,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_240_18_w255",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 322.64587500001653,
+  "exit": 0,
+  "rssMB": 35.15625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 6 & gcd_b = 6))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 47,
+  "diameter": 47,
+  "peakNodes": 104244,
+  "peakLive": 98155,
+  "bddVars": 44,
+  "runs": 3
+ },
+ {
+  "id": "gcd_240_18_w255",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 1668.292083999986,
+  "exit": 0,
+  "rssMB": 50.6875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 6 & gcd_b = 6))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_240_18_w255",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 457.1892919999955,
+  "exit": 0,
+  "rssMB": 36.46875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 6 & gcd_b = 6))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 47,
+  "diameter": 47,
+  "peakNodes": 102200,
+  "peakLive": 96012,
+  "bddVars": 39,
+  "runs": 3
+ },
+ {
+  "id": "gcd_240_18_w255",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 1841.252959000005,
+  "exit": 0,
+  "rssMB": 51.1875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 6 & gcd_b = 6))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 423.0052090000245,
+  "exit": 0,
+  "rssMB": 36.796875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 764,
+  "diameter": 764,
+  "peakNodes": 142058,
+  "peakLive": 104378,
+  "bddVars": 44,
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 8974.874333000014,
+  "exit": 0,
+  "rssMB": 70.515625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 403.86370899999747,
+  "exit": 0,
+  "rssMB": 37.625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 764,
+  "diameter": 764,
+  "peakNodes": 131838,
+  "peakLive": 100082,
+  "bddVars": 39,
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "hand",
+  "engine": "ic3",
+  "ms": 8021.495292000007,
+  "exit": 0,
+  "rssMB": 64.078125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 424.8659580000094,
+  "exit": 0,
+  "rssMB": 37.796875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 764,
+  "diameter": 764,
+  "peakNodes": 131838,
+  "peakLive": 99861,
+  "bddVars": 39,
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detr",
+  "engine": "ic3",
+  "ms": 4142.695000000007,
+  "exit": 0,
+  "rssMB": 61.125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 23268.44187500002,
+  "exit": 0,
+  "rssMB": 107.640625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 2999,
+  "diameter": 2999,
+  "peakNodes": 1642354,
+  "peakLive": 1491214,
+  "bddVars": 52,
+  "runs": 3
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "jjsem",
+  "engine": "ic3",
+  "timeout": true,
+  "ms": 120003.32675000001,
+  "runs": 1
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "hand",
+  "engine": "bdd",
+  "ms": 26652.696834000002,
+  "exit": 0,
+  "rssMB": 117.9375,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 2999,
+  "diameter": 2999,
+  "peakNodes": 1605562,
+  "peakLive": 1479768,
+  "bddVars": 47,
+  "runs": 3
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "hand",
+  "engine": "ic3",
+  "timeout": true,
+  "ms": 120000.71683400002,
+  "runs": 1
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 20040.829250000068,
+  "exit": 0,
+  "rssMB": 132.515625,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 2999,
+  "diameter": 2999,
+  "peakNodes": 1603518,
+  "peakLive": 1479117,
+  "bddVars": 47,
+  "runs": 3
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "detr",
+  "engine": "ic3",
+  "ms": 103472.24349999998,
+  "exit": 0,
+  "rssMB": 216.328125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 1
+ },
+ {
+  "id": "nest_10x10",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 56.14462499995716,
+  "exit": 0,
+  "rssMB": 31.25,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 242,
+  "diameter": 242,
+  "peakNodes": 4088,
+  "peakLive": 2523,
+  "bddVars": 28,
+  "runs": 3
+ },
+ {
+  "id": "nest_10x10",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 88.61345800000709,
+  "exit": 0,
+  "rssMB": 38.015625,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "nest_30x30",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 58.615165999974124,
+  "exit": 0,
+  "rssMB": 31.890625,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 1922,
+  "diameter": 1922,
+  "peakNodes": 20440,
+  "peakLive": 10156,
+  "bddVars": 32,
+  "runs": 3
+ },
+ {
+  "id": "nest_30x30",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 113.08587499998976,
+  "exit": 0,
+  "rssMB": 39.078125,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "nest_10x10.t4while",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 48.02283399994485,
+  "exit": 0,
+  "rssMB": 31.3125,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 252,
+  "diameter": 252,
+  "peakNodes": 5110,
+  "peakLive": 2786,
+  "bddVars": 29,
+  "runs": 3
+ },
+ {
+  "id": "nest_10x10.t4while",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 99.36216699995566,
+  "exit": 0,
+  "rssMB": 38.71875,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "nest_10x10.t4for",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 57.80629099998623,
+  "exit": 0,
+  "rssMB": 31.40625,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 343,
+  "diameter": 343,
+  "peakNodes": 6132,
+  "peakLive": 3227,
+  "bddVars": 29,
+  "runs": 3
+ },
+ {
+  "id": "nest_10x10.t4for",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 121.41091600002255,
+  "exit": 0,
+  "rssMB": 39.078125,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "for4.tiny",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 51.16024999995716,
+  "exit": 0,
+  "rssMB": 31.765625,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 24,
+  "diameter": 24,
+  "peakNodes": 3066,
+  "peakLive": 2311,
+  "bddVars": 26,
+  "runs": 3
+ },
+ {
+  "id": "for4.tiny",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 88.79795899998862,
+  "exit": 0,
+  "rssMB": 40,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd.tiny",
+  "side": "jjsem",
+  "engine": "bdd",
+  "ms": 53.90924999990966,
+  "exit": 0,
+  "rssMB": 31.28125,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "reachable": 16,
+  "diameter": 8,
+  "peakNodes": 3066,
+  "peakLive": 2849,
+  "bddVars": 30,
+  "runs": 3
+ },
+ {
+  "id": "gcd.tiny",
+  "side": "jjsem",
+  "engine": "ic3",
+  "ms": 67.08820800005924,
+  "exit": 0,
+  "rssMB": 38.5,
+  "verdicts": [
+   {
+    "p": "!halted",
+    "holds": true
+   }
+  ],
+  "runs": 3
+ }
+]

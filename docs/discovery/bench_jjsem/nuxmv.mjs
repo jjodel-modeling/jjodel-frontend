@@ -7,6 +7,10 @@
  * data point. Median of 3 wall times; a run over 30 s is run once.
  *
  * Usage, from the repo root, after build.mjs: node docs/discovery/bench_jjsem/nuxmv.mjs
+ *
+ * P-2026-12-13-0311 (idle rerun): `DETR=1` adds a third side, `detr`, the variant written by
+ * `docs/discovery/bench_ol_det/gen_det.mjs` (`<id>.detr.smv` next to it), on the ids where it exists; `OUT_DIR` writes
+ * `benchB.json` there instead of $TMPDIR/bench_jjsem. Defaults unchanged.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -70,11 +74,13 @@ function measure(model, engine, tag) {
 
 const IDS = ['count10', 'count100', 'count1000', 'gcd_12_8_w15', 'gcd_15_1_w15', 'gcd_240_18_w255', 'gcd_255_1_w255', 'gcd_1000_1_w1023',
     'nest_10x10', 'nest_30x30', 'nest_10x10.t4while', 'nest_10x10.t4for', 'for4.tiny', 'gcd.tiny'];
+const DETR = process.env.DETR === '1';
 const results = [];
 for (const id of IDS) {
     const p = props(id);
     const spec = p ? p.map(x => `INVARSPEC ${x};`).join('\n') + '\n' : '';
     const sides = [['jjsem', join(TMP, 'gen', `${id}.smv`)], ['hand', join(HERE, 'hand', `${id}.smv`)]];
+    if (DETR) sides.push(['detr', join(HERE, '..', 'bench_ol_det', `${id}.detr.smv`)]);
     for (const [side, file] of sides) {
         if (!existsSync(file)) continue;
         let model = readFileSync(file, 'utf8');
@@ -87,7 +93,7 @@ for (const id of IDS) {
         }
     }
 }
-writeFileSync(join(TMP, 'benchB.json'), JSON.stringify(results, null, 1));
+writeFileSync(join(process.env.OUT_DIR ?? TMP, 'benchB.json'), JSON.stringify(results, null, 1));
 for (const r of results) {
     console.log([r.id.padEnd(20), r.side.padEnd(5), r.engine, r.timeout ? '> 120 s' : `${r.ms.toFixed(0)}ms`, `rss=${r.rssMB?.toFixed(1)}MB`,
         `reach=${r.reachable ?? '-'}`, `diam=${r.diameter ?? '-'}`, `peak=${r.peakNodes ?? '-'}`, `live=${r.peakLive ?? '-'}`, `bddvars=${r.bddVars ?? '-'}`,

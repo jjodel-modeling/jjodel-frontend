@@ -27,6 +27,7 @@ import type { OlFlatOperation, OlFlatProgram } from '@src/model/objectLayer/olFl
 import { olNucleus } from '@src/model/objectLayer/olNucleus';
 import { smvStateName } from '@src/model/objectLayer/olExprToSmv';
 import { stateAccess } from '@src/model/simulation/netStep';
+import { tinyTuned } from './tuned';
 
 type Vals = Record<string, string>;
 const ROOT = process.env.BENCH_ROOT!;
@@ -236,12 +237,20 @@ function runProgram(p: Prog): Record<string, unknown> {
 
     // 3. the reference interpreter of tiny.oracle.test.ts (dialect 1 only)
     let ref: { ms: number; v: { steps: number; s: Vals } } | undefined;
+    // 4. the tuned hand interpreter of tuned.ts (dialect 1 only, P-2026-12-13-0311): must agree with the reference
+    let tuned: { ms: number } | undefined;
     if (p.lang === 'tiny') {
         const R = tinyReference(objects);
         const start: Vals = R.initial.find((s: Vals) => Object.entries(initial).every(([k, v]) => s[k] === v)) ?? R.initial[0];
         ref = bench(() => { let s = start; let steps = 0; while (!finished(s)) { s = R.succ(s)[0]; steps++; } return { steps, s }; });
         const line = (s: Vals): string => Object.keys(initial).sort().map(k => `${k}=${s[k]}`).join(' ');
         if (line(ref.v.s) !== line(driver.v.s)) throw new Error(`${p.id}: final states differ\n${line(ref.v.s)}\n${line(driver.v.s)}`);
+        const TT = tinyTuned(objects);
+        const tb = bench(() => TT.run());
+        if (line(TT.vals(tb.v)) !== line(ref.v.s) || tb.v.steps !== ref.v.steps) {
+            throw new Error(`${p.id}: tuned differs from reference\n${line(TT.vals(tb.v))} steps ${tb.v.steps}\n${line(ref.v.s)} steps ${ref.v.steps}`);
+        }
+        tuned = { ms: tb.ms };
     }
     if (dispatch.v.steps !== driver.v.steps || dyn.v.steps !== driver.v.steps || prod.v.steps !== driver.v.steps) {
         throw new Error(`${p.id}: step counts differ driver ${driver.v.steps} dispatch ${dispatch.v.steps} dyn ${dyn.v.steps} prod ${prod.v.steps}`);
@@ -260,17 +269,40 @@ function runProgram(p: Prog): Record<string, unknown> {
         },
         compileMs: { parse: parse.ms, compile: comp.ms, compileFragForm: frag?.ms, flatten: flatR.ms, smv: smvR.ms },
         steps: driver.v.steps, stmtsExecuted: stmts, stepsByClass: driver.v.byCls, final: driver.v.s,
-        runMs: { driver: driver.ms, dispatch: dispatch.ms, dynDispatch: dyn.ms, production: prod.ms, reference: ref?.ms },
+        runMs: { driver: driver.ms, dispatch: dispatch.ms, dynDispatch: dyn.ms, production: prod.ms, reference: ref?.ms, tuned: tuned?.ms },
         stmtsPerSec: {
             driver: sps(driver.ms, stmts), dispatch: sps(dispatch.ms, stmts), dynDispatch: sps(dyn.ms, stmts),
-            production: sps(prod.ms, stmts), reference: ref ? sps(ref.ms, ref.v.steps) : undefined,
+            production: sps(prod.ms, stmts), reference: ref ? sps(ref.ms, ref.v.steps) : undefined, tuned: tuned && ref ? sps(tuned.ms, ref.v.steps) : undefined,
         },
         productionSplitUs: { candidates: prodCandidates.ms * 1000, step: prodStep.ms * 1000, oneGuard: oneGuard.ms * 1000 },
         guardsPerStep: { scan: flat.operations.length, dispatch: dispatch.v.guards / Math.max(1, dispatch.v.steps) },
         ratioVsReference: ref ? {
             driver: driver.ms / ref.ms, production: prod.ms / ref.ms, dispatch: dispatch.ms / ref.ms, dynDispatch: dyn.ms / ref.ms,
+            tuned: tuned ? tuned.ms / ref.ms : undefined,
         } : undefined,
+        ratioVsTuned: tuned ? { production: prod.ms / tuned.ms, reference: ref!.ms / tuned.ms, dynDispatch: dyn.ms / tuned.ms } : undefined,
     };
+}
+
+// `--agree`: the tuned interpreter against the reference on every `tiny/*.tiny` fixture (overflow.tiny halts), from the
+// reference's initial state where every free variable takes the low end of its domain, then exit.
+if (process.argv.includes('--agree')) {
+    const { readdirSync } = await import('node:fs');
+    for (const f of readdirSync(join(FIX, 'tiny')).filter(x => x.endsWith('.tiny')).sort()) {
+        const objects = T1.parse(readFileSync(join(FIX, 'tiny', f), 'utf8'));
+        const R = tinyReference(objects);
+        const TT = tinyTuned(objects);
+        const t = TT.run();
+        const start: Vals = R.initial[0]; // the reference enumerates FALSE before TRUE and lo first: all free variables low
+        let s = start, steps = 0;
+        while (!(s.halted === 'TRUE' || Object.entries(s).some(([k, v]) => /_pc$/.test(k) && v === 'done')) && steps < 1e6) { s = R.succ(s)[0]; steps++; }
+        const line = (x: Vals): string => Object.keys(x).sort().map(k => `${k}=${x[k]}`).join(' ');
+        const got = TT.vals(t);
+        const ok = line(got) === line(s) && t.steps === steps;
+        console.log(`${ok ? 'agree' : 'DIFFER'} ${f} steps=${steps} halted=${s.halted}${ok ? '' : `\n  tuned ${line(got)} steps ${t.steps}\n  ref   ${line(s)}`}`);
+        if (!ok) process.exitCode = 1;
+    }
+    process.exit();
 }
 
 const only = process.argv.slice(2).filter(a => !a.startsWith('--'));
@@ -279,7 +311,7 @@ writeFileSync(join(tmpdir(), 'bench_jjsem', 'benchA.json'), JSON.stringify(out, 
 const f = (x: number | undefined, d = 2): string => (x === undefined ? '-' : x.toFixed(d));
 for (const r of out as any[]) {
     console.log(`${r.id.padEnd(20)} pc=${r.structure.pcValues} ops=${r.structure.operations} bits=${r.structure.smvStateBits}+${r.structure.smvIvarBits} steps=${r.steps} stmts=${r.stmtsExecuted} ` +
-        `ms drv=${f(r.runMs.driver)} prod=${f(r.runMs.production)} disp=${f(r.runMs.dispatch)} dyn=${f(r.runMs.dynDispatch)} ref=${f(r.runMs.reference)} ` +
+        `ms drv=${f(r.runMs.driver)} prod=${f(r.runMs.production)} disp=${f(r.runMs.dispatch)} dyn=${f(r.runMs.dynDispatch)} ref=${f(r.runMs.reference)} tun=${f(r.runMs.tuned, 3)} ` +
         `| us cand=${f(r.productionSplitUs.candidates)} step=${f(r.productionSplitUs.step)} guard=${f(r.productionSplitUs.oneGuard)} ` +
         `| compile parse=${f(r.compileMs.parse)} comp=${f(r.compileMs.compile)} frag=${f(r.compileMs.compileFragForm)} flat=${f(r.compileMs.flatten)} smv=${f(r.compileMs.smv)}`);
 }
