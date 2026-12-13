@@ -1,0 +1,55 @@
+-- OL-Core program gcd, step mode interleave. Deterministic variant by gen_det.mjs (P-2026-12-13-0146).
+MODULE main
+CONSTANTS gcd_r1_t15, gcd_r1_t19, gcd_r2_t6, gcd_r3_t6, gcd_r4_t11, gcd_r5_t11, idle;
+VAR
+  gcd_pc : {s_t6, s_t11, s_t15, s_t19, done};
+  gcd_a : 0..255;
+  gcd_b : 0..255;
+  halted : boolean;
+DEFINE
+  -- rule 1 (Assign a, line 19) on t15
+  en_gcd_r1_t15 := (gcd_pc = s_t15);
+  -- rule 1 (Assign a, line 19) on t19
+  en_gcd_r1_t19 := (gcd_pc = s_t19);
+  -- rule 2 (While w, line 20) on t6
+  en_gcd_r2_t6 := ((gcd_pc = s_t6) & !(gcd_a = gcd_b));
+  -- rule 3 (While w, line 21) on t6
+  en_gcd_r3_t6 := ((gcd_pc = s_t6) & !(!(gcd_a = gcd_b)));
+  -- rule 4 (If i, line 22) on t11
+  en_gcd_r4_t11 := ((gcd_pc = s_t11) & (gcd_b < gcd_a));
+  -- rule 5 (If i, line 23) on t11
+  en_gcd_r5_t11 := ((gcd_pc = s_t11) & !(gcd_b < gcd_a));
+  any_enabled := en_gcd_r1_t15 | en_gcd_r1_t19 | en_gcd_r2_t6 | en_gcd_r3_t6 | en_gcd_r4_t11 | en_gcd_r5_t11;
+  halt_gcd_r1_t15 := !((gcd_a - gcd_b) in 0..255);
+  halt_gcd_r1_t19 := !((gcd_b - gcd_a) in 0..255);
+  terminated := (gcd_pc = done);
+  halting := (en_gcd_r1_t15 & halt_gcd_r1_t15) | (en_gcd_r1_t19 & halt_gcd_r1_t19);
+  sel := case en_gcd_r1_t15 : gcd_r1_t15; en_gcd_r1_t19 : gcd_r1_t19; en_gcd_r2_t6 : gcd_r2_t6; en_gcd_r3_t6 : gcd_r3_t6; en_gcd_r4_t11 : gcd_r4_t11; en_gcd_r5_t11 : gcd_r5_t11; TRUE : idle; esac;
+INIT
+  gcd_pc = s_t6 & gcd_a = 255 & gcd_b = 1 & !halted;
+ASSIGN
+  next(gcd_pc) :=
+    case
+      halted : gcd_pc;
+      en_gcd_r1_t15 : (halt_gcd_r1_t15 ? gcd_pc : s_t6);
+      en_gcd_r1_t19 : (halt_gcd_r1_t19 ? gcd_pc : s_t6);
+      en_gcd_r2_t6 : s_t11;
+      en_gcd_r3_t6 : done;
+      en_gcd_r4_t11 : s_t15;
+      en_gcd_r5_t11 : s_t19;
+      TRUE : gcd_pc;
+    esac;
+  next(gcd_a) :=
+    case
+      halted : gcd_a;
+      en_gcd_r1_t15 : (halt_gcd_r1_t15 ? gcd_a : (gcd_a - gcd_b));
+      TRUE : gcd_a;
+    esac;
+  next(gcd_b) :=
+    case
+      halted : gcd_b;
+      en_gcd_r1_t19 : (halt_gcd_r1_t19 ? gcd_b : (gcd_b - gcd_a));
+      TRUE : gcd_b;
+    esac;
+  next(halted) := halted | halting;
+INVARSPEC !halted;

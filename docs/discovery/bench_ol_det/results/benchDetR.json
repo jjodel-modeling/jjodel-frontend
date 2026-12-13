@@ -1,0 +1,88 @@
+[
+ {
+  "id": "count1000",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 338.33345799999995,
+  "exit": 0,
+  "rssMB": 34.765625,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "reachable": 2002,
+  "diameter": 2002,
+  "peakNodes": 57232,
+  "peakLive": 13220,
+  "bddVars": 25,
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "detr",
+  "engine": "ic3",
+  "ms": 19312.25325,
+  "exit": 0,
+  "rssMB": 47.390625,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 690.6842079999988,
+  "exit": 0,
+  "rssMB": 37.78125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 764,
+  "diameter": 764,
+  "peakNodes": 131838,
+  "peakLive": 99861,
+  "bddVars": 39,
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detr",
+  "engine": "ic3",
+  "ms": 4773.083083999998,
+  "exit": 0,
+  "rssMB": 61.46875,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ }
+]

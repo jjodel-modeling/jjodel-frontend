@@ -1,0 +1,38 @@
+-- OL-Core program count, step mode interleave. Deterministic variant by gen_det.mjs (P-2026-12-13-0146).
+MODULE main
+CONSTANTS count_r1_t8, count_r2_t4, count_r3_t4, idle;
+VAR
+  count_pc : {s_t4, s_t8, done};
+  count_i : 0..1000;
+  halted : boolean;
+DEFINE
+  -- rule 1 (Assign a, line 19) on t8
+  en_count_r1_t8 := (count_pc = s_t8);
+  -- rule 2 (While w, line 20) on t4
+  en_count_r2_t4 := ((count_pc = s_t4) & (count_i < 1000));
+  -- rule 3 (While w, line 21) on t4
+  en_count_r3_t4 := ((count_pc = s_t4) & !(count_i < 1000));
+  any_enabled := en_count_r1_t8 | en_count_r2_t4 | en_count_r3_t4;
+  halt_count_r1_t8 := !((count_i + 1) in 0..1000);
+  terminated := (count_pc = done);
+  halting := (en_count_r1_t8 & halt_count_r1_t8);
+  sel := case en_count_r1_t8 : count_r1_t8; en_count_r2_t4 : count_r2_t4; en_count_r3_t4 : count_r3_t4; TRUE : idle; esac;
+INIT
+  count_pc = s_t4 & count_i = 0 & !halted;
+ASSIGN
+  next(count_pc) :=
+    case
+      halted | halting : count_pc;
+      en_count_r1_t8 : s_t4;
+      en_count_r2_t4 : s_t8;
+      en_count_r3_t4 : done;
+      TRUE : count_pc;
+    esac;
+  next(count_i) :=
+    case
+      halted | halting : count_i;
+      en_count_r1_t8 : (count_i + 1);
+      TRUE : count_i;
+    esac;
+  next(halted) := halted | halting;
+INVARSPEC !halted;
