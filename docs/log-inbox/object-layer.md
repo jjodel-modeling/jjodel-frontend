@@ -625,3 +625,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Not idle: both waits hit the 15 min cap (another lane, a VM on ~2 cores); load at start 6.14 and 6.93. Prod/ref 2.1-4.1x, prod/tuned 78-111x from 763 steps, ref/tuned 29-40x; gen/hand BDD 0.71-1.70, IC3 0.73-1.50; detr IC3 finishes gcd_1000 (103 s). Out of scope: more than 5 files without the pause of rule 19, bench.ts and nuxmv.mjs edited (defaults unchanged), three helper scripts not named.
 **Prompt document name**: 2026-12-13 03:11
+
+## 2026-12-13 — merge: jjsem-bench-idle-rerun into alfonso-frontend-jjtl (P-2026-12-13-0531)
+
+**Prompt**: `claude_2026-12-13_0531_prompt_merge_jjsem-bench-idle-rerun.md`: direct merge of the JjSem bench idle rerun (P-2026-12-13-0311, docs and bench scripts only)
+**Files touched**: merge `368809c36`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: direct merge blocked on vitest and check:docs. The merge changes nothing under `frontend/src` (`git diff --stat pre-jjsem-bench-idle-rerun 368809c36 -- frontend/src` is empty), so it cannot cause a red: ebnfDelta is a known load-timeout red; requiredParts.test.ts came with the other chat's merge P-2026-12-13-0442 (itself exited 1) and was still running alone after two minutes at load 30. Flagged to that chat's owner. check:docs red only on older entries of other lanes (B and E).
+**Prompt document name**: 2026-12-13 05:31
