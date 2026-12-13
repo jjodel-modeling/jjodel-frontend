@@ -87,6 +87,44 @@ No `lint` script: ESLint is not installed, so do not run it. No coverage script.
 - `## Decisions in scope (injected by lane-run, AM-5)`, appended by `start` and `merge --launch` to `stdin.md` after the prompt and before the closing reminder: `npm run decisions -- <IDs> --no-related`, the related rows at depth one, the IDs `not found`. The IDs are the prompt's tokens the worktree's register has, and its series' `<SERIES>-<n>` tokens it lacks.
 - `## Log entries in scope (injected by lane-run, AM-5)`: the headers of `npm run log:find -- --prompt <Depends> --front <Front> --limit 10`, then the `Depends:` entries `--full`, dropped above 40,000 characters (`injected: trimmed to headers`). A CLI failure other than an ID not found refuses the start.
 
+## Gates `lane-run` closes itself (RC-57, P-2026-12-13-1855)
+
+What a gate or the harness has verified is no longer a question to Alfonso. These run in `lane-run`, not in
+a session and not in the chat:
+
+- **Push after a green direct merge.** The `direct-run` worker, every gate green (and after the rotation
+  below), runs `git push origin <branch>` for the receiving branch and, into the trunk, for the merged lane
+  branch; never `--force`. `PUSH_POLICY` in `lane-run.mjs` is the one allowlist: `alfonso-frontend-jjtl`
+  or a lane branch (one lowercase segment, no slash); `main`, `master`, `release*` and `auto/*` are never
+  pushed. The foreground prints `push: after green gates, origin <branches>` (or why not);
+  `~/.jjodel-lanes/<Prompt-ID>/push.txt` and `result.json` (`push`) hold the outcome, one of
+  `pushed <branch> <remote sha>`, `skipped: --no-push`, `skipped: no remote origin`,
+  `refused (exit 2): <reason>`, `failed (exit <n>): git push origin <branch>: ...`. A refusal leaves the
+  outcome `hard-stop`; a failed push turns it `blocked` with the merge in place. Run inside a Claude Code
+  session (`CLAUDECODE=1` or `JJODEL_LANE_LOG`), the push is refused: `bash-guard` keeps denying
+  `git push` to sessions, and `lane-run` does not lend them its own.
+- **Isolated rerun.** When vitest is the only red gate of a direct merge, its red or unexpected files run
+  alone once (`npm run test -- <files> --reporter=json`, same engine). Green per file means present, no
+  failure, not red at import and as many tests as expected; then the gate turns green, its detail and
+  `result.json` (`rerun`) name the files, and the `go` closure's Notes say `rerun: <files>`. Still red: the
+  merge stays `blocked`, as before.
+- **Rotation at merge.** Into the trunk, every gate green, when the merge commit's
+  `docs/claude-code-log.md` holds more than 40 entries, the worker runs
+  `npm run log:rotate -- --fold --rotate --write` inside the RC-56 lock and commits the changed log files
+  alone (`docs: rotate the prompt log at merge (<Prompt-ID>)`), then runs `check:addonly` and `check:docs`
+  on that commit. A refusal or a red check undoes the rotation, leaves the merge, and is reported in
+  `result.json` (`rotation`); the push carries the rotation commit.
+- **Governance cited by a decision.** `merge` lifts the governance finding without `--governance-goahead`
+  (`--launch` and `--direct`) when every branch commit touching `CLAUDE.md`, `AGENTS.md`,
+  `docs/PROTOCOL.md` or `.claude/settings.json` names a Prompt-ID that a `docs/decisions.md` row cites,
+  the row's header saying `decided by Alfonso` or `ratified by Alfonso`.
+- **Critical zone by default.** `start` and `resume` give the RC-30 go-ahead when DOVE names a CLAUDE.md
+  3.2 file and the prompt demands the Layer Impact Report (`goahead.txt`, `JJODEL_CRITICAL_ZONE_GOAHEAD`);
+  never for `--auto` or a merge prompt. `--critical-zone-goahead` still works.
+- **Admission on load.** `start` exits 4 with `deferred: load <x> above <limit>` when the 1-minute load
+  average is above 20 (`--max-load <n>`; `LANE_RUN_LOADAVG` stubs the reading in tests). Nothing is
+  written; the same start is retried. Merges are not gated by load.
+
 ## Rule triggers (B4, P-2026-10-18-1420)
 
 - `docs/harness/rule-triggers.json`, schema 1: entries `{ glob, docs, why }`, a doc being `<repo path>[#<heading fragment>]`; one entry per nested `CLAUDE.md`, glob `<its directory>/**`. The root `CLAUDE.md` has none (it loads by itself).

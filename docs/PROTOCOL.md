@@ -250,6 +250,9 @@ The rules below still bind every tree that hosts more than one session.
 - **La rotazione del log e' una corsia esclusiva.** Nessun altro giro tocca
   `docs/claude-code-log.md` mentre e' in corso, e la rotazione non porta con se' altre modifiche.
   Criterio di spostamento: verbatim, nell'ordine del file attivo (RC-12).
+  Since RC-57 (2026-12-13) a direct merge into the trunk runs it itself, inside the RC-56 tree lock and above
+  40 entries, as a commit of its own that touches the log files only; nobody asks for it and the chat does not
+  open a rotation lane while that lock is held.
 - **Le deroghe a una regola numerata si flaggano nel giro, non si nascondono.** Chi supera una
   soglia lo dichiara — i file elencati con cosa cambia in ciascuno, e il campo
   `Out-of-scope changes` della entry che lo ripete — e prosegue; sanare o rifiutare e' del
@@ -449,6 +452,23 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   session keeps the lock until it exits; a stale lock (owner pid dead, lane not running) is broken with a line
   saying whose it was; `status --all` lists the held locks. Born of two collisions on `~/jjodel-release` on
   2026-12-13 (01:33 and 04:07).
+- **What the chat no longer asks (RC-57, decided 2026-12-13, `P-2026-12-13-1855`).** No request reaches Alfonso
+  for what a gate has already verified; `lane-run` does it, and the chat neither asks nor does it by hand:
+  - *Push.* After a green direct merge the worker pushes the receiving branch and, into the trunk, the merged
+    lane branch to `origin` (`git push origin <branch>`, never `--force`), only for `alfonso-frontend-jjtl` or a
+    lane branch (`PUSH_POLICY` in `lane-run.mjs`; never `main`, `master`, `release*`, `auto/*`). The remote heads
+    go to `push.txt`; `--no-push` skips it; a rejected push leaves the merge `blocked`. A Claude Code session
+    still never pushes: `bash-guard` keeps its deny, and `lane-run` run inside a session refuses the push.
+  - *Critical zone.* `start` and `resume` give the RC-30 go-ahead without `--critical-zone-goahead` when DOVE
+    names a `CLAUDE.md` 3.2 file and the prompt demands the Layer Impact Report; never to an `--auto` lane.
+  - *Governance.* `merge` needs no `--governance-goahead` when a decision row whose header says `decided by
+    Alfonso` or `ratified by Alfonso` cites the Prompt-ID of every governance commit on the branch.
+  - *Rotation.* A direct merge into the trunk rotates the prompt log above 40 entries, inside the RC-56 lock,
+    in a docs-only commit; a refused rotation leaves the merge and is reported.
+  - *Load-sensitive red.* When vitest is the only red gate, its red files rerun alone once; green lets the merge
+    proceed with `rerun: <files>` in the closure, red keeps the refusal (no `resolve` needed for a load red).
+  - *Load.* `start` defers with exit 4 and `deferred: load <x> above <limit>` above a 1-minute load of 20
+    (`--max-load <n>`); nothing is written, so the chat retries the same start. Merges are not gated by load.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.
