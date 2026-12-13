@@ -165,3 +165,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile: no on-screen check in this lane; owed on the trunk after merge (RC-17)
 **Notes**: 0 edges through a body on grid20/40, mm30/40, p12sw. grid40 crossings 1583 (app path), 1593 in the 3 re-pinned tests (lanes without boxes). A* = Dijkstra on 201/202 blocked edges, 1 equal-cost tie. grid40 cold 12.8-25.8, warm 3.6-6.3, drag 11.4-16.8 ms at load 14-50. Region-check mutant survives the grid40 move test, killed by the synthetic one. dataManagerPicker red on the clean tip too.
 **Prompt document name**: 2026-12-11 19:35
+
+## 2026-12-13 — fix: router draws every edge after Auto layout (P-2026-12-13-2021)
+**Prompt**: `claude_2026-12-13_2021_prompt_elk_routes_discovery.md`, Phase 1 report `14bdb395b`; Phase 2 on the chat GO (C-2026-12-10-1316, 21:33): option A outside derived IR notations, geometric sides, decision row.
+**Files touched**: `dfb2f03ef`: `frontend/src/components/editor-v2/utils/autoLayoutEdges.ts` (new), `utils/__tests__/autoLayoutEdges.test.ts` (new), `EditorV2.tsx` (call site); `c52821744`: `docs/decisions.md` (R-VP-61). This entry and the prompt Status by the chat (closure).
+**Outcome**: ✅ completed
+**Corregge**: R-VP-41, R-VP-43, R-VP-49, R-VP-60 for the toolbar Auto layout outside derived layout profiles (R-VP-61)
+**Causa**: `handleAutoLayout({ full: true })` stored ELK sections; `UnifiedEdge` drew them and skipped avoidance, lanes and tree occupants
+**Regressions**: no new red; 26 vitest timeouts at load ~715 and 4 `requiredRepeats` assertions red on HEAD `14bdb395b` too
+**Out-of-scope changes**: no. Build, vitest and probe ran in the background against the prompt; no effect on the result.
+**Layer Impact Report**: not-required
+**Smoke visivo**: owed on the trunk after merge (Auto layout on Tiny after hard refresh)
+**Notes**: real click, port 3092: tinyExpr and tinyStmt onTree/near16 0/0 (ELK 1/3, 2/3); tiny 2/0 (ELK 0/7), BinaryExpr→Expr on the Expr bar at the new ELK positions, router defect left to the stacked-edges lane; petri as plain metamodel x 1→5; labels on their lines. Derived Petri not measured.
+**Prompt document name**: 2026-12-13 20:21

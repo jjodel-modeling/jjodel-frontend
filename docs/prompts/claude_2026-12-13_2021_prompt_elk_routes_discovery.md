@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-2021
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane full · Phase 1 14bdb395b · Phase 2 dfb2f03ef (visual GO owed) · log entry in docs/log-inbox/maintenance.md
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-13 20:20, screenshot of Tiny after auto-layout: «ho fatto autolayout e la situazione è tornata come prima». Option A chosen at 20:21 («si»).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
