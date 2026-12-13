@@ -5337,6 +5337,17 @@ successivo, con misura). Prompt: `docs/prompts/claude_2026-09-04_1509_prompt_rai
   - Reinstated provisional 2026-10-10, P-2026-10-10-0915, awaits Alfonso's ratification.
   - Ratified by Alfonso 2026-10-21 (session_01Mk7LmH7N6YcSQiKx7oNZP5, 19:15); merged onto the trunk of 2026-10-21 by
     P-2026-10-21-1925, re-measured there: LIR `docs/lir/lir_2026-10-10_elk_handles_a3.md` §3.
+- **R-VP-61** (2026-12-13, decided by Alfonso in chat `C-2026-12-10-1316`, option A «si» 20:21, GO «si» 21:33,
+  evidence: measured, verified: none, reversible: branch).
+  **Outside derived IR notations, the toolbar Auto layout keeps ELK's node positions only: no ELK route is drawn, the
+  router draws every edge, sides from geometry on the placed rects.** Supersedes, for that layout outside derived IR
+  notations, R-VP-41 (routes not drawn; the store is cleared for the canvas's edges), R-VP-43 (sides from geometry, not
+  from the route), R-VP-49 and R-VP-60 (no ELK-routed edge, so no route ends for the handles to sit on). A viewpoint that
+  carries a derived layout profile (`DERIVED_LAYOUT_KEY`) keeps today's behaviour. Source:
+  `docs/discovery/discovery_2026-12-13_elk_routes_after_autolayout.md` §3.3, real page after the click: onTree / near16
+  ELK → router tinyExpr 1/3 → 0/0, tinyStmt 2/3 → 0/0, tiny 0/7 → 1/0; crossings tiny 0 → 2, petri 1 → 5 (the router's
+  cost, the canvas a drag already gives). Code `utils/autoLayoutEdges.ts`, called by `EditorV2.handleAutoLayout`; the
+  readers in `UnifiedEdge.tsx` and `irEdgeViews.ts` stay, inert off derived notations. Prompt P-2026-12-13-2021 Phase 2.
 
 ## Serie R-EE — edge ends, slice E (decisioni 2026-09-30)
 
