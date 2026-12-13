@@ -218,7 +218,9 @@ describe('the AST mirrors the grammar\'s shapes', () => {
     });
 
     it('typed references and bounds (R-TXT-61, R-TXT-62) attach to the assignment they follow', () => {
-        const b = rulesOf(concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE)));
+        // The bracketed print (R-TXT-119), the form before R-TXT-118: a required part still carries its bounds comment.
+        const g = deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE);
+        const b = rulesOf(concreteGrammarEbnf(g, { bracketed: true }));
         const at = (rule: string, feat: string) => assignOf(b.get(rule), feat)?.comments?.map(c => c.attachment);
         expect(at('Sys', 'name')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: 1 } }]);
         expect(at('Sys', 'parts')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: -1 } }]);
@@ -227,6 +229,15 @@ describe('the AST mirrors the grammar\'s shapes', () => {
         expect(at('Link', 'from')).toEqual([{ k: 'feature', type: 'Part' }]);
         const peers = nodes(b.get('Part')!.body).find(n => n.t === 'list');
         expect(peers?.comments?.map(c => c.attachment)).toEqual([{ k: 'feature', type: 'Part', bounds: { lower: 0, upper: 3 } }]);
+    });
+
+    it('in the default print a required single part carries no bounds comment, a repetition keeps it (R-TXT-118)', () => {
+        const d = rulesOf(concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE)));
+        const at = (rule: string, feat: string) => assignOf(d.get(rule), feat)?.comments?.map(c => c.attachment);
+        expect(at('Sys', 'name')).toBeUndefined();
+        expect(at('Sys', 'main')).toEqual([{ k: 'feature', type: 'Part' }]);
+        expect(at('Sys', 'parts')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: -1 } }]);
+        expect(at('Sys', 'width')).toBeUndefined();
     });
 
     it('an expression rule: multi-line, operator and call-form comments on their alternative (kills: on the last operand)', () => {
