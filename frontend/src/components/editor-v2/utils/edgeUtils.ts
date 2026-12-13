@@ -1428,6 +1428,60 @@ export function treeBranchAnchor(box: TreeChildBox, side: string): { x: number; 
     };
 }
 
+/**
+ * Whether an inheritance edge joins its parent's tree, with the same test as the group
+ * filter of `useTreeLayout` (hooks/useTreeLayout.ts:91-98): an anchor pinned to a side
+ * other than the child's top or the parent's bottom keeps the edge out of the tree.
+ * The lanes pass reads it to rebuild the same groups (P-2026-12-13-1345).
+ */
+export function isTreeGroupMember(edge: { type?: string | null; data?: unknown }): boolean {
+    if (edge.type !== 'inheritance') return false;
+    const data = edge.data as { sourceAnchor?: { mode?: string; side?: string }; targetAnchor?: { mode?: string; side?: string } } | undefined;
+    if (data?.sourceAnchor?.mode === 'pinned' && data.sourceAnchor.side !== 'top') return false;
+    if (data?.targetAnchor?.mode === 'pinned' && data.targetAnchor.side !== 'bottom') return false;
+    return true;
+}
+
+/**
+ * The drawn tree of every parent with two or more grouped inheritance edges, as
+ * polylines in canvas coordinates: the trunk and each sub-path of bar and branches,
+ * all from `computeTreeConnectorPath` with the arguments `useTreeLayout` passes it
+ * (no bar obstacles, the parent and its children excluded, detours around `rects`).
+ * Anchors come from `anchorOf`, so the caller decides how a handle is placed.
+ * Groups are sorted by edge id and the first one is the primary, as in `useTreeLayout`.
+ */
+export function treeConnectorPolylines<E extends { id: string; source: string; target: string; type?: string | null; data?: unknown }>(
+    edges: E[],
+    anchorOf: (edge: E, role: 'source' | 'target') => { x: number; y: number } | undefined,
+    childBottomOf: (nodeId: string) => number | undefined,
+    rects: NodeRect[],
+): { parentId: string; edgeIds: string[]; polylines: { x: number; y: number }[][] }[] {
+    const groups = new Map<string, E[]>();
+    for (const e of edges) {
+        if (!isTreeGroupMember(e)) continue;
+        const g = groups.get(e.target);
+        if (g) g.push(e); else groups.set(e.target, [e]);
+    }
+    const out: { parentId: string; edgeIds: string[]; polylines: { x: number; y: number }[][] }[] = [];
+    for (const [parentId, group] of groups) {
+        if (group.length < 2) continue;
+        group.sort((a, b) => a.id.localeCompare(b.id));
+        const parent = anchorOf(group[0], 'target');
+        if (!parent) continue;
+        const branches: TreeBranch[] = [];
+        for (const e of group) {
+            const a = anchorOf(e, 'source');
+            if (!a) continue;
+            branches.push({ childX: a.x, childY: a.y, childBottom: childBottomOf(e.source), edgeId: e.id, childId: e.source });
+        }
+        const exclude = new Set<string>([parentId, ...group.map(e => e.source)]);
+        const geo = computeTreeConnectorPath(parent.x, parent.y, branches, [], exclude, { detour: { rects, parentId } });
+        const polylines = [parsePathPoints(geo.trunkPath), ...parsePathSubPaths(geo.barAndBranchesPath)].filter(p => p.length >= 2);
+        out.push({ parentId, edgeIds: group.map(e => e.id), polylines });
+    }
+    return out;
+}
+
 /** A handle bound as React Flow measures it (`internals.handleBounds`): relative to its node. */
 export interface TreeHandleBound {
     id?: string | null;

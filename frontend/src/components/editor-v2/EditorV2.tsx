@@ -1603,9 +1603,12 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 sourceHandle: edgeHandles.get(e.id)?.sourceHandle ?? e.sourceHandle,
                 targetHandle: edgeHandles.get(e.id)?.targetHandle ?? e.targetHandle,
                 type: e.type,
+                data: e.data,
             })),
             positions,
             laneRects,
+            // The drawn inheritance trees are fixed lane occupants (P-2026-12-13-1345).
+            currentNodes.filter(occupiesCanvas).map(n => ({ id: n.id, type: n.type ?? '', rect: getNodeRect(n) })).filter(r => r.rect.width > 0 && r.rect.height > 0),
         ), laneRects));
 
         return edgeList.map(edge => {

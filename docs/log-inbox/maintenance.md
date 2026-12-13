@@ -6,6 +6,19 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 
 ---
 
+## 2026-12-13 — fix: inheritance trees as fixed lane occupants (P-2026-12-13-1345)
+**Prompt**: `claude_2026-12-13_1345_prompt_tree_corridor_overlaps.md`, Phase 2 on the chat GO (C-2026-12-10-1316, 14:58): run8split, real tree geometry as fixed lane occupants, phantom grouped-inheritance polylines dropped, approach floor 8 beside a tree, rungs skipping fixed occupants
+**Files touched**: `e5e645da2`: `frontend/src/components/editor-v2/utils/edgeLanes.ts`, `utils/edgeUtils.ts`, `EditorV2.tsx`, new `utils/__tests__/overlapAudit.ts`, `treeCorridorScenes.ts`, `treeCorridorOverlaps.test.ts`; Phase 1 report `596356000`
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Every earlier scene of the audit not worse on any count, grids byte-identical; existing editor-v2 tests green except dataManagerPicker.test.ts, red on the untouched tip 596356000 too
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile in lane: on-screen check of the Tiny metamodel on the trunk after merge (RC-17)
+**Notes**: Audit over all scenes: nearT 20 to 8, colT 4 (pre-existing branch pairs), col 325, anchor 0; tinyExpr nearT 0, tinyStmt 1 (then 2.3 px from the bar, band limit), tiny 0, tiny col 1 (expected 5 from the prototype: split gated on a tree segment in the corridor). tiny near 3 to 6, xT 23 to 27. Mutation bench: 4 of 4 killed. Hypothesis (b) still waits for a DOM read.
+**Prompt document name**: 2026-12-13 13:45
+
 
 ## 2026-12-10 — fix: node-local side swap for edges crossing near a shared node (P-2026-12-10-2250)
 **Prompt**: `claude_2026-12-10_2250_prompt_node_local_crossing_repair.md`, Phase 2 on the chat GO (C-2026-12-10-1316, 23:40): swap-only repair on pass-1 routes in `approachSideSwitch.ts` plus `nodeLocalSwap.test.ts`, limits as measured in Phase 1 (`234152610`).
