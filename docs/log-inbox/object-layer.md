@@ -541,3 +541,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Designated variable found generically (enum state, leftmost `==` conjunct, guard reads only state), not by the name `pc`; skipped guards recorded `false`, so `evaluated` is unchanged. 66/1673 green (65/1666 before), tsc 0, 7 mutants killed. µs/step pair 2: count1000 5.57->2.39, gcd_1000 9.90->2.96, nest_30x30 11.83->3.01, for4 23.5->2.17; load 18-14, idle rerun still owed.
 **Prompt document name**: 2026-12-13 01:45
+
+## 2026-12-13 — merge: ol-nucleus-pc-index into alfonso-frontend-jjtl (P-2026-12-13-0245)
+
+**Prompt**: `claude_2026-12-13_0245_prompt_merge_ol-nucleus-pc-index.md`: direct merge of the OL nucleus pc index (P-2026-12-13-0145)
+**Files touched**: merge `77ec5ce08`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: direct merge blocked on vitest and check:docs. The only red not red before the merge, textDebug.test.ts, passes alone on the merged tree (21/21 in 7.9 s); the run peaked at load 178. check:docs red only on older entries of other lanes (B and E).
+**Prompt document name**: 2026-12-13 02:45
