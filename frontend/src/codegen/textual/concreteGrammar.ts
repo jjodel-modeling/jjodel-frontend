@@ -10,7 +10,7 @@ import { expandNamePattern, operatorFixity, patternHoles } from './annotations';
 import type { BaseGrammar, BaseRule, BaseValue } from './baseGrammar';
 import type { FeatureBounds, TextFeature } from './metamodel';
 import { boundsOf } from './metamodel';
-import { firstSetsOf } from './parser';
+import { firstSetsOf, requiredPart } from './parser';
 import type { LetterCase, NotationStyle } from './style';
 
 /** `NAME`: an object's name, an identifier or a quoted string (R-TXT-3, R-TXT-9). */
@@ -971,6 +971,9 @@ function featureComment(item: GrammarNode, bounds: FeatureBounds | undefined, im
     return parts.length ? ` (* ${parts.join(' ')} *)` : '';
 }
 
+/** R-TXT-119: the print in progress keeps a required part in brackets with its bound 1, the form before R-TXT-118. */
+let bracketedParts = false;
+
 /** `ctx`: the bounds the enclosing form implies for an assignment in `n`; `quiet`: no comment, the list's own item. */
 function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = false): Chunk[] {
     switch (n.t) {
@@ -981,6 +984,9 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
             return paren(joined(parts.map(x => nodeText(x, x.t === 'seq', ctx, quiet)), ' '), top);
         }
         case 'opt': {
+            // R-TXT-118 (P-2026-12-13-0150): a part the parser takes as required (R-TXT-97) prints bare, its form saying
+            // exactly one, so its assignment's comment drops a bound 1 and keeps a reference's type.
+            if (ctx === 'one' && !bracketedParts && requiredPart(n)) return nodeText(n.item, true, 'one', quiet);
             const inOpt: Implied = ctx === 'many' ? 'many' : 'opt';
             // An inline containment: the optional star prints as the star.
             const inner = n.item.t === 'seq' ? n.item.items.filter(x => x.t !== 'nl') : [n.item];
@@ -1158,13 +1164,20 @@ function ebnfChunks(g: ConcreteGrammar): Chunk[] {
     return joined(lines, '\n');
 }
 
+/** `bracketed`: a required part prints `[f=X (* 1 *)]`, the form of the texts stored before R-TXT-118 (R-TXT-119). */
+export interface EbnfPrintOptions {
+    readonly bracketed?: boolean;
+}
+
 /**
  * The concrete grammar as EBNF with the span and the origin of every quoted literal, in text order (R-TXT-49 D1); the
  * comments hold none. `text` is what `concreteGrammarEbnf` prints. A grammar the EBNF cannot carry prints no text: its
  * refusals say why (R-TXT-64).
  */
-export function concreteGrammarEbnfSpans(g: ConcreteGrammar): { readonly text: string; readonly literals: readonly EbnfLiteral[]; readonly refused?: readonly EbnfRefusal[] } {
-    const chunks = ebnfChunks(g);
+export function concreteGrammarEbnfSpans(g: ConcreteGrammar, options?: EbnfPrintOptions): { readonly text: string; readonly literals: readonly EbnfLiteral[]; readonly refused?: readonly EbnfRefusal[] } {
+    bracketedParts = !!options?.bracketed;
+    let chunks: Chunk[];
+    try { chunks = ebnfChunks(g); } finally { bracketedParts = false; }
     const refused = refusalsOf(g, chunks);
     if (refused.length) return { text: '', literals: [], refused };
     let text = '';
@@ -1186,6 +1199,6 @@ function abstractLineText(a: AbstractLine): string {
 }
 
 /** The concrete grammar as EBNF, one rule per line, the `::=` aligned; feature assignments name the features. */
-export function concreteGrammarEbnf(g: ConcreteGrammar): string {
-    return concreteGrammarEbnfSpans(g).text;
+export function concreteGrammarEbnf(g: ConcreteGrammar, options?: EbnfPrintOptions): string {
+    return concreteGrammarEbnfSpans(g, options).text;
 }

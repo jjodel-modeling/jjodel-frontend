@@ -180,10 +180,11 @@ describe('EBNF comments: typed references and bounds (R-TXT-61, R-TXT-62)', () =
     const rule = (name: string): string => lines.find(l => l.startsWith(`${name} ::=`)) ?? '';
 
     it('a bound other than the form\'s prints after the item, with the type on a reference (kills: no bounds, no type, two comments)', () => {
-        expect(rule('Sys')).toContain('[name=NAME (* 1 *)]');
-        expect(rule('Sys')).toContain('["doc" doc=STRING (* 1 *)]');
+        // R-TXT-118: a required part prints bare, its form saying exactly one; a reference keeps its type.
+        expect(rule('Sys')).toContain('"Sys" name=NAME "{"');
+        expect(rule('Sys')).toContain(' "doc" doc=STRING [');
         expect(rule('Sys')).toContain('["parts" "{" {parts+=Part (* 1..* *)} "}"]');
-        expect(rule('Sys')).toContain('["main" main=REF (* Part 1 *)]');
+        expect(rule('Sys')).toContain(' "main" main=REF (* Part *) "}"');
         expect(rule('Part')).toContain('["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part 0..3 *)]');
     });
 

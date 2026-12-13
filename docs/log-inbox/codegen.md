@@ -445,3 +445,42 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: V1 reuses `choice-unsuffixed` with its own message. V2 measured: Tiny with `Expr` gives class `Exp`, operator classes lose their features. 200 seeds, fixtures, opsem texts: 0 hits, control 1. Mutation bench 4 of 5 killed; the survivor, a redundant `Model` guard, was removed. R-TXT-117 narrows the published-grammar goal of R-TXT-74/78: see the closing report and discovery §7.
 **Prompt document name**: 2026-12-12 00:35
+
+## 2026-12-13 — discovery(codegen): required parts of the EBNF dialect without brackets (P-2026-12-13-0106)
+**Prompt**: `claude_2026-12-13_0106_prompt_ebnf_required_parts_discovery.md`: measure what printing a required part as `f=X` (no brackets, no bounds comment) and one-or-more as `f+=X {f+=X}` touches, plan the slices for Phase 2.
+**Files touched**: `docs/discovery/discovery_2026-12-13_ebnf_required_parts.md` (`80ff069a8`, `0e5459f95`, `7e2912c98`, `12745db24`); this entry; the Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Same metamodel in both forms (Tiny3, 198/198 corpus texts); the record search breaks (73/198), so slice 1 needs a length-preserving legacy rewrite in inverseEbnf. f+=X {f+=X} gives a duplicate feature today. The nodeText ctx guard is declared intent, no mutation kills it. Scratch probes deleted. Context soft ceiling hit, handoff sealed.
+**Prompt document name**: 2026-12-13 01:06
+
+## 2026-12-13 — feat(codegen): EBNF required parts without brackets, slice 1, hard stop (P-2026-12-13-0150)
+**Prompt**: `claude_2026-12-13_0150_prompt_ebnf_required_parts_slice1.md`: print a required part bare, read the old form forever through a length-preserving rewrite in inverseEbnf, Tiny3 in the new form.
+**Files touched**: `requiredParts.test.ts` (`40cb2470d`, `3c0e926f5`), `ebnfInverse.ts` (`3c0e926f5`, rewrite exported, not wired); this entry
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Old and new Tiny3 give one metamodel and one record, but not the record of before the slice: While.body.blockOpen [")","do"] replaces While.cond.blockClose, classCase lower replaces keywords (tiny, tiny2, expr, tiny4 too). Model with no While.cond prints `while ) do`, before `while do`. Printer not committed; patch in .agent-logs/P-2026-12-13-0150-printer-wip.patch. A1/A2 seeds red 133 only, before and after.
+**Prompt document name**: 2026-12-13 01:50
+
+## 2026-12-13 — feat(codegen): EBNF required parts without brackets, slice 1 (P-2026-12-13-0150)
+**Prompt**: `claude_2026-12-13_0150_prompt_ebnf_required_parts_1.md`, continued after the hard stop on the answer of C-2026-12-12-1200: bracketed print mode, old-form texts matched against it, blockClose tie-break, keyword tie-break dropped, Tiny3 in the new form.
+**Files touched**: `concreteGrammar.ts`, `ebnfInverse.ts`, `requiredParts.test.ts`, `textual.test.ts`, `cascade.test.ts` (`f551a6716`); `tiny3.ebnf`, `opsemDesugar.test.ts` (`2565cb169`); `docs/decisions.md`, spec (`a1537eca5`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Old form: 198/198 corpus records and five fixtures byte-equal to pre-slice. New form: 198/198 canonically equal; tiny, tiny2, tiny4, Tiny3 models print alike, unset parts included. A1/A2 seeds {133} before and after. Out of scope: opsemDesugar.test.ts S6b spliced old-form rules into the new tiny3.ebnf (a mixed text gets the closest record). Mutations: M1 kills (f), M2 (c), M3 the length tests, not (e), M4 the unset-part test. Rows R-TXT-118, R-TXT-119.
+**Prompt document name**: 2026-12-13 01:50

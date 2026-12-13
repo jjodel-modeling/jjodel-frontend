@@ -821,9 +821,10 @@ describe('opsemDesugar S6b: a list slot beside a single slot wired differently (
     // closes a Try with a '}' of its own: `try finally S do { S* } }`.
     const EBNF = file3('tiny3.ebnf')
         .replace(/^While .*\n(?:.*\n)*?Continue .*\n/m, [
-            'Try       ::= "try" ["finally" fin=Stmt_ (* 1 *)] ["do" "{" {stmts+=Stmt_} "}"] ; (* extends Stmt *)',
+            // R-TXT-118: the new form, as tiny3.ebnf is written; a text mixing the two forms gets the closest record.
+            'Try       ::= "try" "finally" fin=Stmt_ ["do" "{" {stmts+=Stmt_} "}"] ; (* extends Stmt *)',
             'Seq       ::= "seq" "[" {left+=Stmt_} "]" "[" {right+=Stmt_} "]" ; (* extends Stmt *)',
-            'Assign    ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)',
+            'Assign    ::= "set" target=REF (* Decl *) ":=" value=Expr_ ; (* extends Stmt *)',
             '',
         ].join('\n'))
         .replace('Stmt_     ::= While | If | Assign | Block | Break | Continue ;', 'Stmt_     ::= Try | Seq | Assign ;');

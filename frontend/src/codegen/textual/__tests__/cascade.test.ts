@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { forwardEbnf, inverseEbnf, namedIds } from '../ebnfInverse';
+import { forwardEbnf, inverseEbnf, legacyRequiredParts, namedIds } from '../ebnfInverse';
 import { resolveAnnotations, withStyleOptions } from '../annotations';
 import { deriveBaseGrammar } from '../baseGrammar';
 import { deriveConcreteGrammar } from '../concreteGrammar';
@@ -52,7 +52,9 @@ describe('R-TXT-83 precedence cascade', () => {
             ],
         });
         const tokens = (s: string): string => s.replace(/\s+/g, ' ').trim();
-        expect(tokens(forwardEbnf(inv.metamodel, inv.record))).toBe(tokens(tiny2));
+        // R-TXT-119: tiny2.ebnf is in the old form, which the bracketed print gives back; the default print is the new form.
+        expect(tokens(forwardEbnf(inv.metamodel, inv.record, { bracketed: true }))).toBe(tokens(tiny2));
+        expect(tokens(forwardEbnf(inv.metamodel, inv.record))).toBe(tokens(legacyRequiredParts(tiny2)));
     });
 
     it('survives encode and decode of the record', () => {

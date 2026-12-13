@@ -12,6 +12,7 @@ import { resolveAnnotations, STYLE_TOKEN_KEYS, withStyleOptions } from './annota
 import type { ClassAnnotation, ElementIds, FeatureAnnotation, OperatorAnnotation, SyntaxAnnotations } from './annotations';
 import { deriveBaseGrammar } from './baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
+import type { EbnfPrintOptions } from './concreteGrammar';
 import { ebnfTokens, isEbnfRule, parseEbnf } from './ebnfParse';
 import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule, EbnfSpan } from './ebnfParse';
 import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
@@ -70,11 +71,11 @@ export function namedIds(mm: TextMetamodel): ElementIds {
 }
 
 /** The EBNF text of a metamodel and a record keyed by names, by the path `syntaxRecord.ts` `textualNotation` takes. */
-export function forwardEbnf(mm: TextMetamodel, record: SyntaxAnnotations | null): string {
+export function forwardEbnf(mm: TextMetamodel, record: SyntaxAnnotations | null, options?: EbnfPrintOptions): string {
     const base = deriveBaseGrammar(mm);
-    if (!record) return concreteGrammarEbnf(deriveConcreteGrammar(base, CLIKE_STYLE));
+    if (!record) return concreteGrammarEbnf(deriveConcreteGrammar(base, CLIKE_STYLE), options);
     const resolved = resolveAnnotations(record, namedIds(mm), mm);
-    return concreteGrammarEbnf(deriveConcreteGrammar(base, withStyleOptions(styleOf(resolved.style.base), resolved), resolved));
+    return concreteGrammarEbnf(deriveConcreteGrammar(base, withStyleOptions(styleOf(resolved.style.base), resolved), resolved), options);
 }
 
 /** Runs of white space as one space, none at the ends. */
@@ -166,6 +167,57 @@ const PRIMITIVE: Readonly<Record<string, string>> = { INT: 'EInt', FLOAT: 'EFloa
 const topItems = (n: EbnfNode): readonly EbnfNode[] => (n.t === 'seq' ? n.items : [n]);
 
 const isQuoted = (n: EbnfNode): n is EbnfQuoted => n.t === 'quoted';
+
+/**
+ * R-TXT-118 (P-2026-12-13-0150): the old form of a required part, `[":" type=Type_ (* 1 *)]`, rewritten to the form the
+ * printer writes now, `":" type=Type_`, in place: every removed character becomes a space (a reference keeps its type,
+ * `(* Decl 1 *)` to `(* Decl *)` and two spaces), so the text keeps its length and every offset reported on it. A part
+ * is rewritten only where its form implies one value (not under a repetition, an alternative or another part), with no
+ * comment of its own (`else name`), when its direct assignments, through sequences and groups, are one or more and each
+ * carries its own comment declaring the bounds 1. Anything else is left as written.
+ */
+export function legacyRequiredParts(text: string): string {
+    if (!text.includes('[')) return text;
+    const chars = text.split('');
+    const put = (start: number, end: number, by = ''): void => {
+        for (let i = start; i < end; i++) chars[i] = i - start < by.length ? by[i - start] : ' ';
+    };
+    const own = (a: Extract<EbnfNode, { t: 'assign' }>): EbnfComment | undefined =>
+        [...commentsOf(a), ...commentsOf(a.item)].find(c => c.attachment.k === 'feature');
+    const direct = (n: EbnfNode): Extract<EbnfNode, { t: 'assign' }>[] =>
+        (n.t === 'seq' ? n.items.flatMap(direct) : n.t === 'group' ? direct(n.item) : n.t === 'assign' ? [n] : []);
+    const required = (a: Extract<EbnfNode, { t: 'assign' }>): boolean => {
+        const c = own(a)?.attachment;
+        return c?.k === 'feature' && !!c.bounds && c.bounds.lower >= 1 && c.bounds.upper === 1;
+    };
+    const walk = (n: EbnfNode, one: boolean): void => {
+        switch (n.t) {
+            case 'seq': n.items.forEach(c => walk(c, one)); return;
+            case 'group': walk(n.item, one); return;
+            case 'opt': {
+                const assigns = direct(n.item);
+                const unwrap = one && commentsOf(n).length === 0 && assigns.length > 0 && assigns.every(required)
+                    && text[n.span.start] === '[' && text[n.span.end - 1] === ']';
+                if (unwrap) {
+                    put(n.span.start, n.span.start + 1);
+                    put(n.span.end - 1, n.span.end);
+                    for (const a of assigns) {
+                        const c = own(a)!;
+                        const type = c.attachment.k === 'feature' ? c.attachment.type : undefined;
+                        put(c.span.start, c.span.end, type ? `(* ${type} *)` : '');
+                    }
+                }
+                walk(n.item, unwrap);
+                return;
+            }
+            case 'star': case 'list': walk(n.item, false); return;
+            case 'alt': n.alts.forEach(a => walk(a, false)); return;
+            default: return;
+        }
+    };
+    for (const r of parseEbnf(text).rules) walk(r.body, true);
+    return chars.join('');
+}
 
 // ---- The import ------------------------------------------------------------------------------------------------------
 
@@ -898,7 +950,18 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * kept only when the forward text gets closer to the input; a match is pruned to its smallest form. The smallest match
  * over the bases wins, ties by catalog order; with none, the closest, and an A1 issue where it first differs.
  */
-function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } } {
+function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): RecordMatch {
+    // R-TXT-119 (P-2026-12-13-0150): a text holding a required part in its old bracketed form is matched against the
+    // bracketed print, the search before R-TXT-118, so it gets the record it got then; any other text against the new
+    // print. The new print brackets a bound 1 only where `legacyRequiredParts` leaves it, so the other print never
+    // matches where this one fails. `legacyRequiredParts` only detects here; the text is read as written.
+    return recognizeIn(mm, ctx, legacyRequiredParts(ctx.text) !== ctx.text);
+}
+
+type RecordMatch = { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } };
+
+function recognizeIn(mm: TextMetamodel, ctx: RecordContext, bracketed: boolean): RecordMatch {
+    const print: EbnfPrintOptions = { bracketed };
     const target = ruled(ctx.text);
     const order = [...target.rules.keys()];
     const byCls = new Map(mm.classes.map(c => [c.name, c]));
@@ -907,7 +970,7 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
         return c ? classFeatures(mm, c).filter(f => !isNameFeature(f)) : [];
     };
     const fwd = (d: Draft): Ruled | undefined => {
-        try { return ruled(forwardEbnf(mm, tidy(d) as SyntaxAnnotations)); } catch { return undefined; }
+        try { return ruled(forwardEbnf(mm, tidy(d) as SyntaxAnnotations, print)); } catch { return undefined; }
     };
     const same = (o: Ruled | undefined): boolean => !!o && o.whole === target.whole;
     const prefix = (a: string, b: string): number => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
@@ -1061,6 +1124,34 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
         return cur;
     };
 
+    // R-TXT-119 (P-2026-12-13-0150), tie-break between matches: a literal between two parts closes the part before it
+    // rather than opening the next, and a lone word left opening a part is its keyword. A required part prints bare, so
+    // `"(" cond=Expr_ ")" "do" body=Stmt_` reprints from either record; this one prints an unset part as before.
+    const closeBefore = (d: Draft): Draft => {
+        let cur = d;
+        for (const c of mm.classes) {
+            const feats = featuresOf(c.name).map(f => `${f.owner}.${f.name}`);
+            for (let i = 1; i < feats.length; i++) {
+                const open = cur.features?.[feats[i]]?.blockOpen as string[] | undefined;
+                if (!open?.length) continue;
+                const tries = (keyword: boolean): Draft => {
+                    const next = copy(cur);
+                    const prev = (next.features![feats[i - 1]] ??= {});
+                    prev.blockClose = [...((prev.blockClose as string[] | undefined) ?? []), open[0]];
+                    const a = next.features![feats[i]];
+                    const rest = open.slice(1);
+                    if (keyword && rest.length === 1 && IDENT.test(rest[0]) && a.keyword === '') { a.keyword = rest[0]; delete a.blockOpen; }
+                    else if (rest.length) a.blockOpen = rest;
+                    else delete a.blockOpen;
+                    return tidy(next);
+                };
+                const moved = [tries(true), tries(false)].find(x => same(fwd(x)));
+                if (moved) cur = moved;
+            }
+        }
+        return cur;
+    };
+
     let found: { draft: Draft; n: number } | undefined;
     let closest: { draft: Draft; s: number[] } | undefined;
     // The bases by how many of their block and assignment tokens the text holds, catalog order on ties; under no `⇥` the
@@ -1084,7 +1175,7 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
         if (found && plain(found.draft)) break;
         const { draft, out } = search(base);
         if (same(out)) {
-            const p = prune(draft);
+            const p = bracketed ? prune(draft) : closeBefore(prune(draft));
             const n = leaves(p);
             const catalogIndex = (d: Draft): number => Object.keys(STYLE_CATALOG).indexOf((d.style?.base as StyleBase | undefined) ?? 'clike');
             if (!found || n < found.n || (n === found.n && catalogIndex(p) < catalogIndex(found.draft))) found = { draft: p, n };
@@ -1095,7 +1186,7 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): { record: Synta
     }
     if (found) return { record: found.draft as SyntaxAnnotations };
     const record = (closest?.draft ?? { v: 1 }) as SyntaxAnnotations;
-    const miss = firstDifference(forwardEbnf(mm, record), ctx.text);
+    const miss = firstDifference(forwardEbnf(mm, record, print), ctx.text);
     const instead = !miss ? 'the forward text differs from the input here'
         : miss.forward === undefined ? 'the forward text ends here'
         : miss.offset === ctx.text.length ? `the input ends here, the forward text goes on with \`${miss.forward}\``

@@ -68,7 +68,7 @@ Measured on the trunk (`concreteGrammar.ts`, `baseGrammar.ts`), 2026-12-04.
 | # | Loss | Where | Closed by |
 |---|---|---|---|
 | L1 | The target type of a cross reference: `main=REF` does not say what `main` points to. The `xref` node holds `type` and `targets`; `nodeText` prints `REF` only. | `concreteGrammar.ts`, `nodeText`, case `xref` | P1 |
-| L2 | Lower bounds and upper bounds other than 1 and `*` in the positions printed optional (`[ ]` or `{ }`, R-TXT-5). A lower bound of one or more is already visible in call, strict, primary, required-name and groupBy positions. | `baseGrammar.ts` | P2 |
+| L2 | Lower bounds and upper bounds other than 1 and `*` in the positions printed optional (`[ ]` or `{ }`, R-TXT-5). A lower bound of one or more is already visible in call, strict, primary, required-name and groupBy positions. Since R-TXT-118 (slice 1, P-2026-12-13-0150) a required part is written bare, `":" type=Type_`, its form saying exactly one; one or more follows in slices 2 and 3. | `baseGrammar.ts` | P2 |
 | L3 | Inheritance (measured by the discovery: 11 of 20 fixtures lose part of the hierarchy, always a superclass with no choice rule in the text, never a wrong pull-up). The features of the supertypes are copied into each concrete class's rule (R-TXT-1), and an abstract class appears only as a choice rule, and only when some feature uses it ("choices in order of first use"). An abstract class no feature types disappears; a concrete class with concrete heirs becomes a choice. | `baseGrammar.ts`, `concreteGrammar.ts` | P3 (R-TXT-68), with §6.4 as the rule for choices |
 | L4 | The declared case of enumeration literals when `literalCase` is `lower` and no fallback applied (R-TXT-21 (10)). Class names survive, since rule names keep the declared case. | `applyCase` | accepted, open question Q2 |
 | L5 | Everything that is not syntax: operations, default values, packages beyond the flat list, viewpoints, STC roles, `ordered`, documentation, the interface flag. | by design | accepted |
@@ -96,7 +96,9 @@ syntactically mandatory would stop the printer from printing an incomplete model
 - **P2, multiplicities.** An assignment whose bounds differ from those its form implies (`[f=X]` implies 0..1,
   `{f+=X}` implies 0..*) is followed by a comment with the bounds: `["doc" doc=STRING (* 1 *)]`,
   `{parts+=Part (* 1..* *)}`, and for a list after its closing token as in P1. With P1 on the same assignment, one
-  comment: `(* Sys 1 *)`.
+  comment: `(* Sys 1 *)`. Amended by R-TXT-118 and R-TXT-119 (P-2026-12-13-0150): where the parser takes a part as
+  required (R-TXT-97) the part prints bare, `"doc" doc=STRING`, a reference keeping its type, `main=REF (* Sys *)`;
+  the comment stays where the form cannot say the bounds. The old form `["doc" doc=STRING (* 1 *)]` is read forever.
 
 Consequences: the §A.2 fixture text changes (ratified as R-TXT-61 and R-TXT-62); the literal spans of R-TXT-49 D1 are unaffected because comments hold no literals; the Monaco
 highlighting of the EBNF view already treats `(* *)` as comments.
