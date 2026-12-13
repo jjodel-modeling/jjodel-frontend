@@ -3,6 +3,7 @@
 Prompt-ID: P-2026-12-13-1856
 Chat: C-2026-12-13-1850
 Phase: 2 (resume of the same lane)
+Front: harness
 Depends: P-2026-12-13-1855 (merged into `alfonso-frontend-jjtl` at 53c965c72)
 Request: Alfonso, chat C-2026-12-13-1850, 2026-12-13 18:24 and 18:50 (cache of discovery findings; proceed in /lane auto)
 
