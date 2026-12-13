@@ -449,6 +449,18 @@
         fill: var(--color-text-secondary);
     }
 
+    // P-2026-12-13-0015 (R-OPS-42, R-OPS-43): `done` drawn as the final is a position, current at the end of a run, in
+    // the tokens of a current node. The final of a fragment never takes it.
+    &__final--done.opsem-graph__node--current &__final-ring {
+        fill: var(--color-canvas-accent-subtle);
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2;
+    }
+
+    &__final--done.opsem-graph__node--current &__final-dot {
+        fill: var(--color-canvas-accent);
+    }
+
     // The test is evaluated, pc never rests on it: a pill, no position styling, no current state.
     &__test rect {
         fill: var(--color-bg-primary);

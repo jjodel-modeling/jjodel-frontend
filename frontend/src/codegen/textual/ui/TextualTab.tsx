@@ -3359,7 +3359,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                         {graphUi ? (
                             <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan}
                                                         locked={cardLock} onPatch={applyCardPatch} onUndo={() => history('undo')}
-                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} />
+                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} modelId={modelId} />
                         ) : 'Loading the Fragments view'}
                     </div>
                 )}
