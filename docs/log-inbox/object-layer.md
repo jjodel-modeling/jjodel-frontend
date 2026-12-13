@@ -513,3 +513,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: 19 files, all in the docs/discovery scope the prompt declares; no src change. Production nucleus 15-21x the reference (JjEL + guard scan twice per step, olNucleus.ts:340,349); eval atomic, no micro-steps in form 1. nuXmv: BDD 0.6-1.9x, IC3 0.7-1.4x of hand, verdicts and reachable sets equal. Load 5-9 during benches: rerun idle owed. Entry in the inbox, not claude-code-log.md (skill rule P13).
 **Prompt document name**: 2026-12-13 01:15
+
+## 2026-12-13 — merge: jjsem-efficiency-discovery into alfonso-frontend-jjtl (P-2026-12-13-0147)
+
+**Prompt**: `claude_2026-12-13_0147_prompt_merge_jjsem-efficiency-discovery.md`: direct merge of the JjSem efficiency discovery (docs only)
+**Files touched**: merge `776a79f4a`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: direct merge blocked on vitest and check:docs. Five reds were red before the merge (cascade, ebnfDelta, lowerBound, dataManagerPicker, dcnToEsm); the new red ebnfDiagnostics.test.ts is a load timeout (load 136) and passes alone on the merged tree, 28/28 in 20.8 s. check:docs red on older entries of other lanes (B and E).
+**Prompt document name**: 2026-12-13 01:47
