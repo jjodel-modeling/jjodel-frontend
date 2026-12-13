@@ -76,7 +76,7 @@ describe('opsemFragments: tiny2 over the metamodel of tiny2.ebnf (the prompt\'s 
         expect(f.binder).toBe('w');
         expect(solid(f)).toEqual(['r3 self → body [eval(w.cond)]', 'r4 self → exit [!eval(w.cond)]']);
         expect(dashed(f)).toEqual(['next body → self']);
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:next(w)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:next']);
     });
 
     it('If i', () => {
@@ -252,7 +252,7 @@ describe('opsemFragments: tiny2.frag.opsem read as written (P-2026-12-12-1050)',
     it('While w: nodes, the two branches of its test, the loop-back as a dashed final', () => {
         const f = byCls.get('While')!;
         expect(f.binder).toBe('w');
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:final(w)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:final']);
         expect(solid(f)).toEqual(['r3 self → body [eval(w.cond)]', 'r4 self → exit [!eval(w.cond)]']);
         expect(dashed(f)).toEqual(['final body → self']);
         expect(f.links[0].via).toBe('final(w.body) -> w');
@@ -267,7 +267,7 @@ describe('opsemFragments: tiny2.frag.opsem read as written (P-2026-12-12-1050)',
 
     it('If i: one node per slot, both wired to the final', () => {
         const f = byCls.get('If')!;
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:i', 'sub:i.then', 'sub:i.else', 'exit:final(i)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:i', 'sub:i.then', 'sub:i.else', 'exit:final']);
         expect(solid(f)).toEqual(['r5 self → then [eval(i.cond)]', 'r6 self → else [!eval(i.cond)]']);
         expect(dashed(f)).toEqual(['final then → exit', 'final else → exit']);
         expect(f.edges.map(e => e.test)).toEqual([{ key: 'test:0', branch: true }, { key: 'test:0', branch: false }]);
@@ -337,7 +337,7 @@ describe('opsemFragments: a mixed text is read class by class (F1)', () => {
         ]);
         const a = frags.fragments.find(f => f.cls === 'Assign')!;
         expect(solid(a)).toEqual(['r2 self → exit ; a.target.[value] := eval(a.value)']);
-        expect(a.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:a', 'exit:final(a)']);
+        expect(a.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:a', 'exit:final']);
         expect(a.rules.map(r => [r.rule, r.text])).toEqual([[2, 'rule Assign a: pc = a -> pc := final(a), a.target.[value] := eval(a.value)']]);
         for (const objects of Object.values(MODELS3)) {
             crossCheckWritten(MIXED, objects());
@@ -560,7 +560,7 @@ describe('opsemFragments: tiny3.frag.opsem, named exits read (S5c)', () => {
             ['final', false, { k: 'self' }], ['break', true, { k: 'exit', attr: 'final' }], ['continue', true, { k: 'self' }],
         ]);
         expect(f.links.map(l => l.via)).toEqual(['final(w.body)    -> w', 'break(w.body)    -> final', 'continue(w.body) -> w']);
-        expect(exitNodes(f)).toEqual(['final(w)']);
+        expect(exitNodes(f)).toEqual(['final']);
     });
 
     it('If, Block and Program: no exit node of a named exit and no exit link', () => {
@@ -706,4 +706,20 @@ describe('opsemFragments: a link of a written fragment carries the span of its i
         expect(frags.find(f => f.cls === 'Assign')!.written).toBeUndefined();
         expect(frags.filter(f => f.written).flatMap(f => f.links).every(l => l.span !== undefined)).toBe(true);
     });
+});
+
+// ── the self final captioned bare (P-2026-12-13-2245) ─────────────────────────
+
+describe('opsemFragments: the self final of a written fragment is captioned `final`, no binder (P-2026-12-13-2245)', () => {
+    for (const fx of LINK_FIXTURES) {
+        it(`${fx.name}.frag.opsem: every plain final is \`final\`, a named exit keeps its name, no caption has a parenthesis`, () => {
+            const text = readFileSync(join(fx.dir, `${fx.name}.frag.opsem`), 'utf8');
+            const exits = fragsWith(text, fx.mm).fragments.flatMap(f => f.nodes.filter(n => n.kind === 'exit').map(n => ({ cls: f.cls, n })));
+            const plain = exits.filter(e => e.n.named === undefined);
+            expect(plain.length).toBeGreaterThan(0);
+            for (const e of plain) expect(`${e.cls}:${e.n.label}`).toBe(`${e.cls}:final`);
+            for (const e of exits) if (e.n.named !== undefined) expect(e.n.label).toBe(e.n.named);
+            for (const e of exits) expect(e.n.label).not.toContain('(');
+        });
+    }
 });
