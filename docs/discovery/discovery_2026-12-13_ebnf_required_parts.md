@@ -5,7 +5,23 @@ Tags: **[read]** read in code, **[measured]** run on this tree, **[worked]** rea
 
 ## 0. Answer in brief
 
-(pending)
+- **The change is a printer change plus one reading change, not a semantics change.** The model text is parsed and
+  printed by a grammar derived from the metamodel and the syntax record, never from the EBNF text (§3) [read]. The
+  inverse already reads a bare `f=X` as 1..1: Tiny3 in both forms, and 581 parts over 198 corpus texts, give the same
+  metamodel and an empty delta [measured].
+- **The one trap is the record.** The import and every Apply recover the syntax record by searching for a record whose
+  forward print equals the text; today the new form finds none and the closest guess is wrong (Tiny3: `RangeType` as a
+  call, `":="` as terminator), so the model syntax would change silently. Only 73/198 records survive [measured]. Slice
+  1 therefore ships the printer with a length-preserving rewrite of the old form at the top of `inverseEbnf`, so both
+  forms give the same metamodel and the same record, forever, with no migration [worked].
+- **One-or-more is not read yet:** `f+=X {f+=X}` gives the feature twice [measured]; slice 2 teaches the inverse, slice 3
+  prints it.
+- **R-TXT-5 holds unchanged:** the model printer omits an unset required part with its literals and the text reads back
+  with the R-TXT-97 error, whatever the EBNF form [measured].
+- Old form in numbers: `[... (* 1 *)]` 228 times in 132 fixture texts and 353 in 200 seeds; 1..\* repetitions and
+  lists 83 (seeds only); other bounds 67 (keep their comment); operand comments 187 (unchanged) [measured].
+- Slices: 1 (single required parts, 9 files with docs), 2 (inverse reads one-or-more, 2), 3 (printer prints
+  one-or-more, about 6), 4 optional (fixtures, spec prose). New row R-TXT-118, text in §9.
 
 ## 1. Where the brackets come from
 
@@ -284,8 +300,9 @@ Test that closes it, in `requiredParts.test.ts`: (a) `forwardEbnf` of Tiny3's me
 `tiny3.ebnf` token for token; (b) `inverseEbnf` of Tiny3 old (a string in the test) and new give JSON-equal metamodel
 **and record**; (c) a hand case `["x" a=INT (* 1 *) b=INT]` keeps `b` 0..1; (d) a required part inside an alternative
 keeps its bound; (e) an issue on an old-form text points at the same offset as before the rewrite; plus A1 on fixtures
-and 200 seeds (`ebnfInverse.test.ts`, by `-t`, seed 133 known red). Mutations: drop the `ctx === 'one'` guard in
-`nodeText` (kills d); make the legacy rewrite a no-op (kills b, record differs as measured today); let the rewrite
+and 200 seeds (`ebnfInverse.test.ts`, by `-t`, seed 133 known red). Mutations: drop the `ctx` `one` guard of the legacy
+rewrite (kills d: `("a" | ["x" v=INT (* 1 *)])` would read `v` 0..1); the same guard in `nodeText` is declared intent, no
+forward grammar puts a required `opt` under an alternative or a repetition (say so in the log); make the legacy rewrite a no-op (kills b, record differs as measured today); let the rewrite
 unwrap a part holding a lower-0 feature (kills c); delete instead of blanking (kills e).
 
 **Slice 2: the inverse reads one-or-more.** 2 files: `ebnfInverse.ts` (`occurrences`: an assignment `f+=X` followed in
@@ -354,4 +371,23 @@ Questions (each adopted provisionally by the chat, Alfonso keeps a veto):
 
 ## Files read
 
-(pending)
+- `CLAUDE.md`; `docs/claude-code-log.md` lines 1-60; the injected rows and log entries of the prompt.
+- `frontend/src/model/opsem/__tests__/fixtures/tiny3/tiny3.ebnf` 1-24 (whole).
+- `frontend/src/codegen/textual/baseGrammar.ts` 1-123 (whole).
+- `frontend/src/codegen/textual/concreteGrammar.ts` 630-828, 940-1074 (and grep hits).
+- `frontend/src/codegen/textual/parser.ts` 505-564, 1190-1364.
+- `frontend/src/codegen/textual/ebnfInverse.ts` 55-174, 340-488, 818-879, 895-1104.
+- `frontend/src/codegen/textual/ebnfParse.ts` 456-466 (and grep hits 43-488).
+- `frontend/src/codegen/textual/ebnfDelta.ts` 1-40 (and grep hits).
+- `frontend/src/codegen/textual/ui/openTextualTab.tsx` 525-540, 655-699 (and grep hits 439, 461, 547).
+- `frontend/src/codegen/textual/syntaxRecord.ts` grep hits 208-230.
+- `frontend/src/codegen/textual/__tests__/lowerBound.test.ts` 1-82 (whole); `ebnfInverse.test.ts` 1-45, 296-455;
+  `ebnfFixtures.ts` 250-287; grep hits in `textual.test.ts`, `ebnfDelta.test.ts`, `ebnfDiagnostics.test.ts`,
+  `cascade.test.ts`; `frontend/src/model/opsem/__tests__/opsemDesugar.test.ts` 815-835.
+- `docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md` grep hits (lines 4, 71-72, 89-109, 136, 148-176).
+- `docs/decisions.md` grep hits (R-TXT-3, 41, 61, 62, 68, 69, 97, 113-117; no R-TXT-118).
+
+Scratch probes, all in `frontend/src/codegen/textual/__tests__/`, never committed and deleted at the end of the lane:
+`_tmp_req_probe.test.ts` (Tiny3 both forms, small languages, parser and printer), `_tmp_req_probe2.test.ts` (records),
+`_tmp_req_probe3.test.ts` (counts), `_tmp_req_probe4.test.ts` (mechanical rewrite of the corpus, 253 s),
+`_tmp_req_probe5.test.ts` (list counts). Each run alone with `npx vitest run <file>` through `scripts/run-quiet.mjs`.
