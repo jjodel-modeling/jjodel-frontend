@@ -329,3 +329,38 @@ reference in pair 2: count1000 15.5 to 4.4, gcd_1000 19.4 to 4.1, nest_30x30 25.
 up to 50 % between runs; the ratios are indicative). The bench's split `cand` / `step` (one call repeated on σ0) now
 hits the memo and reads 0.03 to 0.09 and 0.8 to 1.4 µs: it measures the cache, not a scan. Raw output kept outside
 the repo in `.agent-logs/benchA-{before,after,before2,after2}.txt`; `results/` not overwritten.
+
+## Follow-up P-2026-12-13-0310: guards and effects compiled once to closures
+
+What changed (`frontend/src/model/objectLayer/olCompileExpr.ts`, wired in `olNucleus.ts`; question 1, second half):
+each bound `pre`, write guard and right-hand side is compiled once per nucleus to a closure over its leaf values. The
+closure calls the evaluator's own `applyBinaryOperator`, `isTruthy`, `callMethod`, `getProperty` and the registered
+`bits`/`sbits`, so bit-vector width, wrap and defects are the evaluator's; the only inlined cases are two numbers (or two
+primitives of one type for `==`/`!=`, two booleans for `and`/`or`). The leaves are still read all and in order before
+any operator, so an absent input is the same defect. A node outside the subset keeps JjEL for that expression;
+`OlNucleus.compiled` reports `{ expressions, fallbacks }`. Option `compiledExpressions: false` runs JjEL alone, the
+oracle. Tests: `olNucleus.compiled.test.ts`, seeded 300-step walks compiled against interpreted over Tiny tiny..tiny4,
+the pilots, the two lecture examples and the DCN pipe and bench, equal at every step; 5 of 6 mutants killed, the sixth
+equivalent.
+
+Bench A, production nucleus, µs per step (production ms / steps; `build.mjs count1000 gcd_1000_1_w1023 nest_30x30
+for4.tiny`). "Before" is `olNucleus.ts` at `45c47349f` (pc index, interpreted expressions), swapped in for the run;
+"after" is `24170b768`. The four runs went back to back: before, after, before, after.
+
+| program | steps | pair 1 before | pair 1 after | pair 2 before | pair 2 after | pair 2 speedup | fallbacks |
+|---|---|---|---|---|---|---|---|
+| count1000 (3 ops) | 2001 | 3.65 | 1.91 | 2.75 | 1.61 | 1.7x | 0 of 8 |
+| gcd_1000_1_w1023 (6 ops) | 2998 | 4.00 | 1.72 | 2.92 | 1.48 | 2.0x | 0 of 15 |
+| nest_30x30 (7 ops) | 1921 | 3.49 | 2.09 | 2.97 | 1.54 | 1.9x | 0 of 18 |
+| for4.tiny (23 ops) | 23 | 3.48 | 2.61 | 3.04 | 2.17 | 1.4x | 0 of 56 |
+
+for4.tiny runs 23 steps in about 0.06 ms, at the bench's 0.01 ms resolution: its row is indicative only. One guard
+evaluation alone (the bench's `guard` column) went from 0.37 to 1.00 µs to 0.08 to 0.28 µs, 3.5x to 6x: the 50x to
+100x of §5.1 was measured on the evaluator alone, while the nucleus's guard still goes through the oracle and
+`stateAccess` reads, which the closure does not remove. A step is no longer dominated by evaluation: what remains is
+the step's own work (the σ′ maps, the label, the candidate set). Production over reference interpreter (ms over ms):
+pair 1 count1000 5.1 to 3.5, gcd_1000 4.7 to 1.9, nest_30x30 3.8 to 3.1; pair 2 6.6 to 3.5, 4.5 to 2.3, 5.1 to 2.9
+(for4 has no reference run). Load average (`uptime`): pair 1 before 45.62 then 36.20, after 36.20 then 30.74; pair 2
+before 30.74 then 25.52, after 25.52 then 21.89. Not idle, so question 3 still stands. Raw output outside the repo in
+`.agent-logs/benchA-0310-{before,after,before2,after2}.txt`; the fallback counts came from a one-line print added to
+`bench.ts` for the run and reverted, so `bench.ts` and `results/` are unchanged.

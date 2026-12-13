@@ -41,6 +41,8 @@ import type {
 } from '../simulation/netTypes';
 import { olFlatten, olLeafOf } from './olFlatten';
 import type { OlFlatOperation, OlFlatProgram, OlStateVar, OlWrite } from './olFlatten';
+import { olCompileExpr } from './olCompileExpr';
+import type { OlCompiledExpr } from './olCompileExpr';
 import { olToSmv } from './olToSmv';
 import type { OlDefect, OlProgram, OlType } from './olTypes';
 
@@ -65,6 +67,11 @@ export interface OlNucleusOptions {
     readonly modelId?: string;
     /** The position index of the guard scan (P-2026-12-13-0145); on by default, `false` only to compare. */
     readonly positionIndex?: boolean;
+    /**
+     * Guards, write guards and right-hand sides compiled once to closures (P-2026-12-13-0310, `olCompileExpr.ts`), the
+     * interpreter kept for an expression outside the compiled subset; on by default, `false` runs JjEL alone, the oracle.
+     */
+    readonly compiledExpressions?: boolean;
 }
 
 export interface OlNucleus extends SimNucleus {
@@ -79,6 +86,8 @@ export interface OlNucleus extends SimNucleus {
     readonly inputs: ReadonlyMap<string, readonly InputRead[]>;
     /** Under Interleave the enabled instances; under Sync `OL_SYNC_SELECTOR` alone when any is. */
     candidates(cfg: NetConfiguration, guards: GuardOracle): CandidateSet;
+    /** With `compiledExpressions` on: the distinct expressions of the program and how many fell back to JjEL. */
+    readonly compiled?: { readonly expressions: number; readonly fallbacks: number };
 }
 
 export type OlNucleusResult =
@@ -157,7 +166,21 @@ export function olNucleus(program: OlProgram, options: OlNucleusOptions = {}): O
         bound.set(e, b);
         return b;
     };
+    // Compiled expressions (P-2026-12-13-0310): filled below, once the write values exist. The leaves are read as the
+    // interpreter reads them, all of them and in order before any operator, so an absent input is the same defect.
+    const closures = new Map<JjelExpression, { readonly fn: OlCompiledExpr; readonly reads: readonly LeafRead[] }>();
     const evaluate = (e: JjelExpression, access: SimStateAccess): JjelValue => {
+        const c = closures.get(e);
+        if (c) {
+            const vals: JjelValue[] = new Array(c.reads.length);
+            for (let i = 0; i < c.reads.length; i++) {
+                const r = c.reads[i];
+                const v = access.read(r.element, r.attr);
+                if (v === undefined) throw new OlAbsent(`no value for ${r.element}.${r.attr}`);
+                vals[i] = v;
+            }
+            return c.fn(vals);
+        }
         const b = bind(e);
         const ctx: Record<string, JjelValue> = {};
         for (const r of b.reads) {
@@ -198,6 +221,20 @@ export function olNucleus(program: OlProgram, options: OlNucleusOptions = {}): O
     }
     (p.haltUnless ?? []).forEach((e, i) => sites.set(`#haltUnless/${i}`, e));
     if (p.terminatedWhen) sites.set('#terminatedWhen', p.terminatedWhen);
+
+    let compiled: OlNucleus['compiled'];
+    if (options.compiledExpressions !== false) {
+        const all = new Set<JjelExpression>([...sites.values(), ...valueExpr.values()]);
+        for (const op of p.operations) for (const w of op.writes) if (w.guard) all.add(w.guard);
+        let fallbacks = 0;
+        for (const e of all) {
+            const b = bind(e);
+            const fn = olCompileExpr(b.ast, new Map(b.reads.map((r, i) => [r.name, i])));
+            if (fn) closures.set(e, { fn, reads: b.reads });
+            else fallbacks++;
+        }
+        compiled = { expressions: all.size, fallbacks };
+    }
 
     const guards: GuardOracle = (site, _event, access) => {
         const e = sites.get(site);
@@ -484,6 +521,7 @@ export function olNucleus(program: OlProgram, options: OlNucleusOptions = {}): O
             return { epsilon, events };
         },
         terminated,
+        ...(compiled ? { compiled } : {}),
     };
     return { ok: true, nucleus };
 }

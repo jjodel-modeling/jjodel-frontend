@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0310
 Chat: C-2026-12-13-0108
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery is done and merged)
 Front: object-layer
 Depends: P-2026-12-13-0145 (pc index, merged as P-2026-12-13-0245)
