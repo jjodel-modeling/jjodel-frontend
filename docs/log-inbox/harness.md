@@ -199,3 +199,17 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Engine is node 22 (.nvmrc 22.12.0 -> /opt/homebrew/opt/node@22, v22.23.3): nothing needs 26 (Claude Code is native, CI pins 22.x). Existing lane-run suites now re-exec on node 22 when vitest runs on 23. Open: the 3001 dev server and the lane-board plist still run node 23; requiredRepeats stays red on 22 until P-2026-12-13-1300. Report: docs/discovery/discovery_2026-12-13_node_engine.md.
 **Prompt document name**: 2026-12-13 13:01
+
+## 2026-12-13 — merge: lane-run-node-engine into alfonso-frontend-jjtl (P-2026-12-13-1640)
+
+**Prompt**: `claude_2026-12-13_1640_prompt_merge_lane-run-node-engine.md`: merge session of the lane-run node engine (P-2026-12-13-1301), governance go-ahead from Alfonso (PROTOCOL.md P16)
+**Files touched**: merge `ff94c4a14`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (closed by the chat after the session's hard stop)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (harness and docs only, nothing under frontend/src)
+**Notes**: load 300-600 and swap near full during the run; vitest re-run as 6 shards (18578 tests, 32 failed: 27 timeouts in untouched files, 4 requiredRepeats as on the trunk tip, 1 timing race in the laneRunLock --wait test that passes alone, ticket handed to P-2026-12-13-1651). check:addonly, typecheck, build, check:agents, check:scripts pass; check:docs B red only on entries the merge does not touch.
+**Prompt document name**: 2026-12-13 16:40
