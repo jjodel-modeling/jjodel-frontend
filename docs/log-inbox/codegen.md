@@ -484,3 +484,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Old form: 198/198 corpus records and five fixtures byte-equal to pre-slice. New form: 198/198 canonically equal; tiny, tiny2, tiny4, Tiny3 models print alike, unset parts included. A1/A2 seeds {133} before and after. Out of scope: opsemDesugar.test.ts S6b spliced old-form rules into the new tiny3.ebnf (a mixed text gets the closest record). Mutations: M1 kills (f), M2 (c), M3 the length tests, not (e), M4 the unset-part test. Rows R-TXT-118, R-TXT-119.
 **Prompt document name**: 2026-12-13 01:50
+
+## 2026-12-13 — test(codegen): EBNF required parts slice 1, two tests off the bracketed print (P-2026-12-13-0415)
+**Prompt**: `claude_2026-12-13_0415_prompt_ebnf_required_parts_1_tests.md`: update the two tests still pinned to the bracketed print (blockTokens P5, ebnfParse bounds attachment), then sweep codegen/textual tests for others.
+**Files touched**: `blockTokens.test.ts` (`711cbff27`), `ebnfParse.test.ts` (`eaa30c4a0`); this entry
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-13 01:50
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Values measured by probe. ebnfParse: attachment test on `{ bracketed: true }`, new test on the default print. Mutation (default print in place of bracketed) kills the attachment test. Sweep, 56 files plus ebnfDelta in 4 -t groups: no other test pins the old print. Reds at load 60-90 (ebnfDiagnostics V2, ebnfDelta x2) pass alone; ebnfInverse A1/A2 red at seed 133 alone, a round-trip miss logged by slice 1 as red before and after, reported not fixed. Typecheck 0.
+**Prompt document name**: 2026-12-13 04:15
