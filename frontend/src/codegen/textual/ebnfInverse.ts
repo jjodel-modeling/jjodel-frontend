@@ -83,9 +83,10 @@ export const spaces = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 // ---- The rule table --------------------------------------------------------------------------------------------------
 
-type Ctx = 'one' | 'opt' | 'many';
+/** `some`: one or more, `f+=X {f+=X}` where the form implies one value (R-TXT-118 slice 2). */
+type Ctx = 'one' | 'opt' | 'many' | 'some';
 
-const IMPLIED: Readonly<Record<Ctx, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 } };
+const IMPLIED: Readonly<Record<Ctx, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 }, some: { lower: 1, upper: -1 } };
 
 type RuleKind = 'object' | 'choice' | 'expr' | 'enum' | 'derivedObject' | 'derivedEnum' | 'cascade';
 
@@ -152,6 +153,20 @@ const bareListItem = (n: Extract<EbnfNode, { t: 'seq' }>): EbnfNode | undefined 
     if (item.t !== 'assign' || item.op !== '+=' || rep.t !== 'star' || rep.item.t !== 'seq' || rep.item.items.length !== 2) return undefined;
     const [sep, again] = rep.item.items;
     return sep.t === 'quoted' && again.t === 'assign' && again.feat === item.feat ? item : undefined;
+};
+
+/**
+ * R-TXT-118 slice 2 (P-2026-12-13-0458): the repeat of `a` when `a` and `b`, adjacent in one sequence, are one or more:
+ * `f+=X {f+=X}`, or with a separator `f+=X {"s" f+=X}`, the same feature and the same value; else undefined.
+ */
+const repeatOf = (a: EbnfNode, b: EbnfNode | undefined): Extract<EbnfNode, { t: 'assign' }> | undefined => {
+    if (a.t !== 'assign' || a.op !== '+=' || b?.t !== 'star') return undefined;
+    const r = b.item;
+    const again = r.t === 'assign' ? r : r.t === 'seq' && r.items.length === 2 && r.items[0].t === 'quoted' && r.items[1].t === 'assign' ? r.items[1] : undefined;
+    if (!again || again.op !== '+=' || again.feat !== a.feat) return undefined;
+    const [x, y] = [a.item, again.item];
+    const same = x.t === 'tok' ? y.t === 'tok' && y.terminal === x.terminal : x.t === 'rule' ? y.t === 'rule' && y.name === x.name : x.t === 'xref' && y.t === 'xref';
+    return same ? again : undefined;
 };
 
 /** Every node, depth first. */
@@ -425,7 +440,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                     // A list printed bare (`"[" [x+=T {"," x+=T}] "]"`) implies the bounds of a list, not of an option.
                     const listItem = bareListItem(n);
                     if (listItem) { walk(listItem, 'many', passed); return; }
-                    n.items.forEach(c => walk(c, ctx, passed));
+                    for (let i = 0; i < n.items.length; i = step(n.items, i, ctx, passed));
                     return;
                 }
                 case 'group': children(n).forEach(c => walk(c, ctx, [...inherited, ...commentsOf(n)])); return;
@@ -441,15 +456,26 @@ export function inverseEbnf(text: string): EbnfInverse {
                 default: return;
             }
         };
-        // One printed item of a rule names a feature once or more (a list, a group, an operator); two items name two features.
+        // The item `i` of a sequence, with its repeat when the two are one or more (one occurrence); the next index.
+        const step = (items: readonly EbnfNode[], i: number, ctx: Ctx, inherited: readonly EbnfComment[]): number => {
+            const a = items[i];
+            const again = repeatOf(a, items[i + 1]);
+            if (!again || a.t !== 'assign') { walk(a, ctx, inherited); return i + 1; }
+            const comment = featureComment([...commentsOf(a), ...commentsOf(a.item), ...commentsOf(items[i + 1]), ...commentsOf(again), ...commentsOf(again.item), ...inherited]);
+            out.push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', ...(comment ? { comment } : {}) });
+            return i + 2;
+        };
+        // One printed item of a rule names a feature once or more (a list, a group, an operator); two items name two
+        // features, but an item and its repeat (`f+=X {f+=X}`) one.
         const items = body.t === 'seq' ? body.items : [body];
-        items.forEach((it, i) => {
+        for (let i = 0; i < items.length;) {
             const from = out.length;
-            walk(it, 'one');
+            const next = step(items, i, 'one', []);
             const firsts = new Set<string>();
             const kept = out.splice(from).filter(o => (firsts.has(o.feat) ? false : (firsts.add(o.feat), true)));
             out.push(...kept.map(o => ({ ...o, item: o.item, index: i })));
-        });
+            i = next;
+        }
         return out;
     };
 
