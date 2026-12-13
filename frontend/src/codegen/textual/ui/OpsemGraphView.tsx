@@ -702,7 +702,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
                             <g key={key} data-node={key} className={fragNodeClass('exit') + nodeClass(key)} {...nodeProps(key, 'final')}>
-                                <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
+                                <title>{`final: ${n.label}(${f.binder}), wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
                                 <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>

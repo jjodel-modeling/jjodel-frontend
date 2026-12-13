@@ -1178,12 +1178,12 @@ describe("fragDoneAsEye and doneEyeClass: done on the card of a frame", () => {
         expect(fragNodeClass('done')).toBe('opsem-graph__node opsem-graph__node--done');
     });
 
-    it('a final is not affected: not a done eye, its class and size as before', () => {
+    it('a final is not affected: not a done eye, its class as before, its size that of the caption `final` (P-2026-12-13-2245: was 64x38 with `final(w)`)', () => {
         expect(fragDoneAsEye('exit', program)).toBe(false);
         expect(fragDoneAsEye('self', program)).toBe(false);
         expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
         const fin = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!).input.nodes.find(x => x.key === 'exit:final')!;
-        expect([fin.width, fin.height]).toEqual([64, 38]);
+        expect([fin.width, fin.height]).toEqual([43, 38]);
     });
 
     it('the class of the eye: the current state exactly when done is the current position, never an exit point', () => {
@@ -1219,10 +1219,10 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
     };
     const PLACES = (b: string): string[] => [`block:${b} -x-`, ...['first', 'element', 'following', 'last'].map(p => `place:${b}:${p} -x-`)];
     const COMMON = {
-        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 64x38', 'test:0 104x22'],
-        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 64x38', 'test:0 104x22'],
-        Assign: ['I 12x12', 'self -x-', 'exit:final 64x38'],
-        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 64x38'],
+        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 43x38', 'test:0 104x22'],
+        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 43x38', 'test:0 104x22'],
+        Assign: ['I 12x12', 'self -x-', 'exit:final 43x38'],
+        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 43x38'],
     };
 
     it('tiny2.frag.opsem', () => {

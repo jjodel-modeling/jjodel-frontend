@@ -488,7 +488,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             }
         }
         const noted = (end: OpsemFragEnd): OpsemFragEnd => {
-            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            // P-2026-12-13-2245: the self exit is captioned bare, as in the text; the binder is implicit inside the fragment.
+            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr });
             else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
             else if (end.k === 'ghost') add({ key: opsemFragKey(end), kind: 'ghost', label: end.text });
             return end;
@@ -568,7 +569,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         };
         const noted = (end: OpsemFragEnd): OpsemFragEnd => {
             if (end.k === 'exit' && end.attr !== 'final') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr, named: end.attr });
-            else if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            else if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr });
             else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
             return end;
         };
