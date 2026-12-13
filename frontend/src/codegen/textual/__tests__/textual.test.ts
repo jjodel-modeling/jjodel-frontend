@@ -183,7 +183,8 @@ describe('EBNF comments: typed references and bounds (R-TXT-61, R-TXT-62)', () =
         // R-TXT-118: a required part prints bare, its form saying exactly one; a reference keeps its type.
         expect(rule('Sys')).toContain('"Sys" name=NAME "{"');
         expect(rule('Sys')).toContain(' "doc" doc=STRING [');
-        expect(rule('Sys')).toContain('["parts" "{" {parts+=Part (* 1..* *)} "}"]');
+        // Slice 3 (P-2026-12-13-0608): a 1..* repetition prints one or more, its part bare.
+        expect(rule('Sys')).toContain(' "parts" "{" parts+=Part {parts+=Part} "}" ');
         expect(rule('Sys')).toContain(' "main" main=REF (* Part *) "}"');
         expect(rule('Part')).toContain('["peers" ("[" [peers+=REF {"," peers+=REF}] "]") (* Part 0..3 *)]');
     });

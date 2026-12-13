@@ -510,3 +510,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Seeds in the one-or-more form, 81 parts in 56 texts: 56 differ in metamodel before, 0 after. A1/A2 failing seeds {133} before and after. Second search skipped when the import already has an issue (it tripled V2 and cascade tests, 4.5 s to 15.7 s). Mutations: value differs, separator, non-adjacent, no second search all killed. Sweep 48 files 1630 passed; ebnfDelta 4 -t groups green; typecheck 0.
 **Prompt document name**: 2026-12-13 04:58
+
+## 2026-12-13 — feat(codegen): EBNF required parts without brackets, slice 3, the printer prints one or more (P-2026-12-13-0608)
+**Prompt**: `claude_2026-12-13_0608_prompt_ebnf_required_parts_3.md`: the printer prints 1..* as `item {item}`, its part bare; a part holding a repetition of lower bound >= 1 is required for the parser; old texts keep their record; the import reads `S {S}` as one feature 1..*.
+**Files touched**: `concreteGrammar.ts` (`47083e225`), `parser.ts`, `lowerBound.test.ts` (`205931c56`), `ebnfInverse.ts`, `requiredRepeats.test.ts` (`b38c9a478`, `38aaa8380`, `db3f1591e`), `ebnfParse.test.ts`, `textual.test.ts` (`95df0ddc2`), `docs/decisions.md` (`ef813c2da`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of list: ebnfParse.test.ts (sweep, pinned old print). Seeds 43/58 lost their pin because the test regenerated the old text from a record whose layout line the old grammar refused (headConflicts) and requiredPart now accepts; their stored texts keep the pinned digests. Old form 70/70 byte-equal; slices 1-2 form 6 seeds canonical; new print 70 changed, 70 canonical. A1 seeds {133} before and after. 4 mutations killed. Sweep 60 files green but seed 133.
+**Prompt document name**: 2026-12-13 06:08

@@ -523,13 +523,19 @@ const either = (xs: readonly string[]): string => {
  * P-2026-12-08-2216: an optional part whose feature has lower bound 1 or more (R-TXT-62, `[":" type=Type_ (* 1 *)]`) is
  * required for the parser and the LL(1) check, which take no decision there; the printer still omits it when the
  * feature is unset (R-TXT-5). Not a part a group filters (`where`) nor a name the parser may derive (`derive`). The bound
- * is that of the feature's own assignment in the part, past its keywords and its block, never inside a repetition, a
- * choice or another part.
+ * is that of the feature's own assignment in the part, past its keywords and its block, never inside a choice or
+ * another part.
+ *
+ * R-TXT-118 slice 3 (P-2026-12-13-0608, question 1 of the discovery, R-TXT-119 M6): a part holding the feature's own
+ * repetition or list of lower bound 1 or more (`"ps" "{" ps+=P {ps+=P} "}"`) is required too; not a groupBy subset's.
  */
 export function requiredPart(n: GrammarNode): boolean {
     if (n.t !== 'opt' || n.where || n.derive) return false;
     const holds = (x: GrammarNode): boolean =>
-        x.t === 'seq' || x.t === 'block' ? x.items.some(holds) : x.t === 'assign' && x.feat === n.feat && (x.bounds?.lower ?? 0) >= 1;
+        x.t === 'seq' || x.t === 'block' ? x.items.some(holds)
+            : x.t === 'star' ? !x.where && x.feat === n.feat && holds(x.item)
+            : x.t === 'list' ? x.feat === n.feat && (x.bounds?.lower ?? 0) >= 1
+            : x.t === 'assign' && x.feat === n.feat && (x.bounds?.lower ?? 0) >= 1;
     return holds(n.item);
 }
 

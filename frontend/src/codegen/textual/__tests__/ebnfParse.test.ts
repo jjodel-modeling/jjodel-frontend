@@ -231,12 +231,13 @@ describe('the AST mirrors the grammar\'s shapes', () => {
         expect(peers?.comments?.map(c => c.attachment)).toEqual([{ k: 'feature', type: 'Part', bounds: { lower: 0, upper: 3 } }]);
     });
 
-    it('in the default print a required single part carries no bounds comment, a repetition keeps it (R-TXT-118)', () => {
+    it('in the default print a required single part carries no bounds comment, nor a 1..* repetition printed as one or more (R-TXT-118)', () => {
         const d = rulesOf(concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE)));
         const at = (rule: string, feat: string) => assignOf(d.get(rule), feat)?.comments?.map(c => c.attachment);
         expect(at('Sys', 'name')).toBeUndefined();
         expect(at('Sys', 'main')).toEqual([{ k: 'feature', type: 'Part' }]);
-        expect(at('Sys', 'parts')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: -1 } }]);
+        // Slice 3 (P-2026-12-13-0608): `"parts" "{" parts+=Part {parts+=Part} "}"`, the form says one or more.
+        expect(at('Sys', 'parts')).toBeUndefined();
         expect(at('Sys', 'width')).toBeUndefined();
     });
 
