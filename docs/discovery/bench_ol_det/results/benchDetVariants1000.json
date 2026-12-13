@@ -1,0 +1,37 @@
+[
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "deti",
+  "engine": "bdd",
+  "ms": 97196.554042,
+  "exit": 0,
+  "rssMB": 208.53125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 2999,
+  "diameter": 2999,
+  "peakNodes": 3982734,
+  "peakLive": 3838348,
+  "bddVars": 49,
+  "runs": 1
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "detn",
+  "engine": "bdd",
+  "ms": 162.06445799999346,
+  "exit": 255,
+  "rssMB": 32.359375,
+  "verdicts": [],
+  "error": "file /tmp/bench_ol_det/gcd_1000_1_w1023.detn.bdd.smv: line 41: cannot assign value -512 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_1000_1_w1023.detn.bdd.cmd'",
+  "runs": 1
+ }
+]

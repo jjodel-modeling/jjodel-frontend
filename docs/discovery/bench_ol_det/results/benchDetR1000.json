@@ -1,0 +1,26 @@
+[
+ {
+  "id": "gcd_1000_1_w1023",
+  "side": "detr",
+  "engine": "bdd",
+  "ms": 38096.067875,
+  "exit": 0,
+  "rssMB": 119.5,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 2999,
+  "diameter": 2999,
+  "peakNodes": 1603518,
+  "peakLive": 1479117,
+  "bddVars": 47,
+  "runs": 1
+ }
+]

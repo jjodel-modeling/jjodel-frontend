@@ -555,3 +555,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: direct merge blocked on vitest and check:docs. The only red not red before the merge, textDebug.test.ts, passes alone on the merged tree (21/21 in 7.9 s); the run peaked at load 178. check:docs red only on older entries of other lanes (B and E).
 **Prompt document name**: 2026-12-13 02:45
+
+## 2026-12-13 — discovery: deterministic OL SMV emission, impact note (P-2026-12-13-0146)
+
+**Prompt**: `claude_2026-12-13_0146_prompt_ol_smv_deterministic_discovery.md`: impact note and hand measures for a sel-free deterministic ASSIGN emission of OL programs
+**Files touched**: `d45386128` `docs/discovery/bench_ol_det/` (generator, nuxmv runner, 15 `.smv`, results); `e3057e4cb` `docs/discovery/discovery_2026-12-13_ol_smv_deterministic.md`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed (commits finished by the chat after the lane hit its context ceiling)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (more than 5 files, all in the declared docs scope)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: det is 1.65-1.96x slower in BDD; detr has the hand models' BDD structure, no robust gain; detn refused by nuXmv (ASSIGN range); reachable sets equal by hash. Load 21 to 4.6. No `timeout` binary on the Mac: the 120 s limit is the script's spawnSync timeout. Recommendation adopted: keep today's emission.
+**Prompt document name**: 2026-12-13 01:46

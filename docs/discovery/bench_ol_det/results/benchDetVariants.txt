@@ -1,0 +1,12 @@
+ 2:31  up 9 days, 17:47, 3 users, load averages: 8.56 10.94 21.40
+count1000            deti  bdd 536ms rss=35.3MB reach=2002 diam=2002 peak=70518 live=15536 bddvars=27 v=TF   
+count1000            deti  ic3 30148ms rss=66.0MB reach=- diam=- peak=- live=- bddvars=- v=TF   
+count1000            detn  bdd 80ms rss=31.7MB reach=- diam=- peak=- live=- bddvars=- v=   file /tmp/bench_ol_det/count1000.detn.bdd.smv: line 31: cannot assign value 1001 to variable count_i | aborting 'source /tmp/bench_ol_det/count1000.detn.bdd.cmd'
+count1000            detn  ic3 76ms rss=31.7MB reach=- diam=- peak=- live=- bddvars=- v=   file /tmp/bench_ol_det/count1000.detn.ic3.smv: line 31: cannot assign value 1001 to variable count_i | aborting 'source /tmp/bench_ol_det/count1000.detn.ic3.cmd'
+gcd_255_1_w255       deti  bdd 974ms rss=44.7MB reach=764 diam=764 peak=285138 live=247836 bddvars=41 v=TF   
+gcd_255_1_w255       deti  ic3 4835ms rss=64.4MB reach=- diam=- peak=- live=- bddvars=- v=TF   
+gcd_255_1_w255       detn  bdd 59ms rss=31.2MB reach=- diam=- peak=- live=- bddvars=- v=   file /tmp/bench_ol_det/gcd_255_1_w255.detn.bdd.smv: line 41: cannot assign value -128 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_255_1_w255.detn.bdd.cmd'
+gcd_255_1_w255       detn  ic3 56ms rss=31.3MB reach=- diam=- peak=- live=- bddvars=- v=   file /tmp/bench_ol_det/gcd_255_1_w255.detn.ic3.smv: line 41: cannot assign value -128 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_255_1_w255.detn.ic3.cmd'
+gcd_1000_1_w1023     deti  bdd 97197ms rss=208.5MB reach=2999 diam=2999 peak=3982734 live=3838348 bddvars=49 v=TF   
+gcd_1000_1_w1023     detn  bdd 162ms rss=32.4MB reach=- diam=- peak=- live=- bddvars=- v=   file /tmp/bench_ol_det/gcd_1000_1_w1023.detn.bdd.smv: line 41: cannot assign value -512 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_1000_1_w1023.detn.bdd.cmd'
+ 2:33  up 9 days, 17:50, 3 users, load averages: 6.65 8.98 18.89

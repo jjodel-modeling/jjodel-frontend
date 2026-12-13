@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-0146
 Chat: C-2026-12-13-0108
 Front: object-layer
 Lane: discovery (read-only plus measurements under `docs/discovery/`; no source change)
-Status: da eseguire
+Status: eseguito
 Depends: P-2026-12-13-0115 (JjSem efficiency discovery, merged)
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 01:14 («se le domande hanno una raccomandazione procedi»), adopting question 2 of the report
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).

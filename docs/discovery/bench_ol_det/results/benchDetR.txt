@@ -1,0 +1,13 @@
+ 2:34  up 9 days, 17:50, 3 users, load averages: 5.58 8.50 18.37
+count1000            detr  bdd 338ms rss=34.8MB reach=2002 diam=2002 peak=57232 live=13220 bddvars=25 v=TF   
+count1000            detr  ic3 19312ms rss=47.4MB reach=- diam=- peak=- live=- bddvars=- v=TF   
+gcd_255_1_w255       detr  bdd 691ms rss=37.8MB reach=764 diam=764 peak=131838 live=99861 bddvars=39 v=TF   
+gcd_255_1_w255       detr  ic3 4773ms rss=61.5MB reach=- diam=- peak=- live=- bddvars=- v=TF   
+gcd_1000_1_w1023     detr  bdd 38096ms rss=119.5MB reach=2999 diam=2999 peak=1603518 live=1479117 bddvars=47 v=TF   
+count1000            gen   reach 122ms rss=34.3MB reach=2002 diam=2002 peak=- live=- bddvars=- v= set=2002:e2b38b870edabf30  
+count1000            det   reach 164ms rss=34.4MB reach=2002 diam=2002 peak=- live=- bddvars=- v= set=2002:e2b38b870edabf30  
+gcd_255_1_w255       gen   reach 435ms rss=36.2MB reach=764 diam=764 peak=- live=- bddvars=- v= set=764:378708b1f733975e  
+gcd_255_1_w255       det   reach 1465ms rss=41.0MB reach=764 diam=764 peak=- live=- bddvars=- v= set=764:378708b1f733975e  
+gcd_1000_1_w1023     gen   reach 31483ms rss=105.7MB reach=2999 diam=2999 peak=- live=- bddvars=- v= set=2999:23ac9a17c6927817  
+gcd_1000_1_w1023     det   reach 110168ms rss=155.2MB reach=2999 diam=2999 peak=- live=- bddvars=- v= set=2999:23ac9a17c6927817  
+ 2:38  up 9 days, 17:55, 3 users, load averages: 4.61 6.51 14.93

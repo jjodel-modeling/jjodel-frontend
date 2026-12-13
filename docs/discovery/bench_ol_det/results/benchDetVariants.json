@@ -1,0 +1,132 @@
+[
+ {
+  "id": "count1000",
+  "side": "deti",
+  "engine": "bdd",
+  "ms": 536.224125,
+  "exit": 0,
+  "rssMB": 35.34375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "reachable": 2002,
+  "diameter": 2002,
+  "peakNodes": 70518,
+  "peakLive": 15536,
+  "bddVars": 27,
+  "runs": 3
+ },
+ {
+  "id": "count1000",
+  "side": "deti",
+  "engine": "ic3",
+  "ms": 30148.460541,
+  "exit": 0,
+  "rssMB": 65.984375,
+  "verdicts": [
+   {
+    "p": "(count_pc = done -> count_i = 1000)",
+    "holds": true
+   },
+   {
+    "p": "count_i < 1000",
+    "holds": false
+   }
+  ],
+  "runs": 1
+ },
+ {
+  "id": "count1000",
+  "side": "detn",
+  "engine": "bdd",
+  "ms": 79.85354099999677,
+  "exit": 255,
+  "rssMB": 31.734375,
+  "verdicts": [],
+  "error": "file /tmp/bench_ol_det/count1000.detn.bdd.smv: line 31: cannot assign value 1001 to variable count_i | aborting 'source /tmp/bench_ol_det/count1000.detn.bdd.cmd'",
+  "runs": 1
+ },
+ {
+  "id": "count1000",
+  "side": "detn",
+  "engine": "ic3",
+  "ms": 75.85758300000089,
+  "exit": 255,
+  "rssMB": 31.734375,
+  "verdicts": [],
+  "error": "file /tmp/bench_ol_det/count1000.detn.ic3.smv: line 31: cannot assign value 1001 to variable count_i | aborting 'source /tmp/bench_ol_det/count1000.detn.ic3.cmd'",
+  "runs": 1
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "deti",
+  "engine": "bdd",
+  "ms": 974.4867080000004,
+  "exit": 0,
+  "rssMB": 44.703125,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "reachable": 764,
+  "diameter": 764,
+  "peakNodes": 285138,
+  "peakLive": 247836,
+  "bddVars": 41,
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "deti",
+  "engine": "ic3",
+  "ms": 4835.411541999994,
+  "exit": 0,
+  "rssMB": 64.375,
+  "verdicts": [
+   {
+    "p": "(gcd_pc = done -> (gcd_a = 1 & gcd_b = 1))",
+    "holds": true
+   },
+   {
+    "p": "!(gcd_pc = done)",
+    "holds": false
+   }
+  ],
+  "runs": 3
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detn",
+  "engine": "bdd",
+  "ms": 58.68099999999686,
+  "exit": 255,
+  "rssMB": 31.234375,
+  "verdicts": [],
+  "error": "file /tmp/bench_ol_det/gcd_255_1_w255.detn.bdd.smv: line 41: cannot assign value -128 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_255_1_w255.detn.bdd.cmd'",
+  "runs": 1
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "side": "detn",
+  "engine": "ic3",
+  "ms": 55.88762500000303,
+  "exit": 255,
+  "rssMB": 31.3125,
+  "verdicts": [],
+  "error": "file /tmp/bench_ol_det/gcd_255_1_w255.detn.ic3.smv: line 41: cannot assign value -128 to variable gcd_a | aborting 'source /tmp/bench_ol_det/gcd_255_1_w255.detn.ic3.cmd'",
+  "runs": 1
+ }
+]
