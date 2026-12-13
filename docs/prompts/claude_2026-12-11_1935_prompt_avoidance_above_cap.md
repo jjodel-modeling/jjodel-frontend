@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-11-1935
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: Phase 1 eseguita
+Status: eseguito 2026-12-12 · lane full · Phase 1 c553784e8 · Phase 2 85ecb141d (visual GO owed) · log entry in docs/log-inbox/maintenance.md
 Depends: lane-gap-nesting merged (c333a3e13)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-11 12:09 (separate lane for the cap)
 

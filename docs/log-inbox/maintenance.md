@@ -112,3 +112,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: GO by Alfonso 2026-12-11 18:49 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-lane-gap-nesting
 **Notes**: Real code equals the Phase 1 prototype (nest16, shift <= 9) on 24 scenes. Crossings 1618 -> 1574, pairs < 8 px 420 -> 370 (non-grid 29 -> 6); grid10 63 -> 62, grid40 1204 -> 1170, grid20 305 -> 306 (+1, measured in Phase 1); x300 one more short end (3 -> 4) with crossings 4 -> 1. Bench grid10 warm 3.02..3.27 ms vs 3.10..3.39. The test names in the two grid tests still say 1204.
 **Prompt document name**: 2026-12-11 10:50
+
+## 2026-12-12 — fix: node avoidance above the 10-node cap (P-2026-12-11-1935)
+**Prompt**: `claude_2026-12-11_1935_prompt_avoidance_above_cap.md`, Phase 2 on the chat GO (C-2026-12-10-1316, 01:05): design of report §4 (`c553784e8`), acceptance of §6, Q1-Q4 as recommended.
+**Files touched**: `85ecb141d`: `frontend/src/components/editor-v2/utils/edgeUtils.ts` (A* + local set + memo above AVOID_MAX_RECTS); `utils/edgeLanes.ts` (optional `rects`, body bounds 0.5 px); `EditorV2.tsx` (same boxes to `computeLaneShifts`); `utils/approachSideSwitch.ts` (comment only); `utils/__tests__/avoidAboveCap.test.ts` and `avoidAboveCap.perf.test.ts` (new); three grid40 re-pins. This entry and the prompt Status, uncommitted (RC-17).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. Nine files in the code commit, all in the list the GO confirmed (RC-11); the bounds case planned for `edgeLanes.test.ts` went into the new test file, so that file is untouched.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile: no on-screen check in this lane; owed on the trunk after merge (RC-17)
+**Notes**: 0 edges through a body on grid20/40, mm30/40, p12sw. grid40 crossings 1583 (app path), 1593 in the 3 re-pinned tests (lanes without boxes). A* = Dijkstra on 201/202 blocked edges, 1 equal-cost tie. grid40 cold 12.8-25.8, warm 3.6-6.3, drag 11.4-16.8 ms at load 14-50. Region-check mutant survives the grid40 move test, killed by the synthetic one. dataManagerPicker red on the clean tip too.
+**Prompt document name**: 2026-12-11 19:35
