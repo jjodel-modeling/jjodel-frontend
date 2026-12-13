@@ -367,7 +367,10 @@ describe('lane-run start', () => {
         expect(c.args).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions', '--effort', 'high']);
         expect(c.cwd).toBe(l.worktree);
         expect(c.stdin).toContain(`Prompt-ID: ${ID}`);
-        expect(c.path.split(':')[0]).toBe(dirname(process.execPath));
+        // The engine of the tree (P-2026-12-13-1301), recorded in engine.txt, not the node that ran the suite.
+        const engine = /\((\/[^)]+)\)/.exec(readFileSync(join(laneDir(l), 'engine.txt'), 'utf8'));
+        expect(engine).not.toBeNull();
+        expect(c.path.split(':')[0]).toBe(dirname(engine![1]));
     });
 
     test('kills "go-ahead not passed", "go-ahead passed by default": without the flag the child has no JJODEL_CRITICAL_ZONE_GOAHEAD, with it the variable is the Prompt-ID and goahead.txt records it', () => {

@@ -352,10 +352,20 @@
  * variable forces a draw. A resume passes no --model: the
  * session keeps its own (measured, report of P-2026-09-27-2330, 7.1). `claude` is
  * looked up on the PATH, then in
- * ~/.local/bin; the child's PATH starts with the directory of the node running
- * this script, so the lane's own gates do not meet the node 16 of a bare shell.
+ * ~/.local/bin. One engine (P-2026-12-13-1301): start, resume, handoff, go,
+ * merge, probe, chain and the two workers run under the node the tree's .nvmrc
+ * declares, by major, looked up in the nvm versions ($NVM_DIR, else ~/.nvm),
+ * newest first, then Homebrew's node@<major> and node, then the PATH; a lane-run
+ * on another major re-execs under it once, and refuses when none is installed.
+ * --engine <path> overrides the lookup. The engine is printed in one line
+ * `engine: node vX.Y.Z (<path>)` (the workers excepted), written to the lane's
+ * engine.txt at every launch, shown by status <id>, put first on every child's
+ * PATH (sessions, workers, gates) and passed to descendants in LANE_RUN_ENGINE,
+ * so a worker or a lane-run inside a session keeps it, override included.
+ * LANE_RUN_NVMRC stands in for the .nvmrc and LANE_RUN_HOMEBREW for the
+ * Homebrew prefixes (the tests).
  * LANE_RUN_NOW=YYYY-MM-DDTHH:mm stands in for the clock (the tests), and
- * LANE_RUN_NPM for the npm of the gates (else the one beside this node), and
+ * LANE_RUN_NPM for the npm of the gates (else the one beside the engine), and
  * LANE_RUN_LIGHT_MODEL for LIGHT_MODEL (empty or `null`: no light model), and
  * LANE_RUN_GATES for the gates/ folder of the two CLIs of the injection, and
  * LANE_RUN_BOARD_PLIST, LANE_RUN_LAUNCHCTL, LANE_RUN_BOARD_URL and
@@ -368,7 +378,8 @@
  * Exit codes: 0 done, 1 the launched session failed to start (a probe's
  * server failed to serve), 2 refused; probe exits with the probe's own code.
  *
- * Run by: ~/.local/bin/node <tree>/frontend/scripts/lane-run.mjs <command> ...
+ * Run by: node <tree>/frontend/scripts/lane-run.mjs <command> ... [--engine <path>]
+ * (any node: the engine of the tree takes over, see above)
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -454,6 +465,159 @@ function refuse(message) {
 
 const lanesRoot = () => process.env.JJODEL_LANES || join(homedir(), '.jjodel-lanes');
 
+// One node engine for lanes and gates (P-2026-12-13-1301). The engine of the tree
+// is the major of its .nvmrc, mapped to an installed binary by engineCandidates;
+// --engine <path> overrides it. A command that runs children (ENGINE_COMMANDS)
+// whose own node is not the engine re-execs under it once (LANE_RUN_ENGINE_HOP)
+// and hands it to every descendant in LANE_RUN_ENGINE, so a worker, a chain's
+// merge or a lane-run inside a session keeps it, override included.
+const ENGINE_COMMANDS = ['start', 'resume', 'handoff', 'go', 'merge', 'probe', 'direct-run', 'chain', 'chain-run'];
+// The workers print events only on stdout: no engine line.
+const ENGINE_WORKERS = ['direct-run', 'chain-run'];
+// What runs the children of this process: the running node until engineSetup settles it.
+let ENGINE = { path: process.execPath, version: process.version, override: false, declared: null };
+
+const majorOf = (v) => {
+    const m = /^v?(\d+)(?:\.|$)/.exec(String(v).trim());
+    return m ? Number(m[1]) : null;
+};
+
+const cmpVersion = (a, b) => {
+    const x = String(a).replace(/^v/, '').split('.').map(Number);
+    const y = String(b).replace(/^v/, '').split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
+};
+
+/** The .nvmrc of this script's tree (LANE_RUN_NVMRC stands in for its path): its text, null without one or for an alias such as `lts/*`. */
+function declaredEngine() {
+    const text = readTrim(process.env.LANE_RUN_NVMRC || join(REPO, '.nvmrc'));
+    return majorOf(text) === null ? null : text;
+}
+
+const nvmVersionsDir = () => join(process.env.NVM_DIR || join(homedir(), '.nvm'), 'versions', 'node');
+const homebrewPrefixes = () => (process.env.LANE_RUN_HOMEBREW ?? '/opt/homebrew:/usr/local').split(delimiter).filter(Boolean);
+
+/**
+ * The binaries that may be node <major>, in lookup order: the nvm versions of
+ * that major ($NVM_DIR, else ~/.nvm), newest first; Homebrew's node@<major>, then
+ * its node (LANE_RUN_HOMEBREW, a PATH-like list of prefixes, else /opt/homebrew
+ * and /usr/local); then every node on the PATH. findEngine keeps the first whose
+ * --version has the major.
+ */
+function engineCandidates(major) {
+    const out = [];
+    let versions = [];
+    try {
+        versions = readdirSync(nvmVersionsDir()).filter((d) => majorOf(d) === major);
+    } catch {
+        versions = [];
+    }
+    versions.sort((a, b) => cmpVersion(b, a));
+    for (const d of versions) out.push(join(nvmVersionsDir(), d, 'bin', 'node'));
+    for (const p of homebrewPrefixes()) out.push(join(p, 'opt', 'node@' + major, 'bin', 'node'));
+    for (const p of homebrewPrefixes()) out.push(join(p, 'opt', 'node', 'bin', 'node'));
+    for (const d of (process.env.PATH || '').split(delimiter)) if (d) out.push(join(d, 'node'));
+    return [...new Set(out)];
+}
+
+/** `<bin> --version` (vX.Y.Z), or null when it is not an executable that answers it. */
+function engineVersion(bin) {
+    if (!isExecutable(bin)) return null;
+    const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10000 });
+    const v = r.status === 0 ? String(r.stdout || '').trim().split(/\s+/)[0] : '';
+    return /^v\d+\.\d+\.\d+/.test(v) ? v : null;
+}
+
+function findEngine(major) {
+    for (const bin of engineCandidates(major)) {
+        const version = engineVersion(bin);
+        if (version && majorOf(version) === major) return { path: bin, version };
+    }
+    return null;
+}
+
+function sameBinary(a, b) {
+    try {
+        return realpathSync(a) === realpathSync(b);
+    } catch {
+        return resolve(a) === resolve(b);
+    }
+}
+
+/** The engine as status, engine.txt and the start line print it. */
+function engineLine() {
+    const e = ENGINE;
+    const tail = e.override ? '; --engine override' + (e.declared ? ', .nvmrc ' + e.declared : '') : e.declared ? '' : '; no .nvmrc, the running node';
+    return 'node ' + e.version + ' (' + e.path + ')' + tail;
+}
+
+/**
+ * `--engine <path>` taken out of argv; for a command of ENGINE_COMMANDS, ENGINE
+ * settled (the flag, else an inherited LANE_RUN_ENGINE, else the .nvmrc major
+ * when the running node has another, else the running node), handed to the
+ * descendants in LANE_RUN_ENGINE, and one `engine:` line printed. launch, probe
+ * and chain put its directory first on the PATH of what they spawn; the gates of
+ * the worker inherit that PATH. Returns { argv }, or { code } after a re-exec under the engine.
+ */
+function engineSetup(argv) {
+    const rest = [...argv];
+    const at = rest.indexOf('--engine');
+    let flag = null;
+    if (at !== -1) {
+        flag = rest[at + 1];
+        if (!flag || flag.startsWith('--')) refuse('--engine needs the path of a node binary');
+        rest.splice(at, 2);
+    }
+    if (!ENGINE_COMMANDS.includes(rest[0])) {
+        if (flag !== null) refuse('--engine applies to ' + ENGINE_COMMANDS.filter((c) => !ENGINE_WORKERS.includes(c)).join(', ') + ' only');
+        return { argv: rest };
+    }
+    const env = process.env;
+    const hop = env.LANE_RUN_ENGINE_HOP === '1';
+    delete env.LANE_RUN_ENGINE_HOP;
+    const declared = declaredEngine();
+    let want;
+    if (flag !== null) {
+        const path = resolve(flag);
+        const version = engineVersion(path);
+        if (!version) refuse('--engine ' + flag + ': not an executable node that answers --version');
+        want = { path, version, override: true };
+    } else if (env.LANE_RUN_ENGINE) {
+        want = { path: env.LANE_RUN_ENGINE, version: env.LANE_RUN_ENGINE_VERSION || null, override: env.LANE_RUN_ENGINE_OVERRIDE === '1' };
+    } else if (declared !== null && majorOf(process.version) !== majorOf(declared)) {
+        const found = findEngine(majorOf(declared));
+        if (!found) {
+            refuse('node ' + majorOf(declared) + ' (.nvmrc ' + declared + ') is not installed: looked in ' + nvmVersionsDir() + ', ' +
+                homebrewPrefixes().map((p) => join(p, 'opt', 'node@' + majorOf(declared))).join(', ') + ', Homebrew node and the PATH; install it or pass --engine <path>');
+        }
+        want = { ...found, override: false };
+    } else {
+        want = { path: process.execPath, version: process.version, override: false };
+    }
+    if (!hop && !sameBinary(want.path, process.execPath)) {
+        /** @type {Record<string, string | undefined>} */
+        const childEnv = { ...env, LANE_RUN_ENGINE: want.path, LANE_RUN_ENGINE_HOP: '1' };
+        if (want.version) childEnv.LANE_RUN_ENGINE_VERSION = want.version;
+        else delete childEnv.LANE_RUN_ENGINE_VERSION;
+        if (want.override) childEnv.LANE_RUN_ENGINE_OVERRIDE = '1';
+        else delete childEnv.LANE_RUN_ENGINE_OVERRIDE;
+        const r = spawnSync(want.path, [SELF, ...rest], { stdio: 'inherit', env: childEnv });
+        if (r.error) refuse('the engine ' + want.path + ' did not start: ' + r.error.message);
+        return { code: r.status === null ? 1 : r.status };
+    }
+    // After a hop the binary may be a wrapper of another node: the version found by the lookup is the engine's.
+    const version = hop && want.version ? want.version : sameBinary(want.path, process.execPath) ? process.version : want.version;
+    ENGINE = { path: want.path, version, override: want.override, declared };
+    env.LANE_RUN_ENGINE = ENGINE.path;
+    env.LANE_RUN_ENGINE_VERSION = ENGINE.version;
+    if (ENGINE.override) env.LANE_RUN_ENGINE_OVERRIDE = '1';
+    else delete env.LANE_RUN_ENGINE_OVERRIDE;
+    // process.env.PATH stays as it came, for the lookups of this process (onPath); each spawn puts the engine first.
+    if (!ENGINE_WORKERS.includes(rest[0])) console.log('engine: ' + engineLine());
+    return { argv: rest };
+}
+
 function laneFiles(id) {
     const dir = join(lanesRoot(), id);
     return {
@@ -472,6 +636,7 @@ function laneFiles(id) {
         request: join(dir, 'request.md'),
         resolved: join(dir, 'resolved.txt'),
         runs: join(dir, 'runs.jsonl'),
+        engine: join(dir, 'engine.txt'),
     };
 }
 
@@ -571,7 +736,8 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
     if (existsSync(f.exit)) unlinkSync(f.exit);
     const stdin = closingInput(f, input, extra);
     keepInput(f, stdin);
-    const env = { ...process.env, PATH: dirname(process.execPath) + delimiter + (process.env.PATH || '') };
+    const env = { ...process.env, PATH: dirname(ENGINE.path) + delimiter + (process.env.PATH || '') };
+    writeFileSync(f.engine, engineLine() + '\n');
     env.JJODEL_LANE_LOG = f.log;
     env.JJODEL_LANE_LOG_FROM = String(existsSync(f.log) ? statSync(f.log).size : 0);
     env.JJODEL_LANES_DIR = lanesRoot();
@@ -1112,7 +1278,7 @@ const gatesDir = () => (process.env.LANE_RUN_GATES ? resolve(process.env.LANE_RU
 
 /** A gate CLI run the way its npm script runs it, from the worktree. */
 function gateCli(name, args, cwd) {
-    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', join(gatesDir(), name), ...args], {
+    const r = spawnSync(ENGINE.path, ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', join(gatesDir(), name), ...args], {
         cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     });
     return { status: r.status, out: r.stdout || '', err: (r.stderr || '') + (r.error ? r.error.message : '') };
@@ -1149,7 +1315,7 @@ for (const [, id, date] of text.matchAll(new RegExp(re, 'g'))) {
 process.stdout.write(JSON.stringify(ids));
 `;
     const input = JSON.stringify({ url: pathToFileURL(join(dirname(SELF), 'gates', 'decisions-query.ts')).href, file, text, re: ID_TOKEN.source });
-    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', '--input-type=module', '-e', scan], {
+    const r = spawnSync(ENGINE.path, ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', '--input-type=module', '-e', scan], {
         input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     });
     let ids = null;
@@ -1752,6 +1918,7 @@ function status(idArg, rest) {
     }
     console.log('elapsed: ' + s.minutes + ' min, limit ' + limit + ' min');
     console.log('session: ' + (readTrim(f.session) || '-'));
+    console.log('engine: ' + (readTrim(f.engine) || '-'));
     for (const line of runLines(f)) console.log(line);
     console.log('log: ' + f.log);
     trackCard(id, { limit });
@@ -2001,13 +2168,13 @@ async function probe(rest) {
     const configArg = option(rest, '--config');
     const config = configArg !== null ? existingPath(configArg, frontend, 'vite config') : join(frontend, 'scripts', 'smoke', '_tmp_lane_vite_' + port + '.config.ts');
     if (portInUse(port)) refuse('port ' + port + ' is in use (lsof): pick another');
-    const npx = onPath('npx', [join(dirname(process.execPath), 'npx')]);
-    if (!npx) refuse('npx is neither on the PATH nor beside ' + process.execPath);
+    const npx = onPath('npx', [join(dirname(ENGINE.path), 'npx')]);
+    if (!npx) refuse('npx is neither on the PATH nor beside ' + ENGINE.path);
 
     if (!existsSync(config)) writeFileSync(config, probeConfig(port));
     mkdirSync(folder, { recursive: true });
     const log = join(folder, 'probe-' + basename(probeFile, extname(probeFile)) + '.log');
-    const env = { ...process.env, PATH: dirname(process.execPath) + delimiter + (process.env.PATH || '') };
+    const env = { ...process.env, PATH: dirname(ENGINE.path) + delimiter + (process.env.PATH || '') };
     const viteOut = openSync(join(folder, 'vite-' + port + '.log'), 'a');
     const vite = spawn(npx, ['vite', '--config', config, '--port', String(port), '--strictPort'], {
         cwd: frontend, env, detached: true, stdio: ['ignore', viteOut, viteOut],
@@ -2601,14 +2768,14 @@ const GATES = ['typecheck', 'typecheck:scripts', 'vitest', 'build', 'check:docs'
 const MARKER = 31;
 const isTest = (p) => /\.test\.tsx?$/.test(p);
 
-/** The npm of the gates: LANE_RUN_NPM (the tests), else the one beside this node, else the PATH's. */
+/** The npm of the gates: LANE_RUN_NPM (the tests), else the one beside the engine, else the PATH's. */
 function findNpm() {
     const v = (process.env.LANE_RUN_NPM || '').trim();
     if (v) return v;
-    const beside = join(dirname(process.execPath), 'npm');
+    const beside = join(dirname(ENGINE.path), 'npm');
     if (isExecutable(beside)) return beside;
     const found = onPath('npm');
-    if (!found) throw new Error('npm is neither beside ' + process.execPath + ' nor on the PATH');
+    if (!found) throw new Error('npm is neither beside ' + ENGINE.path + ' nor on the PATH');
     return found;
 }
 
@@ -2962,7 +3129,7 @@ function mergeDirect({ o, m, id, when, file, parked, rel, values, direct, messag
     };
     writeFileSync(join(f.dir, 'direct.json'), JSON.stringify(plan, null, 1) + '\n');
     closeSync(openSync(f.log, 'a'));
-    launch(f, process.execPath, o.top, '/dev/null', [SELF, 'direct-run', id]);
+    launch(f, ENGINE.path, o.top, '/dev/null', [SELF, 'direct-run', id]);
     console.log('direct: worker started, lane folder ' + f.dir);
     console.log('log: ' + f.log);
     return 0;
@@ -3414,8 +3581,8 @@ function chain(rest) {
         id, worktree: top, branch, state: 'running', position: 0, created: Date.now(), limit: o.limit, chat: o.chat, tier: o.tier, noDraw: o.noDraw, effort: o.effort,
         request: o.request ? cf.request : null, lanes, mergeAfter: into ? { into, state: 'queued' } : null, stoppedAt: null, supervisor: null,
     });
-    const env = { ...process.env, PATH: dirname(process.execPath) + delimiter + (process.env.PATH || '') };
-    const child = spawn('/bin/sh', ['-c', 'nohup "$@" >> "$0" 2>&1', cf.log, process.execPath, SELF, 'chain-run', id], {
+    const env = { ...process.env, PATH: dirname(ENGINE.path) + delimiter + (process.env.PATH || '') };
+    const child = spawn('/bin/sh', ['-c', 'nohup "$@" >> "$0" 2>&1', cf.log, ENGINE.path, SELF, 'chain-run', id], {
         cwd: top, env, detached: true, stdio: 'ignore',
     });
     child.unref();
@@ -3507,7 +3674,7 @@ async function chainRun(id) {
         const tree = worktrees(c.worktree).find((w) => w.branch === c.mergeAfter.into);
         if (!tree) return stop(null, 'merge after: ' + c.mergeAfter.into + ' has no worktree');
         // Parked on a fallback, never launched: the chat decides (question 11 of the report).
-        const r = spawnSync(process.execPath, [SELF, 'merge', c.branch, '--into', c.mergeAfter.into, '--direct', ...(c.chat ? ['--chat', c.chat] : [])], {
+        const r = spawnSync(ENGINE.path, [SELF, 'merge', c.branch, '--into', c.mergeAfter.into, '--direct', ...(c.chat ? ['--chat', c.chat] : [])], {
             cwd: tree.path, encoding: 'utf8',
         });
         const out = (r.stdout || '') + (r.stderr || '');
@@ -3997,7 +4164,9 @@ async function monitor(rest) {
 }
 
 async function main(argv) {
-    const [command, ...rest] = argv;
+    const setup = engineSetup(argv);
+    if (setup.code !== undefined) return setup.code;
+    const [command, ...rest] = setup.argv;
     if (command === 'monitor') return monitor(rest);
     if (command === 'start') return start(rest[0], rest[1], rest.slice(2));
     if (command === 'resume' && rest[0] === '--fresh') {
