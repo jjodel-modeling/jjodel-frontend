@@ -949,9 +949,20 @@ const paren = (cs: readonly Chunk[], top: boolean): Chunk[] => (top ? [...cs] : 
  * The bounds the printed form of an assignment implies (R-TXT-62): `one` a required value, `opt` a value under `[ ]` or
  * one alternative of several, `many` a repetition or a list.
  */
-type Implied = 'one' | 'opt' | 'many';
+type Implied = 'one' | 'opt' | 'many' | 'some';
 
-const IMPLIED: Readonly<Record<Implied, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 } };
+/** `some`: one or more, `f+=X {f+=X}` (R-TXT-118 slice 3). */
+const IMPLIED: Readonly<Record<Implied, FeatureBounds>> = { one: { lower: 1, upper: 1 }, opt: { lower: 0, upper: 1 }, many: { lower: 0, upper: -1 }, some: { lower: 1, upper: -1 } };
+
+/** Bounds exactly one or more, 1..*. */
+const oneOrMore = (b: FeatureBounds | undefined): boolean => b?.lower === 1 && b.upper < 0;
+
+/** The bounds of a repetition's own assignment, through its sequence (`{"each" f+=X ";"}`). */
+const starBounds = (n: Extract<GrammarNode, { t: 'star' }>): FeatureBounds | undefined => {
+    const own = (x: GrammarNode): FeatureBounds | undefined =>
+        (x.t === 'seq' ? x.items.map(own).find(b => b !== undefined) : x.t === 'assign' && x.feat === n.feat ? x.bounds : undefined);
+    return n.where || n.feat === undefined ? undefined : own(n.item);
+};
 
 const boundsText = (b: FeatureBounds): string => {
     const upper = b.upper < 0 ? '*' : String(b.upper);
@@ -993,7 +1004,15 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
             if (inner.length === 1 && inner[0].t === 'star') return nodeText(inner[0], false, inOpt, quiet);
             return ['[', ...nodeText(n.item, true, inOpt, quiet), `]${n.derive ? ` (* else name = ${n.derive.source} *)` : ''}`];
         }
-        case 'star': return ['{', ...nodeText(n.item, true, 'many', quiet), '}'];
+        case 'star': {
+            // R-TXT-118 slice 3 (P-2026-12-13-0608): a repetition of bounds 1..*, met where its part prints bare, prints
+            // one or more, `f+=X {f+=X}`, its item twice with no bound; other bounds keep `{f+=X (* 2..5 *)}`.
+            if (ctx === 'one' && !bracketedParts && oneOrMore(starBounds(n))) {
+                const item = nodeText(n.item, true, 'some', quiet);
+                return [...item, ' {', ...item, '}'];
+            }
+            return ['{', ...nodeText(n.item, true, 'many', quiet), '}'];
+        }
         case 'alt': return paren(joined(n.alts.map(x => nodeText(x, false, ctx === 'one' ? 'opt' : ctx, quiet)), ' | '), top);
         case 'kw': case 'p': return [quoted(n.text, n.src)];
         case 'tok': return [n.terminal];
@@ -1006,6 +1025,15 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
         }
         case 'list': {
             const item = nodeText(n.item, false, 'many', true);
+            // R-TXT-118 slice 3: a list of bounds 1..*, where its part prints bare, is one or more, `"[" x {"," x} "]"`.
+            if (ctx === 'one' && !bracketedParts && oneOrMore(n.bounds)) {
+                const comment = quiet ? '' : featureComment(n.item.t === 'assign' ? n.item.item : n.item, n.bounds, 'some');
+                // Unparenthesised, the comment goes on the first assignment, where the import reads it
+                // (`"[" rs+=REF (* A *) {"," rs+=REF} "]"`); in a group, after the group.
+                const first = top && comment ? [...item, comment] : item;
+                const s: Chunk[] = [quoted(n.open, styleSrc('list.open')), ' ', ...first, ' {', quoted(n.separator, styleSrc('list.separator')), ' ', ...item, '} ', quoted(n.close, styleSrc('list.close'))];
+                return [...paren(s, top), ...(comment && !top ? [comment] : [])];
+            }
             const s: Chunk[] = [quoted(n.open, styleSrc('list.open')), ' [', ...item, ' {', quoted(n.separator, styleSrc('list.separator')), ' ', ...item, '}] ', quoted(n.close, styleSrc('list.close'))];
             // A list prints its item twice: the comment comes once, after the list (R-TXT-61).
             const comment = quiet ? '' : featureComment(n.item.t === 'assign' ? n.item.item : n.item, n.bounds, 'many');
@@ -1164,7 +1192,7 @@ function ebnfChunks(g: ConcreteGrammar): Chunk[] {
     return joined(lines, '\n');
 }
 
-/** `bracketed`: a required part prints `[f=X (* 1 *)]`, the form of the texts stored before R-TXT-118 (R-TXT-119). */
+/** `bracketed`: a required part prints `[f=X (* 1 *)]`, and a repetition of bounds 1..* `["ps" {ps+=P (* 1..* *)}]`, the form of the texts stored before R-TXT-118 (R-TXT-119). */
 export interface EbnfPrintOptions {
     readonly bracketed?: boolean;
 }
