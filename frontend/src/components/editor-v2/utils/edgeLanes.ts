@@ -23,7 +23,7 @@
  * Puro: niente React, niente ReactFlow, niente DOM.
  */
 
-import { applyWaypoints, avoidNodeRects, computeManhattanPath, getNodeRect, getSideFromHandle, MIN_APPROACH_RUN, parsePathPoints } from './edgeUtils';
+import { applyWaypoints, avoidNodeRects, computeManhattanPath, getNodeRect, getSideFromHandle, MIN_APPROACH_RUN, parsePathPoints, treeConnectorPolylines, type NodeRect } from './edgeUtils';
 import { computeHandlePositionForNode } from './handlePosition';
 import { applyBundleSpread } from '../edges/bundleSpread';
 import type { NodePosition } from './portDistribution';
@@ -75,6 +75,13 @@ export const LANE_APPROACH_RUN = MIN_APPROACH_RUN;
  * contino come «nello stesso corridoio». Sotto questa misura si sfiorano soltanto.
  */
 const LANE_MIN_OVERLAP = 8;
+
+/**
+ * Approach run, in px, a segment keeps from its anchor when it runs beside a tree segment
+ * (P-2026-12-13-1345). A tree's gap is often too narrow for LANE_APPROACH_RUN on both ends
+ * and LANE_MIN_GAP from the bar (discovery_2026-12-13_tree_corridor_overlaps.md §3.2).
+ */
+export const LANE_TREE_APPROACH_RUN = 8;
 
 /**
  * Quanto l'ancora resa sta **fuori** dal bordo del nodo.
@@ -130,12 +137,19 @@ export interface LaneSegment {
      */
     turnLo?: number;
     turnHi?: number;
+    /** A segment of a drawn inheritance tree (bar, trunk or branch): fixed, never shifted. */
+    tree?: boolean;
 }
 
 /** Polilinea di un arco, come la catena automatica la produce. */
 export interface LaneEdge {
     id: string;
     points: Point[];
+    /**
+     * A drawn inheritance tree, not an edge (P-2026-12-13-1345): every segment is a fixed
+     * occupant the edges keep clear of, and none is ever shifted.
+     */
+    tree?: boolean;
 }
 
 /** Lo scostamento di un segmento, nella forma che `applyWaypoints` sa applicare. */
@@ -171,7 +185,24 @@ const axis = (a: Point, b: Point) => ({
  */
 export function collectLaneSegments(edges: LaneEdge[], rects?: LaneRect[]): LaneSegment[] {
     const out: LaneSegment[] = [];
+    // Tree occupants first (P-2026-12-13-1345): the whole drawn tree, every segment fixed.
     for (const e of edges) {
+        if (!e.tree) continue;
+        for (let i = 1; i < e.points.length; i++) {
+            const a = e.points[i - 1], b = e.points[i];
+            const { horizontal, length } = axis(a, b);
+            if (length < 1) continue;
+            out.push({
+                edgeId: e.id, segmentIndex: -1, horizontal, at: horizontal ? a.y : a.x,
+                from: horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y),
+                to: horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y),
+                fixed: true, tree: true,
+            });
+        }
+    }
+    const treeSegs = out.slice();
+    for (const e of edges) {
+        if (e.tree) continue;
         const pts = e.points;
         if (pts.length < 2) continue;
         const nSeg = pts.length - 1;
@@ -209,11 +240,17 @@ export function collectLaneSegments(edges: LaneEdge[], rects?: LaneRect[]): Lane
             // accorcia oltre, ma non gli si chiede di crescere.
             let minOffset = -Infinity;
             let maxOffset = Infinity;
+            // Beside a tree segment the approach run may shrink to LANE_TREE_APPROACH_RUN,
+            // so the segment can leave the tree's corridor (P-2026-12-13-1345).
+            const lo0 = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+            const hi0 = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+            const nearTree = treeSegs.some((t) => t.horizontal === horizontal && Math.abs(t.at - at) < LANE_MIN_GAP
+                && Math.min(t.to, hi0) - Math.max(t.from, lo0) >= LANE_MIN_OVERLAP);
             const limit = (anchor: Point, joint: Point) => {
                 const coord = horizontal ? 'y' as const : 'x' as const;
                 const run = Math.abs(joint[coord] - anchor[coord]);
                 if (run < 0.5) return;
-                const floor = Math.min(LANE_APPROACH_RUN, run);
+                const floor = Math.min(nearTree ? LANE_TREE_APPROACH_RUN : LANE_APPROACH_RUN, run);
                 // `at` deve restare dalla parte in cui sta ora, ad almeno `floor`.
                 if (joint[coord] > anchor[coord]) minOffset = Math.max(minOffset, anchor[coord] + floor - at);
                 else maxOffset = Math.min(maxOffset, anchor[coord] - floor - at);
@@ -371,6 +408,33 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
         const inRange = (d: number) => !feasible || (d >= lo - 1e-6 && d <= hi + 1e-6);
 
         let delta = base;
+        // Beside a tree (P-2026-12-13-1345) the rungs skip the fixed occupants one by one
+        // instead of moving as a block: a bar spans the whole corridor, so no block shift
+        // clears it. Each rung climbs from its lower bound to the first position clear of
+        // every fixed occupant it overlaps, and the next rung starts LANE_STEP above it.
+        // When a rung runs past its upper bound the corridor keeps the block placement.
+        if (fixed.some((f) => f.tree) && blocked(base)) {
+            const clash = (y: number, s: LaneSegment) => fixed.some((f) => Math.abs(y - f.at) < LANE_MIN_GAP && overlaps(s, f));
+            const lo0 = Math.min(...movable.map((s) => s.at + (s.minOffset ?? -Infinity)));
+            const pos: number[] = [];
+            let ok = Number.isFinite(lo0);
+            let y = Math.max(lo0, centre - span / 2 - LANE_STEP * fixed.length);
+            for (let k = 0; ok && k < movable.length; k++) {
+                const s = movable[k];
+                y = Math.max(y, s.at + (s.minOffset ?? -Infinity));
+                for (let guard = 0; clash(y, s) && guard < 64; guard++) y += 1;
+                if (y > s.at + (s.maxOffset ?? Infinity) + 1e-6) ok = false;
+                pos.push(y);
+                y += LANE_STEP;
+            }
+            if (ok) {
+                movable.forEach((s, k) => {
+                    const offset = pos[k] - s.at;
+                    if (Math.abs(offset) > 0.01) push(s.edgeId, { segmentIndex: s.segmentIndex, offset });
+                });
+                continue;
+            }
+        }
         if (blocked(base)) {
             // Si prova a scostare tutta la scala, un passo alla volta e alternando i
             // due versi: vince il primo che libera, cioe' il piu' vicino.
@@ -427,6 +491,8 @@ export interface LaneInputEdge {
     sourceHandle?: string | null;
     targetHandle?: string | null;
     type?: string | null;
+    /** The edge's data, read only for the pinned anchors that keep an edge out of a tree. */
+    data?: unknown;
 }
 
 /**
@@ -448,9 +514,37 @@ export function laneEdgesFromLayout(
     edges: LaneInputEdge[],
     positions: Map<string, NodePosition>,
     rects: Array<{ x: number; y: number; width: number; height: number }>,
+    treeRects?: NodeRect[],
 ): LaneEdge[] {
     const out: LaneEdge[] = [];
+    // With `treeRects` (P-2026-12-13-1345) the inheritance edges of a tree are not lane
+    // edges: they are drawn as one tree, whose trunk, bar and branches enter as fixed
+    // occupants. `treeRects` are the boxes the branch detours go around, with ids and types.
+    const grouped = new Set<string>();
+    if (treeRects) {
+        const anchorOf = (e: LaneInputEdge, role: 'source' | 'target'): Point | undefined => {
+            const nodeId = role === 'source' ? e.source : e.target;
+            const handle = role === 'source' ? e.sourceHandle : e.targetHandle;
+            const n = positions.get(nodeId);
+            const w = n?.width ?? 0, h = n?.height ?? 0;
+            if (!n || !handle || !(w > 0 && h > 0)) return undefined;
+            const p = computeHandlePositionForNode({
+                edges, nodePositions: positions, nodeId, nodeX: n.centerX - w / 2, nodeY: n.centerY - h / 2,
+                nodeWidth: w, nodeHeight: h, handleId: handle, role,
+            });
+            return outset(p, getSideFromHandle(handle));
+        };
+        const childBottomOf = (id: string) => {
+            const n = positions.get(id);
+            return n && n.height ? n.centerY + n.height / 2 : undefined;
+        };
+        for (const t of treeConnectorPolylines(edges, anchorOf, childBottomOf, treeRects)) {
+            t.edgeIds.forEach((id) => grouped.add(id));
+            for (const points of t.polylines) out.push({ id: `tree_${t.parentId}`, points, tree: true });
+        }
+    }
     for (const e of edges) {
+        if (grouped.has(e.id)) continue;
         const s = positions.get(e.source);
         const t = positions.get(e.target);
         if (!s || !t || !e.sourceHandle || !e.targetHandle) continue;
