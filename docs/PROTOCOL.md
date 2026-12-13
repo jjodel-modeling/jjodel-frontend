@@ -440,6 +440,14 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   - The model follows the activity (RC-32, 2026-09-28, amending RC-16): `lane-run` picks a heavy or a light tier from the prompt's header and DOVE and from the command, prints it and keeps it in `tier.txt`; `--tier` overrides it where the rule does not force heavy.
   - A discovery report opens with `## 0. Answer in brief`, at most 40 lines: the answer, the recommendation, the decisions awaiting Alfonso, and the questions with their `Recommended:` lines; the rest is appendix (2026-09-28). `lane-run status` warns when the brief of a report the lane wrote is missing, not the first section, or longer.
 - **Trace monitor (`P-2026-09-27-1030`, 2026-09-28).** `npm run trace:index` prints the trace index (lanes, prompts, chats, decisions, commits, log entries, checks and the edges between them, each edge with the place that declares it, plus the items that did not parse); `lane-run monitor [--port <n>] [--no-open]` serves it live on 127.0.0.1 (3008 by default, refused on 3001 and on a port in use). `lane-run` also keeps a copy of every input it sends to a lane in the lane folder.
+- **One merge at a time on a receiving tree (RC-56, provisional, `P-2026-12-13-1020`).** Every `lane-run merge`
+  (plain, `--launch`, `--direct`, `--into`, `--trunk-into`) first takes the tree lock
+  `~/.jjodel-lanes/locks/<hash>.lock/`; while another owner holds it or a lane runs in the tree it refuses before
+  writing anything, exit 3, naming the lane, its chat and its Prompt-ID: a running lane no longer makes a direct
+  merge fall back into a session. `--wait <seconds>` polls every 15 s up to the limit. A launched worker or merge
+  session keeps the lock until it exits; a stale lock (owner pid dead, lane not running) is broken with a line
+  saying whose it was; `status --all` lists the held locks. Born of two collisions on `~/jjodel-release` on
+  2026-12-13 (01:33 and 04:07).
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.
