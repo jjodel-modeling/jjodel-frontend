@@ -1,0 +1,16 @@
+count10              pc=3 ops=3 bits=7+2 steps=21 stmts=21 ms drv=0.78 prod=0.19 disp=0.35 dyn=0.01 ref=0.01 | us cand=2.30 step=3.10 guard=0.60 | compile parse=0.33 comp=0.74 frag=- flat=0.02 smv=0.10
+count100             pc=3 ops=3 bits=10+2 steps=201 stmts=201 ms drv=5.20 prod=1.29 disp=2.44 dyn=0.02 ref=0.07 | us cand=2.12 step=2.70 guard=0.44 | compile parse=0.14 comp=0.42 frag=- flat=0.01 smv=0.03
+count1000            pc=3 ops=3 bits=13+2 steps=2001 stmts=2001 ms drv=42.58 prod=11.38 disp=26.57 dyn=0.24 ref=0.74 | us cand=2.10 step=2.80 guard=0.47 | compile parse=0.06 comp=0.55 frag=- flat=0.00 smv=0.02
+gcd.tiny             pc=5 ops=6 bits=13+3 steps=7 stmts=7 ms drv=0.30 prod=0.07 disp=0.10 dyn=0.00 ref=0.00 | us cand=4.14 step=4.96 guard=0.60 | compile parse=0.12 comp=1.10 frag=- flat=0.02 smv=0.05
+gcd_12_8_w15         pc=5 ops=6 bits=12+3 steps=7 stmts=7 ms drv=0.24 prod=0.06 disp=0.09 dyn=0.00 ref=0.00 | us cand=3.97 step=4.35 guard=0.58 | compile parse=0.11 comp=0.62 frag=- flat=0.01 smv=0.03
+gcd_15_1_w15         pc=5 ops=6 bits=12+3 steps=43 stmts=43 ms drv=1.76 prod=0.47 disp=0.60 dyn=0.01 ref=0.02 | us cand=4.34 step=5.20 guard=0.64 | compile parse=0.08 comp=0.54 frag=- flat=0.01 smv=0.03
+gcd_240_18_w255      pc=5 ops=6 bits=20+3 steps=46 stmts=46 ms drv=1.54 prod=0.36 disp=0.54 dyn=0.01 ref=0.02 | us cand=3.52 step=4.60 guard=0.61 | compile parse=0.13 comp=0.25 frag=- flat=0.01 smv=0.04
+gcd_255_1_w255       pc=5 ops=6 bits=20+3 steps=763 stmts=763 ms drv=28.37 prod=7.89 disp=10.10 dyn=0.12 ref=0.39 | us cand=4.16 step=4.81 guard=0.60 | compile parse=0.10 comp=0.25 frag=- flat=0.01 smv=0.03
+gcd_1000_1_w1023     pc=5 ops=6 bits=24+3 steps=2998 stmts=2998 ms drv=102.18 prod=25.87 disp=41.37 dyn=0.49 ref=1.45 | us cand=3.63 step=3.96 guard=0.52 | compile parse=0.09 comp=0.36 frag=- flat=0.01 smv=0.03
+nest_10x10           pc=6 ops=7 bits=12+3 steps=241 stmts=241 ms drv=12.59 prod=2.21 disp=3.27 dyn=0.03 ref=0.10 | us cand=4.86 step=4.81 guard=0.47 | compile parse=0.09 comp=0.24 frag=- flat=0.01 smv=0.04
+nest_30x30           pc=6 ops=7 bits=14+3 steps=1921 stmts=1921 ms drv=91.43 prod=15.95 disp=23.13 dyn=0.23 ref=0.94 | us cand=6.07 step=4.67 guard=0.51 | compile parse=0.09 comp=0.27 frag=- flat=0.01 smv=0.03
+nest_10x10.t4while   pc=7 ops=8 bits=12+4 steps=251 stmts=241 ms drv=10.93 prod=2.21 disp=2.85 dyn=0.03 ref=- | us cand=4.08 step=4.97 guard=0.44 | compile parse=0.17 comp=0.75 frag=0.94 flat=0.01 smv=0.04
+nest_30x30.t4while   pc=7 ops=8 bits=14+4 steps=1951 stmts=1921 ms drv=83.56 prod=19.62 disp=21.00 dyn=0.22 ref=- | us cand=4.47 step=5.02 guard=0.45 | compile parse=0.09 comp=0.46 frag=0.57 flat=0.01 smv=0.05
+nest_10x10.t4for     pc=8 ops=9 bits=12+4 steps=342 stmts=342 ms drv=17.57 prod=3.85 disp=4.43 dyn=0.04 ref=- | us cand=4.53 step=5.51 guard=0.28 | compile parse=0.13 comp=0.43 frag=0.53 flat=0.01 smv=0.04
+nest_30x30.t4for     pc=8 ops=9 bits=14+4 steps=2822 stmts=2822 ms drv=121.92 prod=28.34 disp=25.88 dyn=0.30 ref=- | us cand=3.94 step=4.99 guard=0.25 | compile parse=0.09 comp=0.49 frag=0.54 flat=0.01 smv=0.04
+for4.tiny            pc=19 ops=23 bits=10+5 steps=23 stmts=20 ms drv=3.04 prod=0.54 disp=0.28 dyn=0.00 ref=- | us cand=10.90 step=11.61 guard=0.27 | compile parse=0.12 comp=0.79 frag=0.79 flat=0.02 smv=0.11

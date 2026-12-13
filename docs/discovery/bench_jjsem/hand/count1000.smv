@@ -1,0 +1,15 @@
+-- hand model of count1000 (P-2026-12-13-0115): while (i < 1000) i := i + 1
+MODULE main
+VAR
+  count_pc : {s1, s2, done};
+  count_i  : 0..1000;
+ASSIGN
+  init(count_pc) := s1;
+  init(count_i)  := 0;
+  next(count_pc) := case
+    count_pc = s1 & count_i < 1000 : s2;
+    count_pc = s1                  : done;
+    count_pc = s2                  : s1;
+    TRUE                           : done;
+  esac;
+  next(count_i) := case count_pc = s2 & count_i < 1000 : count_i + 1; TRUE : count_i; esac;

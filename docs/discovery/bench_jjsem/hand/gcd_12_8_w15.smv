@@ -1,0 +1,20 @@
+-- hand model of gcd(12, 8) over 0..15 (P-2026-12-13-0115), memo section 7 with the branch conditions
+MODULE main
+VAR
+  gcd_pc : {s1, s2, s3, s4, done};
+  gcd_a  : 0..15;
+  gcd_b  : 0..15;
+ASSIGN
+  init(gcd_pc) := s1;
+  init(gcd_a)  := 12;
+  init(gcd_b)  := 8;
+  next(gcd_pc) := case
+    gcd_pc = s1 & gcd_a != gcd_b : s2;
+    gcd_pc = s1                  : done;
+    gcd_pc = s2 & gcd_a > gcd_b  : s3;
+    gcd_pc = s2                  : s4;
+    gcd_pc = s3 | gcd_pc = s4    : s1;
+    TRUE                         : done;
+  esac;
+  next(gcd_a) := case gcd_pc = s3 & gcd_a > gcd_b : gcd_a - gcd_b; TRUE : gcd_a; esac;
+  next(gcd_b) := case gcd_pc = s4 & gcd_a <= gcd_b : gcd_b - gcd_a; TRUE : gcd_b; esac;
