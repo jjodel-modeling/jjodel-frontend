@@ -497,3 +497,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Values measured by probe. ebnfParse: attachment test on `{ bracketed: true }`, new test on the default print. Mutation (default print in place of bracketed) kills the attachment test. Sweep, 56 files plus ebnfDelta in 4 -t groups: no other test pins the old print. Reds at load 60-90 (ebnfDiagnostics V2, ebnfDelta x2) pass alone; ebnfInverse A1/A2 red at seed 133 alone, a round-trip miss logged by slice 1 as red before and after, reported not fixed. Typecheck 0.
 **Prompt document name**: 2026-12-13 04:15
+
+## 2026-12-13 — feat(codegen): EBNF required parts without brackets, slice 2, the import reads one or more (P-2026-12-13-0458)
+**Prompt**: `claude_2026-12-13_0458_prompt_ebnf_required_parts_2.md`: the import reads `f+=X {f+=X}` and `f+=X {"s" f+=X}` as one feature 1..*; a mixed old/new text searched once more against the new print of its legacy rewrite.
+**Files touched**: `requiredRepeats.test.ts` (`f4106e8e8`, `28f3ffe42`), `ebnfInverse.ts` (`28f3ffe42`, `313ecc178`), `requiredParts.test.ts` (`313ecc178`), `docs/decisions.md` (`f088e383e`); this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Seeds in the one-or-more form, 81 parts in 56 texts: 56 differ in metamodel before, 0 after. A1/A2 failing seeds {133} before and after. Second search skipped when the import already has an issue (it tripled V2 and cascade tests, 4.5 s to 15.7 s). Mutations: value differs, separator, non-adjacent, no second search all killed. Sweep 48 files 1630 passed; ebnfDelta 4 -t groups green; typecheck 0.
+**Prompt document name**: 2026-12-13 04:58
