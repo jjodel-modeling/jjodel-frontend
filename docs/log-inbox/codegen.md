@@ -523,3 +523,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list: ebnfParse.test.ts (sweep, pinned old print). Seeds 43/58 lost their pin because the test regenerated the old text from a record whose layout line the old grammar refused (headConflicts) and requiredPart now accepts; their stored texts keep the pinned digests. Old form 70/70 byte-equal; slices 1-2 form 6 seeds canonical; new print 70 changed, 70 canonical. A1 seeds {133} before and after. 4 mutations killed. Sweep 60 files green but seed 133.
 **Prompt document name**: 2026-12-13 06:08
+
+## 2026-12-13 — feat(codegen): EBNF required parts slice 4, tiny4 and empty repetitions (P-2026-12-13-1942)
+**Prompt**: `claude_2026-12-13_1942_prompt_ebnf_required_parts_4.md`, slice 4 of R-TXT-118/119: `tiny4.ebnf` rewritten by the printer in the new form; spec 6.3 rows in the new form; a required part holding a repetition given fewer values than its feature's lower bound reads with the error of R-TXT-97.
+**Files touched**: `frontend/src/codegen/textual/parser.ts`, `frontend/src/codegen/textual/__tests__/requiredRepeats.test.ts` (`f00a8204b`); `frontend/src/model/opsem/__tests__/fixtures/tiny4/tiny4.ebnf`, `frontend/src/codegen/textual/__tests__/requiredParts.test.ts` (`2f76fe31d`); `docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md` (`8460d8e64`); `docs/decisions.md` (`637e697ab`)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of list: requiredParts.test.ts (pinned tiny4's old text via the fixture). Check limited to repetitions: on lists it fired on 21 generated models below bound (stop rule); empty 1..* list left open in R-TXT-119. 11086 models, 3732 clean, 0 fire. Measured on node 26.8.1: requiredRepeats.test.ts has 4 reds on node 22.23.3 before and after (engine-dependent generator, P-2026-12-13-1210). Sweep green but ebnfInverse seed 133, red on the base too.
+**Prompt document name**: 2026-12-13 19:42

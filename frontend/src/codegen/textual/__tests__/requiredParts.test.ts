@@ -50,6 +50,11 @@ Factor    ::= {("!" | "-")} Atom ;
 Atom      ::= IntLit | VarRef | "(" Expr_ ")" ;
 `;
 
+/** `tiny4.ebnf` as it stood before slice 4 (P-2026-12-13-1942): Tiny3 in the old form with For. */
+const TINY4_OLD = TINY3_OLD
+    .replace('Break     ::=', 'For       ::= "for" ["(" init=Stmt_ (* 1 *)] [";" cond=Expr_ (* 1 *)] [";" step=Stmt_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)\nBreak     ::=')
+    .replace('Continue ;', 'Continue | For ;');
+
 /** The metamodel and record of a text, as one digest. */
 const digest = (text: string): string => {
     const inv = inverseEbnf(text);
@@ -67,7 +72,7 @@ describe('R-TXT-118: the old-form fixtures read as before slice 1', () => {
     for (const [path, expected] of Object.entries(BEFORE)) {
         it(`${path}: same metamodel and record (f)`, () => {
             const [dir, file] = path.split('/');
-            expect(digest(fixture(dir, file))).toBe(expected);
+            expect(digest(dir === 'tiny4' ? TINY4_OLD : fixture(dir, file))).toBe(expected);
         }, 180_000);
     }
 });
@@ -204,7 +209,7 @@ describe('R-TXT-119: a text in the new form reads to the same metamodel and prin
     for (const [ebnf, programs] of CASES) {
         it(`${ebnf} printed in the new form (b)`, () => {
             const [dir, file] = ebnf.split('/');
-            const oldText = dir === 'tiny3' ? TINY3_OLD : fixture(dir, file);
+            const oldText = dir === 'tiny3' ? TINY3_OLD : dir === 'tiny4' ? TINY4_OLD : fixture(dir, file);
             const old = inverseEbnf(oldText);
             const text = forwardEbnf(old.metamodel, old.record);
             const now = inverseEbnf(text);
