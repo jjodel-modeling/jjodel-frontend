@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-2325
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito 2026-12-13 · full · ae06ebb48 (helper), 1872efc2d (view); cause: marker ids shared across views
 Lane: full (measure first, then the fix if the cause is in the view)
 Front: object-layer
 Depends: P-2026-12-13-0015 (done drawn as a bull's eye, merged as 7295d9591)
