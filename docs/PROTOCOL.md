@@ -39,8 +39,9 @@ Ogni fase esplorativa, anche breve, produce un report su file. L'output di termi
 - Naming: `discovery_<YYYY-MM-DD>_<descrizione_snake_case>.md`, suffisso `_N` per più report dello stesso giorno sullo stesso tema
 - Contenuto minimo: ipotesi che la discovery sta falsificando, obiettivo, file letti con path completi, findings con `file:riga` e citazione verbatim, dipendenze e rischi, domande aperte
 - Il report chiude la Fase 1: l'hard stop non è raggiunto finché non è scritto
+- In coda il report porta un blocco ` ```findings `, un finding per riga con i blob (`git hash-object`) dei file su cui poggia e di quelli da cui dipende; `npm run findings -- --write <report>` lo verifica e scrive `docs/discovery/index/<report>.jsonl` (RC-58). Un finding `inferred` o senza `depends_on` è registrato e mai riusato
 
-Il report è un insieme di ipotesi con evidenze, non un riferimento definitivo. Chi lo usa a valle rilegge i file reali.
+Il report è un insieme di ipotesi con evidenze, non un riferimento definitivo. Chi lo usa a valle rilegge i file reali, salvo le finestre dei finding verificati iniettati da lane-run (P16).
 
 ## P5 — Critical zone
 
@@ -469,6 +470,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     proceed with `rerun: <files>` in the closure, red keeps the refusal (no `resolve` needed for a load red).
   - *Load.* `start` defers with exit 4 and `deferred: load <x> above <limit>` above a 1-minute load of 20
     (`--max-load <n>`); nothing is written, so the chat retries the same start. Merges are not gated by load.
+- **Discovery cache (RC-58, decided 2026-12-13, `P-2026-12-13-1856`).** When the worktree has
+  `docs/discovery/index/`, `start` adds a third block after AM-5, `## Findings in scope`: the findings whose paths
+  the prompt's DOVE or text names, `verified` (reusable, every blob equal to the worktree's) in full, `stale` by id
+  and changed path. A verified finding spares its window, never the file around it. One start in 4 with verified
+  findings is drawn: the block is withheld and kept in `cache-check.json`; after the report commit the chat runs
+  `lane-run cache-check <Prompt-ID>`, then `--collect` after the lane exits; a `contradicts` appends a ticket to
+  `docs/log-inbox/harness.md`. Phase 1 is never skipped until a row of `docs/decisions.md` says otherwise.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.

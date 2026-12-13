@@ -176,7 +176,8 @@ ricerca che la sostiene (R-RAIL-28); glob non quotati nei comandi di shell (R-RA
 ### 4.2 Discovery report
 
 **Definizione.** L'esito scritto della Fase 1 read-only. È un insieme di ipotesi con evidenze, non un
-riferimento definitivo: chi lo usa a valle rilegge i file reali.
+riferimento definitivo: chi lo usa a valle rilegge i file reali, salvo le finestre dei finding verificati
+iniettati da lane-run (P16).
 
 **Produttore**: Claude Code, o l'architetto quando lavora col bridge. **Consumatore**: architetto,
 per decidere; poi il prompt di Fase 2.
@@ -185,7 +186,9 @@ suffisso `_N` per più report dello stesso giorno sullo stesso tema. Senza prefi
 differenza di tutto il resto.
 
 **Contenuto minimo** (P4): l'ipotesi che la discovery sta falsificando, l'obiettivo, i file letti con
-path completi, i findings con `file:riga` e citazione verbatim, dipendenze e rischi, domande aperte.
+path completi, i findings con `file:riga` e citazione verbatim, dipendenze e rischi, domande aperte; in
+coda il blocco ` ```findings ` con i blob dei file, da cui `npm run findings -- --write` scrive
+`docs/discovery/index/<report>.jsonl` (RC-58).
 
 **Regola dura**: il report chiude la Fase 1. L'hard stop non è raggiunto finché non è scritto, e
 l'analisi in chat parte dal file salvato, non dalla memoria della sessione. Una discovery breve

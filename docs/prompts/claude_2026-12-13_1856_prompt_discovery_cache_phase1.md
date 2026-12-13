@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1856
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane full · Phase 1 report 6ccc0a5bf · Phase 2 81c899b15 · log entry in docs/log-inbox/harness.md
 Lane: full (discovery, Phase 1 read-only; changes the report format P4 and lane-run start)
 Front: harness
 Depends: none (Phase 2 will depend on P-2026-12-13-1855, which touches lane-run.mjs)
