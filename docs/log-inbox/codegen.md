@@ -523,3 +523,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list: ebnfParse.test.ts (sweep, pinned old print). Seeds 43/58 lost their pin because the test regenerated the old text from a record whose layout line the old grammar refused (headConflicts) and requiredPart now accepts; their stored texts keep the pinned digests. Old form 70/70 byte-equal; slices 1-2 form 6 seeds canonical; new print 70 changed, 70 canonical. A1 seeds {133} before and after. 4 mutations killed. Sweep 60 files green but seed 133.
 **Prompt document name**: 2026-12-13 06:08
+
+## 2026-12-13 — fix(codegen): a call class with a name keyword keeps its name (P-2026-12-13-1650)
+**Prompt**: `claude_2026-12-13_1650_prompt_forward_ebnf_call_name.md`: `layout: 'call'` with a name keyword printed `"A" "(" ")"`, the name lost; reproduce, find the cause, fix it; hard stop on the print if no rule decides it.
+**Files touched**: `callNameKeyword.test.ts` (`4122b8931`), `concreteGrammar.ts` (`beeb249a8`), `docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md` (`d4611a68d`); this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause in concreteGrammar.ts, not ebnfInverse.ts: the call branch returned before the name part. Hard stop, option A chosen (name part in the head), DOVE widened to concreteGrammar.ts by the ACK before the edit. Model text changes: A(3) becomes A called foo(3). 17 files alone before/after, same counts; requiredParts one load timeout, 21/21 alone; requiredRepeats 4 red on node 22 both sides, 27/27 on node 26. Seeds 115/135 not run here.
+**Prompt document name**: 2026-12-13 16:50
