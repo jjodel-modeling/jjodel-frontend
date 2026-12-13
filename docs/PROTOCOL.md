@@ -412,7 +412,9 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   prompt is implicit. `lane-run` runs `claude -p` in bypass mode (RC-19) and in the worktree recorded at start: a
   resume runs in the caller's directory, not the session's (measured 2026-09-26,
   `docs/discovery/discovery_2026-09-26_orchestrated_lanes_harness.md` §5). Its logs live in
-  `~/.jjodel-lanes/<Prompt-ID>/`, outside every tree.
+  `~/.jjodel-lanes/<Prompt-ID>/`, outside every tree. A gate the chat runs by hand (an isolated rerun before a
+  `resolve`, a `check:*`) runs on the same engine, from `frontend/`:
+  `node scripts/run-quiet.mjs LABEL -- node scripts/lane-run.mjs exec -- <command>` (P-2026-12-13-1651).
 - **Prompt path.** `lane-run start` reads a relative `<prompt-file>` from `<worktree>`, so the chat passes
   `docs/prompts/<file>.md`, never a path relative to its own directory (measured 2026-09-27: `../docs/...` from
   `frontend/` fails with `no prompt file`).
