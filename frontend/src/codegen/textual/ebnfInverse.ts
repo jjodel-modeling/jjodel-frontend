@@ -167,6 +167,57 @@ const topItems = (n: EbnfNode): readonly EbnfNode[] => (n.t === 'seq' ? n.items 
 
 const isQuoted = (n: EbnfNode): n is EbnfQuoted => n.t === 'quoted';
 
+/**
+ * R-TXT-118 (P-2026-12-13-0150): the old form of a required part, `[":" type=Type_ (* 1 *)]`, rewritten to the form the
+ * printer writes now, `":" type=Type_`, in place: every removed character becomes a space (a reference keeps its type,
+ * `(* Decl 1 *)` to `(* Decl *)` and two spaces), so the text keeps its length and every offset reported on it. A part
+ * is rewritten only where its form implies one value (not under a repetition, an alternative or another part), with no
+ * comment of its own (`else name`), when its direct assignments, through sequences and groups, are one or more and each
+ * carries its own comment declaring the bounds 1. Anything else is left as written.
+ */
+export function legacyRequiredParts(text: string): string {
+    if (!text.includes('[')) return text;
+    const chars = text.split('');
+    const put = (start: number, end: number, by = ''): void => {
+        for (let i = start; i < end; i++) chars[i] = i - start < by.length ? by[i - start] : ' ';
+    };
+    const own = (a: Extract<EbnfNode, { t: 'assign' }>): EbnfComment | undefined =>
+        [...commentsOf(a), ...commentsOf(a.item)].find(c => c.attachment.k === 'feature');
+    const direct = (n: EbnfNode): Extract<EbnfNode, { t: 'assign' }>[] =>
+        (n.t === 'seq' ? n.items.flatMap(direct) : n.t === 'group' ? direct(n.item) : n.t === 'assign' ? [n] : []);
+    const required = (a: Extract<EbnfNode, { t: 'assign' }>): boolean => {
+        const c = own(a)?.attachment;
+        return c?.k === 'feature' && !!c.bounds && c.bounds.lower >= 1 && c.bounds.upper === 1;
+    };
+    const walk = (n: EbnfNode, one: boolean): void => {
+        switch (n.t) {
+            case 'seq': n.items.forEach(c => walk(c, one)); return;
+            case 'group': walk(n.item, one); return;
+            case 'opt': {
+                const assigns = direct(n.item);
+                const unwrap = one && commentsOf(n).length === 0 && assigns.length > 0 && assigns.every(required)
+                    && text[n.span.start] === '[' && text[n.span.end - 1] === ']';
+                if (unwrap) {
+                    put(n.span.start, n.span.start + 1);
+                    put(n.span.end - 1, n.span.end);
+                    for (const a of assigns) {
+                        const c = own(a)!;
+                        const type = c.attachment.k === 'feature' ? c.attachment.type : undefined;
+                        put(c.span.start, c.span.end, type ? `(* ${type} *)` : '');
+                    }
+                }
+                walk(n.item, unwrap);
+                return;
+            }
+            case 'star': case 'list': walk(n.item, false); return;
+            case 'alt': n.alts.forEach(a => walk(a, false)); return;
+            default: return;
+        }
+    };
+    for (const r of parseEbnf(text).rules) walk(r.body, true);
+    return chars.join('');
+}
+
 // ---- The import ------------------------------------------------------------------------------------------------------
 
 export function inverseEbnf(text: string): EbnfInverse {

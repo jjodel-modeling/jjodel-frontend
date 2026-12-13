@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { inverseEbnf } from '../ebnfInverse';
+import { inverseEbnf, legacyRequiredParts } from '../ebnfInverse';
 
 const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
 const fixture = (dir: string, file: string): string => readFileSync(join(OPSEM, dir, file), 'utf8');
@@ -63,6 +63,37 @@ describe('R-TXT-118: the old-form fixtures read as before slice 1', () => {
 
 describe('R-TXT-118: Tiny3 in the old form', () => {
     it('reads as before slice 1 (f)', () => {
-        expect(digest(TINY3_OLD)).toBe('TBD');
+        expect(digest(TINY3_OLD)).toBe('924431743c507a7a');
+    });
+});
+
+describe('R-TXT-118: the legacy rewrite of the old form, length-preserving', () => {
+    it('blanks the brackets and the bound 1 of a required part, a reference keeping its type', () => {
+        const old = 'Assign ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ;';
+        const now = legacyRequiredParts(old);
+        expect(now).toBe('Assign ::= "set"  target=REF (* Decl *)     ":=" value=Expr_          ;');
+        expect(now.length).toBe(old.length);
+    });
+
+    it('leaves an optional part, a derived name and a part with no bound comment as written', () => {
+        const text = 'Decl ::= [name=NAME] (* else name = d{n} *) ["=" init=INT] ["x" lo=INT (* 0..1 *)] ;';
+        expect(legacyRequiredParts(text)).toBe(text);
+    });
+
+    it('rewrites Tiny3 in the old form to a text of the same length', () => {
+        const now = legacyRequiredParts(TINY3_OLD);
+        expect(now.length).toBe(TINY3_OLD.length);
+        expect(now).not.toContain('(* 1 *)');
+        expect(now).toContain('(* Decl *)');
+    });
+
+    it('(c) a part holding a required and an optional feature is left as written', () => {
+        const text = 'X ::= "x" ["k" a=INT (* 1 *) b=INT] ;';
+        expect(legacyRequiredParts(text)).toBe(text);
+    });
+
+    it('(d) a required part inside an alternative is left as written', () => {
+        const text = 'X ::= "x" ("a" | ["k" v=INT (* 1 *)]) ;';
+        expect(legacyRequiredParts(text)).toBe(text);
     });
 });
