@@ -1,6 +1,6 @@
 # Prompt for Claude Code: ceilings without the chat, cheaper handoffs, Phase 2 always fresh (levers 2, 3, 6)
 
-Prompt-ID: P-2026-12-13-2350
+Prompt-ID: P-2026-12-14-0010
 Chat: C-2026-12-13-1850
 Status: da eseguire
 Lane: full (more than three files, harness scripts and governance docs; short discovery inside the lane)
@@ -15,7 +15,7 @@ P-2026-12-13-2345. Model and tier as pinned (RC-16). Before anything else: `pwd`
 are as stated here. Otherwise stop.
 
 ## Lane discipline
-Every reply opens with `[P-2026-12-13-2350 · session <id>]`; every final message ends with `Outcome: done | hard-stop |
+Every reply opens with `[P-2026-12-14-0010 · session <id>]`; every final message ends with `Outcome: done | hard-stop |
 question | blocked`; one `Recommended:` line per question. Time limit 90 minutes. `frontend/scripts/lane-run.mjs` is about
 5000 lines: grep, never read it whole; read the report's §3 and §8 first (`docs/discovery/discovery_2026-12-13_time_and_token_cost.md`).
 No subagents, no background tasks, no push, no merge. Commit as soon as the gates are green.
@@ -33,7 +33,7 @@ No subagents, no background tasks, no push, no merge. Commit as soon as the gate
    is the prompt, the committed report and the Phase 2 message, not the discovery session.
 4. **Decision row.** Next free RC number in `docs/decisions.md`, header `(2026-12-13, decided by Alfonso in chat
    C-2026-12-13-1850, «si procedi» 23:40 on levers 2, 3 and 6 of the report of P-2026-12-13-2230, implemented by
-   P-2026-12-13-2350, evidence: measured, verified: none, reversible: trunk)`.
+   P-2026-12-14-0010, evidence: measured, verified: none, reversible: trunk)`.
 5. **Docs.** P13 and P16 in `docs/PROTOCOL.md`, `docs/harness/gates.md` if it lists restarts, the `lane-run.mjs` header,
    the handoff skill or template if one exists. English.
 
