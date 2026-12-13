@@ -636,3 +636,55 @@ describe('R-TXT-119 slice 4: a required part given fewer values than its lower b
         expect({ models, clean }).toEqual({ models: 11086, clean: 3732 });
     });
 });
+
+const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
+
+/** `tiny4.ebnf` as it stood before slice 4 (P-2026-12-13-1942), in the old form. */
+const TINY4_OLD = `Model     ::= {Program} ;
+Program   ::= "program" name=NAME "{" {vars+=Decl} {body+=Stmt_} "}" ;
+Decl      ::= "var" name=NAME [":" type=Type_ (* 1 *)] ["=" init=Expr_] ;
+BoolType  ::= "bool" ; (* extends Type *)
+RangeType ::= [lo=INT (* 1 *)] [".." hi=INT (* 1 *)] ; (* extends Type *)
+While     ::= "while" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)
+If        ::= "if" ["(" cond=Expr_ (* 1 *) ")"] ["then" then=Stmt_ (* 1 *)] ["else" else=Stmt_ (* 1 *)] ; (* extends Stmt *)
+Assign    ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)
+Block     ::= "{" {stmts+=Stmt_} "}" ; (* extends Stmt *)
+For       ::= "for" ["(" init=Stmt_ (* 1 *)] [";" cond=Expr_ (* 1 *)] [";" step=Stmt_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)
+Break     ::= "break" ; (* extends Stmt *)
+Continue  ::= "continue" ; (* extends Stmt *)
+IntLit    ::= value=INT ; (* extends Expr *)
+VarRef    ::= var=REF (* Decl *) ; (* extends Expr *)
+Stmt_     ::= While | If | Assign | Block | Break | Continue | For ;
+Type_     ::= BoolType | RangeType ;
+Expr_     ::= Disj ;
+Disj      ::= Conj {"||" Conj} ;
+Conj      ::= Rel {"&&" Rel} ;
+Rel       ::= Sum {("==" | "<") Sum} ;
+Sum       ::= Term {("+" | "-") Term} ;
+Term      ::= Factor {"*" Factor} ;
+Factor    ::= {("!" | "-")} Atom ;
+Atom      ::= IntLit | VarRef | "(" Expr_ ")" ;
+`;
+
+describe('R-TXT-119 slice 4: tiny4.ebnf in the new form', () => {
+    const tiny4 = readFileSync(join(OPSEM, 'tiny4', 'tiny4.ebnf'), 'utf8');
+
+    it('is the forward print of its own metamodel and record, token for token, with no bounds comment of a required part', () => {
+        const now = inverseEbnf(tiny4);
+        expect(now.issues).toEqual([]);
+        expect(spaces(forwardEbnf(now.metamodel, now.record))).toBe(spaces(tiny4));
+        expect(tiny4).not.toContain('(* 1 *)');
+        expect(spaces(tiny4)).toContain(spaces('For ::= "for" "(" init=Stmt_ ";" cond=Expr_ ";" step=Stmt_ ")" "do" body=Stmt_ ; (* extends Stmt *)'));
+    });
+
+    it('is the forward print of the metamodel and record its old form reads to', { timeout: 180_000 }, () => {
+        const old = inverseEbnf(TINY4_OLD);
+        expect(spaces(forwardEbnf(old.metamodel, old.record))).toBe(spaces(tiny4));
+    });
+
+    it('its old form gives the same metamodel, and the record it had before the slice byte for byte', { timeout: 180_000 }, () => {
+        // The digest of requiredParts.test.ts, taken on 1b94c8b95 when tiny4.ebnf was this text.
+        expect(digest(TINY4_OLD)).toBe('142cf7c520b7c54d');
+        expect(JSON.stringify(inverseEbnf(TINY4_OLD).metamodel)).toBe(JSON.stringify(inverseEbnf(tiny4).metamodel));
+    });
+});
