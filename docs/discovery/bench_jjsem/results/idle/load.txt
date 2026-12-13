@@ -1,0 +1,4 @@
+[benchA] start 2026-12-13T04:00:12.122Z after 15 polls (901 s); NOT idle (15 min cap); other processes 4; uptime: 5:00  up 9 days, 20:16, 3 users, load averages: 6.14 12.85 22.51
+[benchA] end 2026-12-13T04:00:30Z; uptime:  5:00  up 9 days, 20:17, 3 users, load averages: 5.74 12.44 22.19
+[benchB] start 2026-12-13T04:15:31.142Z after 15 polls (901 s); NOT idle (15 min cap); other processes 10; uptime: 5:15  up 9 days, 20:32, 3 users, load averages: 6.93 6.02 11.28
+[benchB] end 2026-12-13T04:28:55Z; uptime:  5:28  up 9 days, 20:45, 3 users, load averages: 3.90 4.69 7.52

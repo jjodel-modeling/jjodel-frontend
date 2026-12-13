@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-0311
 Chat: C-2026-12-13-0108
 Front: object-layer
 Lane: discovery (measurements; scripts under `docs/discovery/`; no source change)
-Status: da eseguire
+Status: eseguito
 Depends: P-2026-12-13-0310 (compiled guards); launch only when no other lane runs and the load average is below 2
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 01:14 («se le domande hanno una raccomandazione procedi»), adopting questions 3 and 4 of the efficiency report and question 2 of the deterministic emission report
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).

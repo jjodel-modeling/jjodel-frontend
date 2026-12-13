@@ -1,0 +1,1154 @@
+[
+ {
+  "id": "count10",
+  "lang": "tiny",
+  "structure": {
+   "objects": 11,
+   "pcValues": 3,
+   "operations": 3,
+   "stateVars": 2,
+   "smvStateBits": 7,
+   "smvIvarBits": 2,
+   "smvDecls": [
+    "IVAR sel:4",
+    "VAR count_pc:3",
+    "VAR count_i:11",
+    "VAR halted:2"
+   ],
+   "smvLines": 48,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.09655566666666952,
+   "compile": 0.5248020000001361,
+   "flatten": 0.010849499999999858,
+   "smv": 0.029120578947377476
+  },
+  "steps": 21,
+  "stmtsExecuted": 21,
+  "stepsByClass": {
+   "While": 11,
+   "Assign": 10
+  },
+  "final": {
+   "halted": "FALSE",
+   "count_pc": "done",
+   "count_i": "10"
+  },
+  "runMs": {
+   "driver": 0.3909345714285856,
+   "dispatch": 0.22240795522387755,
+   "dynDispatch": 0.0031412315789470756,
+   "production": 0.029425000000010186,
+   "reference": 0.007211999999994719,
+   "tuned": 0.001190225130893855
+  },
+  "stmtsPerSec": {
+   "driver": 53717,
+   "dispatch": 94421,
+   "dynDispatch": 6685276,
+   "production": 713679,
+   "reference": 2911814,
+   "tuned": 17643721
+  },
+  "productionSplitUs": {
+   "candidates": 0.05783957219279603,
+   "step": 0.6591437198062852,
+   "oneGuard": 0.0840407701019238
+  },
+  "guardsPerStep": {
+   "scan": 3,
+   "dispatch": 1.5238095238095237
+  },
+  "ratioVsReference": {
+   "driver": 54.206124712821946,
+   "production": 4.0800055463161025,
+   "dispatch": 30.838596120915195,
+   "dynDispatch": 0.43555623668183246,
+   "tuned": 0.165033989308753
+  },
+  "ratioVsTuned": {
+   "production": 24.72221366886457,
+   "reference": 6.059357858272183,
+   "dynDispatch": 2.639191105457521
+  }
+ },
+ {
+  "id": "count100",
+  "lang": "tiny",
+  "structure": {
+   "objects": 11,
+   "pcValues": 3,
+   "operations": 3,
+   "stateVars": 2,
+   "smvStateBits": 10,
+   "smvIvarBits": 2,
+   "smvDecls": [
+    "IVAR sel:4",
+    "VAR count_pc:3",
+    "VAR count_i:101",
+    "VAR halted:2"
+   ],
+   "smvLines": 48,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.05163626126126441,
+   "compile": 0.21095738636363007,
+   "flatten": 0.004015853535352705,
+   "smv": 0.01714951851851986
+  },
+  "steps": 201,
+  "stmtsExecuted": 201,
+  "stepsByClass": {
+   "While": 101,
+   "Assign": 100
+  },
+  "final": {
+   "halted": "FALSE",
+   "count_pc": "done",
+   "count_i": "100"
+  },
+  "runMs": {
+   "driver": 4.244156249999833,
+   "dispatch": 2.2251204444444537,
+   "dynDispatch": 0.02073666187050339,
+   "production": 0.22680833333333794,
+   "reference": 0.06404561206896876,
+   "tuned": 0.0017217753673899468
+  },
+  "stmtsPerSec": {
+   "driver": 47359,
+   "dispatch": 90332,
+   "dynDispatch": 9692978,
+   "production": 886211,
+   "reference": 3138388,
+   "tuned": 116739967
+  },
+  "productionSplitUs": {
+   "candidates": 0.026233300000012606,
+   "step": 0.5128854625549827,
+   "oneGuard": 0.06474022963131353
+  },
+  "guardsPerStep": {
+   "scan": 3,
+   "dispatch": 1.5024875621890548
+  },
+  "ratioVsReference": {
+   "driver": 66.26771316400928,
+   "production": 3.541356324131854,
+   "dispatch": 34.74274618608203,
+   "dynDispatch": 0.3237795877127806,
+   "tuned": 0.026883580494723346
+  },
+  "ratioVsTuned": {
+   "production": 131.7293403245503,
+   "reference": 37.19742614627832,
+   "dynDispatch": 12.0437673016186
+  }
+ },
+ {
+  "id": "count1000",
+  "lang": "tiny",
+  "structure": {
+   "objects": 11,
+   "pcValues": 3,
+   "operations": 3,
+   "stateVars": 2,
+   "smvStateBits": 13,
+   "smvIvarBits": 2,
+   "smvDecls": [
+    "IVAR sel:4",
+    "VAR count_pc:3",
+    "VAR count_i:1001",
+    "VAR halted:2"
+   ],
+   "smvLines": 48,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.05569956140351152,
+   "compile": 0.521369645161265,
+   "flatten": 0.004365841441442073,
+   "smv": 0.0166739067796613
+  },
+  "steps": 2001,
+  "stmtsExecuted": 2001,
+  "stepsByClass": {
+   "While": 1001,
+   "Assign": 1000
+  },
+  "final": {
+   "halted": "FALSE",
+   "count_pc": "done",
+   "count_i": "1000"
+  },
+  "runMs": {
+   "driver": 36.08229100000062,
+   "dispatch": 20.56158400000004,
+   "dynDispatch": 0.19781674757281137,
+   "production": 1.6644235833333216,
+   "reference": 0.6067552187500098,
+   "tuned": 0.015026645041705181
+  },
+  "stmtsPerSec": {
+   "driver": 55457,
+   "dispatch": 97317,
+   "dynDispatch": 10115423,
+   "production": 1202218,
+   "reference": 3297870,
+   "tuned": 133163457
+  },
+  "productionSplitUs": {
+   "candidates": 0.020036505793705143,
+   "step": 0.4614502052607858,
+   "oneGuard": 0.06446500756224284
+  },
+  "guardsPerStep": {
+   "scan": 3,
+   "dispatch": 1.5002498750624689
+  },
+  "ratioVsReference": {
+   "driver": 59.46762365610068,
+   "production": 2.7431549526054977,
+   "dispatch": 33.88777445105363,
+   "dynDispatch": 0.32602397385281356,
+   "tuned": 0.024765580216453538
+  },
+  "ratioVsTuned": {
+   "production": 110.7648166782309,
+   "reference": 40.378621912343846,
+   "dynDispatch": 13.164398774562635
+  }
+ },
+ {
+  "id": "gcd.tiny",
+  "lang": "tiny",
+  "structure": {
+   "objects": 24,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 4,
+   "smvStateBits": 13,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:16",
+    "VAR gcd_b:16",
+    "VAR gcd_even:2",
+    "VAR halted:2"
+   ],
+   "smvLines": 89,
+   "freeVars": [
+    "even"
+   ]
+  },
+  "compileMs": {
+   "parse": 0.07930728125000996,
+   "compile": 0.5067014166666771,
+   "flatten": 0.005977699218750132,
+   "smv": 0.031356318965514406
+  },
+  "steps": 7,
+  "stmtsExecuted": 7,
+  "stepsByClass": {
+   "While": 3,
+   "If": 2,
+   "Assign": 2
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "4",
+   "gcd_b": "4",
+   "gcd_even": "FALSE"
+  },
+  "runMs": {
+   "driver": 0.19924394545455884,
+   "dispatch": 0.0764637788944727,
+   "dynDispatch": 0.0015761987315003369,
+   "production": 0.00756080163043417,
+   "reference": 0.0033761766784465106,
+   "tuned": 0.00020312499999990168
+  },
+  "stmtsPerSec": {
+   "driver": 35133,
+   "dispatch": 91547,
+   "dynDispatch": 4441064,
+   "production": 925828,
+   "reference": 2073351,
+   "tuned": 34461538
+  },
+  "productionSplitUs": {
+   "candidates": 0.022131249999983994,
+   "step": 0.4933890221956206,
+   "oneGuard": 0.09498407582929512
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.7142857142857142
+  },
+  "ratioVsReference": {
+   "driver": 59.01466790127746,
+   "production": 2.239456743689475,
+   "dispatch": 22.64803835137449,
+   "dynDispatch": 0.46685907806981164,
+   "tuned": 0.060164209206422854
+  },
+  "ratioVsTuned": {
+   "production": 37.22240802677085,
+   "reference": 16.62117749389856,
+   "dynDispatch": 7.7597476012361835
+  }
+ },
+ {
+  "id": "gcd_12_8_w15",
+  "lang": "tiny",
+  "structure": {
+   "objects": 22,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 3,
+   "smvStateBits": 12,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:16",
+    "VAR gcd_b:16",
+    "VAR halted:2"
+   ],
+   "smvLines": 81,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07620833333333023,
+   "compile": 0.48718211111109766,
+   "flatten": 0.005897025104602807,
+   "smv": 0.03038139534883792
+  },
+  "steps": 7,
+  "stmtsExecuted": 7,
+  "stepsByClass": {
+   "While": 3,
+   "If": 2,
+   "Assign": 2
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "4",
+   "gcd_b": "4"
+  },
+  "runMs": {
+   "driver": 0.21341800000000005,
+   "dispatch": 0.07657069672131166,
+   "dynDispatch": 0.001489938297871707,
+   "production": 0.008831074492095374,
+   "reference": 0.0035840395480205437,
+   "tuned": 0.00011761449999994511
+  },
+  "stmtsPerSec": {
+   "driver": 32799,
+   "dispatch": 91419,
+   "dynDispatch": 4698181,
+   "production": 792656,
+   "reference": 1953103,
+   "tuned": 59516471
+  },
+  "productionSplitUs": {
+   "candidates": 0.026183350000064817,
+   "step": 0.463804908634682,
+   "oneGuard": 0.11633057711777375
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.7142857142857142
+  },
+  "ratioVsReference": {
+   "driver": 59.5467759606253,
+   "production": 2.4640002917860535,
+   "dispatch": 21.36435597190926,
+   "dynDispatch": 0.41571480389902404,
+   "tuned": 0.032816183645323696
+  },
+  "ratioVsTuned": {
+   "production": 75.08491293249979,
+   "reference": 30.472769497147173,
+   "dynDispatch": 12.667981395766699
+  }
+ },
+ {
+  "id": "gcd_15_1_w15",
+  "lang": "tiny",
+  "structure": {
+   "objects": 22,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 3,
+   "smvStateBits": 12,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:16",
+    "VAR gcd_b:16",
+    "VAR halted:2"
+   ],
+   "smvLines": 81,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.09106090769231602,
+   "compile": 0.5027789999999779,
+   "flatten": 0.0051273750000000295,
+   "smv": 0.025705018939395977
+  },
+  "steps": 43,
+  "stmtsExecuted": 43,
+  "stepsByClass": {
+   "While": 15,
+   "If": 14,
+   "Assign": 14
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "1",
+   "gcd_b": "1"
+  },
+  "runMs": {
+   "driver": 1.2359444666665997,
+   "dispatch": 0.4446912564102464,
+   "dynDispatch": 0.005865866545893395,
+   "production": 0.04081725543478668,
+   "reference": 0.018324323033707873,
+   "tuned": 0.0005016722113490431
+  },
+  "stmtsPerSec": {
+   "driver": 34791,
+   "dispatch": 96696,
+   "dynDispatch": 7330545,
+   "production": 1053476,
+   "reference": 2346608,
+   "tuned": 85713338
+  },
+  "productionSplitUs": {
+   "candidates": 0.019765291236867592,
+   "step": 0.45569696641377305,
+   "oneGuard": 0.096955113061015
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.6744186046511629
+  },
+  "ratioVsReference": {
+   "driver": 67.4483016039971,
+   "production": 2.227490497722765,
+   "dispatch": 24.267813637220325,
+   "dynDispatch": 0.3201136836052848,
+   "tuned": 0.027377393993011874
+  },
+  "ratioVsTuned": {
+   "production": 81.36240061020183,
+   "reference": 36.52648605836084,
+   "dynDispatch": 11.692628001298967
+  }
+ },
+ {
+  "id": "gcd_240_18_w255",
+  "lang": "tiny",
+  "structure": {
+   "objects": 22,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 3,
+   "smvStateBits": 20,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:256",
+    "VAR gcd_b:256",
+    "VAR halted:2"
+   ],
+   "smvLines": 81,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07903115887850864,
+   "compile": 0.20739226829267332,
+   "flatten": 0.005186820512819971,
+   "smv": 0.03153197674418004
+  },
+  "steps": 46,
+  "stmtsExecuted": 46,
+  "stepsByClass": {
+   "While": 16,
+   "If": 15,
+   "Assign": 15
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "6",
+   "gcd_b": "6"
+  },
+  "runMs": {
+   "driver": 1.3808583333332838,
+   "dispatch": 0.4730653409090916,
+   "dynDispatch": 0.006253513691128442,
+   "production": 0.04278295454545459,
+   "reference": 0.019685919431282308,
+   "tuned": 0.0005270530191458055
+  },
+  "stmtsPerSec": {
+   "driver": 33313,
+   "dispatch": 97238,
+   "dynDispatch": 7355865,
+   "production": 1075195,
+   "reference": 2336696,
+   "tuned": 87277747
+  },
+  "productionSplitUs": {
+   "candidates": 0.020193749999998546,
+   "step": 0.45631850298096543,
+   "oneGuard": 0.09822153695551308
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.673913043478261
+  },
+  "ratioVsReference": {
+   "driver": 70.14446737697214,
+   "production": 2.17327692998019,
+   "dispatch": 24.030644977514108,
+   "dynDispatch": 0.31766429365707805,
+   "tuned": 0.026773096424863002
+  },
+  "ratioVsTuned": {
+   "production": 81.17391038721854,
+   "reference": 37.35092811570886,
+   "dynDispatch": 11.865056197312954
+  }
+ },
+ {
+  "id": "gcd_255_1_w255",
+  "lang": "tiny",
+  "structure": {
+   "objects": 22,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 3,
+   "smvStateBits": 20,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:256",
+    "VAR gcd_b:256",
+    "VAR halted:2"
+   ],
+   "smvLines": 81,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.06866257142857128,
+   "compile": 0.1958786491228047,
+   "flatten": 0.004883837995338537,
+   "smv": 0.02457810389610151
+  },
+  "steps": 763,
+  "stmtsExecuted": 763,
+  "stepsByClass": {
+   "While": 255,
+   "If": 254,
+   "Assign": 254
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "1",
+   "gcd_b": "1"
+  },
+  "runMs": {
+   "driver": 22.125083000000814,
+   "dispatch": 8.091277666667034,
+   "dynDispatch": 0.10787248795181274,
+   "production": 0.7949697272726387,
+   "reference": 0.35587962962967545,
+   "tuned": 0.009100482315115394
+  },
+  "stmtsPerSec": {
+   "driver": 34486,
+   "dispatch": 94299,
+   "dynDispatch": 7073166,
+   "production": 959785,
+   "reference": 2143983,
+   "tuned": 83841710
+  },
+  "productionSplitUs": {
+   "candidates": 0.028406249999989086,
+   "step": 0.49685215272099825,
+   "oneGuard": 0.1233798602399567
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.6671035386631716
+  },
+  "ratioVsReference": {
+   "driver": 62.17013045400755,
+   "production": 2.2338163274472205,
+   "dispatch": 22.735995524910294,
+   "dynDispatch": 0.30311509558460453,
+   "tuned": 0.025571798882069362
+  },
+  "ratioVsTuned": {
+   "production": 87.35468074612247,
+   "reference": 39.105578947016824,
+   "dynDispatch": 11.853491300416303
+  }
+ },
+ {
+  "id": "gcd_1000_1_w1023",
+  "lang": "tiny",
+  "structure": {
+   "objects": 22,
+   "pcValues": 5,
+   "operations": 6,
+   "stateVars": 3,
+   "smvStateBits": 24,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:7",
+    "VAR gcd_pc:5",
+    "VAR gcd_a:1024",
+    "VAR gcd_b:1024",
+    "VAR halted:2"
+   ],
+   "smvLines": 81,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.08136500000000524,
+   "compile": 0.30185319047619225,
+   "flatten": 0.005441355525965068,
+   "smv": 0.027665633540371864
+  },
+  "steps": 2998,
+  "stmtsExecuted": 2998,
+  "stepsByClass": {
+   "While": 1000,
+   "If": 999,
+   "Assign": 999
+  },
+  "final": {
+   "halted": "FALSE",
+   "gcd_pc": "done",
+   "gcd_a": "1",
+   "gcd_b": "1"
+  },
+  "runMs": {
+   "driver": 93.98833300000115,
+   "dispatch": 31.741665999999896,
+   "dynDispatch": 0.4109999999999869,
+   "production": 2.7415952857144084,
+   "reference": 1.3045963125000526,
+   "tuned": 0.03497591350211062
+  },
+  "stmtsPerSec": {
+   "driver": 31898,
+   "dispatch": 94450,
+   "dynDispatch": 7294404,
+   "production": 1093524,
+   "reference": 2298029,
+   "tuned": 85716131
+  },
+  "productionSplitUs": {
+   "candidates": 0.02083888437575128,
+   "step": 0.44907851418661593,
+   "oneGuard": 0.09947506561701179
+  },
+  "guardsPerStep": {
+   "scan": 6,
+   "dispatch": 1.6667778519012675
+  },
+  "ratioVsReference": {
+   "driver": 72.04399713493545,
+   "production": 2.1014893721879178,
+   "dispatch": 24.330642127273848,
+   "dynDispatch": 0.3150399829142322,
+   "tuned": 0.026809759591520547
+  },
+  "ratioVsTuned": {
+   "production": 78.38523747346775,
+   "reference": 37.299849578519996,
+   "dynDispatch": 11.75094397392037
+  }
+ },
+ {
+  "id": "nest_10x10",
+  "lang": "tiny",
+  "structure": {
+   "objects": 23,
+   "pcValues": 6,
+   "operations": 7,
+   "stateVars": 3,
+   "smvStateBits": 12,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:8",
+    "VAR nest_pc:6",
+    "VAR nest_i:11",
+    "VAR nest_j:11",
+    "VAR halted:2"
+   ],
+   "smvLines": 90,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07436222666665951,
+   "compile": 0.2731850588235081,
+   "flatten": 0.005645400921657962,
+   "smv": 0.02911520805368823
+  },
+  "steps": 241,
+  "stmtsExecuted": 241,
+  "stepsByClass": {
+   "While": 121,
+   "Assign": 120
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "10",
+   "nest_j": "10"
+  },
+  "runMs": {
+   "driver": 8.912291666666837,
+   "dispatch": 2.5690728750000744,
+   "dynDispatch": 0.02790311208791336,
+   "production": 0.25203178947370025,
+   "reference": 0.09121149242424287,
+   "tuned": 0.0031555360281198147
+  },
+  "stmtsPerSec": {
+   "driver": 27041,
+   "dispatch": 93808,
+   "dynDispatch": 8637029,
+   "production": 956229,
+   "reference": 2642211,
+   "tuned": 76373712
+  },
+  "productionSplitUs": {
+   "candidates": 0.024327433628284587,
+   "step": 0.512282165368923,
+   "oneGuard": 0.08016183399765364
+  },
+  "guardsPerStep": {
+   "scan": 7,
+   "dispatch": 1.5020746887966805
+  },
+  "ratioVsReference": {
+   "driver": 97.71018355027006,
+   "production": 2.7631582684937337,
+   "dispatch": 28.166109409226674,
+   "dynDispatch": 0.30591662680104403,
+   "tuned": 0.034595816209680975
+  },
+  "ratioVsTuned": {
+   "production": 79.86972331413061,
+   "reference": 28.905229289551183,
+   "dynDispatch": 8.842590241170237
+  }
+ },
+ {
+  "id": "nest_30x30",
+  "lang": "tiny",
+  "structure": {
+   "objects": 23,
+   "pcValues": 6,
+   "operations": 7,
+   "stateVars": 3,
+   "smvStateBits": 14,
+   "smvIvarBits": 3,
+   "smvDecls": [
+    "IVAR sel:8",
+    "VAR nest_pc:6",
+    "VAR nest_i:31",
+    "VAR nest_j:31",
+    "VAR halted:2"
+   ],
+   "smvLines": 90,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07045065048544186,
+   "compile": 0.2254640392156765,
+   "flatten": 0.005786471032745059,
+   "smv": 0.02744690265487318
+  },
+  "steps": 1921,
+  "stmtsExecuted": 1921,
+  "stepsByClass": {
+   "While": 961,
+   "Assign": 960
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "30",
+   "nest_j": "30"
+  },
+  "runMs": {
+   "driver": 73.19024999999965,
+   "dispatch": 21.79991699999846,
+   "dynDispatch": 0.21978257471264756,
+   "production": 1.908979199999885,
+   "reference": 0.7279051724137765,
+   "tuned": 0.023123582460733462
+  },
+  "stmtsPerSec": {
+   "driver": 26247,
+   "dispatch": 88120,
+   "dynDispatch": 8740456,
+   "production": 1006297,
+   "reference": 2639080,
+   "tuned": 83075363
+  },
+  "productionSplitUs": {
+   "candidates": 0.0206252213956598,
+   "step": 0.5113004009623793,
+   "oneGuard": 0.07559244075586476
+  },
+  "guardsPerStep": {
+   "scan": 7,
+   "dispatch": 1.5002602811035919
+  },
+  "ratioVsReference": {
+   "driver": 100.5491549912971,
+   "production": 2.6225657851414867,
+   "dispatch": 29.94884200054335,
+   "dynDispatch": 0.30193847089152503,
+   "tuned": 0.03176730065546079
+  },
+  "ratioVsTuned": {
+   "production": 82.55551246185811,
+   "reference": 31.478910054263622,
+   "dynDispatch": 9.50469396711621
+  }
+ },
+ {
+  "id": "nest_10x10.t4while",
+  "lang": "tiny4",
+  "structure": {
+   "objects": 26,
+   "pcValues": 7,
+   "operations": 8,
+   "stateVars": 3,
+   "smvStateBits": 12,
+   "smvIvarBits": 4,
+   "smvDecls": [
+    "IVAR sel:9",
+    "VAR nest_pc:7",
+    "VAR nest_i:11",
+    "VAR nest_j:11",
+    "VAR halted:2"
+   ],
+   "smvLines": 99,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.08724388235291639,
+   "compile": 0.39633088235292663,
+   "compileFragForm": 0.5294940000000808,
+   "flatten": 0.006024753997539618,
+   "smv": 0.032552156462585045
+  },
+  "steps": 251,
+  "stmtsExecuted": 241,
+  "stepsByClass": {
+   "While": 121,
+   "Block": 10,
+   "Assign": 120
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "10",
+   "nest_j": "10"
+  },
+  "runMs": {
+   "driver": 10.15790266666651,
+   "dispatch": 2.6806249999999636,
+   "dynDispatch": 0.027994594142259775,
+   "production": 0.24957523611111457
+  },
+  "stmtsPerSec": {
+   "driver": 23725,
+   "dispatch": 89904,
+   "dynDispatch": 8608805,
+   "production": 965641
+  },
+  "productionSplitUs": {
+   "candidates": 0.021657546656979505,
+   "step": 0.5173248396896318,
+   "oneGuard": 0.07227197001240751
+  },
+  "guardsPerStep": {
+   "scan": 8,
+   "dispatch": 1.4820717131474104
+  }
+ },
+ {
+  "id": "nest_30x30.t4while",
+  "lang": "tiny4",
+  "structure": {
+   "objects": 26,
+   "pcValues": 7,
+   "operations": 8,
+   "stateVars": 3,
+   "smvStateBits": 14,
+   "smvIvarBits": 4,
+   "smvDecls": [
+    "IVAR sel:9",
+    "VAR nest_pc:7",
+    "VAR nest_i:31",
+    "VAR nest_j:31",
+    "VAR halted:2"
+   ],
+   "smvLines": 99,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07231848514851717,
+   "compile": 0.38215778571429837,
+   "compileFragForm": 0.4431085526315847,
+   "flatten": 0.006440354673495316,
+   "smv": 0.032666869565218803
+  },
+  "steps": 1951,
+  "stmtsExecuted": 1921,
+  "stepsByClass": {
+   "While": 961,
+   "Block": 30,
+   "Assign": 960
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "30",
+   "nest_j": "30"
+  },
+  "runMs": {
+   "driver": 75.87041700000009,
+   "dispatch": 20.469250000000102,
+   "dynDispatch": 0.22530735294118023,
+   "production": 2.057129200000054
+  },
+  "stmtsPerSec": {
+   "driver": 25319,
+   "dispatch": 93848,
+   "dynDispatch": 8526131,
+   "production": 933826
+  },
+  "productionSplitUs": {
+   "candidates": 0.021814404432150238,
+   "step": 0.5515688908145457,
+   "oneGuard": 0.07891855873636203
+  },
+  "guardsPerStep": {
+   "scan": 8,
+   "dispatch": 1.4925679138903127
+  }
+ },
+ {
+  "id": "nest_10x10.t4for",
+  "lang": "tiny4",
+  "structure": {
+   "objects": 29,
+   "pcValues": 8,
+   "operations": 9,
+   "stateVars": 3,
+   "smvStateBits": 12,
+   "smvIvarBits": 4,
+   "smvDecls": [
+    "IVAR sel:10",
+    "VAR nest_pc:8",
+    "VAR nest_i:11",
+    "VAR nest_j:11",
+    "VAR halted:2"
+   ],
+   "smvLines": 109,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.07562500000000744,
+   "compile": 0.35005657142859753,
+   "compileFragForm": 0.4265183823529643,
+   "flatten": 0.007369547120420566,
+   "smv": 0.035941365269460374
+  },
+  "steps": 342,
+  "stmtsExecuted": 342,
+  "stepsByClass": {
+   "Assign": 221,
+   "For": 121
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "10",
+   "nest_j": "10"
+  },
+  "runMs": {
+   "driver": 14.659125000000131,
+   "dispatch": 3.2441548571428678,
+   "dynDispatch": 0.0351014263565859,
+   "production": 0.44969605882354646
+  },
+  "stmtsPerSec": {
+   "driver": 23330,
+   "dispatch": 105420,
+   "dynDispatch": 9743194,
+   "production": 760514
+  },
+  "productionSplitUs": {
+   "candidates": 0.028322949999983395,
+   "step": 0.739017558186679,
+   "oneGuard": 0.0731969625948781
+  },
+  "guardsPerStep": {
+   "scan": 9,
+   "dispatch": 1.3538011695906433
+  }
+ },
+ {
+  "id": "nest_30x30.t4for",
+  "lang": "tiny4",
+  "structure": {
+   "objects": 29,
+   "pcValues": 8,
+   "operations": 9,
+   "stateVars": 3,
+   "smvStateBits": 14,
+   "smvIvarBits": 4,
+   "smvDecls": [
+    "IVAR sel:10",
+    "VAR nest_pc:8",
+    "VAR nest_i:31",
+    "VAR nest_j:31",
+    "VAR halted:2"
+   ],
+   "smvLines": 109,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.09835377358491691,
+   "compile": 0.4120441818181875,
+   "compileFragForm": 0.5188627352941052,
+   "flatten": 0.007088073717950348,
+   "smv": 0.03776092888889252
+  },
+  "steps": 2822,
+  "stmtsExecuted": 2822,
+  "stepsByClass": {
+   "Assign": 1861,
+   "For": 961
+  },
+  "final": {
+   "halted": "FALSE",
+   "nest_pc": "done",
+   "nest_i": "30",
+   "nest_j": "30"
+  },
+  "runMs": {
+   "driver": 129.92854200000147,
+   "dispatch": 29.69587500000125,
+   "dynDispatch": 0.2951525000000402,
+   "production": 3.0799096666669357
+  },
+  "stmtsPerSec": {
+   "driver": 21720,
+   "dispatch": 95030,
+   "dynDispatch": 9561159,
+   "production": 916261
+  },
+  "productionSplitUs": {
+   "candidates": 0.023374939027737424,
+   "step": 0.74084269466335,
+   "oneGuard": 0.07106553504238104
+  },
+  "guardsPerStep": {
+   "scan": 9,
+   "dispatch": 1.3405386250885896
+  }
+ },
+ {
+  "id": "for4.tiny",
+  "lang": "tiny4",
+  "structure": {
+   "objects": 51,
+   "pcValues": 19,
+   "operations": 23,
+   "stateVars": 3,
+   "smvStateBits": 10,
+   "smvIvarBits": 5,
+   "smvDecls": [
+    "IVAR sel:24",
+    "VAR for4_pc:19",
+    "VAR for4_i:4",
+    "VAR for4_m:4",
+    "VAR halted:2"
+   ],
+   "smvLines": 234,
+   "freeVars": []
+  },
+  "compileMs": {
+   "parse": 0.1256635522388105,
+   "compile": 0.5494499999999243,
+   "compileFragForm": 0.6240503333333436,
+   "flatten": 0.014556564601771564,
+   "smv": 0.07265197841725697
+  },
+  "steps": 23,
+  "stmtsExecuted": 20,
+  "stepsByClass": {
+   "Assign": 9,
+   "For": 3,
+   "Block": 3,
+   "If": 5,
+   "Continue": 1,
+   "Break": 1,
+   "While": 1
+  },
+  "final": {
+   "halted": "FALSE",
+   "for4_pc": "done",
+   "for4_i": "2",
+   "for4_m": "1"
+  },
+  "runMs": {
+   "driver": 2.360458333333453,
+   "dispatch": 0.24910522033900695,
+   "dynDispatch": 0.00262557905982917,
+   "production": 0.030605662983432327
+  },
+  "stmtsPerSec": {
+   "driver": 8473,
+   "dispatch": 80287,
+   "dynDispatch": 7617367,
+   "production": 653474
+  },
+  "productionSplitUs": {
+   "candidates": 0.026349915630213088,
+   "step": 0.7513146823733264,
+   "oneGuard": 0.07173363536904405
+  },
+  "guardsPerStep": {
+   "scan": 23,
+   "dispatch": 1.391304347826087
+  }
+ }
+]
