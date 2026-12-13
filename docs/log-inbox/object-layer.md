@@ -583,3 +583,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: direct merge blocked on vitest and check:docs. The only red not red before it, lowerBound.test.ts, is a known trunk load-timeout red; load 231 during the run. check:docs red only on older entries of other lanes (B and E).
 **Prompt document name**: 2026-12-13 03:06
+
+## 2026-12-13 — perf: OL nucleus, guards and effects compiled once to closures (P-2026-12-13-0310)
+
+**Prompt**: `claude_2026-12-13_0310_prompt_ol_nucleus_compiled_guards.md`: compile each pre and effect right-hand side once per run to a closure, JjEL fallback outside the subset and as the oracle, semantics unchanged; rerun bench A and add a follow-up section to the efficiency report
+**Files touched**: `24170b768` `frontend/src/model/objectLayer/olCompileExpr.ts` (new), `frontend/src/model/objectLayer/olNucleus.ts`, `frontend/src/model/objectLayer/__tests__/olNucleus.compiled.test.ts` (new); `aa41c6aa8` `docs/discovery/discovery_2026-12-13_jjsem_efficiency.md`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Closures call the evaluator's private helpers by element access, no arithmetic rewritten. 0 fallbacks on every bench and fixture program. Suites 67/1699 green (66/1673 before), tsc 0; 5 of 6 mutants killed, the sixth equivalent. µs/step pair 2: count1000 2.75->1.61, gcd_1000 2.92->1.48, nest_30x30 2.97->1.54, for4 3.04->2.17; one guard 3.5x-6x, not 50x: the oracle and stateAccess remain. Load 46 to 22.
+**Prompt document name**: 2026-12-13 03:10
