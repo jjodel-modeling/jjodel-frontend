@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0458
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (single phase, the discovery and slice 1 are done and merged)
 Front: codegen
 Depends: P-2026-12-13-0150 (slice 1, merged)
