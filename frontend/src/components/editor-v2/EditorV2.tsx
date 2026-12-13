@@ -1592,6 +1592,9 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         // 8px su 95 segmenti). Qui la geometria si ricostruisce con la stessa catena
         // che `UnifiedEdge` percorre — gli handle appena distribuiti, non quelli
         // dell'arco in ingresso — e i tratti d'approccio entrano come ostacoli fissi.
+        // A node the run hides keeps its box (P-2026-10-04-0935), so the lanes do not move with the events.
+        // The same boxes bound the lane shifts, so no shift moves a detour into a body (P-2026-12-11-1935).
+        const laneRects = currentNodes.filter(occupiesCanvas).map(n => getNodeRect(n)).filter(r => r.width > 0 && r.height > 0);
         setLaneShifts(computeLaneShifts(laneEdgesFromLayout(
             edgeList.map(e => ({
                 id: e.id,
@@ -1602,9 +1605,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 type: e.type,
             })),
             positions,
-            // A node the run hides keeps its box (P-2026-10-04-0935), so the lanes do not move with the events.
-            currentNodes.filter(occupiesCanvas).map(n => getNodeRect(n)).filter(r => r.width > 0 && r.height > 0),
-        )));
+            laneRects,
+        ), laneRects));
 
         return edgeList.map(edge => {
             const distributed = edgeHandles.get(edge.id);

@@ -2326,7 +2326,7 @@ const AVOID_BEND_COST = 40;
 /** Sotto questa distanza da un ostacolo una corsia e' "stretta" e costa di piu'. */
 const AVOID_TIGHT_LANE = 24;
 const AVOID_TIGHT_PENALTY = 0.6;
-/** Oltre questo numero di ostacoli si rinuncia: non e' piu' un corridoio. */
+/** Up to this many obstacles the Dijkstra routes; above it, A* on a local set (`routeAboveCap`). */
 const AVOID_MAX_RECTS = 10;
 
 type Pt = { x: number; y: number };
@@ -2567,17 +2567,244 @@ export function snapAxial(points: Pt[], tol: number = SNAP_AXIAL_TOL): Pt[] {
     return out;
 }
 
+// ── Above AVOID_MAX_RECTS: A* on a local obstacle set, memoized (P-2026-12-11-1935) ──
+//
+// Up to AVOID_MAX_RECTS rects `routeAroundRects` (the Dijkstra) stays the router, so every
+// scene of at most 10 nodes keeps its routes byte for byte. Above it the Dijkstra cost
+// 375..489 ms per pass on a 40-node grid: its minimum is a linear scan over every state and
+// every relaxation tests every rect (discovery_2026-12-11_avoid_above_cap.md §3.2). The
+// three pieces below bring that pass to about 13 ms cold and 5 ms warm (§3.3).
+
+/** Rects farther than this from the route's bounding box are left out of its search. */
+const AVOID_LOCAL_PAD = 96;
+/** Rounds of widening when the local route hits a rect outside the local set. */
+const AVOID_LOCAL_ROUNDS = 4;
+/** The memo is cleared whole when it grows past this many entries. */
+const AVOID_MEMO_MAX = 4096;
+
+/**
+ * The same search as `routeAroundRects` (same grid, same costs, same stubs), with a binary
+ * heap, a Manhattan heuristic to the target stub and each grid edge's cost computed once.
+ * The heuristic never overestimates (a step costs at least its length), so the route cost
+ * is the Dijkstra's; ties may break differently, which is why it serves only above the cap.
+ */
+function routeAroundRectsAStar(points: Pt[], rects: Rect[]): Pt[] | null {
+    const S = points[0];
+    const T = points[points.length - 1];
+    const dS = axisDirection(points, 'start');
+    const dT = axisDirection(points, 'end');
+    if (!dS || !dT) return null;
+    const stubOut = (P: Pt, d: Pt): number | null => {
+        for (const k of AVOID_STUB_OUT_STEPS) {
+            if (!insideRects({ x: P.x + d.x * k, y: P.y + d.y * k }, rects, AVOID_DETECT)) return k;
+        }
+        return null;
+    };
+    const kS = stubOut(S, dS);
+    const kT = stubOut(T, dT);
+    if (kS === null || kT === null) return null;
+    const S1 = { x: S.x + dS.x * kS, y: S.y + dS.y * kS };
+    const T1 = { x: T.x + dT.x * kT, y: T.y + dT.y * kT };
+
+    const lane = (n: number) => Math.round(n * 2) / 2;
+    const sortUniq = (v: number[]) => Array.from(new Set(v)).sort((a, b) => a - b);
+    const xs = sortUniq([S1.x, T1.x, ...rects.flatMap((r) => [lane(r.x - AVOID_LANE), lane(r.x + r.width + AVOID_LANE)])]);
+    const ys = sortUniq([S1.y, T1.y, ...rects.flatMap((r) => [lane(r.y - AVOID_LANE), lane(r.y + r.height + AVOID_LANE)])]);
+    const nx = xs.length, ny = ys.length;
+    const si = xs.indexOf(S1.x), sj = ys.indexOf(S1.y);
+    const ti = xs.indexOf(T1.x), tj = ys.indexOf(T1.y);
+    if (si < 0 || sj < 0 || ti < 0 || tj < 0) return null;
+
+    // Cost of a grid edge, -1 when blocked. Horizontal edge (i,j)-(i+1,j) at i*ny+j in
+    // `costH`, vertical edge (i,j)-(i,j+1) at i*ny+j in `costV`; NaN = not computed yet.
+    const costH = new Float64Array(nx * ny).fill(NaN);
+    const costV = new Float64Array(nx * ny).fill(NaN);
+    const edgeCost = (i: number, j: number, i2: number, j2: number): number => {
+        const horizontal = j === j2;
+        const a = Math.min(i, i2), b = Math.min(j, j2);
+        const memo = horizontal ? costH : costV;
+        const k = a * ny + b;
+        if (!Number.isNaN(memo[k])) return memo[k];
+        const from = { x: xs[a], y: ys[b] };
+        const to = horizontal ? { x: xs[a + 1], y: ys[b] } : { x: xs[a], y: ys[b + 1] };
+        let v: number;
+        if (rects.some((r) => segmentHitsRect(from.x, from.y, to.x, to.y, r, AVOID_DETECT))) v = -1;
+        else {
+            const tight = segmentClearance(from, to, rects) < AVOID_TIGHT_LANE ? AVOID_TIGHT_PENALTY : 0;
+            v = Math.hypot(to.x - from.x, to.y - from.y) * (1 + tight);
+        }
+        memo[k] = v;
+        return v;
+    };
+
+    const DIRS = 3; // 0 = nessuna, 1 = orizzontale, 2 = verticale
+    const total = nx * ny * DIRS;
+    const dist = new Float64Array(total).fill(Infinity);
+    const prev = new Int32Array(total).fill(-1);
+    const done = new Uint8Array(total);
+    const h = (i: number, j: number) => Math.abs(xs[i] - xs[ti]) + Math.abs(ys[j] - ys[tj]);
+
+    // Binary min-heap of (f, state); equal f breaks on the lower state, so the order is fixed.
+    const hf: number[] = [];
+    const hs: number[] = [];
+    const less = (a: number, b: number) => hf[a] < hf[b] || (hf[a] === hf[b] && hs[a] < hs[b]);
+    const swap = (a: number, b: number) => {
+        const f = hf[a]; hf[a] = hf[b]; hf[b] = f;
+        const s = hs[a]; hs[a] = hs[b]; hs[b] = s;
+    };
+    const push = (f: number, s: number) => {
+        let n = hf.length;
+        hf.push(f); hs.push(s);
+        while (n > 0) {
+            const p = (n - 1) >> 1;
+            if (!less(n, p)) break;
+            swap(n, p);
+            n = p;
+        }
+    };
+    const pop = (): number => {
+        const top = hs[0];
+        const lf = hf.pop()!, ls = hs.pop()!;
+        if (hf.length) {
+            hf[0] = lf; hs[0] = ls;
+            let n = 0;
+            for (;;) {
+                const l = 2 * n + 1, r = l + 1;
+                let m = n;
+                if (l < hf.length && less(l, m)) m = l;
+                if (r < hf.length && less(r, m)) m = r;
+                if (m === n) break;
+                swap(m, n);
+                n = m;
+            }
+        }
+        return top;
+    };
+
+    const startState = (si * ny + sj) * DIRS;
+    dist[startState] = 0;
+    push(h(si, sj), startState);
+    let goal = -1;
+    while (hf.length) {
+        const best = pop();
+        if (done[best]) continue;
+        done[best] = 1;
+        const node = (best / DIRS) | 0;
+        const dir = best % DIRS;
+        const i = (node / ny) | 0, j = node % ny;
+        if (i === ti && j === tj) { goal = best; break; }
+        const neighbours: Array<[number, number, number]> = [
+            [i - 1, j, 1], [i + 1, j, 1], [i, j - 1, 2], [i, j + 1, 2],
+        ];
+        for (const [i2, j2, ndir] of neighbours) {
+            if (i2 < 0 || i2 >= nx || j2 < 0 || j2 >= ny) continue;
+            const c = edgeCost(i, j, i2, j2);
+            if (c < 0) continue;
+            const ns = (i2 * ny + j2) * DIRS + ndir;
+            const d = dist[best] + c + (dir !== 0 && dir !== ndir ? AVOID_BEND_COST : 0);
+            if (d < dist[ns]) { dist[ns] = d; prev[ns] = best; push(d + h(i2, j2), ns); }
+        }
+    }
+    if (goal < 0) return null;
+
+    const back: Pt[] = [];
+    for (let s = goal; s >= 0; s = prev[s]) {
+        const node = (s / DIRS) | 0;
+        back.push({ x: xs[(node / ny) | 0], y: ys[node % ny] });
+        if (s === startState) break;
+    }
+    back.reverse();
+    return cleanPoints([S, ...back, T]);
+}
+
+/** Region [x0, y0, x1, y1]: a bounding box widened by `pad`. */
+type Region = [number, number, number, number];
+
+function regionOf(pts: Pt[], pad: number): Region {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) {
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.x > x1) x1 = p.x;
+        if (p.y > y1) y1 = p.y;
+    }
+    return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+
+const rectInRegion = (r: Rect, g: Region) => r.x < g[2] && r.x + r.width > g[0] && r.y < g[3] && r.y + r.height > g[1];
+
+/** The rects, in their order, that overlap at least one region. */
+function rectsInRegions(rects: Rect[], regions: Region[]): Rect[] {
+    return rects.filter((r) => regions.some((g) => rectInRegion(r, g)));
+}
+
+const rectsKey = (rects: Rect[]) => rects.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
+
+/**
+ * Memo of `routeAboveCap`. An entry records every region the computation read and the rects
+ * inside them; it is used only while those rects are unchanged, so a hit returns what a fresh
+ * computation would. Module state, like the lane registry; deterministic either way.
+ */
+const aboveCapMemo = new Map<string, { regions: Region[]; key: string; out: Pt[] | null }>();
+
+/**
+ * Route above the cap on a local set: the rects within AVOID_LOCAL_PAD of the route's
+ * bounding box, widened when the result hits a rect outside it. A rect that can change the
+ * search lies inside a region this function reads (the start box, or the padded box of a
+ * route it produced), which is what makes the memo's region check sufficient.
+ */
+function routeAboveCap(points: Pt[], rects: Rect[]): Pt[] | null {
+    const start = regionOf(points, AVOID_LOCAL_PAD);
+    let set = rects.filter((r) => rectInRegion(r, start));
+    const memoKey = points.map((p) => `${p.x},${p.y}`).join(' ') + '|' + rectsKey(set);
+    const hit = aboveCapMemo.get(memoKey);
+    if (hit && rectsKey(rectsInRegions(rects, hit.regions)) === hit.key) {
+        return hit.out && hit.out.map((p) => ({ ...p }));
+    }
+
+    const regions: Region[] = [start];
+    let out: Pt[] | null = null;
+    for (let round = 0; round < AVOID_LOCAL_ROUNDS; round++) {
+        const routed = routeAroundRectsAStar(points, set);
+        if (!routed || routed.length < 2) break;
+        const snapped = snapAxial(routed);
+        const around = regionOf(snapped, AVOID_LOCAL_PAD);
+        regions.push(around);
+        const blocking = pathBlockingRects(snapped, rects);
+        if (blocking.length === 0) { out = routed; break; }
+        const wider = new Set<Rect>([...set, ...blocking, ...rects.filter((r) => rectInRegion(r, around))]);
+        if (wider.size === set.length) break;
+        set = rects.filter((r) => wider.has(r));
+    }
+
+    if (aboveCapMemo.size >= AVOID_MEMO_MAX) aboveCapMemo.clear();
+    aboveCapMemo.set(memoKey, { regions, key: rectsKey(rectsInRegions(rects, regions)), out });
+    return out && out.map((p) => ({ ...p }));
+}
+
+/** Test hooks only (avoidAboveCap.test.ts): the two searches and the memo. */
+export const __avoidAboveCapForTests = {
+    dijkstra: routeAroundRects,
+    aStar: routeAroundRectsAStar,
+    clearMemo: () => aboveCapMemo.clear(),
+    memoSize: () => aboveCapMemo.size,
+};
+
 /**
  * Il passaggio a valle: polilinea invariata se il criterio e' rispettato, altrimenti
  * un solo tentativo di ri-instradamento. Se anche quello viola, torna l'originale.
  *
  * Ritorna **lo stesso riferimento** quando non c'e' nulla da fare: e' cosi' che i
  * casi sani restano byte-identici e le memo a valle non si invalidano.
+ *
+ * Up to AVOID_MAX_RECTS rects the router is the Dijkstra on every rect; above it, A* on a
+ * local set with a memo (`routeAboveCap`). Both results pass the same final check on every
+ * rect.
  */
 export function avoidNodeRects(points: Pt[], rects: Rect[]): Pt[] {
-    if (points.length < 2 || rects.length === 0 || rects.length > AVOID_MAX_RECTS) return points;
+    if (points.length < 2 || rects.length === 0) return points;
     if (pathBlockingRects(points, rects).length === 0) return points;
-    const rerouted = routeAroundRects(points, rects);
+    const rerouted = rects.length > AVOID_MAX_RECTS ? routeAboveCap(points, rects) : routeAroundRects(points, rects);
     if (!rerouted || rerouted.length < 2) return points;
     const snapped = snapAxial(rerouted);
     if (pathBlockingRects(snapped, rects).length > 0) return points;

@@ -166,10 +166,10 @@ describe('node-local side swap (P-2026-12-10-2250)', () => {
         expect(total(laned(distributed(s), s.pos))).toBeLessThanOrEqual(63);
     });
 
-    it('grid40: above the cap, nothing swaps (1204 crossings)', () => {
+    it('grid40: above the cap, nothing swaps (1593 crossings, detours above the cap, P-2026-12-11-1935)', () => {
         const s = grid(40, 8, 11);
         expect(distributeWithApproachSwitch(s.edges, [...s.pos.keys()], s.pos).edgeHandles).toEqual(withoutSwap(s));
-        expect(total(laned(distributed(s), s.pos))).toBe(1170);
+        expect(total(laned(distributed(s), s.pos))).toBe(1593);
     });
 
     it('no positions: no swap', () => {
