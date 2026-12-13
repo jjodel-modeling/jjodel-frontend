@@ -254,12 +254,16 @@ describe('R-TXT-118: bounds the form cannot say', () => {
         expect(issue?.column).toBe(broken.split('\n')[line].indexOf('Zork') + 1);
     }, 180_000);
 
-    it('a text mixing old and new rules reads to the same metamodel', () => {
+    it('a text mixing old and new rules reads to the same metamodel, the exact record of the new print, models as before', () => {
         const mixed = TINY3_OLD.replace('"while" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)]', '"while" "(" cond=Expr_ ")" "do" body=Stmt_');
         expect(mixed).not.toBe(TINY3_OLD);
         const inv = inverseEbnf(mixed);
-        expect(JSON.stringify(inv.metamodel)).toBe(JSON.stringify(inverseEbnf(TINY3_OLD).metamodel));
-        // Matched against the bracketed print, no record prints it: the closest, and an A1 issue at the first new rule.
-        expect(inv.issues.map(i => [i.code, i.line])).toEqual([['roundtrip', mixed.split('\n').findIndex(l => l.startsWith('While')) + 1]]);
+        const old = inverseEbnf(TINY3_OLD);
+        expect(JSON.stringify(inv.metamodel)).toBe(JSON.stringify(old.metamodel));
+        // R-TXT-119 slice 2: the bracketed print misses it, the new print of its rewrite does: no A1 issue, the record
+        // of Tiny3 in the new form, and a model prints under it as under the record of the old text.
+        expect(inv.issues).toEqual([]);
+        expect(JSON.stringify(inv.record)).toBe(JSON.stringify(inverseEbnf(fixture('tiny3', 'tiny3.ebnf')).record));
+        expect(modelTextDifferences(old.metamodel, old.record, inv.record, fixture('tiny3', 'loop3.tiny'), requiredPartsOf(TINY3_OLD))).toEqual([]);
     }, 180_000);
 });

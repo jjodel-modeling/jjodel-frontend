@@ -755,7 +755,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     const groups = grouped.flatMap(g => (groupAttr.has(g.x) ? [{ cls: g.cls, feat: g.feat, itemCls: derivedBase.get(g.x)!, attr: groupAttr.get(g.x)! }] : []));
     const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
     const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames, cascades: [...cascades.values()] };
-    const { record, roundtrip } = recognizeRecord(metamodel, context);
+    const { record, roundtrip } = recognizeRecord(metamodel, context, issues.length === 0);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
 
     // ---- Source map (P-2026-12-11-0030, R-TXT-109) ----------------------------------------------------------------------
@@ -976,12 +976,21 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * kept only when the forward text gets closer to the input; a match is pruned to its smallest form. The smallest match
  * over the bases wins, ties by catalog order; with none, the closest, and an A1 issue where it first differs.
  */
-function recognizeRecord(mm: TextMetamodel, ctx: RecordContext): RecordMatch {
+function recognizeRecord(mm: TextMetamodel, ctx: RecordContext, clean = true): RecordMatch {
     // R-TXT-119 (P-2026-12-13-0150): a text holding a required part in its old bracketed form is matched against the
     // bracketed print, the search before R-TXT-118, so it gets the record it got then; any other text against the new
     // print. The new print brackets a bound 1 only where `legacyRequiredParts` leaves it, so the other print never
     // matches where this one fails. `legacyRequiredParts` only detects here; the text is read as written.
-    return recognizeIn(mm, ctx, legacyRequiredParts(ctx.text) !== ctx.text);
+    const legacy = legacyRequiredParts(ctx.text);
+    if (legacy === ctx.text) return recognizeIn(mm, ctx, false);
+    const old = recognizeIn(mm, ctx, true);
+    if (!old.roundtrip || !clean) return old;
+    // R-TXT-119, slice 2 (P-2026-12-13-0458): a text mixing both forms, which the bracketed print misses, is searched once
+    // more against the new print with its old-form parts rewritten; the rewrite keeps every offset. With no exact match
+    // there either, the closest record of the bracketed print stands, with its A1 issue on the text as written. A text the
+    // import already reports an issue on is not searched twice: a failed search costs the most, and the closest stands.
+    const now = recognizeIn(mm, { ...ctx, text: legacy }, false);
+    return now.roundtrip ? old : now;
 }
 
 type RecordMatch = { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } };
