@@ -120,6 +120,9 @@
  *                its position in the outcome column, its lanes not listed apart.
  *                The outcome of a lane that exited blocked and holds resolved.txt
  *                reads `resolved`; any other outcome ignores the file.
+ *                Then one line per held tree lock (see merge): `lock: <tree>
+ *                <owner Prompt-ID> chat <id> <age> min`; a stale or released lock
+ *                is not listed, and status never breaks one.
  *   resolve <Prompt-ID> --why "<text>" [--by <name>]
  *                writes resolved.txt in the lane folder, one line: date and time
  *                (LANE_RUN_NOW honoured), who (--by, else $USER), why. Refused
@@ -153,10 +156,30 @@
  *                and exits with the probe's code. The default config is
  *                frontend/scripts/smoke/_tmp_lane_vite_<port>.config.ts, written
  *                when absent in the shape of the chat's _tmp_chat_vite configs.
- *   merge <branch> --into <trunk> [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>]
- *   merge --trunk-into <branch> [--from <trunk>] [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>]
+ *   merge <branch> --into <trunk> [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
+ *   merge --trunk-into <branch> [--from <trunk>] [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
  *                run from the worktree of the side that receives the merge (the
- *                trunk; the branch for --trunk-into, RC-14). Measures the merge
+ *                trunk; the branch for --trunk-into, RC-14).
+ *                One merge at a time on a receiving tree (P-2026-12-13-1020):
+ *                every merge, plain, --launch, --direct, --into or --trunk-into,
+ *                first takes the tree lock, an atomic mkdir of
+ *                ~/.jjodel-lanes/locks/<sha256 of the tree path, 16 hex>.lock/
+ *                holding owner.json (tree, pid, Prompt-ID, chat, command, start
+ *                time, token). It is refused, before anything is written (the
+ *                parked prompt, the prompt commit, the tag, the lane folder), with
+ *                exit 3 instead of 2 (busy, retry later) and a message naming the
+ *                owner or the running lanes with their chat and Prompt-ID, while
+ *                another owner holds the lock or a lane runs in the tree
+ *                (runningIn). --wait <seconds> checks again every 15 s up to the
+ *                limit, then proceeds or refuses; no wait by default. The lock is
+ *                released when the command ends without launching; a launched
+ *                direct worker or merge session takes it over and it goes when
+ *                that lane exits: the worker removes it after result.json, on a
+ *                red gate too; a session's lock reads released once exit.txt is
+ *                written. A lock whose owner pid is dead and whose lane, if any,
+ *                is not running is stale: the next merge breaks it with a `lock:
+ *                broke the stale lock` line naming whose it was. resolve, go, the
+ *                read-only commands and start are never blocked by it. Measures the merge
  *                base, `git merge-tree` conflicts, the files changed on each side
  *                and on both, the governance files changed on the branch, the
  *                commits of each side, the prompt files the branch adds and their
@@ -192,7 +215,8 @@
  *                insertion, governance unchanged on the branch, no code file
  *                changed on both sides, every branch prompt at Status: eseguito,
  *                every probe once on the resolved merge, the receiving tree
- *                clean, no MERGE_HEAD, no lane running in it, the incoming
+ *                clean, no MERGE_HEAD, no lane running in it (a running lane now
+ *                refuses the merge first, see the tree lock above), the incoming
  *                side's worktree at its tip when it changes test files) the
  *                script merges without a session: it commits the prompt alone,
  *                tags pre-<branch> on the trunk tip (into the trunk, RC-31;
@@ -1828,6 +1852,7 @@ function statusAll(rest) {
     }
     const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => r[c].length)));
     for (const r of rows) console.log(r.map((x, c) => (c === r.length - 1 ? x : x.padEnd(widths[c]))).join('  '));
+    for (const line of treeLockLines()) console.log(line);
     return 0;
 }
 
@@ -2415,8 +2440,8 @@ function mergeValues(m, o, id, when, findings, goahead = null) {
 function parseMerge(rest) {
     const o = { launch: false, governanceGoahead: false, direct: false };
     const positional = [];
-    const valued = { '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort' };
-    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>]';
+    const valued = { '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait' };
+    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--launch') o.launch = true;
@@ -2432,6 +2457,8 @@ function parseMerge(rest) {
     if (o.chatUrl !== undefined && !/^https:\/\//.test(o.chatUrl)) refuse('--chat-url must start with https://: ' + o.chatUrl);
     if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs heavy (RC-32)');
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) refuse('--effort takes ' + EFFORTS.join(', ') + ': ' + o.effort);
+    if (o.wait !== undefined && !/^\d+$/.test(o.wait)) refuse('--wait takes a whole number of seconds: ' + o.wait);
+    o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
     if (o.trunkInto) {
         if (positional.length || o.into) refuse(usage);
         return { ...o, mode: 'trunk-into', branch: o.trunkInto, trunk: o.from || DEFAULT_TRUNK };
@@ -2461,6 +2488,23 @@ async function merge(rest) {
         refuse('run ' + (o.mode === 'into' ? 'merge --into' : 'merge --trunk-into') + ' from the worktree of ' + receiver + ' (RC-14); ' + o.top + ' is on ' + (current || 'a detached HEAD'));
     }
 
+    // One merge at a time on a receiving tree: the lock before the first write, a launched lane takes it over.
+    const owner = {
+        tree: o.top, pid: process.pid, promptId: null, chat: o.chat || null, command: 'lane-run merge ' + rest.join(' '),
+        started: Date.now(), token: process.pid + '-' + Date.now() + '-' + randomInt(1e9),
+    };
+    const lock = await claimTree(o.top, owner, o.waitSeconds);
+    const launched = { id: null };
+    try {
+        return await mergeLocked(o, lock, owner, launched);
+    } finally {
+        if (launched.id && existsSync(laneFiles(launched.id).pid)) handTreeLock(lock, owner.token, launched.id);
+        else releaseTreeLock(lock, owner.token);
+    }
+}
+
+/** merge, the lock held: what it measures, renders, commits and launches. */
+async function mergeLocked(o, lock, owner, launched) {
     const d = clock();
     const { date, hhmm } = stamp(d);
     const id = 'P-' + date + '-' + hhmm;
@@ -2469,6 +2513,7 @@ async function merge(rest) {
     const taken = [dir, pending].flatMap((x) => (existsSync(x) ? readdirSync(x) : [])).filter((n) => n.startsWith('claude_' + date + '_' + hhmm + '_'));
     if (taken.length) refuse(id + ' is taken by ' + taken.join(', ') + ': run again in the next minute');
     if (existsSync(laneFiles(id).dir)) refuse(id + ' already has a lane folder in ' + lanesRoot());
+    writeTreeLockOwner(lock, { ...owner, promptId: id });
 
     const m = measureMerge(o.top, o);
     const when = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -2525,7 +2570,10 @@ async function merge(rest) {
     const byHand = 'by hand: cp ' + shWord(parked) + ' ' + shWord(file) + ' && git -C ' + shWord(o.top) + ' add -- ' + shWord(rel) +
         ' && git -C ' + shWord(o.top) + ' commit ' + message.map((x) => '-m ' + shWord(x)).join(' ') + ' -- ' + shWord(rel) +
         ' && lane-run start ' + shWord(o.top) + ' ' + shWord(rel);
-    if (goDirect) return mergeDirect({ o, m, id, when, file, parked, rel, values, direct, message: [subjectLine, modelTrailer(), 'Run by lane-run merge --direct, no session.'] });
+    if (goDirect) {
+        launched.id = id;
+        return mergeDirect({ o, m, id, when, file, parked, rel, values, direct, message: [subjectLine, modelTrailer(), 'Run by lane-run merge --direct, no session.'] });
+    }
     if (!o.launch) {
         console.log('launch: not requested' + (refusals.length ? '; it would be refused: ' + refusals.join('; ') : ''));
         console.log(byHand);
@@ -2542,6 +2590,7 @@ async function merge(rest) {
     git(o.top, ['add', '--', rel]);
     git(o.top, ['commit', '-q', ...message.flatMap((x) => ['-m', x]), '--', rel]);
     console.log('launch: committed ' + shortSha(o.top, 'HEAD'));
+    launched.id = id;
     return start(o.top, file, o.effort ? ['--effort', o.effort] : [], { merge: true, governanceGoahead: Boolean(goahead) });
 }
 
@@ -2629,6 +2678,166 @@ function runningIn(tree) {
         const f = laneFiles(n);
         return readTrim(f.worktree) === tree && isRunning(f);
     });
+}
+
+// ── the tree lock: one merge at a time on a receiving tree (P-2026-12-13-1020) ──
+
+/** A merge refused because its receiving tree is busy: exit 3, apart from every other refusal (2), so a chat can retry. */
+class Busy extends Refusal {}
+
+const TREE_LOCK_POLL_MS = 15000;
+// A lock folder whose owner.json is not written yet is young for this long, then stale.
+const TREE_LOCK_YOUNG_MS = 30000;
+const treeLockPollMs = () => Number(process.env.LANE_RUN_LOCK_POLL_MS) || TREE_LOCK_POLL_MS;
+const treeLocksDir = () => join(lanesRoot(), 'locks');
+const treeLockDir = (tree) => join(treeLocksDir(), createHash('sha256').update(tree).digest('hex').slice(0, 16) + '.lock');
+
+function treeLockOwner(lock) {
+    try {
+        return JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+function writeTreeLockOwner(lock, owner) {
+    const tmp = join(lock, 'owner.json.' + process.pid + '.tmp');
+    writeFileSync(tmp, JSON.stringify(owner, null, 1) + '\n');
+    renameSync(tmp, join(lock, 'owner.json'));
+}
+
+/**
+ * held: its owner lives (the pid that took it, or the lane it passed to runs);
+ * released: the lane it passed to has written exit.txt (a merge session ends with
+ * no lane-run process around it); stale: the owner pid is dead and its lane, if
+ * any, is not running; free: no lock folder.
+ */
+function treeLockState(lock) {
+    if (!existsSync(lock)) return { state: 'free', owner: null };
+    const owner = treeLockOwner(lock);
+    if (!owner) {
+        let age;
+        try {
+            age = Date.now() - statSync(lock).mtimeMs;
+        } catch {
+            return { state: 'free', owner: null };
+        }
+        return { state: age > TREE_LOCK_YOUNG_MS ? 'stale' : 'held', owner: null };
+    }
+    if (owner.lane) {
+        const f = laneFiles(owner.lane);
+        if (isRunning(f)) return { state: 'held', owner };
+        return { state: existsSync(f.exit) ? 'released' : 'stale', owner };
+    }
+    return { state: isAlive(owner.pid) ? 'held' : 'stale', owner };
+}
+
+function ownerWords(owner) {
+    if (!owner) return 'an owner that has not written owner.json yet';
+    return (owner.lane || owner.promptId || 'no Prompt-ID yet') + ' (chat ' + (owner.chat || 'unknown') + ', ' + (owner.command || 'lane-run') + ', pid ' + owner.pid + ')';
+}
+
+/** Removes a lock that is not held: renamed aside first, so two breakers never both remove it. */
+function breakTreeLock(lock, s) {
+    const aside = lock + '.broken-' + process.pid + '-' + Date.now();
+    try {
+        renameSync(lock, aside);
+    } catch {
+        return; // another caller broke it first
+    }
+    rmSync(aside, { recursive: true, force: true });
+    if (s.state === 'stale') console.log('lock: broke the stale lock of ' + (s.owner && s.owner.tree ? s.owner.tree : lock) + ', held by ' + ownerWords(s.owner));
+}
+
+/** One mkdir: the lock folder when taken, else the owner of the lock that holds it. */
+function takeTreeLock(tree, owner) {
+    const lock = treeLockDir(tree);
+    mkdirSync(treeLocksDir(), { recursive: true });
+    for (let i = 0; i < 5; i++) {
+        try {
+            mkdirSync(lock);
+        } catch (err) {
+            if (!err || err.code !== 'EEXIST') throw err;
+            const s = treeLockState(lock);
+            if (s.state === 'held') return { lock: null, holder: s.owner };
+            breakTreeLock(lock, s);
+            continue;
+        }
+        writeTreeLockOwner(lock, owner);
+        return { lock, holder: null };
+    }
+    refuse('the tree lock ' + lock + ' changed hands five times in a row: run again');
+}
+
+/** Only the lock this owner took (its token) is removed; anything else is left to its owner. */
+function releaseTreeLock(lock, token) {
+    const owner = treeLockOwner(lock);
+    if (owner && owner.token === token) rmSync(lock, { recursive: true, force: true });
+}
+
+/** The launched lane takes the lock over: it is released when that lane exits. */
+function handTreeLock(lock, token, id) {
+    const owner = treeLockOwner(lock);
+    if (!owner || owner.token !== token) return;
+    writeTreeLockOwner(lock, { ...owner, lane: id, pid: Number(readTrim(laneFiles(id).pid)) || owner.pid, handedAt: Date.now() });
+    console.log('lock: ' + owner.tree + ' held by ' + id + ' until it exits');
+}
+
+/** The chat of a lane: the `Chat:` line of its prompt header, else its direct.json. */
+function laneChat(id) {
+    const f = laneFiles(id);
+    const prompt = readTrim(f.prompt);
+    if (prompt && existsSync(prompt)) {
+        const m = /^Chat: (\S+)/m.exec(readFileSync(prompt, 'utf8').split('\n## ')[0]);
+        if (m) return m[1];
+    }
+    try {
+        return JSON.parse(readFileSync(join(f.dir, 'direct.json'), 'utf8')).chat || 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
+/**
+ * The tree lock of a receiving tree, taken before the merge writes anything:
+ * refused (Busy, exit 3) while another owner holds it or a lane runs in the tree,
+ * naming them; with --wait <s>, checked again every 15 s until the limit.
+ */
+async function claimTree(tree, owner, waitSeconds = 0) {
+    const end = Date.now() + waitSeconds * 1000;
+    for (;;) {
+        const t = takeTreeLock(tree, owner);
+        let busy;
+        if (t.lock === null) busy = ['the tree lock is held by ' + ownerWords(t.holder)];
+        else {
+            const running = runningIn(tree);
+            if (running.length === 0) return t.lock;
+            releaseTreeLock(t.lock, owner.token);
+            busy = running.map((id) => id + ' is running in ' + tree + ' (chat ' + laneChat(id) + ')');
+        }
+        const left = end - Date.now();
+        if (left <= 0) {
+            throw new Busy(tree + ' is busy: ' + busy.join('; ') + '. Nothing was written; run again when it is free' + (waitSeconds ? ' (waited ' + waitSeconds + ' s)' : ', or pass --wait <seconds>'));
+        }
+        const pause = Math.min(treeLockPollMs(), left);
+        console.log('busy: ' + busy.join('; ') + '; next check in ' + Math.ceil(pause / 1000) + ' s');
+        await sleep(pause);
+    }
+}
+
+/** One line per held tree lock, for status --all. */
+function treeLockLines() {
+    const dir = treeLocksDir();
+    if (!existsSync(dir)) return [];
+    const out = [];
+    for (const n of readdirSync(dir).filter((x) => x.endsWith('.lock')).sort()) {
+        const s = treeLockState(join(dir, n));
+        if (s.state !== 'held') continue;
+        const o = s.owner;
+        const age = o && o.started ? Math.floor((Date.now() - o.started) / 60000) + ' min' : 'unknown';
+        out.push('lock: ' + (o ? o.tree : join(dir, n)) + '  ' + (o ? o.lane || o.promptId || 'no Prompt-ID yet' : 'owner not written') + '  chat ' + ((o && o.chat) || 'unknown') + '  ' + age);
+    }
+    return out;
 }
 
 /**
@@ -3078,6 +3287,10 @@ async function directRun(idArg) {
         'Outcome: ' + res.outcome,
     ];
     console.log(JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: summary.join('\n') }] } }));
+    // The tree lock the merge handed to this worker goes with it, on a green or a red gate alike.
+    const lock = treeLockDir(plan.top);
+    const owner = treeLockOwner(lock);
+    if (owner && owner.lane === id) releaseTreeLock(lock, owner.token);
     return res.outcome === 'hard-stop' ? 0 : 1;
 }
 
@@ -3819,6 +4032,6 @@ main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err) => {
         console.error('lane-run: ' + (err && err.message ? err.message : String(err)));
-        process.exit(err instanceof Refusal ? 2 : 1);
+        process.exit(err instanceof Busy ? 3 : err instanceof Refusal ? 2 : 1);
     },
 );
