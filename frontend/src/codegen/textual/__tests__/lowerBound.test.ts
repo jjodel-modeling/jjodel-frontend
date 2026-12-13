@@ -81,3 +81,26 @@ describe('P-2026-12-08-2216 lower bound 1 in the LL(1) check and the parser', ()
         expect(printTextModel(g, again.objects).text).toBe(printed);
     });
 });
+
+describe('R-TXT-118 slice 3 (P-2026-12-13-0608): a part holding a repetition of lower bound 1 or more is required', () => {
+    const lang = (ps: string): string => `Model ::= {Sys | Part} ;\nSys ::= "Sys" name=NAME "{" ${ps} ["opt" "{" {opts+=Part} "}"] "}" ;\nPart ::= "Part" name=NAME ;\n`;
+    const forms: readonly [string, string][] = [
+        ['old form, 1..*', lang('["parts" "{" {parts+=Part (* 1..* *)} "}"]')],
+        ['new form, one or more', lang('"parts" "{" parts+=Part {parts+=Part} "}"')],
+        ['other bounds, 2..5', lang('"parts" "{" {parts+=Part (* 2..5 *)} "}"')],
+    ];
+    for (const [label, text] of forms) {
+        it(`${label}: a text missing it gets an error naming the feature`, () => {
+            const r = parseText('Sys s { }', grammarOf(text));
+            expect(r.errors.some(e => /parts/.test(e.message) && /Sys/.test(e.message))).toBe(true);
+        });
+
+        it(`${label}: a text holding it reads clean, the 0..* part absent`, () => {
+            expect(parseText('Sys s { parts { Part a Part b } }', grammarOf(text)).errors).toEqual([]);
+        });
+    }
+
+    it('a part whose repetition has lower bound 0 may still be absent', () => {
+        expect(parseText('Sys s { }', grammarOf(lang('["parts" "{" {parts+=Part} "}"]'))).errors).toEqual([]);
+    });
+});
