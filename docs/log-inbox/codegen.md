@@ -458,3 +458,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Same metamodel in both forms (Tiny3, 198/198 corpus texts); the record search breaks (73/198), so slice 1 needs a length-preserving legacy rewrite in inverseEbnf. f+=X {f+=X} gives a duplicate feature today. The nodeText ctx guard is declared intent, no mutation kills it. Scratch probes deleted. Context soft ceiling hit, handoff sealed.
 **Prompt document name**: 2026-12-13 01:06
+
+## 2026-12-13 — feat(codegen): EBNF required parts without brackets, slice 1, hard stop (P-2026-12-13-0150)
+**Prompt**: `claude_2026-12-13_0150_prompt_ebnf_required_parts_slice1.md`: print a required part bare, read the old form forever through a length-preserving rewrite in inverseEbnf, Tiny3 in the new form.
+**Files touched**: `requiredParts.test.ts` (`40cb2470d`, `3c0e926f5`), `ebnfInverse.ts` (`3c0e926f5`, rewrite exported, not wired); this entry
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Old and new Tiny3 give one metamodel and one record, but not the record of before the slice: While.body.blockOpen [")","do"] replaces While.cond.blockClose, classCase lower replaces keywords (tiny, tiny2, expr, tiny4 too). Model with no While.cond prints `while ) do`, before `while do`. Printer not committed; patch in .agent-logs/P-2026-12-13-0150-printer-wip.patch. A1/A2 seeds red 133 only, before and after.
+**Prompt document name**: 2026-12-13 01:50
