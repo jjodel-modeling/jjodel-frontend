@@ -597,3 +597,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Closures call the evaluator's private helpers by element access, no arithmetic rewritten. 0 fallbacks on every bench and fixture program. Suites 67/1699 green (66/1673 before), tsc 0; 5 of 6 mutants killed, the sixth equivalent. µs/step pair 2: count1000 2.75->1.61, gcd_1000 2.92->1.48, nest_30x30 2.97->1.54, for4 3.04->2.17; one guard 3.5x-6x, not 50x: the oracle and stateAccess remain. Load 46 to 22.
 **Prompt document name**: 2026-12-13 03:10
+
+## 2026-12-13 — merge: ol-nucleus-compiled-guards into alfonso-frontend-jjtl (P-2026-12-13-0416)
+
+**Prompt**: `claude_2026-12-13_0416_prompt_merge_ol-nucleus-compiled-guards.md`: direct merge of the OL compiled expressions (P-2026-12-13-0310); supersedes P-2026-12-13-0407, stopped by the chat while another chat's merge held the trunk
+**Files touched**: merge `3b2ee4cc9`; this inbox; Status lines of P-2026-12-13-0416 and P-2026-12-13-0407
+**Outcome**: ✅ completed (resolved by the chat, `lane-run resolve`)
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: direct merge blocked on vitest and check:docs; no red after the merge that was not red before it (vitest-before and vitest-after compared by test name). check:docs red only on older entries of other lanes (B and E).
+**Prompt document name**: 2026-12-13 04:16
