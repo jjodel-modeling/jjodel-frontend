@@ -339,6 +339,22 @@
  *                FRONT_FROM whose `Front:` line is missing, unknown or closed
  *                (P13), before anything runs.
  *
+ *   cache-check <Prompt-ID> [--collect]
+ *                the sampling check of the discovery cache (P-2026-12-13-1856,
+ *                report docs/discovery/discovery_2026-12-13_discovery_cache.md
+ *                §6.5). start injects a third block, `## Findings in scope`,
+ *                when the worktree has docs/discovery/index/: the findings of
+ *                npm run findings whose paths the prompt's DOVE or text names,
+ *                verified (reusable, every blob equal) or stale. One start in
+ *                4 with verified findings is drawn (LANE_RUN_CACHE_DRAW=
+ *                always|never fixes it): the block is withheld and kept in
+ *                cache-check.json, pending; an undrawn start records it as
+ *                injected. cache-check sends the drawn lane the block with
+ *                the request of one `confirms|contradicts|unread: <id>` line
+ *                per finding; --collect, after its exit, records the answers
+ *                and appends one ticket per contradiction to
+ *                docs/log-inbox/harness.md of its worktree, not committed.
+ *                Phase 1 is never skipped (skip: never).
  *   ticket --front <slug> --priority high|medium|low --found <Prompt-ID> [--detail <path>] [--inbox <name>] --title "<one line>" --body-file <file>
  *                files a ticket (P-2026-10-11-1017): appends its block, in the
  *                P9 ticket format dated today, to docs/log-inbox/<inbox>.md of
@@ -1487,16 +1503,164 @@ function logBlock(worktree, text) {
  * above INJECT_MAX characters the --full bodies of the log block are dropped.
  * Any CLI failure but an ID not found refuses the start.
  */
-async function injection(worktree, text) {
+async function injection(worktree, text, ctx = {}) {
     const d = await decisionsBlock(worktree, text);
     const l = logBlock(worktree, text);
-    let all = d.text + '\n' + l.head + l.full;
+    // The discovery cache (P-2026-12-13-1856): a third block, withheld from a lane drawn for the check.
+    const c = ctx.merge ? null : cacheBlock(worktree, text);
+    const drawn = Boolean(c && c.verified.length && cacheDraw());
+    let cacheText = c && !drawn ? c.text : '';
+    const tail = () => (cacheText ? '\n' + cacheText : '');
+    let all = d.text + '\n' + l.head + l.full + tail();
     let trimmed = false;
     if (all.length > INJECT_MAX && l.full) {
-        all = d.text + '\n' + l.head + '\n(the full text of the `Depends:` entries is dropped: the injection was above ' + INJECT_MAX + ' characters)\n';
+        all = d.text + '\n' + l.head + '\n(the full text of the `Depends:` entries is dropped: the injection was above ' + INJECT_MAX + ' characters)\n' + tail();
         trimmed = true;
     }
-    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed };
+    if (all.length > INJECT_MAX && cacheText && cacheText !== c.idsText) {
+        const head = all.slice(0, all.length - tail().length);
+        cacheText = c.idsText;
+        all = head + tail();
+        trimmed = true;
+    }
+    const cache = c ? { verified: c.verified, stale: c.stale, drawn, block: c.text } : null;
+    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed, cache };
+}
+
+// ── the discovery cache (P-2026-12-13-1856) ──────────────────────────────────
+
+// Report docs/discovery/discovery_2026-12-13_discovery_cache.md §6: findings keyed by
+// blob sha in docs/discovery/index/, served as verified context, never a Phase 1 skip.
+const CACHE_HEADING = '## Findings in scope (injected by lane-run, discovery cache)';
+const CACHE_INDEX = join('docs', 'discovery', 'index');
+// One lane in CACHE_RATE with verified findings in scope runs blind, for the check (§6.5).
+const CACHE_RATE = 4;
+const CACHE_ID = /^P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+$/;
+const CACHE_CHECK_ASK = [
+    'Cache check (P-2026-12-13-1856, §6.5 of docs/discovery/discovery_2026-12-13_discovery_cache.md): your Phase 1',
+    'ran without the findings below, drawn one lane in ' + CACHE_RATE + '. For each finding, write one line, nothing',
+    'else on it: `confirms: <id>` when your Phase 1 read its window and agrees, `contradicts: <id> <one-line reason,',
+    'with the file:line of your report>` when it read the window and disagrees, `unread: <id>` when it did not read',
+    'the window. Change no file and commit nothing.',
+].join('\n');
+
+/** The paths a prompt puts in scope: its DOVE targets and every path of the tree it names. */
+function cachePaths(text) {
+    const { dove } = promptParts(text);
+    const named = [...text.matchAll(/(?:^|[\s`(\[])((?:frontend|docs|scripts|backend|\.claude)\/[A-Za-z0-9_./@-]*[A-Za-z0-9_/@-])/g)].map((m) => m[1]);
+    return [...new Set([...(dove === null ? [] : doveTargets(dove)), ...named])];
+}
+
+/** The findings block of a start: null when the worktree has no docs/discovery/index (the cache is not set up there). */
+function cacheBlock(worktree, text) {
+    if (!existsSync(join(worktree, CACHE_INDEX))) return null;
+    const paths = cachePaths(text);
+    if (!paths.length) {
+        const none = CACHE_HEADING + '\n\nnone: the prompt names no path of the tree\n';
+        return { text: none, idsText: none, verified: [], stale: [] };
+    }
+    const r = gateCli('findings-index.ts', ['--root', worktree, '--inject', '--json', '--paths', ...paths], worktree);
+    let j = null;
+    try {
+        j = r.status === 0 ? JSON.parse(r.out) : null;
+    } catch {
+        j = null;
+    }
+    if (!j || j.absent || typeof j.block !== 'string' || !Array.isArray(j.verified)) injectionFailed('npm run findings --inject exited ' + r.status, r.err || r.out);
+    return { text: j.block, idsText: j.idsBlock || j.block, verified: j.verified, stale: j.stale || [] };
+}
+
+/** The draw of the check, one in CACHE_RATE; LANE_RUN_CACHE_DRAW=always|never fixes it (the tests). */
+function cacheDraw() {
+    const fixed = process.env.LANE_RUN_CACHE_DRAW;
+    if (fixed === 'always') return true;
+    if (fixed === 'never') return false;
+    return randomInt(CACHE_RATE) === 0;
+}
+
+const cacheCheckFile = (f) => join(f.dir, 'cache-check.json');
+
+/** The record of a start with verified findings in scope: drawn (the block withheld, pending) or injected. */
+function writeCacheCheck(f, id, cache) {
+    const record = {
+        promptId: id, at: ledgerTime(clock()), rate: '1/' + CACHE_RATE, drawn: cache.drawn, verified: cache.verified, stale: cache.stale,
+        status: cache.drawn ? 'pending' : 'injected', ...(cache.drawn ? { block: cache.block } : {}), results: [],
+    };
+    writeFileSync(cacheCheckFile(f), JSON.stringify(record, null, 2) + '\n');
+}
+
+function readCacheCheck(f, id) {
+    const file = cacheCheckFile(f);
+    if (!existsSync(file)) refuse(id + ' has no cache-check.json: it was not started with verified findings in scope');
+    try {
+        return JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+        refuse(file + ' does not parse: fix it by hand');
+    }
+    return null;
+}
+
+/** cache-check <Prompt-ID> [--collect]: send the withheld block to a drawn lane, or read its answers. */
+async function cacheCheck(idArg, rest) {
+    const id = checkId(idArg);
+    const f = laneFiles(id);
+    const c = readCacheCheck(f, id);
+    if (!c.drawn) refuse(id + ' was not drawn for the cache check: its findings were injected at start');
+    if (rest.includes('--collect')) return cacheCollect(id, f, c);
+    if (c.status !== 'pending') refuse(id + ': the cache check is ' + c.status + ', not pending');
+    const from = existsSync(f.log) ? statSync(f.log).size : 0;
+    const code = await resume(id, ['--text', CACHE_CHECK_ASK + '\n\n' + c.block]);
+    if (code !== 0) return code;
+    writeFileSync(cacheCheckFile(f), JSON.stringify({ ...c, status: 'sent', sentAt: ledgerTime(clock()), logFrom: from }, null, 2) + '\n');
+    console.log('cache check: sent; when the lane exits run `lane-run cache-check ' + id + ' --collect`');
+    return 0;
+}
+
+/** The answers of a drawn lane: confirms, contradicts, unread per verified id; a contradiction writes a ticket in docs/log-inbox/harness.md. */
+function cacheCollect(id, f, c) {
+    if (c.status !== 'sent') refuse(id + ': the cache check is ' + c.status + ', not sent');
+    if (isRunning(f)) refuse(id + ' is still running: collect after its exit');
+    const results = [];
+    for (const e of events(f.log, c.logFrom || 0)) {
+        if (!e || e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
+        for (const b of e.message.content) {
+            if (!b || b.type !== 'text' || typeof b.text !== 'string') continue;
+            for (const line of b.text.split('\n')) {
+                const m = /^\s*(?:[-*]\s*)?`?(confirms|contradicts|unread):\s*(P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+)`?\s*(.*)$/.exec(line);
+                if (!m || !CACHE_ID.test(m[2]) || !c.verified.includes(m[2]) || results.some((r) => r.id === m[2])) continue;
+                results.push({ id: m[2], verdict: m[1], why: m[3].trim() });
+            }
+        }
+    }
+    const missing = c.verified.filter((x) => !results.some((r) => r.id === x));
+    const contradicts = results.filter((r) => r.verdict === 'contradicts');
+    const worktree = readTrim(f.worktree);
+    const tickets = contradicts.map((r) => cacheTicket(worktree, id, r));
+    writeFileSync(cacheCheckFile(f), JSON.stringify({ ...c, status: 'checked', checkedAt: ledgerTime(clock()), results, missing, tickets }, null, 2) + '\n');
+    const count = (v) => results.filter((r) => r.verdict === v).length;
+    console.log('cache check: ' + count('confirms') + ' confirms, ' + contradicts.length + ' contradicts, ' + count('unread') + ' unread, ' + missing.length + ' unanswered');
+    for (const t of tickets) console.log('ticket: ' + t);
+    return 0;
+}
+
+/** One ticket per contradiction, appended to docs/log-inbox/harness.md of the lane's worktree, not committed (as ticket does). */
+function cacheTicket(worktree, id, r) {
+    const rel = 'docs/log-inbox/harness.md';
+    const path = join(worktree, rel);
+    const fields = {
+        title: 'Discovery cache: ' + r.id + ' contradicted by ' + id,
+        ticket: 'The sampling check of the discovery cache found ' + r.id + ' contradicted by the blind Phase 1 of ' + id + ': ' + (r.why || 'no reason given') + '. The finding stays in docs/discovery/index/ until its report is corrected.',
+        priority: 'medium', found: id, detail: null,
+    };
+    const why = ticketProblem(fields);
+    if (why) refuse('the cache ticket for ' + r.id + ' is refused: ' + why);
+    const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    if (parseTicketBlocks(current).some((b) => b.title === fields.title)) return rel + ' already holds «' + fields.title + '»';
+    const text = current === '' ? inboxPreamble('harness') : current;
+    const sep = text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text + sep + ticketBlock({ ...fields, date: stamp(clock()).date }));
+    return rel + ' «' + fields.title + '», not committed';
 }
 
 async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
@@ -1556,7 +1720,7 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     // RC-57: the command start (not a merge, not a chain) is admitted on load, before anything is written.
     if (ctx.cli) admitLoad(rest);
     // AM-5: the cited decisions and log entries, read before the draw and before anything is written (fail closed).
-    const injected = await injection(worktree, text);
+    const injected = await injection(worktree, text, ctx);
     const tier = settleTier(plan);
     // AM-7: the effort of the tier the lane runs, --effort over it.
     const routed = laneEffort(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tier.tier);
@@ -1596,6 +1760,14 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     if (light && light.source === 'constant') console.log('light model: constant (settings env not set, B7)');
     console.log('injected: ' + injected.bytes + ' bytes (' + injected.rows + ' decision rows' + (injected.missing.length ? ', not found: ' + injected.missing.join(', ') : '') + '; ' + injected.entries + ' log entries)');
     if (injected.trimmed) console.log('injected: trimmed to headers');
+    if (injected.cache) {
+        const c = injected.cache;
+        if (c.verified.length) writeCacheCheck(f, id, c);
+        const check = !c.verified.length ? '' : c.drawn
+            ? '; drawn for the check (1 in ' + CACHE_RATE + '): the block is withheld, run `lane-run cache-check ' + id + '` after the report commit'
+            : '; injected, not drawn (1 in ' + CACHE_RATE + ')';
+        console.log('cache: ' + c.verified.length + ' verified, ' + c.stale.length + ' stale' + check);
+    }
     if (request) console.log('request: ' + f.request);
     if (unnamed) console.log('warning: ' + promptFile + ': no `Request:` line in the header and no --request; the request is not recorded (P13, RC-43)');
     if (autoRun) console.log('auto: ' + AUTO_FLAGS.join(' ') + '; GH_TOKEN and GITHUB_TOKEN removed; GH_CONFIG_DIR ' + autoRun.ghConfigDir);
@@ -4451,6 +4623,7 @@ async function main(argv) {
     if (command === 'chain-run') return chainRun(rest[0]);
     if (command === 'track') return track(rest);
     if (command === 'ticket') return ticket(rest);
+    if (command === 'cache-check') return cacheCheck(rest[0], rest.slice(1));
     refuse('usage: lane-run start <worktree> <prompt-file> | resume <Prompt-ID> <message-file>|--text "<message>"|- | ' +
         'go <Prompt-ID> --smoke "<text>" [--step <n>] | status <Prompt-ID> [--limit <minutes>] | resolve <Prompt-ID> --why "<text>" | ' +
         'merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>] | ' +
