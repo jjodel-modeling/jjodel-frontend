@@ -431,9 +431,12 @@ board never competes with them.
 
 ## launchd agent
 
-On Alfonso's Mac the board runs as the launchd agent `io.jjodel.lane-board`. A
-minimal `~/Library/LaunchAgents/io.jjodel.lane-board.plist` (use an absolute node and
-an absolute script path; launchd does not expand `~`):
+On Alfonso's Mac the board runs as the launchd agent `io.jjodel.lane-board`, on the node
+engine of the tree's `.nvmrc` (P-2026-12-13-1651): the agent starts `lane-run exec`, which
+resolves the engine as the lanes do and runs the board on it (`docs/harness/gates.md`,
+"Running the gates"). A minimal `~/Library/LaunchAgents/io.jjodel.lane-board.plist` (use an
+absolute node and absolute script paths; launchd does not expand `~`; the first node only
+bootstraps `lane-run`, and on a node with `process.execve` the board takes its pid):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -442,6 +445,8 @@ an absolute script path; launchd does not expand `~`):
 <key>Label</key><string>io.jjodel.lane-board</string>
 <key>ProgramArguments</key><array>
   <string>/opt/homebrew/bin/node</string>
+  <string>/Users/alfonso/jjodel-release/frontend/scripts/lane-run.mjs</string>
+  <string>exec</string><string>--</string><string>node</string>
   <string>/Users/alfonso/jjodel-release/frontend/scripts/lane-board/lane-board.mjs</string>
   <string>--refresh</string><string>30</string>
 </array>
