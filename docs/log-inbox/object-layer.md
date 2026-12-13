@@ -500,3 +500,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: opsem+ui+semanticsLint 448 -> 467, typecheck 0. Mutations red: Escape applying, empty guard as brackets, To test on a guarded step. Probe @1460/990: first run found label boxes unfocused (mounted after the focus effect), fixed in f3be4a48d; then tiny2 62/62, tiny3 37/39: the 2 FAIL are a wrong probe assumption (an unwritten While keeps a derived card), the other cards drawn and the bar line held. Commits 4 not 5: gate went with the reducer.
 **Prompt document name**: 2026-12-12 22:55
+
+## 2026-12-13 — discovery: JjSem efficiency, execution and verification cost (P-2026-12-13-0115)
+**Prompt**: `claude_2026-12-13_0115_prompt_jjsem_efficiency_discovery.md`: measure the cost of a language specified with JjSem, execution (OL nucleus vs the oracle's Tiny reference interpreter) and verification (nuXmv on `opsemToSmv` vs hand `.smv`), structural counts, causes, fixes
+**Files touched**: `229c275ee` `docs/discovery/discovery_2026-12-13_jjsem_efficiency.md`; `4ec7df38c` `docs/discovery/bench_jjsem/` (build.mjs, bench.ts, nuxmv.mjs, hand/gen_hand.mjs, 8 hand `.smv`, 3 results files); this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 19 files, all in the docs/discovery scope the prompt declares; no src change. Production nucleus 15-21x the reference (JjEL + guard scan twice per step, olNucleus.ts:340,349); eval atomic, no micro-steps in form 1. nuXmv: BDD 0.6-1.9x, IC3 0.7-1.4x of hand, verdicts and reachable sets equal. Load 5-9 during benches: rerun idle owed. Entry in the inbox, not claude-code-log.md (skill rule P13).
+**Prompt document name**: 2026-12-13 01:15
