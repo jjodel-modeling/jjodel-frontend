@@ -611,3 +611,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: direct merge blocked on vitest and check:docs; no red after the merge that was not red before it (vitest-before and vitest-after compared by test name). check:docs red only on older entries of other lanes (B and E).
 **Prompt document name**: 2026-12-13 04:16
+
+## 2026-12-13 — discovery: JjSem benches, tuned hand interpreter and idle rerun (P-2026-12-13-0311)
+
+**Prompt**: `claude_2026-12-13_0311_prompt_jjsem_bench_idle_rerun.md`: a tuned Tiny interpreter as second baseline of bench A, both benches rerun behind an idle wait (bench B with the `detr` side), an «Idle rerun» section in the efficiency report
+**Files touched**: `1c47ec83d` `docs/discovery/bench_jjsem/` `tuned.ts`, `waitidle.mjs`, `run_idle.sh`, `tables.mjs` (new), `bench.ts`, `nuxmv.mjs`, `results/idle/` (5 files); `b9f27d6de` `docs/discovery/discovery_2026-12-13_jjsem_efficiency.md`; this inbox; Status line of the prompt
+**Outcome**: ⚠️ partial
+**Corregge**: —
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Not idle: both waits hit the 15 min cap (another lane, a VM on ~2 cores); load at start 6.14 and 6.93. Prod/ref 2.1-4.1x, prod/tuned 78-111x from 763 steps, ref/tuned 29-40x; gen/hand BDD 0.71-1.70, IC3 0.73-1.50; detr IC3 finishes gcd_1000 (103 s). Out of scope: more than 5 files without the pause of rule 19, bench.ts and nuxmv.mjs edited (defaults unchanged), three helper scripts not named.
+**Prompt document name**: 2026-12-13 03:11
