@@ -63,6 +63,8 @@ export interface OlNucleusOptions {
     readonly choose?: (v: OlFreeVariable) => SimValue;
     /** The net's `modelId`, the element of the inputs; the program's name by default. */
     readonly modelId?: string;
+    /** The position index of the guard scan (P-2026-12-13-0145); on by default, `false` only to compare. */
+    readonly positionIndex?: boolean;
 }
 
 export interface OlNucleus extends SimNucleus {
@@ -321,32 +323,89 @@ export function olNucleus(program: OlProgram, options: OlNucleusOptions = {}): O
         return true;
     };
 
-    /** The enabled instances of `cfg`, in program order, with every guard asked. */
+    // The position index (P-2026-12-13-0145, report discovery_2026-12-13_jjsem_efficiency.md §5.1 cause 2). A guard
+    // whose leftmost conjunct is `v == 'lit'`, `v` an enum state variable, and that reads only state, is false on any
+    // σ where `v` holds another string: `and` short-circuits on its left operand (JjEL SPEC §Operators), and every
+    // state leaf is present, so nothing before that conjunct can throw. The designated `v` is the one most guards
+    // test that way (the `pc` of a JjSem program, `opsemCompile.ts` OPSEM_PC); an instance without such a conjunct
+    // is residual and always asked. A skipped guard is recorded `false`, the outcome it would have had, so
+    // `evaluated`, the candidates and every label are the ones the full scan gives. No such conjunct anywhere (Petri,
+    // DCN front ends): the index is empty and every instance is residual.
+    const opIds = p.operations.map(idOf);
+    const readsOnlyState = (x: unknown): boolean => {
+        if (Array.isArray(x)) return x.every(readsOnlyState);
+        if (x === null || typeof x !== 'object') return true;
+        const leaf = olLeafOf(x as JjelExpression);
+        if (leaf) return leaf.leaf === 'state';
+        return Object.values(x).every(readsOnlyState);
+    };
+    const positionTest = (pre: JjelExpression): { key: string; object: string; attribute: string; literal: string } | null => {
+        let e = pre;
+        while (e.type === 'Binary' && e.operator === 'and') e = e.left;
+        if (e.type !== 'Binary' || e.operator !== '==') return null;
+        for (const [l, r] of [[e.left, e.right], [e.right, e.left]]) {
+            const leaf = olLeafOf(l);
+            if (leaf?.leaf !== 'state' || leaf.valueType.kind !== 'enum') continue;
+            if (r.type !== 'Literal' || typeof r.value !== 'string') continue;
+            return { key: `${leaf.object}\u0000${leaf.attribute}`, object: leaf.object, attribute: leaf.attribute, literal: r.value };
+        }
+        return null;
+    };
+    const tests = p.operations.map(op => (options.positionIndex !== false && readsOnlyState(op.pre) ? positionTest(op.pre) : null));
+    const counts = new Map<string, number>();
+    for (const t of tests) if (t) counts.set(t.key, (counts.get(t.key) ?? 0) + 1);
+    let designated: { object: string; attribute: string; key: string } | null = null;
+    for (const t of tests) {
+        if (t && (designated === null || counts.get(t.key)! > counts.get(designated.key)!)) designated = t;
+    }
+    /** Per instance, in program order: the literal its guard requires of the designated variable, or none. */
+    const requires: ReadonlyArray<string | undefined> = tests.map(t => (t && designated && t.key === designated.key ? t.literal : undefined));
+
+    /** The enabled instances of `cfg`, in program order, with every guard asked or known false by the index. */
     const enabled = (cfg: NetConfiguration, g: GuardOracle): { ids: string[]; evaluated: CandidateSet['evaluated'] } => {
         const access = stateAccess(cfg.state);
-        const ids: string[] = [];
+        const position = designated ? access.read(designated.object, designated.attribute) : undefined;
+        const on: string[] = [];
         const evaluated: Array<CandidateSet['evaluated'][number]> = [];
-        for (const op of p.operations) {
-            if (!accepts(op, cfg.event)) continue;
-            const outcome = g(idOf(op), cfg.event, access);
-            evaluated.push({ transition: idOf(op), outcome });
-            if (outcome.kind === 'true') ids.push(idOf(op));
+        for (let i = 0; i < p.operations.length; i++) {
+            if (!accepts(p.operations[i], cfg.event)) continue;
+            const literal = requires[i];
+            if (literal !== undefined && typeof position === 'string' && position !== literal) {
+                evaluated.push({ transition: opIds[i], outcome: { kind: 'false' } });
+                continue;
+            }
+            const outcome = g(opIds[i], cfg.event, access);
+            evaluated.push({ transition: opIds[i], outcome });
+            if (outcome.kind === 'true') on.push(opIds[i]);
         }
-        return { ids, evaluated };
+        return { ids: on, evaluated };
+    };
+
+    // One scan per step: `step` on the configuration `candidates` was just asked about reuses its scan. The scan is
+    // a function of σ, the event and the guard oracle (not of the selector), so those three are the key; any other
+    // configuration or oracle (an input overlay is a fresh one) scans again.
+    let last: { state: SimState; event: string | null; g: GuardOracle; terminal: boolean; ids: string[]; evaluated: CandidateSet['evaluated'] } | null = null;
+    const scan = (cfg: NetConfiguration, g: GuardOracle): NonNullable<typeof last> => {
+        if (last && last.state === cfg.state && last.event === cfg.event && last.g === g) return last;
+        const terminal = terminated(cfg.state);
+        const { ids: on, evaluated } = terminal ? { ids: [], evaluated: [] } : enabled(cfg, g);
+        last = { state: cfg.state, event: cfg.event, g, terminal, ids: on, evaluated };
+        return last;
     };
 
     const candidates = (cfg: NetConfiguration, g: GuardOracle): CandidateSet => {
-        if (terminated(cfg.state)) return { event: cfg.event, terminated: true, candidates: [], evaluated: [] };
-        const { ids, evaluated } = enabled(cfg, g);
+        const s = scan(cfg, g);
+        if (s.terminal) return { event: cfg.event, terminated: true, candidates: [], evaluated: [] };
         const list: Candidate[] = sync
-            ? (ids.length > 0 ? [{ transition: OL_SYNC_SELECTOR, unsafe: null }] : [])
-            : ids.map(transition => ({ transition, unsafe: null }));
-        return { event: cfg.event, terminated: false, candidates: list, evaluated };
+            ? (s.ids.length > 0 ? [{ transition: OL_SYNC_SELECTOR, unsafe: null }] : [])
+            : s.ids.map(transition => ({ transition, unsafe: null }));
+        return { event: cfg.event, terminated: false, candidates: list, evaluated: s.evaluated.slice() };
     };
 
     const step = (cfg: NetConfiguration, selector: string | null, g: GuardOracle, a: ActionOracle): StepOutcome => {
-        const terminal = terminated(cfg.state);
-        const { ids, evaluated } = terminal ? { ids: [], evaluated: [] } : enabled(cfg, g);
+        const s = scan(cfg, g);
+        const ids = s.ids.slice();
+        const evaluated = s.evaluated.slice();
         const label: NetLabel = { event: cfg.event, selector, candidates: ids, evaluated, consumed: [], produced: [], assignments: [] };
         const admissible = selector === null
             ? ids.length === 0

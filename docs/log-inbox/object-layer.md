@@ -527,3 +527,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: direct merge blocked on vitest and check:docs. Five reds were red before the merge (cascade, ebnfDelta, lowerBound, dataManagerPicker, dcnToEsm); the new red ebnfDiagnostics.test.ts is a load timeout (load 136) and passes alone on the merged tree, 28/28 in 20.8 s. check:docs red on older entries of other lanes (B and E).
 **Prompt document name**: 2026-12-13 01:47
+
+## 2026-12-13 — perf: OL nucleus, pc-indexed guards and one scan per step (P-2026-12-13-0145)
+
+**Prompt**: `claude_2026-12-13_0145_prompt_ol_nucleus_pc_index.md`: index the nucleus guards by program counter, reuse the `candidates` scan in `step`, semantics unchanged; rerun bench A and add a follow-up section to the efficiency report
+**Files touched**: `66068e8f4` `frontend/src/model/objectLayer/olNucleus.ts`, `frontend/src/model/objectLayer/__tests__/olNucleus.pcIndex.test.ts`; `c1e572382` `docs/discovery/discovery_2026-12-13_jjsem_efficiency.md`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Designated variable found generically (enum state, leftmost `==` conjunct, guard reads only state), not by the name `pc`; skipped guards recorded `false`, so `evaluated` is unchanged. 66/1673 green (65/1666 before), tsc 0, 7 mutants killed. µs/step pair 2: count1000 5.57->2.39, gcd_1000 9.90->2.96, nest_30x30 11.83->3.01, for4 23.5->2.17; load 18-14, idle rerun still owed.
+**Prompt document name**: 2026-12-13 01:45
