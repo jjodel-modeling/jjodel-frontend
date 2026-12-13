@@ -492,8 +492,8 @@ describe('R-TXT-118 slice 3: the new print of one or more', () => {
         const text = 'Model ::= {A} ;\nA ::= "a" "{" ["ps" "{" {ps+=P (* 2..* *)} "}"] "}" ;\nP ::= "p" v=INT ;\n';
         const inv = inverseEbnf(text);
         const now = forwardEbnf(inv.metamodel, inv.record);
-        expect(now).toContain('{ps+=P (* 2..* *)}');
-        expect(now).not.toContain('ps+=P {ps+=P}');
+        // The repetition alone between the block's braces: `ps+=P (* 2..* *) {ps+=P (* 2..* *)}` is the 2..* mutant.
+        expect(now).toContain('"ps" "{" {ps+=P (* 2..* *)} "}"');
     });
 
     it('every corpus text holding a repetition or list of lower bound 1 or more, printed in the new form', { timeout: 600_000 }, async () => {
