@@ -127,7 +127,8 @@ import {
     setModelUri,
     reconcileJjomAfterUndoRedo,
 } from './sync/canvasToJjom';
-import { computeElkLayout, computeElkAutoLayout, setElkRoutes, measureOutsideLabels, labelPathSamples, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput, type ElkRoute } from './utils/elkLayout';
+import { computeElkLayout, computeElkAutoLayout, measureOutsideLabels, labelPathSamples, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput } from './utils/elkLayout';
+import { planAutoLayoutEdges, applyAutoLayoutSides, isDerivedLayout } from './utils/autoLayoutEdges';
 import { computeContainedAutoLayout } from './utils/elkContainers';
 import { DERIVED_LAYOUT_KEY, DERIVED_ROLE_PREFIX } from './viewpoint/derive/notations';
 import { rafThrottle, cancelThrottle } from '../../utils/DragThrottle';
@@ -4606,40 +4607,11 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 setTimeout(() => redraw(0), 0);
             }
 
-            // Routes for the edges the layout owns: not pinned (mirrors the recalc below), no manual waypoints.
-            const unpinned = currentEdges.filter(e => {
-                const d = e.data as { sourceAnchor?: AnchorConfig; targetAnchor?: AnchorConfig } | undefined;
-                return d?.sourceAnchor?.mode !== 'pinned' && d?.targetAnchor?.mode !== 'pinned';
-            });
-            const routed = new Map<string, ElkRoute>();
-            for (const e of unpinned) {
-                const r = result.routes.get(e.id);
-                const wps = (e.data as any)?.waypoints;
-                if (r && !(Array.isArray(wps) && wps.length > 0)) routed.set(e.id, r);
-            }
-            setElkRoutes(currentEdges.map(e => e.id), routed);
-            // Sides: from the route where there is one (Q5), else geometry on the final rects, as below.
+            // Edges (P-2026-12-13-2021, option A): ELK placed the nodes, the router draws every edge with sides from
+            // geometry on the final rects; a derived IR notation keeps ELK's routes and their sides (utils/autoLayoutEdges.ts).
             const placedRects = new Map(placed.map(n => [n.id, getNodeRect(n)]));
-            const geometric = computeGeometricAnchorsForAllEdges(unpinned.filter(e => !routed.has(e.id)), placedRects);
-            const unpinnedIds = new Set(unpinned.map(e => e.id));
-            setEdges(eds => applyDistribution(eds.map(edge => {
-                if (!unpinnedIds.has(edge.id)) return edge;
-                const route = routed.get(edge.id);
-                const a = route ? { sourceHandle: route.sourceSide, targetHandle: route.targetSide } : geometric.get(edge.id);
-                if (!a) return edge;
-                const sidesChanged = edge.sourceHandle?.split('-')[0] !== a.sourceHandle || edge.targetHandle?.split('-')[0] !== a.targetHandle;
-                return {
-                    ...edge,
-                    sourceHandle: `${a.sourceHandle}-0`,
-                    targetHandle: `${a.targetHandle}-0`,
-                    data: {
-                        ...edge.data,
-                        sourceAnchor: { mode: 'auto', side: a.sourceHandle } as AnchorConfig,
-                        targetAnchor: { mode: 'auto', side: a.targetHandle } as AnchorConfig,
-                        ...(sidesChanged ? { waypoints: [] } : {}),
-                    },
-                };
-            })));
+            const edgePlan = planAutoLayoutEdges(currentEdges, placedRects, result.routes, { derived: isDerivedLayout(stored) });
+            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan)));
             requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
             return;
         }
