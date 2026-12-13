@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-1345
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: Phase 1 eseguita
+Status: Phase 2 eseguita
 Depends: avoid-above-cap (85ecb141d, not yet merged; this branch is cut from it because both touch edgeLanes.ts and edgeUtils.ts)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-13 13:39, three screenshots: «ancora dei problemi con gli edge che si accavallano e si sovrappongono ... ce ne potrebbero essere altri»
 
