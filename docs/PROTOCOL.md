@@ -440,7 +440,7 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   - The model follows the activity (RC-32, 2026-09-28, amending RC-16): `lane-run` picks a heavy or a light tier from the prompt's header and DOVE and from the command, prints it and keeps it in `tier.txt`; `--tier` overrides it where the rule does not force heavy.
   - A discovery report opens with `## 0. Answer in brief`, at most 40 lines: the answer, the recommendation, the decisions awaiting Alfonso, and the questions with their `Recommended:` lines; the rest is appendix (2026-09-28). `lane-run status` warns when the brief of a report the lane wrote is missing, not the first section, or longer.
 - **Trace monitor (`P-2026-09-27-1030`, 2026-09-28).** `npm run trace:index` prints the trace index (lanes, prompts, chats, decisions, commits, log entries, checks and the edges between them, each edge with the place that declares it, plus the items that did not parse); `lane-run monitor [--port <n>] [--no-open]` serves it live on 127.0.0.1 (3008 by default, refused on 3001 and on a port in use). `lane-run` also keeps a copy of every input it sends to a lane in the lane folder.
-- **One merge at a time on a receiving tree (RC-56, provisional, `P-2026-12-13-1020`).** Every `lane-run merge`
+- **One merge at a time on a receiving tree (RC-56, ratified 2026-12-13, `P-2026-12-13-1020`).** Every `lane-run merge`
   (plain, `--launch`, `--direct`, `--into`, `--trunk-into`) first takes the tree lock
   `~/.jjodel-lanes/locks/<hash>.lock/`; while another owner holds it or a lane runs in the tree it refuses before
   writing anything, exit 3, naming the lane, its chat and its Prompt-ID: a running lane no longer makes a direct
