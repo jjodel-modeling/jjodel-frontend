@@ -226,3 +226,17 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Session 1c7e8c33 continued 04ce30e7 after its context ceiling. Push refused inside a Claude Code session (CLAUDECODE or JJODEL_LANE_LOG): the chat runs lane-run through osascript, so its merges push. Rotation and push live only in the direct worker; --launch merges keep the old path. master added to the never-push list. Report: docs/discovery/discovery_2026-12-13_verified_gates.md.
 **Prompt document name**: 2026-12-13 18:55
+
+## 2026-12-13 — merge: harness-verified-gates into alfonso-frontend-jjtl (P-2026-12-13-2047)
+
+**Prompt**: `claude_2026-12-13_2047_prompt_merge_harness-verified-gates.md`: merge session of the verified gates in lane-run (P-2026-12-13-1855), governance go-ahead from Alfonso on docs/PROTOCOL.md (RC-57, P16)
+**Files touched**: merge `53c965c72`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile (harness and docs only, nothing under frontend/src; 3001 answers 200)
+**Notes**: zero conflicts, no union. Vitest 18623 tests in 741 files as expected (trunk 18605/740 + 18): 8 failed, 4 requiredRepeats as on the trunk tip and 4 timeouts at load ~20 that pass alone (64/64). Hooks 1032/26 (1014 + 18). check:addonly, typecheck, typecheck:scripts, build, check:agents, check:scripts pass; check:docs 4/5, B red only on entries the merge does not touch.
+**Prompt document name**: 2026-12-13 20:47
