@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1210
 Chat: C-2026-12-13-0108
-Status: da eseguire
+Status: eseguito
 Lane: full (diagnosis first, then the fix; hard stop if a fix needs a design decision)
 Front: maintenance
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 12:05 («SI», to the chat's offer to prepare from here the correction lane for the trunk reds)

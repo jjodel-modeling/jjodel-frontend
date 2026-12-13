@@ -403,7 +403,10 @@ describe('NAV2 — the mock: glyphs and the ratified cyan selection', () => {
         // #ecfeff, #0e7490, #0891b2 — through the tokens that carry their dark correction.
         expect(block).toContain('background: var(--color-inode-ref-bg);');
         expect(block).toContain('color: var(--color-inode-selected-badge-fg);');
-        expect(block).toContain('box-shadow: inset 3px 0 0 var(--color-selection-bar);');
+        // REMAPPED (P-2026-12-13-1210): the left selection bar was dropped in 34cfb9217 (2026-12-04);
+        // ground, text colour and the check mark carry the selection, so the block draws no bar.
+        expect(block).not.toContain('box-shadow');
+        expect(block).not.toContain('--color-selection-bar');
         expect(block).not.toMatch(/#ecfeff|#0e7490|#0891b2/i);
     });
 

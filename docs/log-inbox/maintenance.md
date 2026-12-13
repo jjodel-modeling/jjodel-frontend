@@ -112,3 +112,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: GO by Alfonso 2026-12-11 18:49 before the on-screen check, on-screen check on the trunk after merge (RC-17), rollback tag pre-lane-gap-nesting
 **Notes**: Real code equals the Phase 1 prototype (nest16, shift <= 9) on 24 scenes. Crossings 1618 -> 1574, pairs < 8 px 420 -> 370 (non-grid 29 -> 6); grid10 63 -> 62, grid40 1204 -> 1170, grid20 305 -> 306 (+1, measured in Phase 1); x300 one more short end (3 -> 4) with crossings 4 -> 1. Bench grid10 warm 3.02..3.27 ms vs 3.10..3.39. The test names in the two grid tests still say 1204.
 **Prompt document name**: 2026-12-11 10:50
+
+## 2026-12-13 — fix: trunk reds, three fixed, requiredRepeats engine-dependent (P-2026-12-13-1210)
+**Prompt**: `claude_2026-12-13_1210_prompt_trunk_reds_fix.md`: root cause and fix of the four trunk reds that are not load timeouts (requiredRepeats, dataManagerPicker, check:docs B and E); hard stop if a fix needs a design decision.
+**Files touched**: `dataManagerPicker.test.ts` (`5ad8b52b4`), `docs/claude-code-log.md` (`7bb8018ed`), `claude_2026-12-05_2330_prompt_ebnf_text_delta_discovery.md` (`b77df1c19`), `docs/discovery/discovery_2026-12-13_trunk_reds.md` (`949b95459`), this entry
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-12-13 06:08 (requiredRepeats pins), and 2026-12-04 19:27 (test left on the dropped bar)
+**Causa**: (g)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: requiredRepeats: 27/27 on node 26.8.1, 4 red on 23.3.0, same tree; its generator sorts with a random comparator and slice 3 pinned on node 26, ebnfInverse pins on 22/23. Hard stop, options in the discovery. dataManagerPicker 39/39. check:docs A C D E pass, B red only on simulation.md:205 (pre-existing, out of scope). tsc exit 0. check:addonly exit 0.
+**Prompt document name**: 2026-12-13 12:10
