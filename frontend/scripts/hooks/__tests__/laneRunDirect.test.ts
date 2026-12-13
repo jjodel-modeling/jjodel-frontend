@@ -399,16 +399,11 @@ describe('lane-run merge --direct', { timeout: 60000 }, () => {
         expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toContain('Union resolutions');
     });
 
-    test('kills "a precondition dropped" (dirty tree, MERGE_HEAD, running lane, governance, both sides, open prompt, hard conflict, edit hunk, probe, branch worktree): each alone falls back, says why, and merges nothing', () => {
+    test('kills "a precondition dropped" (dirty tree, MERGE_HEAD, governance, both sides, open prompt, hard conflict, edit hunk, probe, branch worktree): each alone falls back, says why, and merges nothing', () => {
         const cases: Array<[string, RepoOpts, (r: RepoLab) => void, string]> = [
             ['dirty tree', {}, (r) => writeFileSync(join(r.repo, 'stray.txt'), 'x\n'), 'the tree is not clean'],
             ['MERGE_HEAD', {}, (r) => writeFileSync(join(r.repo, '.git', 'MERGE_HEAD'), r.branchTip + '\n'), 'a merge is in progress'],
-            ['running lane', {}, (r) => {
-                const d = join(r.l.lanes, 'P-2026-09-27-0900');
-                mkdirSync(d, { recursive: true });
-                writeFileSync(join(d, 'worktree.txt'), r.repo + '\n');
-                writeFileSync(join(d, 'pid.txt'), String(process.pid) + '\n');
-            }, 'P-2026-09-27-0900 is running in'],
+            // A running lane no longer falls back: it refuses the merge before anything is written (laneRunLock.test.ts).
             ['governance', { governance: true }, () => {}, 'governance files changed on the branch'],
             ['both sides', { bothCode: true }, () => {}, 'code files changed on both sides'],
             ['open prompt', { pending: true }, () => {}, 'Status is not eseguito'],

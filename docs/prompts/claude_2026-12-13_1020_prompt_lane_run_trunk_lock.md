@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1020
 Chat: C-2026-12-13-0108
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane lane-run-trunk-lock · 7cb18a5ed
 Lane: full (single phase; the evidence is below, no separate discovery)
 Front: harness
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 10:16 («Sei in grado di aggiungere il lock in lane run?»)

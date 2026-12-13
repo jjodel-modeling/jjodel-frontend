@@ -160,3 +160,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Ticket**: Lanes of 2026-12-10 hit the context ceiling repeatedly: P-2026-12-10-1325 three times (Phase 1 before writing the report, Phase 2 before code, Phase 2 before the gates) and P-2026-12-10-1610 once in Phase 2 after writing only one test. All ran heavy tier, model claude-opus-5-5, effort xhigh (forced by --critical-zone-goahead or by the visual-bug Lane line), on dense routing files (handlePosition.ts, edgeUtils.ts, approachSideSwitch.ts) with probes and benches. Each stop costs a handoff, a manual fix of section headings (lanes write headings with suffixes such as «Decisions taken (…)», which `lane-run handoff` refuses) and a resume --fresh. Proposals to evaluate: (1) let `handoff` accept a section heading followed by a parenthesised suffix; (2) a soft warning in the session before the ceiling so the lane writes the handoff and the report first; (3) guidance in prompts of routing lanes: probes write to files and print only summaries, benches print one table; (4) measure whether effort high instead of xhigh changes the ceiling rate on such lanes.
 **Priority**: medium
 **Found in**: P-2026-12-10-1325
+
+## 2026-12-13 — feat: lane-run merge takes a tree lock, busy exits 3 (P-2026-12-13-1020)
+**Prompt**: `claude_2026-12-13_1020_prompt_lane_run_trunk_lock.md`: after two collisions on ~/jjodel-release (01:33, 04:07), one merge at a time per receiving tree: refuse while busy (exit 3, --wait), an mkdir lock per tree handed to the launched lane, stale locks broken, status --all lists them.
+**Files touched**: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunLock.test.ts` (new), `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts` (`7cb18a5ed`); `docs/PROTOCOL.md` (`a86a9cb51`); this inbox and the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. vitest scripts/ 41 files, 1444 of 1444 passed; typecheck:scripts and check:scripts exit 0; mutation bench 8 of 8 killed. check:docs keeps its old reds B and E only.
+**Out-of-scope changes**: yes. `laneRunDirect.test.ts` lost its 'running lane' fallback case, which the new refusal replaces by design; six files in all, one over the five of rule 19.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: RC-56 is provisional, in P16 only: no row in docs/decisions.md yet. A merge session's lock is released lazily (its exit.txt), since no lane-run process outlives it; the worker removes its lock itself. A lane resumed after it exits does not retake the lock; runningIn still blocks merges while it runs.
+**Prompt document name**: 2026-12-13 10:20
