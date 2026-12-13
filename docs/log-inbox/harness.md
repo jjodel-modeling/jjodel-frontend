@@ -213,3 +213,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile (harness and docs only, nothing under frontend/src)
 **Notes**: load 300-600 and swap near full during the run; vitest re-run as 6 shards (18578 tests, 32 failed: 27 timeouts in untouched files, 4 requiredRepeats as on the trunk tip, 1 timing race in the laneRunLock --wait test that passes alone, ticket handed to P-2026-12-13-1651). check:addonly, typecheck, build, check:agents, check:scripts pass; check:docs B red only on entries the merge does not touch.
 **Prompt document name**: 2026-12-13 16:40
+
+## 2026-12-13 — feat: lane-run takes over the verified gates (P-2026-12-13-1855)
+**Prompt**: `claude_2026-12-13_1855_prompt_harness_verified_gates.md`: implement RC-57 in lane-run: push after a green direct merge (PUSH_POLICY), critical-zone go-ahead by default, governance cited by a decision of Alfonso, log rotation at merge above 40, isolated rerun of red test files, load admission at start.
+**Files touched**: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunVerifiedGates.test.ts` (new), `laneRun.test.ts`, `laneRunEngine.test.ts`, `laneRunRouting.test.ts` (`cb38cc938`); `docs/PROTOCOL.md`, `docs/harness/gates.md`, `docs/discovery/discovery_2026-12-13_verified_gates.md`, this inbox and the prompt's Status line (docs commit).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. New suite 18 of 18; bench 6 of 6 mutants killed. typecheck, typecheck:scripts, check:scripts, build exit 0. Full vitest 741 files, 17 failed in 7 untouched src/ files (src/ identical to the tip): requiredRepeats 4 as on the trunk tip, the rest 15 s timeouts at load 175 that pass alone with time.
+**Out-of-scope changes**: yes. Ten files, over the five of rule 19, without a pause (unattended lane); all inside the DOVE.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Session 1c7e8c33 continued 04ce30e7 after its context ceiling. Push refused inside a Claude Code session (CLAUDECODE or JJODEL_LANE_LOG): the chat runs lane-run through osascript, so its merges push. Rotation and push live only in the direct worker; --launch merges keep the old path. master added to the never-push list. Report: docs/discovery/discovery_2026-12-13_verified_gates.md.
+**Prompt document name**: 2026-12-13 18:55
