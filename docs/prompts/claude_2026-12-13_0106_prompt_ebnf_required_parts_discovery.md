@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-0106
 Chat: C-2026-12-12-1200
-Status: da eseguire
+Status: eseguito
 Lane: full (Phase 1 discovery, read-only)
 Front: codegen
 Depends: P-2026-12-12-0035 (EBNF alias suffix, merged)
