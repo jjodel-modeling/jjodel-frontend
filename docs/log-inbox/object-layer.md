@@ -639,3 +639,12 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: direct merge blocked on vitest and check:docs. The merge changes nothing under `frontend/src` (`git diff --stat pre-jjsem-bench-idle-rerun 368809c36 -- frontend/src` is empty), so it cannot cause a red: ebnfDelta is a known load-timeout red; requiredParts.test.ts came with the other chat's merge P-2026-12-13-0442 (itself exited 1) and was still running alone after two minutes at load 30. Flagged to that chat's owner. check:docs red only on older entries of other lanes (B and E).
 **Prompt document name**: 2026-12-13 05:31
+
+## 2026-12-13 — ticket: JjSem cards: final arcs cross the owner arcs, refusal text runs past the card
+**Ticket**: Two layout faults on JjSem cards, seen on the crops of the fragment form and the card editor and kept by Alfonso on 2026-12-13 (he judged the other crops fine).
+
+1. Card `Program`, list slot `p.body`: the dashed `final` arc from `last` to `done` crosses the solid «non-empty» arc from the initial dot to `first`, and its `final` label sits far to the right of the arc, near the border of the list box, so it reads as belonging to the box. Seen on `docs/discovery/crops/jjsem_fragment_form_card_program.png` and `jjsem_done_bullseye_frame.png`; the same pattern on `Block`. Expected: the `final` arcs of a list box routed so they do not cross the arcs of the owner, each label next to its own arc.
+
+2. A refusal on a card (S8b-4 text boxes): the reason text is truncated with dots and runs past the border of the card. Seen on `docs/discovery/crops/jjsem_card_box_refusal.png`. Expected: the reason wraps inside the card (or the card bar), never past its border, and is readable whole.
+**Priority**: low
+**Found in**: P-2026-12-12-2255
