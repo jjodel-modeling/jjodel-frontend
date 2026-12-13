@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-0115
 Chat: C-2026-12-13-0108
 Front: object-layer
 Lane: discovery (read-only on `src/`; measurements and their scripts live under `docs/discovery/`; no source change)
-Status: da eseguire
+Status: eseguito
 Request: Alfonso, chat C-2026-12-13-0108, 2026-12-13 01:08 («prepara la discovery e procedi con /lane auto»)
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
