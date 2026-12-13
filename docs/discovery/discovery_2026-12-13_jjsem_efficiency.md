@@ -300,3 +300,32 @@ or against an optimised hand interpreter or a tool that also generates code (K, 
    best hand code and not only the oracle's? Recommended: yes, small, in the bench only, not in `src/`.
 5. Should tiny4's `Block` step stay (it is visible in the simulator) or should `entry(Block)` skip it? Recommended:
    keep it in the fixture; it is a choice of the language designer, and the report states its cost.
+
+## Follow-up P-2026-12-13-0145: pc-indexed guards, one scan per step
+
+What changed (`frontend/src/model/objectLayer/olNucleus.ts`, question 1, first half): a guard whose leftmost conjunct is
+`v == 'lit'`, `v` an enum state variable, and that reads only state, is known false wherever `v` holds another string
+(`and` short-circuits on its left operand). The designated `v` is the one most guards test that way, the `pc` of a JjSem
+program; the other instances are residual and always asked. A skipped guard is recorded `false` in `evaluated`, so
+candidates, labels and traces are unchanged. `step` reuses the scan of the `candidates` call on the same σ, event and
+guard oracle. Option `positionIndex: false` turns the index off (tests compare). No enum position (Petri, DCN front
+ends): the index is empty. Tests: `olNucleus.pcIndex.test.ts`, seeded 200-step walks equal with and without the index,
+7 mutants of index and memo all killed.
+
+Bench A, production nucleus, µs per step (production ms / steps; same scripts, `build.mjs count1000 gcd_1000_1_w1023
+nest_30x30 for4.tiny`). Pair 2 ran back to back on the swapped file, so it is the comparable one.
+
+| program | steps | pair 1 before | pair 1 after | pair 2 before | pair 2 after | pair 2 speedup |
+|---|---|---|---|---|---|---|
+| count1000 (3 ops) | 2001 | 5.17 | 3.02 | 5.57 | 2.39 | 2.3x |
+| gcd_1000_1_w1023 (6 ops) | 2998 | 7.94 | 4.83 | 9.90 | 2.96 | 3.3x |
+| nest_30x30 (7 ops) | 1921 | 8.79 | 2.94 | 11.83 | 3.01 | 3.9x |
+| for4.tiny (23 ops) | 23 | 24.3 | 3.48 | 23.5 | 2.17 | 10.8x |
+
+Load average (`uptime`, start and end of each run): pair 1 before 53.10 then 42.53, after 20.15 then 22.01; pair 2
+before 17.94 then 16.27, after 16.27 then 13.52. Not idle (other lanes), so question 3 still stands. The cost per step
+no longer grows with the program: 2.2 to 3.0 µs from 3 to 23 operations, against 5.6 to 23.5 before. Production over
+reference in pair 2: count1000 15.5 to 4.4, gcd_1000 19.4 to 4.1, nest_30x30 25.5 to 5.4 (the reference times moved by
+up to 50 % between runs; the ratios are indicative). The bench's split `cand` / `step` (one call repeated on σ0) now
+hits the memo and reads 0.03 to 0.09 and 0.8 to 1.4 µs: it measures the cache, not a scan. Raw output kept outside
+the repo in `.agent-logs/benchA-{before,after,before2,after2}.txt`; `results/` not overwritten.
