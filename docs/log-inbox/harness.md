@@ -186,3 +186,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Partial because the trunk tip f844c9be3 was already red (left by a72777686): requiredRepeats (4 assertions), dataManagerPicker (selection box-shadow), 15 s timeouts under load (dcnToEsm, ebnfDelta, cascade, lowerBound, requiredParts), check:docs B (Corregge missing, claude-code-log.md:18 and :28) and E (front "codegen (textual)"). Gates judged on that set by ACK of chat C-2026-12-13-0108. Separate lane owed.
 **Prompt document name**: 2026-12-13 10:55
+
+## 2026-12-13 — feat: lane-run runs lanes and gates on the .nvmrc node engine (P-2026-12-13-1301)
+**Prompt**: `claude_2026-12-13_1301_prompt_lane_run_node_engine.md`: lanes ran on the caller's node (v23 or v26), the trunk on 22/23; short discovery, then one engine from .nvmrc enforced by lane-run (re-exec or refuse, --engine override, engine line, engine.txt, status).
+**Files touched**: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunEngine.test.ts` (new), `frontend/scripts/hooks/__tests__/laneRun.test.ts` (`492ca1f07`); `docs/PROTOCOL.md`, `docs/harness/gates.md` (`ea6f279db`); `docs/discovery/discovery_2026-12-13_node_engine.md` (`a612490a1`); this inbox and the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. vitest scripts/ 42 files, 1451 of 1451; typecheck:scripts and check:scripts exit 0; bench 15 of 15 mutants killed. A first run had 3 probe tests red, caused by this lane and fixed before the commit. check:docs keeps its old red B (2026-12-04 entries) only.
+**Out-of-scope changes**: yes. Eight files, over the five of rule 19; two harness docs where the prompt named one; `laneRun.test.ts:370` now expects the engine's directory, not the suite node's.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Engine is node 22 (.nvmrc 22.12.0 -> /opt/homebrew/opt/node@22, v22.23.3): nothing needs 26 (Claude Code is native, CI pins 22.x). Existing lane-run suites now re-exec on node 22 when vitest runs on 23. Open: the 3001 dev server and the lane-board plist still run node 23; requiredRepeats stays red on 22 until P-2026-12-13-1300. Report: docs/discovery/discovery_2026-12-13_node_engine.md.
+**Prompt document name**: 2026-12-13 13:01
