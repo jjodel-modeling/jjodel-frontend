@@ -107,6 +107,7 @@ export function eyeSize(label: string): { readonly width: number; readonly heigh
 /**
  * P-2026-12-13-0015 (R-OPS-42): whether a node is `done` drawn as a bull's eye, the UML final node with its caption.
  * On the card of a frame it is; inside a fragment with a binder `done` stays the pill (`fragNodeClass('done')`).
+ * Since P-2026-12-13-2245 the circle is the terminate (`doneTerminateClass`), same size and outer radius as the eye.
  */
 export function fragDoneAsEye(kind: FragDrawKind, f: { readonly frame: boolean }): boolean {
     return kind === 'done' && f.frame;
@@ -116,8 +117,24 @@ export function fragDoneAsEye(kind: FragDrawKind, f: { readonly frame: boolean }
  * The class of `done` drawn as a bull's eye (R-OPS-42, R-OPS-43): the ring, dot and caption of the final. Unlike the
  * final, `done` is a position: it takes the current state when it is the current position `current` of the run.
  */
+// TODO: cleanup: no longer used by the view since P-2026-12-13-2245, `done` is drawn as the terminate (doneTerminateClass).
 export function doneEyeClass(current: string | null): string {
     return 'opsem-graph__final opsem-graph__final--done' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
+}
+
+/**
+ * The radius of the filled disc of the terminate, inside its thick circle of radius `EXIT_R` (P-2026-12-13-2245). The
+ * circle's stroke (3, twice the 1.5 of the bull's eye ring) is in the SCSS; the gap left between them is about 2 px.
+ */
+export const TERMINATE_DISC_R = EXIT_R - 3.5;
+
+/**
+ * P-2026-12-13-2245: the class of `done` drawn as the BPMN terminate end event, one thick circle with a filled disc and
+ * the caption `done`, on the card of a frame (`fragDoneAsEye`) and in the Model view. `final` ends a construct and stays
+ * the UML final node (`fragNodeClass('exit')`); `done` ends the run. A position: current when `current` is `done`.
+ */
+export function doneTerminateClass(current: string | null): string {
+    return 'opsem-graph__terminate' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
 }
 
 /** The class of an exit point: the card's own, or the mark of a catch on its slot. */

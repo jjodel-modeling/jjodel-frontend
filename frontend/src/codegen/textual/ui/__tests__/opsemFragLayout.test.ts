@@ -25,7 +25,7 @@ import {
     opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
-    doneEyeClass, eyeSize, fragDoneAsEye,
+    doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1235,5 +1235,58 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
             Break: ['I 12x12', 'self -x-', 'exit:break 43x38'],
             Continue: ['I 12x12', 'self -x-', 'exit:continue 64x38'],
         });
+    });
+});
+
+// ── `done` drawn as the BPMN terminate end event (P-2026-12-13-2245) ─────────
+//
+// `final` ends a construct and stays the UML final node; `done` ends the run and is the terminate, one thick circle
+// with a filled disc, on the card of a frame and in the Model view (both draw it from `doneTerminateClass`).
+
+describe('doneTerminateClass: done on a frame card and in the Model view is the terminate, the final never is', () => {
+    const TERMINATE = 'opsem-graph__terminate';
+    const frags3 = (): ReturnType<typeof fragsOf> => {
+        const b = opsemFragmentsOf(FRAG3, mm3);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments;
+    };
+
+    it('done takes the terminate class, with the current state exactly when done is the current position', () => {
+        expect(doneTerminateClass('done')).toBe(`${TERMINATE} opsem-graph__node--current`);
+        for (const at of [null, 'p.body', 'final']) expect(doneTerminateClass(at)).toBe(TERMINATE);
+    });
+
+    it('the terminate is not the bull\'s eye: no final class, no exit class, no exit point', () => {
+        for (const at of ['done', null]) {
+            for (const cls of ['opsem-graph__final', 'opsem-frag__exit', exitPointClass('card')]) {
+                expect(doneTerminateClass(at).split(' ')).not.toContain(cls);
+            }
+        }
+    });
+
+    it('the disc sits inside the circle of radius EXIT_R, the outer radius of the bull\'s eye', () => {
+        expect(EXIT_R).toBe(10);
+        expect(TERMINATE_DISC_R).toBe(6.5);
+        expect(TERMINATE_DISC_R).toBeLessThan(EXIT_R - 3 / 2);
+    });
+
+    it('on every frame of tiny2 and tiny3 done is drawn as the terminate; inside a fragment with a binder it is the pill', () => {
+        const toDone = apply(FRAG, opsemPatchRetarget(FRAG, specOf(FRAG), { fragment: 'Assign', item: 0 }, 'done'));
+        for (const fs of [fragsOf(FRAG), frags3()]) {
+            const frames = fs.filter(f => f.frame && f.nodes.some(n => n.kind === 'done'));
+            expect(frames.map(f => f.cls)).toEqual(['Program']);
+            for (const f of frames) expect(fragDoneAsEye('done', f)).toBe(true);
+        }
+        const assign = fragsOf(toDone).find(f => f.cls === 'Assign')!;
+        expect(fragDoneAsEye('done', assign)).toBe(false);
+        expect(fragNodeClass('done').split(' ')).not.toContain(TERMINATE);
+    });
+
+    it('the final of a card never takes the terminate class, plain or named', () => {
+        for (const o of [{}, { named: true }]) expect(fragNodeClass('exit', o).split(' ')).not.toContain(TERMINATE);
+        expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
+        for (const f of [...fragsOf(FRAG), ...frags3()]) {
+            for (const n of f.nodes) if (n.kind === 'exit') expect(fragDoneAsEye('exit', f)).toBe(false);
+        }
     });
 });
