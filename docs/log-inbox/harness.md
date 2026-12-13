@@ -213,3 +213,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile (harness and docs only, nothing under frontend/src)
 **Notes**: load 300-600 and swap near full during the run; vitest re-run as 6 shards (18578 tests, 32 failed: 27 timeouts in untouched files, 4 requiredRepeats as on the trunk tip, 1 timing race in the laneRunLock --wait test that passes alone, ticket handed to P-2026-12-13-1651). check:addonly, typecheck, build, check:agents, check:scripts pass; check:docs B red only on entries the merge does not touch.
 **Prompt document name**: 2026-12-13 16:40
+
+## 2026-12-13 — feat: lane-run exec puts the board, 3001 and the chat's gates on the engine (P-2026-12-13-1651)
+**Prompt**: `claude_2026-12-13_1651_prompt_node22_everywhere.md`: the 3001 dev server, the lane board and the chat's direct gates on the .nvmrc engine (open questions 1 and 2 of P-2026-12-13-1301), plus the laneRunLock --wait timing race.
+**Files touched**: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunExec.test.ts` (new), `frontend/scripts/hooks/__tests__/laneRunLock.test.ts` (`f6f419cb5`); `frontend/scripts/lane-board/README.md` (`f903ada96`); `docs/PROTOCOL.md`, `docs/harness/gates.md` (`b11f4cbe5`); `docs/discovery/discovery_2026-12-13_node22_everywhere.md` (`3e1912877`); this inbox and the prompt's Status line.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. vitest scripts/ 43 files, 1457 of 1457; typecheck:scripts exit 0; check:scripts PASS; bench 15 of 15 mutants killed; laneRunLock 20 of 20 under four yes loads. check:docs keeps its old red B (2026-12-04 entries) only.
+**Out-of-scope changes**: yes. Six code and doc files, over the five of rule 19; two harness docs (gates.md and the lane-board README) where the prompt named one.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: One subcommand, no wrapper file: lane-run exec [--engine <path>] -- <cmd>, execve on node 22 (same pid), spawn with signal forwarding on node 23. The plist and 3001 are not changed: patch and restart commands for the chat in the report, section 4, after the release tree carries this branch.
+**Prompt document name**: 2026-12-13 16:51
