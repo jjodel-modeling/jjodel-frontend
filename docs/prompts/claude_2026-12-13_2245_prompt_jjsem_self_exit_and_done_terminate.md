@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-2245
 Chat: C-2026-12-13-2245
-Status: da eseguire
+Status: eseguito
 Lane: fast (two views and their layout, no change to parser, desugaring or semantics)
 Front: object-layer
 Depends: none
