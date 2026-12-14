@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-14-0950
 Chat: C-2026-12-13-2245
-Status: da eseguire
+Status: eseguito
 Lane: full (one slice, markers of the Fragments cards and of the Model view)
 Front: object-layer
 Depends: P-2026-12-14-0015 (merged, 140dd52a5), P-2026-12-13-2325 (marker id per view and card, merged)
