@@ -648,3 +648,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 2. A refusal on a card (S8b-4 text boxes): the reason text is truncated with dots and runs past the border of the card. Seen on `docs/discovery/crops/jjsem_card_box_refusal.png`. Expected: the reason wraps inside the card (or the card bar), never past its border, and is readable whole.
 **Priority**: low
 **Found in**: P-2026-12-12-2255
+
+## 2026-12-14 — merge: jjsem-fragment-trims into alfonso-frontend-jjtl (P-2026-12-14-1655)
+
+**Prompt**: `claude_2026-12-14_1655_prompt_merge_jjsem-fragment-trims.md`: merge --no-ff of `821abca83` (P-2026-12-14-1330, JjSem Fragments view trims, R-OPS-48..51), crop of the card `IF i` on the merged tree
+**Files touched**: merge `4b729662c` (16 files of the branch; `docs/decisions.md` resolved by hand); `docs/discovery/crops/jjsem_trims_if_merged.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: one conflict, decisions.md: kept R-OPS-47's note (trunk) then R-OPS-48..51, no renumbering. opsemArrowId/opsemArcMarkerEnd unreferenced. Gates: typecheck 0, opsem 12 files 464/464, build 0; requiredRepeats 5/37, the ticketed 5 (65 vs 70). Crop on vite 3283, temp worktree at 4b729662c: If 280x378, final 20x20, test line arrowed, pill dashed 4 3, no rule lines, no caption. Tag pre-jjsem-fragment-trims on e941b6620.
+**Prompt document name**: 2026-12-14 16:55
