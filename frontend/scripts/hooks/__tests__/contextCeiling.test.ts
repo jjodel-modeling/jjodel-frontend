@@ -117,6 +117,38 @@ describe('T-C1: the soft denial fires once, the hard stop allows only the handof
         expect(markers()).toEqual(['jjodel-context-ceiling-' + SESSION + '.json']);
     });
 
+    test('kills "the deny text omits Read windows" (RC-60): soft and hard denials name the section, its line form and the blob', () => {
+        const soft = run({ lines: [ev(SOFT)] });
+        expect(soft.reason).toContain('Remaining checks, Read windows');
+        expect(soft.reason).toContain('lines <a>-<b>');
+        expect(soft.reason).toContain('git hash-object');
+        expect(soft.reason).toContain('none: <reason>');
+        const hard = run({ lines: [ev(SOFT), ev(HARD)], tool: bash('ls') });
+        expect(hard.reason).toContain('Read windows');
+        expect(hard.reason).toContain('`git hash-object <path>`');
+    });
+
+    test('kills "hash-object is not allowed at hard" and "hash-object takes flags" (RC-60): paths only, never -w, --stdin or a chain', () => {
+        writeLog(transcript, [ev(HARD)]);
+        expect(allowed(run({ tool: bash('git hash-object frontend/scripts/lane-run.mjs') }))).toBe(true);
+        expect(allowed(run({ tool: bash('git hash-object a.ts docs/b.md') }))).toBe(true);
+        for (const c of [
+            'git hash-object',
+            'git hash-object -w a.ts',
+            'git hash-object a.ts -w',
+            'git hash-object --stdin',
+            'git hash-object --stdin-paths',
+            'git hash-object -- a.ts',
+            'git hash-object a.ts; rm x',
+            'git hash-object a.ts && rm x',
+            'git hash-object a.ts > ' + diff(),
+            'git hash-object $(rm x)',
+            'git hash-object a.ts\nrm x',
+        ]) {
+            expect(run({ tool: bash(c) }).decision, c).toBe('deny');
+        }
+    });
+
     test('kills "the marker is not read": the next call below hard is allowed', () => {
         expect(run({ lines: [ev(SOFT + 10)] }).decision).toBe('deny');
         expect(allowed(run({ lines: [ev(SOFT + 10), ev(HARD - 1)] }))).toBe(true);

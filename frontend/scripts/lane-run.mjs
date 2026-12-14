@@ -86,12 +86,34 @@
  *                session.txt or worktree.txt, and while a run is live. A lane
  *                started with --auto is resumed with the flags and environment
  *                of --auto (its auto.json), and without a go-ahead.
+ *                Phase 2 always fresh (RC-60, RC-52's option): when the latest run
+ *                exited 0 on `Outcome: hard-stop` and wrote a docs/discovery report
+ *                that is committed and clean at HEAD, resume starts a new session
+ *                (no --resume, the effective model of that run) whose input is the
+ *                prompt, the committed report and the message; runs.jsonl records a
+ *                `fresh` line. A GO (go) keeps the session.
  *   handoff <Prompt-ID>
- *                validates the six handoff sections after a context stop and seals
+ *                validates the seven handoff sections after a context stop and seals
  *                them against the session, prompt, authorization and working files.
+ *                `## Read windows` (RC-60) holds one line per file the next session
+ *                needs, `- <path> lines <a>-<b>[, <c>-<d>] blob <git hash-object>`,
+ *                or one `none: <reason>`; a missing or malformed section, or a blob
+ *                that is not the file as it is, refuses the seal with the reason.
  *   resume --fresh <Prompt-ID>
  *                starts a new session from the sealed handoff, retaining the old
- *                run, effective model, tier and effort. Refuses stale handoffs.
+ *                run, effective model, tier and effort. Refuses stale handoffs, and
+ *                a lane that already ran three fresh continuations (RC-60). Its
+ *                input tells the session to read the Read windows, not whole files.
+ *   after-exit <Prompt-ID>
+ *                run by the launch wrapper, not by hand (RC-60): when a run exits
+ *                and the lane folder holds ceiling-stop.json, the wrapper writes
+ *                after-exit.pending, then the exit code, then calls this. A run
+ *                stopped at its ceiling continues as resume --fresh would, sealing
+ *                an attributed handoff itself, trigger `after-exit` in runs.jsonl;
+ *                the fourth ceiling writes ceiling-blocked.json and status reads
+ *                `Outcome: blocked`; a refusal goes to continuation-refused.json and
+ *                the lane stays at its hard stop. Output in after-exit.log.
+ *                LANE_RUN_AFTER_EXIT=0 in the launching environment turns it off.
  *   objective link|accept|reopen|show <objective> ...
  *                explicit lineage and acceptance; see lane-objective.mjs for options.
  *                start also accepts --objective <ID> [--objective-kind discovery|implementation].
@@ -160,6 +182,9 @@
  *                continuation. It requires a seal or an attributed current handoff
  *                with a matching binary diff and no untracked files. A generic stop
  *                or an incomplete handoff never launches work. status is unchanged.
+ *                Since RC-60 the wrapper continues by itself (after-exit); a lane
+ *                whose after-exit.pending is younger than a fresh launch's wait
+ *                reads as running, so a wait returns after the continuation.
  *   probe <worktree> <probe.ts> --port <n> [--config <vite config>] [--id <Prompt-ID>]
  *                refused on port 3001 and on a port in use (lsof). Starts
  *                `npx vite --config <cfg> --port <n> --strictPort` in
@@ -540,10 +565,16 @@ function withCloseReminder(text) {
 
 // The detached run: claude with the input file on stdin, stdout appended to the
 // log, then its exit code written atomically, so status never reads half a file.
+// After the provider exits (RC-60): when the lane folder holds a ceiling record, the wrapper marks the
+// transition (after-exit.pending, read by wait), writes the exit code, and hands the lane to
+// `lane-run after-exit <id>`, which starts the sealed fresh continuation itself. No record, no node.
 const WRAPPER =
-    'input="$1"; log="$2"; err="$3"; code="$4"; shift 4\n' +
+    'input="$1"; log="$2"; err="$3"; code="$4"; anode="$5"; aself="$6"; aid="$7"; shift 7\n' +
     'nohup "$@" < "$input" >> "$log" 2>> "$err"\n' +
-    'echo $? > "$code.tmp" && mv "$code.tmp" "$code"\n';
+    'rc=$?; dir=$(dirname "$code")\n' +
+    'after=; if [ -n "$aid" ] && [ -f "$dir/ceiling-stop.json" ]; then after=1; : > "$dir/after-exit.pending"; fi\n' +
+    'echo $rc > "$code.tmp" && mv "$code.tmp" "$code"\n' +
+    'if [ -n "$after" ]; then "$anode" "$aself" after-exit "$aid" >> "$dir/after-exit.log" 2>&1; rm -f "$dir/after-exit.pending"; fi\n';
 
 class Refusal extends Error {}
 /** RC-57: a start deferred on load, exit 4, its one line printed bare; nothing was written, the same start can be retried. */
@@ -561,7 +592,7 @@ const lanesRoot = () => process.env.JJODEL_LANES || join(homedir(), '.jjodel-lan
 // whose own node is not the engine re-execs under it once (LANE_RUN_ENGINE_HOP)
 // and hands it to every descendant in LANE_RUN_ENGINE, so a worker, a chain's
 // merge or a lane-run inside a session keeps it, override included.
-const ENGINE_COMMANDS = ['start', 'resume', 'handoff', 'go', 'merge', 'probe', 'direct-run', 'chain', 'chain-run'];
+const ENGINE_COMMANDS = ['start', 'resume', 'handoff', 'go', 'merge', 'probe', 'direct-run', 'chain', 'chain-run', 'after-exit'];
 // The workers print events only on stdout: no engine line.
 const ENGINE_WORKERS = ['direct-run', 'chain-run'];
 // What runs the children of this process: the running node until engineSetup settles it.
@@ -839,7 +870,9 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
         delete env.GITHUB_TOKEN;
         env.GH_CONFIG_DIR = auto.ghConfigDir;
     }
-    const child = spawn('/bin/sh', ['-c', WRAPPER, 'lane-run', stdin, f.log, f.err, f.exit, claude, ...args], {
+    // LANE_RUN_AFTER_EXIT=0 turns the automatic continuation off for this launch (RC-60).
+    const after = process.env.LANE_RUN_AFTER_EXIT === '0' ? ['', '', ''] : [ENGINE.path, SELF, basename(f.dir)];
+    const child = spawn('/bin/sh', ['-c', WRAPPER, 'lane-run', stdin, f.log, f.err, f.exit, ...after, claude, ...args], {
         cwd,
         env,
         detached: true,
@@ -1903,13 +1936,13 @@ function writeMessage(f, text) {
     return path;
 }
 
-async function resume(idArg, rest) {
+async function resume(idArg, rest, opts = {}) {
     const id = checkId(idArg);
     if (!existsSync(laneFiles(id).session)) refuse(id + ' has no session.txt: start the lane first');
-    return withLaneLock(laneFiles(id), () => resumeLocked(id, rest));
+    return withLaneLock(laneFiles(id), () => resumeLocked(id, rest, opts));
 }
 
-function resumeLocked(idArg, rest) {
+function resumeLocked(idArg, rest, opts = {}) {
     const id = checkId(idArg);
     const [messageArg] = rest;
     if (!messageArg) refuse('usage: lane-run resume <Prompt-ID> <message-file> | --text "<message>" | -');
@@ -1963,6 +1996,9 @@ function resumeLocked(idArg, rest) {
         if (byDefault) console.log(byDefault.line);
     }
     const goAhead = !autoRun && existsSync(f.goahead) ? readTrim(f.goahead) : null;
+    // RC-60 (RC-52's option): after a Phase 1 hard stop the Phase 2 message opens a fresh session; a GO keeps its session.
+    const reports = opts.go ? [] : phaseOneReports(f, worktree);
+    if (reports.length) return phaseTwoFresh(f, id, { claude, worktree, message, effort, effortWhy, tierName, autoRun, goAhead, session, reports });
     const from = existsSync(f.log) ? statSync(f.log).size : 0;
     const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
     launch(f, claude, worktree, message, ['-p', '--resume', session, ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort], goAhead || null, autoRun);
@@ -1991,16 +2027,77 @@ async function withLaneLock(f, action) {
 }
 
 const hash = value => createHash('sha256').update(value).digest('hex');
-const HANDOFF_SECTIONS = ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks'];
+const HANDOFF_SECTIONS = ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks', 'Read windows'];
+// RC-60: at most this many fresh continuations per lane; the next ceiling exits blocked.
+const MAX_CEILING_CONTINUATIONS = 3;
+const CEILING_REASON = 'context-ceiling continuation';
+// A `## Read windows` line (RC-60): `- <path> lines <a>-<b>[, <c>-<d>] blob <sha>`, or one `none: <reason>`.
+const READ_WINDOW = /^-\s+(\S+)\s+lines\s+(\d+-\d+(?:\s*,\s*\d+-\d+)*)\s+blob\s+([0-9a-f]{40}|[0-9a-f]{64})\s*$/;
+
+/** The section body of a handoff, or null. */
+function handoffSection(text, name) {
+    const part = new RegExp('^## ' + name + '\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm').exec(text);
+    return part ? part[1] : null;
+}
+
+/** The parsed `## Read windows` of a handoff: { none } or { windows: [{ path, ranges, blob }] }; refuses a malformed line with its reason. */
+function readWindows(text) {
+    const lines = (handoffSection(text, 'Read windows') || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 1 && /^none:\s*\S/.test(lines[0])) return { none: lines[0] };
+    const windows = [];
+    for (const line of lines) {
+        const m = READ_WINDOW.exec(line);
+        if (!m) refuse('handoff Read windows line is not `- <path> lines <a>-<b> blob <git hash-object sha>` (or one `none: <reason>`): ' + line);
+        const ranges = m[2].split(',').map((r) => r.trim().split('-').map(Number));
+        if (ranges.some(([a, b]) => a < 1 || b < a)) refuse('handoff Read windows range is not 1 <= a <= b: ' + line);
+        if (m[1].startsWith('/') || m[1].split('/').includes('..')) refuse('handoff Read windows path must be relative to the worktree: ' + line);
+        windows.push({ path: m[1], ranges, blob: m[3] });
+    }
+    return { windows };
+}
+
+/** Refuses a Read window whose blob is not the file as it is now in the worktree. */
+function checkWindowBlobs(tree, text) {
+    const parsed = readWindows(text);
+    for (const w of parsed.windows || []) {
+        const file = join(tree, w.path);
+        if (!existsSync(file) || !statSync(file).isFile()) refuse('handoff Read windows names a file that does not exist: ' + w.path);
+        const blob = git(tree, ['hash-object', '--', w.path]).out.trim();
+        if (blob !== w.blob) refuse('handoff Read windows blob is stale for ' + w.path + ': handoff ' + w.blob + ', file ' + blob + '; rerun git hash-object');
+    }
+}
+
+/** The session handoff-state.json was sealed for, or null. */
+function sealedSession(f) {
+    try { return JSON.parse(readFileSync(join(f.dir, 'handoff-state.json'), 'utf8')).session || null; } catch { return null; }
+}
+
+/** The fresh continuations a lane has run, counted on runs.jsonl. */
+function ceilingContinuations(f) {
+    const runs = readRuns(f);
+    if (!runs) return 0;
+    return runs.lines.filter((line) => { try { return JSON.parse(line).reason === CEILING_REASON; } catch { return false; } }).length;
+}
+
+/** ceiling-blocked.json when it belongs to the latest run of the current session, else null (RC-60). */
+function ceilingBlocked(f) {
+    try {
+        const b = JSON.parse(readFileSync(join(f.dir, 'ceiling-blocked.json'), 'utf8'));
+        return b.schema === 1 && b.session === readTrim(f.session) && b.logFrom === latestRunFrom(f).log ? b : null;
+    } catch { return null; }
+}
 
 function handoffBody(f) {
     const path = join(f.dir, 'handoff.md');
     const text = readTrim(path);
     if (!text || text.length > 32768 || /\bMECHANICAL-INCOMPLETE\b/.test(text)) refuse('handoff is missing, incomplete or above 32 KiB');
     for (const name of HANDOFF_SECTIONS) {
-        const part = new RegExp('^## ' + name + '\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm').exec(text);
-        if (!part || !part[1].trim()) refuse('handoff needs a nonempty section: ' + name);
+        const part = handoffSection(text, name);
+        if (part === null || !part.trim()) {
+            refuse('handoff needs a nonempty section: ' + name + (name === 'Read windows' ? ' (RC-60: one line per file the next session needs, `- <path> lines <a>-<b> blob <git hash-object sha>`, or `none: <reason>`)' : ''));
+        }
     }
+    readWindows(text);
     if (!existsSync(join(f.dir, 'handoff.diff'))) refuse('handoff.diff is missing');
     return text;
 }
@@ -2044,12 +2141,13 @@ async function sealHandoff(idArg, automatic = false) {
         const prompt = findLanePrompt(f, id);
         if (!prompt) refuse('original prompt is missing');
         if (!existsSync(join(f.dir, 'handoff.md'))) {
-            const sections = HANDOFF_SECTIONS.map(name => '## ' + name + '\n\n' + (name === 'Task' ? 'Original prompt: ' + prompt : name === 'Current diff' ? 'See handoff.diff; HEAD ' + state.head : 'Unknown: complete from verified evidence.'));
+            const sections = HANDOFF_SECTIONS.map(name => '## ' + name + '\n\n' + (name === 'Task' ? 'Original prompt: ' + prompt : name === 'Current diff' ? 'See handoff.diff; HEAD ' + state.head : name === 'Read windows' ? 'none: not recorded (mechanical handoff); replace with the windows the next session needs' : 'Unknown: complete from verified evidence.'));
             writeFileSync(join(f.dir, 'handoff.md'), '# MECHANICAL-INCOMPLETE\n\n' + sections.join('\n\n') + '\n');
             writeFileSync(join(f.dir, 'handoff.diff'), git(tree, ['diff', '--binary', 'HEAD']).out);
             refuse('mechanical handoff saved; complete its unknown sections, remove MECHANICAL-INCOMPLETE and run handoff again');
         }
         const text = handoffBody(f);
+        checkWindowBlobs(tree, text);
         if (automatic) {
             const field = name => (new RegExp('^' + name + ': ([^\\n]+)$', 'm').exec(text) || [])[1];
             const base = field('Base') || state.head;
@@ -2074,7 +2172,7 @@ async function sealHandoff(idArg, automatic = false) {
     return automatic ? seal() : withLaneLock(f, seal);
 }
 
-async function freshResume(idArg, expected = null) {
+async function freshResume(idArg, expected = null, trigger = 'wait') {
     const id = checkId(idArg);
     const f = laneFiles(id);
     return withLaneLock(f, async () => {
@@ -2084,10 +2182,12 @@ async function freshResume(idArg, expected = null) {
         const pendingPath = join(f.dir, 'fresh-pending.json');
         const pending = existsSync(pendingPath) ? JSON.parse(readFileSync(pendingPath, 'utf8')) : null;
         if (expected !== null && pending) refuse('automatic continuation will not retry a failed fresh launch');
+        if (!pending && ceilingContinuations(f) >= MAX_CEILING_CONTINUATIONS) refuse('the lane already ran ' + MAX_CEILING_CONTINUATIONS + ' fresh continuations, the most RC-60 allows; this ceiling is blocked');
         if (!pending && !stoppedAtCeiling(f, session)) refuse('fresh continuation requires a context-ceiling hard stop, not a question or approval stop');
         if (pending && pending.previousSession !== session) refuse('pending fresh launch belongs to another session');
         const tree = readTrim(f.worktree);
-        if (expected !== null && !existsSync(join(f.dir, 'handoff-state.json'))) await sealHandoff(id, true);
+        // A chained continuation (RC-60) finds the seal of the previous session: the automatic path seals again.
+        if (expected !== null && !pending && sealedSession(f) !== session) await sealHandoff(id, true);
         const body = handoffBody(f);
         if (expected !== null && !/^Continuation: context-ceiling\s*$/m.test(body)) refuse('automatic continuation requires an explicit context-ceiling handoff, not an approval stop');
         if (expected !== null && /^Unknown: complete from verified evidence\.$/m.test(body)) refuse('mechanical handoff still has unknown sections; automatic continuation refused');
@@ -2112,12 +2212,14 @@ async function freshResume(idArg, expected = null) {
         const from = existsSync(f.log) ? statSync(f.log).size : 0;
         const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
         const input = writeMessage(f, '[' + id + '] Continue only the same task after its context ceiling.\n\n' +
-            readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n');
+            readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n\n' +
+            'Read windows (RC-60): read the windows the handoff lists with Read offset and limit, not the whole files. ' +
+            'A file whose `git hash-object` differs from the listed blob has changed since the handoff: read it whole.\n');
         // The pending record prevents a failed new launch from silently resuming the old exhausted session.
         writeFileSync(pendingPath, JSON.stringify({ previousSession: session, sourceLogFrom: seal.logFrom, effectiveModel: model, effort, tier }) + '\n');
         if (existsSync(f.exit)) unlinkSync(f.exit);
         appendRun(f, { at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: session, tier,
-            requestedModel: model, effort, reason: 'context-ceiling continuation', objective: link?.objective || null, logFrom: from, errFrom });
+            requestedModel: model, effort, reason: CEILING_REASON, trigger: expected === null ? 'manual' : trigger, objective: link?.objective || null, logFrom: from, errFrom });
         launch(f, claude, tree, input, ['-p', ...FLAGS, ...(auto ? AUTO_FLAGS : []), '--model', model, '--effort', effort], goahead, auto);
         const end = Date.now() + START_WAIT_MS;
         while (Date.now() < end) {
@@ -2140,6 +2242,105 @@ async function freshResume(idArg, expected = null) {
         console.error('fresh launch did not report a session in time; inspect the pending launch before retrying');
         return 1;
     });
+}
+
+// Above this many characters a committed Phase 1 report is named, not inlined, in the Phase 2 input.
+const REPORT_INLINE_MAX = 60000;
+const PHASE_TWO_REASON = 'phase 2 fresh after the Phase 1 hard stop (RC-52, RC-60)';
+
+/**
+ * The Phase 1 reports of a lane whose latest run exited 0 on `Outcome: hard-stop` (RC-60): the
+ * docs/discovery reports that run wrote (its part of the log) and that are committed, tracked and
+ * clean at HEAD. Paths relative to the worktree; empty when the stop is anything else.
+ */
+function phaseOneReports(f, tree) {
+    const state = laneState(f, DEFAULT_LIMIT_MINUTES);
+    if (!state.exited || readTrim(f.exit) !== '0' || !/^Outcome:\s*hard-stop\b/.test(state.outcome || '')) return [];
+    const out = new Set();
+    for (const e of events(f.log, latestRunFrom(f).log)) {
+        if (!e || e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
+        for (const b of e.message.content) {
+            const p = b && b.type === 'tool_use' && (b.name === 'Write' || b.name === 'Edit') && b.input ? b.input.file_path : null;
+            if (typeof p === 'string' && REPORT_FILE.test(p)) out.add(relative(tree, p.startsWith('/') ? p : join(tree, p)));
+        }
+    }
+    return [...out].filter((rel) => !rel.startsWith('..') &&
+        git(tree, ['ls-files', '--error-unmatch', '--', rel], [0, 1]).status === 0 &&
+        git(tree, ['diff', '--quiet', 'HEAD', '--', rel], [0, 1]).status === 0);
+}
+
+/** Phase 2 as a new session: the prompt, the committed Phase 1 report and the Phase 2 message; the Phase 1 session is not resumed. */
+async function phaseTwoFresh(f, id, o) {
+    const prior = completeRun(f);
+    const model = prior?.effectiveModel;
+    if (!model) refuse('Phase 2 starts fresh (RC-52, RC-60) and needs the effective model of the Phase 1 run; runs.jsonl records none');
+    const prompt = findLanePrompt(f, id);
+    if (!prompt) refuse('original prompt is missing');
+    const reports = o.reports.map((rel) => {
+        const text = git(o.worktree, ['show', 'HEAD:' + rel]).out;
+        return '### ' + rel + '\n\n' + (text.length > REPORT_INLINE_MAX ? '(' + text.length + ' characters, above ' + REPORT_INLINE_MAX + ': read it from the tree at HEAD)\n' : text);
+    });
+    const input = writeMessage(f, '[' + id + '] Phase 2 in a fresh session (RC-52, RC-60): the Phase 1 session stopped at its hard stop and is not resumed. ' +
+        'Its committed report is the discovery: do not redo it, read only what the Phase 2 work needs.\n\n' +
+        readFileSync(prompt, 'utf8') + '\n\n## Phase 1 report (committed)\n\n' + reports.join('\n\n') + '\n\n## Phase 2 message\n\n' + readFileSync(o.message, 'utf8'));
+    const from = existsSync(f.log) ? statSync(f.log).size : 0;
+    const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
+    launch(f, o.claude, o.worktree, input, ['-p', ...FLAGS, ...(o.autoRun ? AUTO_FLAGS : []), '--model', model, '--effort', o.effort], o.goAhead || null, o.autoRun);
+    appendRun(f, {
+        at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: o.session, tier: TIERS.includes(o.tierName) ? o.tierName : null,
+        requestedModel: model, effort: o.effort, reason: PHASE_TWO_REASON + '; effort: ' + o.effortWhy, logFrom: from, errFrom,
+    });
+    console.log('phase 2: fresh session from ' + o.reports.join(', ') + ' (previous ' + o.session + ')');
+    const end = Date.now() + START_WAIT_MS;
+    while (Date.now() < end) {
+        const next = events(f.log, from).find((e) => e.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string')?.session_id;
+        if (next) {
+            if (next === o.session) refuse('provider reused the Phase 1 session ID');
+            writeFileSync(f.session + '.tmp', next + '\n');
+            renameSync(f.session + '.tmp', f.session);
+            console.log('session: ' + next);
+            console.log('log: ' + f.log);
+            trackCard(id, { launched: true });
+            return 0;
+        }
+        if (existsSync(f.exit)) {
+            console.error('phase 2 launch exited before reporting a session; session.txt still names the Phase 1 session');
+            return 1;
+        }
+        await sleep(POLL_MS);
+    }
+    console.error('phase 2 launch did not report a session in time; session.txt still names the Phase 1 session');
+    return 1;
+}
+
+/**
+ * `after-exit <id>`, run by the launch wrapper once the provider has exited and the lane folder holds a
+ * ceiling record (RC-60). A run that did not stop at its ceiling: nothing. The fourth ceiling: writes
+ * ceiling-blocked.json, which status reads as `Outcome: blocked`. Otherwise the automatic fresh
+ * continuation of freshResume; a refusal is kept in continuation-refused.json and the lane stays at its
+ * hard stop for the chat.
+ */
+async function afterExit(idArg) {
+    const id = checkId(idArg);
+    const f = laneFiles(id);
+    const session = readTrim(f.session);
+    if (!session || !stoppedAtCeiling(f, session)) return 0;
+    const at = new Date().toISOString();
+    const n = ceilingContinuations(f);
+    if (n >= MAX_CEILING_CONTINUATIONS) {
+        writeFileSync(join(f.dir, 'ceiling-blocked.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, continuations: n, at }) + '\n');
+        console.log(at + ' ' + id + ': ceiling ' + (n + 1) + ' after ' + n + ' fresh continuations: blocked (RC-60)');
+        trackCard(id);
+        return 0;
+    }
+    try {
+        return await freshResume(id, session, 'after-exit');
+    } catch (err) {
+        if (!(err instanceof Refusal)) throw err;
+        writeFileSync(join(f.dir, 'continuation-refused.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, reason: err.message, at }) + '\n');
+        console.log(at + ' ' + id + ': automatic continuation refused: ' + err.message);
+        return 2;
+    }
 }
 
 /** The last line of the assistant text that starts with `Outcome:`, parsed or not; from a byte offset of the log on. */
@@ -2245,7 +2446,9 @@ function laneState(f, limit) {
     const from = latestRunFrom(f);
     // An exited lane reads them through the cache; a lane that died without exit.txt has no key and reads the log.
     const cached = exited ? exitedOutcome(f, from) : null;
-    const outcome = running ? null : cached ? cached.outcome : lastOutcome(f.log, from.log);
+    let outcome = running ? null : cached ? cached.outcome : lastOutcome(f.log, from.log);
+    // RC-60: the fourth ceiling of a lane, recorded by after-exit, reads as blocked.
+    if (!running && ceilingBlocked(f)) outcome = 'Outcome: blocked (context ceiling after ' + MAX_CEILING_CONTINUATIONS + ' fresh continuations, RC-60)';
     // limit or died: an exited latest run with no Outcome line (issue #181).
     const fate = cached ? cached.fate : outcome === null && !running ? runFate(f, from) : null;
     // resolved (P-2026-10-05-1720): a lane that exited blocked and was resolved afterwards, resolved.txt in its folder.
@@ -2409,6 +2612,12 @@ function resolve_(idArg, rest) {
 
 // ── wait ─────────────────────────────────────────────────────────────────────
 
+/** The wrapper is handing an exited lane to after-exit (RC-60); a marker older than a fresh launch's wait is stale. */
+function afterExitPending(f) {
+    const marker = join(f.dir, 'after-exit.pending');
+    try { return Date.now() - statSync(marker).mtimeMs < START_WAIT_MS + 60000; } catch { return false; }
+}
+
 async function waitLanes(rest) {
     const any = option(rest, '--any');
     const ids = any !== null ? any.split(',').map((x) => x.trim()).filter((x) => x !== '') : [rest[0]];
@@ -2421,7 +2630,7 @@ async function waitLanes(rest) {
     if (continueOnCeiling && (any !== null || ids.length !== 1 || CHAIN_ID.test(ids[0]))) refuse('--continue-on-ceiling takes one lane, not --any or a chain');
     const originalSession = continueOnCeiling ? readTrim(laneFiles(ids[0]).session) : null;
     let continued = false;
-    const live = (id) => (CHAIN_ID.test(id) ? chainRunning(readChain(id)) : isRunning(laneFiles(id)));
+    const live = (id) => (CHAIN_ID.test(id) ? chainRunning(readChain(id)) : isRunning(laneFiles(id)) || afterExitPending(laneFiles(id)));
     const maxArg = option(rest, '--max');
     const max = maxArg === null ? WAIT_MAX_S : Number(maxArg);
     if (!Number.isFinite(max) || max < 0) refuse('--max takes a number of seconds');
@@ -2672,7 +2881,7 @@ function go(idArg, rest) {
         if (step === null) refuse('no step ' + stepArg + ' in the COME of ' + promptFile);
         next = 'Now step ' + stepArg + ': ' + step;
     }
-    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n']);
+    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n'], { go: true });
 }
 
 // ── merge ────────────────────────────────────────────────────────────────────
@@ -4776,6 +4985,10 @@ async function main(argv) {
     if (command === 'handoff') {
         if (rest.length !== 1) refuse('usage: lane-run handoff <Prompt-ID>');
         return sealHandoff(rest[0]);
+    }
+    if (command === 'after-exit') {
+        if (rest.length !== 1) refuse('usage: lane-run after-exit <Prompt-ID>');
+        return afterExit(rest[0]);
     }
     if (command === 'objective') { console.log(JSON.stringify(objectiveCommand(lanesRoot(), rest), null, 2)); return 0; }
     if (command === 'go') return go(rest[0], rest.slice(1));

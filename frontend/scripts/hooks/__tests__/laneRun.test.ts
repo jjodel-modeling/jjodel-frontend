@@ -178,7 +178,9 @@ describe('fresh continuation', () => {
             env: { ...process.env, JJODEL_LANE_LOG: join(dir, 'log.jsonl'), JJODEL_LANE_LOG_FROM: '0', JJODEL_LANES_DIR: l.lanes, JJODEL_CONTEXT_SOFT: '', JJODEL_CONTEXT_HARD: '' } });
         expect(h.status, h.stderr).toBe(0);
         expect(JSON.parse(h.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
-        writeFileSync(join(dir, 'handoff.md'), 'Continuation: context-ceiling\n\n' + ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks'].map(s => '## ' + s + '\n\nVerified ' + s + '.\n').join('\n'));
+        const blob = spawnSync('git', ['hash-object', 'prompt.md'], { cwd: l.worktree, encoding: 'utf8' }).stdout.trim();
+        writeFileSync(join(dir, 'handoff.md'), 'Continuation: context-ceiling\n\n## Read windows\n\n- prompt.md lines 1-9 blob ' + blob + '\n\n' +
+            ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks'].map(s => '## ' + s + '\n\nVerified ' + s + '.\n').join('\n'));
         writeFileSync(join(dir, 'handoff.diff'), '');
         const sealed = laneRun(l, ['handoff', ID]);
         expect(sealed.status, sealed.stderr).toBe(0);
@@ -287,7 +289,8 @@ writeFileSync(join(dir,'handoff-state.json'),JSON.stringify(seal));
 writeFileSync(join(dir,'ceiling-stop.json'),JSON.stringify({schema:1,session:seal.session,logFrom:seal.logFrom,context:250001,at:new Date().toISOString()}));
 `);
         chmodSync(after, 0o755);
-        const r = laneRun(l, ['wait', ID, '--continue-on-ceiling', '--max', '4'], { env: { ...newEvents(l, 'hard-stop'), FAKE_AFTER: after } });
+        // The wait's own guard is the subject: the wrapper's after-exit continuation (RC-60) is off for this launch.
+        const r = laneRun(l, ['wait', ID, '--continue-on-ceiling', '--max', '4'], { env: { ...newEvents(l, 'hard-stop'), FAKE_AFTER: after, LANE_RUN_AFTER_EXIT: '0' } });
         expect(r.status, r.stderr).toBe(0);
         expect(waitFor(join(dir, 'exit.txt'))).toBe(true);
         expect(calls(l)).toHaveLength(2);
