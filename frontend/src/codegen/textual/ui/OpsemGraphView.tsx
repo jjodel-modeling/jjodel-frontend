@@ -12,7 +12,6 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
 import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
 import { desugarOpsem } from '../../../model/opsem/opsemDesugar';
@@ -24,8 +23,8 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral, TERMINATE_DISC_R } from './opsemFragLayout';
-import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, ruleNumeral, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
 
@@ -42,7 +41,6 @@ export interface OpsemGraphViewProps {
     readonly onHoverSpan: (span: OpsemSpan | null) => void;
 }
 
-const NODE_H = 30;
 /** Padding of the fitted graph inside its canvas, in screen pixels. */
 const FIT_PAD = 16;
 /** The wheel zoom range; the fit itself never goes below 1 (labels stay at their natural size). */
@@ -61,10 +59,6 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
     const s = Math.max(ZOOM_MIN, Math.min(byWidth, Math.max(1, (canvas.height - 2 * FIT_PAD) / graph.height)));
     return { s, tx: (canvas.width - graph.width * s) / 2, ty: FIT_PAD };
 }
-/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
-const LABEL_OFFSET = 6;
-const LABEL_PAD = 6;
-
 /**
  * The rendered widths of `lines` in the label's computed font: one hidden SVG with the classes the view draws them
  * with, so the font size, family and the italic of the writes are the stylesheet's (P-2026-12-10-2350, measured
@@ -95,19 +89,8 @@ function measureLines(lines: readonly LabelLine[]): number[] {
     return widths;
 }
 
-interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-
-// The neutral input of the layout (LayoutNode, LayoutEdge, LayoutInput) lives in opsemFragLayout.ts (P-2026-12-12-1110).
-
-interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
-interface Placed<E> {
-    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
-    readonly edges: readonly PlacedEdge<E>[];
-    readonly width: number;
-    readonly height: number;
-}
-
-const START = '__start';
+// The neutral input of the layout (LayoutNode, LayoutEdge, LayoutInput) lives in opsemFragLayout.ts (P-2026-12-12-1110),
+// and since P-2026-12-14-0015 the layout itself (`place`, `Placed`), so the bench measures it; the view hands it `measureLines`.
 
 type ModelEdgeData = { readonly edge?: OpsemGraphEdge; readonly attr?: string };
 type Built = { readonly error: string } | { readonly graph: OpsemGraph; readonly label: (lit: string) => string };
@@ -130,78 +113,6 @@ function modelLayout(graph: OpsemGraph, label: (lit: string) => string): LayoutI
     }
     for (const l of graph.links) if (!l.hidden) edges.push({ key: `${l.attr}:${l.from}`, from: l.from, to: l.to, lines: [{ text: l.attr, write: false }], data: { attr: l.attr } });
     return { nodes: [...nodes.values()], edges, start: graph.start };
-}
-
-/** The layout: dagre top to bottom, edge labels as dagre's label boxes. */
-function place<E>(input: LayoutInput<E>): Placed<E> {
-    const names = new Map<string, LayoutNode>();
-    for (const n of input.nodes) if (!names.has(n.key)) names.set(n.key, n);
-    const compound = input.nodes.some(n => n.parent !== undefined);
-
-    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
-    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
-    const pending = input.edges.map(e => ({ ...e, width: 0, height: 0 }));
-    const widths = measureLines(pending.flatMap(p => p.lines));
-    let at = 0;
-    for (const p of pending) {
-        const w = widths.slice(at, at + p.lines.length);
-        at += p.lines.length;
-        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
-        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
-    }
-
-    const layout = (offsetOf: (key: string) => number) => {
-        const g = new dagre.graphlib.Graph({ multigraph: true, compound });
-        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
-        g.setDefaultEdgeLabel(() => ({}));
-        for (const [key, n] of names) g.setNode(key, { width: n.width ?? Math.max(56, n.label.length * CHAR_W + 24), height: n.height ?? NODE_H });
-        for (const [key, n] of names) if (n.parent !== undefined && names.has(n.parent)) g.setParent(key, n.parent);
-        if (input.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, input.start, { minlen: 1 }, START); }
-        for (const p of pending) {
-            g.setEdge(p.from, p.to, p.lines.length
-                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
-                : { width: 0, height: 0 }, p.key);
-        }
-        dagre.layout(g);
-        return g;
-    };
-    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
-    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
-    // tangent at the label (the tangent `pathOf` draws there).
-    const first = layout(() => LABEL_OFFSET);
-    const gap = new Map<string, number>();
-    for (const ref of first.edges()) {
-        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
-        const pts = d.points ?? [];
-        if (d.y === undefined || pts.length < 3) continue;
-        let i = 0;
-        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
-        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
-        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
-    }
-    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
-
-    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
-    for (const [key, n] of names) {
-        const d = g.node(key);
-        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, label: n.label, ghost: n.ghost ?? false });
-    }
-    const byKey = new Map(pending.map(p => [p.key, p]));
-    const edges = g.edges().map((ref): PlacedEdge<E> => {
-        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
-        const key = ref.name ?? '';
-        const p = byKey.get(key);
-        const lines = p?.lines ?? [];
-        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
-        return {
-            key, points: d.points ?? [], lines,
-            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
-            ...(p ? { data: p.data } : {}),
-        };
-    });
-    const gg = g.graph() as { width?: number; height?: number };
-    return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
 }
 
 /** The centre of the ring of a bull's eye drawn in the box `n` (the caption under it), as the nodes draw it. */
@@ -264,7 +175,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
     }, []);
     const placed = useMemo(() => {
         if (!('graph' in built)) return null;
-        const p = place(modelLayout(built.graph, built.label));
+        const p = place(modelLayout(built.graph, built.label), measureLines);
         // The arcs into done end on its ring, as on the final of a card (P-2026-12-13-0015).
         const d = p.nodes.get(OPSEM_DONE);
         if (!d) return p;
@@ -510,7 +421,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
         const { input, kinds, tests, points = [] } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
-        const placed = place(input);
+        const placed = place(input, measureLines);
         // The exit point of a catch sits where its arc leaves the slot node, on the node's border; the arc starts at its rim.
         const marks = new Map<string, { readonly p: FragExitPoint; readonly x: number; readonly y: number }>();
         for (const p of points) {

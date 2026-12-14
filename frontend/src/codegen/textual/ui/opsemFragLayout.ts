@@ -14,6 +14,7 @@
  * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
+import dagre from '@dagrejs/dagre';
 import type { TextMetamodel } from '../metamodel';
 import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
@@ -214,6 +215,103 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         points.push({ key: `catch:${i}`, at: 'slot', exit: l.attr, node: from, edge: `attr:${i}`, tip: `${l.attr} of ${slot}: caught here` });
     });
     return { input: { nodes, edges }, kinds, tests, points };
+}
+
+// ── the layout (moved from OpsemGraphView.tsx, P-2026-12-14-0015) ─────────────
+//
+// dagre stays behind the view's lazy import: this module reaches the main chunk only as types (TextualTab.tsx).
+
+/** The height of a node with no size: the Model view's box. */
+export const NODE_H = 30;
+/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
+export const LABEL_OFFSET = 6;
+export const LABEL_PAD = 6;
+
+export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+export interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
+export interface Placed<E> {
+    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
+    readonly edges: readonly PlacedEdge<E>[];
+    readonly width: number;
+    readonly height: number;
+}
+
+/** The key of the Model view's start dot, an extra node of the layout. */
+export const START = '__start';
+
+/**
+ * The layout: dagre top to bottom, edge labels as dagre's label boxes. `measure` gives the rendered widths of label
+ * lines: the view passes its DOM measure (`measureLines`), the bench the default, a fixed width per character.
+ */
+export function place<E>(input: LayoutInput<E>, measure: (lines: readonly LabelLine[]) => number[] = lines => lines.map(l => l.text.length * CHAR_W)): Placed<E> {
+    const names = new Map<string, LayoutNode>();
+    for (const n of input.nodes) if (!names.has(n.key)) names.set(n.key, n);
+    const compound = input.nodes.some(n => n.parent !== undefined);
+
+    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
+    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
+    const pending = input.edges.map(e => ({ ...e, width: 0, height: 0 }));
+    const widths = measure(pending.flatMap(p => p.lines));
+    let at = 0;
+    for (const p of pending) {
+        const w = widths.slice(at, at + p.lines.length);
+        at += p.lines.length;
+        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
+        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
+    }
+
+    const layout = (offsetOf: (key: string) => number) => {
+        const g = new dagre.graphlib.Graph({ multigraph: true, compound });
+        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
+        g.setDefaultEdgeLabel(() => ({}));
+        for (const [key, n] of names) g.setNode(key, { width: n.width ?? Math.max(56, n.label.length * CHAR_W + 24), height: n.height ?? NODE_H });
+        for (const [key, n] of names) if (n.parent !== undefined && names.has(n.parent)) g.setParent(key, n.parent);
+        if (input.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, input.start, { minlen: 1 }, START); }
+        for (const p of pending) {
+            g.setEdge(p.from, p.to, p.lines.length
+                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
+                : { width: 0, height: 0 }, p.key);
+        }
+        dagre.layout(g);
+        return g;
+    };
+    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
+    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
+    // tangent at the label (the tangent `pathOf` draws there).
+    const first = layout(() => LABEL_OFFSET);
+    const gap = new Map<string, number>();
+    for (const ref of first.edges()) {
+        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
+        const pts = d.points ?? [];
+        if (d.y === undefined || pts.length < 3) continue;
+        let i = 0;
+        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
+        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
+    }
+    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
+
+    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
+    for (const [key, n] of names) {
+        const d = g.node(key);
+        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, label: n.label, ghost: n.ghost ?? false });
+    }
+    const byKey = new Map(pending.map(p => [p.key, p]));
+    const edges = g.edges().map((ref): PlacedEdge<E> => {
+        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
+        const key = ref.name ?? '';
+        const p = byKey.get(key);
+        const lines = p?.lines ?? [];
+        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
+        return {
+            key, points: d.points ?? [], lines,
+            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
+            ...(p ? { data: p.data } : {}),
+        };
+    });
+    const gg = g.graph() as { width?: number; height?: number };
+    return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
 }
 
 export type FragBuilt = { readonly error: string } | { readonly frags: OpsemFragments };

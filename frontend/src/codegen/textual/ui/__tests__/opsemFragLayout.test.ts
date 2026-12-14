@@ -26,7 +26,7 @@ import {
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
     doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
-    FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE,
+    FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE, place,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1305,5 +1305,35 @@ describe('doneTerminateClass: done on a frame card and in the Model view is the 
         for (const f of [...fragsOf(FRAG), ...frags3()]) {
             for (const n of f.nodes) if (n.kind === 'exit') expect(fragDoneAsEye('exit', f)).toBe(false);
         }
+    });
+});
+
+// ── the laid-out size of every card with a binder (P-2026-12-14-0015) ────────
+//
+// `place` moved here from the view so the bench lays the cards out as the view does, with label widths of CHAR_W a
+// character instead of the DOM font. Pinned before the frame's layout changed: a card with a binder must not move.
+
+describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4', () => {
+    const cards = (text: string, m: typeof mm): Record<string, string> => {
+        const b = opsemFragmentsOf(text, m);
+        if ('error' in b) throw new Error(b.error);
+        return Object.fromEntries(b.frags.fragments.filter(f => !f.frame).map(f => {
+            const p = place(fragmentLayout(f).input);
+            return [f.cls, `${p.width}x${p.height}`];
+        }));
+    };
+    const COMMON = { If: '237x384', Assign: '309x236', Block: '585x268' };
+    const EXITS = { Break: '88x222', Continue: '96x222' };
+
+    it('tiny2.frag.opsem', () => {
+        expect(cards(FRAG, mm)).toEqual({ While: '282.75x290', ...COMMON });
+    });
+
+    it('tiny3.frag.opsem', () => {
+        expect(cards(FRAG3, mm3)).toEqual({ While: '361x384', ...COMMON, ...EXITS });
+    });
+
+    it('tiny4.frag.opsem', () => {
+        expect(cards(FRAG4, mm4)).toEqual({ While: '361x384', ...COMMON, For: '363.25x478', ...EXITS });
     });
 });
