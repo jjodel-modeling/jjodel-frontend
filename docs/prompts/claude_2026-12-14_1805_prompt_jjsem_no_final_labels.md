@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-14-1805
 Chat: C-2026-12-14-1317
 Front: object-layer
 Lane: full (short: discovery folded in, no hard stop before Phase 2)
-Status: eseguito 2026-12-14 · lane object-layer · a1c1ff8c1
+Status: eseguito 2026-12-14 · lane object-layer · a1c1ff8c1, 7e832952a, 770c93fbc
 Request: none (chat C-2026-12-14-1317 runs in a cloud session whose claude.ai URL is not known to it)
 Authorization: Alfonso, chat C-2026-12-14-1317, 2026-12-14 18:00 («togliamo l'etichetta final»), after seeing that P-2026-12-14-1330 kept the `final` labels on wirings into positions (While `final(w.body) -> w`, the Program frame).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
