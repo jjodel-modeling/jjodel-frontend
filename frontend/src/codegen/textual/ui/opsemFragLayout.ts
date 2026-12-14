@@ -63,7 +63,7 @@ export function ruleNumeral(rule: number): string {
 export const hotOf = (cls: string, rule: number | null): string => (rule === null ? `start:${cls}` : `rule:${rule}`);
 
 export interface FragEdgeData {
-    /** `test`: the unarrowed line from a position to the pill of its test. */
+    /** `test`: the line from a position to the pill of its test, arrowed like every arc (P-2026-12-14-1330). */
     readonly kind: 'start' | 'rule' | 'attr' | 'test';
     /** The key of the node the edge enters. */
     readonly to: string;
@@ -114,8 +114,13 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     }
 }
 
-/** The size of a bull's eye with its caption under it, as the layout gets it: the final, and `done` drawn as one. */
-export function eyeSize(label: string): { readonly width: number; readonly height: number } {
+/**
+ * The size of a bull's eye with its caption under it, as the layout gets it: a named exit, and `done` drawn as one.
+ * P-2026-12-14-1330: the unnamed final has no caption (`caption` false), so its box is the ring's, with no room under it;
+ * the ring stays at `n.y - n.h / 2 + EXIT_R + 1`, which on this box is its centre.
+ */
+export function eyeSize(label: string, caption = true): { readonly width: number; readonly height: number } {
+    if (!caption) return { width: 2 * EXIT_R + 2, height: 2 * EXIT_R + 2 };
     return { width: Math.max(2 * EXIT_R + 4, label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
 }
 
@@ -183,7 +188,7 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         switch (n.kind) {
             case 'entry': return { key: n.key, label: '', width: 2 * ENTRY_R + 2, height: 2 * ENTRY_R + 2 };
             case 'block': return { key: n.key, label: `${n.label} «list»` };
-            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label) };
+            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label, n.named !== undefined) };
             case 'done': return fragDoneAsEye('done', f) ? { key: n.key, label: n.label, ...eyeSize(n.label) } : { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
             case 'ghost': return { key: n.key, label: n.label, ghost: true };
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
@@ -205,6 +210,9 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         edges.push({ key: `probe:${t.key}`, from: 'self', to: t.key, lines: [],
             data: { kind: 'test', to: t.key, hot: null, span: t.span, tip: `the test of ${f.binder}: ${t.test}` } });
     }
+    // P-2026-12-14-1330: the rule lines left the card; the text of an arc's rule opens its tooltip (two branches of one
+    // test: the item's text once, with the arc's branch).
+    const ruleText = new Map(f.rules.filter(r => r.text).map(r => [r.rule, r.text]));
     f.edges.forEach((e, i) => {
         const alt = e.alt ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const numeral = e.rule === null ? '' : ruleNumeral(e.rule);
@@ -214,15 +222,19 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         const lines: LabelLine[] = [...(head ? [{ text: head, write: false }] : []), ...(e.effects.length ? [{ text: e.effects.join(', '), write: true }] : [])];
         const what = e.rule === null ? `start of ${f.cls} ${f.binder}` : `rule ${e.rule} on ${f.binder}`;
         const guard = test ? `${e.test!.branch} branch of ${test.test}` : e.guard;
-        const tip = `${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
+        const text = ruleText.get(e.rule);
+        const tip = `${text ? `${text}\n` : ''}${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
         edges.push({ key: `rule:${i}`, from: test ? test.key : opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
             data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
+    // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
+    const finals = new Set(f.nodes.filter(n => n.kind === 'exit' && n.named === undefined).map(n => n.key));
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
-        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
+        const text = !l.caught && l.attr === 'final' && finals.has(opsemFragKey(l.to)) ? alt.trim() : `${l.attr}${alt}`;
+        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
             data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
         const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
@@ -470,9 +482,13 @@ export function opsemArcHead(points: readonly Pt[], on: boolean): OpsemArcHead {
     return opsemArcHeadOfCubics(arcCubics(points), on);
 }
 
-/** Whether an arc carries an arrowhead: every arc but the line to the pill of a test. */
+/**
+ * Whether an arc carries an arrowhead: every arc. P-2026-12-14-1330: the line to the pill of a test too, which had none;
+ * the pill reads as no position by its dashed border (SCSS `opsem-graph__test rect`), not by an unarrowed line.
+ */
 export function opsemArcHasHead(kind: FragEdgeData['kind'] | undefined): boolean {
-    return kind !== 'test';
+    void kind;
+    return true;
 }
 
 const boxPointDist =(b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));

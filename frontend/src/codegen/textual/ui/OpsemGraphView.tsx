@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, ruleNumeral, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -529,7 +529,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                            onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? pickProps(e.key, `Select the arc: ${e.data?.tip ?? e.key}`) : {})}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                            {/* The line to the pill of a test has no arrowhead: the run does not go there, it is evaluated there. */}
+                            {/* P-2026-12-14-1330: the line to the pill of a test is arrowed too; the pill's dashed border says it is no position. */}
                             <path d={arrow ? arrow.line : pathOf(e.points)} className="opsem-graph__line" />
                             {arrow && <path {...arrow.head} />}
                         </g>
@@ -573,7 +573,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             </g>
                         );
                     }
-                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling.
+                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling; dashed border (P-2026-12-14-1330).
                     if (kind === 'test') {
                         const t = tests.get(key);
                         return (
@@ -606,7 +606,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                                 <title>{`final: ${n.label}(${f.binder}), wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={FINAL_DOT_R} />
-                                <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                                {/* P-2026-12-14-1330: no caption under the unnamed final; its name stays in the tooltip. */}
                             </g>
                         );
                     }
@@ -649,18 +649,8 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     );
                 })}
             </svg>
-            <ol className="opsem-frag__rules" aria-label={`The rules of ${f.cls}`}>
-                {f.rules.map(r => {
-                    const h = hotOf(f.cls, r.rule);
-                    return (
-                        <li key={h} className={'opsem-frag__rule' + (hot === h ? ' opsem-frag__rule--on' : '')}
-                            onMouseEnter={() => onHot(h, r.span ?? null)} onMouseLeave={() => onHot(null, null)}>
-                            <span className="opsem-frag__numeral" aria-hidden={r.rule === null}>{r.rule === null ? '' : ruleNumeral(r.rule)}</span>
-                            <code className="opsem-frag__text">{r.text}</code>
-                        </li>
-                    );
-                })}
-            </ol>
+            {/* P-2026-12-14-1330: no rule lines under the card. The numerals stay on the solid arcs, whose tooltip opens with
+                the rule's text; hovering an arc lights its rule (hotOf) and marks its span in the editor, as the lines did. */}
         </article>
     );
 }
