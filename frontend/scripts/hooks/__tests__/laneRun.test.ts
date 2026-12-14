@@ -1180,12 +1180,12 @@ describe('lane-run merge', () => {
         const r = laneRun(l, ['merge', 'feat', '--into', 'trunk'], { cwd: repo, env: MERGE_ENV });
         expect(r.status, r.stderr).toBe(0);
         expect(r.stdout).toContain(`by hand: cp ${parked(l, MERGE_FILE)} ${join(repo, MERGE_FILE)} && git -C ${repo} add -- ${MERGE_FILE} && ` +
-            `git -C ${repo} commit -m 'docs: add prompt ${NEW_ID}, merge feat into trunk' -m 'Model: chat via lane-run; lane tier heavy (a merge that falls back to a session)' -- ${MERGE_FILE} && ` +
+            `git -C ${repo} commit -m 'docs: add prompt ${NEW_ID}, merge feat into trunk' -m 'Model: chat via lane-run; lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)' -- ${MERGE_FILE} && ` +
             `lane-run start ${repo} ${MERGE_FILE}\n`);
         const h = byHand(l, r.stdout);
         expect(h.status, h.stderr).toBe(0);
         expect(gitIn(l, repo, ['log', '-1', '--format=%s'])).toBe(`docs: add prompt ${NEW_ID}, merge feat into trunk`);
-        expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toBe('Model: chat via lane-run; lane tier heavy (a merge that falls back to a session)');
+        expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toBe('Model: chat via lane-run; lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)');
         expect(gitIn(l, repo, ['show', '--name-only', '--format=', 'HEAD'])).toBe(MERGE_FILE);
         expect(gitIn(l, repo, ['status', '--porcelain'])).toBe('');
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
@@ -1211,7 +1211,7 @@ describe('lane-run merge', () => {
         expect(r.status, r.stderr).toBe(0);
         expect(gitIn(l, repo, ['log', '-1', '--format=%s'])).toBe(`docs: add prompt ${NEW_ID}, merge feat into trunk`);
         expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toBe(
-            'Model: chat via lane-run; lane tier heavy (a merge that falls back to a session)\n\nGovernance go-ahead: Alfonso\'s yes, 2026-09-27 10:40 (--governance-goahead).');
+            'Model: chat via lane-run; lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)\n\nGovernance go-ahead: Alfonso\'s yes, 2026-09-27 10:40 (--governance-goahead).');
         expect(gitIn(l, repo, ['show', '--name-only', '--format=', 'HEAD'])).toBe(MERGE_FILE);
         const text = readFileSync(join(repo, MERGE_FILE), 'utf8');
         expect(text).toContain('\n**Findings.** governance files changed on the branch: `CLAUDE.md`; launch allowed by Alfonso\'s yes (`--governance-goahead`, 2026-09-27 10:40)\n');
@@ -1259,7 +1259,7 @@ describe('lane-run merge', () => {
         const h = byHand(l, r.stdout);
         expect(h.status, h.stderr).toBe(0);
         expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toBe(
-            'Model: chat via lane-run; lane tier heavy (a merge that falls back to a session)\n\nGovernance go-ahead: Alfonso\'s yes, 2026-09-27 10:40 (--governance-goahead).');
+            'Model: chat via lane-run; lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)\n\nGovernance go-ahead: Alfonso\'s yes, 2026-09-27 10:40 (--governance-goahead).');
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
     });
 
@@ -2136,15 +2136,15 @@ describe('lane-run start, the model tier (RC-32)', () => {
         expect(calls(s.l)[1].args).toEqual(['-p', '--resume', SESSION, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions', '--effort', 'high']);
     });
 
-    test('kills "a merge session not forced heavy", "the tier not in the trailer": merge --launch runs heavy for a merge that falls back, and says so in the prompt commit', () => {
+    test('kills "a merge session outside the RC-59 trial", "the tier not in the trailer": merge --launch runs a merge that falls back on the light tier of the trial, and says so in the prompt commit', () => {
         const { l, repo } = repoLab();
         const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch'], { cwd: repo, env: { ...MERGE_ENV, LANE_RUN_LIGHT_MODEL: LIGHT } });
         expect(r.status, r.stderr).toBe(0);
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
-        expect(readFileSync(join(l.lanes, NEW_ID, 'tier.txt'), 'utf8').trim()).toBe('heavy (settings pin): a merge that falls back to a session');
-        expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toContain('lane tier heavy (a merge that falls back to a session)');
-        expect(calls(l)[0].args).not.toContain('--model');
-        expect(r.stdout).toContain('tier: heavy (settings pin): a merge that falls back to a session');
+        expect(readFileSync(join(l.lanes, NEW_ID, 'tier.txt'), 'utf8').trim()).toBe(`light (${LIGHT}): a merge that falls back to a session, tier trial (RC-59) 1/20`);
+        expect(gitIn(l, repo, ['log', '-1', '--format=%b'])).toContain('lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)');
+        expect(calls(l)[0].args.slice(-2)).toEqual(['--model', LIGHT]);
+        expect(r.stdout).toContain(`tier: light (${LIGHT}): a merge that falls back to a session, tier trial (RC-59) 1/20`);
     });
 });
 
@@ -2455,7 +2455,7 @@ describe('lane-run start, the tier draw (RC-45)', () => {
         expect(ledger(l)).toHaveLength(1);
     });
 
-    test('kills "a merge session drawn", "a ledger line that does not parse read as no draw", "a merge blocked by the ledger": a broken ledger refuses a start, naming its line, and a merge, which never reads it, runs heavy', () => {
+    test('kills "a merge session drawn", "a ledger line that does not parse read as no draw", "a merge blocked by the ledger": a broken ledger refuses a start, naming its line, and a merge, which never reads it, runs on the RC-59 trial\'s tier', () => {
         const { l, repo } = repoLab();
         seedLedger(l, 1);
         writeFileSync(ledgerFile(l), readFileSync(ledgerFile(l), 'utf8') + '{"promptId": "P-2026-10-01-1001", tier: light}\n');
@@ -2467,7 +2467,7 @@ describe('lane-run start, the tier draw (RC-45)', () => {
         const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch'], { cwd: repo, env: { ...MERGE_ENV, LANE_RUN_LIGHT_MODEL: LIGHT } });
         expect(r.status, r.stderr).toBe(0);
         expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
-        expect(readFileSync(join(l.lanes, NEW_ID, 'tier.txt'), 'utf8').trim()).toBe('heavy (settings pin): a merge that falls back to a session');
+        expect(readFileSync(join(l.lanes, NEW_ID, 'tier.txt'), 'utf8').trim()).toBe(`light (${LIGHT}): a merge that falls back to a session, tier trial (RC-59) 1/20`);
         expect(readFileSync(ledgerFile(l), 'utf8').split('\n').filter(Boolean)).toHaveLength(2);
     });
 });

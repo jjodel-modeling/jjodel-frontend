@@ -41,7 +41,8 @@ exit 0
 `;
 
 // The fake npm. `run test`: a vitest JSON report of FAKE_TESTS (one test each), the
-// files of FAKE_VITEST_FAIL failing in a full run and those of FAKE_RERUN_FAIL in a
+// files of FAKE_VITEST_FAIL failing in a full run (FAKE_VITEST_FAIL_BEFORE instead in
+// the receiving tip's run before the merge, when set) and those of FAKE_RERUN_FAIL in a
 // run naming its files. `run log:rotate`: FAKE_ROTATE=refuse exits 1 as a lint
 // refusal does; otherwise the last entry of the active log moves to the archive.
 // A script named in FAKE_RED exits 1, any other 0. Every call is logged.
@@ -58,7 +59,8 @@ if (script === 'test') {
   const o = rest.find((a) => a.startsWith('--outputFile='));
   const named = rest.filter((a) => !a.startsWith('--'));
   const files = named.length ? named : list('FAKE_TESTS');
-  const failing = named.length ? list('FAKE_RERUN_FAIL') : list('FAKE_VITEST_FAIL');
+  const before = o.endsWith('vitest-before.json') && 'FAKE_VITEST_FAIL_BEFORE' in process.env;
+  const failing = named.length ? list('FAKE_RERUN_FAIL') : list(before ? 'FAKE_VITEST_FAIL_BEFORE' : 'FAKE_VITEST_FAIL');
   const testResults = files.map((f) => ({
     name: path.join(process.cwd(), f), status: failing.includes(f) ? 'failed' : 'passed',
     assertionResults: [{ status: failing.includes(f) ? 'failed' : 'passed' }],
@@ -329,7 +331,8 @@ describe('lane-run merge rotates the prompt log above 40 entries (RC-57)', { tim
 });
 
 describe('lane-run merge reruns failing test files alone once (RC-57)', { timeout: 90000 }, () => {
-    const tests = { FAKE_TESTS: 'src/a.test.ts,src/b.test.ts' };
+    // RC-59: the red file is red only after the merge; one red on the receiving tip too passes without a rerun.
+    const tests = { FAKE_TESTS: 'src/a.test.ts,src/b.test.ts', FAKE_VITEST_FAIL_BEFORE: '' };
 
     test('kills "no rerun", "the rerun not recorded", "the whole suite rerun": a red that clears when its files run alone lets the merge proceed, recorded in result.json and the go closure', () => {
         const l = lab();
