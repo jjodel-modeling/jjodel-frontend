@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-14-0015
 Chat: C-2026-12-13-2245
-Status: da eseguire
+Status: eseguito
 Lane: full (two slices, layout of the frame card)
 Front: object-layer
 Depends: P-2026-12-13-2245 (merged, b69832fa7)
