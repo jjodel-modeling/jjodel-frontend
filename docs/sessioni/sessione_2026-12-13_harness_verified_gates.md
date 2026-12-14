@@ -1,41 +1,44 @@
-# Chat C-2026-12-13-1850: harness gates reconsidered, RC-57 and the discovery cache RC-58 (2026-12-13 16:54 to 23:55)
+# Chat C-2026-12-13-1850: harness gates reconsidered, RC-57 to RC-60 (2026-12-13 16:54 to 2026-12-14 03:20)
 
-Front `harness`. Opened by Alfonso (16:54, his words: vorrei riconsiderare alcune decisione prese per l'harness di jjodel). 17:00: remove every request to him for what a gate or an agent already verified; 18:24 agreed to the list and asked about a cache of discoveries; 18:50 `/lane auto`; 22:26 yes to a measurement lane on time and token cost.
+Front `harness`. Opened by Alfonso (16:54, his words: vorrei riconsiderare alcune decisione prese per l'harness di jjodel). 17:00: remove every request to him for what a gate or an agent already verified; 18:24 agreed and asked about a cache of discoveries; 18:50 `/lane auto`; 22:26 yes to a measurement lane on time and tokens; 23:40 «si procedi» on its levers. Repo copy: `docs/sessioni/sessione_2026-12-13_harness_verified_gates.md` (`67477b2a5`, evening version).
 
 ## State at the end
 
-- Trunk and origin: pushed by the chat on his yes at 21:33 (`c8bc4c589`) and 22:44 (`4796d8f2f`); the other chat's merge `a51cfb32b` (elk-routes-drop) and the measurement prompt `528b9c3cb` came after and wait for a push.
-- RC-57 (decided by Alfonso): no request to him for what is already verified. Push of lane branches and of the trunk by `lane-run` after a green direct merge; critical-zone go-ahead by default; governance changes accepted when cited by a row with his words; deletion of tracked files; visual GO only sampled. Still his: push to `main`/release, cost beyond RC-38, untracked deletions, `auto/` branches; amending his R- rows goes to the digest with veto.
-- RC-58 (decided by Alfonso): discovery findings keyed by git blob sha of the files they rest on and declare; stale on any change; inferred or dependency-less findings never reused; Phase 1 never skipped until 20 sampled checks (1 lane in 4) say otherwise. Inert until the first report writes `docs/discovery/index/`.
-- Measurement P-2026-12-13-2230 done (report `d63edc190` on `harness-perf-measure`, merge pending): 14 days, 2 081 M context tokens; 87 of 119 direct merges blocked, half with no new red; fresh sessions after ceilings hold 27% of lane tokens; 136 min/week of full suite on merges with no `frontend/src` file, 0 reds caused; 21% of chat polls idle; light tier on merge sessions saves about 5% of lane weight.
-- Alfonso, 23:40 («si procedi»): lane P-2026-12-13-2345 (vitest and check:docs against the receiving tip's reds, scripts-only scope for merges without `src/`, light tier on merge sessions as a 20-merge trial) running since 23:50 in `~/jjodel-w-mergegates` (`harness-merge-gates`, prompt commit `8669543c7`); lane P-2026-12-14-0010 (ceilings continue without the chat, read windows in handoffs, Phase 2 always fresh) waits for the 2345 merge, renumbered from 2350 after an ID collision with another chat (`6d6e5ded4`).
+- Trunk at `a44f199e0` (closure of the ceilings merge). Origin at `36f2148dd`, pushed by `lane-run` itself at 03:16: the first automatic push under RC-57, after a green direct merge with the RC-59 gates (vitest scope scripts, 1438 tests; `check:docs` red only on inherited Check B). One closure commit waits for the next push.
+- RC-57 (Alfonso): no request to him for what is already verified; `lane-run` pushes after a green direct merge; critical-zone go-ahead by default; governance changes pass when a row carries his words; tracked deletions, visual GO sampled. Still his: push to `main`/release, cost beyond RC-38, untracked deletions, `auto/` branches; amending his R- rows goes to the digest with veto.
+- RC-58 (Alfonso): discovery findings keyed by git blob sha; first live use on P-2026-12-14-0010 («0 verified, 4 stale», correct: `lane-run.mjs` had changed).
+- RC-59 (Alfonso, 23:40): merge gates compare vitest red files and `check:docs` checks against the receiving tip; merges with no file under `frontend/` outside `frontend/scripts/` run only scripts tests; merge sessions on the light tier as a 20-merge trial (`~/.jjodel-lanes/board/tier-trial.json`).
+- RC-60 (Alfonso, 23:40): a ceiling stop continues without the chat (wrapper calls `lane-run after-exit`, at most 3 continuations, fourth blocked); handoffs carry `## Read windows` with line ranges and blob shas; a Phase 2 after a Phase 1 hard stop starts fresh. The context-ceiling hook names the section and allows read-only `git hash-object <paths>` above the hard ceiling (flags refused).
 
 ## Done
 
 | Lane | Prompt | Result |
 |---|---|---|
-| RC-57 in lane-run (push, critical zone, governance, rotation, isolated rerun, load admission) | P-2026-12-13-1855 (one ceiling) | `cb38cc938`, `dc29cd5e1`; merge P-2026-12-13-2047 `53c965c72` |
-| Discovery cache, Phase 1 | P-2026-12-13-1856 | report `6ccc0a5bf` |
-| Discovery cache, Phase 2 (two ceilings) | P-2026-12-13-1856 | `81c899b15`, `d58ba3015` (RC-58); direct merge P-2026-12-13-2216 `504892201`, blocked on baseline reds, resolved by the chat |
+| RC-57 in lane-run | P-2026-12-13-1855 | `cb38cc938`, `dc29cd5e1`; merge `53c965c72` |
+| Discovery cache Phase 1, Phase 2 | P-2026-12-13-1856 | report `6ccc0a5bf`; `81c899b15`, `d58ba3015` (RC-58); merge `504892201` |
+| Time and token measurement, 14 days | P-2026-12-13-2230 | report `d63edc190`; merge `cc3aaace1` |
+| Merge gates against the tip, light tier trial | P-2026-12-13-2345 | `1414bfb6b`, `23a9615cc` (RC-59); merge `f7d5b4ff5` |
+| Ceilings without the chat, read windows, Phase 2 fresh | P-2026-12-14-0010 (renumbered from 2350) | `a4717fe2e`, `90cc14e90` (RC-60); merge `36f2148dd`, pushed by lane-run; closure `a44f199e0` |
+
+Merges 2216, 2358 and 0111 ran on the old gates and were resolved by the chat after comparing red files (no new red file, or load timeouts on a docs-only merge).
 
 ## Decisions taken unattended (his veto)
 
-1. Adopted the 1856 Recommended (RC-25): one index file per report, Phase 1 skip off, sampling 1 in 4.
-2. 1856 committed with full vitest red only on load timeouts it could not confirm green at load 300-518; the merge showed the same six red files as the trunk.
-3. GO on merge 2047 without visual scenes (scripts and docs only, smoke 3001 HTTP 200).
+1. P-2026-12-14-0010 option A: the context-ceiling hook was changed (deny text, read-only `git hash-object` above the hard ceiling).
+2. P-2026-12-13-2345 scope expansions: merge templates edited; scripts-only scope narrowed to no file under `frontend/` outside `frontend/scripts/`; `merge --tier heavy` opts out of the trial, `--tier light` refused; `check:docs` compared per check.
+3. Resolutions of the blocked merges 2216, 2358, 0111 and the 1856 commit with unconfirmed load timeouts; adoption of the 1856 Recommended (one index file per report, Phase 1 skip off, sampling 1 in 4).
 
 ## Open
 
-1. The first automatic push never fired: the direct merge is blocked whenever the trunk carries reds (requiredRepeats, load timeouts, `check:docs` B). Gates must compare against the trunk baseline, not absolute green. Likely first lever of P-2026-12-13-2230.
-2. The chat committed `4796d8f2f` (Front line on its own Phase 2 prompt, Check E) while chat C-2026-12-10-1316 held the RC-56 lock; their merge landed on top unharmed. Rule now: lock check and commit in one script that aborts.
-3. Push pending for everything after `4796d8f2f` (other chats' merges, `528b9c3cb`, `8669543c7`, `6d6e5ded4`).
-4. Machine load reached 600+ twice from concurrent full suites; RC-57 admission gates only lane starts.
-5. Worktrees of this chat to remove when merged: `~/jjodel-w-verifiedgates`, `~/jjodel-w-disccache`, `~/jjodel-w-perfmeasure`, later `~/jjodel-w-mergegates`.
-6. RC-56 lock waits are not recorded by lane-run (report §2): add a record if the lock keeps costing time.
+1. Tickets: `handoffBody` rejects a handoff that merely mentions the incomplete marker in prose; `lane-run merge` mints its Prompt-ID from the current minute and collided twice with another chat; RC-56 lock waits are not recorded.
+2. Light tier trial: decide after 20 merge sessions.
+3. Lever 5 (fewer chat polls through a lane-exit notification) not implemented; levers 8 and 9 dropped on the evidence.
+4. The chat committed `4796d8f2f` while another chat held the RC-56 lock (no harm). Rule kept: lock check and commit in one script that aborts.
+5. Worktrees of this chat to remove: `~/jjodel-w-verifiedgates`, `-disccache`, `-perfmeasure`, `-mergegates`, `-ceilings`.
 
 ## Lessons
 
-A Phase 2 resumed in the discovery session hit the ceiling in five minutes; start Phase 2 fresh. Count commits ahead with `git rev-list --count`, not the trunk's first-parent log (the chat said 5, they were 17).
+A Phase 2 resumed in the discovery session hit the ceiling in five minutes (now fixed by RC-60). Count commits ahead with `git rev-list --count`, not the first-parent log. Gates that demand absolute green never let an automatic push fire on a trunk with inherited reds.
 
 ---
 
