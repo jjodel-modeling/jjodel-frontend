@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-14-1330
 Chat: C-2026-12-14-1317
 Front: object-layer
 Lane: full (Phase 1 discovery read-only, hard stop; Phase 2 after the chat's GO)
-Status: da eseguire
+Status: eseguito
 Request: none (chat C-2026-12-14-1317 runs in a cloud session whose claude.ai URL is not known to it)
 Authorization: Alfonso, chat C-2026-12-14-1317, 2026-12-14 13:22 («procedi in /lane auto»), on three remarks about the card of `IF i` in the Fragments view: (1) the line from `i` to `eval(i.cond)` should be an arrow; (2) the rule lines ⑤ ⑥ under the card are not needed; (3) the `final` captions on the arcs into the bull's eye are not needed. His «procedi» covers amending the rows that fixed the current rendering (R-OPS-28 for the unarrowed line to the pill, R-OPS-24 for the rule lines, and the row that labels exit arcs with the exit's name): record each amendment as a new R-OPS row that cites this request, never by editing the old row.
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
