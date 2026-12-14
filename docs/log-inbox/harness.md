@@ -253,3 +253,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Session b8f289de continued d7e26379 after its context ceiling. docs/discovery/index/ is not created here (no back-fill): the cache switches on with the first report that runs `npm run findings -- --write`; until then start's stdin is unchanged. Stale is judged before reusability, so an inferred finding on changed files is listed stale. Report: docs/discovery/discovery_2026-12-13_discovery_cache.md §6.
 **Prompt document name**: 2026-12-13 18:56
+
+## 2026-12-14 — feat: merge gates against the receiving tip, light tier trial (P-2026-12-13-2345)
+**Prompt**: `claude_2026-12-13_2345_prompt_harness_merge_gates.md`: levers 1, 4, 7 of the report of P-2026-12-13-2230. Direct-merge vitest and check:docs green when their reds are a subset of the receiving tip's; scripts-only merges run only the frontend/scripts tests; merge sessions light for a 20-merge trial; RC-59 row, P16, gates.md.
+**Files touched**: `1414bfb6b`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunMergeGates.test.ts` (new), `laneRun.test.ts`, `laneRunVerifiedGates.test.ts`, `frontend/scripts/lane-templates/merge-into-trunk.md`, `trunk-into-branch.md`; docs commit: `docs/decisions.md` (RC-59), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this entry, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. New suite 11 of 11, bench 14 of 14 mutants killed; laneRun.test.ts + laneRunVerifiedGates.test.ts 175 of 175 after 7 expectations moved to the new rule. typecheck, typecheck:scripts, check:scripts exit 0, build exit 0. Full vitest 6 red files, all under frontend/src, none importing frontend/scripts: requiredRepeats assertions as on the tip, the rest 15 s timeouts at load ~40.
+**Out-of-scope changes**: yes. Ten files, over the five of rule 19. Adopted by the chat under RC-25 (00:40): the two merge templates (COSA 1), scripts scope narrowed to no file under frontend/ outside frontend/scripts/, merge --tier heavy opts out and --tier light refused, check:docs compared per check.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Session c6501dba continued e8715fd0 after its context ceiling. The six red files rerun alone at load 36-40 stayed red (23 failed, mostly timeouts): not conclusive about load, and not this diff, which touches no file the red tests import. check:docs per check: a new error inside a check already red on the tip passes (gates.md says so). Trial counter starts empty: the first merge session to fall back writes it.
+**Prompt document name**: 2026-12-13 23:45

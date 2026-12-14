@@ -125,6 +125,34 @@ a session and not in the chat:
   average is above 20 (`--max-load <n>`; `LANE_RUN_LOADAVG` stubs the reading in tests). Nothing is
   written; the same start is retried. Merges are not gated by load.
 
+## Merge gates against the receiving tip (RC-59, P-2026-12-13-2345)
+
+- **Vitest.** A red file is a test file with a failed test or red at import. The `direct-run` worker takes
+  the receiving tip's red files from the before-suite, measured before the incoming side's tests are
+  overlaid. The gate passes when the red files after the merge are a subset of them and the test counts are
+  as expected; a file red only after the merge blocks. The isolated rerun retries only the new reds and
+  the files not as expected, never an inherited red. The detail names `inherited red:` and `new red:`.
+- **check:docs.** The worker runs `check:docs` once before the merge (`check-docs-before`) and once after.
+  It reads the ids of the `FAIL  Check <id> — ...` lines. The gate passes when the failing ids after the merge
+  are a subset of those before it. A non-zero exit that names no check is red. The comparison is per
+  check: a new error inside a check already failing on the tip passes.
+- **Scope.** When `git diff --name-only base incomingTip` names no file under `frontend/` outside
+  `frontend/scripts/`, both vitest runs take only the tracked test files under `frontend/scripts/`
+  (`*.perf.test.*` excluded), passed by name with `--passWithNoTests`. When there are none, vitest does
+  not run. A change to `frontend/package.json` or a vitest config runs the full suite. `typecheck`,
+  `typecheck:scripts`, `build` and the `check:*` gates do not change.
+- **result.json.** `scope` (`full` or `scripts`), `reds.vitest` and `reds.checkDocs`, each
+  `{ inherited, new }`. `new: null` on `check:docs` means a red exit that named no check.
+- **Merge sessions.** `merge-into-trunk.md` and `trunk-into-branch.md` state the same subset rule and the
+  same scripts scope (`npx vitest run scripts/hooks scripts/gates`).
+- **Light tier trial.** A merge that falls back to a session runs on the light tier.
+  `~/.jjodel-lanes/board/tier-trial.json` (`{ decision, max, merges: [{ promptId, at, model, outcome, exit }] }`)
+  counts each such merge when it launches light, and `status` writes back its outcome and exit. After 20,
+  merge sessions run heavy and `start` prints `tier trial (RC-59): complete, ...; heavy until a decision row`.
+  A counter that does not parse means heavy, with nothing counted. A Prompt-ID already counted keeps light
+  on resume. `merge --tier heavy` opts out; `merge --tier light` is refused. Discovery lanes and other
+  lanes keep `chooseTier` as before.
+
 ## Rule triggers (B4, P-2026-10-18-1420)
 
 - `docs/harness/rule-triggers.json`, schema 1: entries `{ glob, docs, why }`, a doc being `<repo path>[#<heading fragment>]`; one entry per nested `CLAUDE.md`, glob `<its directory>/**`. The root `CLAUDE.md` has none (it loads by itself).

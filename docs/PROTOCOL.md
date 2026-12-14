@@ -477,6 +477,12 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   findings is drawn: the block is withheld and kept in `cache-check.json`; after the report commit the chat runs
   `lane-run cache-check <Prompt-ID>`, then `--collect` after the lane exits; a `contradicts` appends a ticket to
   `docs/log-inbox/harness.md`. Phase 1 is never skipped until a row of `docs/decisions.md` says otherwise.
+- **Merge gates against the receiving tip (RC-59, decided 2026-12-13, `P-2026-12-13-2345`).** A merge's vitest
+  gate passes when its red files after the merge are a subset of the receiving tip's red files before it; a file
+  red only after the merge blocks. `check:docs` compares its failing check ids the same way, per check. A merge
+  that brings no file under `frontend/` outside `frontend/scripts/` runs only the `frontend/scripts` tests
+  (`scope: scripts`). A merge that falls back to a session runs on the light tier for the first 20 such merges
+  (`~/.jjodel-lanes/board/tier-trial.json`), then heavy until a decision row; `merge --tier heavy` opts out.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.
