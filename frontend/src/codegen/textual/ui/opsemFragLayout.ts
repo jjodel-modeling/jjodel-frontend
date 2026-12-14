@@ -14,6 +14,7 @@
  * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
+import dagre from '@dagrejs/dagre';
 import type { TextMetamodel } from '../metamodel';
 import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
@@ -37,7 +38,21 @@ export interface LabelLine { readonly text: string; readonly write: boolean }
  */
 export interface LayoutNode { readonly key: string; readonly label: string; readonly ghost?: boolean; readonly parent?: string; readonly width?: number; readonly height?: number }
 export interface LayoutEdge<E> { readonly key: string; readonly from: string; readonly to: string; readonly lines: readonly LabelLine[]; readonly data: E }
-export interface LayoutInput<E> { readonly nodes: readonly LayoutNode[]; readonly edges: readonly LayoutEdge<E>[]; readonly start?: string | null }
+export interface LayoutInput<E> {
+    readonly nodes: readonly LayoutNode[];
+    readonly edges: readonly LayoutEdge<E>[];
+    readonly start?: string | null;
+    /**
+     * P-2026-12-14-0015: a node laid out below every node inside a block, `done` on the card of a frame, so the arcs that
+     * enter it leave the block downwards instead of crossing the corridor of the entry arcs.
+     */
+    readonly below?: string;
+    /**
+     * P-2026-12-14-0015: each label that dagre leaves off its own arc (farther than `LABEL_REACH`, nearer another arc,
+     * over a node, a label, an arc or a block's border) is moved beside its arc (`anchorLabels`); the card of a frame.
+     */
+    readonly anchorLabels?: boolean;
+}
 
 /** The numeral of a rule, as on its solid edges and its line (R-OPS-24): the rule's number in the whole text. */
 export function ruleNumeral(rule: number): string {
@@ -124,9 +139,16 @@ export function doneEyeClass(current: string | null): string {
 
 /**
  * The radius of the filled disc of the terminate, inside its thick circle of radius `EXIT_R` (P-2026-12-13-2245). The
- * circle's stroke (3, twice the 1.5 of the bull's eye ring) is in the SCSS; the gap left between them is about 2 px.
+ * circle's stroke (`TERMINATE_STROKE`, twice the bull's eye's) is in the SCSS. P-2026-12-14-0015: the disc almost fills
+ * the ring, a gap of 1 px between the ring's inner edge (`EXIT_R - TERMINATE_STROKE / 2`) and the disc, against the
+ * bull's eye's 3.25 (`FINAL_DOT_R`), so the two read apart at a glance; it was `EXIT_R - 3.5`, a gap of 2.
  */
-export const TERMINATE_DISC_R = EXIT_R - 3.5;
+export const TERMINATE_DISC_R = EXIT_R - 2.5;
+/** The radius of the dot of the bull's eye, the UML final node, inside its ring of radius `EXIT_R` (was a literal in the view). */
+export const FINAL_DOT_R = EXIT_R - 4;
+/** The strokes of the two rings, as the SCSS draws them (`opsem-graph__terminate-ring`, `opsem-graph__final-ring`). */
+export const TERMINATE_STROKE = 3;
+export const FINAL_STROKE = 1.5;
 
 /**
  * P-2026-12-13-2245: the class of `done` drawn as the BPMN terminate end event, one thick circle with a filled disc and
@@ -223,7 +245,239 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
         points.push({ key: `catch:${i}`, at: 'slot', exit: l.attr, node: from, edge: `attr:${i}`, tip: `${l.attr} of ${slot}: caught here` });
     });
-    return { input: { nodes, edges }, kinds, tests, points };
+    // P-2026-12-14-0015: on the card of a frame `done` goes under the blocks, out of the corridor of the entry arcs.
+    // Its labels are anchored on their own arcs, which dagre does not do on the corners of the arcs around the blocks.
+    const below = f.frame && f.nodes.some(n => n.kind === 'done') ? { below: 'done' } : {};
+    return { input: { nodes, edges, ...below, ...(f.frame ? { anchorLabels: true } : {}) }, kinds, tests, points };
+}
+
+// ── the layout (moved from OpsemGraphView.tsx, P-2026-12-14-0015) ─────────────
+//
+// dagre stays behind the view's lazy import: this module reaches the main chunk only as types (TextualTab.tsx).
+
+/** The height of a node with no size: the Model view's box. */
+export const NODE_H = 30;
+/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
+export const LABEL_OFFSET = 6;
+export const LABEL_PAD = 6;
+
+export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+export interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
+export interface Placed<E> {
+    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
+    readonly edges: readonly PlacedEdge<E>[];
+    readonly width: number;
+    readonly height: number;
+}
+
+/** The key of the Model view's start dot, an extra node of the layout. */
+export const START = '__start';
+/** The prefix of the keys of the edges that only rank `LayoutInput.below`. */
+const BELOW = '__below:';
+
+/**
+ * The layout: dagre top to bottom, edge labels as dagre's label boxes. `measure` gives the rendered widths of label
+ * lines: the view passes its DOM measure (`measureLines`), the bench the default, a fixed width per character.
+ */
+export function place<E>(input: LayoutInput<E>, measure: (lines: readonly LabelLine[]) => number[] = lines => lines.map(l => l.text.length * CHAR_W)): Placed<E> {
+    const names = new Map<string, LayoutNode>();
+    for (const n of input.nodes) if (!names.has(n.key)) names.set(n.key, n);
+    const compound = input.nodes.some(n => n.parent !== undefined);
+
+    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
+    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
+    const pending = input.edges.map(e => ({ ...e, width: 0, height: 0 }));
+    const widths = measure(pending.flatMap(p => p.lines));
+    let at = 0;
+    for (const p of pending) {
+        const w = widths.slice(at, at + p.lines.length);
+        at += p.lines.length;
+        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
+        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
+    }
+
+    const layout = (offsetOf: (key: string) => number) => {
+        const g = new dagre.graphlib.Graph({ multigraph: true, compound });
+        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
+        g.setDefaultEdgeLabel(() => ({}));
+        for (const [key, n] of names) g.setNode(key, { width: n.width ?? Math.max(56, n.label.length * CHAR_W + 24), height: n.height ?? NODE_H });
+        for (const [key, n] of names) if (n.parent !== undefined && names.has(n.parent)) g.setParent(key, n.parent);
+        if (input.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, input.start, { minlen: 1 }, START); }
+        // P-2026-12-14-0015: `below` one rank under every node of a block that no edge leaves (the deepest of its chains),
+        // through edges that only rank: no label, never drawn (dropped from the result).
+        if (input.below !== undefined && names.has(input.below)) {
+            const leaves = new Set(input.edges.map(e => e.from));
+            for (const [key, n] of names) {
+                if (n.parent !== undefined && key !== input.below && !leaves.has(key)) g.setEdge(key, input.below, { width: 0, height: 0, minlen: 1 }, `${BELOW}${key}`);
+            }
+        }
+        for (const p of pending) {
+            g.setEdge(p.from, p.to, p.lines.length
+                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
+                : { width: 0, height: 0 }, p.key);
+        }
+        dagre.layout(g);
+        return g;
+    };
+    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
+    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
+    // tangent at the label (the tangent `pathOf` draws there).
+    const first = layout(() => LABEL_OFFSET);
+    const gap = new Map<string, number>();
+    for (const ref of first.edges()) {
+        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
+        const pts = d.points ?? [];
+        if (d.y === undefined || pts.length < 3) continue;
+        let i = 0;
+        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
+        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
+    }
+    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
+
+    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
+    for (const [key, n] of names) {
+        const d = g.node(key);
+        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, label: n.label, ghost: n.ghost ?? false });
+    }
+    const byKey = new Map(pending.map(p => [p.key, p]));
+    const edges = g.edges().filter(ref => !(ref.name ?? '').startsWith(BELOW)).map((ref): PlacedEdge<E> => {
+        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
+        const key = ref.name ?? '';
+        const p = byKey.get(key);
+        const lines = p?.lines ?? [];
+        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
+        return {
+            key, points: d.points ?? [], lines,
+            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
+            ...(p ? { data: p.data } : {}),
+        };
+    });
+    const gg = g.graph() as { width?: number; height?: number };
+    const width = gg.width ?? 0, height = gg.height ?? 0;
+    if (!input.anchorLabels) return { nodes, edges, width, height };
+    const blocks = new Set(input.nodes.flatMap(n => (n.parent !== undefined ? [n.parent] : [])));
+    return { nodes, edges: anchorLabels(edges, nodes, blocks, width, height), width, height };
+}
+
+// ── labels anchored on their own arcs (P-2026-12-14-0015) ─────────────────────
+
+type Pt = { readonly x: number; readonly y: number };
+
+/** The farthest a label's box may sit from the polyline of its own arc. */
+export const LABEL_REACH = 12;
+
+/**
+ * The curve the view draws through an arc's points (`pathOf`: Catmull-Rom as cubic segments), sampled `per` times a
+ * segment, so a label is kept off the curve and not only off the polyline.
+ */
+export function curveOf(points: readonly Pt[], per = 16): Pt[] {
+    if (points.length < 2) return [...points];
+    const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+    const out: Pt[] = [points[0]];
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+        const c1 = { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 };
+        const c2 = { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 };
+        for (let k = 1; k <= per; k++) {
+            const s = k / per, u = 1 - s;
+            out.push({ x: u * u * u * b.x + 3 * u * u * s * c1.x + 3 * u * s * s * c2.x + s * s * s * c.x, y: u * u * u * b.y + 3 * u * u * s * c1.y + 3 * u * s * s * c2.y + s * s * s * c.y });
+        }
+    }
+    return out;
+}
+
+const boxPointDist = (b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));
+
+const pointSegDist = (q: Pt, a: Pt, b: Pt): number => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l = dx * dx + dy * dy;
+    const s = l === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l));
+    return Math.hypot(q.x - a.x - s * dx, q.y - a.y - s * dy);
+};
+
+/** Whether the segment a-b meets the box (Liang-Barsky). */
+const segMeetsBox = (a: Pt, b: Pt, box: Box): boolean => {
+    let lo = 0, hi = 1;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const clip = (p: number, q: number): boolean => {
+        if (p === 0) return q >= 0;
+        const r = q / p;
+        if (p < 0) { if (r > hi) return false; if (r > lo) lo = r; } else { if (r < lo) return false; if (r < hi) hi = r; }
+        return true;
+    };
+    return clip(-dx, a.x - (box.x - box.w / 2)) && clip(dx, box.x + box.w / 2 - a.x) && clip(-dy, a.y - (box.y - box.h / 2)) && clip(dy, box.y + box.h / 2 - a.y);
+};
+
+/** The distance between a box and a polyline: 0 when they meet. */
+export function boxPolylineDist(box: Box, pts: readonly Pt[]): number {
+    if (pts.length === 1) return boxPointDist(box, pts[0]);
+    const corners = [-1, 1].flatMap(sx => [-1, 1].map(sy => ({ x: box.x + sx * box.w / 2, y: box.y + sy * box.h / 2 })));
+    let d = Infinity;
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if (segMeetsBox(a, b, box)) return 0;
+        d = Math.min(d, boxPointDist(box, a), boxPointDist(box, b), ...corners.map(c => pointSegDist(c, a, b)));
+    }
+    return d;
+}
+
+const boxesMeet = (a: Box, b: Box, pad = 0): boolean =>
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + pad;
+const boxWithin = (a: Box, b: Box, pad = 0): boolean =>
+    a.x - a.w / 2 >= b.x - b.w / 2 + pad && a.x + a.w / 2 <= b.x + b.w / 2 - pad && a.y - a.h / 2 >= b.y - b.h / 2 + pad && a.y + a.h / 2 <= b.y + b.h / 2 - pad;
+
+/**
+ * P-2026-12-14-0015: every label on its own arc. dagre puts a label beside the point of its rank, pushed off by the
+ * slope there; on a corner that leaves it 20 px and more from its arc, or nearer another arc. A label that reads as its
+ * arc's (`LABEL_REACH` from the polyline, nearer it than any other, clear of the nodes, the other labels, every curve
+ * and the borders of the blocks) stays; any other is moved to the nearest such place beside a segment of its arc. The
+ * card keeps dagre's size. Pure: the bench measures it.
+ */
+export function anchorLabels<E>(edges: readonly PlacedEdge<E>[], nodes: Placed<E>['nodes'], blocks: ReadonlySet<string>, width: number, height: number): PlacedEdge<E>[] {
+    const curves = edges.map(e => curveOf(e.points));
+    const solid = [...nodes].filter(([k]) => !blocks.has(k)).map(([, n]) => n);
+    const frames = [...nodes].filter(([k]) => blocks.has(k)).map(([, n]) => n);
+    // The caption of a block, top left inside its border, as the view writes it.
+    const captions = frames.map(n => ({ x: n.x - n.w / 2 + 4 + (n.label.length * CHAR_W + 8) / 2, y: n.y - n.h / 2 + (LINE_H + 4) / 2, w: n.label.length * CHAR_W + 8, h: LINE_H + 4 }));
+    const fits = (i: number, b: Box, kept: readonly Box[]): boolean => {
+        if (b.x - b.w / 2 < 0 || b.x + b.w / 2 > width || b.y - b.h / 2 < 0 || b.y + b.h / 2 > height) return false;
+        if (solid.some(n => boxesMeet(b, n, 2)) || captions.some(c => boxesMeet(b, c, 2)) || kept.some(k => boxesMeet(b, k, 2))) return false;
+        if (frames.some(f => boxesMeet(b, f, 2) && !boxWithin(b, f, 2))) return false;
+        if (curves.some(c => boxPolylineDist(b, c) < 2)) return false;
+        const own = boxPolylineDist(b, edges[i].points);
+        return own <= LABEL_REACH && edges.every((e, j) => j === i || e.points.length === 0 || boxPolylineDist(b, e.points) > own);
+    };
+    const out = [...edges];
+    const kept: Box[] = [];
+    const moving: number[] = [];
+    edges.forEach((e, i) => {
+        if (!e.label) return;
+        if (fits(i, e.label, [])) kept.push(e.label); else moving.push(i);
+    });
+    for (const i of moving) {
+        const e = edges[i], l = e.label!;
+        let best: { box: Box; score: number } | null = null;
+        for (let s = 0; s + 1 < e.points.length; s++) {
+            const a = e.points[s], b = e.points[s + 1];
+            for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+                const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+                for (let d = LABEL_OFFSET; d <= LABEL_REACH; d += 2) {
+                    const ox = d + l.w / 2, oy = d + l.h / 2;
+                    for (const [x, y] of [[q.x + ox, q.y], [q.x - ox, q.y], [q.x + ox, q.y + oy], [q.x - ox, q.y + oy], [q.x + ox, q.y - oy], [q.x - ox, q.y - oy]]) {
+                        const box = { x, y, w: l.w, h: l.h };
+                        const score = Math.hypot(x - l.x, y - l.y);
+                        if ((!best || score < best.score) && fits(i, box, kept)) best = { box, score };
+                    }
+                }
+            }
+        }
+        if (!best) continue;
+        kept.push(best.box);
+        out[i] = { ...e, label: best.box };
+    }
+    return out;
 }
 
 export type FragBuilt = { readonly error: string } | { readonly frags: OpsemFragments };
