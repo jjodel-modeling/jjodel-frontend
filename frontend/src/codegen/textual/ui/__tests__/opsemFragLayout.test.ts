@@ -112,13 +112,56 @@ describe('fragmentLayout on tiny2.frag.opsem', () => {
         expect(w.input.nodes.find(n => n.key === 'test:0')!.width).toBe(50 + 2 * PILL_PAD);
     });
 
-    it('no pill where there is no test: Assign, Block, the frame', () => {
+    // P-2026-12-14-1805 (R-OPS-54): was Assign `self → exit:final [② | a.target.[value] := eval(a.value)] rule`, the
+    // effects a write line of the label; now the pill `effect:0`, the line into it of kind `test`.
+    it('no test pill where there is no test: Assign, Block, the frame; the effects of Assign are a pill on its arc', () => {
         for (const cls of ['Assign', 'Block', 'Program']) {
             const l = byCls.get(cls)!;
             expect([...l.kinds.values()]).not.toContain('test');
-            expect(l.input.edges.map(e => e.data.kind)).not.toContain('test');
+            expect(l.input.edges.filter(e => e.data.kind === 'test').every(e => e.key.startsWith('link:effect:'))).toBe(true);
         }
-        expect(edgesOf(byCls.get('Assign')!)).toEqual(['I → self [] start', 'self → exit:final [② | a.target.[value] := eval(a.value)] rule']);
+        const a = byCls.get('Assign')!;
+        expect(edgesOf(a)).toEqual(['I → self [] start', 'self → effect:0 [] test', 'effect:0 → exit:final [②] rule']);
+        expect(a.input.edges.map(e => e.key)).toEqual(['entry', 'link:effect:0', 'rule:0']);
+        expect(a.kinds.get('effect:0')).toBe('effect');
+        const pill = a.input.nodes.find(n => n.key === 'effect:0')!;
+        expect([pill.label, pill.width, pill.height]).toEqual(['a.target.[value] := eval(a.value)', 'a.target.[value] := eval(a.value)'.length * 7 + 2 * PILL_PAD, 22]);
+    });
+
+    it('the pill of the effects is sized in the writes\' font, the pill of a test in the plain one (P-2026-12-14-1805)', () => {
+        const width = (t: string, write?: boolean): number => (write ? 100 : 50);
+        const a = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'Assign')!, width);
+        expect(a.input.nodes.find(n => n.key === 'effect:0')!.width).toBe(100 + 2 * PILL_PAD);
+        const w = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!, width);
+        expect(w.input.nodes.find(n => n.key === 'test:0')!.width).toBe(50 + 2 * PILL_PAD);
+    });
+
+    it('a branch of a test with effects: the numbered branch into the pill, an unnumbered arc on to the target (P-2026-12-14-1805)', () => {
+        const f0 = fragsOf(FRAG).find(x => x.cls === 'If')!;
+        const f = { ...f0, edges: f0.edges.map((e, i) => (i === 0 ? { ...e, effects: ['x := 1', 'y := 2'] } : e)) };
+        const l = fragmentLayout(f);
+        expect(edgesOf(l).filter(e => !e.endsWith(' attr'))).toEqual([
+            'I → self [] start',
+            'self → test:0 [] test',
+            'test:0 → effect:0 [⑤ true] rule',
+            'effect:0 → sub:then [] rule',
+            'test:0 → sub:else [⑥ false] rule',
+        ]);
+        expect(l.input.edges.map(e => e.key).filter(k => /rule|effect/.test(k))).toEqual(['rule:0', 'link:effect:0', 'rule:1']);
+        expect(l.input.nodes.find(n => n.key === 'effect:0')!.label).toBe('x := 1, y := 2');
+        const [rule, link] = ['rule:0', 'link:effect:0'].map(k => l.input.edges.find(e => e.key === k)!);
+        expect([rule.data.to, link.data.to, link.data.hot, link.data.tip]).toEqual(['effect:0', 'sub:then', rule.data.hot, rule.data.tip]);
+    });
+
+    it('a pill of effects and its line carry the tooltip and the rule of their arc; the line is not selectable (P-2026-12-14-1805)', () => {
+        const f = fragsOf(FRAG).find(x => x.cls === 'Assign')!;
+        const a = fragmentLayout(f);
+        const [link, rule] = ['link:effect:0', 'rule:0'].map(k => a.input.edges.find(e => e.key === k)!);
+        expect([link.data.hot, link.data.tip, link.data.span]).toEqual([rule.data.hot, rule.data.tip, rule.data.span]);
+        expect(rule.data.hot).toBe('rule:2');
+        expect(rule.data.tip.split('\n').pop()).toBe('a.target.[value] := eval(a.value)');
+        expect(opsemFragSelectable(f).edges).toEqual(['rule:0']);
+        expect(opsemFragAddress(specOf(FRAG), f, 'link:effect:0')).toBeNull();
     });
 });
 
@@ -270,7 +313,8 @@ describe('opsemFragAddress: every arc and pill of a written card resolves to its
                 const keys = [...l.input.edges.map(e => e.key), ...[...l.tests.keys()]];
                 for (const key of keys) {
                     const at = opsemFragAddress(spec, f, key);
-                    if (key === 'entry') { expect(at).toBeNull(); continue; }
+                    // P-2026-12-14-1805: the line to or from a pill of effects is no item; its arc `rule:<i>` is.
+                    if (key === 'entry' || key.startsWith('link:effect:')) { expect(at).toBeNull(); continue; }
                     expect(at, `${f.cls} ${key}`).not.toBeNull();
                     const item = decl.items[at!.item];
                     const rule = /^rule:(\d+)$/.exec(key);
@@ -1245,7 +1289,8 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
     const COMMON = {
         While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 22x22', 'test:0 104x22'],
         If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 22x22', 'test:0 104x22'],
-        Assign: ['I 12x12', 'self -x-', 'exit:final 22x22'],
+        // P-2026-12-14-1805 (R-OPS-54): the pill of Assign's effects.
+        Assign: ['I 12x12', 'self -x-', 'exit:final 22x22', 'effect:0 251x22'],
         Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 22x22'],
     };
 
@@ -1348,7 +1393,8 @@ describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4'
     // P-2026-12-14-1330: the unnamed final lost its caption and its wirings their `final` label; was If 237x384,
     // Assign 309x236, Block 585x268, While 282.75x290 (tiny2) and 361x384, For 363.25x478.
     // P-2026-12-14-1805: the wirings into positions lost theirs too; was While 269x282 (tiny2) and 361x368, For 357x470.
-    const COMMON = { If: '237x350', Assign: '309x220', Block: '506x260' };
+    // P-2026-12-14-1805 (R-OPS-54): the effects of Assign are a pill on its arc; was Assign 309x220.
+    const COMMON = { If: '237x350', Assign: '283x274', Block: '506x260' };
     const EXITS = { Break: '88x222', Continue: '96x222' };
 
     it('tiny2.frag.opsem', () => {

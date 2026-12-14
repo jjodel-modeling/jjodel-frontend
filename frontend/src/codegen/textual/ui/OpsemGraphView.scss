@@ -472,6 +472,11 @@
         stroke: var(--color-canvas-accent);
     }
 
+    // P-2026-12-14-1805 (R-OPS-54): the pill of a step's effects is the test's; it lights with its arc.
+    &__effect--on rect {
+        stroke: var(--color-canvas-accent);
+    }
+
     &__unsupported {
         margin: 0;
         padding: var(--space-1) var(--space-2) var(--space-2);
