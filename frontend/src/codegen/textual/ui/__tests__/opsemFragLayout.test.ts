@@ -27,7 +27,7 @@ import {
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
     doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
     FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE, place,
-    opsemArcMarkerEnd, opsemArrowId, opsemArcHasHead, opsemArcHead, opsemArcHeadOfCubics, HEAD_LEN, HEAD_HALF,
+    opsemArcHasHead, opsemArcHead, opsemArcHeadOfCubics, HEAD_LEN, HEAD_HALF,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1443,38 +1443,6 @@ describe('place: the card of a frame of tiny2, tiny3 and tiny4', () => {
             }
         });
     }
-});
-
-// ── The arrowhead of an arc names its own view's and card's marker (P-2026-12-13-2325) ─────
-
-describe('opsemArrowId and opsemArcMarkerEnd: one marker per view and card', () => {
-    const cards = fragsOf(FRAG).map(f => f.cls);
-
-    it('two views of the same semantics (language tab, model tab) never share an id', () => {
-        for (const cls of cards) for (const on of [false, true]) {
-            expect(opsemArrowId(':r1:', cls, on)).not.toBe(opsemArrowId(':r2:', cls, on));
-        }
-    });
-
-    it('the cards of one view never share an id, and the highlighted marker is its own', () => {
-        const ids = cards.flatMap(cls => [opsemArrowId(':r1:', cls, false), opsemArrowId(':r1:', cls, true)]);
-        expect(new Set(ids).size).toBe(2 * cards.length);
-        expect(opsemArrowId(':r1:', 'Program', false)).toBe('opsem-arrow-_r1_-Program');
-        expect(opsemArrowId(':r1:', 'Program', true)).toBe('opsem-arrow-_r1_-Program-on');
-    });
-
-    it('the id is safe inside url(#...): only [A-Za-z0-9_-]', () => {
-        for (const scope of [':r1:', '\u00abr1\u00bb', 'a b']) expect(opsemArrowId(scope, 'Program', true)).toMatch(/^[A-Za-z0-9_-]+$/);
-    });
-
-    it('every arc but the line to a test pill names the marker of its own view and card', () => {
-        for (const kind of ['start', 'rule', 'attr'] as const) for (const on of [false, true]) {
-            expect(opsemArcMarkerEnd(':r1:', 'Program', kind, on)).toBe(`url(#${opsemArrowId(':r1:', 'Program', on)})`);
-        }
-        expect(opsemArcMarkerEnd(':r1:', 'Program', undefined, false)).toBe(`url(#${opsemArrowId(':r1:', 'Program', false)})`);
-        expect(opsemArcMarkerEnd(':r1:', 'While', 'test', false)).toBeUndefined();
-        expect(opsemArcMarkerEnd(':r1:', 'While', 'test', true)).toBeUndefined();
-    });
 });
 
 // ── The open arrowhead along the visible approach of the edge (P-2026-12-14-0950) ───────────────────────────────────

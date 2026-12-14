@@ -159,25 +159,6 @@ export function doneTerminateClass(current: string | null): string {
     return 'opsem-graph__terminate' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
 }
 
-/**
- * P-2026-12-13-2325: the id of the arrowhead marker of a view's card (or of the Model view, `card` = its own name).
- * `url(#id)` resolves to the first element of the document with that id, and a marker takes its visibility from where
- * it is defined: with one id shared by every card of every view, the Fragments view of a model tab drew its arcs with
- * the marker of the hidden view of the language tab, so with no arrowhead. Unique per view (`scope`, a `useId`) and
- * card; characters outside `[A-Za-z0-9_-]` become `_`, so the id is safe inside `url(#...)`.
- * TODO: cleanup. Since P-2026-12-14-0950 the views draw the head as a path of its own (`opsemArcHead`), with no
- * marker and so no id to share; this and `opsemArcMarkerEnd` have no caller in the views.
- */
-export function opsemArrowId(scope: string, card: string, on: boolean): string {
-    const safe = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, '_');
-    return `opsem-arrow-${safe(scope)}-${safe(card)}${on ? '-on' : ''}`;
-}
-
-/** The `marker-end` of an arc of a card: its own card's arrowhead; none on the line to the pill of a test. */
-export function opsemArcMarkerEnd(scope: string, card: string, kind: FragEdgeData['kind'] | undefined, on: boolean): string | undefined {
-    return kind === 'test' ? undefined : `url(#${opsemArrowId(scope, card, on)})`;
-}
-
 /** The class of an exit point: the card's own, or the mark of a catch on its slot. */
 export function exitPointClass(at: FragExitPoint['at']): string {
     return at === 'card' ? 'opsem-graph__exit-point' : 'opsem-graph__exit-point opsem-graph__exit-point--slot';
