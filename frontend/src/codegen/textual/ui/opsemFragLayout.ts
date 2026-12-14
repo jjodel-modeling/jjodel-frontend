@@ -10,7 +10,7 @@
  *
  * A named exit (P-2026-12-12-1816, slice S5c, the notation ratified on 2026-12-12) is the UML exit point, a circle with
  * a cross: the fragment's own is a node of the layout, sized as the final with its name under it, and the arc of a
- * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc a dashed
+ * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc an unnumbered
  * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
@@ -229,7 +229,7 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
-    // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); the dash says it.
+    // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); no numeral says it.
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
@@ -622,7 +622,7 @@ const itemAt = (decl: FragmentDecl, span: OpsemSpan): number => decl.items.findI
 
 /**
  * The address of what a key of a card's layout stands for: an arc `rule:<i>` (a step, an `initial` arc, or a branch of a
- * test, with its branch), a dashed arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
+ * test, with its branch), an unnumbered arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
  * pill `test:<n>` (the test). `null` for the implied `entry` edge, a node, a derived card or a card not read.
  */
 export function opsemFragAddress(spec: OpsemSpec, f: OpsemFragment, key: string): OpsemPatchAddress | null {
