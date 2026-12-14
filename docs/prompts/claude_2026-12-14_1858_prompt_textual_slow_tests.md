@@ -1,6 +1,6 @@
 # Prompt for Claude Code: textual tests that time out under load, measured and made light
 
-Prompt-ID: P-2026-12-14-1850
+Prompt-ID: P-2026-12-14-1858
 Chat: C-2026-12-13-2245
 Status: da eseguire
 Lane: full (measure, then fix; test files only, unless the measure points at a real hot spot in the code)
@@ -41,4 +41,4 @@ If the context ceiling approaches, write the handoff with the exact headings the
 
 ## Report
 
-Open with `[P-2026-12-14-1850 . session <id>]`. Then: the table per file (tests, total idle before, after, slowest before, after), what was shared, any timeout added with its measure, the laneRun timings, the shas. Close with `Decisions taken (unattended)` and `Decisions awaiting Alfonso`, then the line `Outcome: done | hard-stop | question | blocked`.
+Open with `[P-2026-12-14-1858 . session <id>]`. Then: the table per file (tests, total idle before, after, slowest before, after), what was shared, any timeout added with its measure, the laneRun timings, the shas. Close with `Decisions taken (unattended)` and `Decisions awaiting Alfonso`, then the line `Outcome: done | hard-stop | question | blocked`.
