@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-14-0010
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-14 · lane full · a4717fe2e · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: full (more than three files, harness scripts and governance docs; short discovery inside the lane)
 Front: harness
 Depends: P-2026-12-13-2345 (touches the same `lane-run.mjs`; this lane starts after its merge)

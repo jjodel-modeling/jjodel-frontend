@@ -23,12 +23,14 @@
  * Lane session: a directory under ~/.jjodel-lanes/ (JJODEL_LANES_DIR overrides the root)
  * whose session.txt holds the session_id. Below soft: silent. At or above soft, the first
  * time: `deny`, naming the handoff (<lane folder>/handoff.md, sections Task, Scope,
- * Decisions taken, Evidence, Current diff, Remaining checks, the full diff in
- * <lane folder>/handoff.diff) and the closing `Outcome: hard-stop`. The firing is
+ * Decisions taken, Evidence, Current diff, Remaining checks, Read windows (RC-60: one
+ * line per file the next session needs, its line ranges and its `git hash-object` blob),
+ * the full diff in <lane folder>/handoff.diff) and the closing `Outcome: hard-stop`. The firing is
  * recorded in os.tmpdir()/jjodel-context-ceiling-<session_id>.json; later calls below
  * hard are allowed. At or above hard: `deny` every call except Read, Write or Edit of
  * the two handoff files and a Bash command that is one `git status` or `git diff`,
- * optionally redirected with `>` to <lane folder>/handoff.diff, with nothing chained.
+ * optionally redirected with `>` to <lane folder>/handoff.diff, or one read-only
+ * `git hash-object <path>...` (paths only, no flag: never -w), with nothing chained.
  * The hard stop keeps no state.
  *
  * Interactive session (no lane folder): at or above soft, once per session, `deny`
@@ -220,6 +222,8 @@ export function isHandoffPath(lane, target, cwd) {
  */
 export function isHandoffBash(lane, command, cwd) {
     if (typeof command !== 'string' || /[\n\r]/.test(command)) return false;
+    // RC-60: the blobs of the Read windows. Paths only: a token starting with `-` (-w, --stdin) is refused.
+    if (/^[ \t]*git[ \t]+(?:--no-pager[ \t]+)?hash-object(?:[ \t]+[^\s;&|`$<>()'"\\-][^\s;&|`$<>()'"\\]*)+[ \t]*$/.test(command)) return true;
     const m = /^[ \t]*git[ \t]+(?:--no-pager[ \t]+)?(?:status|diff)((?:[ \t]+[^\s;&|`$<>()'"\\]+)*)[ \t]*(?:>[ \t]*(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|`$<>()'"\\]+)))?[ \t]*$/.exec(command);
     if (!m) return false;
     if (/(^|[ \t])--output(=|[ \t]|$)/.test(m[1])) return false;
@@ -232,7 +236,9 @@ function handoffText(lane, session) {
     const md = join(lane, 'handoff.md');
     const diff = join(lane, 'handoff.diff');
     return (
-        'Write ' + md + ' with the sections Task, Scope, Decisions taken, Evidence, Current diff, Remaining checks. ' +
+        'Write ' + md + ' with the sections Task, Scope, Decisions taken, Evidence, Current diff, Remaining checks, Read windows. ' +
+        'Read windows (RC-60) lists, one line per file the next session needs, `- <path from the worktree root> lines <a>-<b>[, <c>-<d>] blob <sha of git hash-object <path>>`, ' +
+        'or the one line `none: <reason>`; lane-run refuses a handoff without it. ' +
         'Current diff is the output of `git diff --stat <cut sha>` plus the path of the full diff, written with ' +
         '`git diff <cut sha> > ' + diff + '`. Only if the remaining work needs no new approval, mark `Continuation: context-ceiling`. ' +
         'For unattended continuation, include header lines `Session: ' + session +
@@ -280,7 +286,7 @@ function main() {
         decide(
             'deny',
             measured + ', at or above the hard ceiling of ' + hard + ' (AM-8). Every tool is denied except Read, Write or Edit of ' +
-                join(lane, 'handoff.md') + ' or ' + join(lane, 'handoff.diff') + ', and one `git status` or `git diff` with nothing chained. ' +
+                join(lane, 'handoff.md') + ' or ' + join(lane, 'handoff.diff') + ', and one `git status`, `git diff` or `git hash-object <path>` with nothing chained. ' +
                 handoffText(lane, sessionId),
         );
         return;

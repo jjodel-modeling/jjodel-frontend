@@ -308,7 +308,9 @@ The rules below still bind every tree that hosts more than one session.
   `state: closed` and `closedOn` in the registry, which then fails only prompts dated after `closedOn`;
   lane-run's GitHub sync closes its milestone. Decided RC-44.
 - **A prompt with several slices declares them** by `## Slice <n>` sections or a `Slices:` header; one slice
-  runs per session (RC-52).
+  runs per session (RC-52). Phase 2 after a Phase 1 hard stop is a new slice: `lane-run resume` starts it as a
+  fresh session from the prompt, the committed report and the Phase 2 message, once the report is committed and
+  clean; `go` keeps the session (RC-60).
 - **Every prompt file carries a Status line, flipped once, in the lane's closure commit.** The header
   of a prompt in `docs/prompts/` holds `Status: da eseguire`. After its code commit, the lane writes the
   Status flip, its log or inbox entry and the visual-check line into its worktree and does not commit
@@ -496,8 +498,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   the chat reports it and does not resume it on its own.
 - **Context ceiling (RC-51).** At 200,000 tokens of context a lane session writes its handoff and ends `hard-stop`;
   at 250,000 the hook leaves only the handoff writes. Until B8a it continues as a new lane, never by a plain resume.
+  Amended by RC-60: the handoff carries `## Read windows` (`- <path> lines a-b blob <sha>` or `none: <reason>`),
+  and `lane-run handoff` refuses a seal without it; when the session exits on a sealed ceiling stop, `lane-run`
+  starts the fresh continuation itself (`after-exit`), no chat in the loop. At most three continuations per
+  lane; the fourth ceiling is `Outcome: blocked`, which the chat reports.
 - **One slice per session (RC-52).** Slice n+1 starts from the committed result of slice n, never from its
-  transcript; until B8a the chat writes one prompt per slice.
+  transcript; until B8a the chat writes one prompt per slice. A resume after a Phase 1 hard stop starts fresh
+  from the committed report (RC-60).
 - **Rework.** After a failed visual GO the chat resumes the same session with a new Phase 2 prompt that
   `Corregge` the old one. When the cause is in the analysis, the chat says so and opens a new discovery, declared.
 - **Before a merge.** A session that reports `done` while the Status line of its prompt is not flipped is an
