@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-14-0245
 Chat: —
 Request: none (rendered by lane-run, no chat URL known for no --chat)
 Lane: full (merge of the trunk into the branch; 2 conflicts: `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts` measured)
-Status: da eseguire
+Status: eseguito 2026-12-14 · lane jjsem-terminate-frame · fe61adc24 · verifica visiva passata 2026-12-14 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-jjsemframe`, branch `jjsem-terminate-frame`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-jjsemframe`, branch `jjsem-terminate-frame`, `git log -1` is the commit that adds this file (its parent `f79636d7e`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-14-0245 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

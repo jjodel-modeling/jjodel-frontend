@@ -18,3 +18,16 @@ empties this file. The active log is not touched by this lane.
 **Smoke visivo**: passato
 **Notes**: The move of `place` lets the bench measure the layout; accepted by the chat C-2026-12-13-2245. Program card 520x210 -> 480x304 in the app. Probe green at 1700 and 1230; the same probe on 89fb79457 fails the crossings, the label reach and the terminate gap. opsemFragLayout.test.ts 102 -> 122; scoped gate 502/502; typecheck 0. Three mutations caught. Lane name taken from the branch: the skill ran without one.
 **Prompt document name**: 2026-12-14 00:15
+
+## 2026-12-14 — merge: jjsem-terminate-frame takes alfonso-frontend-jjtl (P-2026-12-14-0245)
+**Prompt**: bring the trunk at 0c5565e48 into jjsem-terminate-frame with one --no-ff merge commit (RC-14), union on docs, gates of step 7 against the branch tip
+**Files touched**: merge fe61adc24 (27 trunk files, 2 code conflicts resolved by union: OpsemGraphView.tsx imports, opsemFragLayout.test.ts imports and describe blocks); this inbox; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes — the two code conflicts were resolved by hand in this lane, which the prompt excluded; ratified by the chat (RC-21) after the lane stopped with Outcome: question
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates on fe61adc24: typecheck 0, typecheck:scripts 0, build 0, check:scripts and check:addonly PASS, check:docs B as on the tip; vitest 744/18704 = tip 743/18689 + trunk's 15, hooks 27/1043. Red: requiredRepeats inherited (tip, trunk); ebnfDelta, dcnToEsm load timeouts, green isolated. Trunk counts in jjodel-release included harness-ceilings, merged mid-run. No visual probe run in this session.
+**Prompt document name**: 2026-12-14 02:45
