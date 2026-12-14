@@ -124,9 +124,16 @@ export function doneEyeClass(current: string | null): string {
 
 /**
  * The radius of the filled disc of the terminate, inside its thick circle of radius `EXIT_R` (P-2026-12-13-2245). The
- * circle's stroke (3, twice the 1.5 of the bull's eye ring) is in the SCSS; the gap left between them is about 2 px.
+ * circle's stroke (`TERMINATE_STROKE`, twice the bull's eye's) is in the SCSS. P-2026-12-14-0015: the disc almost fills
+ * the ring, a gap of 1 px between the ring's inner edge (`EXIT_R - TERMINATE_STROKE / 2`) and the disc, against the
+ * bull's eye's 3.25 (`FINAL_DOT_R`), so the two read apart at a glance; it was `EXIT_R - 3.5`, a gap of 2.
  */
-export const TERMINATE_DISC_R = EXIT_R - 3.5;
+export const TERMINATE_DISC_R = EXIT_R - 2.5;
+/** The radius of the dot of the bull's eye, the UML final node, inside its ring of radius `EXIT_R` (was a literal in the view). */
+export const FINAL_DOT_R = EXIT_R - 4;
+/** The strokes of the two rings, as the SCSS draws them (`opsem-graph__terminate-ring`, `opsem-graph__final-ring`). */
+export const TERMINATE_STROKE = 3;
+export const FINAL_STROKE = 1.5;
 
 /**
  * P-2026-12-13-2245: the class of `done` drawn as the BPMN terminate end event, one thick circle with a filled disc and

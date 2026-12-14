@@ -26,6 +26,7 @@ import {
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
     doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
+    FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1266,8 +1267,24 @@ describe('doneTerminateClass: done on a frame card and in the Model view is the 
 
     it('the disc sits inside the circle of radius EXIT_R, the outer radius of the bull\'s eye', () => {
         expect(EXIT_R).toBe(10);
-        expect(TERMINATE_DISC_R).toBe(6.5);
-        expect(TERMINATE_DISC_R).toBeLessThan(EXIT_R - 3 / 2);
+        expect(TERMINATE_DISC_R).toBe(7.5);
+        expect(TERMINATE_DISC_R).toBeLessThan(EXIT_R - TERMINATE_STROKE / 2);
+    });
+
+    // P-2026-12-14-0015: the gap between a ring's inner edge (the stroke is centred on the radius) and the disc inside.
+    const gap = (stroke: number, inner: number): number => EXIT_R - stroke / 2 - inner;
+
+    it('the terminate\'s disc almost fills its thick ring: a visible gap of at most 1 px', () => {
+        expect(TERMINATE_STROKE).toBe(3);
+        expect(gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeGreaterThan(0);
+        expect(gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeLessThanOrEqual(1);
+    });
+
+    it('the bull\'s eye keeps a clear gap of at least 3 px between its ring and its dot, the same outer radius EXIT_R', () => {
+        expect(FINAL_STROKE).toBe(1.5);
+        expect(FINAL_DOT_R).toBe(6);
+        expect(gap(FINAL_STROKE, FINAL_DOT_R)).toBeGreaterThanOrEqual(3);
+        expect(gap(FINAL_STROKE, FINAL_DOT_R) - gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeGreaterThanOrEqual(2);
     });
 
     it('on every frame of tiny2 and tiny3 done is drawn as the terminate; inside a fragment with a binder it is the pill', () => {
