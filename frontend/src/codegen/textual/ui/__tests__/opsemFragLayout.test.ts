@@ -1337,3 +1337,109 @@ describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4'
         expect(cards(FRAG4, mm4)).toEqual({ While: '361x384', ...COMMON, For: '363.25x478', ...EXITS });
     });
 });
+
+// ── the card of a frame: done under the list, no crossings, labels on their arcs (P-2026-12-14-0015) ──
+//
+// Measured on `place` with labels of CHAR_W a character; the probe measures the same on the rendered SVG. The geometry
+// here is the bench's own (dense samples, orientation tests), not the module's, so it does not grade itself.
+
+describe('place: the card of a frame of tiny2, tiny3 and tiny4', () => {
+    type P = { x: number; y: number };
+    type B = { x: number; y: number; w: number; h: number };
+    const frames = (text: string, m: typeof mm) => {
+        const b = opsemFragmentsOf(text, m);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments.filter(f => f.frame).map(f => {
+            const lay = fragmentLayout(f);
+            return { f, lay, placed: place(lay.input) };
+        });
+    };
+    const ALL = [
+        { name: 'tiny2', cards: () => frames(FRAG, mm) },
+        { name: 'tiny3', cards: () => frames(FRAG3, mm3) },
+        { name: 'tiny4', cards: () => frames(FRAG4, mm4) },
+    ];
+    // Every point of a polyline, one pixel apart.
+    const dense = (pts: readonly P[]): P[] => {
+        const out: P[] = pts.length ? [pts[0]] : [];
+        for (let i = 0; i + 1 < pts.length; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+            for (let k = 1; k <= n; k++) out.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+        }
+        return out;
+    };
+    const inside = (q: P, b: B): boolean => Math.abs(q.x - b.x) < b.w / 2 && Math.abs(q.y - b.y) < b.h / 2;
+    const dist = (b: B, pts: readonly P[]): number =>
+        Math.min(...dense(pts).map(q => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0))));
+    const cross = (a: P, b: P, c: P, d: P): boolean => {
+        const o = (p: P, q: P, r: P) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+        return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    const blocksOf = (lay: FragmentLayout) => new Set(lay.input.nodes.flatMap(n => (n.parent !== undefined ? [n.parent] : [])));
+
+    for (const { name, cards } of ALL) {
+        it(`${name}: every frame card has done and a list block, done under the list frame`, () => {
+            const cs = cards();
+            expect(cs.map(c => c.f.cls)).toEqual(['Program']);
+            for (const { lay, placed } of cs) {
+                const done = placed.nodes.get('done')!;
+                const blocks = [...blocksOf(lay)].map(k => placed.nodes.get(k)!);
+                expect(blocks.length).toBe(1);
+                for (const b of blocks) expect(done.y - done.h / 2).toBeGreaterThan(b.y + b.h / 2);
+            }
+        });
+
+        it(`${name}: no wiring arc meets a node box other than its source and target`, () => {
+            for (const { lay, placed } of cards()) {
+                const blocks = blocksOf(lay);
+                const wirings = placed.edges.filter(e => e.data?.kind === 'attr');
+                expect(wirings.length).toBe(2);
+                for (const e of wirings) {
+                    const ends = new Set([lay.input.edges.find(x => x.key === e.key)!.from, lay.input.edges.find(x => x.key === e.key)!.to]);
+                    for (const [k, n] of placed.nodes) {
+                        if (blocks.has(k) || ends.has(k)) continue;
+                        expect(dense(e.points).some(q => inside(q, n)), `${e.key} meets ${k}`).toBe(false);
+                    }
+                }
+            }
+        });
+
+        it(`${name}: no wiring arc crosses another arc`, () => {
+            for (const { placed } of cards()) {
+                for (const e of placed.edges.filter(x => x.data?.kind === 'attr')) {
+                    for (const o of placed.edges) {
+                        if (o === e) continue;
+                        for (let i = 0; i + 1 < e.points.length; i++) {
+                            for (let j = 0; j + 1 < o.points.length; j++) {
+                                expect(cross(e.points[i], e.points[i + 1], o.points[j], o.points[j + 1]), `${e.key} crosses ${o.key}`).toBe(false);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        it(`${name}: no two labels overlap`, () => {
+            for (const { placed } of cards()) {
+                const ls = placed.edges.filter(e => e.label).map(e => ({ key: e.key, b: e.label! }));
+                expect(ls.length).toBe(4);
+                for (const a of ls) for (const b of ls) {
+                    if (a === b) continue;
+                    const meet = Math.abs(a.b.x - b.b.x) < (a.b.w + b.b.w) / 2 && Math.abs(a.b.y - b.b.y) < (a.b.h + b.b.h) / 2;
+                    expect(meet, `${a.key} over ${b.key}`).toBe(false);
+                }
+            }
+        });
+
+        it(`${name}: each label within 12 px of its own arc, nearer to it than to any other arc`, () => {
+            for (const { placed } of cards()) {
+                for (const e of placed.edges.filter(x => x.label)) {
+                    const own = dist(e.label!, e.points);
+                    expect(own, `${e.key} ${e.lines[0]?.text}`).toBeLessThanOrEqual(12);
+                    for (const o of placed.edges) if (o !== e) expect(dist(e.label!, o.points), `${e.key} nearer ${o.key}`).toBeGreaterThan(own);
+                }
+            }
+        });
+    }
+});
