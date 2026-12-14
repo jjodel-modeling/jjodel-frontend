@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-14-1315
 Chat: C-2026-12-13-2245
-Status: da eseguire
+Status: eseguito
 Lane: fast (dead code and its tests, one file pair)
 Front: object-layer
 Depends: P-2026-12-14-0950 (branch jjsem-open-heads, merge P-2026-12-14-1311)
