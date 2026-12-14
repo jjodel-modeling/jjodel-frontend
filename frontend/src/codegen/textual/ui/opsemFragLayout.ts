@@ -165,6 +165,8 @@ export function doneTerminateClass(current: string | null): string {
  * it is defined: with one id shared by every card of every view, the Fragments view of a model tab drew its arcs with
  * the marker of the hidden view of the language tab, so with no arrowhead. Unique per view (`scope`, a `useId`) and
  * card; characters outside `[A-Za-z0-9_-]` become `_`, so the id is safe inside `url(#...)`.
+ * TODO: cleanup. Since P-2026-12-14-0950 the views draw the head as a path of its own (`opsemArcHead`), with no
+ * marker and so no id to share; this and `opsemArcMarkerEnd` have no caller in the views.
  */
 export function opsemArrowId(scope: string, card: string, on: boolean): string {
     const safe = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, '_');
@@ -388,7 +390,111 @@ export function curveOf(points: readonly Pt[], per = 16): Pt[] {
     return out;
 }
 
-const boxPointDist = (b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));
+// ── the open arrowhead of an arc (P-2026-12-14-0950) ─────────────────────────────────────────────────────────────
+
+/** The length of an arrowhead along its edge, and its half-width, in user space: one size, highlighted or not. */
+export const HEAD_LEN = 9;
+export const HEAD_HALF = 4.5;
+
+/** A cubic Bezier segment: start, two control points, end. */
+export type Cubic = readonly [Pt, Pt, Pt, Pt];
+
+/** The cubic segments the view draws through an arc's points (`pathOf`: Catmull-Rom). */
+export function arcCubics(points: readonly Pt[]): Cubic[] {
+    const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+    const out: Cubic[] = [];
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+        out.push([b, { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 }, { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 }, c]);
+    }
+    return out;
+}
+
+const cubicAt = ([p0, p1, p2, p3]: Cubic, s: number): Pt => {
+    const u = 1 - s;
+    return { x: u * u * u * p0.x + 3 * u * u * s * p1.x + 3 * u * s * s * p2.x + s * s * s * p3.x, y: u * u * u * p0.y + 3 * u * u * s * p1.y + 3 * u * s * s * p2.y + s * s * s * p3.y };
+};
+
+/** The part of a cubic from its start to the parameter `s` (de Casteljau). */
+const cubicHead = ([p0, p1, p2, p3]: Cubic, s: number): Cubic => {
+    const mix = (a: Pt, b: Pt): Pt => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s });
+    const a = mix(p0, p1), b = mix(p1, p2), c = mix(p2, p3);
+    const d = mix(a, b), e = mix(b, c);
+    return [p0, a, d, mix(d, e)];
+};
+
+/** The props of the head's `<path>`: two strokes meeting at the tip, never filled (the UML open arrow). */
+export interface OpsemHeadPath {
+    readonly d: string;
+    readonly className: string;
+    readonly fill: 'none';
+}
+
+export interface OpsemArcHead {
+    /** The edge's line: the curve up to the point at arc length `L - HEAD_LEN`, then straight to the tip. */
+    readonly line: string;
+    readonly head: OpsemHeadPath;
+    readonly tip: Pt;
+    /** The point of the curve at arc length `L - HEAD_LEN` (the start, on an arc shorter than the head). */
+    readonly from: Pt;
+    /** The head's axis, in degrees (SVG frame, y down): the chord from `from` to `tip`. */
+    readonly angle: number;
+}
+
+const fmt = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * P-2026-12-14-0950: the open arrowhead of an arc, oriented along the visible approach of the edge. A marker with
+ * `orient="auto"` follows the tangent of the last point, which on a curve that bends near its end points elsewhere
+ * than the eye reads; here the head's axis is the chord of the last `HEAD_LEN` of the curve, and the line runs along
+ * that chord under the head, so the axis and the shaft agree. Size in user space: `on` changes the class, never the
+ * geometry. Pure; `per` samples a segment to measure the arc length.
+ */
+export function opsemArcHeadOfCubics(cubics: readonly Cubic[], on: boolean, per = 64): OpsemArcHead {
+    const className = 'opsem-graph__line opsem-graph__head' + (on ? ' opsem-graph__head--on' : '');
+    if (cubics.length === 0) return { line: '', head: { d: '', className, fill: 'none' }, tip: { x: 0, y: 0 }, from: { x: 0, y: 0 }, angle: 0 };
+    const start = cubics[0][0];
+    const tip = cubics[cubics.length - 1][3];
+    // Walk back from the tip, sample by sample, until HEAD_LEN of curve lies behind.
+    let left = HEAD_LEN;
+    let cut: { seg: number; s: number } | null = null;
+    for (let j = cubics.length - 1; j >= 0 && !cut; j--) {
+        let q = cubics[j][3];
+        for (let k = per - 1; k >= 0; k--) {
+            const s = k / per;
+            const r = cubicAt(cubics[j], s);
+            const len = Math.hypot(q.x - r.x, q.y - r.y);
+            if (len >= left) { cut = { seg: j, s: s + (1 / per) * (1 - left / len) }; break; }
+            left -= len;
+            q = r;
+        }
+    }
+    const from = cut ? cubicAt(cubics[cut.seg], cut.s) : start;
+    let line = `M ${fmt(start.x)} ${fmt(start.y)}`;
+    if (cut) {
+        const kept = [...cubics.slice(0, cut.seg), cubicHead(cubics[cut.seg], cut.s)];
+        for (const [, c1, c2, e] of kept) line += ` C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(e.x)} ${fmt(e.y)}`;
+    }
+    line += ` L ${fmt(tip.x)} ${fmt(tip.y)}`;
+    const rad = Math.atan2(tip.y - from.y, tip.x - from.x);
+    const ux = Math.cos(rad), uy = Math.sin(rad);
+    const wing = (side: number): Pt => ({ x: tip.x - HEAD_LEN * ux - side * HEAD_HALF * uy, y: tip.y - HEAD_LEN * uy + side * HEAD_HALF * ux });
+    const w1 = wing(1), w2 = wing(-1);
+    const d = `M ${fmt(w1.x)} ${fmt(w1.y)} L ${fmt(tip.x)} ${fmt(tip.y)} L ${fmt(w2.x)} ${fmt(w2.y)}`;
+    return { line, head: { d, className, fill: 'none' }, tip, from, angle: rad * 180 / Math.PI };
+}
+
+/** The open arrowhead of an arc drawn through `points` (the curve of `pathOf`). */
+export function opsemArcHead(points: readonly Pt[], on: boolean): OpsemArcHead {
+    return opsemArcHeadOfCubics(arcCubics(points), on);
+}
+
+/** Whether an arc carries an arrowhead: every arc but the line to the pill of a test. */
+export function opsemArcHasHead(kind: FragEdgeData['kind'] | undefined): boolean {
+    return kind !== 'test';
+}
+
+const boxPointDist =(b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));
 
 const pointSegDist = (q: Pt, a: Pt, b: Pt): number => {
     const dx = b.x - a.x, dy = b.y - a.y;

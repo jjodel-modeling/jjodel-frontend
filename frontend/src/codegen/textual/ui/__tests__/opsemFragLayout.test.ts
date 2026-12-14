@@ -27,7 +27,7 @@ import {
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
     doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
     FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE, place,
-    opsemArcMarkerEnd, opsemArrowId,
+    opsemArcMarkerEnd, opsemArrowId, opsemArcHasHead, opsemArcHead, opsemArcHeadOfCubics, HEAD_LEN, HEAD_HALF,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -1474,5 +1474,134 @@ describe('opsemArrowId and opsemArcMarkerEnd: one marker per view and card', () 
         expect(opsemArcMarkerEnd(':r1:', 'Program', undefined, false)).toBe(`url(#${opsemArrowId(':r1:', 'Program', false)})`);
         expect(opsemArcMarkerEnd(':r1:', 'While', 'test', false)).toBeUndefined();
         expect(opsemArcMarkerEnd(':r1:', 'While', 'test', true)).toBeUndefined();
+    });
+});
+
+// ── The open arrowhead along the visible approach of the edge (P-2026-12-14-0950) ───────────────────────────────────
+//
+// The geometry here is the bench's own: the Catmull-Rom curve sampled densely, its arc length walked back from the
+// tip, the head's axis read back from the head's `d`. It does not reuse the module's sampling, so it does not grade
+// itself.
+
+describe('opsemArcHead: an open head along the chord of the last HEAD_LEN', () => {
+    type P = { x: number; y: number };
+    const deg = (r: number): number => r * 180 / Math.PI;
+    const angleDiff = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+    const bez = (c: readonly P[], s: number): P => {
+        const u = 1 - s;
+        return { x: u * u * u * c[0].x + 3 * u * u * s * c[1].x + 3 * u * s * s * c[2].x + s * s * s * c[3].x, y: u * u * u * c[0].y + 3 * u * u * s * c[1].y + 3 * u * s * s * c[2].y + s * s * s * c[3].y };
+    };
+    const catmull = (pts: readonly P[]): P[][] => {
+        const p = (i: number) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+        return pts.slice(0, -1).map((_, i) => {
+            const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+            return [b, { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 }, { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 }, c];
+        });
+    };
+    /** The chord angle of the last `h` of a curve, by 2000 samples a segment. */
+    const chordAngle = (cubics: readonly (readonly P[])[], h: number): number => {
+        const dense: P[] = [cubics[0][0]];
+        for (const c of cubics) for (let k = 1; k <= 2000; k++) dense.push(bez(c, k / 2000));
+        const tip = dense[dense.length - 1];
+        let left = h;
+        for (let i = dense.length - 1; i > 0; i--) {
+            const len = Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
+            if (len >= left) {
+                const f = left / len;
+                const q = { x: dense[i].x + (dense[i - 1].x - dense[i].x) * f, y: dense[i].y + (dense[i - 1].y - dense[i].y) * f };
+                return deg(Math.atan2(tip.y - q.y, tip.x - q.x));
+            }
+            left -= len;
+        }
+        return deg(Math.atan2(tip.y - dense[0].y, tip.x - dense[0].x));
+    };
+    /** The head read back from its `d`: two wings and the tip, M w1 L tip L w2. */
+    const headOf = (d: string) => {
+        const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+        expect(n).toHaveLength(6);
+        const w1 = { x: n[0], y: n[1] }, tip = { x: n[2], y: n[3] }, w2 = { x: n[4], y: n[5] };
+        const mid = { x: (w1.x + w2.x) / 2, y: (w1.y + w2.y) / 2 };
+        return {
+            tip, axis: deg(Math.atan2(tip.y - mid.y, tip.x - mid.x)),
+            len: Math.hypot(tip.x - mid.x, tip.y - mid.y), half: Math.hypot(w1.x - w2.x, w1.y - w2.y) / 2,
+            bbox: { x0: Math.min(w1.x, tip.x, w2.x), y0: Math.min(w1.y, tip.y, w2.y), x1: Math.max(w1.x, tip.x, w2.x), y1: Math.max(w1.y, tip.y, w2.y) },
+        };
+    };
+    const allEdges = () => FIXTURES.flatMap(fx => {
+        const b = opsemFragmentsOf(fx.text, fx.mm);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments.flatMap(f => {
+            const lay = fragmentLayout(f);
+            if (!lay.input) return [];
+            return place(lay.input).edges.filter(e => e.points.length >= 2).map(e => ({ where: `${fx.name} ${f.cls} ${e.key}`, e }));
+        });
+    });
+
+    it('on a straight edge the angle is the edge direction, and the tip is its end', () => {
+        const a = opsemArcHead([{ x: 0, y: 0 }, { x: 30, y: 40 }], false);
+        expect(a.angle).toBeCloseTo(deg(Math.atan2(40, 30)), 6);
+        expect(headOf(a.head.d).axis).toBeCloseTo(deg(Math.atan2(40, 30)), 1);
+        expect(a.tip).toEqual({ x: 30, y: 40 });
+        expect(Math.hypot(a.tip.x - a.from.x, a.tip.y - a.from.y)).toBeCloseTo(HEAD_LEN, 2);
+    });
+
+    it('a cubic that ends tangent to the horizontal but comes in from 45 degrees below: the chord of the last HEAD_LEN, not 0', () => {
+        const c = [{ x: 0, y: 30 }, { x: 10, y: 20 }, { x: 18, y: 0 }, { x: 22, y: 0 }] as const;
+        const a = opsemArcHeadOfCubics([c], false);
+        const want = chordAngle([c], HEAD_LEN);
+        expect(Math.abs(want)).toBeGreaterThan(15);
+        expect(angleDiff(a.angle, want)).toBeLessThan(0.5);
+        expect(angleDiff(headOf(a.head.d).axis, want)).toBeLessThan(0.5);
+        // The line runs along the same chord under the head: it ends straight from `from` to the tip.
+        expect(a.line.endsWith(' L 22 0')).toBe(true);
+    });
+
+    it('every arc of every card of tiny2, tiny3, tiny4: the head\'s axis within 3 degrees of the chord of the last HEAD_LEN', () => {
+        const edges = allEdges();
+        expect(edges.length).toBeGreaterThan(40);
+        let worst = 0;
+        for (const { where, e } of edges) {
+            const a = opsemArcHead(e.points, false);
+            const want = chordAngle(catmull(e.points), HEAD_LEN);
+            const got = headOf(a.head.d);
+            const diff = angleDiff(got.axis, want);
+            worst = Math.max(worst, diff);
+            expect(diff, where).toBeLessThan(3);
+            expect(Math.hypot(got.tip.x - e.points[e.points.length - 1].x, got.tip.y - e.points[e.points.length - 1].y), where).toBeLessThan(0.01);
+        }
+        expect(worst).toBeLessThan(3);
+    });
+
+    it('the head is open, two strokes and no fill, and takes the line class of its edge', () => {
+        for (const on of [false, true]) {
+            const a = opsemArcHead([{ x: 0, y: 0 }, { x: 20, y: 30 }, { x: 60, y: 30 }], on);
+            expect(a.head.fill).toBe('none');
+            expect(a.head.d).toMatch(/^M [-\d.]+ [-\d.]+ L [-\d.]+ [-\d.]+ L [-\d.]+ [-\d.]+$/);
+            expect(a.head.className.split(' ')).toEqual(expect.arrayContaining(['opsem-graph__line', 'opsem-graph__head']));
+        }
+        expect(opsemArcHead([{ x: 0, y: 0 }, { x: 9, y: 9 }], true).head.className).toContain('opsem-graph__head--on');
+    });
+
+    it('a highlighted head has the size of the normal one: HEAD_LEN by twice HEAD_HALF, same box', () => {
+        for (const { where, e } of allEdges()) {
+            const off = headOf(opsemArcHead(e.points, false).head.d);
+            const on = headOf(opsemArcHead(e.points, true).head.d);
+            expect(on.bbox, where).toEqual(off.bbox);
+            expect(off.len, where).toBeCloseTo(HEAD_LEN, 1);
+            expect(on.len, where).toBeCloseTo(HEAD_LEN, 1);
+            expect(on.half, where).toBeCloseTo(HEAD_HALF, 1);
+        }
+    });
+
+    it('the line to the pill of a test has no head; every other arc has one', () => {
+        expect(opsemArcHasHead('test')).toBe(false);
+        for (const kind of ['start', 'rule', 'attr', undefined] as const) expect(opsemArcHasHead(kind)).toBe(true);
+    });
+
+    it('an arc shorter than the head: the chord is the whole arc', () => {
+        const a = opsemArcHead([{ x: 0, y: 0 }, { x: 4, y: 3 }], false);
+        expect(a.from).toEqual({ x: 0, y: 0 });
+        expect(a.angle).toBeCloseTo(deg(Math.atan2(3, 4)), 6);
+        expect(a.line).toBe('M 0 0 L 4 3');
     });
 });
