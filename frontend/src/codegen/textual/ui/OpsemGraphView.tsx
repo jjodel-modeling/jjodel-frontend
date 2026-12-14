@@ -606,7 +606,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                                 <title>{`final: ${n.label}(${f.binder}), wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
                                 <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={FINAL_DOT_R} />
-                                <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                                {/* P-2026-12-14-1330: no caption under the unnamed final; its name stays in the tooltip. */}
                             </g>
                         );
                     }

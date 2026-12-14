@@ -182,6 +182,14 @@ describe('fragmentLayout on tiny3.frag.opsem: exit points', () => {
         expect(l.input.nodes.filter(x => l.kinds.get(x.key) === 'exit').map(x => x.key)).toEqual(['exit:final']);
     });
 
+    it('a wiring into the unnamed final carries no label; a catch into it and wirings into positions keep theirs (P-2026-12-14-1330)', () => {
+        const attrs = (cls: string): string[] => edgesOf(byCls.get(cls)!).filter(e => e.endsWith(' attr'));
+        expect(attrs('If')).toEqual(['sub:then → exit:final [] attr', 'sub:else → exit:final [] attr']);
+        expect(attrs('While')).toEqual(['sub:body → self [final] attr', 'sub:body → exit:final [break] attr', 'sub:body → self [continue] attr']);
+        expect(attrs('Program').every(e => e.includes('[final]'))).toBe(true);
+        expect(attrs('Program').length).toBeGreaterThan(0);
+    });
+
     it('If, Block, Assign and the frame: no exit point', () => {
         for (const cls of ['If', 'Block', 'Assign', 'Program']) expect(byCls.get(cls)!.points).toEqual([]);
     });
@@ -1190,12 +1198,14 @@ describe("fragDoneAsEye and doneEyeClass: done on the card of a frame", () => {
         expect(fragNodeClass('done')).toBe('opsem-graph__node opsem-graph__node--done');
     });
 
-    it('a final is not affected: not a done eye, its class as before, its size that of the caption `final` (P-2026-12-13-2245: was 64x38 with `final(w)`)', () => {
+    it('a final is not affected: not a done eye, its class as before, sized as its ring with no caption (P-2026-12-14-1330: was 43x38 with the caption `final`)', () => {
         expect(fragDoneAsEye('exit', program)).toBe(false);
         expect(fragDoneAsEye('self', program)).toBe(false);
         expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
         const fin = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!).input.nodes.find(x => x.key === 'exit:final')!;
-        expect([fin.width, fin.height]).toEqual([43, 38]);
+        expect([fin.width, fin.height]).toEqual([22, 22]);
+        expect(eyeSize('final', false)).toEqual({ width: 2 * EXIT_R + 2, height: 2 * EXIT_R + 2 });
+        expect(eyeSize('final')).toEqual({ width: 43, height: 38 });
     });
 
     it('the class of the eye: the current state exactly when done is the current position, never an exit point', () => {
@@ -1231,10 +1241,10 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
     };
     const PLACES = (b: string): string[] => [`block:${b} -x-`, ...['first', 'element', 'following', 'last'].map(p => `place:${b}:${p} -x-`)];
     const COMMON = {
-        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 43x38', 'test:0 104x22'],
-        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 43x38', 'test:0 104x22'],
-        Assign: ['I 12x12', 'self -x-', 'exit:final 43x38'],
-        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 43x38'],
+        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 22x22', 'test:0 104x22'],
+        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 22x22', 'test:0 104x22'],
+        Assign: ['I 12x12', 'self -x-', 'exit:final 22x22'],
+        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 22x22'],
     };
 
     it('tiny2.frag.opsem', () => {
@@ -1333,19 +1343,21 @@ describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4'
             return [f.cls, `${p.width}x${p.height}`];
         }));
     };
-    const COMMON = { If: '237x384', Assign: '309x236', Block: '585x268' };
+    // P-2026-12-14-1330: the unnamed final lost its caption and its wirings their `final` label; was If 237x384,
+    // Assign 309x236, Block 585x268, While 282.75x290 (tiny2) and 361x384, For 363.25x478.
+    const COMMON = { If: '237x350', Assign: '309x220', Block: '506x260' };
     const EXITS = { Break: '88x222', Continue: '96x222' };
 
     it('tiny2.frag.opsem', () => {
-        expect(cards(FRAG, mm)).toEqual({ While: '282.75x290', ...COMMON });
+        expect(cards(FRAG, mm)).toEqual({ While: '269x282', ...COMMON });
     });
 
     it('tiny3.frag.opsem', () => {
-        expect(cards(FRAG3, mm3)).toEqual({ While: '361x384', ...COMMON, ...EXITS });
+        expect(cards(FRAG3, mm3)).toEqual({ While: '361x368', ...COMMON, ...EXITS });
     });
 
     it('tiny4.frag.opsem', () => {
-        expect(cards(FRAG4, mm4)).toEqual({ While: '361x384', ...COMMON, For: '363.25x478', ...EXITS });
+        expect(cards(FRAG4, mm4)).toEqual({ While: '361x368', ...COMMON, For: '357x470', ...EXITS });
     });
 });
 

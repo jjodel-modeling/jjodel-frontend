@@ -114,8 +114,13 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     }
 }
 
-/** The size of a bull's eye with its caption under it, as the layout gets it: the final, and `done` drawn as one. */
-export function eyeSize(label: string): { readonly width: number; readonly height: number } {
+/**
+ * The size of a bull's eye with its caption under it, as the layout gets it: a named exit, and `done` drawn as one.
+ * P-2026-12-14-1330: the unnamed final has no caption (`caption` false), so its box is the ring's, with no room under it;
+ * the ring stays at `n.y - n.h / 2 + EXIT_R + 1`, which on this box is its centre.
+ */
+export function eyeSize(label: string, caption = true): { readonly width: number; readonly height: number } {
+    if (!caption) return { width: 2 * EXIT_R + 2, height: 2 * EXIT_R + 2 };
     return { width: Math.max(2 * EXIT_R + 4, label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
 }
 
@@ -202,7 +207,7 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         switch (n.kind) {
             case 'entry': return { key: n.key, label: '', width: 2 * ENTRY_R + 2, height: 2 * ENTRY_R + 2 };
             case 'block': return { key: n.key, label: `${n.label} «list»` };
-            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label) };
+            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label, n.named !== undefined) };
             case 'done': return fragDoneAsEye('done', f) ? { key: n.key, label: n.label, ...eyeSize(n.label) } : { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
             case 'ghost': return { key: n.key, label: n.label, ghost: true };
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
@@ -242,10 +247,13 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
             data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
+    // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
+    const finals = new Set(f.nodes.filter(n => n.kind === 'exit' && n.named === undefined).map(n => n.key));
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
-        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
+        const text = !l.caught && l.attr === 'final' && finals.has(opsemFragKey(l.to)) ? alt.trim() : `${l.attr}${alt}`;
+        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
             data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
         const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
