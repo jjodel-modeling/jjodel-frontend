@@ -260,7 +260,19 @@
  *                (launchctl kickstart -k, then up to 30 s for 4700/api to answer
  *                200) and records `board` in result.json: restarted, not-running-here,
  *                no-agent or failed; never a reason to fail the merge.
- *                Rerun (RC-57): vitest the only red gate, its red files run
+ *                Against the receiving tip (RC-59): vitest passes when its red
+ *                files after the merge (a failed test or red at import) are
+ *                among the receiving tip's, measured before the merge and
+ *                before the incoming side's run replaces any entry; check:docs
+ *                when its `FAIL  Check <id>` ids are among the tip's (a red it
+ *                names no check for is red); result.json `reds` holds the
+ *                inherited and the new of both. Scope (RC-59): a merge whose
+ *                files (base..incoming tip) touch nothing under frontend/
+ *                outside frontend/scripts/ runs, before and after, only the
+ *                tracked frontend/scripts test files (no *.perf.test.ts):
+ *                result.json `scope: scripts`, else `full`; the other gates
+ *                are unchanged.
+ *                Rerun (RC-57): vitest the only red gate, its new red files run
  *                alone once (same engine, same npm); each present, no failure,
  *                not red at import, as many tests as expected turns the gate
  *                green, `rerun: <files>` in result.json, the summary and the go
@@ -387,7 +399,12 @@
  * tier from the prompt's header and DOVE and from the command, never from free
  * text (tierRule, below; heavy when in doubt), prints it, and writes it to
  * tier.txt; --tier heavy|light on start, merge --launch and chain overrides it,
- * light refused where the rule forces heavy. DOVE is the `## DOVE` section, or
+ * light refused where the rule forces heavy. A merge that falls back to a
+ * session runs the RC-59 trial: light for the first 20 such merges, each counted
+ * at launch in ~/.jjodel-lanes/board/tier-trial.json with its outcome written
+ * back when status completes its run; from the 21st heavy, printing that the
+ * trial is complete and waits for a decision row (a file that does not parse:
+ * heavy, nothing counted). DOVE is the `## DOVE` section, or
  * without one every paragraph that opens with `DOVE:` or `DOVE.` (bold or not).
  * The draw (RC-45, P-2026-10-10-1757): a lane is eligible when the rule does not
  * force heavy, its Lane word is `fast`, its DOVE names a path outside docs/, and
@@ -980,8 +997,9 @@ function doveTargets(dove) {
  * The rule of RC-32: the tier a prompt runs, whether the rule forces it, and
  * why, with the model and the effort of that tier (withRouting; chooseTier and
  * the draw may change the tier, and start computes the effort of the tier it
- * runs), from the header, DOVE and the command, never from free text. Forced
- * heavy: the critical-zone go-ahead, a merge session, the governance go-ahead,
+ * runs), from the header, DOVE and the command, never from free text. A merge
+ * session: the RC-59 trial decides (mergeTier), light for the first 20, then
+ * heavy. Forced heavy: the critical-zone go-ahead, the governance go-ahead,
  * a critical-zone name in the header or DOVE, a governance file in DOVE,
  * `Lane: full`, a discovery whose DOVE writes outside docs/. Light: `Lane: fast`
  * or `Lane: discovery` whose DOVE writes docs/ only. Heavy when in doubt.
@@ -993,7 +1011,11 @@ function tierRule(text, ctx) {
     const docsOnly = targets.length > 0 && targets.every((p) => p.startsWith('docs/'));
     const forced = (reason) => withRouting({ tier: 'heavy', forced: true, reason }, text, ctx);
     if (ctx.goahead) return forced('--critical-zone-goahead');
-    if (ctx.merge) return forced('a merge that falls back to a session');
+    if (ctx.merge) {
+        // RC-59: the light-tier trial of merge sessions decides, light for the first TIER_TRIAL_MAX.
+        const t = mergeTier(headerPromptId(text));
+        return withRouting({ tier: t.tier, forced: true, reason: t.reason }, text, ctx);
+    }
     if (ctx.governanceGoahead) return forced('--governance-goahead');
     const cz = CRITICAL_NAMES.find((n) => header.includes(n) || (dove || '').includes(n));
     if (cz) return forced('names ' + cz);
@@ -1109,6 +1131,67 @@ function tierOption(rest) {
     const v = option(rest, '--tier');
     if (v !== null && !TIERS.includes(v)) refuse('--tier takes heavy or light: ' + v);
     return v;
+}
+
+// ── the light-tier trial of merge sessions (RC-59) ───────────────────────────
+
+const TIER_TRIAL_MAX = 20;
+const tierTrialFile = () => join(lanesRoot(), 'board', 'tier-trial.json');
+const TIER_TRIAL_BASE = 'a merge that falls back to a session';
+
+/** board/tier-trial.json: { decision, max, merges: [{ promptId, at, model, outcome, exit }] }; empty when missing, null when it does not parse. */
+function readTierTrial() {
+    const path = tierTrialFile();
+    if (!existsSync(path)) return { decision: 'RC-59', max: TIER_TRIAL_MAX, merges: [] };
+    try {
+        const j = JSON.parse(readFileSync(path, 'utf8'));
+        return j && Array.isArray(j.merges) ? j : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The tier of a merge session under the RC-59 trial: light for the first
+ * TIER_TRIAL_MAX merge sessions (a merge already counted keeps its place),
+ * heavy once they are counted, until a decision row; heavy when the file does
+ * not parse, so a broken counter never restarts the trial.
+ */
+function mergeTier(id) {
+    const trial = readTierTrial();
+    if (!trial) return { tier: 'heavy', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) unreadable: ' + tierTrialFile() };
+    const at = id ? trial.merges.findIndex((x) => x && x.promptId === id) : -1;
+    if (at >= 0) return { tier: 'light', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) ' + (at + 1) + '/' + TIER_TRIAL_MAX };
+    const n = trial.merges.length;
+    if (n >= TIER_TRIAL_MAX) {
+        return { tier: 'heavy', complete: true, n, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) complete at ' + n + '/' + TIER_TRIAL_MAX + ', heavy until a decision row' };
+    }
+    return { tier: 'light', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) ' + (n + 1) + '/' + TIER_TRIAL_MAX };
+}
+
+/** A merge session launched light, counted once in the trial; its outcome comes later from completeRun. */
+function recordTierTrial(id, model) {
+    const trial = readTierTrial();
+    if (!trial) return 'tier trial (RC-59): ' + tierTrialFile() + ' does not parse, ' + id + ' not counted';
+    if (trial.merges.some((x) => x && x.promptId === id)) return null;
+    trial.merges.push({ promptId: id, at: ledgerTime(clock()), model, outcome: null, exit: null });
+    mkdirSync(dirname(tierTrialFile()), { recursive: true });
+    writeJson(tierTrialFile(), trial);
+    return null;
+}
+
+/** The outcome and exit of a completed run of a lane the trial counts, written back; never throws. */
+function noteTierTrial(id, run) {
+    try {
+        const trial = readTierTrial();
+        const entry = trial && trial.merges.find((x) => x && x.promptId === id);
+        if (!entry) return;
+        entry.outcome = run.outcome;
+        entry.exit = run.exit;
+        writeJson(tierTrialFile(), trial);
+    } catch {
+        // the trial file is a record, never a reason for status to fail
+    }
 }
 
 // ── the tier draw (RC-45) ────────────────────────────────────────────────────
@@ -1351,6 +1434,7 @@ function completeRun(f) {
     const tmp = f.runs + '.tmp';
     writeFileSync(tmp, [...runs.lines.slice(0, -1), JSON.stringify(run)].join('\n') + '\n');
     renameSync(tmp, f.runs);
+    noteTierTrial(basename(f.dir), run);
     return run;
 }
 
@@ -1748,6 +1832,9 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     completeRun(f);
     const args = ['-p', ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
     launch(f, claude, worktree, promptFile, args, goAhead, autoRun, injected.text);
+    // RC-59: a merge session launched light is counted in the trial; past the trial it runs heavy and says so.
+    const trialNote = ctx.merge && tier.tier === 'light' ? recordTierTrial(id, tier.model) : null;
+    const trialDone = ctx.merge && tier.tier === 'heavy' ? mergeTier(id) : null;
     appendRun(f, {
         at: ledgerTime(clock()), kind: ctx.merge ? 'merge' : ctx.kind === 'chain' ? 'chain' : 'start', session: null, tier: tier.tier,
         requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes, logFrom: from, errFrom,
@@ -1755,6 +1842,10 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     console.log('prompt: ' + promptFile);
     console.log('tier: ' + tier.line);
     console.log('draw: ' + tier.draw);
+    if (trialNote) console.log(trialNote);
+    if (trialDone && trialDone.complete) {
+        console.log('tier trial (RC-59): complete, ' + trialDone.n + ' of ' + TIER_TRIAL_MAX + ' merge sessions ran light; heavy until a decision row in docs/decisions.md (outcomes in ' + tierTrialFile() + ')');
+    }
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
     if (byDefault) console.log(byDefault.line);
     if (light && light.source === 'constant') console.log('light model: constant (settings env not set, B7)');
@@ -2919,7 +3010,7 @@ function parseMerge(rest) {
         else positional.push(a);
     }
     if (o.chatUrl !== undefined && !/^https:\/\//.test(o.chatUrl)) refuse('--chat-url must start with https://: ' + o.chatUrl);
-    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs heavy (RC-32)');
+    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs the RC-59 trial\'s tier, --tier heavy opts out of it');
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) refuse('--effort takes ' + EFFORTS.join(', ') + ': ' + o.effort);
     if (o.wait !== undefined && !/^\d+$/.test(o.wait)) refuse('--wait takes a whole number of seconds: ' + o.wait);
     o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
@@ -3036,7 +3127,8 @@ async function mergeLocked(o, lock, owner, launched) {
     }
     const rel = relative(o.top, file);
     const subjectLine = 'docs: add prompt ' + id + ', merge ' + (o.mode === 'into' ? o.branch + ' into ' + o.trunk : o.trunk + ' into ' + o.branch);
-    const message = [subjectLine, modelTrailer() + '; lane tier heavy (a merge that falls back to a session)'];
+    const sessionTier = chooseTier(readFileSync(parked, 'utf8'), { merge: true }, o.tier === 'heavy' ? 'heavy' : null);
+    const message = [subjectLine, modelTrailer() + '; lane tier ' + sessionTier.tier + ' (' + sessionTier.reason + ')'];
     if (goahead) message.push("Governance go-ahead: Alfonso's yes, " + goahead + ' (--governance-goahead).');
     else if (cited) message.push('Governance cited by ' + cited.join(', ') + ' (decided or ratified by Alfonso, RC-57).');
     const byHand = 'by hand: cp ' + shWord(parked) + ' ' + shWord(file) + ' && git -C ' + shWord(o.top) + ' add -- ' + shWord(rel) +
@@ -3063,7 +3155,7 @@ async function mergeLocked(o, lock, owner, launched) {
     git(o.top, ['commit', '-q', ...message.flatMap((x) => ['-m', x]), '--', rel]);
     console.log('launch: committed ' + shortSha(o.top, 'HEAD'));
     launched.id = id;
-    return start(o.top, file, o.effort ? ['--effort', o.effort] : [], { merge: true, governanceGoahead: Boolean(goahead || cited) });
+    return start(o.top, file, [...(o.effort ? ['--effort', o.effort] : []), ...(o.tier === 'heavy' ? ['--tier', 'heavy'] : [])], { merge: true, governanceGoahead: Boolean(goahead || cited) });
 }
 
 // ── merge --direct ───────────────────────────────────────────────────────────
@@ -3491,6 +3583,43 @@ function vitestFiles(report, frontend) {
     return files;
 }
 
+/** RC-59: the test files that are red, a failed test or red at import, sorted. */
+function redFiles(files) {
+    return Object.keys(files).filter((k) => files[k].failed > 0 || files[k].importRed).sort();
+}
+
+/**
+ * RC-59: `scripts` when no file the incoming side changed since the base sits
+ * under frontend/ outside frontend/scripts/ (no product code, no frontend
+ * config or package), `full` otherwise.
+ */
+function mergeScope(top, base, incomingTip) {
+    const files = nonEmpty(git(top, ['diff', '--name-only', base, incomingTip]).out);
+    return files.some((p) => p.startsWith('frontend/') && !p.startsWith('frontend/scripts/')) ? 'full' : 'scripts';
+}
+
+/** RC-59: the tracked test files under frontend/scripts/ of the tree as it is, relative to frontend/, without the wall-clock budgets. */
+function scriptsTests(top) {
+    return nonEmpty(git(top, ['ls-files', '--', 'frontend/scripts']).out)
+        .filter((p) => /\.test\.tsx?$/.test(p) && !/\.perf\.test\.tsx?$/.test(p))
+        .map((p) => p.slice('frontend/'.length))
+        .sort();
+}
+
+/**
+ * RC-59: the checks check:docs printed as failing (`FAIL  Check <id> — ...`), by
+ * their id, sorted; null when it exited non-zero and named none.
+ */
+function failingDocChecks(r) {
+    const ids = new Set();
+    for (const line of r.text.split('\n')) {
+        const m = /^FAIL {2}Check (.+)$/.exec(line);
+        if (m) ids.add(m[1].split(' — ')[0].trim());
+    }
+    if (r.code !== 0 && ids.size === 0) return null;
+    return [...ids].sort();
+}
+
 /** Atomic, like exit.txt: status never reads half a file. */
 function writeJson(path, value) {
     writeFileSync(path + '.tmp', JSON.stringify(value, null, 1) + '\n');
@@ -3719,6 +3848,7 @@ async function directRun(idArg) {
         kind: 'direct', mode: plan.mode, promptId: id, branch: plan.branch, trunk: plan.trunk, tree: plan.top, tag: plan.tag,
         promptCommit: plan.promptCommit, merge: null, union: Object.keys(plan.union), gates: [], ok: false, outcome: 'blocked',
         reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
+        scope: null, reds: { vitest: null, checkDocs: null },
     };
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
     try {
@@ -3740,10 +3870,21 @@ async function directRun(idArg) {
             run('vitest-' + name, cwd, ['run', 'test', '--', ...files, '--reporter=json', '--outputFile=' + report, ...extra]);
             return vitestFiles(report, cwd);
         };
+        // RC-59: a merge whose files touch nothing under frontend/ outside frontend/scripts/ runs the
+        // frontend/scripts test files of the tree, before and after; any other merge the full suite.
+        res.scope = mergeScope(plan.top, plan.base, plan.incomingTip);
+        const suite = (name) => {
+            if (res.scope === 'full') return vitest(name, frontend, []);
+            const files = scriptsTests(plan.top);
+            return files.length ? vitest(name, frontend, files, ['--passWithNoTests']) : {};
+        };
 
-        // Before the merge: the receiving tip's type errors and tests, and the incoming side's changed test files.
+        // Before the merge: the receiving tip's type errors, tests and check:docs, and the incoming side's changed test files.
         const typesBefore = typeErrors(run('typecheck-before', frontend, ['run', 'typecheck']).text);
-        const expected = vitest('before', frontend, []);
+        const expected = suite('before');
+        // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
+        const tipRed = redFiles(expected);
+        const docsBefore = failingDocChecks(run('check-docs-before', frontend, ['run', 'check:docs']));
         if (plan.incomingTests.length) {
             const incoming = vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']);
             for (const p of plan.incomingTests) {
@@ -3788,20 +3929,45 @@ async function directRun(idArg) {
                 const ok = added.length === 0 && gone.length === 0;
                 res.gates.push({ name, ok, detail: after.length + ' errors' + (ok ? ', the receiving tip\'s set' : '; new: ' + (added.join(', ') || 'none') + '; gone: ' + (gone.join(', ') || 'none')) });
             } else if (name === 'vitest') {
-                const after = vitest('after', frontend, []);
+                const after = suite('after');
                 const keys = [...new Set([...Object.keys(expected), ...Object.keys(after)])].sort();
                 const differ = keys.filter((k) => !expected[k] || !after[k] || expected[k].tests !== after[k].tests || expected[k].importRed !== after[k].importRed);
                 const tests = Object.values(after).reduce((s, x) => s + x.tests, 0);
                 const failedTests = Object.values(after).reduce((s, x) => s + x.failed, 0);
                 const red = Object.values(after).filter((x) => x.importRed).length;
                 const hooks = Object.entries(after).filter(([k]) => k.startsWith('scripts/hooks/')).reduce((s, [, x]) => s + x.tests, 0);
-                const ok = differ.length === 0 && failedTests === 0;
-                if (!ok) rerunCandidates = [...new Set([...differ, ...Object.keys(after).filter((k) => after[k].failed > 0)])].sort();
+                // RC-59: green when the red files after the merge are among the receiving tip's; a file red only after blocks.
+                const afterRed = redFiles(after);
+                const inherited = afterRed.filter((k) => tipRed.includes(k));
+                const fresh = afterRed.filter((k) => !tipRed.includes(k));
+                res.reds.vitest = { inherited, new: fresh };
+                const ok = differ.length === 0 && fresh.length === 0;
+                if (!ok) rerunCandidates = [...new Set([...differ, ...fresh])].sort();
                 res.gates.push({
                     name, ok,
-                    detail: tests + ' tests in ' + Object.keys(after).length + ' files, ' + red + ' red at import, hooks ' + hooks +
-                        (failedTests ? '; ' + failedTests + ' failed' : '') + (differ.length ? '; not as expected: ' + differ.slice(0, 5).join(', ') : ''),
+                    detail: tests + ' tests in ' + Object.keys(after).length + ' files, scope ' + res.scope + ', ' + red + ' red at import, hooks ' + hooks +
+                        (failedTests ? '; ' + failedTests + ' failed' : '') +
+                        (inherited.length ? '; inherited red: ' + inherited.slice(0, 8).join(', ') : '') +
+                        (fresh.length ? '; new red: ' + fresh.slice(0, 8).join(', ') : '') +
+                        (differ.length ? '; not as expected: ' + differ.slice(0, 5).join(', ') : ''),
                 });
+            } else if (name === 'check:docs') {
+                // RC-59: green when its failing checks are among the receiving tip's; a check it cannot name is red.
+                const r = run(name, frontend, ['run', name]);
+                const after = failingDocChecks(r);
+                if (after === null) {
+                    res.reds.checkDocs = { inherited: [], new: null };
+                    res.gates.push({ name, ok: false, detail: 'exit ' + r.code + ', no failing check named' });
+                } else {
+                    const inherited = docsBefore === null ? [] : after.filter((c) => docsBefore.includes(c));
+                    const fresh = after.filter((c) => !inherited.includes(c));
+                    res.reds.checkDocs = { inherited, new: fresh };
+                    res.gates.push({
+                        name, ok: fresh.length === 0,
+                        detail: 'exit ' + r.code + (inherited.length ? '; inherited: ' + inherited.join(', ') : '') + (fresh.length ? '; new: ' + fresh.join(', ') : '') +
+                            (docsBefore === null ? '; the receiving tip named no failing check (exit non-zero)' : ''),
+                    });
+                }
             } else {
                 const code = run(name, frontend, ['run', name]).code;
                 res.gates.push({ name, ok: code === 0, detail: 'exit ' + code });

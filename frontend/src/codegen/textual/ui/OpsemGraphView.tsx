@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, ruleNumeral, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcMarkerEnd, opsemArrowId, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, ruleNumeral, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -144,6 +144,8 @@ function pathOf(points: readonly { x: number; y: number }[]): string {
 
 export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHoverSpan }: OpsemGraphViewProps) {
     useSimVersion();
+    // P-2026-12-13-2325: the markers of this view, not of another view of the document (opsemArrowId).
+    const arrowScope = useId();
     const [hovered, setHovered] = useState<string | null>(null);
     const canvasRef = useRef<HTMLDivElement | null>(null);
     const [box, setBox] = useState<ViewBox | null>(null);
@@ -268,10 +270,10 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                 <svg className="opsem-graph__svg" width="100%" height="100%"
                      role="img" aria-label="Model view: the positions the program counter walks">
                     <defs>
-                        <marker id="opsem-graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <marker id={opsemArrowId(arrowScope, 'model', false)} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                             <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow" />
                         </marker>
-                        <marker id="opsem-graph-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                        <marker id={opsemArrowId(arrowScope, 'model', true)} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                             <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
                         </marker>
                     </defs>
@@ -286,7 +288,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                                onMouseEnter={() => enter(e.key, edge)} onMouseLeave={leave}>
                                 <title>{tipOf(e)}</title>
                                 <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                                <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#opsem-graph-arrow${on ? '-on' : ''})`} />
+                                <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#${opsemArrowId(arrowScope, 'model', on)})`} />
                             </g>
                         );
                     })}
@@ -418,6 +420,8 @@ interface FragmentCardProps {
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
 function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
+    // P-2026-12-13-2325: the markers of this card in this view; a shared id resolved to the hidden view's marker.
+    const arrowScope = useId();
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
         const { input, kinds, tests, points = [] } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
@@ -516,10 +520,10 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
             <svg className="opsem-graph__svg opsem-frag__svg" width={placed.width} height={placed.height}
                  viewBox={`0 0 ${placed.width} ${placed.height}`} role="img" aria-label={`Control-flow fragment of ${f.cls}`}>
                 <defs>
-                    <marker id="opsem-frag-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <marker id={opsemArrowId(arrowScope, f.cls, false)} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                         <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow" />
                     </marker>
-                    <marker id="opsem-frag-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <marker id={opsemArrowId(arrowScope, f.cls, true)} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                         <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
                     </marker>
                 </defs>
@@ -541,7 +545,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
                             {/* The line to the pill of a test has no arrowhead: the run does not go there, it is evaluated there. */}
-                            <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={e.data?.kind === 'test' ? undefined : `url(#opsem-frag-arrow${on ? '-on' : ''})`} />
+                            <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={opsemArcMarkerEnd(arrowScope, f.cls, e.data?.kind, on)} />
                         </g>
                     );
                 })}
