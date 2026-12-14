@@ -266,3 +266,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Session c6501dba continued e8715fd0 after its context ceiling. The six red files rerun alone at load 36-40 stayed red (23 failed, mostly timeouts): not conclusive about load, and not this diff, which touches no file the red tests import. check:docs per check: a new error inside a check already red on the tip passes (gates.md says so). Trial counter starts empty: the first merge session to fall back writes it.
 **Prompt document name**: 2026-12-13 23:45
+
+## 2026-12-14 — feat: ceilings continue without the chat, read windows, Phase 2 fresh (P-2026-12-14-0010)
+**Prompt**: `claude_2026-12-14_0010_prompt_harness_ceilings.md`: levers 2, 3, 6 of the report of P-2026-12-13-2230. A sealed ceiling stop continues through `lane-run after-exit` with no chat, cap three; handoffs gain `## Read windows` with blob shas; resume after a Phase 1 hard stop starts fresh from the committed report; RC-60 row, P13, P16, gates.md.
+**Files touched**: `a4717fe2e`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/context-ceiling.mjs`, `frontend/scripts/hooks/__tests__/laneRunCeilings.test.ts` (new), `contextCeiling.test.ts`, `laneRun.test.ts`; docs commit: `docs/decisions.md` (RC-60), `docs/PROTOCOL.md` (P13, P16), `docs/harness/gates.md`, this entry, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Scripts tests 46 files, 1511 passed before a header-only comment edit; the three touched files rerun after it, 203 of 203. typecheck, typecheck:scripts, check:scripts exit 0. Bench: lane-run 15 of 15 mutants killed, hook 3 of 3, hook restored byte-identical (cmp).
+**Out-of-scope changes**: yes. Ten files, over the five of rule 19. The hook context-ceiling.mjs and its test, outside the DOVE list and a HARD STOP item, adopted by the chat under RC-25 (option A): its deny text is the only instruction a session gets at the ceiling, so it names `## Read windows`, and `git hash-object <path>` is allowed above hard.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Session continued 3555c958 after its context ceiling. Q2: the automatic path lived only behind `wait --continue-on-ceiling`, which no skill or doc passed; the detached wrapper did nothing after exit. 130 of 139 sealed handoffs on disk were ceiling continuations. Cap binds manual `resume --fresh` too. Phase 2 fresh only on resume, never on go (RC-52). No handoff template under .claude/skills/ to update. Bench: /tmp/rc60bench, .agent-logs/rc60-bench.log.
+**Prompt document name**: 2026-12-14 00:10
