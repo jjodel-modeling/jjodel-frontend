@@ -662,3 +662,17 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: one conflict, decisions.md: kept R-OPS-47's note (trunk) then R-OPS-48..51, no renumbering. opsemArrowId/opsemArcMarkerEnd unreferenced. Gates: typecheck 0, opsem 12 files 464/464, build 0; requiredRepeats 5/37, the ticketed 5 (65 vs 70). Crop on vite 3283, temp worktree at 4b729662c: If 280x378, final 20x20, test line arrowed, pill dashed 4 3, no rule lines, no caption. Tag pre-jjsem-fragment-trims on e941b6620.
 **Prompt document name**: 2026-12-14 16:55
+
+## 2026-12-14 — feat: JjSem Fragments view, no `final` label on any wiring arc (P-2026-12-14-1805)
+
+**Prompt**: `claude_2026-12-14_1805_prompt_jjsem_no_final_labels.md`: drop the `final` label from every wiring arc of a fragment card (R-OPS-51 widened), fix R-OPS-50's size, new row R-OPS-52, crops of While and Program of tiny3
+**Files touched**: `a1c1ff8c1` `opsemFragLayout.ts`, `opsemFragLayout.test.ts`; `f760a5ce0` `docs/decisions.md`, `docs/discovery/crops/jjsem_nofinal_while.png`, `jjsem_nofinal_program.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-14 13:30
+**Causa**: (f)
+**Regressions**: no
+**Out-of-scope changes**: no; seven files, every one named by the prompt (RC-11)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: R-OPS-51's set of finals dropped, the condition is `!caught && attr === 'final'`. Size: the code holds (layout box 22x22, drawn ring 20x20 by getBBox), R-OPS-50 gets an erratum. Model view labels every link with its attr, `final` included (OpsemGraphView.tsx:114): left as is. Gates: typecheck 0, opsemFragLayout 131/131, opsem 12 files 464/464, build 0, requiredRepeats the known 5/37. Probe on vite 3284, no page errors. Extra commit 3158ec961 on the base, docs only.
+**Prompt document name**: 2026-12-14 18:05
