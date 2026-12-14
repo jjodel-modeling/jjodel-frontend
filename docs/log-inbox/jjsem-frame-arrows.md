@@ -30,3 +30,16 @@ empties this file. The active log is not touched by this lane.
 | Model view, no run and end | model#0 | opsem-graph-arrow x1, own, visible | own, visible |
 
 frags#0 computes visibility hidden in every state after the model tab opens (its own lines too), so the earlier crop `jjsem_done_bullseye_frame.png` (language tab) had arrowheads and `jjsem_done_bullseye_current.png` (model tab) had none. Both are what the app drew.
+
+## 2026-12-14 — merge: jjsem-frame-arrows takes alfonso-frontend-jjtl (P-2026-12-13-2351)
+**Prompt**: bring the trunk alfonso-frontend-jjtl at 8669543c7 into jjsem-frame-arrows with one --no-ff merge commit (RC-14); gates; visual probe of the branch on the merge; Status flip and this entry.
+**Files touched**: merge 2b097f841 (OpsemGraphView.tsx, opsemFragLayout.ts, opsemFragLayout.test.ts resolved by union); crop jjsem_frame_arrows_end_of_run.png; prompt Status and this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Merge 2b097f841. 3 code conflicts, union by hand on GO (trunk block first; doneEyeClass left the view import). Gates: typecheck 0, build, hooks 1032, check:scripts, check:addonly green; check:docs B and vitest 17 failed (5 assertions as on trunk, rest load timeouts; trunk 24) accepted by chat as trunk state. Probe _tmp_jjsem-frame-arrows (npx tsx, vite 3262 from this tree, stopped): ALL GREEN, 23 PASS at 1700/1230, rows as the after column; done is the terminate; crop overwritten.
+**Prompt document name**: 2026-12-13 23:51

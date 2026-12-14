@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-2351
 Chat: C-2026-12-12-1200
 Request: https://claude.ai/code/session_01DQt9R4X9sXU87UQx9RLX7M (merge of jjsem-frame-arrows launched by chat C-2026-12-12-1200)
 Lane: full (merge of the trunk into the branch; 3 conflicts: `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `frontend/src/codegen/textual/ui/opsemFragLayout.ts` measured)
-Status: da eseguire
+Status: eseguito 2026-12-14 · lane jjsem-frame-arrows · 2b097f841 · verifica visiva passata 2026-12-14 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-jjsemarrows`, branch `jjsem-frame-arrows`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-jjsemarrows`, branch `jjsem-frame-arrows`, `git log -1` is the commit that adds this file (its parent `84d1c3099`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-13-2351 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
