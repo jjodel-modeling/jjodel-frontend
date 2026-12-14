@@ -529,7 +529,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                            onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? pickProps(e.key, `Select the arc: ${e.data?.tip ?? e.key}`) : {})}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                            {/* The line to the pill of a test has no arrowhead: the run does not go there, it is evaluated there. */}
+                            {/* P-2026-12-14-1330: the line to the pill of a test is arrowed too; the pill's dashed border says it is no position. */}
                             <path d={arrow ? arrow.line : pathOf(e.points)} className="opsem-graph__line" />
                             {arrow && <path {...arrow.head} />}
                         </g>
@@ -573,7 +573,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             </g>
                         );
                     }
-                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling.
+                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling; dashed border (P-2026-12-14-1330).
                     if (kind === 'test') {
                         const t = tests.get(key);
                         return (

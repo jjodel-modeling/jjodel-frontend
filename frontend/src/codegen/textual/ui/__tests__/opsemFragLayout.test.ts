@@ -1593,9 +1593,8 @@ describe('opsemArcHead: an open head along the chord of the last HEAD_LEN', () =
         }
     });
 
-    it('the line to the pill of a test has no head; every other arc has one', () => {
-        expect(opsemArcHasHead('test')).toBe(false);
-        for (const kind of ['start', 'rule', 'attr', undefined] as const) expect(opsemArcHasHead(kind)).toBe(true);
+    it('every arc has a head, the line to the pill of a test included (P-2026-12-14-1330)', () => {
+        for (const kind of ['start', 'rule', 'attr', 'test', undefined] as const) expect(opsemArcHasHead(kind)).toBe(true);
     });
 
     it('an arc shorter than the head: the chord is the whole arc', () => {

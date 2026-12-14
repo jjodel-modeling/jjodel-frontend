@@ -63,7 +63,7 @@ export function ruleNumeral(rule: number): string {
 export const hotOf = (cls: string, rule: number | null): string => (rule === null ? `start:${cls}` : `rule:${rule}`);
 
 export interface FragEdgeData {
-    /** `test`: the unarrowed line from a position to the pill of its test. */
+    /** `test`: the line from a position to the pill of its test, arrowed like every arc (P-2026-12-14-1330). */
     readonly kind: 'start' | 'rule' | 'attr' | 'test';
     /** The key of the node the edge enters. */
     readonly to: string;
@@ -489,9 +489,13 @@ export function opsemArcHead(points: readonly Pt[], on: boolean): OpsemArcHead {
     return opsemArcHeadOfCubics(arcCubics(points), on);
 }
 
-/** Whether an arc carries an arrowhead: every arc but the line to the pill of a test. */
+/**
+ * Whether an arc carries an arrowhead: every arc. P-2026-12-14-1330: the line to the pill of a test too, which had none;
+ * the pill reads as no position by its dashed border (SCSS `opsem-graph__test rect`), not by an unarrowed line.
+ */
 export function opsemArcHasHead(kind: FragEdgeData['kind'] | undefined): boolean {
-    return kind !== 'test';
+    void kind;
+    return true;
 }
 
 const boxPointDist =(b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));

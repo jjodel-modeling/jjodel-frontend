@@ -492,10 +492,12 @@
     }
 
     // The test is evaluated, pc never rests on it: a pill, no position styling, no current state.
+    // P-2026-12-14-1330: its border is dashed, now that the line into it is arrowed like a step.
     &__test rect {
         fill: var(--color-bg-primary);
         stroke: var(--color-border-hover);
         stroke-width: 1;
+        stroke-dasharray: 4 3;
     }
 
     &__test-text {
