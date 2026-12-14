@@ -82,7 +82,7 @@ describe('fragmentLayout on tiny2.frag.opsem', () => {
             'self → test:0 [] test',
             'test:0 → sub:body [③ true] rule',
             'test:0 → exit:final [④ false] rule',
-            'sub:body → self [final] attr',
+            'sub:body → self [] attr',
         ]);
         const pill = l.input.nodes.find(n => n.key === 'test:0')!;
         expect(pill.label).toBe('eval(w.cond)');
@@ -169,7 +169,7 @@ describe('fragmentLayout on tiny3.frag.opsem: exit points', () => {
             'self → test:0 [] test',
             'test:0 → sub:body [③ true] rule',
             'test:0 → exit:final [④ false] rule',
-            'sub:body → self [final] attr',
+            'sub:body → self [] attr',
             'sub:body → exit:final [break] attr',
             'sub:body → self [continue] attr',
         ]);
@@ -182,11 +182,13 @@ describe('fragmentLayout on tiny3.frag.opsem: exit points', () => {
         expect(l.input.nodes.filter(x => l.kinds.get(x.key) === 'exit').map(x => x.key)).toEqual(['exit:final']);
     });
 
-    it('a wiring into the unnamed final carries no label; a catch into it and wirings into positions keep theirs (P-2026-12-14-1330)', () => {
+    // P-2026-12-14-1805 (R-OPS-52): was "wirings into positions keep theirs" (R-OPS-51), While `[final]` into self and
+    // every arc of the Program frame `[final]`.
+    it('no wiring carries a label, into the unnamed final, a position or done; a catch keeps its exit (P-2026-12-14-1805)', () => {
         const attrs = (cls: string): string[] => edgesOf(byCls.get(cls)!).filter(e => e.endsWith(' attr'));
         expect(attrs('If')).toEqual(['sub:then → exit:final [] attr', 'sub:else → exit:final [] attr']);
-        expect(attrs('While')).toEqual(['sub:body → self [final] attr', 'sub:body → exit:final [break] attr', 'sub:body → self [continue] attr']);
-        expect(attrs('Program').every(e => e.includes('[final]'))).toBe(true);
+        expect(attrs('While')).toEqual(['sub:body → self [] attr', 'sub:body → exit:final [break] attr', 'sub:body → self [continue] attr']);
+        expect(attrs('Program').every(e => e.includes('[]'))).toBe(true);
         expect(attrs('Program').length).toBeGreaterThan(0);
     });
 
@@ -1345,19 +1347,20 @@ describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4'
     };
     // P-2026-12-14-1330: the unnamed final lost its caption and its wirings their `final` label; was If 237x384,
     // Assign 309x236, Block 585x268, While 282.75x290 (tiny2) and 361x384, For 363.25x478.
+    // P-2026-12-14-1805: the wirings into positions lost theirs too; was While 269x282 (tiny2) and 361x368, For 357x470.
     const COMMON = { If: '237x350', Assign: '309x220', Block: '506x260' };
     const EXITS = { Break: '88x222', Continue: '96x222' };
 
     it('tiny2.frag.opsem', () => {
-        expect(cards(FRAG, mm)).toEqual({ While: '269x282', ...COMMON });
+        expect(cards(FRAG, mm)).toEqual({ While: '206.5x282', ...COMMON });
     });
 
     it('tiny3.frag.opsem', () => {
-        expect(cards(FRAG3, mm3)).toEqual({ While: '361x368', ...COMMON, ...EXITS });
+        expect(cards(FRAG3, mm3)).toEqual({ While: '316x368', ...COMMON, ...EXITS });
     });
 
     it('tiny4.frag.opsem', () => {
-        expect(cards(FRAG4, mm4)).toEqual({ While: '361x368', ...COMMON, For: '357x470', ...EXITS });
+        expect(cards(FRAG4, mm4)).toEqual({ While: '316x368', ...COMMON, For: '320.5x452', ...EXITS });
     });
 });
 
@@ -1446,7 +1449,8 @@ describe('place: the card of a frame of tiny2, tiny3 and tiny4', () => {
         it(`${name}: no two labels overlap`, () => {
             for (const { placed } of cards()) {
                 const ls = placed.edges.filter(e => e.label).map(e => ({ key: e.key, b: e.label! }));
-                expect(ls.length).toBe(4);
+                // P-2026-12-14-1805: the two numerals; was 4, with the two `final` labels of the wirings (R-OPS-52).
+                expect(ls.length).toBe(2);
                 for (const a of ls) for (const b of ls) {
                     if (a === b) continue;
                     const meet = Math.abs(a.b.x - b.b.x) < (a.b.w + b.b.w) / 2 && Math.abs(a.b.y - b.b.y) < (a.b.h + b.b.h) / 2;

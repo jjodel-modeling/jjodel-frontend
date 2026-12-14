@@ -229,11 +229,11 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
-    const finals = new Set(f.nodes.filter(n => n.kind === 'exit' && n.named === undefined).map(n => n.key));
+    // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); the dash says it.
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
-        const text = !l.caught && l.attr === 'final' && finals.has(opsemFragKey(l.to)) ? alt.trim() : `${l.attr}${alt}`;
+        const text = !l.caught && l.attr === 'final' ? alt.trim() : `${l.attr}${alt}`;
         edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
             data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
