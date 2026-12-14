@@ -396,47 +396,6 @@
     &__caption {
         fill: var(--color-text-tertiary);
     }
-
-    &__rules {
-        margin: 0;
-        padding: var(--space-1) 0;
-        list-style: none;
-        border-top: 1px solid var(--color-border-secondary);
-        background: var(--color-bg-primary);
-    }
-
-    &__rule {
-        display: flex;
-        gap: var(--space-2);
-        padding: 2px var(--space-2);
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-        color: var(--color-text-secondary);
-        cursor: default;
-
-        &--on {
-            background: var(--color-canvas-accent-subtle);
-            color: var(--color-text-primary);
-        }
-    }
-
-    &__numeral {
-        flex: 0 0 1.2em;
-        color: var(--color-text-tertiary);
-    }
-
-    &__rule--on &__numeral {
-        color: var(--color-canvas-accent);
-    }
-
-    &__text {
-        padding: 0;
-        background: none;
-        color: inherit;
-        font-family: inherit;
-        font-size: inherit;
-        white-space: pre-wrap;
-    }
 }
 
 // P-2026-12-12-1110 (JjSem fragment form, slice S4): the notation of UML state machines on the cards (premise F8), the

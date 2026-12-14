@@ -224,6 +224,9 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         edges.push({ key: `probe:${t.key}`, from: 'self', to: t.key, lines: [],
             data: { kind: 'test', to: t.key, hot: null, span: t.span, tip: `the test of ${f.binder}: ${t.test}` } });
     }
+    // P-2026-12-14-1330: the rule lines left the card; the text of an arc's rule opens its tooltip (two branches of one
+    // test: the item's text once, with the arc's branch).
+    const ruleText = new Map(f.rules.filter(r => r.text).map(r => [r.rule, r.text]));
     f.edges.forEach((e, i) => {
         const alt = e.alt ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const numeral = e.rule === null ? '' : ruleNumeral(e.rule);
@@ -233,7 +236,8 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         const lines: LabelLine[] = [...(head ? [{ text: head, write: false }] : []), ...(e.effects.length ? [{ text: e.effects.join(', '), write: true }] : [])];
         const what = e.rule === null ? `start of ${f.cls} ${f.binder}` : `rule ${e.rule} on ${f.binder}`;
         const guard = test ? `${e.test!.branch} branch of ${test.test}` : e.guard;
-        const tip = `${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
+        const text = ruleText.get(e.rule);
+        const tip = `${text ? `${text}\n` : ''}${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
         edges.push({ key: `rule:${i}`, from: test ? test.key : opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
             data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
     });

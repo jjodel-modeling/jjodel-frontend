@@ -97,6 +97,16 @@ describe('fragmentLayout on tiny2.frag.opsem', () => {
         ]);
     });
 
+    it('the tooltip of a solid arc opens with its rule line: the test item once, with the branch (P-2026-12-14-1330)', () => {
+        const tips = (cls: string): string[] => byCls.get(cls)!.input.edges.filter(e => e.data.kind === 'rule').map(e => e.data.tip);
+        expect(tips('If')).toEqual([
+            'i -> test eval(i.cond) { true  -> i.then }\nrule 5 on i: true branch of eval(i.cond)',
+            'i -> test eval(i.cond) { false -> i.else }\nrule 6 on i: false branch of eval(i.cond)',
+        ]);
+        expect(tips('Assign')[0].split('\n')[0]).toBe(fragsOf(FRAG).find(f => f.cls === 'Assign')!.rules[0].text);
+        expect(tips('Program')[0].split('\n')[0]).toBe('initial -> p.body');
+    });
+
     it('the pill is sized by the measure the view passes', () => {
         const w = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!, () => 50);
         expect(w.input.nodes.find(n => n.key === 'test:0')!.width).toBe(50 + 2 * PILL_PAD);

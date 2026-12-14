@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, ruleNumeral, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -649,18 +649,8 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     );
                 })}
             </svg>
-            <ol className="opsem-frag__rules" aria-label={`The rules of ${f.cls}`}>
-                {f.rules.map(r => {
-                    const h = hotOf(f.cls, r.rule);
-                    return (
-                        <li key={h} className={'opsem-frag__rule' + (hot === h ? ' opsem-frag__rule--on' : '')}
-                            onMouseEnter={() => onHot(h, r.span ?? null)} onMouseLeave={() => onHot(null, null)}>
-                            <span className="opsem-frag__numeral" aria-hidden={r.rule === null}>{r.rule === null ? '' : ruleNumeral(r.rule)}</span>
-                            <code className="opsem-frag__text">{r.text}</code>
-                        </li>
-                    );
-                })}
-            </ol>
+            {/* P-2026-12-14-1330: no rule lines under the card. The numerals stay on the solid arcs, whose tooltip opens with
+                the rule's text; hovering an arc lights its rule (hotOf) and marks its span in the editor, as the lines did. */}
         </article>
     );
 }
