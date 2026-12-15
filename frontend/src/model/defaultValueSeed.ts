@@ -43,6 +43,18 @@ const INTEGER_TYPES = new Set(['EInt', 'ELong', 'EShort', 'EByte', 'EBigInteger'
 const DECIMAL_TYPES = new Set(['EFloat', 'EDouble', 'EBigDecimal', 'EFloatObject', 'EDoubleObject']);
 const BOOLEAN_TYPES = new Set(['EBoolean', 'EBooleanObject']);
 
+/** How a default literal is edited and converted, by attribute type. */
+export type DefaultValueKind = 'enum' | 'boolean' | 'integer' | 'decimal' | 'text';
+
+export function defaultValueKind(typeName: string | undefined | null, isEnum: boolean): DefaultValueKind {
+    if (isEnum) return 'enum';
+    const t = typeName ?? '';
+    if (BOOLEAN_TYPES.has(t)) return 'boolean';
+    if (INTEGER_TYPES.has(t)) return 'integer';
+    if (DECIMAL_TYPES.has(t)) return 'decimal';
+    return 'text';
+}
+
 /**
  * Converts one literal into the value the slot stores, or `undefined` when the literal
  * does not fit the type (a non-numeric literal on an `EInt`, an unknown enum literal).
@@ -50,21 +62,21 @@ const BOOLEAN_TYPES = new Set(['EBoolean', 'EBooleanObject']);
 export function convertDefaultLiteral(attr: SeedAttribute): SeedValue | undefined {
     const literal = (attr.defaultValueLiteral ?? '').trim();
     if (!literal) return undefined;
-    const typeName = attr.typeName ?? '';
-    if (attr.enumLiterals) {
-        const lit = attr.enumLiterals.find(l => l.name === literal);
+    const kind = defaultValueKind(attr.typeName, !!attr.enumLiterals);
+    if (kind === 'enum') {
+        const lit = (attr.enumLiterals ?? []).find(l => l.name === literal);
         return lit ? { name: attr.name, kind: 'enum', value: lit.id } : undefined;
     }
-    if (BOOLEAN_TYPES.has(typeName)) {
+    if (kind === 'boolean') {
         const lower = literal.toLowerCase();
         if (lower !== 'true' && lower !== 'false') return undefined;
         return { name: attr.name, kind: 'primitive', value: lower === 'true' };
     }
-    if (INTEGER_TYPES.has(typeName)) {
+    if (kind === 'integer') {
         if (!/^[+-]?\d+$/.test(literal)) return undefined;
         return { name: attr.name, kind: 'primitive', value: parseInt(literal, 10) };
     }
-    if (DECIMAL_TYPES.has(typeName)) {
+    if (kind === 'decimal') {
         const n = Number(literal);
         if (!Number.isFinite(n)) return undefined;
         return { name: attr.name, kind: 'primitive', value: n };

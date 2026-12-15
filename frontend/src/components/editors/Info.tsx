@@ -39,7 +39,7 @@ import { simEnabledPatch, simulationEnabled } from '../editor-v2/sim/simRoleStat
 import OntoBindingModal from '../editor-v2/onto/OntoBindingModal';
 import { ONTO_BINDINGS_KEY, decodeOntoBindings } from '../../model/ontological/bindingCodec';
 import { InfoReferenceSlots } from './InfoReferenceSlots';
-import { canHaveDefault } from '../../model/defaultValueSeed';
+import { canHaveDefault, defaultValueKind } from '../../model/defaultValueSeed';
 
 // Collapsible section for properties panel grouping
 function CollapsibleSection(props: { title: string; defaultOpen?: boolean; headerRight?: React.ReactNode; children: React.ReactNode }) {
@@ -257,14 +257,54 @@ function DefaultValueSection(props: { data: LModelElement }) {
         <CollapsibleSection title="Default value" defaultOpen={isSet}>
             <div className="jj-field">
                 <div className="jj-field-label">Value</div>
-                <Input data={data} field={'defaultValueLiteral'} type={'text'} />
-                <div className="jj-field-hint">Written as text: true/false for booleans, the literal name for enums</div>
+                <DefaultValueControl data={data} />
             </div>
             <div className="jj-flags__group">
                 <FlagChip data={data} def={ATTRIBUTE_DEFAULT_FLAG} />
             </div>
         </CollapsibleSection>
     );
+}
+
+// The control follows the attribute type; whatever it shows, it stores the Ecore literal
+// as a string (`defaultValueSeed.convertDefaultLiteral` reads it back by the same kind).
+function DefaultValueControl(props: { data: LModelElement }) {
+    const { data } = props;
+    const type = (data as any).type;
+    const literal: string = (data as any).defaultValueLiteral ?? '';
+    const write = (v: string) => { (data as any).defaultValueLiteral = v; };
+    const kind = defaultValueKind(getTypeName(data), type?.className === 'DEnumerator');
+
+    if (kind === 'enum') {
+        const literals: { name: string }[] = (type?.literals ?? []).filter((l: any) => !!l?.name);
+        const options = [{ value: '', label: '(none)' }, ...literals.map(l => ({ value: l.name, label: l.name }))];
+        const current = options.find(o => o.value === literal) ?? null;
+        return (
+            <JjSelect options={options as any} value={current} placeholder="Select a literal"
+                      onChange={(opt: any) => write(opt ? opt.value : '')} />
+        );
+    }
+    if (kind === 'boolean') {
+        const on = literal.trim().toLowerCase() === 'true';
+        const label = literal.trim() ? (on ? 'true' : 'false') : 'not set';
+        return (
+            <div className="jj-toggle-row" onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button[role="switch"]')) return;
+                write(on ? 'false' : 'true');
+            }}>
+                <span className="jj-toggle-row__label">{label}</span>
+                <Toggle checked={on} onChange={(checked: boolean) => write(checked ? 'true' : 'false')} size="xs" />
+            </div>
+        );
+    }
+    if (kind === 'integer' || kind === 'decimal') {
+        return (
+            <Input key={kind} type={'number'} {...({ step: kind === 'integer' ? 1 : 'any' } as any)}
+                   getter={() => literal}
+                   setter={(v: any) => write(v === undefined || v === null ? '' : String(v))} />
+        );
+    }
+    return <Input data={data} field={'defaultValueLiteral'} type={'text'} />;
 }
 
 // Multiplicity — segmented control (design §7, arco 3 passo B). Sostituisce i due stepper

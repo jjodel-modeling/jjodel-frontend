@@ -5,6 +5,7 @@ import {
     describeAttributes,
     writeAttributeDefaults,
     canHaveDefault,
+    defaultValueKind,
     type SeedAttribute,
 } from '../defaultValueSeed';
 
@@ -37,6 +38,20 @@ describe('computeAttributeDefaults', () => {
     it('skips an empty literal', () => {
         expect(computeAttributeDefaults([attr({ defaultValueLiteral: '' })])).toEqual([]);
         expect(computeAttributeDefaults([attr({ defaultValueLiteral: '   ' })])).toEqual([]);
+    });
+});
+
+describe('defaultValueKind', () => {
+    it('picks the form control kind from the attribute type', () => {
+        expect(defaultValueKind('Color', true)).toBe('enum');
+        expect(defaultValueKind('EBoolean', false)).toBe('boolean');
+        expect(defaultValueKind('EInt', false)).toBe('integer');
+        expect(defaultValueKind('ELong', false)).toBe('integer');
+        expect(defaultValueKind('EDouble', false)).toBe('decimal');
+        expect(defaultValueKind('EFloat', false)).toBe('decimal');
+        expect(defaultValueKind('EString', false)).toBe('text');
+        expect(defaultValueKind('EDate', false)).toBe('text');
+        expect(defaultValueKind(undefined, false)).toBe('text');
     });
 });
 
