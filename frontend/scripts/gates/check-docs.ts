@@ -5,9 +5,11 @@
  * because one run must give the whole picture. Exit code is non-zero if at
  * least one fails. Warnings never fail the run.
  *
- * Check A — the entry-format block in CLAUDE.md §21.2 and docs/PROTOCOL.md P9
- *           is byte-identical. That identity was declared a critical constraint
- *           but was until now guaranteed only by a hand-run diff.
+ * Check A — the entry-format block lives once, inside docs/PROTOCOL.md P9. A copy
+ *           in CLAUDE.md is no longer required, and when one is there it must be
+ *           byte-identical to P9. Until RC-67 (2026-12-15) the block had a twin in
+ *           CLAUDE.md §21.2 and this check required both; the twin left the root
+ *           file, and a copy brought back must not drift.
  *
  * Check B — entries in docs/claude-code-log.md AND in the lane inboxes under
  *           docs/log-inbox/ dated on or after the threshold carry the fields of
@@ -71,6 +73,9 @@ const PROMPTS_DIR = resolve(REPO, 'docs/prompts');
  */
 const BLOCK_START = '## YYYY-MM-DD — type: short description';
 const BLOCK_END = '**Prompt document name**: YYYY-MM-DD HH:mm';
+/** The clause that owns the block, and any clause heading that closes it. */
+const P9_HEADING = /^## P9 /;
+const CLAUSE_HEADING = /^## P\d+ /;
 
 interface Problem {
     file: string;
@@ -158,62 +163,57 @@ function extractBlock(text: string): Extraction {
 
 function checkBlockIdentity(): CheckOutcome {
     const out: CheckOutcome = {
-        name: 'A — entry-format block identity (CLAUDE.md §21.2 vs docs/PROTOCOL.md P9)',
+        name: 'A — entry-format block once, inside docs/PROTOCOL.md P9; a copy in CLAUDE.md only if identical',
         ok: true,
         lines: [],
         problems: [],
         warnings: [],
     };
+    const fail = (file: string, found: string, allowed: string, message: string): void => {
+        out.ok = false;
+        out.problems.push({ file, entry: '(template block)', field: BLOCK_START, found, allowed, message });
+    };
 
-    const a = extractBlock(read(CLAUDE_MD));
-    const b = extractBlock(read(PROTOCOL_MD));
-
-    for (const [path, ex] of [[CLAUDE_MD, a], [PROTOCOL_MD, b]] as Array<[string, Extraction]>) {
-        if (ex.error) {
-            out.ok = false;
-            out.problems.push({
-                file: rel(path),
-                entry: '(block extraction)',
-                field: BLOCK_START,
-                found: ex.error,
-                allowed: 'exactly one start anchor, a matching end anchor, and a non-empty block',
-                message: `cannot extract the template block from ${rel(path)}: ${ex.error}`,
-            });
+    const protocol = read(PROTOCOL_MD);
+    const b = extractBlock(protocol);
+    if (b.error) {
+        fail(rel(PROTOCOL_MD), b.error, 'exactly one start anchor, a matching end anchor, and a non-empty block',
+            `cannot extract the template block from ${rel(PROTOCOL_MD)}: ${b.error}`);
+    } else {
+        const lines = protocol.split('\n');
+        const p9 = lines.findIndex((l) => P9_HEADING.test(l));
+        let next = lines.length;
+        for (let i = p9 + 1; p9 !== -1 && i < lines.length; i++) {
+            if (CLAUSE_HEADING.test(lines[i])) {
+                next = i;
+                break;
+            }
+        }
+        const inside = p9 !== -1 && b.startLine - 1 > p9 && b.endLine - 1 < next;
+        if (!inside) {
+            fail(rel(PROTOCOL_MD), `block at lines ${b.startLine}-${b.endLine}, P9 ${p9 === -1 ? 'not found' : `at lines ${p9 + 1}-${next}`}`,
+                'the block inside the clause headed `## P9 `', 'the template block is not inside P9 of docs/PROTOCOL.md');
         } else {
             out.lines.push(
-                `    ${rel(path)}: lines ${ex.startLine}-${ex.endLine}, ` +
-                `${ex.block!.split('\n').length} line(s), ${Buffer.byteLength(ex.block!, 'utf8')} bytes`,
+                `    ${rel(PROTOCOL_MD)}: lines ${b.startLine}-${b.endLine}, inside P9 (lines ${p9 + 1}-${next}), ` +
+                `${Buffer.byteLength(b.block!, 'utf8')} bytes`,
             );
         }
     }
 
-    if (!a.block || !b.block) return out;
-
-    if (a.block === b.block) {
-        out.lines.push('    identical, byte for byte');
-        return out;
-    }
-
-    out.ok = false;
-    const al = a.block.split('\n');
-    const bl = b.block.split('\n');
-    const diffs: string[] = [];
-    for (let i = 0; i < Math.max(al.length, bl.length); i++) {
-        if (al[i] !== bl[i]) {
-            diffs.push(`      line ${i + 1}:`);
-            diffs.push(`        CLAUDE.md   : ${al[i] === undefined ? '(missing)' : JSON.stringify(al[i])}`);
-            diffs.push(`        PROTOCOL.md : ${bl[i] === undefined ? '(missing)' : JSON.stringify(bl[i])}`);
+    const claude = read(CLAUDE_MD);
+    const copies = claude.split('\n').filter((l) => l === BLOCK_START).length;
+    if (copies > 0) {
+        const a = extractBlock(claude);
+        if (a.error || !b.block || a.block !== b.block) {
+            fail(rel(CLAUDE_MD), a.error ?? 'a copy that differs from P9', 'no copy, or one byte-identical to docs/PROTOCOL.md P9 (RC-67)',
+                'CLAUDE.md holds a copy of the template block that is not P9 byte for byte');
+        } else {
+            out.lines.push(`    ${rel(CLAUDE_MD)}: a byte-identical copy`);
         }
+    } else {
+        out.lines.push(`    ${rel(CLAUDE_MD)}: no copy`);
     }
-    out.problems.push({
-        file: `${rel(CLAUDE_MD)} vs ${rel(PROTOCOL_MD)}`,
-        entry: '(template block)',
-        field: 'entry-format block',
-        found: `${diffs.length > 0 ? 'differing lines listed below' : 'blocks differ'}`,
-        allowed: 'the two blocks must be byte-identical',
-        message: 'the template block diverged between CLAUDE.md and docs/PROTOCOL.md',
-    });
-    out.lines.push(...diffs);
     return out;
 }
 
