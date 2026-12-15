@@ -43,6 +43,9 @@ import SimNodeRunState from '../sim/SimNodeRunState';
 import { entityLetter } from '../../../common/entityMeta';
 import { isNotationGlyph, metaclassColoringVars, resolveMetaclassColoring } from '../../../view/viewPoint/metaclassPalette';
 import { store, LPointerTargetable } from '../../../joiner';
+import type { LModel } from '../../../joiner';
+import { modelIdOfObject } from '../../abstract/tabs/instanceManagerModel';
+import { requestManagerReveal } from '../../abstract/tabs/managerReveal';
 import {
     resolveInstanceNodeStyle,
     instanceNodeChrome,
@@ -346,9 +349,49 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
 
     // ── Header name editing ──────────────────────────────────────────
 
-    const handleDoubleClick = useCallback(() => {
-        setEditing(true);
+    // #240: a double-click on the node opens the Data manager on this object. Rename
+    // stays where it already was, a click on the header of a selected node; a double-
+    // click on an unselected node passes through that state on its second click, so
+    // the edit is dropped here before the manager opens. Attribute rows keep their own
+    // double-click (inline value edit), and the gesture inside an input is the input's.
+    // A click on a selected header still starts the rename, but only once no second
+    // click has followed: started at once, the input lands under the pointer before
+    // the double-click does, and the double-click reads as a gesture inside the input.
+    const renameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelPendingRename = useCallback(() => {
+        if (renameTimer.current) clearTimeout(renameTimer.current);
+        renameTimer.current = null;
     }, []);
+    useEffect(() => cancelPendingRename, [cancelPendingRename]);
+    const handleHeaderClick = useCallback((e: React.MouseEvent) => {
+        cancelPendingRename();
+        if (!selected || editing || e.detail > 1) return;
+        renameTimer.current = setTimeout(() => { renameTimer.current = null; setEditing(true); }, 300);
+    }, [selected, editing, cancelPendingRename]);
+
+    const handleDoubleClick = useCallback((e: React.MouseEvent) => {
+        const target = e.target as HTMLElement | null;
+        // The IR branch (#240, viewpoint nodes) excludes the same way: its compartments, a
+        // label that edits an attribute, and its buttons (expand chip) own their gestures.
+        if (target?.closest('.mm-object__compartment, .ir-compartment, .ir-label--edits-feature, input, textarea, select, button')) return;
+        cancelPendingRename();
+        setEditing(false);
+        setName(lastCommittedName.current);
+        const objectId = simObjectId;
+        if (typeof objectId !== 'string') return;
+        const modelId = modelIdOfObject((store.getState() as { idlookup?: Record<string, any> }).idlookup ?? {}, objectId);
+        if (!modelId) return;
+        try {
+            const lm = LPointerTargetable.fromPointer(modelId) as LModel;
+            if (!lm) return;
+            requestManagerReveal(modelId, objectId);
+            // Loaded on the gesture, not at module scope: the node suites mock `joiner`, and
+            // DockManager's static imports reach exports those mocks do not carry.
+            void import('../../abstract/DockManager').then(m => m.default.openManager(lm));
+        } catch (err) {
+            console.warn('[ObjectNode] Data manager: model not resolvable', modelId, err);
+        }
+    }, [simObjectId, cancelPendingRename]);
 
     const commitName = useCallback(() => {
         setEditing(false);
@@ -946,6 +989,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
             <div
                 className={`mm-node mm-object ${selected ? 'selected' : ''}${isProblemHighlighted ? ' mm-object--problem-highlighted' : ''} ${hlClass} ir-view-${irResolution.compiled.viewId}${canResize ? ' ir-resizable' : ''}${hasExplicitSize ? ' ir-sized' : ''}${isSimActiveNode ? ' sim-active' : ''}${isSimActiveNode && derivedView ? ' sim-active--derived' : ''}`}
                 data-viewid={irResolution.compiled.viewId}
+                onDoubleClick={handleDoubleClick}
             >
                 {isNodeResizable('objectNode', canResize) && (
                     <NodeResizer
@@ -967,6 +1011,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
                     onInspectFeature={openInspectorByFeatureName}
                     renderRowValue={renderRowValue}
                     collapsed={collapsedLook}
+                    selected={!!selected}
                     // R-VP-50: a node its derived notation draws as a glyph (bar, disc, bull's-eye) is not coloured.
                     colorOverride={metaclassColor && !isNotationGlyph(irResolution.compiled.ir) ? metaclassColor : undefined}
                     barOrientation={barOrientation}
@@ -1195,7 +1240,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
             <div
                 className={`mm-node mm-object mm-object--pill ${selected ? 'selected' : ''}${isProblemHighlighted ? ' mm-object--problem-highlighted' : ''} ${hlClass}${isSimActiveNode ? ' sim-active' : ''}`}
                 onDoubleClick={handleDoubleClick}
-                onClick={() => { if (selected && !editing) setEditing(true); }}
+                onClick={handleHeaderClick}
                 style={metaclassColor ? metaclassColoringVars(metaclassColor) as React.CSSProperties : undefined}
             >
                 <DynamicHandles nodeId={id} />
@@ -1248,6 +1293,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
         <>
         <div
             className={`mm-node mm-object ${selected ? 'selected' : ''} ${isOrphan ? 'mm-object--orphan' : ''}${notRendered ? ' mm-object--not-rendered' : ''}${isProblemHighlighted ? ' mm-object--problem-highlighted' : ''} ${hlClass}${isSimActiveNode ? ' sim-active' : ''}`}
+            onDoubleClick={handleDoubleClick}
             data-type-display={style.typeDisplay}
             data-header-fill={style.headerFill ? 'true' : 'false'}
             style={{
@@ -1287,8 +1333,7 @@ function ObjectNode({ id, data, selected }: NodeProps<ObjectNodeType>) {
                     TYPE is presented is what `typeDisplay` changes. */}
                 <div
                     className="mm-node__header mm-object__header"
-                    onDoubleClick={handleDoubleClick}
-                    onClick={() => { if (selected && !editing) setEditing(true); }}
+                    onClick={handleHeaderClick}
                 >
                     {editing ? (
                         <input
