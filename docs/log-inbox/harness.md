@@ -402,3 +402,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Patch applied clean on c31f381c7; four Claude launches confirmed, the fifth `launch` is the node direct-run worker. 11 compact tests (patch 3 + 8); 10 of 10 mutants killed, a first fresh-ordering mutant equivalent. Gates: typecheck:scripts 0, check:scripts 0, scripts tests 1560 in 50. compact.json not created, kit not committed.
 **Prompt document name**: 2026-12-15 16:45
+
+## 2026-12-15 — merge: harness-compact-profile into alfonso-frontend-jjtl (P-2026-12-15-2221)
+**Prompt**: `claude_2026-12-15_2221_prompt_merge_harness-compact-profile.md`, a direct merge by `lane-run merge --direct`, no session: `harness-compact-profile` at `4801eaf14` into `alfonso-frontend-jjtl`, merge base `d5af37393`, 3 commits on the branch side.
+**Files touched**: merge `7c4f17a49`: 6 files from the branch side (`docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1645_prompt_harness_compact_profile.md`, `frontend/scripts/hooks/__tests__/laneRunRouting.test.ts`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `7c4f17a49` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1482 tests in 41 files, scope scripts, 0 red at import, hooks 1100; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change
+**Notes**: Rollback tag `pre-harness-compact-profile` on `d5af37393` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2221/result.json`.
+**Prompt document name**: 2026-12-15 22:21
