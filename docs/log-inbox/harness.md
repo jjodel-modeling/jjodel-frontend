@@ -376,3 +376,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: 7 files, all in DOVE. 12 tests; 25 of 25 mutants killed, config-blob mutant equivalent (the frontend/ tree holds it). Under RC-25: docs/log-inbox/ keyed against the prompt's list (laneTracking.test.ts:574 reads it), day, tree, branch, nuXmv and env keyed. Full vitest once: requiredRepeats red on the tip (open ticket), dcnToEsm 2 timeouts at load 22.6, green alone. Context-ceiling continuation of session 70014e13.
 **Prompt document name**: 2026-12-15 15:30
+
+## 2026-12-15 — merge: harness-suite-cache into alfonso-frontend-jjtl (P-2026-12-15-1610)
+**Prompt**: `claude_2026-12-15_1610_prompt_merge_harness-suite-cache.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md`, go-ahead given): `harness-suite-cache` at `c11313d98` into `alfonso-frontend-jjtl`, merge base `d28186bd3`, 3 commits on the branch side.
+**Files touched**: merge `2edd931eb`: 7 files from the branch side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1530_prompt_harness_before_suite_cache.md`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `2edd931eb`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scope scripts 1471 tests in 41 files, 0 red (tip 1459 in 40, 3 files red by timeout); hooks 1089 in 31 (tip 1077); build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change
+**Notes**: Rollback tag `pre-harness-suite-cache` on `1fc3d5181` (RC-31). Union: `docs/log-inbox/harness.md`, trunk's 1507 entry then branch's 1530 entry. Probes all as expected (RC-63 once, RC-64 none). Untracked `.agents/` and `.codex/` appeared at 16:31 during the vitest run; left untouched.
+**Prompt document name**: 2026-12-15 16:10
