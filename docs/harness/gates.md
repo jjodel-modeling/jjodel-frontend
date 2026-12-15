@@ -234,6 +234,58 @@ Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/_
   the line says a decision row decides (the shape of RC-59's tier trial). Inside a Claude Code session
   (`CLAUDECODE=1` or `JJODEL_LANE_LOG`) neither pushes (RC-19).
 
+## Before-suite cache (RC-63, P-2026-12-15-1530)
+
+Amends RC-59: in the `direct-run` worker the receiving tip's red files may come from a cached record instead of
+a live before-suite. The incoming suite, the after-suite, the RC-59 comparison and the RC-61 rerun are unchanged.
+Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
+
+- **What tests read outside `frontend/`** (survey of 2026-12-15, the reason for the key):
+  `scripts/gates/__tests__/decisionsQuery.test.ts:279` and `docsDigest.test.ts:222` read `docs/decisions.md`;
+  `scripts/hooks/__tests__/laneTracking.test.ts:120-121,297,574` read `docs/harness/fronts.json`, the board
+  config and every `docs/log-inbox/*.md`; `agentModels.test.ts:16,153,161` read `.claude/settings.json`, the
+  agents and the skills; `jjel-path-parity.test.ts:48` resolves the repo root; the hook tests run with the repo
+  root as cwd (`hookRunner.ts:17`), and `bash-guard` reads the live tree's git state (`MERGE_HEAD`,
+  `CHERRY_PICK_HEAD`, `REVERT_HEAD`), which is fixed at before-suite time because the worker merges after it.
+  The oracle tests `skipIf` the nuXmv binary is absent (`counterexample.test.ts:34`). No test found reads
+  `docs/prompts/`, the prompt log, its archive or `docs/sessioni/` (patterns `prompts|claude-code-log|sessioni`
+  next to a repo-root, `import.meta`, `__dirname` or `process.cwd()` path, 759 test files: 0 hits), the
+  network (the `gh` of `autoIntake` is stubbed) or the history of the live `.git`.
+- **The key.** A sha256 over: the tree shas of every root entry of the receiving tip, and of every entry of
+  `docs/` except `docs/prompts/`, `docs/claude-code-log.md`, `docs/claude-code-log-archive.md` and
+  `docs/sessioni/`; the scope (`full` or `scripts`); the tree path and the checked-out branch; the day (the
+  clock, at day granularity); the engine (`process.version`, the version in
+  `frontend/node_modules/vitest/package.json`, the nuXmv binary of `NUXMV` or `~/.local/bin/nuXmv` by size and
+  mtime); the blob of `frontend/vitest.config.ts`; the hash of the environment variables matching
+  `JJODEL_`, `NUXMV`, `OL_`, `OPSEM_`, `TLM_`, `NODE_`, `TZ`, `LANG`, `LC_`, `VITEST`, `CI`, minus the per-lane
+  `JJODEL_LANE_LOG`, `JJODEL_LANE_LOG_FROM`, `LANE_RUN_LOCK_HOLDER` (names recorded, values never). The tip sha
+  is recorded, not keyed: a prompt commit changes it and nothing a test reads. `docs/log-inbox/` is keyed, so
+  a log entry committed on the trunk changes the key.
+- **Fenced, not keyed.** A tree that is not its commit (a tracked change or an untracked file outside the
+  unkeyed paths), or a gitignored `*.test.ts` under `frontend/src` or `frontend/scripts`, runs the before-suite
+  live: `before.cache` is `off: <reason>` and nothing is written. `merge --direct` already refuses a dirty tree,
+  so the ignored test file is the fence that can fire.
+- **Hit and miss.** A record `~/.jjodel-lanes/board/suite-cache/<key>.json` is a hit only when it parses, is
+  marked complete (written whole after a run that ended) and holds every test file the scope expects; it is
+  copied as `vitest-before.json`. Anything else is a miss: the before-suite runs live and the record is written.
+- **Never under load.** A run whose 1-minute load at its start or end was above `MAX_LOAD` (20), or could not be
+  read, is not written (`not-written: load`): its reds may be load artefacts, and every later merge would inherit
+  them as already red. A run missing an expected file is `not-written: incomplete`. The end reading uses
+  `readLoad.peek()`, so the RC-61 readings keep their order.
+- **Live check.** On a hit one draw in 4, one in 10 after 20 `agree` lines in `checks.jsonl`, never zero, runs
+  the before-suite live anyway (`randomInt`; `LANE_RUN_SUITE_CHECK_DRAW=always|never` fixes it in tests, as
+  RC-58's `LANE_RUN_CACHE_DRAW`). It compares the red state and the test count of every file and appends
+  `{ at, promptId, key, from, outcome, files, load }` to `~/.jjodel-lanes/board/suite-cache/checks.jsonl`:
+  `agree`; `differ` at load 20 or less, which deletes the record and prints one `suite-cache:` warning line;
+  `inconclusive` under load. The live result is used whenever the check ran. A deleted record is rewritten by
+  the next miss.
+- **Housekeeping and flag.** Records older than 14 days (by their `at`) go at write time.
+  `merge --direct --no-suite-cache` forces a live before-suite and writes nothing; without `--direct` it is
+  refused. `lane-run status --all` is unchanged.
+- **result.json.** `before`: `{ cache, key, written, load: { start, end } }`, `cache` one of `hit`, `miss`,
+  `not-written: load`, `not-written: incomplete`, `off: <reason>`; on a hit also `from` (the Prompt-ID that wrote
+  the record), `at` and `check` (`null`, or `{ outcome, rate, files }`). `load` keeps its RC-61 shape.
+
 ## Rule triggers (B4, P-2026-10-18-1420)
 
 - `docs/harness/rule-triggers.json`, schema 1: entries `{ glob, docs, why }`, a doc being `<repo path>[#<heading fragment>]`; one entry per nested `CLAUDE.md`, glob `<its directory>/**`. The root `CLAUDE.md` has none (it loads by itself).

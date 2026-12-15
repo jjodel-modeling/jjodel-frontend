@@ -247,7 +247,7 @@
  *                frontend/scripts/smoke/_tmp_lane_vite_<port>.config.ts, written
  *                when absent in the shape of the chat's _tmp_chat_vite configs.
  *   merge <branch> --into <trunk> [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
- *                (--direct also takes [--rerun-max-load <n>] [--rerun-wait <minutes>], RC-61)
+ *                (--direct also takes [--rerun-max-load <n>] [--rerun-wait <minutes>], RC-61, and [--no-suite-cache], RC-63)
  *   merge --trunk-into <branch> [--from <trunk>] [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
  *                run from the worktree of the side that receives the merge (the
  *                trunk; the branch for --trunk-into, RC-14).
@@ -365,6 +365,24 @@
  *                wait ran out); `load` the readings of the before- and
  *                after-suite; `failures` each failing test of before, after and
  *                rerun classed timeout or assertion, information only.
+ *                Before-suite cache (RC-63): the key is a hash, from git objects
+ *                of the receiving tip, of every root entry and of docs/ minus
+ *                docs/prompts/, docs/claude-code-log.md, its archive and
+ *                docs/sessioni/, with the scope, the tree path and branch, the
+ *                day, node, vitest and the nuXmv binary, the vitest config blob
+ *                and the hash of the environment knobs tests read. A complete
+ *                record in ~/.jjodel-lanes/board/suite-cache/<key>.json replaces
+ *                the before-suite (copied as vitest-before.json); a miss runs it
+ *                and writes the record unless the load at its start or end was
+ *                above 20 (`not-written: load`). A tree that is not its commit
+ *                (or holds an ignored test file) runs live, `off: <reason>`. One
+ *                hit in 4 (in 10 after 20 agreeing checks; LANE_RUN_SUITE_CHECK_DRAW
+ *                =always|never fixes it) runs live anyway and appends to
+ *                checks.jsonl: agree, differ at load <= 20 (record deleted, one
+ *                warning line) or inconclusive; the live result is used. Records
+ *                older than 14 days go at write time. --no-suite-cache (with
+ *                --direct) forces a live run. result.json `before` holds cache,
+ *                key, written, load (start, end) and, on a hit, from, at, check.
  *                Rotation (RC-57): every gate green, into the trunk, the merge
  *                commit's docs/claude-code-log.md above 40 entries, the worker
  *                runs `npm run log:rotate -- --fold --rotate --write` and commits
@@ -3299,12 +3317,13 @@ function parseMerge(rest) {
         '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait',
         '--rerun-max-load': 'rerunMaxLoad', '--rerun-wait': 'rerunWait',
     };
-    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push] [--rerun-max-load <n>] [--rerun-wait <minutes>]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
+    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push] [--rerun-max-load <n>] [--rerun-wait <minutes>] [--no-suite-cache]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--launch') o.launch = true;
         else if (a === '--direct') o.direct = true;
         else if (a === '--no-push') o.noPush = true;
+        else if (a === '--no-suite-cache') o.noSuiteCache = true;
         else if (a === '--governance-goahead') o.governanceGoahead = true;
         else if (a.startsWith('--governance-goahead=')) refuse('--governance-goahead takes no value; ' + usage);
         else if (a in valued) {
@@ -3320,6 +3339,8 @@ function parseMerge(rest) {
     o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
     // RC-61: the load-deferred rerun belongs to the direct worker only.
     if ((o.rerunMaxLoad !== undefined || o.rerunWait !== undefined) && !o.direct) refuse('--rerun-max-load and --rerun-wait take --direct: only the direct worker defers its rerun; ' + usage);
+    // RC-63: the before-suite cache belongs to the direct worker only.
+    if (o.noSuiteCache && !o.direct) refuse('--no-suite-cache takes --direct: only the direct worker caches its before-suite; ' + usage);
     if (o.rerunMaxLoad !== undefined && !(Number(o.rerunMaxLoad) > 0)) refuse('--rerun-max-load takes a positive number: ' + o.rerunMaxLoad);
     if (o.rerunWait !== undefined && !/^\d+$/.test(o.rerunWait)) refuse('--rerun-wait takes a whole number of minutes: ' + o.rerunWait);
     o.rerunPolicy = {
@@ -3943,6 +3964,7 @@ function mergeDirect({ o, m, id, when, file, parked, rel, values, direct, messag
         message: directMessage({ ...m, union: direct.union }, o, id, when, values, tag),
         push: pushPlan(o),
         rerunPolicy: o.rerunPolicy,
+        suiteCache: !o.noSuiteCache,
     };
     writeFileSync(join(f.dir, 'direct.json'), JSON.stringify(plan, null, 1) + '\n');
     closeSync(openSync(f.log, 'a'));
@@ -4016,10 +4038,11 @@ function loadReader() {
     const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
     const seq = stub === '' ? null : stub.split(',').map((x) => Number(x.trim()));
     let i = 0;
-    return () => {
-        const v = seq ? seq[Math.min(i++, seq.length - 1)] : loadavg()[0];
-        return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
-    };
+    const round = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+    const read = () => round(seq ? seq[Math.min(i++, seq.length - 1)] : loadavg()[0]);
+    // RC-63: the end of the before-suite reads the next value without taking it, so a stub keeps its RC-61 order.
+    read.peek = () => round(seq ? seq[Math.min(i, seq.length - 1)] : loadavg()[0]);
+    return read;
 }
 
 /** RC-57 rerun files that came back green, from a result.json `rerun` of either shape (the files before RC-61, an object after). */
@@ -4031,6 +4054,208 @@ function rerunGreenFiles(r) {
 /** RC-59: the test files that are red, a failed test or red at import, sorted. */
 function redFiles(files) {
     return Object.keys(files).filter((k) => files[k].failed > 0 || files[k].importRed).sort();
+}
+
+// ── the before-suite cache (RC-63) ──────────────────────────────────────────
+// A direct merge's before-suite measures the receiving tip. Its result is kept under
+// ~/.jjodel-lanes/board/suite-cache/<key>.json, the key computed from git objects of the tip
+// (never the working tree), and a later before-suite on the same key reuses it. Everything at
+// the root of the tip is keyed except the docs paths below, which no test reads (the lane's
+// survey of P-2026-12-15-1530, docs/harness/gates.md); docs/log-inbox/ is keyed because
+// laneTracking.test.ts reads every live inbox. The clock is keyed at the day, the engine by
+// node, vitest and the nuXmv binary the oracle tests look for, the environment by the variables
+// tests read as knobs.
+const SUITE_CACHE_UNKEYED = ['docs/prompts', 'docs/claude-code-log.md', 'docs/claude-code-log-archive.md', 'docs/sessioni'];
+// One live check a hit in SUITE_CHECK_RATE, one in SUITE_CHECK_RATE_LATE after SUITE_CHECK_TRUST agreeing checks.
+const SUITE_CHECK_RATE = 4;
+const SUITE_CHECK_RATE_LATE = 10;
+const SUITE_CHECK_TRUST = 20;
+const SUITE_CACHE_DAYS = 14;
+const SUITE_CACHE_ENV = /^(JJODEL_|NUXMV$|OL_|OPSEM_|TLM_|NODE_|TZ$|LANG$|LC_|VITEST|CI$)/;
+// Set per lane by launch (the lane's log, its offset, the lock holder): not knobs, never keyed.
+const SUITE_CACHE_ENV_PER_LANE = ['JJODEL_LANE_LOG', 'JJODEL_LANE_LOG_FROM', 'LANE_RUN_LOCK_HOLDER'];
+const suiteCacheDir = () => join(lanesRoot(), 'board', 'suite-cache');
+
+const unkeyed = (p) => SUITE_CACHE_UNKEYED.some((x) => p === x || p.startsWith(x + '/'));
+
+/**
+ * The key of the before-suite of `top` at its HEAD, with its parts; null and the reason when
+ * the working tree is not the commit (a tracked change, an untracked file under a keyed path,
+ * an ignored test file vitest would pick up).
+ */
+function suiteCacheKey(top, scope) {
+    const status = nonEmpty(git(top, ['status', '--porcelain', '--untracked-files=all']).out).map((l) => l.slice(3).replace(/^.* -> /, ''));
+    const dirty = status.filter((p) => !unkeyed(p));
+    if (dirty.length) return { key: null, reason: 'the tree is not its commit: ' + dirty.slice(0, 3).join(', ') };
+    const ignoredTests = nonEmpty(git(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', 'frontend/src', 'frontend/scripts']).out).filter((p) => /\.test\.tsx?$/.test(p));
+    if (ignoredTests.length) return { key: null, reason: 'ignored test files on disk: ' + ignoredTests.slice(0, 3).join(', ') };
+    const tip = git(top, ['rev-parse', 'HEAD']).out.trim();
+    const entries = (rev, prefix) => nonEmpty(git(top, ['ls-tree', rev]).out).map((l) => {
+        const [meta, name] = l.split('\t');
+        return { path: prefix + name, sha: meta.split(' ')[2] };
+    });
+    const trees = entries(tip, '').filter((e) => e.path !== 'docs');
+    const hasDocs = git(top, ['cat-file', '-e', tip + ':docs'], [0, 1, 128]).status === 0;
+    if (hasDocs) trees.push(...entries(tip + ':docs', 'docs/').filter((e) => !unkeyed(e.path)));
+    const config = git(top, ['rev-parse', '--verify', '--quiet', tip + ':frontend/vitest.config.ts'], [0, 1, 128]);
+    const vitestPkg = join(top, 'frontend', 'node_modules', 'vitest', 'package.json');
+    let vitestVersion = null;
+    try {
+        vitestVersion = JSON.parse(readFileSync(vitestPkg, 'utf8')).version || null;
+    } catch {
+        vitestVersion = null;
+    }
+    const nuxmv = process.env.NUXMV || join(homedir(), '.local', 'bin', 'nuXmv');
+    const nuxmvStat = existsSync(nuxmv) ? statSync(nuxmv) : null;
+    // The values are keyed by their hash only: result.json and the record carry the names, never a value.
+    const envNames = Object.keys(process.env).filter((k) => SUITE_CACHE_ENV.test(k) && !SUITE_CACHE_ENV_PER_LANE.includes(k)).sort();
+    const env = { names: envNames, sha: createHash('sha256').update(JSON.stringify(envNames.map((k) => [k, process.env[k]]))).digest('hex').slice(0, 16) };
+    const branch = git(top, ['symbolic-ref', '--quiet', '--short', 'HEAD'], [0, 1, 128]).out.trim() || null;
+    const parts = {
+        tree: top, branch, tip, scope, day: stamp(clock()).date,
+        trees: trees.sort((a, b) => (a.path < b.path ? -1 : 1)).map((e) => e.path + ' ' + e.sha),
+        config: config.status === 0 ? config.out.trim() : null,
+        engine: { node: process.version, vitest: vitestVersion, nuxmv: nuxmvStat ? nuxmvStat.size + ' ' + Math.round(nuxmvStat.mtimeMs) : null },
+        env,
+    };
+    // The tip itself is recorded, not keyed: a prompt commit changes it and nothing a test reads.
+    const { tip: _tip, ...keyed } = parts;
+    return { key: createHash('sha256').update(JSON.stringify(keyed)).digest('hex').slice(0, 40), parts };
+}
+
+/** The test files a complete before-suite must hold: the scripts scope's list, else the tracked files of vitest's include. */
+function suiteExpectedFiles(top, scope) {
+    if (scope === 'scripts') return scriptsTests(top);
+    return nonEmpty(git(top, ['ls-files', '--', 'frontend/src', 'frontend/scripts/gates', 'frontend/scripts/hooks']).out)
+        .filter((p) => /^frontend\/(src\/.*\/__tests__\/.*|scripts\/(gates|hooks)\/__tests__\/.*)\.test\.ts$/.test(p) && !/\.perf\.test\.ts$/.test(p))
+        .map((p) => p.slice('frontend/'.length))
+        .sort();
+}
+
+/** A cached record, or null when absent, unreadable or incomplete (written whole, the run ended, every expected file in it). */
+function readSuiteRecord(key, expectedFiles) {
+    const p = join(suiteCacheDir(), key + '.json');
+    if (!existsSync(p)) return null;
+    try {
+        const r = JSON.parse(readFileSync(p, 'utf8'));
+        if (r.version !== 1 || r.key !== key || r.complete !== true || typeof r.report !== 'string' || !r.files || typeof r.files !== 'object') return null;
+        const report = JSON.parse(r.report);
+        if (!Array.isArray(report.testResults)) return null;
+        if (!expectedFiles.every((x) => r.files[x])) return null;
+        return r;
+    } catch {
+        return null;
+    }
+}
+
+/** Records older than SUITE_CACHE_DAYS (by their `at`, else unreadable) go, at write time. */
+function pruneSuiteCache(now) {
+    const dir = suiteCacheDir();
+    if (!existsSync(dir)) return;
+    for (const n of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+        const p = join(dir, n);
+        let at = NaN;
+        try {
+            at = Date.parse(JSON.parse(readFileSync(p, 'utf8')).at);
+        } catch {
+            at = NaN;
+        }
+        if (!Number.isFinite(at) || now.getTime() - at > SUITE_CACHE_DAYS * 86400000) rmSync(p, { force: true });
+    }
+}
+
+/** The draw of a live check on a hit: one in 4, one in 10 after 20 agreeing checks; LANE_RUN_SUITE_CHECK_DRAW=always|never fixes it (the tests). */
+function suiteCheckDraw() {
+    const fixed = process.env.LANE_RUN_SUITE_CHECK_DRAW;
+    if (fixed === 'always') return { drawn: true, rate: null };
+    if (fixed === 'never') return { drawn: false, rate: null };
+    const p = join(suiteCacheDir(), 'checks.jsonl');
+    const agreeing = existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter((l) => l.includes('"outcome":"agree"')).length : 0;
+    const rate = agreeing >= SUITE_CHECK_TRUST ? SUITE_CHECK_RATE_LATE : SUITE_CHECK_RATE;
+    return { drawn: randomInt(rate) === 0, rate };
+}
+
+/** The files whose red state or test count differ between two before-suites, sorted. */
+function suiteDifference(cached, live) {
+    const keys = [...new Set([...Object.keys(cached), ...Object.keys(live)])].sort();
+    const red = (x) => Boolean(x && (x.failed > 0 || x.importRed));
+    return keys.filter((k) => !cached[k] || !live[k] || cached[k].tests !== live[k].tests || red(cached[k]) !== red(live[k]));
+}
+
+/**
+ * RC-63: the before-suite of a direct merge, from the cache or live. `live` runs it and
+ * returns its files, `parse` reads a report; res.before records what happened: cache `hit`,
+ * `miss`, `not-written: load` (start or end above MAX_LOAD), `not-written: incomplete`, or
+ * `off: <reason>` (--no-suite-cache, a tree that is not its commit), with the key, the load
+ * and, on a drawn hit, the live check. A live check that differs at load <= MAX_LOAD deletes
+ * the record; under load it is inconclusive; either way the live result is used.
+ */
+function beforeSuite(plan, res, f, readLoad, live, parse, id) {
+    const report = join(f.dir, 'vitest-before.json');
+    const b = { cache: null, key: null, written: false, load: { start: res.load.before, end: null } };
+    res.before = b;
+    if (plan.suiteCache === false) b.cache = 'off: --no-suite-cache';
+    else {
+        let k;
+        try {
+            k = suiteCacheKey(plan.top, res.scope);
+        } catch (err) {
+            k = { key: null, reason: 'no key: ' + (err && err.message ? err.message : String(err)) };
+        }
+        if (k.key) {
+            b.key = k.key;
+            b.parts = k.parts;
+        } else b.cache = 'off: ' + k.reason;
+    }
+    const expectedFiles = b.key ? suiteExpectedFiles(plan.top, res.scope) : [];
+    const recordPath = b.key ? join(suiteCacheDir(), b.key + '.json') : null;
+    const rec = b.key ? readSuiteRecord(b.key, expectedFiles) : null;
+    if (rec) {
+        Object.assign(b, { cache: 'hit', from: rec.promptId, at: rec.at, check: null });
+        writeFileSync(report, rec.report);
+        const cached = parse(report);
+        const draw = suiteCheckDraw();
+        if (!draw.drawn) return cached;
+        const files = live();
+        b.load.end = readLoad.peek();
+        const differ = suiteDifference(cached, files);
+        const low = [b.load.start, b.load.end].every((x) => x !== null && x <= MAX_LOAD);
+        const outcome = differ.length === 0 ? 'agree' : low ? 'differ' : 'inconclusive';
+        b.check = { outcome, rate: draw.rate, files: differ.slice(0, 20) };
+        mkdirSync(suiteCacheDir(), { recursive: true });
+        appendFileSync(join(suiteCacheDir(), 'checks.jsonl'), JSON.stringify({
+            at: clock().toISOString(), promptId: id, key: b.key, from: rec.promptId, outcome, files: differ.slice(0, 20), load: b.load,
+        }) + '\n');
+        if (outcome === 'differ') {
+            rmSync(recordPath, { force: true });
+            b.deleted = true;
+            const line = 'suite-cache: the live check differs from the record of ' + rec.promptId + ' on ' + differ.slice(0, 5).join(', ') + '; record ' + b.key + ' deleted, the live result used';
+            b.warning = line;
+            console.log(JSON.stringify({ type: 'system', subtype: 'suite-cache', prompt_id: id, warning: line }));
+        }
+        return files;
+    }
+    if (b.key) b.cache = 'miss';
+    const files = live();
+    b.load.end = readLoad.peek();
+    if (!b.key) return files;
+    if ([b.load.start, b.load.end].some((x) => x === null || x > MAX_LOAD)) {
+        b.cache = 'not-written: load';
+        return files;
+    }
+    if (!existsSync(report) || expectedFiles.some((x) => !files[x])) {
+        b.cache = 'not-written: incomplete';
+        return files;
+    }
+    const now = clock();
+    pruneSuiteCache(now);
+    mkdirSync(suiteCacheDir(), { recursive: true });
+    writeJson(recordPath, {
+        version: 1, key: b.key, promptId: id, at: now.toISOString(), scope: res.scope, parts: b.parts, load: b.load,
+        complete: true, files, report: readFileSync(report, 'utf8'),
+    });
+    b.written = true;
+    return files;
 }
 
 /**
@@ -4483,6 +4708,7 @@ async function directRun(idArg) {
         reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
         scope: null, reds: { vitest: null, checkDocs: null },
         load: { before: null, afterStart: null, afterEnd: null }, failures: { before: null, after: null, rerun: null },
+        before: null,
     };
     const readLoad = loadReader();
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
@@ -4519,7 +4745,8 @@ async function directRun(idArg) {
         const typesBefore = typeErrors(run('typecheck-before', frontend, ['run', 'typecheck']).text);
         // RC-61: the load the tip's reds are measured under, recorded, not gated.
         res.load.before = readLoad();
-        const expected = suite('before');
+        // RC-63: a complete record on the tip's key replaces the before-suite; one hit in 4 runs it live anyway.
+        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (report) => vitestFiles(report, frontend, testTimeout), id);
         // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
         const tipRed = redFiles(expected);
         res.failures.before = failuresOf(expected);
@@ -4725,6 +4952,8 @@ async function directRun(idArg) {
         '[' + id + '] direct merge of ' + (plan.mode === 'into' ? plan.branch + ' into ' + plan.trunk : plan.trunk + ' into ' + plan.branch) +
             (res.merge ? ': merge ' + res.merge.slice(0, 9) : ': no merge commit') + (res.tag ? ', rollback tag ' + res.tag : '') + '.',
         ...res.gates.map((g) => '- ' + g.name + ': ' + (g.ok ? 'ok' : 'RED') + ', ' + g.detail),
+        ...(res.before ? ['Before-suite: ' + (res.before.cache === 'hit' ? 'cache hit, the record of ' + res.before.from + (res.before.check ? '; live check ' + res.before.check.outcome : '') : res.before.cache) + '.'] : []),
+        ...(res.before && res.before.warning ? [res.before.warning + '.'] : []),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
         ...(res.rerun && res.rerun.deferred ? ['Rerun deferred under the RC-56 tree lock: load ' + res.rerun.load.afterStart + '/' + res.rerun.load.afterEnd +

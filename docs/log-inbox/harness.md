@@ -363,3 +363,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, git pre-commit hook, scripts tests, docs), no UI change
 **Notes**: Rollback tag `pre-harness-trunk-lock` on `8698b90da` (RC-31). Union: `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-1507/result.json`.
 **Prompt document name**: 2026-12-15 15:07
+
+## 2026-12-15 — feat: result cache for the direct merge's before-suite (P-2026-12-15-1530)
+**Prompt**: `claude_2026-12-15_1530_prompt_harness_before_suite_cache.md`: lever 1 of the report of P-2026-12-15-1350. Verify which paths outside `frontend/` tests read, key the before-suite on them from git objects, never write a run under load, live check 1 in 4 (1 in 10 after 20 agreeing), prune at 14 days, `merge --no-suite-cache`. RC-63.
+**Files touched**: `471c3fdca`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts` (new); docs commit: `docs/decisions.md` (RC-63), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 7 files, all in DOVE. 12 tests; 25 of 25 mutants killed, config-blob mutant equivalent (the frontend/ tree holds it). Under RC-25: docs/log-inbox/ keyed against the prompt's list (laneTracking.test.ts:574 reads it), day, tree, branch, nuXmv and env keyed. Full vitest once: requiredRepeats red on the tip (open ticket), dcnToEsm 2 timeouts at load 22.6, green alone. Context-ceiling continuation of session 70014e13.
+**Prompt document name**: 2026-12-15 15:30
