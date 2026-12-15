@@ -14,6 +14,7 @@ import { deriveBaseGrammar } from './baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar, INDENT_MARK } from './concreteGrammar';
 import type { EbnfPrintOptions } from './concreteGrammar';
 import { ebnfTokens, isEbnfRule, parseEbnf } from './ebnfParse';
+import { defaultFeatureName } from './pluralTable';
 import type { EbnfAttachment, EbnfComment, EbnfIssueCode, EbnfNode, EbnfQuoted, EbnfRule, EbnfSpan } from './ebnfParse';
 import type { FeatureBounds, TextAttribute, TextClass, TextEnumeration, TextMetamodel, TextReference } from './metamodel';
 import { classAncestors, classFeatures, isNameFeature } from './metamodel';
@@ -113,6 +114,10 @@ interface Occurrence {
     readonly index?: number;
     /** The offset of the assignment (R-TXT-122 locates its errors there). */
     readonly at?: number;
+    /** R-TXT-123: the rule of a bare non-terminal whose feature takes its default name. */
+    readonly dflt?: string;
+    /** R-TXT-123: the bindings the default writes out for the record search, kept when the name does not collide. */
+    readonly edits?: readonly TextEdit[];
 }
 
 /** A feature as the text shows it on a concrete class: R-TXT-1 order, the name apart. */
@@ -147,6 +152,16 @@ const children = (n: EbnfNode): readonly EbnfNode[] => {
 
 const commentsOf = (n: EbnfNode): readonly EbnfComment[] => n.comments ?? [];
 
+/**
+ * R-TXT-123 (P-2026-12-15-1235): the feature of a bare non-terminal of an object rule before its default name is known.
+ * The walk of a rule body stands each bare `X` in as `DEFAULT_FEAT+=X`, so `X {X}` pairs as `f+=X {f+=X}` does.
+ */
+const DEFAULT_FEAT = '\u0000default';
+
+/** `again` names the feature of `a`: the same name, or a bare non-terminal that takes it (`decls+=Decl {Decl}`). */
+const sameFeat = (a: Extract<EbnfNode, { t: 'assign' }>, again: Extract<EbnfNode, { t: 'assign' }>): boolean =>
+    again.feat === a.feat || again.feat === DEFAULT_FEAT;
+
 /** The item `x+=T` of a list printed with no parentheses, `"o" [x+=T {"s" x+=T}] "c"`; else undefined. */
 const bareListItem = (n: Extract<EbnfNode, { t: 'seq' }>): EbnfNode | undefined => {
     if (n.items.length !== 3) return undefined;
@@ -155,7 +170,7 @@ const bareListItem = (n: Extract<EbnfNode, { t: 'seq' }>): EbnfNode | undefined 
     const [item, rep] = body.item.items;
     if (item.t !== 'assign' || item.op !== '+=' || rep.t !== 'star' || rep.item.t !== 'seq' || rep.item.items.length !== 2) return undefined;
     const [sep, again] = rep.item.items;
-    return sep.t === 'quoted' && again.t === 'assign' && again.feat === item.feat ? item : undefined;
+    return sep.t === 'quoted' && again.t === 'assign' && sameFeat(item, again) ? item : undefined;
 };
 
 /**
@@ -166,7 +181,7 @@ const repeatOf = (a: EbnfNode, b: EbnfNode | undefined): Extract<EbnfNode, { t: 
     if (a.t !== 'assign' || a.op !== '+=' || b?.t !== 'star') return undefined;
     const r = b.item;
     const again = r.t === 'assign' ? r : r.t === 'seq' && r.items.length === 2 && r.items[0].t === 'quoted' && r.items[1].t === 'assign' ? r.items[1] : undefined;
-    if (!again || again.op !== '+=' || again.feat !== a.feat) return undefined;
+    if (!again || again.op !== '+=' || !sameFeat(a, again)) return undefined;
     const [x, y] = [a.item, again.item];
     const same = x.t === 'tok' ? y.t === 'tok' && y.terminal === x.terminal : x.t === 'rule' ? y.t === 'rule' && y.name === x.name : x.t === 'xref' && y.t === 'xref';
     return same ? again : undefined;
@@ -182,7 +197,7 @@ const sameValue = (x: EbnfNode, y: EbnfNode): boolean =>
  */
 const runRepeat = (items: readonly EbnfNode[], i: number): { a: Extract<EbnfNode, { t: 'assign' }>; star: EbnfNode; next: number } | undefined => {
     const alike = (x: EbnfNode, y: EbnfNode): boolean => (x.t === 'quoted' ? y.t === 'quoted' && y.text === x.text
-        : x.t === 'assign' && y.t === 'assign' && y.op === x.op && y.feat === x.feat && sameValue(x.item, y.item));
+        : x.t === 'assign' && y.t === 'assign' && y.op === x.op && sameFeat(x, y) && sameValue(x.item, y.item));
     for (let L = 2; i + L < items.length; L++) {
         const run = items.slice(i, i + L);
         if (!run.every(x => x.t === 'quoted' || x.t === 'assign')) return undefined;
@@ -301,6 +316,39 @@ export function legacyRequiredParts(text: string): string {
     };
     for (const r of parseEbnf(text).rules) walk(r.body, true);
     return chars.join('');
+}
+
+/** An edit of a text: the `del` characters at `at` replaced by `ins`. */
+interface TextEdit {
+    readonly at: number;
+    readonly del: number;
+    readonly ins: string;
+}
+
+/** The text with non-overlapping edits applied, and `back`, the offset in the text of an offset in the result. */
+function edited(text: string, edits: readonly TextEdit[]): { text: string; back: (offset: number) => number } {
+    if (!edits.length) return { text, back: o => o };
+    const es = [...edits].sort((a, b) => a.at - b.at);
+    const marks: { start: number; end: number; at: number; after: number }[] = [];
+    let out = '';
+    let from = 0;
+    for (const e of es) {
+        out += text.slice(from, e.at);
+        const start = out.length;
+        out += e.ins;
+        from = e.at + e.del;
+        marks.push({ start, end: out.length, at: e.at, after: from - out.length });
+    }
+    out += text.slice(from);
+    const back = (o: number): number => {
+        let r = o;
+        for (const m of marks) {
+            if (o < m.start) break;
+            r = o < m.end ? m.at : o + m.after;
+        }
+        return r;
+    };
+    return { text: out, back };
 }
 
 // ---- The import ------------------------------------------------------------------------------------------------------
@@ -493,11 +541,81 @@ export function inverseEbnf(text: string): EbnfInverse {
     };
     const enumOfRule = (name: string): string | undefined => (kinds.get(name) === 'enum' ? name : kinds.get(name) === 'derivedEnum' ? derivedBase.get(name) : undefined);
 
+    // The text with every binding the reading supplies written out (R-TXT-121, R-TXT-123): what the record search compares
+    // with the explicit forward print, so a text in the shorter form gets the record of the form it reads as.
+    const explicitEdits: TextEdit[] = [];
+
+    /**
+     * R-TXT-121 (P-2026-12-15-1235): a group bound as a whole, `f={X}`, `f=[... X ...]`, `f=(X {"s" X})`, read as the
+     * binding inside it, `{f+=X}`, `[... f=X ...]`, `f+=X {"s" f+=X}`: legal when the group holds one value (a rule, a
+     * terminal or `REF`, once or more) and literals, no assignment. `+=` where the value repeats or stands under a
+     * repetition or a list, the assignment's own operator otherwise. Undefined when the item is no group or not legal.
+     */
+    const groupBound = (n: Extract<EbnfNode, { t: 'assign' }>): EbnfNode | undefined => {
+        const it = n.item;
+        if (it.t === 'rule' || it.t === 'tok' || it.t === 'xref' || it.t === 'quoted') return undefined;
+        const all = nodes(it);
+        if (all.some(x => x.t === 'assign')) return undefined;
+        const values = all.filter(x => x.t === 'rule' || x.t === 'tok' || x.t === 'xref');
+        const keyOf = (x: EbnfNode): string => (x.t === 'rule' ? x.name : x.t === 'tok' ? x.terminal : 'REF');
+        if (new Set(values.map(keyOf)).size !== 1) return undefined;
+        const many = values.length > 1;
+        const rebind = (x: EbnfNode, under: boolean): EbnfNode => {
+            switch (x.t) {
+                case 'rule': case 'tok': case 'xref': {
+                    const op = under || many ? '+=' : n.op;
+                    explicitEdits.push({ at: x.span.start, del: 0, ins: `${n.feat}${op}` });
+                    return { t: 'assign', feat: n.feat, op, item: x, span: x.span };
+                }
+                case 'seq': return { ...x, items: x.items.map(y => rebind(y, under)) };
+                case 'alt': return { ...x, alts: x.alts.map(y => rebind(y, under)) };
+                case 'opt': case 'group': return { ...x, item: rebind(x.item, under) };
+                case 'star': return { ...x, item: rebind(x.item, true) };
+                case 'list': return { ...x, item: rebind(x.item, true), again: rebind(x.again, true) };
+                default: return x;
+            }
+        };
+        explicitEdits.push({ at: n.span.start, del: it.span.start - n.span.start, ins: '' });
+        return rebind(it, false);
+    };
+
     // The assignments of a rule, with the bounds their position implies (concreteGrammar.ts `nodeText`).
     // `ruleName`, `bareIsError`: R-TXT-122, a bare non-terminal in the rule is an error unless the body is choice-shaped,
     // where an unbound call is a member (an unsuffixed one is the error of R-TXT-116 or R-TXT-117 already).
-    const occurrences = (body: EbnfNode, ruleName: string, bareIsError: boolean): Occurrence[] => {
+    const occurrences = (source: EbnfNode, ruleName: string, bareIsError: boolean): Occurrence[] => {
         const out: Occurrence[] = [];
+        // R-TXT-123 (P-2026-12-15-1235): in an object rule a bare non-terminal binds a feature named after its rule. It
+        // stands in as `DEFAULT_FEAT+=X` (not inside an assignment), named when it is pushed, from the bounds of its place.
+        // A rule the text does not define gives the feature no type: not covered, it stays the error of R-TXT-122.
+        const stand = (n: EbnfNode): EbnfNode => {
+            switch (n.t) {
+                case 'rule': return byName.has(n.name) ? { t: 'assign', feat: DEFAULT_FEAT, op: '+=', item: n, span: n.span } : n;
+                case 'assign': return n;
+                case 'seq': return { ...n, items: n.items.map(stand) };
+                case 'alt': return { ...n, alts: n.alts.map(stand) };
+                case 'opt': case 'group': case 'star': return { ...n, item: stand(n.item) };
+                case 'list': return { ...n, item: stand(n.item), again: stand(n.again) };
+                default: return n;
+            }
+        };
+        const body = bareIsError ? stand(source) : source;
+        const isDefault = (x: EbnfNode): x is Extract<EbnfNode, { t: 'assign' }> => x.t === 'assign' && x.feat === DEFAULT_FEAT;
+        // The bare non-terminals a pushed occurrence stands for besides its own (the repeat of a bare list).
+        const partners = new Map<EbnfNode, readonly EbnfNode[]>();
+        // An occurrence, its default name resolved: plural where its place gives many values; `syn`, the nodes it covers.
+        const push = (o: Occurrence, syn: readonly EbnfNode[]): void => {
+            const stood = syn.filter(isDefault);
+            if (!stood.length) { out.push(o); return; }
+            if (o.feat !== DEFAULT_FEAT) {
+                out.push({ ...o, edits: stood.map(x => ({ at: x.span.start, del: 0, ins: `${o.feat}+=` })) });
+                return;
+            }
+            const rule = o.item.t === 'rule' ? o.item.name : '';
+            const plural = o.ctx === 'many' || o.ctx === 'some';
+            const feat = defaultFeatureName(rule, plural);
+            const op = plural ? '+=' : '=';
+            out.push({ ...o, feat, op, dflt: rule, edits: stood.map(x => ({ at: x.span.start, del: 0, ins: `${feat}${op}` })) });
+        };
         const featureComment = (cs: readonly EbnfComment[]): Extract<EbnfAttachment, { k: 'feature' }> | undefined => {
             const a = cs.find(c => c.attachment.k === 'feature')?.attachment;
             return a?.k === 'feature' ? a : undefined;
@@ -510,7 +628,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                     const passed = [...inherited, ...commentsOf(n), ...n.items.flatMap(c => (c.t === 'quoted' ? commentsOf(c) : []))];
                     // A list printed bare (`"[" [x+=T {"," x+=T}] "]"`) implies the bounds of a list, not of an option.
                     const listItem = bareListItem(n);
-                    if (listItem) { walk(listItem, 'many', passed); return; }
+                    if (listItem) { partners.set(listItem, nodes(n).filter(isDefault)); walk(listItem, 'many', passed); return; }
                     for (let i = 0; i < n.items.length; i = step(n.items, i, ctx, passed));
                     return;
                 }
@@ -520,12 +638,15 @@ export function inverseEbnf(text: string): EbnfInverse {
                 case 'alt': n.alts.forEach(a => walk(a, ctx === 'one' ? 'opt' : ctx)); return;
                 case 'list': walk(n.item, 'many', [...inherited, ...commentsOf(n)]); return;
                 case 'assign': {
+                    const inside = groupBound(n);
+                    if (inside) { walk(inside, ctx, [...inherited, ...commentsOf(n), ...commentsOf(n.item)]); return; }
                     const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...inherited]);
-                    out.push({ feat: n.feat, op: n.op, item: n.item, ctx, at: n.span.start, ...(comment ? { comment } : {}) });
+                    push({ feat: n.feat, op: n.op, item: n.item, ctx, at: n.span.start, ...(comment ? { comment } : {}) }, partners.get(n) ?? [n]);
                     return;
                 }
                 // R-TXT-122 (P-2026-12-15-1025): a non-terminal standing bare in an object rule binds no feature, so the
-                // import dropped it with no word and the Apply deleted its feature; until R-TXT-123 names it, an error.
+                // import dropped it with no word and the Apply deleted its feature. R-TXT-123 (P-2026-12-15-1235) names
+                // it by default (`stand`), so one reaching here is a case the default does not cover: still an error.
                 case 'rule':
                     if (bareIsError) issues.push({ code: 'unbound-rule', ...at(n.span.start), message: `\`${n.name}\` stands bare in the rule \`${ruleName}\`, so it binds no feature and the import would drop it: write \`f+=${n.name}\` or \`f=${n.name}\`, \`f\` the name of the feature (R-TXT-122)` });
                     return;
@@ -541,23 +662,40 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (!run) { walk(a, ctx, inherited); return i + 1; }
                 const all = [...items.slice(i, run.next), ...nodes(run.star)];
                 const comment = featureComment([...all.flatMap(x => [...commentsOf(x), ...(x.t === 'assign' ? commentsOf(x.item) : [])]), ...inherited]);
-                out.push({ feat: run.a.feat, op: run.a.op, item: run.a.item, ctx: ctx === 'one' ? 'some' : 'many', at: run.a.span.start, ...(comment ? { comment } : {}) });
+                push({ feat: run.a.feat, op: run.a.op, item: run.a.item, ctx: ctx === 'one' ? 'some' : 'many', at: run.a.span.start, ...(comment ? { comment } : {}) }, all);
                 return run.next;
             }
             const comment = featureComment([...commentsOf(a), ...commentsOf(a.item), ...commentsOf(items[i + 1]), ...commentsOf(again), ...commentsOf(again.item), ...inherited]);
-            out.push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', at: a.span.start, ...(comment ? { comment } : {}) });
+            push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', at: a.span.start, ...(comment ? { comment } : {}) }, [a, again]);
             return i + 2;
         };
         // One printed item of a rule names a feature once or more (a list, a group, an operator); two items name two
         // features, but an item and its repeat (`f+=X {f+=X}`) one.
         const items = body.t === 'seq' ? body.items : [body];
+        const perItem: { index: number; raw: Occurrence[] }[] = [];
         for (let i = 0; i < items.length;) {
             const from = out.length;
             const next = step(items, i, 'one', []);
-            const firsts = new Set<string>();
-            const kept = out.splice(from).filter(o => (firsts.has(o.feat) ? false : (firsts.add(o.feat), true)));
-            out.push(...kept.map(o => ({ ...o, item: o.item, index: i })));
+            perItem.push({ index: i, raw: out.splice(from) });
             i = next;
+        }
+        // R-TXT-123: a default name another feature of the rule has (a default before it, or a binding anywhere) is an
+        // error at the bare non-terminal, naming the other; every push counts, two alternatives of one option too.
+        const all = perItem.flatMap(p => p.raw);
+        const clash = new Set<Occurrence>();
+        for (const o of all) {
+            if (!o.dflt) continue;
+            const other = all.filter(p => p !== o && p.feat === o.feat && (!p.dflt || (p.at ?? 0) < (o.at ?? 0))).sort((p, q) => (p.at ?? 0) - (q.at ?? 0))[0];
+            if (!other) { explicitEdits.push(...(o.edits ?? [])); continue; }
+            clash.add(o);
+            const w = at(other.at ?? 0);
+            issues.push({ code: 'unbound-rule', ...at(o.at ?? 0), message: `\`${o.dflt}\` stands bare in the rule \`${ruleName}\`, and its default name \`${o.feat}\` names the feature at ${w.line}:${w.column} too: two features cannot share a name, so bind them, write \`f${o.op}${o.dflt}\`, \`f\` the name of each feature (R-TXT-123)` });
+        }
+        for (const o of all) if (!o.dflt && o.edits) explicitEdits.push(...o.edits);
+        for (const { index, raw } of perItem) {
+            const firsts = new Set<string>();
+            const kept = raw.filter(o => !clash.has(o)).filter(o => (firsts.has(o.feat) ? false : (firsts.add(o.feat), true)));
+            out.push(...kept.map(o => ({ ...o, item: o.item, index })));
         }
         return out;
     };
@@ -589,12 +727,12 @@ export function inverseEbnf(text: string): EbnfInverse {
             shape(where, `${o.feat}: an assignment of ${it.t} is not a value the dialect prints`);
             return undefined;
         }
-        // R-TXT-122 (P-2026-12-15-1025): a group bound as a whole (`f={X}`, `f=["=" X]`, `f=(X {"," X})`) was dropped with a
-        // warning, and the Apply deleted the feature. R-TXT-121 will read a group of one value as the binding inside it;
-        // until it lands every group binding is an error, located at the assignment.
+        // R-TXT-122 (P-2026-12-15-1025): a group bound as a whole was dropped with a warning, and the Apply deleted the
+        // feature. R-TXT-121 (P-2026-12-15-1235) reads a group of one value as the binding inside it (`groupBound`); a
+        // group that reaches here holds no value, two, or an assignment of its own: an error, located at the assignment.
         const values = [...new Set(nodes(it).flatMap(x => (x.t === 'rule' ? [x.name] : x.t === 'tok' ? [x.terminal] : x.t === 'xref' ? ['REF'] : [])))];
-        const message = values.length === 1
-            ? `\`${o.feat}\` is bound to a group as a whole, which the import does not read: bind the value inside the group, write \`${o.feat}+=${values[0]}\` or \`${o.feat}=${values[0]}\` (R-TXT-122)`
+        const message = nodes(it).some(x => x.t === 'assign')
+            ? `\`${o.feat}\` is bound to a group that binds a feature of its own: bind the group or the value inside it, not both (R-TXT-121)`
             : `\`${o.feat}\` is bound to a group holding ${values.length ? values.map(v => `\`${v}\``).join(', ') : 'no value'}, and a group binding holds exactly one non-terminal (R-TXT-121): bind each value inside the group, write \`f+=X\` or \`f=X\` for each (R-TXT-122)`;
         issues.push({ code: 'group-binding', ...at(o.at ?? where), message });
         return undefined;
@@ -632,6 +770,39 @@ export function inverseEbnf(text: string): EbnfInverse {
         if (c.unary) { fullOf.set(c.unary, [op, operand('operand')]); concreteOrder.push(c.unary); }
     }
 
+    // The operands of an operator alternative in text order, each named once. R-TXT-123 (P-2026-12-15-1235): a bare
+    // non-terminal is an operand named after its rule, plural under a repetition; a name two operands share, one of them
+    // a default, is an error at the bare one.
+    const operandsOf = (alt: EbnfNode, ruleName: string): string[] => {
+        const feats: string[] = [];
+        const where = new Map<string, { at: number; rule?: string; op?: string }>();
+        const clash = (rule: string, feat: string, op: string, at1: number, at2: number): void => {
+            const w = at(at2);
+            issues.push({ code: 'unbound-rule', ...at(at1), message: `\`${rule}\` stands bare in the rule \`${ruleName}\`, and its default name \`${feat}\` names the operand at ${w.line}:${w.column} too: two operands cannot share a name, so bind them, write \`f${op}${rule}\`, \`f\` the name of each operand (R-TXT-123)` });
+        };
+        const visit = (x: EbnfNode, under: boolean): void => {
+            if (x.t === 'assign') {
+                const prev = where.get(x.feat);
+                if (!prev) { feats.push(x.feat); where.set(x.feat, { at: x.span.start }); }
+                else if (prev.rule) clash(prev.rule, x.feat, prev.op ?? '=', prev.at, x.span.start);
+                return;
+            }
+            if (x.t === 'rule' && byName.has(x.name)) {
+                const feat = defaultFeatureName(x.name, under);
+                const op = under ? '+=' : '=';
+                const prev = where.get(feat);
+                if (prev) { clash(x.name, feat, op, x.span.start, prev.at); return; }
+                feats.push(feat);
+                where.set(feat, { at: x.span.start, rule: x.name, op });
+                explicitEdits.push({ at: x.span.start, del: 0, ins: `${feat}${op}` });
+                return;
+            }
+            children(x).forEach(c => visit(c, under || x.t === 'star' || x.t === 'list'));
+        };
+        visit(alt, false);
+        return feats;
+    };
+
     // Operators: the alternatives of an expression rule with an operator comment; their class's rule is gone (lane C1b).
     const operators: Operator[] = [];
     const exprPrimaries = new Map<string, string[]>();
@@ -648,7 +819,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 continue;
             }
             const quotedTexts = nodes(alt).flatMap(x => (isQuoted(x) ? [x.text] : []));
-            const feats = [...new Set(nodes(alt).flatMap(x => (x.t === 'assign' ? [x.feat] : [])))];
+            const feats = att.k === 'operator' ? operandsOf(alt, r.name) : [];
             if (att.k === 'call') {
                 const op = operators.find(o => o.cls === att.cls);
                 if (op) op.call = quotedTexts[0];
@@ -848,9 +1019,11 @@ export function inverseEbnf(text: string): EbnfInverse {
 
     const groups = grouped.flatMap(g => (groupAttr.has(g.x) ? [{ cls: g.cls, feat: g.feat, itemCls: derivedBase.get(g.x)!, attr: groupAttr.get(g.x)! }] : []));
     const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
-    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames, cascades: [...cascades.values()] };
+    // The record is searched on the text with its supplied bindings written out; an A1 miss is located back on the input.
+    const explicit = edited(text, explicitEdits);
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text: explicit.text, groups, elseNames, cascades: [...cascades.values()] };
     const { record, roundtrip } = recognizeRecord(metamodel, context, issues.length === 0);
-    if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
+    if (roundtrip) issues.push({ code: 'roundtrip', ...at(explicit.back(roundtrip.offset)), message: roundtrip.message });
 
     // ---- Source map (P-2026-12-11-0030, R-TXT-109) ----------------------------------------------------------------------
     const sourceMap: ElementOccurrence[] = [];
@@ -1111,7 +1284,8 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext, clean = true): R
 type RecordMatch = { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } };
 
 function recognizeIn(mm: TextMetamodel, ctx: RecordContext, bracketed: boolean): RecordMatch {
-    const print: EbnfPrintOptions = { bracketed };
+    // R-TXT-124: the record is searched against the explicit print; `ctx.text` has its supplied bindings written out.
+    const print: EbnfPrintOptions = { bracketed, explicit: true };
     const target = ruled(ctx.text);
     const order = [...target.rules.keys()];
     const byCls = new Map(mm.classes.map(c => [c.name, c]));

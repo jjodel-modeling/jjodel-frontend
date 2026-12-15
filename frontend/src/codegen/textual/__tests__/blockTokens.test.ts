@@ -166,7 +166,7 @@ describe('(2) the derivation of the per-block tokens', () => {
         expect(issuesOf(TARGET)).toEqual([]);
         expect(printTextModel(g, OBJECTS).text.trimEnd()).toBe(TARGET_TEXT);
         roundTrip(g, OBJECTS);
-        expect(concreteGrammarEbnf(g).split('\n')[1]).toBe('Program     ::= "begin" "program" ["declaration" "is" {declarations+=Declaration} "end"] ["statement" "begin" {statements+=Statement} "end" ";"] "end" "program" ;');
+        expect(concreteGrammarEbnf(g, { explicit: true }).split('\n')[1]).toBe('Program     ::= "begin" "program" ["declaration" "is" {declarations+=Declaration} "end"] ["statement" "begin" {statements+=Statement} "end" ";"] "end" "program" ;');
     });
 
     it('D10: an own side has the element\'s origin per token, an inherited side the style\'s (mutant: own tokens given the style origin)', () => {

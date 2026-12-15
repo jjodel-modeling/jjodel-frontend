@@ -200,13 +200,13 @@ describe('R-TXT-118: the forward printer on Tiny3', () => {
     const old = inverseOf(TINY3_OLD);
 
     it('(a) the forward print of the metamodel and record of Tiny3 is the new tiny3.ebnf, token for token', () => {
-        expect(spaces(forwardEbnf(old.metamodel, old.record))).toBe(spaces(tiny3));
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { explicit: true }))).toBe(spaces(tiny3));
         expect(tiny3).not.toContain('(* 1 *)');
         expect(tiny3).toContain('"if" "(" cond=Expr_ ")" "then" then=Stmt_ "else" else=Stmt_ ;');
     });
 
     it('the bracketed print of the same record is Tiny3 in the old form (R-TXT-119)', () => {
-        expect(spaces(forwardEbnf(old.metamodel, old.record, { bracketed: true }))).toBe(spaces(TINY3_OLD));
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { bracketed: true, explicit: true }))).toBe(spaces(TINY3_OLD));
     });
 });
 
