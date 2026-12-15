@@ -270,22 +270,45 @@ describe('EBNF import: no feature is dropped silently (R-TXT-122)', () => {
     it('two bare occurrences, `Decl {Decl}`, are each an error until R-TXT-123 reads them as one feature', () => {
         expect(dropIssues(PROGRAM('Decl {Decl}')).map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:37', 'unbound-rule@2:43']);
     });
-    it('a group binding of one value is an error at the assignment, naming the binding inside the group', () => {
-        expect(dropIssues(PROGRAM('vars={Decl}'))).toEqual([
-            'group-binding@2:37 `vars` is bound to a group as a whole, which the import does not read: bind the value inside the group, write `vars+=Decl` or `vars=Decl` (R-TXT-122)',
-        ]);
-        expect(dropIssues('Model ::= {A} ;\nA ::= "a" args=("(" B {"," B} ")") init=["=" B] ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['group-binding@2:11', 'group-binding@2:36']);
+    it('R-TXT-121: a group binding of one value reads as the binding inside the group, `f={X}` as `{f+=X}`', () => {
+        const bound = inverseOf(PROGRAM('vars={Decl}'));
+        const inside = inverseOf(PROGRAM('{vars+=Decl}'));
+        expect(dropIssues(PROGRAM('vars={Decl}'))).toEqual([]);
+        expect(bound.metamodel).toEqual(inside.metamodel);
+        expect(bound.record).toEqual(inside.record);
+        expect(bound.issues.map(i => i.code)).toEqual(inside.issues.map(i => i.code));
+    });
+    it('R-TXT-121: `f=[... X ...]` reads as `[... f=X ...]`, `f=(X {"s" X})` as `f+=X {"s" f+=X}`, literals kept', () => {
+        const A = (body: string): string => `Model ::= {A} ;\nA ::= "a" ${body} ;\nB ::= "b" name=NAME ;\n`;
+        const pairs: [string, string][] = [
+            ['init=["=" B]', '["=" init=B]'],
+            ['args=("(" B {"," B} ")")', '"(" args+=B {"," args+=B} ")"'],
+            ['args=(B {"," B})', 'args+=B {"," args+=B}'],
+            ['bs={B ";"}', '{bs+=B ";"}'],
+            ['tags={STRING}', '{tags+=STRING}'],
+        ];
+        for (const [group, inside] of pairs) {
+            expect(dropIssues(A(group)), group).toEqual([]);
+            expect(inverseOf(A(group)).metamodel, group).toEqual(inverseOf(A(inside)).metamodel);
+        }
+        const a = inverseOf(A('args=(B {"," B})')).metamodel.classes.find(c => c.name === 'A');
+        expect(a?.references).toEqual([{ name: 'args', type: 'B', containment: true, many: true, lower: 1 }]);
+    });
+    it('R-TXT-121: the group read keeps the record of the form it reads as, and a group binding is no longer a warning', () => {
+        expect(inverseOf(PROGRAM('vars={Decl}')).issues.filter(i => i.code === 'shape')).toEqual([]);
     });
     it('a group binding that R-TXT-121 cannot read either, with no value or two, says it holds exactly one', () => {
         expect(dropIssues('Model ::= {A} ;\nA ::= "a" xs={B C} ;\nB ::= "b" ;\nC ::= "c" ;\n')).toEqual([
             'group-binding@2:11 `xs` is bound to a group holding `B`, `C`, and a group binding holds exactly one non-terminal (R-TXT-121): bind each value inside the group, write `f+=X` or `f=X` for each (R-TXT-122)',
         ]);
         expect(dropIssues('Model ::= {A} ;\nA ::= "a" k=["k"] ;\n').map(m => m.split(' ')[0])).toEqual(['group-binding@2:11']);
+        // An assignment inside the group: the group holds a binding of its own.
+        expect(dropIssues(PROGRAM('vars={xs+=Decl}')).map(m => m.split(' ')[0])).toEqual(['group-binding@2:37']);
     });
     it('both block the import, the Apply and the draft save: the Apply would otherwise have deleted the feature', () => {
         const before = inverseOf(PROGRAM('{vars+=Decl}'));
         expect(before.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip')).toEqual([]);
-        for (const edited of [PROGRAM('{Decl}'), PROGRAM('vars={Decl}')]) {
+        for (const edited of [PROGRAM('{Decl}'), PROGRAM('vars=["k"]')]) {
             // What the import read before R-TXT-122: Program without `vars`, so the delta deletes it.
             expect(ebnfDelta(before.metamodel, inverseOf(edited).metamodel).deleted.features, edited).toContain('Program.vars');
             const errors = applyErrors(edited);

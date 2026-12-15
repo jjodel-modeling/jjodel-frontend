@@ -303,6 +303,39 @@ export function legacyRequiredParts(text: string): string {
     return chars.join('');
 }
 
+/** An edit of a text: the `del` characters at `at` replaced by `ins`. */
+interface TextEdit {
+    readonly at: number;
+    readonly del: number;
+    readonly ins: string;
+}
+
+/** The text with non-overlapping edits applied, and `back`, the offset in the text of an offset in the result. */
+function edited(text: string, edits: readonly TextEdit[]): { text: string; back: (offset: number) => number } {
+    if (!edits.length) return { text, back: o => o };
+    const es = [...edits].sort((a, b) => a.at - b.at);
+    const marks: { start: number; end: number; at: number; after: number }[] = [];
+    let out = '';
+    let from = 0;
+    for (const e of es) {
+        out += text.slice(from, e.at);
+        const start = out.length;
+        out += e.ins;
+        from = e.at + e.del;
+        marks.push({ start, end: out.length, at: e.at, after: from - out.length });
+    }
+    out += text.slice(from);
+    const back = (o: number): number => {
+        let r = o;
+        for (const m of marks) {
+            if (o < m.start) break;
+            r = o < m.end ? m.at : o + m.after;
+        }
+        return r;
+    };
+    return { text: out, back };
+}
+
 // ---- The import ------------------------------------------------------------------------------------------------------
 
 export function inverseEbnf(text: string): EbnfInverse {
@@ -493,6 +526,44 @@ export function inverseEbnf(text: string): EbnfInverse {
     };
     const enumOfRule = (name: string): string | undefined => (kinds.get(name) === 'enum' ? name : kinds.get(name) === 'derivedEnum' ? derivedBase.get(name) : undefined);
 
+    // The text with every binding the reading supplies written out (R-TXT-121, R-TXT-123): what the record search compares
+    // with the explicit forward print, so a text in the shorter form gets the record of the form it reads as.
+    const explicitEdits: TextEdit[] = [];
+
+    /**
+     * R-TXT-121 (P-2026-12-15-1235): a group bound as a whole, `f={X}`, `f=[... X ...]`, `f=(X {"s" X})`, read as the
+     * binding inside it, `{f+=X}`, `[... f=X ...]`, `f+=X {"s" f+=X}`: legal when the group holds one value (a rule, a
+     * terminal or `REF`, once or more) and literals, no assignment. `+=` where the value repeats or stands under a
+     * repetition or a list, the assignment's own operator otherwise. Undefined when the item is no group or not legal.
+     */
+    const groupBound = (n: Extract<EbnfNode, { t: 'assign' }>): EbnfNode | undefined => {
+        const it = n.item;
+        if (it.t === 'rule' || it.t === 'tok' || it.t === 'xref' || it.t === 'quoted') return undefined;
+        const all = nodes(it);
+        if (all.some(x => x.t === 'assign')) return undefined;
+        const values = all.filter(x => x.t === 'rule' || x.t === 'tok' || x.t === 'xref');
+        const keyOf = (x: EbnfNode): string => (x.t === 'rule' ? x.name : x.t === 'tok' ? x.terminal : 'REF');
+        if (new Set(values.map(keyOf)).size !== 1) return undefined;
+        const many = values.length > 1;
+        const rebind = (x: EbnfNode, under: boolean): EbnfNode => {
+            switch (x.t) {
+                case 'rule': case 'tok': case 'xref': {
+                    const op = under || many ? '+=' : n.op;
+                    explicitEdits.push({ at: x.span.start, del: 0, ins: `${n.feat}${op}` });
+                    return { t: 'assign', feat: n.feat, op, item: x, span: x.span };
+                }
+                case 'seq': return { ...x, items: x.items.map(y => rebind(y, under)) };
+                case 'alt': return { ...x, alts: x.alts.map(y => rebind(y, under)) };
+                case 'opt': case 'group': return { ...x, item: rebind(x.item, under) };
+                case 'star': return { ...x, item: rebind(x.item, true) };
+                case 'list': return { ...x, item: rebind(x.item, true), again: rebind(x.again, true) };
+                default: return x;
+            }
+        };
+        explicitEdits.push({ at: n.span.start, del: it.span.start - n.span.start, ins: '' });
+        return rebind(it, false);
+    };
+
     // The assignments of a rule, with the bounds their position implies (concreteGrammar.ts `nodeText`).
     // `ruleName`, `bareIsError`: R-TXT-122, a bare non-terminal in the rule is an error unless the body is choice-shaped,
     // where an unbound call is a member (an unsuffixed one is the error of R-TXT-116 or R-TXT-117 already).
@@ -520,6 +591,8 @@ export function inverseEbnf(text: string): EbnfInverse {
                 case 'alt': n.alts.forEach(a => walk(a, ctx === 'one' ? 'opt' : ctx)); return;
                 case 'list': walk(n.item, 'many', [...inherited, ...commentsOf(n)]); return;
                 case 'assign': {
+                    const inside = groupBound(n);
+                    if (inside) { walk(inside, ctx, [...inherited, ...commentsOf(n), ...commentsOf(n.item)]); return; }
                     const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...inherited]);
                     out.push({ feat: n.feat, op: n.op, item: n.item, ctx, at: n.span.start, ...(comment ? { comment } : {}) });
                     return;
@@ -589,12 +662,12 @@ export function inverseEbnf(text: string): EbnfInverse {
             shape(where, `${o.feat}: an assignment of ${it.t} is not a value the dialect prints`);
             return undefined;
         }
-        // R-TXT-122 (P-2026-12-15-1025): a group bound as a whole (`f={X}`, `f=["=" X]`, `f=(X {"," X})`) was dropped with a
-        // warning, and the Apply deleted the feature. R-TXT-121 will read a group of one value as the binding inside it;
-        // until it lands every group binding is an error, located at the assignment.
+        // R-TXT-122 (P-2026-12-15-1025): a group bound as a whole was dropped with a warning, and the Apply deleted the
+        // feature. R-TXT-121 (P-2026-12-15-1235) reads a group of one value as the binding inside it (`groupBound`); a
+        // group that reaches here holds no value, two, or an assignment of its own: an error, located at the assignment.
         const values = [...new Set(nodes(it).flatMap(x => (x.t === 'rule' ? [x.name] : x.t === 'tok' ? [x.terminal] : x.t === 'xref' ? ['REF'] : [])))];
-        const message = values.length === 1
-            ? `\`${o.feat}\` is bound to a group as a whole, which the import does not read: bind the value inside the group, write \`${o.feat}+=${values[0]}\` or \`${o.feat}=${values[0]}\` (R-TXT-122)`
+        const message = nodes(it).some(x => x.t === 'assign')
+            ? `\`${o.feat}\` is bound to a group that binds a feature of its own: bind the group or the value inside it, not both (R-TXT-121)`
             : `\`${o.feat}\` is bound to a group holding ${values.length ? values.map(v => `\`${v}\``).join(', ') : 'no value'}, and a group binding holds exactly one non-terminal (R-TXT-121): bind each value inside the group, write \`f+=X\` or \`f=X\` for each (R-TXT-122)`;
         issues.push({ code: 'group-binding', ...at(o.at ?? where), message });
         return undefined;
@@ -848,9 +921,11 @@ export function inverseEbnf(text: string): EbnfInverse {
 
     const groups = grouped.flatMap(g => (groupAttr.has(g.x) ? [{ cls: g.cls, feat: g.feat, itemCls: derivedBase.get(g.x)!, attr: groupAttr.get(g.x)! }] : []));
     const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
-    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text, groups, elseNames, cascades: [...cascades.values()] };
+    // The record is searched on the text with its supplied bindings written out; an A1 miss is located back on the input.
+    const explicit = edited(text, explicitEdits);
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text: explicit.text, groups, elseNames, cascades: [...cascades.values()] };
     const { record, roundtrip } = recognizeRecord(metamodel, context, issues.length === 0);
-    if (roundtrip) issues.push({ code: 'roundtrip', ...at(roundtrip.offset), message: roundtrip.message });
+    if (roundtrip) issues.push({ code: 'roundtrip', ...at(explicit.back(roundtrip.offset)), message: roundtrip.message });
 
     // ---- Source map (P-2026-12-11-0030, R-TXT-109) ----------------------------------------------------------------------
     const sourceMap: ElementOccurrence[] = [];
