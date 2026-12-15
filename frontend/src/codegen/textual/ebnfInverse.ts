@@ -24,10 +24,11 @@ import type { StyleBase } from './style';
  * A located issue of the import: the parser's refusals, the shapes outside the image of the forward direction (A3), an A1
  * miss; R-TXT-116, a rule with the suffix `_` that is not a choice rule (`choice-suffix`), an alternation of rules without
  * it (`choice-unsuffixed`); R-TXT-117, an alias without it (`choice-unsuffixed`), an expression rule without it
- * (`expr-unsuffixed`). Every code but `shape` and `roundtrip` is an error and blocks the import and the Apply.
+ * (`expr-unsuffixed`); R-TXT-122, a non-terminal standing bare in an object rule (`unbound-rule`), an assignment whose
+ * value is a group (`group-binding`). Every code but `shape` and `roundtrip` is an error and blocks the import and the Apply.
  */
 export interface InverseIssue {
-    readonly code: EbnfIssueCode | 'shape' | 'roundtrip' | 'choice-suffix' | 'choice-unsuffixed' | 'expr-unsuffixed';
+    readonly code: EbnfIssueCode | 'shape' | 'roundtrip' | 'choice-suffix' | 'choice-unsuffixed' | 'expr-unsuffixed' | 'unbound-rule' | 'group-binding';
     readonly line: number;
     readonly column: number;
     readonly offset: number;
@@ -110,6 +111,8 @@ interface Occurrence {
     readonly comment?: Extract<EbnfAttachment, { k: 'feature' }>;
     /** The printed item of the rule it stands in. */
     readonly index?: number;
+    /** The offset of the assignment (R-TXT-122 locates its errors there). */
+    readonly at?: number;
 }
 
 /** A feature as the text shows it on a concrete class: R-TXT-1 order, the name apart. */
@@ -491,7 +494,9 @@ export function inverseEbnf(text: string): EbnfInverse {
     const enumOfRule = (name: string): string | undefined => (kinds.get(name) === 'enum' ? name : kinds.get(name) === 'derivedEnum' ? derivedBase.get(name) : undefined);
 
     // The assignments of a rule, with the bounds their position implies (concreteGrammar.ts `nodeText`).
-    const occurrences = (body: EbnfNode): Occurrence[] => {
+    // `ruleName`, `bareIsError`: R-TXT-122, a bare non-terminal in the rule is an error unless the body is choice-shaped,
+    // where an unbound call is a member (an unsuffixed one is the error of R-TXT-116 or R-TXT-117 already).
+    const occurrences = (body: EbnfNode, ruleName: string, bareIsError: boolean): Occurrence[] => {
         const out: Occurrence[] = [];
         const featureComment = (cs: readonly EbnfComment[]): Extract<EbnfAttachment, { k: 'feature' }> | undefined => {
             const a = cs.find(c => c.attachment.k === 'feature')?.attachment;
@@ -516,9 +521,14 @@ export function inverseEbnf(text: string): EbnfInverse {
                 case 'list': walk(n.item, 'many', [...inherited, ...commentsOf(n)]); return;
                 case 'assign': {
                     const comment = featureComment([...commentsOf(n), ...commentsOf(n.item), ...inherited]);
-                    out.push({ feat: n.feat, op: n.op, item: n.item, ctx, ...(comment ? { comment } : {}) });
+                    out.push({ feat: n.feat, op: n.op, item: n.item, ctx, at: n.span.start, ...(comment ? { comment } : {}) });
                     return;
                 }
+                // R-TXT-122 (P-2026-12-15-1025): a non-terminal standing bare in an object rule binds no feature, so the
+                // import dropped it with no word and the Apply deleted its feature; until R-TXT-123 names it, an error.
+                case 'rule':
+                    if (bareIsError) issues.push({ code: 'unbound-rule', ...at(n.span.start), message: `\`${n.name}\` stands bare in the rule \`${ruleName}\`, so it binds no feature and the import would drop it: write \`f+=${n.name}\` or \`f=${n.name}\`, \`f\` the name of the feature (R-TXT-122)` });
+                    return;
                 default: return;
             }
         };
@@ -531,11 +541,11 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (!run) { walk(a, ctx, inherited); return i + 1; }
                 const all = [...items.slice(i, run.next), ...nodes(run.star)];
                 const comment = featureComment([...all.flatMap(x => [...commentsOf(x), ...(x.t === 'assign' ? commentsOf(x.item) : [])]), ...inherited]);
-                out.push({ feat: run.a.feat, op: run.a.op, item: run.a.item, ctx: ctx === 'one' ? 'some' : 'many', ...(comment ? { comment } : {}) });
+                out.push({ feat: run.a.feat, op: run.a.op, item: run.a.item, ctx: ctx === 'one' ? 'some' : 'many', at: run.a.span.start, ...(comment ? { comment } : {}) });
                 return run.next;
             }
             const comment = featureComment([...commentsOf(a), ...commentsOf(a.item), ...commentsOf(items[i + 1]), ...commentsOf(again), ...commentsOf(again.item), ...inherited]);
-            out.push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', ...(comment ? { comment } : {}) });
+            out.push({ feat: a.feat, op: a.op, item: a.item, ctx: ctx === 'one' ? 'some' : 'many', at: a.span.start, ...(comment ? { comment } : {}) });
             return i + 2;
         };
         // One printed item of a rule names a feature once or more (a list, a group, an operator); two items name two
@@ -575,7 +585,18 @@ export function inverseEbnf(text: string): EbnfInverse {
             shape(where, `${o.feat}: the rule ${it.name} is not defined`);
             return undefined;
         }
-        shape(where, `${o.feat}: an assignment of ${it.t} is not a value the dialect prints`);
+        if (it.t === 'quoted') {
+            shape(where, `${o.feat}: an assignment of ${it.t} is not a value the dialect prints`);
+            return undefined;
+        }
+        // R-TXT-122 (P-2026-12-15-1025): a group bound as a whole (`f={X}`, `f=["=" X]`, `f=(X {"," X})`) was dropped with a
+        // warning, and the Apply deleted the feature. R-TXT-121 will read a group of one value as the binding inside it;
+        // until it lands every group binding is an error, located at the assignment.
+        const values = [...new Set(nodes(it).flatMap(x => (x.t === 'rule' ? [x.name] : x.t === 'tok' ? [x.terminal] : x.t === 'xref' ? ['REF'] : [])))];
+        const message = values.length === 1
+            ? `\`${o.feat}\` is bound to a group as a whole, which the import does not read: bind the value inside the group, write \`${o.feat}+=${values[0]}\` or \`${o.feat}=${values[0]}\` (R-TXT-122)`
+            : `\`${o.feat}\` is bound to a group holding ${values.length ? values.map(v => `\`${v}\``).join(', ') : 'no value'}, and a group binding holds exactly one non-terminal (R-TXT-121): bind each value inside the group, write \`f+=X\` or \`f=X\` for each (R-TXT-122)`;
+        issues.push({ code: 'group-binding', ...at(o.at ?? where), message });
         return undefined;
     };
 
@@ -589,7 +610,7 @@ export function inverseEbnf(text: string): EbnfInverse {
         concreteOrder.push(r.name);
         const list: SeenFeature[] = [];
         const lastIndex = new Map<string, number | undefined>();
-        for (const o of occurrences(r.body)) {
+        for (const o of occurrences(r.body, r.name, !choiceShaped(r))) {
             if (o.feat === 'name' && o.item.t === 'tok' && o.item.terminal === 'NAME') {
                 if (!named.has(r.name)) named.set(r.name, o.comment?.bounds ?? (o.ctx === 'one' ? IMPLIED.one : undefined));
                 continue;

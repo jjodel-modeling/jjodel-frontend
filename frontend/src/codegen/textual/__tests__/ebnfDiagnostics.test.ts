@@ -5,6 +5,8 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ebnfDelta } from '../ebnfDelta';
+import { saveAction } from '../ebnfDrafts';
 import { firstDifference } from '../ebnfImport';
 import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
 import { ebnfTokens, parseEbnf } from '../ebnfParse';
@@ -122,12 +124,18 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
         expect(roundtrips(text)).toEqual(['1:21 no record of the catalog styles prints this text; the forward text has `Circle` here instead (A1)']);
     });
     it('Tiny version B: ID and EXPR named once each where they first stand, Type and Stmt unsuffixed, A1 at the missing Model rule', () => {
-        expect(inverseOf(TINY_B).issues.map(i => `${i.code}@${i.line}:${i.column} ${i.message}`)).toEqual([
+        expect(inverseOf(TINY_B).issues.filter(i => i.code !== 'unbound-rule').map(i => `${i.code}@${i.line}:${i.column} ${i.message}`)).toEqual([
             'shape@1:24 ID is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
             'shape@8:32 EXPR is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
             'choice-unsuffixed@3:1 `Type` chooses among rules (BoolType, RangeType), so its name ends in `_`: rename the rule to `Type_` and use `Type_` where one of them can appear (R-TXT-116)',
             'choice-unsuffixed@7:1 `Stmt` chooses among rules (Assign, If, While), so its name ends in `_`: rename the rule to `Stmt_` and use `Stmt_` where one of them can appear (R-TXT-116)',
             'roundtrip@1:1 no record of the catalog styles prints this text; the forward text has `Model` here instead (A1)',
+        ]);
+    });
+    it('Tiny version B (R-TXT-122): every bare non-terminal of its object rules is an error, none in its choice rules Type and Stmt', () => {
+        expect(inverseOf(TINY_B).issues.filter(i => i.code === 'unbound-rule').map(i => `${i.line}:${i.column} ${i.message.split(' ')[0]}`)).toEqual([
+            '1:24 `ID`', '1:33 `VarDecl`', '1:43 `Block`', '2:20 `ID`', '2:27 `Type`', '6:20 `Stmt`',
+            '8:18 `VarDecl`', '8:32 `EXPR`', '9:23 `EXPR`', '9:32 `Block`', '9:47 `Block`', '10:26 `EXPR`', '10:35 `Block`',
         ]);
     });
     it('Tiny version A: a rule the parser refused still defines its name', () => {
@@ -229,6 +237,84 @@ describe('EBNF import: the suffix `_` means a choice rule (R-TXT-116)', () => {
                 for (const [sn, rec] of underStyles(r)) {
                     const found = suffixIssues(forwardEbnf(f.mm, rec));
                     if (found.length) hits.push(`${f.name} / ${rn} / ${sn}: ${found.join('; ')}`);
+                }
+            }
+        }
+        expect(hits).toEqual([]);
+    });
+});
+
+/**
+ * R-TXT-122 (P-2026-12-15-1025, discovery docs/discovery/discovery_2026-12-14_ebnf_default_feature_names.md §3.2): a
+ * non-terminal standing bare in an object rule, and an assignment whose value is a group, were dropped (the first with no
+ * word, the second with a `shape` warning) and the Apply deleted their feature. Both are blocking errors at the occurrence.
+ */
+const dropIssues = (text: string): string[] => inverseOf(text).issues
+    .filter(i => i.code === 'unbound-rule' || i.code === 'group-binding')
+    .map(i => `${i.code}@${i.line}:${i.column} ${i.message}`);
+/** The errors `planEbnf` (ui/openTextualTab.tsx) refuses the Apply on, by the same filter. */
+const applyErrors = (text: string) => inverseOf(text).issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip');
+
+const PROGRAM = (vars: string): string => `Model ::= {Program} ;\nProgram ::= "program" name=NAME "{" ${vars} "}" ;\nDecl ::= "var" name=NAME ;\n`;
+
+describe('EBNF import: no feature is dropped silently (R-TXT-122)', () => {
+    it('a bare non-terminal in an object rule\'s sequence is an error at the occurrence, naming the fix', () => {
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" name=NAME B ;\nB ::= "b" ;\n')).toEqual([
+            'unbound-rule@2:21 `B` stands bare in the rule `A`, so it binds no feature and the import would drop it: write `f+=B` or `f=B`, `f` the name of the feature (R-TXT-122)',
+        ]);
+    });
+    it('a bare non-terminal in a repetition, `{Decl}`, and in an option, `["=" B]`', () => {
+        expect(dropIssues(PROGRAM('{Decl}')).map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:38']);
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" ["=" B] ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:16']);
+    });
+    it('two bare occurrences, `Decl {Decl}`, are each an error until R-TXT-123 reads them as one feature', () => {
+        expect(dropIssues(PROGRAM('Decl {Decl}')).map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:37', 'unbound-rule@2:43']);
+    });
+    it('a group binding of one value is an error at the assignment, naming the binding inside the group', () => {
+        expect(dropIssues(PROGRAM('vars={Decl}'))).toEqual([
+            'group-binding@2:37 `vars` is bound to a group as a whole, which the import does not read: bind the value inside the group, write `vars+=Decl` or `vars=Decl` (R-TXT-122)',
+        ]);
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" args=("(" B {"," B} ")") init=["=" B] ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['group-binding@2:11', 'group-binding@2:36']);
+    });
+    it('a group binding that R-TXT-121 cannot read either, with no value or two, says it holds exactly one', () => {
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" xs={B C} ;\nB ::= "b" ;\nC ::= "c" ;\n')).toEqual([
+            'group-binding@2:11 `xs` is bound to a group holding `B`, `C`, and a group binding holds exactly one non-terminal (R-TXT-121): bind each value inside the group, write `f+=X` or `f=X` for each (R-TXT-122)',
+        ]);
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" k=["k"] ;\n').map(m => m.split(' ')[0])).toEqual(['group-binding@2:11']);
+    });
+    it('both block the import, the Apply and the draft save: the Apply would otherwise have deleted the feature', () => {
+        const before = inverseOf(PROGRAM('{vars+=Decl}'));
+        expect(before.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip')).toEqual([]);
+        for (const edited of [PROGRAM('{Decl}'), PROGRAM('vars={Decl}')]) {
+            // What the import read before R-TXT-122: Program without `vars`, so the delta deletes it.
+            expect(ebnfDelta(before.metamodel, inverseOf(edited).metamodel).deleted.features, edited).toContain('Program.vars');
+            const errors = applyErrors(edited);
+            expect(errors.map(e => e.code), edited).toEqual([edited.includes('vars=') ? 'group-binding' : 'unbound-rule']);
+            expect(saveAction({ errors, delta: null, lost: [] }, () => true)).toBe('keep');
+        }
+    });
+    it('a bare non-terminal keeps its meaning where it is no feature: a choice rule, the Model rule, an expression rule, a cascade', { timeout: 120_000 }, () => {
+        expect(dropIssues('Model ::= {P} ;\nP ::= "p" {fs+=Feature_} ;\nFeature_ ::= Field | Method ;\nField ::= "field" name=NAME ;\nMethod ::= "method" name=NAME ;\n')).toEqual([]);
+        expect(dropIssues('Model ::= {A | B} ;\nA ::= "a" x=INT ;\nB ::= "b" y=INT ;\n')).toEqual([]);
+        // Unsuffixed, a choice rule and an alias are the errors of R-TXT-116 and R-TXT-117, not of R-TXT-122.
+        expect(dropIssues('Model ::= {P} ;\nP ::= "p" {s+=S} ;\nS ::= A | B ;\nA ::= "a" x=INT ;\nB ::= "b" ;\n')).toEqual([]);
+        expect(dropIssues('Model ::= {P} ;\nP ::= "p" {a+=A} ;\nA ::= B ;\nB ::= "b" x=INT ;\n')).toEqual([]);
+        for (const p of ['expr/expr.ebnf', 'tiny/tiny.ebnf', 'tiny2/tiny2.ebnf', 'tiny3/tiny3.ebnf', 'tiny4/tiny4.ebnf']) expect(dropIssues(readFileSync(`src/model/opsem/__tests__/fixtures/${p}`, 'utf8')), p).toEqual([]);
+    });
+    it('tokens are not affected, and a bound non-terminal is no error', () => {
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" NAME INT ;\n')).toEqual([]);
+        expect(dropIssues(PROGRAM('{vars+=Decl}'))).toEqual([]);
+        expect(dropIssues(PROGRAM('vars+=Decl {vars+=Decl}'))).toEqual([]);
+    });
+    it('every fixture, under every record and style, printed forward in both forms: neither check fires', { timeout: 300_000 }, async () => {
+        const hits: string[] = [];
+        for (const f of await fixtures()) {
+            for (const [rn, r] of [['none', null] as const, ...f.records]) {
+                for (const [sn, rec] of underStyles(r)) {
+                    for (const bracketed of [false, true]) {
+                        const found = dropIssues(forwardEbnf(f.mm, rec, { bracketed }));
+                        if (found.length) hits.push(`${f.name} / ${rn} / ${sn} / ${bracketed}: ${found.join('; ')}`);
+                    }
                 }
             }
         }
