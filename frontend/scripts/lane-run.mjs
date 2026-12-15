@@ -3,12 +3,14 @@
  *
  * Starts a lane from its committed prompt file, resumes it with a message, and
  * reports its state. It pushes only from the worker of a green direct merge
- * (RC-57, PUSH_POLICY), never from a session and never --force. What it keeps lives in
+ * (RC-57, PUSH_POLICY), and, in the trial of RC-62, from resolve of a direct merge
+ * whose one red gate was vitest and from the after-exit of a GO on a session merge;
+ * never from inside a session and never --force. What it keeps lives in
  * ~/.jjodel-lanes/<Prompt-ID>/; it writes in a repo only where a command below
  * says so (merge, with --launch, moves the prompt it rendered into the tree and
  * commits it alone).
  *
- *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>]
+ *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>] [--wait <seconds>]
  *                runs `claude -p` in <worktree> with the prompt file on stdin
  *                (the path as given, absolute or relative to the caller's
  *                directory, then relative to the worktree; refused, naming both,
@@ -76,7 +78,36 @@
  *                `goahead: none: ...`. Never for --auto (RC-36) or a merge
  *                prompt; tier and effort read the explicit flag alone. resume
  *                of a lane with no goahead.txt runs the same rule on its prompt.
- *   resume <Prompt-ID> <message-file> | --text "<message>" | - [--effort <level>]
+ *                Trunk lock (RC-62): when <worktree> has the trunk checked out
+ *                (alfonso-frontend-jjtl, the receiver of `merge --into`), start,
+ *                resume (GO included) and resume --fresh take the tree lock of
+ *                merge before they write anything, busy and --wait <seconds> as
+ *                merge; the launched run holds it and it reads released once
+ *                exit.txt is written (after-exit removes it). A lane in its own
+ *                worktree takes none. The start of a merge --launch does not
+ *                claim again: the merge hands it its lock. start (the CLI) and
+ *                merge print one `hooks: check failed (<state>)` line when `install-hooks
+ *                --check` fails; they do not refuse. launch sets
+ *                LANE_RUN_LOCK_HOLDER=<Prompt-ID> for every session and worker,
+ *                the identity the pre-commit hook reads.
+ *   install-hooks [--check]
+ *                installs, or with --check verifies (exit 1 unless ok), the RC-56
+ *                pre-commit hook in the hooks folder of the repository of the
+ *                current directory (`git rev-parse --git-path hooks`: the common
+ *                git dir, so every worktree; core.hooksPath honoured): a sh shim
+ *                `pre-commit` carrying the `jjodel-lane-lock pre-commit` marker,
+ *                and jjodel-pre-commit.mjs, a copy of hooks/git/pre-commit.mjs.
+ *                Idempotent; refused, naming the file, when a pre-commit hook
+ *                without the marker is there (it is never overwritten). The hook
+ *                refuses a commit in a tree whose lock is held by a live holder
+ *                unless LANE_RUN_LOCK_HOLDER (else the lane of JJODEL_LANE_LOG) is
+ *                the holder, with one line naming holder, since when and what to
+ *                do; `git commit --no-verify` is the human override. It fails
+ *                open (no node, a crash). Other hooks there are not touched.
+ *                Every lock wait and busy refusal, lane-run's and the hook's, is
+ *                one line of ~/.jjodel-lanes/board/lock-events.jsonl: at, tree,
+ *                holder, asker, kind (wait, refused, hook-refused), seconds.
+ *   resume <Prompt-ID> <message-file> | --text "<message>" | - [--effort <level>] [--wait <seconds>]
  *                `claude -p --resume <session id>` with the message on stdin, in
  *                the worktree recorded at start: a resume runs in the caller's
  *                directory otherwise (discovery report of P-2026-09-26-1640,
@@ -99,7 +130,7 @@
  *                needs, `- <path> lines <a>-<b>[, <c>-<d>] blob <git hash-object>`,
  *                or one `none: <reason>`; a missing or malformed section, or a blob
  *                that is not the file as it is, refuses the seal with the reason.
- *   resume --fresh <Prompt-ID>
+ *   resume --fresh <Prompt-ID> [--wait <seconds>]
  *                starts a new session from the sealed handoff, retaining the old
  *                run, effective model, tier and effort. Refuses stale handoffs, and
  *                a lane that already ran three fresh continuations (RC-60). Its
@@ -127,6 +158,18 @@
  *                the P9 entry, generated from git and result.json, to the one
  *                inbox the branch adds headings to (--front <name> when it
  *                writes several); refused on a blocked merge and on a second go.
+ *                On a merge lane that ran as a session (merge.json of merge
+ *                --launch, else a prompt titled `# Prompt: merge X into Y` or `X
+ *                takes the trunk` with `Lane: full (merge`), go plans the push now
+ *                (pushPlan: the trunk and the merged branch, PUSH_POLICY refusals,
+ *                --no-push of the merge) into go-push.json and the wrapper hands
+ *                the exit to after-exit, which pushes once the run ended on
+ *                `Outcome: done`, after the closure commit, and writes push.txt
+ *                and push.json (RC-62). A refused GO plans nothing.
+ *                Push trial (RC-62): this path and resolve's record every push in
+ *                ~/.jjodel-lanes/board/push-trial.json; past ten, or with that
+ *                file unreadable, they push nothing and say a decision row
+ *                decides. Inside a Claude Code session they never push (RC-19).
  *   status <Prompt-ID> [--limit <minutes>]
  *                running, exited or blocked (running past the limit, 90 minutes
  *                by default); the exit code; the last `Outcome:` line of the
@@ -167,6 +210,13 @@
  *                file already exists: a resolution is written once. Then projects
  *                the lane's card (track, RC-44), which reads a resolved lane as a
  *                done one, and prints its `card:` line.
+ *                On a direct merge (direct.json) whose merge commit stands and
+ *                whose one red gate was vitest, it then pushes as the green path
+ *                would (pushAfterMerge on direct.json's plan: same refs, same
+ *                refusals for main, release and auto/ branches, the merge's
+ *                --no-push honoured), writes push.txt and result.json `push`, and
+ *                records the trial (RC-62); any other red gate pushes nothing and
+ *                prints `push: none: ...`.
  *   status <chain-id>
  *                a chain: state (running, done, stopped, lost when its
  *                supervisor died), position, lanes, the merge after, where it
@@ -219,8 +269,9 @@
  *                red gate too; a session's lock reads released once exit.txt is
  *                written. A lock whose owner pid is dead and whose lane, if any,
  *                is not running is stale: the next merge breaks it with a `lock:
- *                broke the stale lock` line naming whose it was. resolve, go, the
- *                read-only commands and start are never blocked by it. Measures the merge
+ *                broke the stale lock` line naming whose it was. resolve and the
+ *                read-only commands are never blocked by it; start, resume and go
+ *                are, in the trunk tree only (RC-62, see start). Measures the merge
  *                base, `git merge-tree` conflicts, the files changed on each side
  *                and on both, the governance files changed on the branch, the
  *                commits of each side, the prompt files the branch adds and their
@@ -497,7 +548,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import {
-    accessSync, appendFileSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
+    accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
     readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { get as httpGet } from 'node:http';
@@ -506,6 +557,7 @@ import { basename, delimiter, dirname, extname, join, relative, resolve } from '
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRITICAL_FILES } from './hooks/critical-zone.mjs';
 import { measureFile, thresholds } from './hooks/context-ceiling.mjs';
+import { HOOK_MARK, REFUSED_EXIT, appendLockEvent, askerOf } from './hooks/git/pre-commit.mjs';
 import { laneObjective, linkLane, objectiveCommand, objectiveId, readObjective } from './lane-objective.mjs';
 import {
     FRONT_FROM, closeFrontMilestones, frontProblem, inFrontScope, isGoMessage, loadBoard, loadFronts, promptLink, promptWorktree, trackLane, trackingConfig, trackingDir,
@@ -592,7 +644,7 @@ const WRAPPER =
     'input="$1"; log="$2"; err="$3"; code="$4"; anode="$5"; aself="$6"; aid="$7"; shift 7\n' +
     'nohup "$@" < "$input" >> "$log" 2>> "$err"\n' +
     'rc=$?; dir=$(dirname "$code")\n' +
-    'after=; if [ -n "$aid" ] && [ -f "$dir/ceiling-stop.json" ]; then after=1; : > "$dir/after-exit.pending"; fi\n' +
+    'after=; if [ -n "$aid" ] && { [ -f "$dir/ceiling-stop.json" ] || [ -f "$dir/go-push.json" ]; }; then after=1; : > "$dir/after-exit.pending"; fi\n' +
     'echo $rc > "$code.tmp" && mv "$code.tmp" "$code"\n' +
     'if [ -n "$after" ]; then "$anode" "$aself" after-exit "$aid" >> "$dir/after-exit.log" 2>&1; rm -f "$dir/after-exit.pending"; fi\n';
 
@@ -882,6 +934,8 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
     env.JJODEL_LANE_LOG = f.log;
     env.JJODEL_LANE_LOG_FROM = String(existsSync(f.log) ? statSync(f.log).size : 0);
     env.JJODEL_LANES_DIR = lanesRoot();
+    // RC-62: the Prompt-ID the pre-commit hook of the RC-56 lock knows the run by.
+    env.LANE_RUN_LOCK_HOLDER = basename(f.dir);
     if (goAhead) env.JJODEL_CRITICAL_ZONE_GOAHEAD = goAhead;
     else delete env.JJODEL_CRITICAL_ZONE_GOAHEAD;
     // An automatic lane (RC-36) runs without GitHub credentials: the variables go, and gh finds no hosts.yml.
@@ -901,6 +955,7 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
     child.unref();
     writeFileSync(f.pid, String(child.pid) + '\n');
     writeFileSync(f.started, String(Date.now()) + '\n');
+    handSessionTree(basename(f.dir));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1858,6 +1913,9 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     if (ctx.cli) admitLoad(rest);
     // AM-5: the cited decisions and log entries, read before the draw and before anything is written (fail closed).
     const injected = await injection(worktree, text, ctx);
+    // RC-62: a session in the trunk tree takes the RC-56 lock before the draw; a merge's session has its merge's lock.
+    if (!ctx.merge) await claimSessionTree(id, worktree, (/^Chat: (\S+)/m.exec(header) || [])[1], 'lane-run start', waitOption(rest));
+    if (ctx.cli) hookWarning(worktree);
     const tier = settleTier(plan);
     // AM-7: the effort of the tier the lane runs, --effort over it.
     const routed = laneEffort(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tier.tier);
@@ -1962,7 +2020,7 @@ async function resume(idArg, rest, opts = {}) {
     return withLaneLock(laneFiles(id), () => resumeLocked(id, rest, opts));
 }
 
-function resumeLocked(idArg, rest, opts = {}) {
+async function resumeLocked(idArg, rest, opts = {}) {
     const id = checkId(idArg);
     const [messageArg] = rest;
     if (!messageArg) refuse('usage: lane-run resume <Prompt-ID> <message-file> | --text "<message>" | -');
@@ -1982,6 +2040,8 @@ function resumeLocked(idArg, rest, opts = {}) {
     if (text === null && !existsSync(resolve(messageArg))) refuse('no message file: ' + resolve(messageArg));
     const effortOverride = effortOption(rest.slice(text === null || messageArg === '-' ? 1 : 2));
     const claude = findClaude();
+    // RC-62: a resume (a GO included) in the trunk tree takes the RC-56 lock before it writes anything.
+    await claimSessionTree(id, worktree, laneChat(id), opts.go ? 'lane-run go' : 'lane-run resume', waitOption(rest.slice(text === null || messageArg === '-' ? 1 : 2)));
     // AM-7: --effort, else the effort of the lane's last run, else the rule on its prompt and tier.txt.
     const prior = completeRun(f);
     const tierName = readTrim(f.tier).split(' ')[0];
@@ -2192,7 +2252,7 @@ async function sealHandoff(idArg, automatic = false) {
     return automatic ? seal() : withLaneLock(f, seal);
 }
 
-async function freshResume(idArg, expected = null, trigger = 'wait') {
+async function freshResume(idArg, expected = null, trigger = 'wait', waitSeconds = 0) {
     const id = checkId(idArg);
     const f = laneFiles(id);
     return withLaneLock(f, async () => {
@@ -2235,6 +2295,8 @@ async function freshResume(idArg, expected = null, trigger = 'wait') {
             readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n\n' +
             'Read windows (RC-60): read the windows the handoff lists with Read offset and limit, not the whole files. ' +
             'A file whose `git hash-object` differs from the listed blob has changed since the handoff: read it whole.\n');
+        // RC-62: a continuation in the trunk tree takes the RC-56 lock, as start and resume do.
+        await claimSessionTree(id, tree, laneChat(id), 'lane-run resume --fresh', waitSeconds);
         // The pending record prevents a failed new launch from silently resuming the old exhausted session.
         writeFileSync(pendingPath, JSON.stringify({ previousSession: session, sourceLogFrom: seal.logFrom, effectiveModel: model, effort, tier }) + '\n');
         if (existsSync(f.exit)) unlinkSync(f.exit);
@@ -2343,6 +2405,9 @@ async function phaseTwoFresh(f, id, o) {
 async function afterExit(idArg) {
     const id = checkId(idArg);
     const f = laneFiles(id);
+    // RC-62: the RC-56 lock a session run held in the trunk tree goes with its exit; then the push a GO planned.
+    releaseLaneTree(id);
+    goPushAfterExit(id, f);
     const session = readTrim(f.session);
     if (!session || !stoppedAtCeiling(f, session)) return 0;
     const at = new Date().toISOString();
@@ -2626,6 +2691,8 @@ function resolve_(idArg, rest) {
     const line = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' · ' + by + ' · ' + why;
     writeFileSync(f.resolved, line + '\n');
     console.log('resolved: ' + id + ': ' + line);
+    // RC-62: a direct merge whose one red gate was vitest pushes as the green path does.
+    if (existsSync(join(f.dir, 'direct.json'))) resolvePush(id, f);
     trackCard(id);
     return 0;
 }
@@ -2901,7 +2968,12 @@ function go(idArg, rest) {
         if (step === null) refuse('no step ' + stepArg + ' in the COME of ' + promptFile);
         next = 'Now step ' + stepArg + ': ' + step;
     }
-    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n'], { go: true });
+    // RC-62: the GO of a merge session plans the push its closure commit is followed by.
+    if (existsSync(laneFiles(id).dir)) planGoPush(id, laneFiles(id));
+    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n'], { go: true }).catch((err) => {
+        rmSync(join(laneFiles(id).dir, 'go-push.json'), { force: true }); // a refused GO plans nothing
+        throw err;
+    });
 }
 
 // ── merge ────────────────────────────────────────────────────────────────────
@@ -3309,6 +3381,9 @@ async function mergeLocked(o, lock, owner, launched) {
     if (taken.length) refuse(id + ' is taken by ' + taken.join(', ') + ': run again in the next minute');
     if (existsSync(laneFiles(id).dir)) refuse(id + ' already has a lane folder in ' + lanesRoot());
     writeTreeLockOwner(lock, { ...owner, promptId: id });
+    // RC-62: the commits this merge makes under the lock are the holder's, for the pre-commit hook.
+    process.env.LANE_RUN_LOCK_HOLDER = id;
+    hookWarning(o.top);
 
     const m = measureMerge(o.top, o);
     const when = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -3395,6 +3470,9 @@ async function mergeLocked(o, lock, owner, launched) {
     git(o.top, ['commit', '-q', ...message.flatMap((x) => ['-m', x]), '--', rel]);
     console.log('launch: committed ' + shortSha(o.top, 'HEAD'));
     launched.id = id;
+    // RC-62: what a GO of this merge session pushes after its closure commit (go reads it; --no-push honoured).
+    mkdirSync(laneFiles(id).dir, { recursive: true });
+    writeFileSync(join(laneFiles(id).dir, 'merge.json'), JSON.stringify({ mode: o.mode, branch: o.branch, trunk: o.trunk, noPush: o.noPush }) + '\n');
     return start(o.top, file, [...(o.effort ? ['--effort', o.effort] : []), ...(o.tier === 'heavy' ? ['--tier', 'heavy'] : [])], { merge: true, governanceGoahead: Boolean(goahead || cited) });
 }
 
@@ -3608,25 +3686,99 @@ function laneChat(id) {
  * naming them; with --wait <s>, checked again every 15 s until the limit.
  */
 async function claimTree(tree, owner, waitSeconds = 0) {
-    const end = Date.now() + waitSeconds * 1000;
+    const begun = Date.now();
+    const end = begun + waitSeconds * 1000;
+    // RC-62: every wait and every busy refusal is one line of board/lock-events.jsonl.
+    const asker = owner.promptId || askerOf(process.env);
+    let holder = null;
+    let waited = false;
     for (;;) {
         const t = takeTreeLock(tree, owner);
         let busy;
-        if (t.lock === null) busy = ['the tree lock is held by ' + ownerWords(t.holder)];
-        else {
+        if (t.lock === null) {
+            busy = ['the tree lock is held by ' + ownerWords(t.holder)];
+            holder = t.holder ? t.holder.lane || t.holder.promptId || null : null;
+        } else {
             const running = runningIn(tree);
-            if (running.length === 0) return t.lock;
+            if (running.length === 0) {
+                if (waited) appendLockEvent(lanesRoot(), { tree, holder, asker, kind: 'wait', seconds: (Date.now() - begun) / 1000 });
+                return t.lock;
+            }
             releaseTreeLock(t.lock, owner.token);
             busy = running.map((id) => id + ' is running in ' + tree + ' (chat ' + laneChat(id) + ')');
+            holder = running.join(',');
         }
         const left = end - Date.now();
         if (left <= 0) {
+            appendLockEvent(lanesRoot(), { tree, holder, asker, kind: 'refused', seconds: (Date.now() - begun) / 1000 });
             throw new Busy(tree + ' is busy: ' + busy.join('; ') + '. Nothing was written; run again when it is free' + (waitSeconds ? ' (waited ' + waitSeconds + ' s)' : ', or pass --wait <seconds>'));
         }
         const pause = Math.min(treeLockPollMs(), left);
         console.log('busy: ' + busy.join('; ') + '; next check in ' + Math.ceil(pause / 1000) + ' s');
+        waited = true;
         await sleep(pause);
     }
+}
+
+// ── RC-62: a session in the trunk tree takes the tree lock for its run ───────
+
+/**
+ * The tree a session takes the RC-56 lock of, or null: its worktree's top when the branch
+ * checked out there is DEFAULT_TRUNK, the receiver of `merge --into` (the tree direct merges
+ * lock; a `--trunk-into` receiver is a lane branch in its own worktree, which takes none).
+ */
+function sessionTree(worktree) {
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: worktree, encoding: 'utf8' });
+    if (top.status !== 0) return null;
+    const branch = spawnSync('git', ['branch', '--show-current'], { cwd: worktree, encoding: 'utf8' });
+    return branch.status === 0 && branch.stdout.trim() === DEFAULT_TRUNK ? top.stdout.trim() : null;
+}
+
+// The lock a start, resume or resume --fresh took and has not yet handed to its launched run.
+let sessionClaim = null;
+
+/** `--wait <seconds>` of start and resume, 0 without it. */
+function waitOption(rest) {
+    const v = option(rest, '--wait');
+    if (v === null) return 0;
+    if (!/^\d+$/.test(v)) refuse('--wait takes a whole number of seconds: ' + v);
+    return Number(v);
+}
+
+/**
+ * RC-62: a run whose worktree is the trunk tree takes the RC-56 lock before it writes anything,
+ * refused with exit 3 while another holds it or a lane runs there, --wait as merge. The lock is
+ * handed to the lane when launch writes its pid (released once it exits: exit.txt, and after-exit
+ * removes it); a refusal before the launch gives it back at process exit.
+ */
+async function claimSessionTree(id, worktree, chat, command, waitSeconds) {
+    const tree = sessionTree(worktree);
+    if (!tree) return null;
+    const owner = { tree, pid: process.pid, promptId: id, chat: chat || null, command, started: Date.now(), token: process.pid + '-' + Date.now() + '-' + randomInt(1e9) };
+    const lock = await claimTree(tree, owner, waitSeconds);
+    const giveBack = () => releaseTreeLock(lock, owner.token);
+    process.once('exit', giveBack);
+    sessionClaim = { id, lock, token: owner.token, tree, giveBack };
+    console.log('lock: ' + tree + ' taken by ' + id + ' for this run (RC-62)');
+    return sessionClaim;
+}
+
+/** Called by launch: the claim of this lane passes to its run. */
+function handSessionTree(id) {
+    if (!sessionClaim || sessionClaim.id !== id) return;
+    process.removeListener('exit', sessionClaim.giveBack);
+    handTreeLock(sessionClaim.lock, sessionClaim.token, id);
+    sessionClaim = null;
+}
+
+/** after-exit: the lock a lane's run held goes with its exit. */
+function releaseLaneTree(id) {
+    const tree = readTrim(laneFiles(id).worktree);
+    const top = tree && existsSync(tree) ? spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: tree, encoding: 'utf8' }) : null;
+    if (!top || top.status !== 0) return;
+    const lock = treeLockDir(top.stdout.trim());
+    const owner = treeLockOwner(lock);
+    if (owner && owner.lane === id) releaseTreeLock(lock, owner.token);
 }
 
 /** One line per held tree lock, for status --all. */
@@ -4131,6 +4283,194 @@ function pushAfterMerge(plan, f) {
     }
     writeFileSync(join(f.dir, 'push.txt'), out.lines.join('\n') + '\n');
     return out;
+}
+
+// ── RC-62: push after a resolve and after a closed session merge (a trial of ten) ──
+
+const PUSH_TRIAL_MAX = 10;
+const pushTrialFile = () => join(lanesRoot(), 'board', 'push-trial.json');
+
+/** The trial's record, or null when the file is unreadable (then nothing is pushed by these two paths). */
+function readPushTrial() {
+    const p = pushTrialFile();
+    if (!existsSync(p)) return { schema: 1, max: PUSH_TRIAL_MAX, pushes: [] };
+    try {
+        const j = JSON.parse(readFileSync(p, 'utf8'));
+        return Array.isArray(j.pushes) ? j : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Why the trial lets no push through now, or null. */
+function pushTrialClosed() {
+    const t = readPushTrial();
+    if (t === null) return 'the push trial record ' + pushTrialFile() + ' is unreadable (RC-62)';
+    if (t.pushes.length >= PUSH_TRIAL_MAX) return 'the push trial is complete, ' + t.pushes.length + ' of ' + PUSH_TRIAL_MAX + ' recorded in ' + pushTrialFile() + '; a decision row decides what follows (RC-62)';
+    return null;
+}
+
+function recordPushTrial(id, path, out) {
+    const t = readPushTrial();
+    if (t === null) return;
+    t.pushes.push({ promptId: id, at: ledgerTime(clock()), path, state: out.state, pushed: out.pushed, lines: out.lines });
+    mkdirSync(dirname(pushTrialFile()), { recursive: true });
+    writeJson(pushTrialFile(), t);
+}
+
+/** RC-19 at the time of the command: a session never pushes, not even through lane-run. */
+const inSession = () => process.env.CLAUDECODE === '1' || Boolean(process.env.JJODEL_LANE_LOG);
+
+/**
+ * resolve on a direct merge: when its only red gate was vitest and the merge commit stands, the
+ * push the green path would have made (pushAfterMerge on the plan of direct.json, so the same refs,
+ * the same PUSH_POLICY refusals and the merge's --no-push); any other red gate pushes nothing and
+ * says so. push.txt and result.json `push` written; the trial records it.
+ */
+function resolvePush(id, f) {
+    const resPath = join(f.dir, 'result.json');
+    let res;
+    try {
+        res = JSON.parse(readFileSync(resPath, 'utf8'));
+    } catch {
+        console.log('push: none: ' + id + ' has no readable result.json');
+        return null;
+    }
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    if (!res.merge || red.length !== 1 || red[0] !== 'vitest') {
+        console.log('push: none: resolve pushes only a direct merge whose one red gate was vitest; ' + (res.merge ? 'red gates: ' + (red.join(', ') || 'none') : 'no merge commit') + ' (RC-62)');
+        return null;
+    }
+    const plan = JSON.parse(readFileSync(join(f.dir, 'direct.json'), 'utf8'));
+    const closed = pushTrialClosed();
+    if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    else if (closed) plan.push = { state: 'skipped', reason: closed, branches: [] };
+    const out = pushAfterMerge(plan, f);
+    res.push = out;
+    writeJson(resPath, res);
+    for (const line of out.lines) console.log('push: ' + line);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'resolve', out);
+    return out;
+}
+
+/** The merge a session lane ran: merge.json of merge --launch, else the title of the rendered prompt; null for any other lane. */
+function sessionMerge(f, id) {
+    try {
+        return JSON.parse(readFileSync(join(f.dir, 'merge.json'), 'utf8'));
+    } catch {
+        // a merge prompt started by hand
+    }
+    const p = findLanePrompt(f, id);
+    if (!p) return null;
+    const text = readFileSync(p, 'utf8');
+    if (!/^Lane:\s*full \(merge\b/m.test(promptParts(text).header)) return null;
+    const into = /^# Prompt: merge (\S+) into (\S+)\s*$/m.exec(text);
+    if (into) return { mode: 'into', branch: into[1], trunk: into[2], noPush: false };
+    const takes = /^# Prompt: (\S+) takes the trunk\b/m.exec(text);
+    return takes ? { mode: 'trunk-into', branch: takes[1], trunk: DEFAULT_TRUNK, noPush: false } : null;
+}
+
+/**
+ * go on a merge lane that ran as a session: the push, decided now in the foreground (pushPlan's
+ * refusals, the trial), written to go-push.json; the wrapper hands the exit to after-exit, which
+ * pushes once the GO's run ends on `Outcome: done`, after the closure commit.
+ */
+function planGoPush(id, f) {
+    const m = sessionMerge(f, id);
+    if (!m) return;
+    const tree = readTrim(f.worktree);
+    const closed = pushTrialClosed();
+    const plan = closed ? { state: 'skipped', reason: closed, branches: [] } : pushPlan(m);
+    writeFileSync(join(f.dir, 'go-push.json'), JSON.stringify({ top: tree, merge: m, push: plan, at: ledgerTime(clock()) }) + '\n');
+    console.log('push: ' + (plan.state === 'planned' ? 'after the closure commit (Outcome: done), origin ' + plan.branches.join(' ') : plan.state + ': ' + plan.reason) + ' (RC-62)');
+}
+
+/** after-exit: the push go-push.json plans, once the run ended on `Outcome: done`; push.txt and push.json written. */
+function goPushAfterExit(id, f) {
+    const p = join(f.dir, 'go-push.json');
+    if (!existsSync(p)) return;
+    let g;
+    try {
+        g = JSON.parse(readFileSync(p, 'utf8'));
+    } catch {
+        return;
+    }
+    const s = laneState(f, DEFAULT_LIMIT_MINUTES);
+    const m = s.outcome === null ? null : OUTCOME.exec(s.outcome);
+    if (!m || m[1] !== 'done') {
+        console.log(new Date().toISOString() + ' ' + id + ': push waits for Outcome: done (' + (s.outcome || s.fate || 'none') + ')');
+        return;
+    }
+    const out = pushAfterMerge({ top: g.top, push: g.push }, f);
+    writeJson(join(f.dir, 'push.json'), { ...g, pushedAt: new Date().toISOString(), push: out });
+    unlinkSync(p);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go', out);
+    console.log(new Date().toISOString() + ' ' + id + ': ' + out.lines.map((x) => 'push: ' + x).join('; '));
+}
+
+// ── RC-62: install-hooks, the pre-commit hook of the RC-56 lock in the common git dir ──
+
+const HOOK_SOURCE = join(dirname(SELF), 'hooks', 'git', 'pre-commit.mjs');
+const HOOK_SCRIPT = 'jjodel-pre-commit.mjs';
+
+function hookShim() {
+    return '#!/bin/sh\n' +
+        '# ' + HOOK_MARK + ': written by `lane-run install-hooks` (RC-62), rewritten by it; do not edit.\n' +
+        '# Fails open: no node, or a crash of the script, lets the commit through; only a refusal stops it.\n' +
+        'node=$(command -v node 2>/dev/null) || exit 0\n' +
+        '"$node" "$(dirname "$0")/' + HOOK_SCRIPT + '"\n' +
+        '[ $? -eq ' + REFUSED_EXIT + ' ] && exit 1\n' +
+        'exit 0\n';
+}
+
+/** The hooks folder of the repository of `cwd` (core.hooksPath honoured; the common git dir for every worktree), and the state of the hook there. */
+function hookCheck(cwd) {
+    const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'hooks'], { cwd, encoding: 'utf8' });
+    if (r.status !== 0) return { state: 'no-repo', dir: null, shim: null, script: null };
+    const dir = r.stdout.trim();
+    const shim = join(dir, 'pre-commit');
+    const script = join(dir, HOOK_SCRIPT);
+    if (!existsSync(shim)) return { state: 'missing', dir, shim, script };
+    const text = readFileSync(shim, 'utf8');
+    if (!text.includes(HOOK_MARK)) return { state: 'foreign', dir, shim, script };
+    const fresh = text === hookShim() && existsSync(script) && readFileSync(script, 'utf8') === readFileSync(HOOK_SOURCE, 'utf8');
+    return { state: fresh ? 'ok' : 'outdated', dir, shim, script };
+}
+
+/** One warning line from merge and start when the hook is not installed as this script would install it; never refuses. */
+function hookWarning(cwd) {
+    try {
+        const c = hookCheck(cwd);
+        if (c.state === 'ok' || c.state === 'no-repo') return;
+        console.log('hooks: check failed (' + c.state + '): the RC-56 pre-commit hook in ' + c.dir + ' is not the one lane-run installs; the lock does not hold for other committers until `lane-run install-hooks` (RC-62)');
+    } catch {
+        // a warning never stops the command
+    }
+}
+
+/** install-hooks [--check]: installs or verifies the hook; never overwrites a pre-commit it did not write. */
+function installHooks(rest) {
+    const check = rest.includes('--check');
+    if (rest.some((a) => a !== '--check')) refuse('usage: lane-run install-hooks [--check]');
+    const c = hookCheck(process.cwd());
+    if (c.state === 'no-repo') refuse('not inside a git repository: ' + process.cwd());
+    if (check) {
+        console.log('hooks: ' + c.state + ' ' + c.shim);
+        return c.state === 'ok' ? 0 : 1;
+    }
+    if (c.state === 'foreign') refuse(c.shim + ' is a pre-commit hook lane-run did not write (no `' + HOOK_MARK + '` line): left as it is; merge it by hand or move it aside, then run install-hooks again');
+    if (c.state === 'ok') {
+        console.log('hooks: up to date ' + c.shim);
+        return 0;
+    }
+    mkdirSync(c.dir, { recursive: true });
+    writeFileSync(c.script + '.tmp', readFileSync(HOOK_SOURCE, 'utf8'));
+    renameSync(c.script + '.tmp', c.script);
+    writeFileSync(c.shim + '.tmp', hookShim(), { mode: 0o755 });
+    chmodSync(c.shim + '.tmp', 0o755);
+    renameSync(c.shim + '.tmp', c.shim);
+    console.log('hooks: ' + (c.state === 'missing' ? 'installed ' : 'updated ') + c.shim + ' and ' + c.script);
+    return 0;
 }
 
 async function directRun(idArg) {
@@ -5114,9 +5454,10 @@ async function main(argv) {
     if (command === 'monitor') return monitor(rest);
     if (command === 'start') return start(rest[0], rest[1], rest.slice(2), { cli: true });
     if (command === 'resume' && rest[0] === '--fresh') {
-        if (rest.length !== 2) refuse('usage: lane-run resume --fresh <Prompt-ID>');
-        return freshResume(rest[1]);
+        if (rest.length !== 2 && !(rest.length === 4 && rest[2] === '--wait')) refuse('usage: lane-run resume --fresh <Prompt-ID> [--wait <seconds>]');
+        return freshResume(rest[1], null, 'wait', waitOption(rest.slice(2)));
     }
+    if (command === 'install-hooks') return installHooks(rest);
     if (command === 'resume') return resume(rest[0], rest.slice(1));
     if (command === 'handoff') {
         if (rest.length !== 1) refuse('usage: lane-run handoff <Prompt-ID>');
