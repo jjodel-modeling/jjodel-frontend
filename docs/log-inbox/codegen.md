@@ -536,3 +536,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list: requiredParts.test.ts (pinned tiny4's old text via the fixture). Check limited to repetitions: on lists it fired on 21 generated models below bound (stop rule); empty 1..* list left open in R-TXT-119. 11086 models, 3732 clean, 0 fire. Measured on node 26.8.1: requiredRepeats.test.ts has 4 reds on node 22.23.3 before and after (engine-dependent generator, P-2026-12-13-1210). Sweep green but ebnfInverse seed 133, red on the base too.
 **Prompt document name**: 2026-12-13 19:42
+
+## 2026-12-15 — fix(codegen): EBNF import refuses a bare non-terminal, R-TXT-120..126 registered (P-2026-12-15-1025)
+**Prompt**: `claude_2026-12-15_1025_prompt_ebnf_silent_drop_and_rows.md`: register R-TXT-120..126 from the discovery P-2026-12-14-1850 with the seven ratified answers; close the silent drop of R-TXT-121 in the EBNF import; search the corpus first.
+**Files touched**: `docs/decisions.md` (`e855a12a3`); `frontend/src/codegen/textual/ebnfInverse.ts`, `frontend/src/codegen/textual/__tests__/ebnfDiagnostics.test.ts` (`3bc72215d`); this inbox; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of list by name: ebnfDiagnostics.test.ts (the tests the prompt asks for). Corpus 669 texts, 0 new errors, control fired. Code written before its tests, after the probe. Choice-shaped bodies excluded (Tiny B's Type and Stmt alternatives). Every group binding blocks until R-TXT-120 lands. requiredRepeats 5 reds equal on HEAD's ebnfInverse.ts; 19 timeouts under load green on rerun.
+**Prompt document name**: 2026-12-15 10:25
