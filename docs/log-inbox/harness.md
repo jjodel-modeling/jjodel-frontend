@@ -441,3 +441,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface, harness-only branch (lane-run.mjs, scripts tests, docs); scripts tests 1489 green on the merged tree
 **Notes**: Union: `docs/decisions.md` RC-65 (trunk) then RC-64 (branch); `docs/log-inbox/harness.md` trunk's file whole, then the branch's 1615 entry. Probes all as expected (RC-66 none). `lane-run.mjs` auto-merged: compact profile and suite cache in disjoint regions, no shared identifier, no duplicate declaration, `node --check` OK.
 **Prompt document name**: 2026-12-15 22:42
+
+## 2026-12-15 — merge: harness-suite-cache-hits into alfonso-frontend-jjtl (P-2026-12-15-2257)
+**Prompt**: `claude_2026-12-15_2257_prompt_merge_harness-suite-cache-hits.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md`, go-ahead given 2026-12-15 22:57): `harness-suite-cache-hits` at `450bb9579` into `alfonso-frontend-jjtl`, merge base `977141f75`, 6 commits on the branch side, 0 on the trunk side besides this prompt (RC-14).
+**Files touched**: merge `c072473a4`: 8 files from the branch side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1615_prompt_harness_suite_cache_hits.md`, `docs/prompts/claude_2026-12-15_2242_prompt_harness-suite-cache-hits_take_trunk.md`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c072473a4`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scope scripts 1489 tests in 41 files, 0 red (expected: trunk tip 1482 + branch 7, branch tip 1489); hooks 1107 in 31 (trunk 1100 + 7); build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change; scripts tests 1489 green
+**Notes**: Union: none; merge-tree zero conflicts, committed tree equals the merge-tree result `5405821ca`. Probes: RC-64 once, both branch inbox headings once, RC-66 none. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, not restarted.
+**Prompt document name**: 2026-12-15 22:57
