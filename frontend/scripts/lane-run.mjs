@@ -562,6 +562,16 @@
  * light model is otherwise env.JJODEL_LIGHT_MODEL of the worktree's
  * .claude/settings.json (AM-1), else LIGHT_MODEL, which a light start names in
  * one line; the requested model of a heavy run is that file's `model`.
+ * Compact profile (RC-65), off by default, one machine, not versioned:
+ * ~/.jjodel-lanes/compact.json holds `disableSynced` (synced plugin names,
+ * `lane` refused), passed as `--settings {"enabledPlugins":{"<name>@synced":
+ * false}}`, and `batchReads` (boolean), one `--append-system-prompt` sentence,
+ * on the four Claude launches. Sticky per lane: start (merge sessions
+ * included) takes the file's profile; resume, go, resume --fresh, after-exit
+ * and the fresh Phase 2 inherit the `compact` of the lane's last runs.jsonl
+ * line, none there meaning none now, so editing the file never changes a lane
+ * already started. Off always wins: a missing, unreadable or invalid file, or
+ * LANE_RUN_COMPACT=0, gives the original arguments, and that lane stays off.
  *
  * Plain ES module, nothing outside node:*, like the hooks beside it.
  * Exit codes: 0 done, 1 the launched session failed to start (a probe's
@@ -1572,7 +1582,73 @@ function completeRun(f) {
     return run;
 }
 
-function appendRun(f, run) {
+// Opt in per machine with <lanesRoot>/compact.json (RC-65). Only synced plugin
+// names and one boolean are accepted, never arbitrary settings or prompts.
+const COMPACT_KEYS = ['batchReads', 'disableSynced'];
+
+/** A compact profile checked and normalised; throws on anything else. Null when it asks for nothing. */
+function compactShape(profile) {
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('expected an object');
+    const { disableSynced = [], batchReads = false } = profile;
+    if (typeof batchReads !== 'boolean' || !Array.isArray(disableSynced) || disableSynced.length > 64 ||
+        !disableSynced.every((x) => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(x) && x !== 'lane') ||
+        Object.keys(profile).some((k) => !COMPACT_KEYS.includes(k))) {
+        throw new Error('expected disableSynced (plugin names excluding lane) and/or batchReads (boolean)');
+    }
+    return disableSynced.length || batchReads ? { disableSynced: [...new Set(disableSynced)], batchReads } : null;
+}
+
+// The machine switch, read once per invocation: the profile of compact.json, or null when the
+// file is missing, unreadable or invalid, or LANE_RUN_COMPACT=0. Off always wins.
+let compactSwitch;
+function compactFile() {
+    if (compactSwitch !== undefined) return compactSwitch;
+    compactSwitch = null;
+    const file = join(lanesRoot(), 'compact.json');
+    if (process.env.LANE_RUN_COMPACT === '0' || !existsSync(file)) return null;
+    try {
+        compactSwitch = compactShape(JSON.parse(readFileSync(file, 'utf8')));
+    } catch (error) {
+        console.error('lane-run: ignoring ' + file + ': ' + error.message);
+    }
+    return compactSwitch;
+}
+
+/**
+ * The compact profile of one launch, resolved once and passed both to claudeFlags and to
+ * appendRun. Sticky per lane: `start` takes the file's profile; every other launch (resume,
+ * go, resume --fresh, after-exit, the fresh Phase 2) inherits the `compact` of the lane's
+ * last runs.jsonl line, none there meaning none now, and only while the switch is on.
+ */
+function laneCompact(f, how) {
+    const on = compactFile();
+    if (!on) return null;
+    if (how === 'start') return on;
+    const last = readRuns(f)?.last;
+    if (!last || last.compact === undefined || last.compact === null) return null;
+    try {
+        return compactShape(last.compact);
+    } catch (error) {
+        console.error('lane-run: ignoring the compact of the last run of ' + f.runs + ': ' + error.message);
+        return null;
+    }
+}
+
+function claudeFlags(profile) {
+    if (!profile) return FLAGS;
+    const flags = [...FLAGS];
+    if (profile.disableSynced.length) {
+        const enabledPlugins = Object.fromEntries(profile.disableSynced.map((name) => [name + '@synced', false]));
+        flags.push('--settings', JSON.stringify({ enabledPlugins }));
+    }
+    if (profile.batchReads) {
+        flags.push('--append-system-prompt', 'Group independent searches and bounded reads in one turn. Reuse unchanged windows already in context. Keep dependent checks sequential and verify every required result.');
+    }
+    return flags;
+}
+
+function appendRun(f, run, profile = null) {
+    if (profile) run.compact = profile;
     appendFileSync(f.runs, JSON.stringify(run) + '\n');
 }
 
@@ -1967,7 +2043,8 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     }
     // A start after a failed one (no session) completes the earlier run's line before its exit.txt goes.
     completeRun(f);
-    const args = ['-p', ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
+    const compact = laneCompact(f, 'start');
+    const args = ['-p', ...claudeFlags(compact), ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
     launch(f, claude, worktree, promptFile, args, goAhead, autoRun, injected.text);
     // RC-59: a merge session launched light is counted in the trial; past the trial it runs heavy and says so.
     const trialNote = ctx.merge && tier.tier === 'light' ? recordTierTrial(id, tier.model) : null;
@@ -1975,7 +2052,7 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     appendRun(f, {
         at: ledgerTime(clock()), kind: ctx.merge ? 'merge' : ctx.kind === 'chain' ? 'chain' : 'start', session: null, tier: tier.tier,
         requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes, logFrom: from, errFrom,
-    });
+    }, compact);
     console.log('prompt: ' + promptFile);
     console.log('tier: ' + tier.line);
     console.log('draw: ' + tier.draw);
@@ -2104,14 +2181,16 @@ async function resumeLocked(idArg, rest, opts = {}) {
     const goAhead = !autoRun && existsSync(f.goahead) ? readTrim(f.goahead) : null;
     // RC-60 (RC-52's option): after a Phase 1 hard stop the Phase 2 message opens a fresh session; a GO keeps its session.
     const reports = opts.go ? [] : phaseOneReports(f, worktree);
-    if (reports.length) return phaseTwoFresh(f, id, { claude, worktree, message, effort, effortWhy, tierName, autoRun, goAhead, session, reports });
+    // RC-65: the profile the lane started with, resolved before the first appendRun of this invocation.
+    const compact = laneCompact(f, 'inherit');
+    if (reports.length) return phaseTwoFresh(f, id, { claude, worktree, message, effort, effortWhy, tierName, autoRun, goAhead, session, reports, compact });
     const from = existsSync(f.log) ? statSync(f.log).size : 0;
     const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
-    launch(f, claude, worktree, message, ['-p', '--resume', session, ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort], goAhead || null, autoRun);
+    launch(f, claude, worktree, message, ['-p', '--resume', session, ...claudeFlags(compact), ...(autoRun ? AUTO_FLAGS : []), '--effort', effort], goAhead || null, autoRun);
     appendRun(f, {
         at: ledgerTime(clock()), kind: 'resume', session, tier: TIERS.includes(tierName) ? tierName : null,
         requestedModel: null, effort, reason: 'resume passes no --model, the session keeps its own; effort: ' + effortWhy, logFrom: from, errFrom,
-    });
+    }, compact);
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
     console.log('log: ' + f.log);
     console.log('session: ' + session);
@@ -2326,9 +2405,11 @@ async function freshResume(idArg, expected = null, trigger = 'wait', waitSeconds
         // The pending record prevents a failed new launch from silently resuming the old exhausted session.
         writeFileSync(pendingPath, JSON.stringify({ previousSession: session, sourceLogFrom: seal.logFrom, effectiveModel: model, effort, tier }) + '\n');
         if (existsSync(f.exit)) unlinkSync(f.exit);
+        // RC-65: resolved before this invocation's appendRun, which precedes the launch here.
+        const compact = laneCompact(f, 'inherit');
         appendRun(f, { at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: session, tier,
-            requestedModel: model, effort, reason: CEILING_REASON, trigger: expected === null ? 'manual' : trigger, objective: link?.objective || null, logFrom: from, errFrom });
-        launch(f, claude, tree, input, ['-p', ...FLAGS, ...(auto ? AUTO_FLAGS : []), '--model', model, '--effort', effort], goahead, auto);
+            requestedModel: model, effort, reason: CEILING_REASON, trigger: expected === null ? 'manual' : trigger, objective: link?.objective || null, logFrom: from, errFrom }, compact);
+        launch(f, claude, tree, input, ['-p', ...claudeFlags(compact), ...(auto ? AUTO_FLAGS : []), '--model', model, '--effort', effort], goahead, auto);
         const end = Date.now() + START_WAIT_MS;
         while (Date.now() < end) {
             const next = events(f.log, from).find(e => e.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string')?.session_id;
@@ -2393,11 +2474,11 @@ async function phaseTwoFresh(f, id, o) {
         readFileSync(prompt, 'utf8') + '\n\n## Phase 1 report (committed)\n\n' + reports.join('\n\n') + '\n\n## Phase 2 message\n\n' + readFileSync(o.message, 'utf8'));
     const from = existsSync(f.log) ? statSync(f.log).size : 0;
     const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
-    launch(f, o.claude, o.worktree, input, ['-p', ...FLAGS, ...(o.autoRun ? AUTO_FLAGS : []), '--model', model, '--effort', o.effort], o.goAhead || null, o.autoRun);
+    launch(f, o.claude, o.worktree, input, ['-p', ...claudeFlags(o.compact), ...(o.autoRun ? AUTO_FLAGS : []), '--model', model, '--effort', o.effort], o.goAhead || null, o.autoRun);
     appendRun(f, {
         at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: o.session, tier: TIERS.includes(o.tierName) ? o.tierName : null,
         requestedModel: model, effort: o.effort, reason: PHASE_TWO_REASON + '; effort: ' + o.effortWhy, logFrom: from, errFrom,
-    });
+    }, o.compact);
     console.log('phase 2: fresh session from ' + o.reports.join(', ') + ' (previous ' + o.session + ')');
     const end = Date.now() + START_WAIT_MS;
     while (Date.now() < end) {
