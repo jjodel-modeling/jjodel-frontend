@@ -128,6 +128,274 @@ function started(l: Lab, extra: string[] = [], env: Record<string, string> = {})
     return r;
 }
 
+describe('lane-run: optional compact context', () => {
+    function configure(l: Lab, profile: unknown) {
+        const root = join(l.home, '.jjodel-lanes');
+        mkdirSync(root, { recursive: true });
+        writeFileSync(join(root, 'compact.json'), JSON.stringify(profile));
+    }
+
+    test('start and resume filter only named synced plugins and record the batching request', () => {
+        const l = lab(prompt());
+        const profile = { disableSynced: ['slides', 'mail'], batchReads: true };
+        configure(l, profile);
+        started(l);
+        expect(laneRun(l, ['resume', ID, '--text', 'next']).status).toBe(0);
+        expect(waitFor(join(laneDir(l), 'exit.txt'))).toBe(true);
+        const launches = calls(l);
+        expect(launches).toHaveLength(2);
+        for (const args of launches) {
+            expect(JSON.parse(valueAfter(args, '--settings')!)).toEqual({ enabledPlugins: { 'slides@synced': false, 'mail@synced': false } });
+            expect(valueAfter(args, '--append-system-prompt')).toContain('independent searches');
+            expect(valueAfter(args, '--effort')).toBe('high');
+            expect(valueAfter(args, '--permission-mode')).toBe('bypassPermissions');
+        }
+        expect(valueAfter(launches[1], '--resume')).toBe(SESSION);
+        expect(runs(l).map((r) => r.compact)).toEqual([profile, profile]);
+    });
+
+    test('plugin filtering and batching can be measured independently', () => {
+        const a = lab(prompt());
+        configure(a, { disableSynced: ['slides'] });
+        started(a);
+        expect(calls(a)[0]).toContain('--settings');
+        expect(calls(a)[0]).not.toContain('--append-system-prompt');
+        const b = lab(prompt());
+        configure(b, { batchReads: true });
+        started(b);
+        expect(calls(b)[0]).not.toContain('--settings');
+        expect(calls(b)[0]).toContain('--append-system-prompt');
+    });
+
+    test('a local opt-out, an invalid name or arbitrary settings preserve the original launch', () => {
+        for (const profile of [{ disableSynced: ['lane'] }, { disableSynced: ['x@builtin'] }, { batchReads: true, hooks: {} }, { batchReads: true }]) {
+            const l = lab(prompt());
+            configure(l, profile);
+            const optOut = Object.keys(profile).length === 1 && profile.batchReads;
+            const r = started(l, [], optOut ? { LANE_RUN_COMPACT: '0' } : {});
+            expect(r.stderr.includes('ignoring ')).toBe(!optOut);
+            expect(calls(l)[0]).not.toContain('--settings');
+            expect(calls(l)[0]).not.toContain('--append-system-prompt');
+            expect(runs(l)[0]).not.toHaveProperty('compact');
+        }
+    });
+});
+
+// RC-65 (P-2026-12-15-1645): start reads compact.json; every later launch of the lane inherits the
+// `compact` of its last runs.jsonl line, and the file (or LANE_RUN_COMPACT=0) can only turn it off.
+describe('lane-run: the compact profile is sticky per lane (RC-65)', () => {
+    const A = { disableSynced: ['slides'], batchReads: true };
+    const B = { disableSynced: ['mail'], batchReads: false };
+    const FLAGS_TODAY = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions'];
+    const compactFile = (home: string) => join(home, '.jjodel-lanes', 'compact.json');
+    function put(home: string, profile: unknown) {
+        mkdirSync(dirname(compactFile(home)), { recursive: true });
+        writeFileSync(compactFile(home), JSON.stringify(profile));
+    }
+    const settingsOf = (args: string[]) => valueAfter(args, '--settings');
+    const flagsOf = (p: { disableSynced: string[] }) => JSON.stringify({ enabledPlugins: Object.fromEntries(p.disableSynced.map((n) => [n + '@synced', false])) });
+    function resumed(l: Lab, env: Record<string, string> = {}) {
+        const r = laneRun(l, ['resume', ID, '--text', 'next'], env);
+        expect(r.status, r.stderr).toBe(0);
+        expect(waitFor(join(laneDir(l), 'exit.txt'))).toBe(true);
+        return r;
+    }
+
+    test('kills "the file is read at the wrong place": no file, start and resume pass exactly the arguments of before', () => {
+        const l = lab(prompt());
+        started(l);
+        resumed(l);
+        const [s, r] = calls(l);
+        expect(s).toEqual([...FLAGS_TODAY, '--effort', 'high']);
+        expect(r).toEqual(['-p', '--resume', SESSION, ...FLAGS_TODAY.slice(1), '--effort', 'high']);
+        expect(runs(l).map((x) => 'compact' in x)).toEqual([false, false]);
+    });
+
+    test('kills "resume reads the file": started without a profile, a resume with the file present stays off', () => {
+        const l = lab(prompt());
+        started(l);
+        put(l.home, A);
+        resumed(l);
+        expect(calls(l)[1]).not.toContain('--settings');
+        expect(calls(l)[1]).not.toContain('--append-system-prompt');
+        expect(runs(l)[1]).not.toHaveProperty('compact');
+    });
+
+    test('kills "resume takes the file\'s profile": started with A, resumed and GO\'d with B in the file, both run A', () => {
+        const l = lab(prompt());
+        put(l.home, A);
+        started(l);
+        put(l.home, B);
+        resumed(l);
+        const g = laneRun(l, ['go', ID, '--smoke', 'checked']);
+        expect(g.status, g.stderr).toBe(0);
+        expect(waitFor(join(laneDir(l), 'exit.txt'))).toBe(true);
+        const launches = calls(l);
+        expect(launches).toHaveLength(3);
+        for (const args of launches) {
+            expect(settingsOf(args)).toBe(flagsOf(A));
+            expect(valueAfter(args, '--append-system-prompt')).toContain('independent searches');
+        }
+        expect(runs(l).map((x) => x.compact)).toEqual([A, A, A]);
+    });
+
+    test('kills "off does not win on resume" and "off is not sticky": a removed file or LANE_RUN_COMPACT=0 turns the lane off for good', () => {
+        for (const off of ['removed', 'switch'] as const) {
+            const l = lab(prompt());
+            put(l.home, A);
+            started(l);
+            if (off === 'removed') rmSync(compactFile(l.home));
+            resumed(l, off === 'switch' ? { LANE_RUN_COMPACT: '0' } : {});
+            put(l.home, A);
+            resumed(l);
+            const launches = calls(l);
+            expect(launches).toHaveLength(3);
+            expect(settingsOf(launches[0])).toBe(flagsOf(A));
+            for (const args of launches.slice(1)) {
+                expect(args).not.toContain('--settings');
+                expect(args).not.toContain('--append-system-prompt');
+            }
+            expect(runs(l).map((x) => x.compact ?? null)).toEqual([A, null, null]);
+        }
+    });
+
+    test('kills "an invalid file is only ignored at start": an invalid file at a resume gives the original arguments', () => {
+        const l = lab(prompt());
+        put(l.home, A);
+        started(l);
+        put(l.home, { disableSynced: ['lane'] });
+        const r = resumed(l);
+        expect(r.stderr).toContain('ignoring ');
+        expect(calls(l)[1]).not.toContain('--settings');
+        expect(runs(l)[1]).not.toHaveProperty('compact');
+    });
+});
+
+// The fresh paths (RC-60) need a fake that stops at a ceiling or writes a committed Phase 1 report:
+// a minimal copy of the one in laneRunCeilings.test.ts.
+describe('lane-run: the fresh launches inherit the compact profile (RC-65)', () => {
+    const FID = 'P-2026-09-26-1700';
+    const REPORT = 'docs/discovery/discovery_2026-12-14_fixture.md';
+    const FPROMPT = `# Prompt: a lane\n\nPrompt-ID: ${FID}\nChat: C-2026-12-13-1850\nLane: fast\nStatus: da eseguire\n\n## COSA\n\nDo the thing.\n`;
+    const FAKE = `
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+const state = process.env.FAKE_STATE;
+const counter = join(state, 'n');
+const n = (existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0) + 1;
+writeFileSync(counter, String(n));
+const stdin = readFileSync(0, 'utf8');
+writeFileSync(join(state, 'call-' + n + '.json'), JSON.stringify({ args: process.argv.slice(2), stdin }));
+const session = 'sess-' + n;
+const out = (e) => process.stdout.write(JSON.stringify({ session_id: session, ...e }) + '\\n');
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+out({ type: 'system', subtype: 'init', model: 'fixture-model' });
+const lane = dirname(process.env.JJODEL_LANE_LOG);
+// The first run swaps the machine's profile before it exits: what follows must not read it.
+if (n === 1 && process.env.FAKE_SWAP) writeFileSync(join(process.env.JJODEL_LANES_DIR, 'compact.json'), process.env.FAKE_SWAP);
+if (n === 1 && process.env.FAKE_REPORT) {
+    mkdirSync('docs/discovery', { recursive: true });
+    writeFileSync('${REPORT}', '# Report\\n\\nPHASE-ONE-FINDINGS\\n');
+    git('add', '${REPORT}'); git('commit', '-q', '-m', 'report');
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: join(process.cwd(), '${REPORT}') } }] } });
+    out({ type: 'assistant', message: { content: [{ type: 'text', text: 'Outcome: hard-stop' }] } });
+} else if (n === 1 && process.env.FAKE_CEILING) {
+    out({ type: 'assistant', message: { id: 'm' + n, usage: { input_tokens: 250001 }, content: [{ type: 'text', text: 'Outcome: hard-stop' }] } });
+    writeFileSync(join(lane, 'ceiling-stop.json'), JSON.stringify({ schema: 1, session, logFrom: Number(process.env.JJODEL_LANE_LOG_FROM), context: 250001, at: new Date().toISOString() }));
+    const head = git('rev-parse', 'HEAD');
+    writeFileSync(join(lane, 'handoff.md'), 'Session: ' + session + '\\nHead: ' + head + '\\nBase: ' + head + '\\nContinuation: context-ceiling\\n\\n' +
+        '## Read windows\\n\\n- prompt.md lines 1-9 blob ' + git('hash-object', 'prompt.md') + '\\n\\n' +
+        ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks'].map((s) => '## ' + s + '\\n\\nVerified ' + s + '.\\n').join('\\n'));
+    writeFileSync(join(lane, 'handoff.diff'), git('diff', '--binary', head));
+} else {
+    out({ type: 'assistant', message: { content: [{ type: 'text', text: 'Outcome: done' }] } });
+}
+out({ type: 'result', result: 'end' });
+`;
+    const A = { disableSynced: ['slides'], batchReads: true };
+    const B = { disableSynced: ['mail'], batchReads: false };
+    const flagsOf = (p: { disableSynced: string[] }) => JSON.stringify({ enabledPlugins: Object.fromEntries(p.disableSynced.map((n) => [n + '@synced', false])) });
+
+    interface FLab { home: string; worktree: string; state: string; env: Record<string, string> }
+    function flab(extra: Record<string, string>): FLab {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), 'lane-run-compact-')));
+        dirs.push(root);
+        const [home, worktree, state, bin] = ['home', 'worktree', 'state', 'bin'].map((d) => join(root, d));
+        for (const d of [home, worktree, state, bin]) mkdirSync(d, { recursive: true });
+        writeFileSync(join(state, 'fake.mjs'), FAKE);
+        writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexec "' + process.execPath + '" "' + join(state, 'fake.mjs') + '" "$@"\n');
+        chmodSync(join(bin, 'claude'), 0o755);
+        writeFileSync(join(worktree, 'prompt.md'), FPROMPT);
+        const g = (...a: string[]) => expect(spawnSync('git', a, { cwd: worktree, encoding: 'utf8' }).status).toBe(0);
+        g('init', '-q'); g('config', 'user.name', 'Harness Test'); g('config', 'user.email', 'harness@example.test');
+        g('add', 'prompt.md'); g('commit', '-q', '-m', 'fixture');
+        mkdirSync(join(home, '.jjodel-lanes'), { recursive: true });
+        writeFileSync(join(home, '.jjodel-lanes', 'compact.json'), JSON.stringify(A));
+        const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_STATE: state, LANE_RUN_LOADAVG: '0', FAKE_SWAP: JSON.stringify(B), ...extra };
+        return { home, worktree, state, env };
+    }
+    const run = (l: FLab, args: string[], env: Record<string, string> = {}) =>
+        spawnSync(process.execPath, [SCRIPT, ...args], { cwd: l.home, env: { ...l.env, ...env }, encoding: 'utf8', timeout: 30000 });
+    const fdir = (l: FLab) => join(l.home, '.jjodel-lanes', FID);
+    const call = (l: FLab, n: number) => JSON.parse(readFileSync(join(l.state, 'call-' + n + '.json'), 'utf8')) as { args: string[] };
+    const callCount = (l: FLab) => (existsSync(join(l.state, 'n')) ? Number(readFileSync(join(l.state, 'n'), 'utf8')) : 0);
+    const fruns = (l: FLab) => readFileSync(join(fdir(l), 'runs.jsonl'), 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+    const settled = (l: FLab) => existsSync(join(fdir(l), 'exit.txt')) && !existsSync(join(fdir(l), 'after-exit.pending'));
+    function until(check: () => boolean, ms = 20000): boolean {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            if (check()) return true;
+            spawnSync('/bin/sleep', ['0.1']);
+        }
+        return check();
+    }
+    function begin(l: FLab, env: Record<string, string> = {}) {
+        const r = run(l, ['start', l.worktree, 'prompt.md'], env);
+        expect(r.status, r.stderr).toBe(0);
+        expect(until(() => settled(l))).toBe(true);
+        expect(JSON.parse(readFileSync(join(l.home, '.jjodel-lanes', 'compact.json'), 'utf8'))).toEqual(B);
+    }
+    function inheritedA(l: FLab, kind: RegExp) {
+        expect(until(() => callCount(l) === 2 && settled(l))).toBe(true);
+        for (const n of [1, 2]) {
+            expect(call(l, n).args[call(l, n).args.indexOf('--settings') + 1]).toBe(flagsOf(A));
+            expect(call(l, n).args).toContain('--append-system-prompt');
+        }
+        expect(call(l, 2).args).not.toContain('--resume');
+        const r = fruns(l);
+        expect(r).toHaveLength(2);
+        expect(r[1].reason).toMatch(kind);
+        expect(r.map((x) => x.compact)).toEqual([A, A]);
+    }
+
+    test('kills "resume --fresh reads the file" and "fresh resolves after its own appendRun": a manual fresh continuation passes and records A', () => {
+        const l = flab({ FAKE_CEILING: '1' });
+        begin(l, { LANE_RUN_AFTER_EXIT: '0' });
+        expect(run(l, ['handoff', FID]).status).toBe(0);
+        const r = run(l, ['resume', '--fresh', FID]);
+        expect(r.status, r.stderr).toBe(0);
+        inheritedA(l, /context-ceiling continuation/);
+        expect(fruns(l)[1].trigger).toBe('manual');
+    });
+
+    test('kills "after-exit reads the file": the automatic continuation passes and records A', () => {
+        const l = flab({ FAKE_CEILING: '1' });
+        const r = run(l, ['start', l.worktree, 'prompt.md']);
+        expect(r.status, r.stderr).toBe(0);
+        inheritedA(l, /context-ceiling continuation/);
+        expect(fruns(l)[1].trigger).toBe('after-exit');
+    });
+
+    test('kills "Phase 2 fresh reads the file": the fresh Phase 2 passes and records A', () => {
+        const l = flab({ FAKE_REPORT: '1' });
+        begin(l);
+        const r = run(l, ['resume', FID, '--text', 'PHASE-TWO-MESSAGE']);
+        expect(r.status, r.stderr).toBe(0);
+        inheritedA(l, /phase 2 fresh/);
+    });
+});
+
 // ── effort (AM-7) ────────────────────────────────────────────────────────────
 
 describe('lane-run: the effort of a launch (AM-7)', () => {
