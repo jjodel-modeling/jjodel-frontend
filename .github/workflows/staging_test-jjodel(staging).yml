@@ -9,6 +9,13 @@ on:
       - staging
   workflow_dispatch:
 
+# Workflow level, not on the deploy job: a job-level group would order deploys
+# by when each build finished, not by push order. A newer push cancels the
+# older run, so an older deploy can never finish last and overwrite the slot.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
