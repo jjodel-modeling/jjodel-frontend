@@ -52,3 +52,17 @@ export function pluralOf(name: string): string {
     const p = pluralWord(hump.toLowerCase());
     return head + (upper ? p[0].toUpperCase() + p.slice(1) : p);
 }
+
+/**
+ * R-TXT-123 (P-2026-12-15-1235): the name of the feature a bare non-terminal binds. The rule's name with a trailing `_`
+ * dropped and its leading run of capitals lowercased (`NODE` → `node`, `RTL` → `rtl`, `HTTPRequest` → `httpRequest`,
+ * `Stmt_` → `stmt`), pluralized by the table when the position implies many values.
+ */
+export function defaultFeatureName(rule: string, plural: boolean): string {
+    const stem = rule.endsWith('_') ? rule.slice(0, -1) : rule;
+    const run = /^[A-Z]+/.exec(stem)?.[0] ?? '';
+    // A run of capitals followed by lower case keeps its last capital for the next word: `HTTPRequest` → `http` `Request`.
+    const cut = run.length > 1 && run.length < stem.length && /[a-z]/.test(stem[run.length]) ? run.length - 1 : run.length;
+    const lower = stem.slice(0, cut).toLowerCase() + stem.slice(cut);
+    return plural ? pluralOf(lower) : lower;
+}

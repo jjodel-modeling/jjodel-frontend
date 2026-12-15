@@ -132,10 +132,9 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
             'roundtrip@1:1 no record of the catalog styles prints this text; the forward text has `Model` here instead (A1)',
         ]);
     });
-    it('Tiny version B (R-TXT-122): every bare non-terminal of its object rules is an error, none in its choice rules Type and Stmt', () => {
+    it('Tiny version B (R-TXT-122, R-TXT-123): a bare non-terminal no rule defines is an error, so is a second `Block` in `If`; the rest take their default name', () => {
         expect(inverseOf(TINY_B).issues.filter(i => i.code === 'unbound-rule').map(i => `${i.line}:${i.column} ${i.message.split(' ')[0]}`)).toEqual([
-            '1:24 `ID`', '1:33 `VarDecl`', '1:43 `Block`', '2:20 `ID`', '2:27 `Type`', '6:20 `Stmt`',
-            '8:18 `VarDecl`', '8:32 `EXPR`', '9:23 `EXPR`', '9:32 `Block`', '9:47 `Block`', '10:26 `EXPR`', '10:35 `Block`',
+            '1:24 `ID`', '2:20 `ID`', '8:32 `EXPR`', '9:23 `EXPR`', '9:47 `Block`', '10:26 `EXPR`',
         ]);
     });
     it('Tiny version A: a rule the parser refused still defines its name', () => {
@@ -258,17 +257,20 @@ const applyErrors = (text: string) => inverseOf(text).issues.filter(i => i.code 
 const PROGRAM = (vars: string): string => `Model ::= {Program} ;\nProgram ::= "program" name=NAME "{" ${vars} "}" ;\nDecl ::= "var" name=NAME ;\n`;
 
 describe('EBNF import: no feature is dropped silently (R-TXT-122)', () => {
-    it('a bare non-terminal in an object rule\'s sequence is an error at the occurrence, naming the fix', () => {
-        expect(dropIssues('Model ::= {A} ;\nA ::= "a" name=NAME B ;\nB ::= "b" ;\n')).toEqual([
+    it('a bare non-terminal no rule of the text defines is an error at the occurrence, naming the fix: no default can type it', () => {
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" name=NAME B ;\n')).toEqual([
             'unbound-rule@2:21 `B` stands bare in the rule `A`, so it binds no feature and the import would drop it: write `f+=B` or `f=B`, `f` the name of the feature (R-TXT-122)',
         ]);
     });
-    it('a bare non-terminal in a repetition, `{Decl}`, and in an option, `["=" B]`', () => {
-        expect(dropIssues(PROGRAM('{Decl}')).map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:38']);
-        expect(dropIssues('Model ::= {A} ;\nA ::= "a" ["=" B] ;\nB ::= "b" ;\n').map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:16']);
+    it('R-TXT-123: a defined bare non-terminal binds its default name, in a sequence, a repetition `{Decl}`, an option `["=" B]`', () => {
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" name=NAME B ;\nB ::= "b" ;\n')).toEqual([]);
+        expect(dropIssues(PROGRAM('{Decl}'))).toEqual([]);
+        expect(dropIssues('Model ::= {A} ;\nA ::= "a" ["=" B] ;\nB ::= "b" ;\n')).toEqual([]);
+        expect(inverseOf('Model ::= {A} ;\nA ::= "a" ["=" B] ;\nB ::= "b" ;\n').metamodel).toEqual(inverseOf('Model ::= {A} ;\nA ::= "a" ["=" b=B] ;\nB ::= "b" ;\n').metamodel);
     });
-    it('two bare occurrences, `Decl {Decl}`, are each an error until R-TXT-123 reads them as one feature', () => {
-        expect(dropIssues(PROGRAM('Decl {Decl}')).map(m => m.split(' ')[0])).toEqual(['unbound-rule@2:37', 'unbound-rule@2:43']);
+    it('R-TXT-123: two bare occurrences, `Decl {Decl}`, read as one feature 1..*', () => {
+        expect(dropIssues(PROGRAM('Decl {Decl}'))).toEqual([]);
+        expect(inverseOf(PROGRAM('Decl {Decl}')).metamodel).toEqual(inverseOf(PROGRAM('decls+=Decl {decls+=Decl}')).metamodel);
     });
     it('R-TXT-121: a group binding of one value reads as the binding inside the group, `f={X}` as `{f+=X}`', () => {
         const bound = inverseOf(PROGRAM('vars={Decl}'));
@@ -308,13 +310,17 @@ describe('EBNF import: no feature is dropped silently (R-TXT-122)', () => {
     it('both block the import, the Apply and the draft save: the Apply would otherwise have deleted the feature', () => {
         const before = inverseOf(PROGRAM('{vars+=Decl}'));
         expect(before.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip')).toEqual([]);
-        for (const edited of [PROGRAM('{Decl}'), PROGRAM('vars=["k"]')]) {
+        for (const edited of [PROGRAM('{Undeclared}'), PROGRAM('vars=["k"]')]) {
             // What the import read before R-TXT-122: Program without `vars`, so the delta deletes it.
             expect(ebnfDelta(before.metamodel, inverseOf(edited).metamodel).deleted.features, edited).toContain('Program.vars');
             const errors = applyErrors(edited);
             expect(errors.map(e => e.code), edited).toEqual([edited.includes('vars=') ? 'group-binding' : 'unbound-rule']);
             expect(saveAction({ errors, delta: null, lost: [] }, () => true)).toBe('keep');
         }
+        // R-TXT-123: `{Decl}` now binds `decls`, a feature the delta shows, so nothing is lost with no word.
+        const renamed = ebnfDelta(before.metamodel, inverseOf(PROGRAM('{Decl}')).metamodel);
+        expect(applyErrors(PROGRAM('{Decl}'))).toEqual([]);
+        expect(JSON.stringify(renamed)).toContain('decls');
     });
     it('a bare non-terminal keeps its meaning where it is no feature: a choice rule, the Model rule, an expression rule, a cascade', { timeout: 120_000 }, () => {
         expect(dropIssues('Model ::= {P} ;\nP ::= "p" {fs+=Feature_} ;\nFeature_ ::= Field | Method ;\nField ::= "field" name=NAME ;\nMethod ::= "method" name=NAME ;\n')).toEqual([]);
