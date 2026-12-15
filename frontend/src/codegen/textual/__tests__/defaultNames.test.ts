@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
 import { defaultFeatureName } from '../pluralTable';
+import { DEFAULT_NAME_SEEDS } from './defaultNameSeeds';
 
 const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
 const inverseOf = (text: string): ReturnType<typeof inverseEbnf> => {
@@ -129,4 +130,23 @@ describe('R-TXT-124: the print omits a binding the read gives back', () => {
         expect(inv.metamodel.classes.length).toBeGreaterThan(0);
         expect(printed(text)).not.toMatch(/^\s*\| Expr_ "!"/m);
     });
+});
+
+describe('the seeds whose names are their defaults (P-2026-12-15-1355): the short print round-trips', () => {
+    const bindings = (t: string): number => (t.match(/\w\+?=\w/g) ?? []).length;
+    it.each(DEFAULT_NAME_SEEDS.map(s => [s.label, s] as const))('%s: no error, the short print drops its defaults and reads back the metamodel and the explicit print\'s record', (_l, seed) => {
+        expect(errors(seed.text)).toEqual([]);
+        const inv = inverseOf(seed.text);
+        const short = forwardEbnf(inv.metamodel, inv.record);
+        const explicit = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
+        expect(bindings(explicit) - bindings(short)).toBe(seed.dropped);
+        // The short print reads back as the explicit print does: metamodel and record (a hand text's own record need
+        // not survive a print, explicit or short: not this check).
+        const back = inverseOf(short);
+        const full = inverseOf(explicit);
+        expect(errors(short)).toEqual([]);
+        expect(back.metamodel).toEqual(inv.metamodel);
+        expect(full.metamodel).toEqual(inv.metamodel);
+        expect(back.record).toEqual(full.record);
+    }, 60_000);
 });

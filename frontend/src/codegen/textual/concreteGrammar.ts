@@ -1203,11 +1203,16 @@ function shortAssignsOf(r: ConcreteRule, defined: ReadonlySet<string>): Readonly
     for (const a of all) count.set(a.feat, (count.get(a.feat) ?? 0) + 1);
     // The non-terminal of a value: a class's or a choice's rule, or an enumeration's (`lit`).
     const ruleOf = (x: GrammarNode): string | undefined => (x.t === 'rule' ? x.name : x.t === 'lit' ? x.rule : undefined);
-    return new Set(all.filter(a => {
+    const candidates = all.filter(a => {
         const name = ruleOf(a.item);
         return name !== undefined && defined.has(name) && /^[A-Za-z][A-Za-z0-9]*_?$/.test(name)
             && count.get(a.feat) === 1 && a.feat === defaultFeatureName(name, a.op === '+=');
-    }));
+    });
+    // P-2026-12-15-1355: two features defaulted from one non-terminal (`expr=Expr_ {exprs+=Expr_}`) print bound, since
+    // bare the read can pair them as one or more (`Expr_ {Expr_}`, one feature `exprs`).
+    const perRule = new Map<string, number>();
+    for (const a of candidates) perRule.set(ruleOf(a.item)!, (perRule.get(ruleOf(a.item)!) ?? 0) + 1);
+    return new Set(candidates.filter(a => perRule.get(ruleOf(a.item)!) === 1));
 }
 
 /**
