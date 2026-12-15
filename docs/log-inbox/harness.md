@@ -454,3 +454,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change; scripts tests 1489 green
 **Notes**: Union: none; merge-tree zero conflicts, committed tree equals the merge-tree result `5405821ca`. Probes: RC-64 once, both branch inbox headings once, RC-66 none. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, not restarted.
 **Prompt document name**: 2026-12-15 22:57
+
+## 2026-12-16 — feat(lane-run): suite slot, load net of own suite, handoff checks, light-tier trial closed (P-2026-12-15-1630)
+**Prompt**: `claude_2026-12-15_1630_prompt_harness_suite_semaphore_load.md`: levers 3, 4, 9 of the report of P-2026-12-15-1350: one machine-wide full-suite slot, start admission and the RC-61 wait net of our own suite, automatic handoff naming the failed condition and accepting the lane's new files, RC-59 (3) light-tier trial closed. Two sessions (context-ceiling continuation before the docs commit).
+**Files touched**: `95685044c`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRun.test.ts`, `laneRunLoadRerun.test.ts`, `laneRunMergeGates.test.ts`, new `laneRunSuiteSlot.test.ts`, new `laneRunHandoffChecks.test.ts`; docs commit: `docs/decisions.md` (RC-67, RC-68), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this entry, the Status flip.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0, typecheck:scripts 0, check:scripts PASS 198 files, scripts tests 43 files 1506 passed plus the two new files, the six touched test files 205 passed after the renumber; mutation bench 25 of 25 killed (list in the `95685044c` body). The one full vitest run: 751 files passed, 5 files and 13 tests red, all under `frontend/src`, which the lane does not touch.
+**Out-of-scope changes**: no (11 files, above five, all named by the prompt's DOVE; `run-quiet.mjs` not changed)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: RC-66 was taken on trunk (P-2026-12-15-2330), so this lane uses RC-67 and RC-68: the merge keeps both rows after RC-64. Option (a) of point 2, numbers in RC-67 and gates.md. Full-suite reds are known tickets (jjsem-fragment-trims.md:22, stacked-edges.md:22). Incident: the bench's `pkill -f _mut_lane-run` also hit 3 orphan processes of ~/jjodel-w-node22all (pids 78622 85330 94054, from 2026-12-13); they trap TERM, are still alive, and were not touched again.
+**Prompt document name**: 2026-12-15 16:30

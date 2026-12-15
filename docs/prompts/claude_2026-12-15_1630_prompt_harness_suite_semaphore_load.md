@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-1630
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane harness-suite-load · 95685044c and the docs commit
 Lane: full (harness scripts, tests and governance docs; short discovery inside the lane)
 Front: harness
 Depends: P-2026-12-15-1350 (report `docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md` §1c, §2c, §2e, levers 3, 4, 9), P-2026-12-15-1530 (before-suite cache, merged)
