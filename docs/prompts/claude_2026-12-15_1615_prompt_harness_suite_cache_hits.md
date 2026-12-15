@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-1615
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane fast · 6942e31ae · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: fast (one script and its tests, a few doc lines; the design is given)
 Front: harness
 Depends: P-2026-12-15-1530 (RC-63, before-suite cache, merged)

@@ -389,3 +389,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change
 **Notes**: Rollback tag `pre-harness-suite-cache` on `1fc3d5181` (RC-31). Union: `docs/log-inbox/harness.md`, trunk's 1507 entry then branch's 1530 entry. Probes all as expected (RC-63 once, RC-64 none). Untracked `.agents/` and `.codex/` appeared at 16:31 during the vitest run; left untouched.
 **Prompt document name**: 2026-12-15 16:10
+
+## 2026-12-15 — feat: suite-cache after-suite records and a fenced log inbox (P-2026-12-15-1615)
+**Prompt**: `claude_2026-12-15_1615_prompt_harness_suite_cache_hits.md`: a direct merge's after-suite, complete and not under load, writes a suite-cache record under the merge commit's key with the rerun's low-load greens folded in; `docs/log-inbox/` fenced out of the base key with its readers, so a closure-commit tip is a partial hit running only them; RC-63's live check on partial hits too. RC-64.
+**Files touched**: `6942e31ae`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`; docs commit: `docs/decisions.md` (RC-64), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 6 files, in DOVE. 19 tests (7 new); 14 of 14 mutants killed, unlisted probe reader caught. Gates: typecheck:scripts 0, check:scripts 0, scripts tests 50 files 1556 green; check:docs red on Check B only, 12 errors in claude-code-log.md, maintenance.md, simulation.md, untouched here (inherited). Under RC-25: records named by base key, no record on a partial hit. Resumed after a network drop (ENOTFOUND).
+**Prompt document name**: 2026-12-15 16:15
