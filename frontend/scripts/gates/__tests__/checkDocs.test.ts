@@ -47,7 +47,7 @@ interface Tree {
     prompts?: Record<string, string>;
     /** docs/harness/fronts.json; null: not written. */
     fronts?: string | null;
-    /** CLAUDE.md and docs/PROTOCOL.md; default: no block in CLAUDE.md, the block inside P9 (RC-67). */
+    /** CLAUDE.md and docs/PROTOCOL.md; default: no block in CLAUDE.md, the block inside P9 (RC-69). */
     claude?: string;
     protocol?: string;
 }
@@ -131,10 +131,10 @@ const checkA = (bad: Partial<Tree>, m?: Mutation): boolean => {
 };
 
 const scenarios = {
-    /** RC-67: a copy of the block in CLAUDE.md that differs from P9 turns Check A red. */
+    /** RC-69: a copy of the block in CLAUDE.md that differs from P9 turns Check A red. */
     blockCopyDiffersFails: (m?: Mutation) =>
         checkA({ claude: `# claude\n\n\`\`\`\n${BLOCK.replace('summary', 'a summary')}\`\`\`\n` }, m),
-    /** RC-67: the block under another clause than P9 turns Check A red. */
+    /** RC-69: the block under another clause than P9 turns Check A red. */
     blockOutsideP9Fails: (m?: Mutation) =>
         checkA({ protocol: `# protocol\n\n## P8 — Smoke\n\n\`\`\`\n${BLOCK}\`\`\`\n\n## P9 — Prompt log\n\nx\n\n## P10 — Docs\n` }, m),
     /** Control 1: an inbox entry with Corregge absent and Causa with an annotation must turn Check B red. */

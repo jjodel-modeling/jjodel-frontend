@@ -7,7 +7,7 @@
  *
  * Check A — the entry-format block lives once, inside docs/PROTOCOL.md P9. A copy
  *           in CLAUDE.md is no longer required, and when one is there it must be
- *           byte-identical to P9. Until RC-67 (2026-12-15) the block had a twin in
+ *           byte-identical to P9. Until RC-69 (2026-12-15) the block had a twin in
  *           CLAUDE.md §21.2 and this check required both; the twin left the root
  *           file, and a copy brought back must not drift.
  *
@@ -206,7 +206,7 @@ function checkBlockIdentity(): CheckOutcome {
     if (copies > 0) {
         const a = extractBlock(claude);
         if (a.error || !b.block || a.block !== b.block) {
-            fail(rel(CLAUDE_MD), a.error ?? 'a copy that differs from P9', 'no copy, or one byte-identical to docs/PROTOCOL.md P9 (RC-67)',
+            fail(rel(CLAUDE_MD), a.error ?? 'a copy that differs from P9', 'no copy, or one byte-identical to docs/PROTOCOL.md P9 (RC-69)',
                 'CLAUDE.md holds a copy of the template block that is not P9 byte for byte');
         } else {
             out.lines.push(`    ${rel(CLAUDE_MD)}: a byte-identical copy`);
