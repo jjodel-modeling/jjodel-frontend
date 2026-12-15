@@ -48,6 +48,7 @@ import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRe
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { renameAnchors } from '../ebnfAnchors';
 import { semanticsPlan } from '../ebnfSemantics';
+import { markDerived } from '../ebnfHints';
 import type { OpsemRenameResult } from '../../../model/opsem/opsemRename';
 import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
@@ -556,7 +557,9 @@ export function planEbnf(metamodelId: string, text: string): EbnfPlan {
     const anchors = renameAnchors({ text: base, occurrences: before.occurrences }, { text, occurrences: after.occurrences });
     const delta = ebnfDelta(before.metamodel, after.metamodel, anchors);
     const semantics = semanticsPlan(storedSemantics(lookup, metamodelId), before.metamodel, delta);
-    return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)), semantics };
+    // R-TXT-127: a feature renamed to the name the text gives it by default is marked `(derived)` in the preview.
+    const marked = { ...delta, entries: markDerived(delta.entries, after.occurrences) };
+    return { errors: [], delta: marked, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)), semantics };
 }
 
 /**

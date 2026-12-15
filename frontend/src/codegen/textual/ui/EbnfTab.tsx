@@ -307,6 +307,7 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGo
                                         <i className={`bi ${KIND_ICON[d.kind]}`} aria-hidden="true" />
                                         <span className="ebnf-tab__kind">{d.kind}</span>
                                         <span className="ebnf-tab__name">{d.from ? `${d.from} → ${d.name}` : d.name}</span>
+                                        {d.derived && <span className="ebnf-tab__detail">(derived)</span>}
                                         {d.detail && <span className="ebnf-tab__detail">{d.detail}</span>}
                                     </li>
                                 ))}
