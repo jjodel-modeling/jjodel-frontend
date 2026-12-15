@@ -106,8 +106,9 @@ a session and not in the chat:
 - **Isolated rerun.** When vitest is the only red gate of a direct merge, its red or unexpected files run
   alone once (`npm run test -- <files> --reporter=json`, same engine). Green per file means present, no
   failure, not red at import and as many tests as expected; then the gate turns green, its detail and
-  `result.json` (`rerun`) name the files, and the `go` closure's Notes say `rerun: <files>`. Still red: the
-  merge stays `blocked`, as before.
+  `result.json` (`rerun.files`, `rerun.outcome: green`) name the files, and the `go` closure's Notes say
+  `rerun: <files>`. Still red: the merge stays `blocked`, as before. Under load the rerun waits first
+  (RC-61, below).
 - **Rotation at merge.** Into the trunk, every gate green, when the merge commit's
   `docs/claude-code-log.md` holds more than 40 entries, the worker runs
   `npm run log:rotate -- --fold --rotate --write` inside the RC-56 lock and commits the changed log files
@@ -152,6 +153,40 @@ a session and not in the chat:
   A counter that does not parse means heavy, with nothing counted. A Prompt-ID already counted keeps light
   on resume. `merge --tier heavy` opts out; `merge --tier light` is refused. Discovery lanes and other
   lanes keep `chooseTier` as before.
+
+## Load-deferred rerun (RC-61, P-2026-12-15-0935)
+
+- **Trigger.** In the `direct-run` worker, vitest the only red gate and the 1-minute load average read at
+  the start or at the end of the after-suite above 20 (`MAX_LOAD`, the limit `start` admits under). The
+  candidates are those of the RC-57 rerun: the files not as expected and the new reds. At a load of 20 or
+  less during the after-suite the rerun runs at once, as before.
+- **Wait.** The worker reads the load once a minute until it is at most `--rerun-max-load` (default 8), for at
+  most `--rerun-wait` minutes (default 20), then reruns the candidates once. Green alone with the expected
+  test count turns the gate green, as RC-57. Still red, or the wait runs out with nothing rerun: the merge
+  stays `blocked`. Both flags belong to `merge --direct` and are refused without it; they travel in
+  `direct.json` (`rerunPolicy`). `LANE_RUN_LOADAVG` stubs the reading (`a,b,c`: one value a reading, the last
+  repeated) and `LANE_RUN_RERUN_POLL_MS` the poll, in tests.
+- **The tree lock is held during the wait.** The worker keeps the RC-56 lock from launch to `result.json`,
+  so another merge into the same tree is refused with exit 3 (or polls with `--wait`) for up to 20 minutes
+  more than the gates take. Measured on P-2026-12-14-1403: the worker held the lock about 61 minutes
+  without a wait. Releasing the lock for the wait would let another merge land on top of an ungated merge
+  commit, so it is held, and the summary says so.
+- **result.json.** `rerun`: `{ files, deferred, maxLoad, waitMinutes, load: { afterStart, afterEnd, atRerun, last },
+  waitedSeconds, lock: 'held', outcome }`, `outcome` one of `green`, `red`, `wait ran out`; `null` when no rerun
+  was due. Before RC-61, `rerun` was the array of the files green alone; `go` reads both shapes. `load`:
+  `{ before, afterStart, afterEnd }`. The worker's log carries a `rerun-wait` system line when the wait starts.
+- **Failure class, information only.** `failures.before`, `failures.after` and `failures.rerun` list, per red
+  file, each failing test `{ test, class }`. The class is `timeout` when its messages contain
+  `Test timed out in` or `Hook timed out in`, or when the first one starts with `Error: STACK_TRACE_ERROR` and
+  the test ran at least the `testTimeout` of `frontend/vitest.config.ts` (vitest's 5000 when unset); else
+  `assertion`. vitest 4.1.4's JSON reporter writes a test timeout as `Error: STACK_TRACE_ERROR` and a stack,
+  never the words `Test timed out`. Hook timeouts are not measured on 4.1.4. The class gates nothing: under
+  load the scripts tests also fail with assertion-shaped load artefacts (a child killed by its own timeout,
+  `expected null to be +0`; a lock message missing), measured on P-2026-12-14-1403.
+- **Open point, not a rule: inherited reds measured under load.** A file red on the receiving tip with
+  timeouts only, that gains a real assertion after the merge, still reads as inherited (RC-59). Classifying it
+  by message is unreliable for the reason above, so nothing gates on it; `load.before` and `load.afterStart`
+  / `load.afterEnd` make an inherited red measured under load visible in `result.json`.
 
 ## Rule triggers (B4, P-2026-10-18-1420)
 

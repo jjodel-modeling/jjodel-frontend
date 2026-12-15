@@ -292,3 +292,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: dev server on 3001 answers HTTP 200; the merge changes only frontend/scripts and docs, nothing the app renders (RC-53, RC-57)
 **Notes**: Rollback tag `pre-harness-ceilings` on `0c5565e48` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-14-0302/result.json`.
 **Prompt document name**: 2026-12-14 03:02
+
+## 2026-12-15 — feat: the direct merge's vitest rerun waits for the load to fall (P-2026-12-15-0935)
+**Prompt**: `claude_2026-12-15_0935_prompt_harness_load_rerun.md`: after merge P-2026-12-14-1403 was blocked by load timeouts, the direct worker defers the RC-57 rerun until the load falls. Hard stop on the RC-56 lock and on vitest 4.1.4 naming no timeout; the chat's GO (RC-25) set the trigger by load, the class as information, COSA 3 dropped.
+**Files touched**: `a71f2c648`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunLoadRerun.test.ts` (new), `laneRunVerifiedGates.test.ts`, `laneRunDirect.test.ts`, `laneRunLock.test.ts`; docs commit: `docs/decisions.md` (RC-61), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this entry, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: yes, fixed in the lane. The full vitest run (load ~57) hung one `laneRunDirect` test: its lab read the real load, so its red vitest waited; `laneRunDirect` and `laneRunLock` labs now stub `LANE_RUN_LOADAVG=0`, scripts tests 1525 of 1525 after. typecheck, typecheck:scripts, check:scripts exit 0. Full vitest 10 red files: that one, plus 9 under frontend/src (timeouts at 15-180 s and the `requiredRepeats` assertions of the tip's before-suite on P-2026-12-14-1403), none touched by this diff.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Bench 19 of 19 mutants killed (listed in the code commit). `result.json` `rerun` is now an object; two `laneRunVerifiedGates` expectations moved to it, `go` reads both shapes. The lock stays held during the wait, up to 20 min beyond the gates (1403 held it ~61 min).
+**Prompt document name**: 2026-12-15 09:35

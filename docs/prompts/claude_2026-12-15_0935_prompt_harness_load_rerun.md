@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-0935
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full · a71f2c648 · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: full (harness script, tests and governance docs; short discovery inside the lane)
 Front: harness
 Depends: P-2026-12-13-2345 (RC-59, merge gates against the receiving tip, merged on the trunk)
