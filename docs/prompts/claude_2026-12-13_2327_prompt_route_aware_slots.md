@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-13-2327
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-14 · lane full · Phase 1 e98890985 · Phase 2 273764965, fix 80b37579f (visual GO owed) · log entry in docs/log-inbox/maintenance.md
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-13 23:26, three crops of Tiny after auto-layout: «alcune cose che secondo me non vanno bene». Discovery approved at 23:27 («si procedi»).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 

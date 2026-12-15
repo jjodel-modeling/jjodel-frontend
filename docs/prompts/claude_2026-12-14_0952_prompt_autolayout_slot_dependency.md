@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-14-0952
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: discovery (read-only, hard stop)
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane discovery + fix A · report a46b034a7 · fix 80b37579f (visual GO owed) · log entry in docs/log-inbox/maintenance.md
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-14 09:50 («si»): discovery before merging `route-aware-slots`.
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
