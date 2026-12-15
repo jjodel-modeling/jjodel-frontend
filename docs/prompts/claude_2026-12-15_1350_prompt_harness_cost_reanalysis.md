@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-1350
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full (discovery, Phase 1) · report docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: full (discovery, Phase 1 read-only; any change is a later lane)
 Front: harness
 Depends: P-2026-12-13-2230 (report `docs/discovery/discovery_2026-12-13_time_and_token_cost.md`, the baseline to compare with)

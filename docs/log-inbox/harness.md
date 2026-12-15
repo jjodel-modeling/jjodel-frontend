@@ -305,3 +305,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Bench 19 of 19 mutants killed (listed in the code commit). `result.json` `rerun` is now an object; two `laneRunVerifiedGates` expectations moved to it, `go` reads both shapes. The lock stays held during the wait, up to 20 min beyond the gates (1403 held it ~61 min).
 **Prompt document name**: 2026-12-15 09:35
+
+## 2026-12-15 — discovery: harness cost after RC-57..RC-61, tokens, time, interventions (P-2026-12-15-1350)
+**Prompt**: `claude_2026-12-15_1350_prompt_harness_cost_reanalysis.md`: Phase 1 read-only reanalysis of where the harness spends tokens, wall time and Alfonso's interventions, against the baseline of P-2026-12-13-2230, with ranked levers.
+**Files touched**: `docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md` (new), `docs/discovery/index/discovery_2026-12-15_harness_cost_reanalysis.jsonl` (new), `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1350_prompt_harness_cost_reanalysis.md` (Status)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: New window 22 lanes, figures are directions. Top three levers: lock for every trunk writer, before-suite cache on frontend tree plus governance docs (59 of 72 min), suite semaphore with load net of our own suite (one suite = load 63). One ceiling continuation (sessions adec659d, cc8c60e4). Four decisions await Alfonso (report §7). Scripts under /tmp/p1350, commands in §0.1.
+**Prompt document name**: 2026-12-15 13:50
