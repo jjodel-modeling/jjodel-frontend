@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 // passes when the red test files after the merge are a subset of the receiving
 // tip's, check:docs when its failing checks are; a merge with no file under
 // frontend/ outside frontend/scripts/ runs only the frontend/scripts tests; a merge
-// that falls back to a session runs light for the first 20 such merges of the
-// trial, recorded in ~/.jjodel-lanes/board/tier-trial.json. Run as child processes
+// that falls back to a session runs heavy (RC-68 closed the light-tier trial of
+// RC-59 (3), and board/tier-trial.json is no longer written). Run as child processes
 // against a fake `claude` and a fake `npm` on temporary repos. A test name states
 // the mutation of the script that turns it red (CLAUDE.md 5).
 //
@@ -285,13 +285,8 @@ describe('lane-run merge --direct: a merge outside frontend/src runs the scripts
     });
 });
 
-describe('lane-run merge --launch: the light-tier trial of merge sessions (RC-59)', { timeout: 90000 }, () => {
+describe('lane-run merge --launch: merge sessions run heavy, the RC-59 trial closed (RC-68)', { timeout: 90000 }, () => {
     const trialFile = (l: Lab) => join(l.lanes, 'board', 'tier-trial.json');
-    const seed = (l: Lab, n: number) => {
-        mkdirSync(dirname(trialFile(l)), { recursive: true });
-        const merges = Array.from({ length: n }, (_, i) => ({ promptId: `P-2026-09-0${1 + (i % 9)}-${String(1000 + i)}`, at: '2026-09-01T10:00', model: LIGHT, outcome: 'done', exit: '0' }));
-        writeFileSync(trialFile(l), JSON.stringify({ decision: 'RC-59', max: 20, merges }, null, 1) + '\n');
-    };
     const launchMerge = (l: Lab, env: Record<string, string> = {}) => {
         const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch'], env);
         expect(r.status, r.stderr).toBe(0);
@@ -300,21 +295,18 @@ describe('lane-run merge --launch: the light-tier trial of merge sessions (RC-59
         return { r, calls, tier: readFileSync(join(l.lanes, MERGE_ID, 'tier.txt'), 'utf8').trim() };
     };
 
-    test('kills "a merge session forced heavy", "the trial not counted", "the outcome not recorded": a merge session runs light, counted 1/20, its outcome written once status reads it', () => {
+    test('kills "a merge session light", "the trial file written", "the trial counted at status": a merge session runs heavy with a light model set, and no tier-trial.json is ever written', () => {
         const l = lab();
         const { r, calls, tier } = launchMerge(l, { FAKE_OUTCOME: 'done' });
-        expect(tier).toBe(`light (${LIGHT}): a merge that falls back to a session, tier trial (RC-59) 1/20`);
-        expect(calls).toContain('--model ' + LIGHT);
-        expect(r.stdout).toContain('tier: light');
-        expect(gitIn(l.env, l.repo, ['log', '-1', '--format=%b'])).toContain('lane tier light (a merge that falls back to a session, tier trial (RC-59) 1/20)');
-        const trial = JSON.parse(readFileSync(trialFile(l), 'utf8'));
-        expect(trial.merges).toHaveLength(1);
-        expect(trial.merges[0]).toMatchObject({ promptId: MERGE_ID, model: LIGHT, outcome: null });
+        expect(tier).toBe('heavy (settings pin): a merge session runs heavy (RC-68: the RC-59 light-tier trial closed, not measured)');
+        expect(calls).not.toContain('--model');
+        expect(r.stdout).toContain('tier: heavy');
+        expect(gitIn(l.env, l.repo, ['log', '-1', '--format=%b'])).toContain('lane tier heavy (a merge session runs heavy (RC-68: the RC-59 light-tier trial closed, not measured))');
         expect(laneRun(l, ['status', MERGE_ID]).status).toBe(0);
-        expect(JSON.parse(readFileSync(trialFile(l), 'utf8')).merges[0]).toMatchObject({ promptId: MERGE_ID, outcome: 'done' });
+        expect(existsSync(trialFile(l))).toBe(false);
     });
 
-    test('kills "--tier heavy ignored on a merge", "an opted-out merge counted": merge --launch --tier heavy runs heavy and is not counted; --tier light is refused', () => {
+    test('kills "--tier heavy ignored on a merge", "--tier light accepted": merge --launch --tier heavy runs heavy; --tier light is refused with the RC-68 reason', () => {
         const l = lab();
         const r = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--launch', '--tier', 'heavy']);
         expect(r.status, r.stderr).toBe(0);
@@ -326,24 +318,17 @@ describe('lane-run merge --launch: the light-tier trial of merge sessions (RC-59
         const other = lab();
         const refused = laneRun(other, ['merge', 'feat', '--into', 'trunk', '--launch', '--tier', 'light']);
         expect(refused.status).toBe(2);
-        expect(refused.stderr).toContain("a merge session runs the RC-59 trial's tier");
+        expect(refused.stderr).toContain('a merge session runs heavy (RC-68 closed the RC-59 light-tier trial)');
     });
 
-    test('kills "the trial stops at 19", "the 20th not counted": with 19 merges recorded the next one runs light as 20/20', () => {
+    test('kills "a recorded trial still read": with 19 merges already in tier-trial.json the next merge session runs heavy and the file is left as it was', () => {
         const l = lab();
-        seed(l, 19);
+        mkdirSync(dirname(trialFile(l)), { recursive: true });
+        const merges = Array.from({ length: 19 }, (_, i) => ({ promptId: `P-2026-09-0${1 + (i % 9)}-${String(1000 + i)}`, at: '2026-09-01T10:00', model: LIGHT, outcome: 'done', exit: '0' }));
+        const seeded = JSON.stringify({ decision: 'RC-59', max: 20, merges }, null, 1) + '\n';
+        writeFileSync(trialFile(l), seeded);
         const { tier } = launchMerge(l);
-        expect(tier).toContain('tier trial (RC-59) 20/20');
-        expect(JSON.parse(readFileSync(trialFile(l), 'utf8')).merges).toHaveLength(20);
-    });
-
-    test('kills "the trial never stops", "the stop silent", "a merge past the trial counted": after 20 merges a merge session runs heavy, says the trial is complete and waits for a decision row', () => {
-        const l = lab();
-        seed(l, 20);
-        const { r, calls, tier } = launchMerge(l);
-        expect(tier).toBe('heavy (settings pin): a merge that falls back to a session, tier trial (RC-59) complete at 20/20, heavy until a decision row');
-        expect(calls).not.toContain('--model');
-        expect(r.stdout).toContain('tier trial (RC-59): complete, 20 of 20 merge sessions ran light; heavy until a decision row in docs/decisions.md');
-        expect(JSON.parse(readFileSync(trialFile(l), 'utf8')).merges).toHaveLength(20);
+        expect(tier).toBe('heavy (settings pin): a merge session runs heavy (RC-68: the RC-59 light-tier trial closed, not measured)');
+        expect(readFileSync(trialFile(l), 'utf8')).toBe(seeded);
     });
 });

@@ -493,3 +493,29 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; docs and register parser only, no UI change
 **Notes**: Rollback tag `pre-harness-digest-trial` on `80487fc9b` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2347/result.json`.
 **Prompt document name**: 2026-12-15 23:47
+
+## 2026-12-16 — feat(lane-run): suite slot, load net of own suite, handoff checks, light-tier trial closed (P-2026-12-15-1630)
+**Prompt**: `claude_2026-12-15_1630_prompt_harness_suite_semaphore_load.md`: levers 3, 4, 9 of the report of P-2026-12-15-1350: one machine-wide full-suite slot, start admission and the RC-61 wait net of our own suite, automatic handoff naming the failed condition and accepting the lane's new files, RC-59 (3) light-tier trial closed. Two sessions (context-ceiling continuation before the docs commit).
+**Files touched**: `95685044c`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRun.test.ts`, `laneRunLoadRerun.test.ts`, `laneRunMergeGates.test.ts`, new `laneRunSuiteSlot.test.ts`, new `laneRunHandoffChecks.test.ts`; docs commit: `docs/decisions.md` (RC-67, RC-68), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this entry, the Status flip.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. typecheck 0, typecheck:scripts 0, check:scripts PASS 198 files, scripts tests 43 files 1506 passed plus the two new files, the six touched test files 205 passed after the renumber; mutation bench 25 of 25 killed (list in the `95685044c` body). The one full vitest run: 751 files passed, 5 files and 13 tests red, all under `frontend/src`, which the lane does not touch.
+**Out-of-scope changes**: no (11 files, above five, all named by the prompt's DOVE; `run-quiet.mjs` not changed)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: RC-66 was taken on trunk (P-2026-12-15-2330), so this lane uses RC-67 and RC-68: the merge keeps both rows after RC-64. Option (a) of point 2, numbers in RC-67 and gates.md. Full-suite reds are known tickets (jjsem-fragment-trims.md:22, stacked-edges.md:22). Incident: the bench's `pkill -f _mut_lane-run` also hit 3 orphan processes of ~/jjodel-w-node22all (pids 78622 85330 94054, from 2026-12-13); they trap TERM, are still alive, and were not touched again.
+**Prompt document name**: 2026-12-15 16:30
+
+## 2026-12-16 — merge: harness-suite-load takes alfonso-frontend-jjtl (P-2026-12-16-0021)
+**Prompt**: `claude_2026-12-16_0021_prompt_harness-suite-load_take_trunk.md`, a direct merge by `lane-run merge --direct`, no session: `alfonso-frontend-jjtl` at `ba547ab49` into `harness-suite-load`, merge base `80487fc9b`, 9 commits on the trunk side.
+**Files touched**: merge `0b1255c0e`: 9 files from the trunk side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/ratification-digest.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_2328_prompt_harness-digest-trial_take_trunk.md`, `docs/prompts/claude_2026-12-15_2330_prompt_harness_digest_trial.md`, `docs/prompts/claude_2026-12-15_2347_prompt_merge_harness-digest-trial.md`, `frontend/scripts/gates/__tests__/docsDigest.test.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0b1255c0e` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1522 tests in 43 files, scope scripts, 0 red at import, hooks 1124; 2 failed; inherited red: scripts/gates/__tests__/decisionsQuery.test.ts, scripts/gates/__tests__/docsDigest.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: harness-only branch (lane-run.mjs, scripts tests, docs); gates green on the merged branch tree
+**Notes**: Union: `docs/decisions.md`, `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-0021/result.json`.
+**Prompt document name**: 2026-12-16 00:21
