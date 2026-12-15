@@ -35,6 +35,7 @@ import { captureAttributeOrphanValues } from '../hooks/useOrphanFeatures';
 import { sweepAllM1ReferenceGraphs } from './m1EdgeSweep';
 import { createSlotAppendQueue } from './slotAppendQueue';
 import { isClassKind } from '../../../model/classifierKindRules';
+import { computeAttributeDefaults, describeAttributes, writeAttributeDefaults } from '../../../model/defaultValueSeed';
 
 // ---------------------------------------------------------------------------
 // Per-viewpoint layout resolution (slice 1b)
@@ -1557,11 +1558,34 @@ export function syncCreateObject(
             return false;
         }
 
-        return createVertexForObject(graphId, dObject.id, x, y);
+        const vertexId = createVertexForObject(graphId, dObject.id, x, y);
+        seedAttributeDefaults(dObject.id, metaclassId);
+        return vertexId;
     } catch (err) {
         console.warn('[canvasToJjom] Failed to create object:', err);
         return false;
     }
+}
+
+/**
+ * #235: write the attribute defaults of a new instance created through DObject.new,
+ * which, unlike `addObject`, seeds no slot. Deferred like CLAUDE.md §9.2 (the slots of
+ * the new object exist only once the creator actions have run), and AFTER both creators
+ * have returned: the TRANSACTION below holds value writes only, never a creator (rule 12).
+ */
+function seedAttributeDefaults(dObjectId: string, metaclassId: string): void {
+    const lClass: any = LPointerTargetable.fromPointer(metaclassId as any);
+    const values = computeAttributeDefaults(describeAttributes(lClass?.allAttributes));
+    if (!values.length) return;
+    setTimeout(() => {
+        try {
+            const lObj: any = LPointerTargetable.fromPointer(dObjectId as any);
+            if (!lObj) return;
+            TRANSACTION('Seed attribute defaults', () => { writeAttributeDefaults(lObj, values); });
+        } catch (err) {
+            console.warn('[canvasToJjom] seedAttributeDefaults failed:', err);
+        }
+    }, 600);
 }
 
 /**

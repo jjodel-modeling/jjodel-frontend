@@ -39,6 +39,7 @@ import { simEnabledPatch, simulationEnabled } from '../editor-v2/sim/simRoleStat
 import OntoBindingModal from '../editor-v2/onto/OntoBindingModal';
 import { ONTO_BINDINGS_KEY, decodeOntoBindings } from '../../model/ontological/bindingCodec';
 import { InfoReferenceSlots } from './InfoReferenceSlots';
+import { canHaveDefault } from '../../model/defaultValueSeed';
 
 // Collapsible section for properties panel grouping
 function CollapsibleSection(props: { title: string; defaultOpen?: boolean; headerRight?: React.ReactNode; children: React.ReactNode }) {
@@ -187,6 +188,8 @@ const ATTRIBUTE_ID_FLAG: FlagDef[] = [
 const ATTRIBUTE_IOT_FLAG: FlagDef[] = [
     { field: 'isIoT', label: 'IoT', icon: 'bi-cpu', hint: 'device bound', advancedOnly: true },
 ];
+const ATTRIBUTE_DEFAULT_FLAG: FlagDef =
+    { field: 'useDefaultValue', label: 'Use default', icon: 'bi-magic', hint: 'prefill new instances' };
 const REFERENCE_FLAGS: FlagDef[] = [
     { field: 'composition', label: 'Composition', icon: 'bi-diamond-fill', hint: 'owns the target' },
     { field: 'aggregation', label: 'Aggregation', icon: 'bi-diamond',      hint: 'shares the target' },
@@ -234,6 +237,33 @@ function FlagsSection(props: { data: LModelElement; defs: FlagDef[]; advanced: b
                 {visible.map(d => <FlagChip key={d.field} data={data} def={d} />)}
             </div>
         </div>
+    );
+}
+
+// Default value (#235). The literal is the Ecore `defaultValueLiteral`; the switch decides
+// whether new instances are created with it. The `name` attribute never takes a default:
+// the instance name belongs to the identity slot (model/CLAUDE.md §3.12).
+function DefaultValueSection(props: { data: LModelElement }) {
+    const { data } = props;
+    if (!canHaveDefault(data.name)) {
+        return (
+            <CollapsibleSection title="Default value" defaultOpen={false}>
+                <div className="jj-field-hint">The name attribute cannot have a default value.</div>
+            </CollapsibleSection>
+        );
+    }
+    const isSet = !!(data as any).defaultValueLiteral || !!(data as any).useDefaultValue;
+    return (
+        <CollapsibleSection title="Default value" defaultOpen={isSet}>
+            <div className="jj-field">
+                <div className="jj-field-label">Value</div>
+                <Input data={data} field={'defaultValueLiteral'} type={'text'} />
+                <div className="jj-field-hint">Written as text: true/false for booleans, the literal name for enums</div>
+            </div>
+            <div className="jj-flags__group">
+                <FlagChip data={data} def={ATTRIBUTE_DEFAULT_FLAG} />
+            </div>
+        </CollapsibleSection>
     );
 }
 
@@ -647,6 +677,8 @@ class builder {
         const type = (data as any)?.type;
         return (<>
             {this.feature(data, advanced, true, ATTRIBUTE_ID_FLAG, ATTRIBUTE_IOT_FLAG)}
+
+            <DefaultValueSection key={(data as any).id} data={data} />
 
             {/* DISPLAY (2026-08-29). The `jjodel/*` declarations the Row view
                 library reads. Attribute only, and NOT in `feature()`: a unit, a

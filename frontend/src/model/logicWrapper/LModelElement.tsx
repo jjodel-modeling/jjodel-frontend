@@ -93,6 +93,7 @@ import {transientProperties} from "../../joiner/classes";
 import {checkNameUniqueness, checkM2NameUniqueness, getNamespaceOf, m2KindOf, type M2NamespaceKind} from "./nameUniqueness";
 import {lookupNamedEntry, uniqueModelName} from "../nameLookup";
 import {isClassKind, isTypeKindAllowed, isDataTypeExtendsWriteAllowed} from "../classifierKindRules";
+import { computeAttributeDefaults, describeAttributes, writeAttributeDefaults } from "../defaultValueSeed";
 import { toast } from "../../components/Toast";
 import React, {JSX} from "react";
 import { checkObjectCreation, checkLinkCreation, checkValueAssignment, emitGuardViolation } from '../conformance/ConformanceGuard';
@@ -4395,6 +4396,8 @@ export class DAttribute extends DModelElement { // DStructuralFeature
     // personal
     isID: boolean = false; // ? exist in ecore as "iD" ?
     isIoT: boolean = false;
+    // #235: when true, new instances get defaultValueLiteral in this slot. Absent = false.
+    useDefaultValue?: boolean;
 
     public static new(name?: DAttribute["name"], type?: DAttribute["type"], father?: DAttribute["father"], persist: boolean = true): DAttribute {
         if (!name) name = this.defaultname("attr_", father);
@@ -4454,6 +4457,8 @@ export class LAttribute <Context extends LogicContext<DAttribute> = any, C exten
     // personal
     isID: boolean = false; // ? exist in ecore as "iD" ?
     isIoT: boolean = false;
+    // #235: when true, new instances get defaultValueLiteral in this slot. Absent = false.
+    useDefaultValue?: boolean;
     allowCrossReference!:boolean;
 
     // Name-based type inference (Phase 2). When an attribute still on the untouched
@@ -4601,6 +4606,7 @@ export class LAttribute <Context extends LogicContext<DAttribute> = any, C exten
                 de.volatile = context.data.volatile;
                 de.isID = context.data.isID;
                 de.isIoT = context.data.isIoT;
+                de.useDefaultValue = context.data.useDefaultValue;
                 let we: WAttribute = le as any;
                 we.type = context.data.type;
                 we.annotations = deep ? context.proxyObject.annotations.map(lchild => lchild.duplicate(deep).id) : context.data.annotations;
@@ -4626,6 +4632,15 @@ export class LAttribute <Context extends LogicContext<DAttribute> = any, C exten
         TRANSACTION(this.get_name(c)+'.isID', ()=>{
             SetFieldAction.new(c.data, 'isID', val);
         }, c.data.isID, val)
+        return true;
+    }
+    protected get_useDefaultValue(context: Context): boolean { return !!context.data.useDefaultValue; }
+    protected set_useDefaultValue(val: boolean, c: Context): boolean {
+        val = U.fromBoolString(val);
+        if (!!c.data.useDefaultValue === val) return true;
+        TRANSACTION(this.get_name(c)+'.useDefaultValue', ()=>{
+            SetFieldAction.new(c.data, 'useDefaultValue' as any, val);
+        }, c.data.useDefaultValue, val)
         return true;
     }
     protected get_isIoT(context: Context): this["isIoT"] { return context.data.isIoT; }
@@ -7482,6 +7497,11 @@ export class LValue<Context extends LogicContext<DValue> = any, C extends Contex
                                 {lmetaclass, this:c.data, instanceof: constructorPointers.instanceof, dobjkeys});
                             continue;
                         }
+                    }
+                    // #235: attribute defaults for the slots the json did not fill. Same deferred
+                    // TRANSACTION as the json values, value writes only (no creator nested).
+                    if (lmetaclass) {
+                        writeAttributeDefaults(lobj, computeAttributeDefaults(describeAttributes(lmetaclass.allAttributes), Object.keys(json)));
                     }
                 }), U.UpdatingTimer * 2);
             });
