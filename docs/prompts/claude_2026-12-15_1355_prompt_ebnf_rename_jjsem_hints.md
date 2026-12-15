@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-15-1355
 Chat: C-2026-12-14-1317
 Front: codegen
 Lane: full (single phase in slices; hard stop only on a question or at the context ceiling)
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full · 0431153eb 003c4cb02 48da75215 0f6f7cacb 4a7083bf0 0b8311721 b20308d5a · verifica visiva passata (probe 10/10, docs/discovery/crops/ebnf_inlay_hints.png) · log entry in docs/log-inbox/codegen.md
 Request: none (chat C-2026-12-14-1317 runs in a cloud session whose claude.ai URL is not known to it)
 Authorization: Alfonso, chat C-2026-12-14-1317, 2026-12-15 10:23 («ok alle raccomandazioni in /lane auto»), ratifying R-TXT-121..127, and 13:51 («procedi con /lane auto»).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
