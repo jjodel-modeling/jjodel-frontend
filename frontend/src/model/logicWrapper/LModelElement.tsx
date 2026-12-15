@@ -6777,8 +6777,21 @@ export class LObject<Context extends LogicContext<DObject> = any, C extends Cont
         // then remove attributes and references that are already instantiated in the object
         for (let v of values) { if(v && v.__raw.instanceof) delete idmap[v.__raw.instanceof]; }
         // console.log("forceconformity", {attrs, refs, valuesPre: values.map(v => v && v.__raw.instanceof), toadd:idmap});
+        // #243: the identity slot (name : EString, see LClass.identityAttribute) is born carrying
+        // the instance's own name, so the default name given at creation (DObject.new auto-name,
+        // or the name a JjScript `create` passed) is a real slot value for every reader, not only
+        // for the ones that apply the initialName fallback. Seeded as a written value
+        // (isMirage false), as set_name's Direction A does when it populates an empty slot.
+        // This is name -> slot at birth; slot -> name is untouched (CLAUDE.md §3.12).
+        const identityId: Pointer | undefined = lmeta.identityAttribute?.id;
+        const ownName: string | undefined = context.data.name;
         for (let id in idmap) {
             // let l = idmap[id];
+            if (ownName && id === identityId) {
+                let v = context.proxyObject.addValue(undefined, id, [ownName], false);
+                if (out) out.featureCreated.push(v);
+                continue;
+            }
             // A required boolean is born carrying `false`, never an empty slot: see
             // LAttribute.requiredBooleanInitialValues. Every other feature keeps the empty slot.
             let v = context.proxyObject.addValue(undefined, id, LAttribute.requiredBooleanInitialValues(idmap[id]), true);
