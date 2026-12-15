@@ -1522,8 +1522,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // Apply port distribution — assigns indexed handle IDs to edges.
     // All handles are pre-allocated in the DOM (pool pattern), so we can
     // assign the correct indexed handles immediately without waiting.
-    const applyDistribution = useCallback((edgeList: Edge[]): Edge[] => {
-        const currentNodes = getNodes();
+    // `nodeList` (optional): the nodes to distribute on, for a caller whose `setNodes` has not reached the store yet.
+    // Auto layout passes its placed nodes, so slots, swaps and lane shifts match the drawn positions (P-2026-12-14-0952).
+    const applyDistribution = useCallback((edgeList: Edge[], nodeList?: Node[]): Edge[] => {
+        const currentNodes = nodeList ?? getNodes();
         const nodeIds = currentNodes.map(n => n.id);
         const positions = buildNodePositions(currentNodes);
 
@@ -4614,7 +4616,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             // geometry on the final rects; a derived IR notation keeps ELK's routes and their sides (utils/autoLayoutEdges.ts).
             const placedRects = new Map(placed.map(n => [n.id, getNodeRect(n)]));
             const edgePlan = planAutoLayoutEdges(currentEdges, placedRects, result.routes, { derived: isDerivedLayout(stored) });
-            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan)));
+            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan), placed));
             requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
             return;
         }
@@ -4665,7 +4667,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     },
                 };
             });
-            return applyDistribution(recomputed);
+            return applyDistribution(recomputed, layoutedNodes);
         });
         requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
     }, [getNodes, getEdges, setNodes, setEdges, fitView, applyDistribution, modelid, ensureNodeInView]);
