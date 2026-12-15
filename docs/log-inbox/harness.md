@@ -415,3 +415,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change
 **Notes**: Rollback tag `pre-harness-compact-profile` on `d5af37393` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2221/result.json`.
 **Prompt document name**: 2026-12-15 22:21
+
+## 2026-12-15 — feat: digest with veto for short ratifications, two-week trial, compact profile measure (P-2026-12-15-2330)
+**Prompt**: `claude_2026-12-15_2330_prompt_harness_digest_trial.md`: lever 7 of the report of P-2026-12-15-1350 as a trial 2026-12-16 to 2026-12-29 (digest, 48 hours of silence ratify, veto reverts), the `ratified by digest <date>` header in the digest parser, and the first measure of the RC-65 compact profile. RC-66.
+**Files touched**: `30fb81491`: `frontend/scripts/gates/docs-digest.ts`, `frontend/scripts/gates/__tests__/docsDigest.test.ts`; docs commit: `docs/decisions.md` (RC-66), `docs/PROTOCOL.md` (P16), `docs/harness/ratification-digest.md` (new), the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Compact profile: fresh-run first call median 54 414 (10 lanes) to 52 611 (3 lanes), -1 803 (-3.3 %), a direction (spread 15.8k). Register parse byte-identical before and after the code (1073 rows); bench 15 of 15 killed. Gates: typecheck:scripts 0, check:scripts pass, scripts tests 1571 in 49, check:agents pass, check:docs B red on 12 inherited entries (none in this inbox). List (c) puts the MODELS demo back as Alfonso's, which RC-57 had let go: flagged. docs/digest/README.md outside DOVE.
+**Prompt document name**: 2026-12-15 23:30
