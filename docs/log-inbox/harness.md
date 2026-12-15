@@ -350,3 +350,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Priority**: high
 **Found in**: P-2026-12-15-1430
 **Detail**: .agent-logs/p1430-src-rerun-20261215-150321.log in ~/jjodel-w-trunklock
+
+## 2026-12-15 — merge: harness-trunk-lock into alfonso-frontend-jjtl (P-2026-12-15-1507)
+**Prompt**: `claude_2026-12-15_1507_prompt_merge_harness-trunk-lock.md`, a direct merge by `lane-run merge --direct`, no session: `harness-trunk-lock` at `7361df3ee` into `alfonso-frontend-jjtl`, merge base `fa65aa360`, 3 commits on the branch side.
+**Files touched**: merge `d28186bd3`: 8 files from the branch side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1430_prompt_harness_trunk_lock_push.md`, `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts`, `frontend/scripts/hooks/git/pre-commit.mjs`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d28186bd3` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1459 tests in 40 files, scope scripts, 0 red at import, hooks 1077; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, git pre-commit hook, scripts tests, docs), no UI change
+**Notes**: Rollback tag `pre-harness-trunk-lock` on `8698b90da` (RC-31). Union: `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-1507/result.json`.
+**Prompt document name**: 2026-12-15 15:07
