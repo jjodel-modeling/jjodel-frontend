@@ -285,6 +285,33 @@ Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
 - **result.json.** `before`: `{ cache, key, written, load: { start, end } }`, `cache` one of `hit`, `miss`,
   `not-written: load`, `not-written: incomplete`, `off: <reason>`; on a hit also `from` (the Prompt-ID that wrote
   the record), `at` and `check` (`null`, or `{ outcome, rate, files }`). `load` keeps its RC-61 shape.
+- **After-suite records (RC-64, P-2026-12-15-1615).** The receiving tip of the next merge is, in the common case,
+  the previous merge commit plus its closure commit (an inbox entry and a prompt's Status). So the after-suite of
+  a direct merge writes a record too, under the merge commit's key computed before it runs (the tree is its
+  commit then), when it is complete and its load at start and end was 20 or less, whatever the gate's outcome:
+  the record holds reds and counts. The RC-57/RC-61 rerun's files that came back green alone, with the load at
+  the rerun's start and end 20 or less, replace their entries in it (`folded`). `result.json` `afterRecord`:
+  `{ cache, key, base, written, folded }`, `cache` one of `written`, `not-written: load`, `not-written:
+  incomplete`, `off: <reason>`. `--no-suite-cache` turns it off as well.
+- **Fenced paths (RC-64).** The key splits into a base key (everything above except the fenced paths, plus the
+  fence table) and, per fenced path, its tree sha. Records are `<base>.json`, version 2 (version 1 records are
+  ignored and pruned at 14 days). The table, `SUITE_CACHE_FENCES` in `lane-run.mjs`, holds one fence:
+  `docs/log-inbox` → `scripts/hooks/__tests__/laneTracking.test.ts` (`:574`). A fence must be a root entry or a
+  `docs/` entry of the key, else its container still keys it (a miss, never a wrong hit). A record whose base
+  matches and whose fenced shas differ is a **partial hit**: the readers of the differing fences that the scope
+  expects run alone (`vitest-fenced.json`), their entries replace the record's in `vitest-before.json`, and
+  `before` holds `cache: 'partial'`, `fenced` (the differing paths), `ran` (the readers), `source` (`before` or
+  `after`, the suite that wrote the record) besides the hit fields. More than 10 readers (`LANE_RUN_SUITE_FENCE_MAX`
+  lowers the bound in tests), a record whose fences cannot be told, or a reader missing from the live run is a
+  miss. A partial hit writes no record. The RC-63 live check draws on partial hits as on hits; `checks.jsonl`
+  lines carry `cache`. `laneTracking.test.ts` writes only to temporary directories, so its result does not
+  depend on other test files.
+- **The reader guard (RC-64).** A test in `laneRunSuiteCache.test.ts` walks the test files of `frontend/src` and
+  `frontend/scripts` and takes as a reader of a fence every file with a line naming the fence's last segment next
+  to a live-repo root (`REPO`, `ROOT`, `repoRoot`, `process.cwd()`, `__dirname`, `import.meta`, `'..'`); the set
+  must equal the table lane-run keys (from `before.parts.fences`). Fixture writes (`dir`, `repo`, `worktree`) are
+  not readers. A reader that splits the root and the path over two lines, or reads the inbox through a module, is
+  not seen: the RC-63 survey above is the other half of the evidence, and a new fence or reader needs both.
 
 ## Compact profile (RC-65, P-2026-12-15-1645)
 

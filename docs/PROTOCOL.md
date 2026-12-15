@@ -506,6 +506,11 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     under a load above 20 is never written; one hit in 4 (in 10 after 20 agreeing checks) runs live as well,
     and a difference at low load deletes the record. `merge --direct --no-suite-cache` runs live. Detail in
     `docs/harness/gates.md`.
+  - *After-suite records and fenced paths (RC-64, `P-2026-12-15-1615`).* A direct merge's after-suite, complete
+    and at a load of 20 or less, also writes a record, under the merge commit's key, with the rerun's files green
+    alone at low load folded in. `docs/log-inbox/` is fenced: keyed apart from the base key with the test files
+    that read it, so a receiving tip that differs from a record only there (the closure commit of the previous
+    merge) is a partial hit that runs only those files live. The RC-63 live check applies to partial hits too.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.

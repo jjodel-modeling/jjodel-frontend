@@ -415,3 +415,29 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change
 **Notes**: Rollback tag `pre-harness-compact-profile` on `d5af37393` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2221/result.json`.
 **Prompt document name**: 2026-12-15 22:21
+
+## 2026-12-15 — feat: suite-cache after-suite records and a fenced log inbox (P-2026-12-15-1615)
+**Prompt**: `claude_2026-12-15_1615_prompt_harness_suite_cache_hits.md`: a direct merge's after-suite, complete and not under load, writes a suite-cache record under the merge commit's key with the rerun's low-load greens folded in; `docs/log-inbox/` fenced out of the base key with its readers, so a closure-commit tip is a partial hit running only them; RC-63's live check on partial hits too. RC-64.
+**Files touched**: `6942e31ae`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`; docs commit: `docs/decisions.md` (RC-64), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 6 files, in DOVE. 19 tests (7 new); 14 of 14 mutants killed, unlisted probe reader caught. Gates: typecheck:scripts 0, check:scripts 0, scripts tests 50 files 1556 green; check:docs red on Check B only, 12 errors in claude-code-log.md, maintenance.md, simulation.md, untouched here (inherited). Under RC-25: records named by base key, no record on a partial hit. Resumed after a network drop (ENOTFOUND).
+**Prompt document name**: 2026-12-15 16:15
+
+## 2026-12-15 — merge: harness-suite-cache-hits takes alfonso-frontend-jjtl (P-2026-12-15-2242)
+**Prompt**: `claude_2026-12-15_2242_prompt_harness-suite-cache-hits_take_trunk.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md`, go-ahead given; `lane-run.mjs` changed on both sides): the trunk `alfonso-frontend-jjtl` at `977141f75` into `harness-suite-cache-hits`, merge base `d5af37393`, 6 commits on the trunk side (RC-14).
+**Files touched**: merge `d571b612b`: 7 files from the trunk side (`docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1645_prompt_harness_compact_profile.md`, `docs/prompts/claude_2026-12-15_2221_prompt_merge_harness-compact-profile.md`, `frontend/scripts/hooks/__tests__/laneRunRouting.test.ts`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `d571b612b`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scope scripts 1489 tests in 41 files, 0 red (expected: trunk 1482 + branch 7; branch tip 1478, 0 red); hooks 1107 in 31 (trunk 1100 + 7); build exit 0; check:docs exit 1, inherited: B; check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface, harness-only branch (lane-run.mjs, scripts tests, docs); scripts tests 1489 green on the merged tree
+**Notes**: Union: `docs/decisions.md` RC-65 (trunk) then RC-64 (branch); `docs/log-inbox/harness.md` trunk's file whole, then the branch's 1615 entry. Probes all as expected (RC-66 none). `lane-run.mjs` auto-merged: compact profile and suite cache in disjoint regions, no shared identifier, no duplicate declaration, `node --check` OK.
+**Prompt document name**: 2026-12-15 22:42
