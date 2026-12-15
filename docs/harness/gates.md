@@ -79,7 +79,7 @@ No `lint` script: ESLint is not installed, so do not run it. No coverage script.
 
 ## What `lane-run` records and injects (AM-5, AM-7)
 
-- `~/.jjodel-lanes/<Prompt-ID>/runs.jsonl`, one JSON line per launch, appended at launch: `at`, `kind` (`start`, `resume`, `merge`, `chain`), `session` (null at a start), `tier`, `requestedModel` (the settings pin for heavy, the light model for light, null for a resume), `effort`, `reason`, `injectedBytes` (starts only), `logFrom` (the byte offset of the run in `log.jsonl`), `errFrom` (its byte offset in `stderr.log`).
+- `~/.jjodel-lanes/<Prompt-ID>/runs.jsonl`, one JSON line per launch, appended at launch: `at`, `kind` (`start`, `resume`, `merge`, `chain`), `session` (null at a start), `tier`, `requestedModel` (the settings pin for heavy, the light model for light, null for a resume), `effort`, `reason`, `injectedBytes` (starts only), `logFrom` (the byte offset of the run in `log.jsonl`), `errFrom` (its byte offset in `stderr.log`), and `compact` (the RC-65 profile the launch passed, absent when off).
 - `lane-run status <id>` (and `--all`, each lane once) completes the last line after the run exits, written back once: `effectiveModel` (the first `init` event of the run), `outcome` (`done`, `hard-stop`, `question`, `blocked`, `unparsed`, `none`) and `exit`. A lane without the file prints `runs: none`; `tier.txt` is unchanged.
 - `lane-run status` reads the `Outcome:` line of the latest run only, from the `logFrom` of the last `runs.jsonl` line (issue #181): an exited latest run without one prints `limit` when its last `result` event or its `stderr.log` tail (from `errFrom`) carries the usage-limit message, `died` on any other non-zero exit, else `none`.
 - `~/.jjodel-lanes/<Prompt-ID>/engine.txt`, rewritten at every launch (P-2026-12-13-1301): the node engine of the lane, `node vX.Y.Z (<path>)`, with `; --engine override, .nvmrc <declared>` after an override. `start`, `resume`, `handoff`, `go`, `merge`, `probe`, `chain` and the two workers run under the major of the tree's `.nvmrc`, looked up in the nvm versions (`$NVM_DIR`, else `~/.nvm`, newest first), then Homebrew's `node@<major>` and `node` (`/opt/homebrew`, `/usr/local`), then the PATH; a lane-run on another major re-execs under it once and refuses (exit 2) when none is installed; `--engine <path>` overrides the lookup. Each such command prints one line `engine: node vX.Y.Z (<path>)` (the workers excepted), puts the engine's directory first on every child's PATH (sessions, workers, gates) and hands it to descendants in `LANE_RUN_ENGINE`; `status <id>` shows `engine:`. The other commands (`status`, `wait`, `monitor`, `track`, `ticket`, `objective`, `resolve`) launch no session and no gate: they run on the node that starts them and refuse `--engine`.
@@ -285,6 +285,25 @@ Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
 - **result.json.** `before`: `{ cache, key, written, load: { start, end } }`, `cache` one of `hit`, `miss`,
   `not-written: load`, `not-written: incomplete`, `off: <reason>`; on a hit also `from` (the Prompt-ID that wrote
   the record), `at` and `check` (`null`, or `{ outcome, rate, files }`). `load` keeps its RC-61 shape.
+
+## Compact profile (RC-65, P-2026-12-15-1645)
+
+- **Off by default, one machine, not versioned.** `~/.jjodel-lanes/compact.json` (`<lanes root>/compact.json`)
+  holds `disableSynced` (synced plugin names, `lane` refused) and `batchReads` (boolean). The first adds
+  `--settings {"enabledPlugins":{"<name>@synced":false}}`, the second one `--append-system-prompt` sentence, to
+  the four Claude launches: start, resume, the fresh continuation and the fresh Phase 2. Any other key or shape
+  makes the file invalid: one `lane-run: ignoring <file>: ...` line on stderr and the original arguments.
+- **Sticky per lane.** `start`, merge sessions included, reads the file. `resume`, `go`, `resume --fresh`,
+  `after-exit` and the fresh Phase 2 inherit the `compact` of the lane's last `runs.jsonl` line; none there
+  means none now. Creating or editing the file never changes a lane already started, so a resumed session keeps
+  its prompt cache and every lane belongs to one arm of a comparison.
+- **Off always wins.** A missing, unreadable or invalid file, or `LANE_RUN_COMPACT=0`, gives the original
+  arguments at any launch; the line it appends carries no `compact`, so the lane stays off once the file is back.
+- **One object.** Each launch resolves the profile once, before its `appendRun` (`resume --fresh` appends before
+  launching, the others after), and passes the same object to the arguments and to the `runs.jsonl` line.
+- **Measured** by the chat on 2026-12-15, Claude Code 2.1.326, `bypassPermissions`, one session each way, both
+  options on: skills 63 to 40, MCP servers 5 to 0, first context 45 113 to 41 959 tokens; the project hooks still
+  fire (`bash-guard` denied a `git push --dry-run` in both). A check, not a rate.
 
 ## Rule triggers (B4, P-2026-10-18-1420)
 
