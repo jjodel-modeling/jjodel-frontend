@@ -454,3 +454,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change; scripts tests 1489 green
 **Notes**: Union: none; merge-tree zero conflicts, committed tree equals the merge-tree result `5405821ca`. Probes: RC-64 once, both branch inbox headings once, RC-66 none. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, not restarted.
 **Prompt document name**: 2026-12-15 22:57
+
+## 2026-12-15 — discovery: fixed prefix of lane sessions, CLAUDE.md and connectors (P-2026-12-15-2345)
+**Prompt**: `claude_2026-12-15_2345_prompt_harness_fixed_prefix_phase1.md`: Phase 1, read-only: what the ~50k first-call prefix is made of, `CLAUDE.md` section by section, a split outline, the claude.ai connectors and their switch, a Phase 2 ablation plan.
+**Files touched**: `docs/discovery/discovery_2026-12-15_fixed_prefix.md` (new), `docs/discovery/index/discovery_2026-12-15_fixed_prefix.jsonl` (new, 6 findings), this entry, the Status line of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Docs only; no gate run (no vitest per the prompt).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Measured on 7 throwaway `claude -p` runs in /tmp and 849 lane sessions: root `CLAUDE.md` 17.6k tokens per call (not 11.8k), 14.5% of 30-day context tokens; compact fixed prefix 41.8k; connectors a 6.2k block from call 2 in 71% of starts, 0 MCP calls in 30 days; `disableClaudeAiConnectors` removes it. Split outline ~14k B. Five questions in report §9.
+**Prompt document name**: 2026-12-15 23:45

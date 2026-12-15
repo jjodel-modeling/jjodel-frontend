@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-2345
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full (discovery, Phase 1) · report docs/discovery/discovery_2026-12-15_fixed_prefix.md · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: full (discovery, Phase 1 read-only; Phase 2 after the chat's GO, in a fresh session per RC-60)
 Front: harness
 Depends: P-2026-12-15-1350 (report `docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md` §1b, §1g, lever 6), P-2026-12-15-1645 (RC-65, compact profile), P-2026-12-15-2330 (its measure of the profile in `docs/harness/ratification-digest.md` or its log entry: 1.8k tokens per call, 9 claude.ai connector servers still loaded)
