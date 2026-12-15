@@ -43,13 +43,15 @@ export interface InverseIssue {
  * of (`Stmt_`), `binary` and `unary` the head of the precedence cascade it is derived from (`Expr_`, R-TXT-83),
  * `operator` the class word of its operator comment, `line` the class word of its abstract line (R-TXT-68), `assign`
  * the feature name of its first assignment, `literal` the quoted literal. A feature an abstract class pulls up from its
- * members stands at the first member rule that assigns it. The cascade's operator features stand nowhere.
+ * members stands at the first member rule that assigns it. The cascade's operator features stand nowhere. `default`
+ * (R-TXT-126, P-2026-12-15-1355): a feature named by default (R-TXT-123) and assigned nowhere stands at its first bare
+ * non-terminal, so renaming the rule is evidence for the feature too (ebnfAnchors.ts).
  */
 export interface ElementOccurrence {
     readonly element: 'class' | 'enumeration' | 'feature' | 'literal';
     readonly name: string;
     readonly span: EbnfSpan;
-    readonly via: 'rule' | 'choice' | 'binary' | 'unary' | 'operator' | 'line' | 'assign' | 'literal';
+    readonly via: 'rule' | 'choice' | 'binary' | 'unary' | 'operator' | 'line' | 'assign' | 'literal' | 'default';
 }
 
 export interface EbnfInverse {
@@ -738,6 +740,14 @@ export function inverseEbnf(text: string): EbnfInverse {
         return undefined;
     };
 
+    // R-TXT-126 (P-2026-12-15-1355): where each defaulted feature stands, per class: its first bare non-terminal.
+    const defaultAt = new Map<string, Map<string, EbnfSpan>>();
+    const standsAt = (cls: string, feat: string, rule: string, start: number): void => {
+        const m = defaultAt.get(cls) ?? new Map<string, EbnfSpan>();
+        defaultAt.set(cls, m);
+        if (!m.has(feat) && text.slice(start, start + rule.length) === rule) m.set(feat, { start, end: start + rule.length });
+    };
+
     // Concrete classes: their feature lists, the name apart.
     const fullOf = new Map<string, SeenFeature[]>();
     const named = new Map<string, FeatureBounds | undefined>();
@@ -753,6 +763,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (!named.has(r.name)) named.set(r.name, o.comment?.bounds ?? (o.ctx === 'one' ? IMPLIED.one : undefined));
                 continue;
             }
+            if (o.dflt && o.at !== undefined) standsAt(r.name, o.feat, o.dflt, o.at);
             if (list.some(f => f.name === o.feat) && o.index === lastIndex.get(o.feat)) continue;
             lastIndex.set(o.feat, o.index);
             const f = seen(o, r.span.start);
@@ -773,7 +784,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     // The operands of an operator alternative in text order, each named once. R-TXT-123 (P-2026-12-15-1235): a bare
     // non-terminal is an operand named after its rule, plural under a repetition; a name two operands share, one of them
     // a default, is an error at the bare one.
-    const operandsOf = (alt: EbnfNode, ruleName: string): string[] => {
+    const operandsOf = (alt: EbnfNode, ruleName: string, cls: string): string[] => {
         const feats: string[] = [];
         const where = new Map<string, { at: number; rule?: string; op?: string }>();
         const clash = (rule: string, feat: string, op: string, at1: number, at2: number): void => {
@@ -794,6 +805,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (prev) { clash(x.name, feat, op, x.span.start, prev.at); return; }
                 feats.push(feat);
                 where.set(feat, { at: x.span.start, rule: x.name, op });
+                standsAt(cls, feat, x.name, x.span.start);
                 explicitEdits.push({ at: x.span.start, del: 0, ins: `${feat}${op}` });
                 return;
             }
@@ -819,7 +831,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 continue;
             }
             const quotedTexts = nodes(alt).flatMap(x => (isQuoted(x) ? [x.text] : []));
-            const feats = att.k === 'operator' ? operandsOf(alt, r.name) : [];
+            const feats = att.k === 'operator' ? operandsOf(alt, r.name, att.cls) : [];
             if (att.k === 'call') {
                 const op = operators.find(o => o.cls === att.cls);
                 if (op) op.call = quotedTexts[0];
@@ -1086,7 +1098,14 @@ export function inverseEbnf(text: string): EbnfInverse {
                     if (span) break;
                     if ((ancestorsOf.get(d) ?? []).includes(c.name)) span = m.get(f.name);
                 }
-                if (span) put({ element: 'feature', name: `${c.name}.${f.name}`, span, via: 'assign' });
+                if (span) { put({ element: 'feature', name: `${c.name}.${f.name}`, span, via: 'assign' }); continue; }
+                // R-TXT-126: a feature named by default stands at its non-terminal, its class's or a subclass's.
+                let dspan = defaultAt.get(c.name)?.get(f.name);
+                for (const [d, m] of defaultAt) {
+                    if (dspan) break;
+                    if ((ancestorsOf.get(d) ?? []).includes(c.name)) dspan = m.get(f.name);
+                }
+                if (dspan) put({ element: 'feature', name: `${c.name}.${f.name}`, span: dspan, via: 'default' });
             }
         }
         sourceMap.sort((x, y) => x.span.start - y.span.start);

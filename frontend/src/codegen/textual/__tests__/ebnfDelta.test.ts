@@ -193,6 +193,26 @@ describe('ebnfDelta with rename anchors from the stored text', () => {
         expect(d.sets.filter(s => s.prop === 'type').map(s => `${s.owner}.${s.feature}:${s.value}`)).toEqual(['Assign.target:Decl', 'VarRef.var:Decl']);
     }, 60_000);
 
+    // R-TXT-126 (P-2026-12-15-1355): a defaulted feature stands at its non-terminal, so the rule's rename carries it.
+    const SHORT = TINY2.replace('{vars+=Decl}', '{Decl}');
+
+    it('a rule renamed in a text with {Decl} is two identity-preserving renames, the class and its defaulted feature', () => {
+        const d = anchored(SHORT, SHORT.replace(/\bDecl\b/g, 'Declaration'));
+        expect(sorted(d.renames.map(r => `${r.element} ${r.from}>${r.to}`))).toEqual(['class Decl>Declaration', 'feature Program.decls>declarations']);
+        expect(d.deleted).toEqual({ classes: [], enumerations: [], features: [] });
+        expect(d.lines).toEqual([]);
+        expect(d.sets).toEqual([]);
+    }, 60_000);
+
+    it('the defaulted feature keeps its identity where the structure alone ties (kills: no default occurrence)', () => {
+        const edited = SHORT.replace(/\bDecl\b/g, 'Declaration').replace('"program" name=NAME', '"program" name=NAME [main=Declaration]');
+        const d = anchored(SHORT, edited);
+        expect(d.renames).toContainEqual({ element: 'feature', from: 'Program.decls', to: 'declarations' });
+        expect(d.deleted.features).toEqual([]);
+        const plain = ebnfDelta(inv(SHORT).metamodel, inv(edited).metamodel);
+        expect(plain.deleted.features).toEqual(['Program.decls']);
+    }, 60_000);
+
     it('a literal typed over is a rename of the literal; with no evidence it stays a deletion and an addition', () => {
         const base = TINY2 + 'Color     ::= "red" | "green" ;\n';
         const edited = base.replace('"green"', '"blue"');
