@@ -338,7 +338,8 @@ describe('lane-run merge reruns failing test files alone once (RC-57)', { timeou
         const l = lab();
         const { res, push } = directMerge(l, { ...tests, FAKE_VITEST_FAIL: 'src/b.test.ts' });
         expect(res.outcome, JSON.stringify(res)).toBe('hard-stop');
-        expect(res.rerun).toEqual(['src/b.test.ts']);
+        // RC-61: `rerun` is an object, the files and the outcome among its fields.
+        expect(res.rerun).toMatchObject({ files: ['src/b.test.ts'], outcome: 'green', deferred: false });
         expect(npmCalls(l)).toMatch(/run test -- src\/b\.test\.ts --reporter=json/);
         expect(res.gates.find((g: { name: string }) => g.name === 'vitest').detail).toContain('rerun: src/b.test.ts green alone');
         expect(push).toContain('pushed ');
@@ -351,7 +352,7 @@ describe('lane-run merge reruns failing test files alone once (RC-57)', { timeou
         const l = lab();
         const { res, push } = directMerge(l, { ...tests, FAKE_VITEST_FAIL: 'src/b.test.ts', FAKE_RERUN_FAIL: 'src/b.test.ts' });
         expect(res.outcome).toBe('blocked');
-        expect(res.rerun).toBeNull();
+        expect(res.rerun).toMatchObject({ files: ['src/b.test.ts'], outcome: 'red' });
         expect(res.gates.find((g: { name: string }) => g.name === 'vitest').ok).toBe(false);
         expect(push).toBeNull();
     });

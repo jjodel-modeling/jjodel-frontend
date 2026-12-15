@@ -470,6 +470,9 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     in a docs-only commit; a refused rotation leaves the merge and is reported.
   - *Load-sensitive red.* When vitest is the only red gate, its red files rerun alone once; green lets the merge
     proceed with `rerun: <files>` in the closure, red keeps the refusal (no `resolve` needed for a load red).
+    When the 1-minute load at the start or the end of the after-suite was above 20, the direct worker first
+    waits, holding the RC-56 lock, for it to fall to `--rerun-max-load` (8), at most `--rerun-wait` minutes
+    (20); a wait that runs out reruns nothing and the merge stays blocked (RC-61, `docs/harness/gates.md`).
   - *Load.* `start` defers with exit 4 and `deferred: load <x> above <limit>` above a 1-minute load of 20
     (`--max-load <n>`); nothing is written, so the chat retries the same start. Merges are not gated by load.
 - **Discovery cache (RC-58, decided 2026-12-13, `P-2026-12-13-1856`).** When the worktree has
