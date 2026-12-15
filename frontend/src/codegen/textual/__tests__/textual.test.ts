@@ -56,11 +56,11 @@ describe('base grammar (R-TXT-16 level 1)', () => {
 
 describe('C-like style and EBNF (R-TXT-16 level 2)', () => {
     it('the fixture\'s EBNF is the addendum\'s, up to runs of spaces', () => {
-        expect(spaces(concreteGrammarEbnf(grammarOf(FIXTURE)))).toBe(spaces(FIXTURE_EBNF));
+        expect(spaces(concreteGrammarEbnf(grammarOf(FIXTURE), { explicit: true }))).toBe(spaces(FIXTURE_EBNF));
     });
 
     it('a choice is emitted once used, a single containment is a block with one assignment', () => {
-        const ebnf = spaces(concreteGrammarEbnf(grammarOf(GARAGE)));
+        const ebnf = spaces(concreteGrammarEbnf(grammarOf(GARAGE), { explicit: true }));
         expect(ebnf).toContain('["spare" "{" {spare+=Item_} "}"]');
         expect(ebnf).toContain('Item_ ::= Car | Wheel ;');
         expect(ebnf).toContain('["engine" "{" engine=Engine "}"]');
@@ -176,7 +176,7 @@ const bounded = (mm: TextMetamodel): TextMetamodel => ({
 describe('EBNF comments: typed references and bounds (R-TXT-61, R-TXT-62)', () => {
     const plain = grammarOf(FIXTURE);
     const withBounds = deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE);
-    const lines = spaces(concreteGrammarEbnf(withBounds)).split('\n');
+    const lines = spaces(concreteGrammarEbnf(withBounds, { explicit: true })).split('\n');
     const rule = (name: string): string => lines.find(l => l.startsWith(`${name} ::=`)) ?? '';
 
     it('a bound other than the form\'s prints after the item, with the type on a reference (kills: no bounds, no type, two comments)', () => {

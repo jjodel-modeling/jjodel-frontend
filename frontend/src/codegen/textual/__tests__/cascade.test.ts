@@ -53,8 +53,8 @@ describe('R-TXT-83 precedence cascade', () => {
         });
         const tokens = (s: string): string => s.replace(/\s+/g, ' ').trim();
         // R-TXT-119: tiny2.ebnf is in the old form, which the bracketed print gives back; the default print is the new form.
-        expect(tokens(forwardEbnf(inv.metamodel, inv.record, { bracketed: true }))).toBe(tokens(tiny2));
-        expect(tokens(forwardEbnf(inv.metamodel, inv.record))).toBe(tokens(legacyRequiredParts(tiny2)));
+        expect(tokens(forwardEbnf(inv.metamodel, inv.record, { bracketed: true, explicit: true }))).toBe(tokens(tiny2));
+        expect(tokens(forwardEbnf(inv.metamodel, inv.record, { explicit: true }))).toBe(tokens(legacyRequiredParts(tiny2)));
     });
 
     it('survives encode and decode of the record', () => {

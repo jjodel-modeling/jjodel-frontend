@@ -1284,7 +1284,8 @@ function recognizeRecord(mm: TextMetamodel, ctx: RecordContext, clean = true): R
 type RecordMatch = { record: SyntaxAnnotations; roundtrip?: { offset: number; message: string } };
 
 function recognizeIn(mm: TextMetamodel, ctx: RecordContext, bracketed: boolean): RecordMatch {
-    const print: EbnfPrintOptions = { bracketed };
+    // R-TXT-124: the record is searched against the explicit print; `ctx.text` has its supplied bindings written out.
+    const print: EbnfPrintOptions = { bracketed, explicit: true };
     const target = ruled(ctx.text);
     const order = [...target.rules.keys()];
     const byCls = new Map(mm.classes.map(c => [c.name, c]));

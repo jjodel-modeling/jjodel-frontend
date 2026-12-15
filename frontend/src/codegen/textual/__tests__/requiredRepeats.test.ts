@@ -484,7 +484,7 @@ describe('R-TXT-118 slice 3: one or more as `S {S}`, S one assignment and litera
 describe('R-TXT-118 slice 3: the new print of one or more', () => {
     it('the hand language prints its 1..* block and list bare, as one or more', () => {
         const inv = inverseEbnf(HAND_OLD);
-        const text = forwardEbnf(inv.metamodel, inv.record);
+        const text = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
         expect(text).toContain('"parts" "{" parts+=Part {parts+=Part} "}"');
         expect(text).toContain('"vals" ("[" vals+=INT {"," vals+=INT} "]")');
         expect(text).toContain('["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")]');
@@ -494,7 +494,7 @@ describe('R-TXT-118 slice 3: the new print of one or more', () => {
     it('other bounds keep their comment: a 2..* repetition is not printed as one or more', () => {
         const text = 'Model ::= {A} ;\nA ::= "a" "{" ["ps" "{" {ps+=P (* 2..* *)} "}"] "}" ;\nP ::= "p" v=INT ;\n';
         const inv = inverseEbnf(text);
-        const now = forwardEbnf(inv.metamodel, inv.record);
+        const now = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
         // The repetition alone between the block's braces: `ps+=P (* 2..* *) {ps+=P (* 2..* *)}` is the 2..* mutant.
         expect(now).toContain('"ps" "{" {ps+=P (* 2..* *)} "}"');
     });
@@ -672,14 +672,14 @@ describe('R-TXT-119 slice 4: tiny4.ebnf in the new form', () => {
     it('is the forward print of its own metamodel and record, token for token, with no bounds comment of a required part', () => {
         const now = inverseEbnf(tiny4);
         expect(now.issues).toEqual([]);
-        expect(spaces(forwardEbnf(now.metamodel, now.record))).toBe(spaces(tiny4));
+        expect(spaces(forwardEbnf(now.metamodel, now.record, { explicit: true }))).toBe(spaces(tiny4));
         expect(tiny4).not.toContain('(* 1 *)');
         expect(spaces(tiny4)).toContain(spaces('For ::= "for" "(" init=Stmt_ ";" cond=Expr_ ";" step=Stmt_ ")" "do" body=Stmt_ ; (* extends Stmt *)'));
     });
 
     it('is the forward print of the metamodel and record its old form reads to', { timeout: 180_000 }, () => {
         const old = inverseEbnf(TINY4_OLD);
-        expect(spaces(forwardEbnf(old.metamodel, old.record))).toBe(spaces(tiny4));
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { explicit: true }))).toBe(spaces(tiny4));
     });
 
     it('its old form gives the same metamodel, and the record it had before the slice byte for byte', { timeout: 180_000 }, () => {

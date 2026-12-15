@@ -4,7 +4,7 @@
  * its position implies many values. Each short form reads as the explicit form it stands for: same metamodel, same record.
  */
 import { describe, expect, it } from 'vitest';
-import { inverseEbnf } from '../ebnfInverse';
+import { forwardEbnf, inverseEbnf } from '../ebnfInverse';
 import { defaultFeatureName } from '../pluralTable';
 
 const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
@@ -89,5 +89,44 @@ describe('R-TXT-123: a bare non-terminal in an object rule binds its default', (
         expect(inverseOf(neg).metamodel).toEqual(inverseOf(neg.replace('"-" Expr_', '"-" expr=Expr_')).metamodel);
         const add = `${head}Expr_ ::= Expr_ "+" Expr_ (* Add, binary, left, precedence 1 *)\n      | Lit\n      | "(" Expr_ ")" ;\nLit ::= v=INT ;\n`;
         expect(errors(add).map(m => m.split(' ')[0])).toEqual(['unbound-rule@3:21']);
+    });
+});
+
+describe('R-TXT-124: the print omits a binding the read gives back', () => {
+    const printed = (text: string, explicit = false): string => {
+        const inv = inverseOf(text);
+        return forwardEbnf(inv.metamodel, inv.record, { explicit });
+    };
+    const line = (text: string, rule: string): string => text.split('\n').find(l => l.startsWith(`${rule} `))?.replace(/ +::=/, ' ::=') ?? '';
+    it('a default name prints bare, the explicit print keeps it, and both read to one metamodel and record', () => {
+        const text = 'Model ::= {P} ;\nP ::= "p" name=NAME "{" [mode=Mode] {decls+=Decl} opt=Decl "}" ;\nDecl ::= "var" name=NAME ;\nMode ::= "a" | "b" ;\n';
+        expect(inverseOf(text).issues).toEqual([]);
+        expect(printed(text, true).replace(/ +::=/g, ' ::=')).toBe(text.trimEnd());
+        const short = printed(text);
+        expect(line(short, 'P')).toBe('P ::= "p" name=NAME "{" [Mode] {Decl} opt=Decl "}" ;');
+        expect(inverseOf(short).issues).toEqual([]);
+        expect(inverseOf(short).metamodel).toEqual(inverseOf(text).metamodel);
+        expect(inverseOf(short).record).toEqual(inverseOf(text).record);
+    });
+    it('one or more prints bare twice, the read pairs them', () => {
+        const text = 'Model ::= {P} ;\nP ::= "p" "{" decls+=Decl {decls+=Decl} {items+=Item} "}" ;\nDecl ::= "var" name=NAME ;\nItem ::= "i" v=INT ;\n';
+        expect(inverseOf(text).issues).toEqual([]);
+        const short = printed(text);
+        expect(line(short, 'P')).toBe('P ::= "p" "{" Decl {Decl} {Item} "}" ;');
+        expect(inverseOf(short).issues).toEqual([]);
+        expect(inverseOf(short).metamodel).toEqual(inverseOf(text).metamodel);
+        expect(inverseOf(short).record).toEqual(inverseOf(text).record);
+    });
+    it('a name that is not the default, a single value named as a plural, and a lone body keep their binding', () => {
+        const text = 'Model ::= {P | Q} ;\nP ::= "p" vars+=Decl {vars+=Decl} decls=Decl ;\nQ ::= decl=Decl ;\nDecl ::= "var" name=NAME ;\n';
+        const short = printed(text);
+        expect(line(short, 'P')).toContain('vars+=Decl {vars+=Decl} decls=Decl');
+        expect(line(short, 'Q')).toBe('Q ::= decl=Decl ;');
+    });
+    it('the operands of an operator keep their binding', () => {
+        const text = 'Model ::= {Line} ;\nLine ::= "line" value=Expr_ ;\nExpr_ ::= expr=Expr_ "!" (* Fact, binary, left, precedence 1 *)\n      | Lit\n      | "(" Expr_ ")" ;\nLit ::= v=INT ;\n';
+        const inv = inverseOf(text);
+        expect(inv.metamodel.classes.length).toBeGreaterThan(0);
+        expect(printed(text)).not.toMatch(/^\s*\| Expr_ "!"/m);
     });
 });
