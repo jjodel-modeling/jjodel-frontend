@@ -10,7 +10,8 @@
  * Row grammar. A row is a line `- **<ID>** (<fields>)<sep> <text>` where <ID>
  * matches ROW_ID, <fields> is a date YYYY-MM-DD followed by any of `provisional`,
  * `unattended`, `evidence: measured|read|inferred`, `verified: agent|none|probe`,
- * `reversible: branch|trunk|persisted`, and <sep> is `:`, `.` or ` —` (the
+ * `reversible: branch|trunk|persisted`, `ratified by digest YYYY-MM-DD` (RC-66:
+ * never with `provisional`, never before the row's date), and <sep> is `:`, `.` or ` —` (the
  * older series). A ratified row may carry free-text fields (`«D9» nel prompt`),
  * kept as annotations; a provisional row may not, and the three keyed fields go
  * together or not at all. The parenthesis may wrap onto the continuation lines;
@@ -58,6 +59,8 @@ export interface Row {
     reversible: Reversible | null;
     /** Free-text fields of a ratified row, verbatim. */
     annotations: string[];
+    /** `ratified by digest <date>` (RC-66): the date of the digest whose 48 hours of silence ratified the row. */
+    ratifiedByDigest?: string;
     /** The date inside the bold, `R-B-3 (2026-08-05)`: the disambiguator of a shared sigla. */
     idDate?: string;
     /** What follows the ID inside the bold, `, emendata`, verbatim. */
@@ -87,6 +90,9 @@ export class HeaderParseError extends Error {
 export const MANUAL_MARKER = '<!-- digest:manual -->';
 export const MANUAL_STUB = '\n## For Alfonso\n\n(hand-written by the chat: RC-26 items, deviations, tickets)\n';
 export const TITLE_MAX = 120;
+/** The two weeks of the RC-66 trial, both days included: the rows its digest lists. */
+export const TRIAL_START = '2026-12-16';
+export const TRIAL_END = '2026-12-29';
 
 /**
  * `RC-30`, `R-SIM-77`, `R-EDGE-1`, `R-VAL-3`, `R-MCID-1`, `R-B9-bis`; `D-UI-10`,
@@ -122,8 +128,11 @@ interface Header {
     verified: Verified | null;
     reversible: Reversible | null;
     annotations: string[];
+    ratifiedByDigest: string | null;
     rest: string;
 }
+
+const BY_DIGEST = 'ratified by digest';
 
 /**
  * The header of one row from the text after its closing bold, or the reason it
@@ -153,6 +162,7 @@ function parseHeader(after: string, idDate: string | undefined): Header | string
         verified: null,
         reversible: null,
         annotations: [],
+        ratifiedByDigest: null,
         rest: after.slice(close + 1 + sep[0].length).trim(),
     };
     for (const f of rest) {
@@ -176,11 +186,19 @@ function parseHeader(after: string, idDate: string | undefined): Header | string
             else h.reversible = value as Reversible;
             continue;
         }
+        if (f.startsWith(BY_DIGEST)) {
+            const d = f.slice(BY_DIGEST.length).trim();
+            if (f[BY_DIGEST.length] !== ' ' || !DATE.test(d)) return `\`${BY_DIGEST}\` takes one date YYYY-MM-DD: \`${f}\``;
+            if (d < date) return `\`${f}\` is dated before the row`;
+            h.ratifiedByDigest = d;
+            continue;
+        }
         h.annotations.push(f);
     }
     if (h.provisional && h.annotations.length > 0) {
         return `unknown field in a provisional row: \`${h.annotations[0]}\``;
     }
+    if (h.provisional && h.ratifiedByDigest !== null) return `a row ${BY_DIGEST} is not provisional`;
     const keyed = [h.evidence, h.verified, h.reversible].filter((v) => v !== null).length;
     if (keyed > 0 && keyed < 3) return 'evidence, verified and reversible go all three together, or none';
     return h;
@@ -276,6 +294,7 @@ export function parseRows(text: string): Row[] {
             verified: h.verified,
             reversible: h.reversible,
             annotations: h.annotations,
+            ...(h.ratifiedByDigest !== null ? { ratifiedByDigest: h.ratifiedByDigest } : {}),
             section,
             sectionLine,
             title: titleOf(body.filter((b) => b !== '').join(' ')),
@@ -350,19 +369,32 @@ export function render(rows: Row[], date: string, manual: string | null, source:
         '',
     ];
 
+    // Array.prototype.sort is stable: file order within the same label.
+    const byRank = (rs: Row[]): Row[] => [...rs].sort((a, b) => RANK[confidence(a)] - RANK[confidence(b)]);
+    const line = (r: Row): string => {
+        const fields = [r.evidence, r.verified, r.reversible].map((v) => v ?? '-').join('/');
+        return `- **${r.id}** · ${confidence(r)} · ${fields} · ${plain(r.title)} (decisions.md:${r.line})`;
+    };
+
     const sections = new Map<number, Row[]>();
     for (const r of day) sections.set(r.sectionLine, [...(sections.get(r.sectionLine) ?? []), r]);
     for (const group of sections.values()) {
-        // Array.prototype.sort is stable: file order within the same label.
-        const sorted = [...group].sort((a, b) => RANK[confidence(a)] - RANK[confidence(b)]);
         out.push(`## ${plain(group[0].section || '(before the first heading)')}`, '');
-        for (const r of sorted) {
-            const fields = [r.evidence, r.verified, r.reversible].map((v) => v ?? '-').join('/');
-            out.push(`- **${r.id}** · ${confidence(r)} · ${fields} · ${plain(r.title)} (decisions.md:${r.line})`);
-        }
+        for (const r of byRank(group)) out.push(line(r));
         out.push('');
     }
     if (day.length === 0) out.push(`No rows dated ${date}.`, '');
+
+    // RC-66: from the trial's first day, the provisional unattended rows of the trial dated up to this digest.
+    if (date >= TRIAL_START) {
+        const last = date < TRIAL_END ? date : TRIAL_END;
+        const waiting = rows.filter((r) => r.provisional && r.unattended && r.date >= TRIAL_START && r.date <= last);
+        const byDigest = rows.filter((r) => r.ratifiedByDigest !== undefined && r.ratifiedByDigest <= date).length;
+        out.push('## Awaiting digest ratification (RC-66)', '');
+        if (waiting.length === 0) out.push('None.');
+        for (const r of byRank(waiting)) out.push(line(r));
+        out.push('', `Ratified by digest so far: ${byDigest}.`, '');
+    }
 
     out.push(MANUAL_MARKER);
     return `${out.join('\n')}\n${manual ?? MANUAL_STUB}`;
