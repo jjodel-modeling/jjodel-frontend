@@ -47,6 +47,8 @@ import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { renameAnchors } from '../ebnfAnchors';
+import { semanticsPlan } from '../ebnfSemantics';
+import type { OpsemRenameResult } from '../../../model/opsem/opsemRename';
 import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfDelta, LostReference } from '../ebnfDelta';
@@ -538,6 +540,8 @@ export interface EbnfPlan {
     readonly errors: readonly InverseIssue[];
     readonly delta: EbnfDelta | null;
     readonly lost: readonly LostReference[];
+    /** The JjSem text with the feature renames carried into it (R-TXT-126); absent when nothing in it changes. */
+    readonly semantics?: OpsemRenameResult | null;
 }
 
 /** Plans `text` against the last applied text of `metamodelId`; no write. */
@@ -551,7 +555,8 @@ export function planEbnf(metamodelId: string, text: string): EbnfPlan {
     // Rename evidence from the stored text against the edited one (R-TXT-109, P-2026-12-11-0030).
     const anchors = renameAnchors({ text: base, occurrences: before.occurrences }, { text, occurrences: after.occurrences });
     const delta = ebnfDelta(before.metamodel, after.metamodel, anchors);
-    return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)) };
+    const semantics = semanticsPlan(storedSemantics(lookup, metamodelId), before.metamodel, delta);
+    return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)), semantics };
 }
 
 /**
@@ -680,6 +685,8 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
             toast.warning(message, 'Apply EBNF');
             return { ok: false, message };
         }
+        // The JjSem references follow the renamed features, in this undo step (R-TXT-126).
+        if (plan.semantics?.rewrites.length) writeTextualSemantics(metamodelId, plan.semantics.text);
         if (delta.lines.length) {
             window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_START, { detail: { script: joined, commandCount: delta.lines.length, mode: 'textual' } }));
             try {

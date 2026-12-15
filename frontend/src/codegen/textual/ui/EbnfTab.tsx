@@ -146,6 +146,7 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGo
     const outOfStep = text !== applied;
     const errors = current ? read.plan.errors : [];
     const delta = current ? read.plan.delta : null;
+    const semantics = current ? read.plan.semantics ?? null : null;
     const blocked = !!delta && delta.issues.length > 0;
     const canApply = outOfStep && current && errors.length === 0 && !!delta && !blocked && !running;
 
@@ -307,6 +308,22 @@ export function EbnfTab({ metamodelId, base, plan, apply, draft, keepDraft, onGo
                                         <span className="ebnf-tab__kind">{d.kind}</span>
                                         <span className="ebnf-tab__name">{d.from ? `${d.from} → ${d.name}` : d.name}</span>
                                         {d.detail && <span className="ebnf-tab__detail">{d.detail}</span>}
+                                    </li>
+                                ))}
+                                {semantics?.rewrites.map((w, i) => (
+                                    <li key={`sem${i}`} className="ebnf-tab__row ebnf-tab__row--changed">
+                                        <i className={`bi ${KIND_ICON.changed}`} aria-hidden="true" />
+                                        <span className="ebnf-tab__kind">JjSem</span>
+                                        <span className="ebnf-tab__name">{`line ${w.line}`}</span>
+                                        <span className="ebnf-tab__detail">{w.after.trim()}</span>
+                                    </li>
+                                ))}
+                                {semantics?.skipped.map((k, i) => (
+                                    <li key={`semskip${i}`} className="ebnf-tab__row ebnf-tab__row--error">
+                                        <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                                        <span className="ebnf-tab__kind">JjSem</span>
+                                        <span className="ebnf-tab__name">{`line ${k.line}`}</span>
+                                        <span className="ebnf-tab__detail">{`${k.name} not rewritten: it may be a feature of ${k.owners.join(' or ')}`}</span>
                                     </li>
                                 ))}
                             </ul>
