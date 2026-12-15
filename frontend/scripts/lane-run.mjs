@@ -197,6 +197,7 @@
  *                frontend/scripts/smoke/_tmp_lane_vite_<port>.config.ts, written
  *                when absent in the shape of the chat's _tmp_chat_vite configs.
  *   merge <branch> --into <trunk> [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
+ *                (--direct also takes [--rerun-max-load <n>] [--rerun-wait <minutes>], RC-61)
  *   merge --trunk-into <branch> [--from <trunk>] [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
  *                run from the worktree of the side that receives the merge (the
  *                trunk; the branch for --trunk-into, RC-14).
@@ -300,8 +301,19 @@
  *                Rerun (RC-57): vitest the only red gate, its new red files run
  *                alone once (same engine, same npm); each present, no failure,
  *                not red at import, as many tests as expected turns the gate
- *                green, `rerun: <files>` in result.json, the summary and the go
+ *                green, the files in result.json `rerun`, the summary and the go
  *                closure's Notes; otherwise the red stays.
+ *                Load-deferred rerun (RC-61): when the 1-minute load average at
+ *                the start or the end of the after-suite was above 20, the worker
+ *                first waits, still holding the RC-56 tree lock, for it to fall
+ *                to --rerun-max-load (8), reading it once a minute for at most
+ *                --rerun-wait minutes (20); a wait that runs out reruns nothing
+ *                and the merge stays blocked. result.json `rerun` holds files,
+ *                deferred, maxLoad, waitMinutes, load (afterStart, afterEnd,
+ *                atRerun, last), waitedSeconds, lock and outcome (green, red,
+ *                wait ran out); `load` the readings of the before- and
+ *                after-suite; `failures` each failing test of before, after and
+ *                rerun classed timeout or assertion, information only.
  *                Rotation (RC-57): every gate green, into the trunk, the merge
  *                commit's docs/claude-code-log.md above 40 entries, the worker
  *                runs `npm run log:rotate -- --fold --rotate --write` and commits
@@ -537,6 +549,14 @@ const PUSH_POLICY = {
 };
 // RC-57: start defers above this 1-minute load average (--max-load <n> overrides; LANE_RUN_LOADAVG stubs the reading).
 const MAX_LOAD = 20;
+// RC-61: a direct merge's vitest rerun deferred by load waits for the 1-minute load average to fall to
+// this (--rerun-max-load), for at most this many minutes (--rerun-wait), reading it once a poll
+// (LANE_RUN_RERUN_POLL_MS stubs the poll; LANE_RUN_LOADAVG the reading, `a,b,c` one value a reading).
+const LOAD_RERUN_MAX = 8;
+const LOAD_RERUN_WAIT = 20;
+const LOAD_RERUN_POLL_MS = 60000;
+// RC-61: vitest's own testTimeout when frontend/vitest.config.ts sets none.
+const VITEST_TIMEOUT_DEFAULT = 5000;
 // RC-57: a direct merge rotates the prompt log when the active log holds more entries than this (P9).
 const ROTATE_ABOVE = 40;
 const LOG_ENTRY = /^## (\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})? — /;
@@ -3203,8 +3223,11 @@ function mergeValues(m, o, id, when, findings, goahead = null) {
 function parseMerge(rest) {
     const o = { launch: false, governanceGoahead: false, direct: false, noPush: false };
     const positional = [];
-    const valued = { '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait' };
-    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
+    const valued = {
+        '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait',
+        '--rerun-max-load': 'rerunMaxLoad', '--rerun-wait': 'rerunWait',
+    };
+    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push] [--rerun-max-load <n>] [--rerun-wait <minutes>]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--launch') o.launch = true;
@@ -3223,6 +3246,14 @@ function parseMerge(rest) {
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) refuse('--effort takes ' + EFFORTS.join(', ') + ': ' + o.effort);
     if (o.wait !== undefined && !/^\d+$/.test(o.wait)) refuse('--wait takes a whole number of seconds: ' + o.wait);
     o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
+    // RC-61: the load-deferred rerun belongs to the direct worker only.
+    if ((o.rerunMaxLoad !== undefined || o.rerunWait !== undefined) && !o.direct) refuse('--rerun-max-load and --rerun-wait take --direct: only the direct worker defers its rerun; ' + usage);
+    if (o.rerunMaxLoad !== undefined && !(Number(o.rerunMaxLoad) > 0)) refuse('--rerun-max-load takes a positive number: ' + o.rerunMaxLoad);
+    if (o.rerunWait !== undefined && !/^\d+$/.test(o.rerunWait)) refuse('--rerun-wait takes a whole number of minutes: ' + o.rerunWait);
+    o.rerunPolicy = {
+        maxLoad: o.rerunMaxLoad === undefined ? LOAD_RERUN_MAX : Number(o.rerunMaxLoad),
+        waitMinutes: o.rerunWait === undefined ? LOAD_RERUN_WAIT : Number(o.rerunWait),
+    };
     if (o.trunkInto) {
         if (positional.length || o.into) refuse(usage);
         return { ...o, mode: 'trunk-into', branch: o.trunkInto, trunk: o.from || DEFAULT_TRUNK };
@@ -3759,6 +3790,7 @@ function mergeDirect({ o, m, id, when, file, parked, rel, values, direct, messag
         union: direct.union, probes: m.probeList, tag, prompt: file,
         message: directMessage({ ...m, union: direct.union }, o, id, when, values, tag),
         push: pushPlan(o),
+        rerunPolicy: o.rerunPolicy,
     };
     writeFileSync(join(f.dir, 'direct.json'), JSON.stringify(plan, null, 1) + '\n');
     closeSync(openSync(f.log, 'a'));
@@ -3779,17 +3811,69 @@ function typeErrors(text) {
     return out.sort();
 }
 
-/** Per test file, relative to frontend/: its tests, the failed ones, and whether it failed at import. */
-function vitestFiles(report, frontend) {
+/**
+ * Per test file, relative to frontend/: its tests, the failed ones, whether it failed at import,
+ * and (RC-61) each failed test with its class, timeout or assertion, against `testTimeout` ms.
+ */
+function vitestFiles(report, frontend, testTimeout = VITEST_TIMEOUT_DEFAULT) {
     if (!existsSync(report)) throw new Error('vitest wrote no report at ' + report);
     const j = JSON.parse(readFileSync(report, 'utf8'));
     const root = realpathSync(frontend);
     const files = {};
     for (const t of j.testResults || []) {
         const a = t.assertionResults || [];
-        files[relative(root, t.name)] = { tests: a.length, failed: a.filter((x) => x.status === 'failed').length, importRed: t.status === 'failed' && a.length === 0 };
+        const failures = a.filter((x) => x.status === 'failed').map((x) => ({ test: x.fullName || x.title || '', class: failureClass(x, testTimeout) }));
+        files[relative(root, t.name)] = { tests: a.length, failed: failures.length, importRed: t.status === 'failed' && a.length === 0, failures };
     }
     return files;
+}
+
+/**
+ * RC-61, information only: `timeout` when a failed test's messages name vitest's test or hook
+ * timeout, or when they start with vitest 4's `Error: STACK_TRACE_ERROR` (what its JSON reporter
+ * writes for a test timeout, measured on 4.1.4) and the test ran at least testTimeout ms;
+ * `assertion` otherwise. Hook timeouts are not measured on 4.1.4.
+ */
+function failureClass(x, testTimeout) {
+    const messages = x.failureMessages || [];
+    const text = messages.join('\n');
+    if (/Test timed out in|Hook timed out in/.test(text)) return 'timeout';
+    if (/^\s*Error: STACK_TRACE_ERROR/.test(messages[0] || '') && Number(x.duration) >= testTimeout) return 'timeout';
+    return 'assertion';
+}
+
+/** RC-61: the failing tests of a run, per red file, with their class. */
+function failuresOf(files) {
+    const out = {};
+    for (const k of Object.keys(files).sort()) if (files[k].failures && files[k].failures.length) out[k] = files[k].failures;
+    return out;
+}
+
+/** RC-61: the testTimeout frontend/vitest.config.ts sets, else vitest's default. */
+function vitestTimeout(frontend) {
+    const p = join(frontend, 'vitest.config.ts');
+    const m = existsSync(p) ? /\btestTimeout\s*:\s*(\d+)/.exec(readFileSync(p, 'utf8')) : null;
+    return m ? Number(m[1]) : VITEST_TIMEOUT_DEFAULT;
+}
+
+/**
+ * RC-61: a reader of the 1-minute load average, rounded to the hundredth, null when unreadable.
+ * LANE_RUN_LOADAVG stubs it: `a,b,c` gives one value a reading, the last one repeated.
+ */
+function loadReader() {
+    const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
+    const seq = stub === '' ? null : stub.split(',').map((x) => Number(x.trim()));
+    let i = 0;
+    return () => {
+        const v = seq ? seq[Math.min(i++, seq.length - 1)] : loadavg()[0];
+        return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+    };
+}
+
+/** RC-57 rerun files that came back green, from a result.json `rerun` of either shape (the files before RC-61, an object after). */
+function rerunGreenFiles(r) {
+    if (Array.isArray(r)) return r;
+    return r && r.outcome === 'green' ? r.files : [];
 }
 
 /** RC-59: the test files that are red, a failed test or red at import, sorted. */
@@ -4058,7 +4142,9 @@ async function directRun(idArg) {
         promptCommit: plan.promptCommit, merge: null, union: Object.keys(plan.union), gates: [], ok: false, outcome: 'blocked',
         reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
         scope: null, reds: { vitest: null, checkDocs: null },
+        load: { before: null, afterStart: null, afterEnd: null }, failures: { before: null, after: null, rerun: null },
     };
+    const readLoad = loadReader();
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
     try {
         const npm = findNpm();
@@ -4074,10 +4160,11 @@ async function directRun(idArg) {
             closeSync(fd);
             return { code: r.error || r.status === null ? 1 : r.status, text: readFileSync(log, 'utf8') };
         };
+        const testTimeout = vitestTimeout(frontend);
         const vitest = (name, cwd, files, extra = []) => {
             const report = join(f.dir, 'vitest-' + name + '.json');
             run('vitest-' + name, cwd, ['run', 'test', '--', ...files, '--reporter=json', '--outputFile=' + report, ...extra]);
-            return vitestFiles(report, cwd);
+            return vitestFiles(report, cwd, testTimeout);
         };
         // RC-59: a merge whose files touch nothing under frontend/ outside frontend/scripts/ runs the
         // frontend/scripts test files of the tree, before and after; any other merge the full suite.
@@ -4090,9 +4177,12 @@ async function directRun(idArg) {
 
         // Before the merge: the receiving tip's type errors, tests and check:docs, and the incoming side's changed test files.
         const typesBefore = typeErrors(run('typecheck-before', frontend, ['run', 'typecheck']).text);
+        // RC-61: the load the tip's reds are measured under, recorded, not gated.
+        res.load.before = readLoad();
         const expected = suite('before');
         // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
         const tipRed = redFiles(expected);
+        res.failures.before = failuresOf(expected);
         const docsBefore = failingDocChecks(run('check-docs-before', frontend, ['run', 'check:docs']));
         if (plan.incomingTests.length) {
             const incoming = vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']);
@@ -4138,7 +4228,10 @@ async function directRun(idArg) {
                 const ok = added.length === 0 && gone.length === 0;
                 res.gates.push({ name, ok, detail: after.length + ' errors' + (ok ? ', the receiving tip\'s set' : '; new: ' + (added.join(', ') || 'none') + '; gone: ' + (gone.join(', ') || 'none')) });
             } else if (name === 'vitest') {
+                res.load.afterStart = readLoad();
                 const after = suite('after');
+                res.load.afterEnd = readLoad();
+                res.failures.after = failuresOf(after);
                 const keys = [...new Set([...Object.keys(expected), ...Object.keys(after)])].sort();
                 const differ = keys.filter((k) => !expected[k] || !after[k] || expected[k].tests !== after[k].tests || expected[k].importRed !== after[k].importRed);
                 const tests = Object.values(after).reduce((s, x) => s + x.tests, 0);
@@ -4184,16 +4277,56 @@ async function directRun(idArg) {
         }
         // RC-57: vitest the only red gate, its red files run alone once, at the same engine and npm. Each
         // must be present, with no failure, not red at import, and as many tests as expected; then the gate is green.
+        // RC-61: when the load at the start or the end of the after-suite was above MAX_LOAD, the rerun
+        // first waits, still holding the RC-56 tree lock, for the load to fall to the plan's maxLoad,
+        // polling up to waitMinutes; a wait that runs out reruns nothing and the gate stays red.
         const vitestGate = res.gates.find((g) => g.name === 'vitest');
         if (vitestGate && !vitestGate.ok && rerunCandidates.length && res.gates.every((g) => g.ok || g === vitestGate)) {
-            const alone = vitest('rerun', frontend, rerunCandidates);
-            const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
-                (!expected[k] || expected[k].tests === alone[k].tests));
-            if (green) {
-                vitestGate.ok = true;
-                vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' green alone';
-                res.rerun = rerunCandidates;
-            } else vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' still red alone';
+            const policy = { maxLoad: LOAD_RERUN_MAX, waitMinutes: LOAD_RERUN_WAIT, ...(plan.rerunPolicy || {}) };
+            const sampled = [res.load.afterStart, res.load.afterEnd].filter((x) => x !== null);
+            const rr = {
+                files: rerunCandidates, deferred: sampled.some((x) => x > MAX_LOAD), maxLoad: policy.maxLoad, waitMinutes: policy.waitMinutes,
+                load: { afterStart: res.load.afterStart, afterEnd: res.load.afterEnd, atRerun: null, last: null }, waitedSeconds: 0, lock: 'held', outcome: null,
+            };
+            res.rerun = rr;
+            if (rr.deferred) {
+                console.log(JSON.stringify({ type: 'system', subtype: 'rerun-wait', prompt_id: id, files: rr.files, load: rr.load, max_load: rr.maxLoad, wait_minutes: rr.waitMinutes, lock: 'held' }));
+                const pollMs = Number(process.env.LANE_RUN_RERUN_POLL_MS) || LOAD_RERUN_POLL_MS;
+                const t0 = Date.now();
+                const cap = policy.waitMinutes * 60000;
+                for (;;) {
+                    const now = readLoad();
+                    rr.load.last = now;
+                    rr.waitedSeconds = Math.round((Date.now() - t0) / 1000);
+                    if (now !== null && now <= policy.maxLoad) {
+                        rr.load.atRerun = now;
+                        break;
+                    }
+                    const left = cap - (Date.now() - t0);
+                    if (left <= 0) {
+                        rr.outcome = 'wait ran out';
+                        break;
+                    }
+                    await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
+                }
+            } else {
+                rr.load.atRerun = readLoad();
+                rr.load.last = rr.load.atRerun;
+            }
+            const waited = rr.deferred ? ' after ' + rr.waitedSeconds + ' s waiting for the load, ' + rr.load.afterStart + '/' + rr.load.afterEnd + ' during the after-suite, under the tree lock' : '';
+            if (rr.outcome === 'wait ran out') {
+                vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' not run, the load still ' + rr.load.last + ' above ' + rr.maxLoad + waited + ' (cap ' + rr.waitMinutes + ' min)';
+            } else {
+                const alone = vitest('rerun', frontend, rerunCandidates);
+                res.failures.rerun = failuresOf(alone);
+                const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
+                    (!expected[k] || expected[k].tests === alone[k].tests));
+                rr.outcome = green ? 'green' : 'red';
+                if (green) {
+                    vitestGate.ok = true;
+                    vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' green alone';
+                } else vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' still red alone';
+            }
         }
         // check:addonly, apart from GATES above: unlike a red typecheck/vitest/build/etc, which
         // leaves the merge commit for inspection, a merge commit that rewrites an add-only log
@@ -4254,7 +4387,10 @@ async function directRun(idArg) {
         ...res.gates.map((g) => '- ' + g.name + ': ' + (g.ok ? 'ok' : 'RED') + ', ' + g.detail),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
-        ...(res.rerun ? ['Rerun alone, green: ' + res.rerun.join(', ') + '.'] : []),
+        ...(res.rerun && res.rerun.deferred ? ['Rerun deferred under the RC-56 tree lock: load ' + res.rerun.load.afterStart + '/' + res.rerun.load.afterEnd +
+            ' during the after-suite, above ' + MAX_LOAD + '; waited ' + res.rerun.waitedSeconds + ' s for ' + res.rerun.maxLoad + ' or less (cap ' + res.rerun.waitMinutes + ' min); ' +
+            (res.rerun.outcome === 'wait ran out' ? 'the wait ran out at load ' + res.rerun.load.last + ', nothing rerun.' : 'rerun at load ' + res.rerun.load.atRerun + ', ' + res.rerun.outcome + '.')] : []),
+        ...(rerunGreenFiles(res.rerun).length ? ['Rerun alone, green: ' + rerunGreenFiles(res.rerun).join(', ') + '.'] : []),
         ...(res.rotation ? ['Rotation: ' + (res.rotation.state === 'rotated' ? 'the prompt log rotated in ' + res.rotation.commit.slice(0, 9) : 'refused, the merge stays: ' + res.rotation.reason) + '.'] : []),
         ...(res.push ? res.push.lines.map((x) => 'Push: ' + x) : []),
         res.reason ? 'Reason: ' + res.reason : 'Every gate green. 3001 is ' + res.port3001 + '; the chat runs the visual check, then `lane-run go ' + id + ' --smoke "..."`.',
@@ -4529,7 +4665,7 @@ function directEntry(plan, res, smoke, date) {
     const incomingSide = into ? 'the branch side' : 'the trunk side';
     let notes = (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
         'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.' +
-        (res.rerun && res.rerun.length ? ' rerun: ' + res.rerun.map((p) => '`' + p + '`').join(', ') + ' (green alone, RC-57).' : '');
+        (rerunGreenFiles(res.rerun).length ? ' rerun: ' + rerunGreenFiles(res.rerun).map((p) => '`' + p + '`').join(', ') + ' (green alone, RC-57).' : '');
     if (notes.length > NOTES_MAX) notes = notes.slice(0, NOTES_MAX - 3) + '...';
     return [
         '## ' + date + ' — ' + (into ? 'merge: ' + plan.branch + ' into ' + plan.trunk : 'merge: ' + plan.branch + ' takes ' + plan.trunk) + ' (' + res.promptId + ')',
