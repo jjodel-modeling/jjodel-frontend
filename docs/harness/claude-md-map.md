@@ -27,7 +27,14 @@ kept as headings in the root wherever a script, a test or a hook cites them (3.2
 | 12.6 Language boundaries | 2 230 | `frontend/src/jjtl/CLAUDE.md` §12.6, whole; the root keeps the `forAll` paragraph and the symbol-ownership list; `frontend/src/jjel/CLAUDE.md` points to it |
 | 15 Known gotchas | 1 076 | `frontend/src/CLAUDE.md` §15 |
 | 16 AI provider system | 2 210 | `frontend/src/services/ai/CLAUDE.md` |
-| 17 Development commands | 2 958 | stays |
+| 17 Development commands | 2 958 | stays, except one clause of the `check:docs` bullet: "the §21.2 block is byte-identical to P9" became "the block lives in P9 alone" (second commit) |
 | 20 intro, 20.1 | 417 | stay |
 | 20.2 Best practices | 287 | `frontend/src/CLAUDE.md` §20 |
 | "Last calibration" line | 75 | deleted: dated 2026-08-05, the git history of the file holds every later calibration |
+| 21 intro | 206 | stays |
+| 21.2 format block | 628 | `docs/PROTOCOL.md` P9 alone (its byte-identical twin was already there); `check:docs` check A now requires it there, and a copy in the root only if byte-identical; the `log-entry` skill reads it from P9 |
+| 21.2 "This block is the canonical format, mirrored verbatim in P9" | 80 | deleted: no longer true, check A states the new rule |
+| 21.2 `Outcome:` closing-line paragraph | 379 | stays |
+| 21.2 ticket paragraph and block | 1 165 | deleted: `docs/PROTOCOL.md` P9 holds the same text, byte for byte |
+| 21.2 cap on `Notes` paragraph | 404 | `docs/PROTOCOL.md` P9 |
+| 21.3 Self-assessment | 3 182 | `docs/PROTOCOL.md` P9, as `### 21.3`; the root keeps the heading as a pointer (`log-tools.ts` cites `CLAUDE.md §21.3`) |

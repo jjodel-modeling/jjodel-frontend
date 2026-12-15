@@ -251,7 +251,7 @@ Verification gates before commit:
 - `npm run typecheck` must exit 0, with no `error TS` line. The baseline is **zero** from 2026-10-12: P-2026-10-12-2000 and P-2026-10-12-2001 cleared the 14 errors it had carried (RC-48, `docs/decisions.md`); measured 0 again on 2026-12-02 (P-2026-12-02-0916). An error on your tree is yours, or a regression of the tip that you prove by running the typecheck on the tip; it is never recorded as pre-existing, and no list of known errors is kept here again. Fix it or stop.
 - `npm run test` where the touched area has tests. No vitest file fails at import since `d67309174` (measured 2026-12-02, P-2026-12-02-0916: 670 files passed, 17320 tests passed, 3 skipped). Do not treat any red as pre-existing without checking. Wall-clock budgets live in `*.perf.test.ts` files, outside the default run and the gates: `npm run test:perf` runs only them (RC-54).
 - `npm run check:agents` must pass when you touch any `AGENTS.md`. It regenerates every `AGENTS.md` into a temp directory and compares it byte for byte with the committed one. When red, run `npm run gen:agents` and include the regenerated files in the same commit — never hand-edit them.
-- `npm run check:docs` must pass when you touch `AGENTS.md`, `docs/PROTOCOL.md`, `docs/claude-code-log.md` or a lane inbox `docs/log-inbox/*.md`. It verifies that the §21.2 entry-format block is byte-identical to `docs/PROTOCOL.md` P9, and that recent entries, in the active log and in the inboxes alike, carry the fields of their type (`Corregge` and `Causa` for a task; `Ticket`, `Priority` and `Found in` for a ticket). If a recent entry uses prose instead of the strict format, note it in `**Notes**` rather than failing the gate.
+- `npm run check:docs` must pass when you touch `AGENTS.md`, `docs/PROTOCOL.md`, `docs/claude-code-log.md` or a lane inbox `docs/log-inbox/*.md`. It verifies that the entry-format block lives in `docs/PROTOCOL.md` P9 alone, and that recent entries, in the active log and in the inboxes alike, carry the fields of their type (`Corregge` and `Causa` for a task; `Ticket`, `Priority` and `Found in` for a ticket). If a recent entry uses prose instead of the strict format, note it in `**Notes**` rather than failing the gate.
 - `npm run check:scripts` must pass when you add or edit any file under `frontend/scripts/`. It rejects a compound assignment, or `x = x <op> ...`, whose right side awaits: `failures += await run()` reads the counter before the await and overwrites the increments made during it, and printed ALL GREEN over failures on 2026-09-24. Fix: `const r = await run(); failures += r;`. It reads the disk, gitignored `_tmp_*` probes included, so its verdict depends on the untracked files of the worktree it runs in, and it runs only when someone runs it.
 
 ---
@@ -272,87 +272,12 @@ Codex maintains `docs/claude-code-log.md` as an add-only operational log: entrie
 
 ### 21.2 Entry format
 
-```
-## YYYY-MM-DD — type: short description
-**Prompt**: summary of received prompt
-**Files touched**: list of modified files
-**Outcome**: ✅ completed | ⚠️ partial | ❌ problems
-**Corregge**: <name of the prompt document this task corrects> | —
-**Causa**: <letter from the §21.3 taxonomy> | —
-**Regressions**: yes | no | unknown
-**Out-of-scope changes**: yes | no
-**Layer Impact Report**: produced | not-required | skipped
-**Smoke visivo**: passato | fallito (dettaglio) | non applicabile
-**Notes**: (optional, max 500 characters; longer reasoning goes in the cited document)
-**Prompt document name**: YYYY-MM-DD HH:mm
-```
-
-This block is the canonical format, mirrored verbatim in `docs/PROTOCOL.md` P9.
+The entry format, the ticket type and the cap on `Notes` live in `docs/PROTOCOL.md` P9 alone: the
+`log-entry` skill injects the block from there and `npm run check:docs` checks it there.
 
 The `**Outcome**` field above belongs to the log entry only. It is not the closing line of a session: every final message (hard stop, question, closing report) ends with one line `Outcome: done | hard-stop | question | blocked`, one of those four words and no other (RC-20, `docs/PROTOCOL.md`). `lane-run` reads that line; any other word, `completed` included, reads `unparsed`.
 
-A **ticket** is an entry of its own type, for a finding that has to be found on its own and outlives the lane that made it. The heading is `## YYYY-MM-DD — ticket: short description` (the colon form, from 2026-09-24) and the fields are four, not twelve:
-
-```
-## YYYY-MM-DD — ticket: short description
-**Ticket**: the finding, in one or more lines
-**Priority**: high | medium | low
-**Found in**: P-YYYY-MM-DD-HHmm | C-YYYY-MM-DD-HHmm
-**Detail**: <path of the document that holds the evidence>   (optional)
-```
-
-A ticket carries no `Corregge`, `Causa`, `Regressions`, `Out-of-scope changes`, `Layer Impact Report`, `Smoke visivo` or `Prompt document name`: they measure a task. It has no status either: the log is add-only, so closure is read from the entry of the lane that closes it. It counts toward the 40 entries and rotates by position, verbatim, like any other. The paragraph `**Ticket** (` after the last field of a task entry stays legal and is not linted. `npm run check:docs` lints the entries waiting in `docs/log-inbox/*.md` by the same rules as the active log, and `npm run log:rotate -- --fold` refuses to fold an inbox entry that would fail them.
-
-The cap on `Notes` is a budget, not a style rule. Measured 2026-08-18: 26 active entries, 136518
-bytes or roughly 33k tokens, median entry 4050 bytes, three `Notes` above 6000 characters. Beyond
-500 characters the reasoning goes in the discovery report, the ratification memo or the session
-file, and `Notes` cites that document by name. The rotation threshold is set in `docs/PROTOCOL.md`
-P9, not here.
-
 ### 21.3 Self-assessment — fill the metrics honestly
 
-These fields exist to measure whether AGENTS.md and the workflow are reducing regressions and scope creep over time. They are useful only if filled honestly. A compliant-looking log that hides issues defeats the purpose.
-
-**Corregge / Causa**
-
-The first-try success rate of past months had to be reconstructed by archaeology — inferring rework chains from prompt names and checkpoint prose. These two fields turn the same measurement into a grep, and make it possible to check in a month's time whether a rule actually worked.
-
-- `Corregge` — the name of the prompt document this task exists to remedy. Fill it whenever the task was born to fix the result of a previous one, **even if that task's outcome was ✅**. Otherwise `—`.
-- `Causa` — one letter from the taxonomy below. Fill it when the outcome is ⚠️ or ❌, **or** when `Corregge` is filled. Otherwise `—`.
-
-Taxonomy:
-
-```
-(a) ambiguous or incomplete specification in the prompt
-(b) scope exceeded: files touched that were not declared
-(c) insufficient discovery, or a wrong assumption about existing code
-(d) visual regression found only at manual verification
-(e) conflict with uncommitted git state
-(f) architectural decision changed midway
-(g) environmental or operational (port, dev server, build, quota, cache)
-```
-
-One letter per entry: the prevailing one. If there genuinely are two, the second goes in `**Notes**`.
-
-No back-filling: existing entries stay as they are. These fields apply from the tasks that follow the commit introducing them.
-
-**Regressions**
-- `yes` — the change broke something that worked before the task. Detected during the task, by tests, in CI, or reported by the user in the next turn.
-- `no` — nothing broke, as far as you can tell.
-- `unknown` — the task was not directly verifiable (no tests for that area, no manual smoke test possible).
-
-If you are uncertain whether something broke, prefer `unknown` over `no`. `no` means "I verified nothing broke," not "I hope nothing broke."
-
-**Out-of-scope changes**
-- `yes` — at least one file or function was modified that the prompt did not list, even if the change felt necessary or minor.
-- `no` — the diff is strictly limited to what the prompt requested.
-
-Adding a missing import in a file the prompt did list does **not** count as out-of-scope (it is normal completion). Modifying a separate file to "improve" something adjacent **does** count, regardless of intent.
-
-**Layer Impact Report**
-Applies only to tasks that explicitly touch the sync layer or D-L proxy (see §3.1 and §3.2).
-- `produced` — the report was written in chat before the diff.
-- `not-required` — the task did not touch sync/D-L files.
-- `skipped` — the task touched sync/D-L but no report was produced. This is a process violation; mark it honestly.
-
-**Honesty principle.** If you have a doubt, mark the worse option (`yes`, `unknown`, `skipped`). An honest negative signal is more useful than a compliant positive one. Nobody is grading the entries — they exist to surface patterns over time.
+In `docs/PROTOCOL.md` P9: `Corregge`, `Causa` and its taxonomy, `Regressions`, `Out-of-scope changes`,
+`Layer Impact Report`, and the honesty principle.
