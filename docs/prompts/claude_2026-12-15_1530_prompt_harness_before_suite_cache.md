@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-1530
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full · 471c3fdca · verifica visiva non applicabile · log entry in docs/log-inbox/harness.md
 Lane: full (harness script, tests and governance docs; short discovery inside the lane)
 Front: harness
 Depends: P-2026-12-15-1350 (report `docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md` §2b, lever 1, risks §5), P-2026-12-15-1430 (RC-62, merged)

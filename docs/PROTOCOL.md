@@ -499,6 +499,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   that brings no file under `frontend/` outside `frontend/scripts/` runs only the `frontend/scripts` tests
   (`scope: scripts`). A merge that falls back to a session runs on the light tier for the first 20 such merges
   (`~/.jjodel-lanes/board/tier-trial.json`), then heavy until a decision row; `merge --tier heavy` opts out.
+  - *Before-suite cache (RC-63, `P-2026-12-15-1530`).* The direct worker takes the receiving tip's red files from
+    a record in `~/.jjodel-lanes/board/suite-cache/<key>.json` when one is complete, the key computed from git
+    objects of the tip (everything but `docs/prompts/`, the prompt log, its archive and `docs/sessioni/`), the
+    scope, the tree, the branch, the day, the engine, the vitest config and the environment tests read. A run
+    under a load above 20 is never written; one hit in 4 (in 10 after 20 agreeing checks) runs live as well,
+    and a difference at low load deletes the record. `merge --direct --no-suite-cache` runs live. Detail in
+    `docs/harness/gates.md`.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.
