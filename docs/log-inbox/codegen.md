@@ -625,3 +625,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Prompt document name**: 2026-12-15 13:55
 
 **Ticket** (choices and residues to report): a default occurrence is rename evidence only with its rule's own rename. Class renames are not carried into JjSem (R-TXT-126 names features): `rule Decl ...` stays as written after a rule rename. Ambiguous JjSem references are skipped and listed in the preview. The `opsemRenamesOf` feature filter survives every test (no class rename in the plan test). The 1353-text round-trip script of P-2026-12-15-1235 was not rerun; the suite's corpus tests stand for it. Importing tiny2 reports a real difference at 3:31: `[":" type=Type_ (* 1 *)]` prints as `":" Type_`, also on base 06e30c8da (record behaviour, not this lane's).
+
+## 2026-12-15 — merge: ebnf-rename-jjsem into alfonso-frontend-jjtl (P-2026-12-15-1525)
+**Prompt**: `claude_2026-12-15_1525_prompt_merge_ebnf-rename-jjsem.md`: merge `ebnf-rename-jjsem` at `ab11c15c5` into the trunk, `--no-ff`, in the shape of `0e58f6d94`; gates on the merged tree; check the register with `parseRows`.
+**Files touched**: merge `1f4586a8a` (22 files of the branch, no conflict); this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No conflict, as merge-tree measured. parseRows: 1071 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 72 files, 2227 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The prompt put the 1345 merge on the trunk side: it is below the base 674084bb4; the trunk side took stacked-edges, harness-cost-reanalysis and harness-trunk-lock. Rollback tag pre-ebnf-rename-jjsem.
+**Prompt document name**: 2026-12-15 15:25
