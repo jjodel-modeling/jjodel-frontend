@@ -11,7 +11,7 @@ Clause P4, read live from `docs/PROTOCOL.md`. If the extraction below is empty t
 
 !`awk '/^## P4 /{f=1} /^## P5 /{if(f){d=1;exit}} f{print} END{if(!d)exit 2}' "${CLAUDE_PROJECT_DIR}/docs/PROTOCOL.md"`
 
-What the clause leaves to the writer, from `docs/harness/evidence-rules.md` (section 5, out of `CLAUDE.md` since RC-67) and the reports of this repo:
+What the clause leaves to the writer, from `docs/harness/evidence-rules.md` (section 5, out of `CLAUDE.md` since RC-69) and the reports of this repo:
 
 1. Open with the header: the Prompt-ID, the prompt file, the session id, the tree and its HEAD, the executor model as the banner shows it, and the line that the report is a set of hypotheses with evidence.
 2. State the hypotheses under test as a list, and answer each one: holds, falsified, or partly, with the evidence next to the verdict.

@@ -1,6 +1,6 @@
 # Evidence rules — visual bugs, searches, probes, tests
 
-Moved verbatim out of the root `CLAUDE.md` (§5, whole) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67). The root file keeps a short summary under the same
+Moved verbatim out of the root `CLAUDE.md` (§5, whole) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69). The root file keeps a short summary under the same
 heading; this file is the full text, and `docs/PROTOCOL.md` P12 cites it. Section numbers are
 kept, so a citation of `CLAUDE.md 5` or `CLAUDE.md §5` in a test or a report resolves here.
 

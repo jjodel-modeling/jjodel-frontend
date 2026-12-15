@@ -2,7 +2,7 @@
 
 # frontend/src — working conventions
 
-Loaded only when working under `frontend/src/`. Moved verbatim out of the root `AGENTS.md` (§8, §10, §15, §20.2) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67).
+Loaded only when working under `frontend/src/`. Moved verbatim out of the root `AGENTS.md` (§8, §10, §15, §20.2) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69).
 Section numbers are kept: rule 24 of the root file cites §10.
 
 ---

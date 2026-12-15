@@ -63,7 +63,7 @@ Railroad diagrams are user-facing visual documentation and do **not** update aut
 
 ---
 
-Moved verbatim out of the root `AGENTS.md` (§12.6, whole) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67). The root file keeps the symbol-ownership list and the `forAll` line,
+Moved verbatim out of the root `AGENTS.md` (§12.6, whole) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69). The root file keeps the symbol-ownership list and the `forAll` line,
 since they govern JjEL and JjScript too.
 
 ### 12.6 Language boundaries — JjEL / JjTL / JjScript

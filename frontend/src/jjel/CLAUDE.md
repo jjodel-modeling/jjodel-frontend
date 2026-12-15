@@ -14,5 +14,5 @@ Expression evaluation engine, used by both JjTL and JjScript. Standalone languag
 ---
 
 The language-boundary table (§12.6, JjEL / JjTL / JjScript) and its measured notes on `forAll` are in
-`frontend/src/jjtl/CLAUDE.md` §12.6 since 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67); the root `CLAUDE.md`
+`frontend/src/jjtl/CLAUDE.md` §12.6 since 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69); the root `CLAUDE.md`
 keeps the symbol-ownership list.

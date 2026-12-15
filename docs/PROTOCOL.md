@@ -122,7 +122,7 @@ Formato:
 **Prompt document name**: YYYY-MM-DD HH:mm
 ```
 
-Il blocco di formato qui sopra vive solo qui dal 2026-12-15 (RC-67): la skill `log-entry` lo inietta da questo file, e `npm run check:docs` (check A) verifica che ci sia una volta sola, dentro P9, e che una copia in `CLAUDE.md`, se c'è, sia identica byte a byte. La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è in fondo a questa clausola, spostata verbatim da `CLAUDE.md` §21.3 con la nota sul tetto di `Notes`.
+Il blocco di formato qui sopra vive solo qui dal 2026-12-15 (RC-69): la skill `log-entry` lo inietta da questo file, e `npm run check:docs` (check A) verifica che ci sia una volta sola, dentro P9, e che una copia in `CLAUDE.md`, se c'è, sia identica byte a byte. La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è in fondo a questa clausola, spostata verbatim da `CLAUDE.md` §21.3 con la nota sul tetto di `Notes`.
 
 A **ticket** is an entry of its own type, for a finding that has to be found on its own and outlives the lane that made it. The heading is `## YYYY-MM-DD — ticket: short description` (the colon form, from 2026-09-24) and the fields are four, not twelve:
 
@@ -274,7 +274,7 @@ giusto, e dava la risposta **opposta** a quella vera.
 
 Il testo completo delle regole sulla prova (bug visivi, ricerche e controllo positivo, il `grep` che e'
 `ugrep --ignore-files`, test sul sorgente e banco delle mutazioni) e' in `docs/harness/evidence-rules.md`,
-spostato verbatim da `CLAUDE.md` §5 il 2026-12-15 (RC-67); `CLAUDE.md` §5 ne tiene il riassunto.
+spostato verbatim da `CLAUDE.md` §5 il 2026-12-15 (RC-69); `CLAUDE.md` §5 ne tiene il riassunto.
 
 ## P13 — Concorrenza tra lane
 

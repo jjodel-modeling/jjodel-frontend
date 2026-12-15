@@ -2,7 +2,7 @@
 
 # services/ai — AI provider system
 
-Loaded only when working under `frontend/src/services/ai/`. Moved verbatim out of the root `AGENTS.md` (§16) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67).
+Loaded only when working under `frontend/src/services/ai/`. Moved verbatim out of the root `AGENTS.md` (§16) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69).
 
 ---
 

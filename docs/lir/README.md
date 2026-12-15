@@ -1,6 +1,6 @@
 # Layer Impact Reports — the critical zone and the template
 
-Moved verbatim out of the root `CLAUDE.md` (§3 intro, §3.1 table, §3.2 template) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67). The root file keeps the trigger: the
+Moved verbatim out of the root `CLAUDE.md` (§3 intro, §3.1 table, §3.2 template) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69). The root file keeps the trigger: the
 list of critical-zone files and the sentence of §3.2 that `critical-zone.mjs` and its test read. A
 report of RC-30 Phase 2 lands in this folder as `lir_YYYY-MM-DD_<topic>.md`.
 

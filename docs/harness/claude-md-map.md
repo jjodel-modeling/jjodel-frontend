@@ -1,4 +1,4 @@
-# Where each section of the root `CLAUDE.md` went (RC-67)
+# Where each section of the root `CLAUDE.md` went (RC-69)
 
 The split of P-2026-12-15-2345 Phase 2 (report `docs/discovery/discovery_2026-12-15_fixed_prefix.md` §4).
 Before: blob `41d85847`, 44 942 B. Bytes are those of the section in that blob. Moved text is verbatim;
@@ -38,3 +38,14 @@ kept as headings in the root wherever a script, a test or a hook cites them (3.2
 | 21.2 ticket paragraph and block | 1 165 | deleted: `docs/PROTOCOL.md` P9 holds the same text, byte for byte |
 | 21.2 cap on `Notes` paragraph | 404 | `docs/PROTOCOL.md` P9 |
 | 21.3 Self-assessment | 3 182 | `docs/PROTOCOL.md` P9, as `### 21.3`; the root keeps the heading as a pointer (`log-tools.ts` cites `CLAUDE.md §21.3`) |
+
+## Script strings that cite a root section
+
+These cite `CLAUDE.md` by section number; the root keeps each heading so they stay true (line numbers at `cb500d180`):
+
+| Section | Citing lines |
+|---|---|
+| 3.2 | `frontend/scripts/lane-run.mjs:48,74,1033,1097,1185,1211`; `frontend/scripts/hooks/critical-zone.mjs:4,25,36,107,114`; `frontend/scripts/hooks/__tests__/criticalZone.test.ts:8,41,214,270,289` |
+| 6.1-6.3 | `frontend/scripts/hooks/lib.mjs:55`; `frontend/scripts/hooks/__tests__/bashGuard.test.ts:9,89,148,300` |
+| 21.2, 21.3 | `frontend/scripts/gates/log-tools.ts:22,29,353,415`; `frontend/scripts/lane-run.mjs:659,5467` |
+| 5 | test comments "CLAUDE.md 5": the root keeps a summary, the full text is `docs/harness/evidence-rules.md` |

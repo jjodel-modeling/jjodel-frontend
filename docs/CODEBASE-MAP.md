@@ -102,7 +102,7 @@ Worker (`jjodel-ai-proxy`), the only copy of it; see its README before moving or
 
 ---
 
-Moved verbatim out of the root `CLAUDE.md` (§2.5) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67).
+Moved verbatim out of the root `CLAUDE.md` (§2.5) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-69).
 
 ## 2.5 Aree attive (2026-08-05)
 
