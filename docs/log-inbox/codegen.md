@@ -597,3 +597,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Prompt document name**: 2026-12-15 12:35
 
 **Ticket** (residues, outside scope): `ui/openTextualTab.tsx:478` compares the input with the metamodel's EBNF, now short, so an old explicit text shows an informational difference there. Defaulted features have no source-map occurrence until R-TXT-126. The seeds' feature pool never equals a default name, so the seeds exercise no dropped binding. `implies` pluralises to `implieses` (pinned in the table test, debatable). The unbracketed print of expr.ebnf and tiny2.ebnf loses the root's `calc`/`program` prefix keyword to `style.classCase: lower` on re-read (pre-existing at 12afcc9a4). A bare non-terminal no rule defines stays `unbound-rule`, not defaulted (no type to give it).
+
+## 2026-12-15 — merge: ebnf-default-names-impl into alfonso-frontend-jjtl (P-2026-12-15-1345)
+**Prompt**: `claude_2026-12-15_1345_prompt_merge_ebnf-default-names-impl.md`: merge `ebnf-default-names-impl` at `9282af9b4` into the trunk, `--no-ff`, in the shape of `ee111a4b4`; gates on the merged tree; check the register with `parseRows`.
+**Files touched**: merge `0e58f6d94` (16 files of the branch, no conflict); this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No conflict, as merge-tree measured; merged tree equal to 9282af9b4 but for this prompt. parseRows: 1070 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 69 files, 2196 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The branch's entry says 2197 passed on the same code: one test off, a count of its report. Rollback tag pre-ebnf-default-names.
+**Prompt document name**: 2026-12-15 13:45
