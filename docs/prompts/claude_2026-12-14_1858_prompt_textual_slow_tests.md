@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-14-1858
 Chat: C-2026-12-13-2245
-Status: da eseguire
+Status: eseguito
 Lane: full (measure, then fix; test files only, unless the measure points at a real hot spot in the code)
 Front: codegen
 Depends: none
