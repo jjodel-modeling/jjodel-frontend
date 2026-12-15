@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-14-1855
 Chat: C-2026-12-14-1317
 Front: object-layer
 Lane: full (merge; one conflict measured, in docs/decisions.md)
-Status: da eseguire
+Status: eseguito
 Request: none (chat C-2026-12-14-1317 runs in a cloud session whose claude.ai URL is not known to it)
 Authorization: Alfonso, chat C-2026-12-14-1317, 2026-12-14 18:52 («si», to the merge of jjsem-no-final-labels).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).

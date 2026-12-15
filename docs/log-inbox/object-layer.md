@@ -690,3 +690,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: R-OPS-54 amends R-OPS-36 (the ` / ` row) for the drawing only. rule:<i> stays the edited arc; pill and link:effect:<i> route hover, tooltip, click to it. Probe on vite 3284: card attr lines none, Model 5px 4px; pill dash = test pill, italic; hover lights rule:0 + link:effect:0; E and X boxes placed. Gates: typecheck 0, opsemFragLayout 134/134, opsem 12 files 467/467, requiredRepeats the known 5/37, build 0. Ran across a context ceiling.
 **Prompt document name**: 2026-12-14 18:05
+
+## 2026-12-14 — merge: jjsem-no-final-labels into alfonso-frontend-jjtl (P-2026-12-14-1855)
+**Prompt**: `claude_2026-12-14_1855_prompt_merge_jjsem-no-final-labels.md`: merge --no-ff of `285ecede3` (P-2026-12-14-1805, no `final` label on wirings, solid wirings, effects pill, R-OPS-52..54), crops of Assign and While on the merged tree
+**Files touched**: merge `41895ae67` (12 files of the branch; `docs/decisions.md` resolved by hand); `7d35b0d8a` `docs/discovery/crops/jjsem_effects_assign_merged.png`, `jjsem_nofinal_while_merged.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: decisions.md: branch text for R-OPS-48..54, file equal to the branch's; parseRows 1061 rows (trunk 1058). Mac stopped overnight mid-gates, rerun from start: typecheck 0, opsem 12 files 467/467, build 0; requiredRepeats 6/37 = ticketed 5 + a 15 s timeout of tiny4.ebnf (alone 3/3). Crops on vite 3286, temp worktree at 41895ae67, no page errors: Assign effect pill dashed, final uncaptioned; While wiring solid, unlabelled. Tag pre-jjsem-no-final-labels on 986185d2b.
+**Prompt document name**: 2026-12-14 18:55
