@@ -480,3 +480,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: harness-only branch (docs, register parser, scripts tests); gates green on the merged branch tree
 **Notes**: Union: `docs/decisions.md`, `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2328/result.json`.
 **Prompt document name**: 2026-12-15 23:28
+
+## 2026-12-16 — merge: harness-digest-trial into alfonso-frontend-jjtl (P-2026-12-15-2347)
+**Prompt**: `claude_2026-12-15_2347_prompt_merge_harness-digest-trial.md`, a direct merge by `lane-run merge --direct`, no session: `harness-digest-trial` at `8760e8700` into `alfonso-frontend-jjtl`, merge base `80487fc9b`, 6 commits on the branch side.
+**Files touched**: merge `85333cd88`: 8 files from the branch side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/ratification-digest.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_2328_prompt_harness-digest-trial_take_trunk.md`, `docs/prompts/claude_2026-12-15_2330_prompt_harness_digest_trial.md`, `frontend/scripts/gates/__tests__/docsDigest.test.ts`, `frontend/scripts/gates/docs-digest.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `85333cd88` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1505 tests in 41 files, scope scripts, 0 red at import, hooks 1107; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; docs and register parser only, no UI change
+**Notes**: Rollback tag `pre-harness-digest-trial` on `80487fc9b` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2347/result.json`.
+**Prompt document name**: 2026-12-15 23:47
