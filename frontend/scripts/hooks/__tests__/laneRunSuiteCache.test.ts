@@ -2,7 +2,7 @@ import { describe, test, expect, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, realpathSync, rmSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The before-suite cache of RC-63 (P-2026-12-15-1530): a direct merge's before-suite is kept
@@ -187,7 +187,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         const a = merge(l, '2026-09-27T10:40');
         expect(a.res.before).toMatchObject({ cache: 'miss', written: true, load: { start: 0, end: 0 } });
         expect(a.ran).toBe(1);
-        expect(records(l)).toEqual([a.res.before.key + '.json']);
+        expect(records(l).sort()).toEqual([a.res.before.base + '.json', a.res.afterRecord.base + '.json'].sort());
         const b = merge(l, '2026-09-27T10:41');
         expect(b.res.before, JSON.stringify(b.res.before)).toMatchObject({ cache: 'hit', key: a.res.before.key, from: a.id, check: null });
         expect(typeof b.res.before.at).toBe('string');
@@ -207,13 +207,12 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         expect(b.ran).toBe(0);
     });
 
-    test('kills "frontend/ not keyed", "docs/decisions.md not keyed", "the log inbox not keyed", "the vitest config not keyed": each change misses', () => {
+    test('kills "frontend/ not keyed", "docs/decisions.md not keyed", "the vitest config not keyed": each change misses', () => {
         const l = lab();
         let prev = merge(l, '2026-09-27T10:40');
         const changes: Record<string, string>[] = [
             { 'frontend/src/c.ts': 'c\n' },
             { 'docs/decisions.md': '# Decisions\n\n- RC-1\n' },
-            { 'docs/log-inbox/feat.md': '# Inbox feat\n\n## 2026-09-27 — ticket: t\n' },
             { 'frontend/vitest.config.ts': 'export default {\n    test: {\n        testTimeout: 15000, // changed\n    },\n};\n' },
         ];
         changes.forEach((files, i) => {
@@ -245,7 +244,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
     test('kills "an incomplete record served": a record not marked complete, or missing a tracked test file, is a miss and is rewritten', () => {
         const l = lab();
         const a = merge(l, '2026-09-27T10:40');
-        const path = join(l.cache, a.res.before.key + '.json');
+        const path = join(l.cache, a.res.before.base + '.json');
         const rec = JSON.parse(readFileSync(path, 'utf8'));
         writeFileSync(path, JSON.stringify({ ...rec, complete: false }));
         const b = merge(l, '2026-09-27T10:41');
@@ -265,7 +264,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
             const a = merge(l, '2026-09-27T10:40', { LANE_RUN_LOADAVG: seq });
             expect(a.res.before.cache, seq).toBe('not-written: load');
             expect(a.res.before.written, seq).toBe(false);
-            expect(records(l), seq).toEqual([]);
+            expect(records(l), seq).not.toContain(a.res.before.base + '.json');
             // RC-61 order kept: the after-suite's start reads the value the before-suite's end peeked.
             expect(a.res.load.before, seq).toBe(Number(seq.split(',')[0]));
         }
@@ -278,7 +277,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         expect(b.ran).toBe(1);
         expect(b.res.before).toMatchObject({ cache: 'hit', check: { outcome: 'agree', files: [] } });
         expect(checks(l)).toEqual([expect.objectContaining({ promptId: b.id, from: a.id, key: a.res.before.key, outcome: 'agree' })]);
-        expect(records(l)).toHaveLength(1);
+        expect(records(l)).toContain(a.res.before.base + '.json');
     });
 
     test('kills "a difference at low load kept", "the cached result used after a difference": the record is deleted and the live reds count', () => {
@@ -286,7 +285,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         const a = merge(l, '2026-09-27T10:40');
         const b = merge(l, '2026-09-27T10:41', { LANE_RUN_SUITE_CHECK_DRAW: 'always', FAKE_FAIL_BEFORE: 'src/a.test.ts', FAKE_FAIL_AFTER: 'src/a.test.ts' });
         expect(b.res.before).toMatchObject({ cache: 'hit', deleted: true, check: { outcome: 'differ', files: ['src/a.test.ts'] } });
-        expect(records(l)).toEqual([]);
+        expect(records(l)).not.toContain(a.res.before.base + '.json');
         expect(checks(l).map((c) => c.outcome)).toEqual(['differ']);
         expect(b.res.reds.vitest).toEqual({ inherited: ['src/a.test.ts'], new: [] });
         expect(b.log).toContain('suite-cache: the live check differs from the record of ' + a.id);
@@ -294,11 +293,11 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
 
     test('kills "a difference under load deletes": a difference with the load above 20 is inconclusive, the record stays, the live result is used', () => {
         const l = lab();
-        merge(l, '2026-09-27T10:40');
+        const a = merge(l, '2026-09-27T10:40');
         const b = merge(l, '2026-09-27T10:41', { LANE_RUN_SUITE_CHECK_DRAW: 'always', LANE_RUN_LOADAVG: '30,0', FAKE_FAIL_BEFORE: 'src/a.test.ts', FAKE_FAIL_AFTER: 'src/a.test.ts' });
         expect(b.res.before).toMatchObject({ cache: 'hit', check: { outcome: 'inconclusive' } });
         expect(b.res.before.deleted).toBeUndefined();
-        expect(records(l)).toHaveLength(1);
+        expect(records(l)).toContain(a.res.before.base + '.json');
         expect(b.res.reds.vitest).toEqual({ inherited: ['src/a.test.ts'], new: [] });
     });
 
@@ -319,7 +318,7 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         writeFileSync(join(l.cache, 'old.json'), JSON.stringify({ version: 1, at: '2026-09-10T08:00:00.000Z' }));
         writeFileSync(join(l.cache, 'young.json'), JSON.stringify({ version: 1, at: '2026-09-20T08:00:00.000Z' }));
         const a = merge(l, '2026-09-27T10:40');
-        expect(records(l).sort()).toEqual([a.res.before.key + '.json', 'young.json'].sort());
+        expect(records(l).sort()).toEqual([a.res.before.base + '.json', a.res.afterRecord.base + '.json', 'young.json'].sort());
     });
 
     test('kills "ignored test files keyed": a gitignored test file vitest would pick up turns the cache off for that merge', () => {
@@ -332,5 +331,156 @@ describe('lane-run merge --direct: the before-suite cache (RC-63)', { timeout: 1
         rmSync(probe);
         expect(b.res.before.cache).toContain('off: ignored test files on disk');
         expect(b.ran).toBe(1);
+    });
+});
+
+// RC-64 (P-2026-12-15-1615): the after-suite of a direct merge writes a record under the merge
+// commit's key, and docs/log-inbox is fenced: keyed apart with the test files that read it, so a
+// tip that differs from a record only there runs those files live and takes the rest from it.
+const READER = 'scripts/hooks/__tests__/laneTracking.test.ts';
+const WITH_READER = { FAKE_TESTS: `src/a.test.ts,src/b.test.ts,${SCRIPTS_TEST},${READER}` };
+
+/** A branch cut from the lab's base, with its prompt and one code commit; trunk checked out again. */
+function branchFrom(l: Lab, branch: string, id: string, file: string) {
+    gitIn(l.env, l.repo, ['checkout', '-q', '-b', branch, l.base]);
+    commitFiles(l.env, l.repo, `docs: add prompt ${id}`, { [`docs/prompts/claude_2026-09-27_${id.slice(-4)}_prompt_${branch}.md`]: lanePrompt(id) });
+    commitFiles(l.env, l.repo, `feat: the code (${id})`, { [file]: 'x\n' });
+    gitIn(l.env, l.repo, ['checkout', '-q', 'trunk']);
+}
+
+/** The files named by the fake npm's runs that wrote `report`, one list a run. */
+const runsOf = (l: Lab, report: string) => (existsSync(join(l.state, 'npm.txt')) ? readFileSync(join(l.state, 'npm.txt'), 'utf8').split('\n') : [])
+    .filter((x) => x.startsWith('run test') && x.includes(report))
+    .map((x) => x.split(' ').slice(2).filter((a) => a !== '--' && !a.startsWith('--')));
+
+const statusOf = (l: Lab, dir: string, report: string) => Object.fromEntries((JSON.parse(readFileSync(join(dir, report), 'utf8')).testResults as { name: string; status: string }[])
+    .map((t) => [relative(join(l.repo, 'frontend'), t.name), t.status]));
+
+describe('lane-run merge --direct: after-suite records and fenced paths (RC-64)', { timeout: 180000 }, () => {
+    test('kills "the after-suite writes no record", "the after record keyed on the receiving tip": the next merge on the merge commit hits it', () => {
+        const l = lab();
+        const a = merge(l, '2026-09-27T10:40');
+        expect(a.res.afterRecord).toMatchObject({ cache: 'written', written: true, folded: [] });
+        expect(a.res.afterRecord.base).not.toBe(a.res.before.base);
+        expect(records(l)).toContain(a.res.afterRecord.base + '.json');
+        l.base = gitIn(l.env, l.repo, ['rev-parse', 'trunk']);
+        expect(l.base).toBe(a.res.merge);
+        branchFrom(l, 'more', 'P-2026-09-27-0300', 'frontend/src/c.ts');
+        const b = merge(l, '2026-09-27T10:41', {}, [], 'more');
+        expect(b.res.before, JSON.stringify(b.res.before)).toMatchObject({ cache: 'hit', base: a.res.afterRecord.base, key: a.res.afterRecord.key, from: a.id, source: 'after' });
+        expect(b.ran).toBe(0);
+        expect(b.log).toContain('Before-suite: cache hit, the record of ' + a.id + ' (its after-suite)');
+    });
+
+    test('kills "an after-suite under load written", "only the after-suite start sampled", "only its end sampled": a load above 20 at either end writes none', () => {
+        for (const seq of ['0,30,0', '0,0,30']) {
+            const l = lab();
+            const a = merge(l, '2026-09-27T10:40', { LANE_RUN_LOADAVG: seq });
+            expect(a.res.afterRecord, seq).toMatchObject({ cache: 'not-written: load', written: false });
+            expect(records(l), seq).not.toContain(a.res.afterRecord.base + '.json');
+        }
+    });
+
+    test('kills "the rerun not folded", "folded at a load above 20", "a red gate writes no record": the record takes the files green alone at low load, and keeps reds', () => {
+        const cases: [string, Record<string, string>, number, string[]][] = [
+            ['folded', { LANE_RUN_LOADAVG: '0', FAKE_FAIL_AFTER: 'src/a.test.ts' }, 0, ['src/a.test.ts']],
+            ['rerun under load', { LANE_RUN_LOADAVG: '0,0,0,30', FAKE_FAIL_AFTER: 'src/a.test.ts' }, 1, []],
+            ['still red', { LANE_RUN_LOADAVG: '0', FAKE_FAIL_AFTER: 'src/a.test.ts', FAKE_FAIL_RERUN: 'src/a.test.ts' }, 1, []],
+        ];
+        for (const [name, env, failed, folded] of cases) {
+            const l = lab();
+            const a = merge(l, '2026-09-27T10:40', env);
+            expect(a.res.rerun.outcome, name).toBe(name === 'still red' ? 'red' : 'green');
+            expect(a.res.afterRecord, name).toMatchObject({ cache: 'written', written: true, folded });
+            const rec = JSON.parse(readFileSync(join(l.cache, a.res.afterRecord.base + '.json'), 'utf8'));
+            expect(rec.files['src/a.test.ts'].failed, name).toBe(failed);
+            expect(rec.folded, name).toEqual(folded);
+            const inReport = (JSON.parse(rec.report).testResults as { name: string; status: string }[]).filter((t) => t.name.endsWith('src/a.test.ts')).map((t) => t.status);
+            expect(inReport, name).toEqual([failed ? 'failed' : 'passed']);
+        }
+    });
+
+    test('kills "the fence keyed in the base", "the readers not run", "the live results not spliced", "the partial hit never checked", "a change outside the fence served": a closure commit is a partial hit', () => {
+        const l = lab();
+        moveBase(l, { [`frontend/${READER}`]: 'test\n' });
+        const a = merge(l, '2026-09-27T10:40', WITH_READER);
+        l.base = a.res.merge;
+        branchFrom(l, 'more', 'P-2026-09-27-0300', 'frontend/src/c.ts');
+        // The closure commit of a's GO: its inbox entry and its prompt's Status.
+        moveBase(l, { 'docs/log-inbox/feat.md': '# Inbox feat\n\n## 2026-09-27 — merge: feat (P-2026-09-27-1040)\n', 'docs/prompts/claude_2026-09-27_0100_prompt_feat.md': lanePrompt('P-2026-09-27-0100') + 'flipped\n' });
+        const b = merge(l, '2026-09-27T10:41', { ...WITH_READER, FAKE_FAIL_FENCED: READER, FAKE_FAIL_AFTER: READER }, [], 'more');
+        expect(b.res.before, JSON.stringify(b.res.before)).toMatchObject({ cache: 'partial', base: a.res.afterRecord.base, from: a.id, source: 'after', fenced: ['docs/log-inbox'], ran: [READER], check: null });
+        expect(b.res.before.key).not.toBe(a.res.afterRecord.key);
+        expect(b.ran).toBe(0);
+        expect(runsOf(l, 'vitest-fenced.json')).toEqual([[READER]]);
+        expect(statusOf(l, b.dir, 'vitest-before.json')).toEqual({ 'src/a.test.ts': 'passed', 'src/b.test.ts': 'passed', [SCRIPTS_TEST]: 'passed', [READER]: 'failed' });
+        expect(b.res.reds.vitest).toEqual({ inherited: [READER], new: [] });
+        expect(b.log).toContain('Before-suite: cache partial, the record of ' + a.id + ' (its after-suite); fences docs/log-inbox differ, ran live: ' + READER);
+        // RC-63's live check applies to a partial hit: drawn, it runs the whole suite and compares.
+        const c = merge(l, '2026-09-27T10:42', { ...WITH_READER, LANE_RUN_SUITE_CHECK_DRAW: 'always' }, [], 'more');
+        expect(c.res.before).toMatchObject({ cache: 'partial', check: { outcome: 'agree' } });
+        expect(c.ran).toBe(1);
+        expect(checks(l)).toEqual([expect.objectContaining({ promptId: c.id, cache: 'partial', outcome: 'agree' })]);
+        // A change outside the fence is a miss.
+        moveBase(l, { 'docs/decisions.md': '# Decisions\n\n- RC-1\n', 'docs/log-inbox/feat.md': '# Inbox feat\n\nanother\n' });
+        const d = merge(l, '2026-09-27T10:43', WITH_READER, [], 'more');
+        expect(d.res.before.cache).toBe('miss');
+        expect(d.ran).toBe(1);
+    });
+
+    test('kills "the readers bound dropped": a partial hit with more readers than the bound (10, here 0) is a miss', () => {
+        const l = lab();
+        moveBase(l, { [`frontend/${READER}`]: 'test\n' });
+        const a = merge(l, '2026-09-27T10:40', WITH_READER);
+        l.base = a.res.merge;
+        branchFrom(l, 'more', 'P-2026-09-27-0300', 'frontend/src/c.ts');
+        moveBase(l, { 'docs/log-inbox/feat.md': '# Inbox feat\n\nentry\n' });
+        const b = merge(l, '2026-09-27T10:41', { ...WITH_READER, LANE_RUN_SUITE_FENCE_MAX: '0' }, [], 'more');
+        expect(b.res.before.cache).toBe('miss');
+        expect(b.ran).toBe(1);
+        expect(runsOf(l, 'vitest-fenced.json')).toEqual([]);
+    });
+});
+
+// The reader grep: a line naming the fenced path's last segment next to a live-repo root. Fixture
+// writes (a temporary dir, `repo`, `worktree`) are not readers. Lines that split the root and the
+// path are not seen; the RC-63 survey in docs/harness/gates.md is the other half of the evidence.
+const LIVE_ROOT = /\b(REPO|REPO_ROOT|ROOT|repoRoot|process\.cwd\(\)|__dirname|import\.meta)\b|['"]\.\.['"]/;
+const readsLive = (line: string, tail: string) => line.includes(tail) && LIVE_ROOT.test(line);
+
+function testFiles(dir: string, out: string[] = []): string[] {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'node_modules') continue;
+        const p = join(dir, e.name);
+        if (e.isDirectory()) testFiles(p, out);
+        else if (/\.test\.(ts|tsx|mts|mjs)$/.test(e.name)) out.push(p);
+    }
+    return out;
+}
+
+describe('the fence table of RC-64 against the test tree', { timeout: 180000 }, () => {
+    const TAIL = 'log-' + 'inbox';
+
+    test('kills "the grep blind": a repo-root read of a fenced path is a reader, a fixture write is not', () => {
+        expect(readsLive(`        const dir = join(REPO, 'docs', '${TAIL}');`, TAIL)).toBe(true);
+        expect(readsLive(`const LIVE = resolve(GATES, '..', '..', '..', 'docs', '${TAIL}');`, TAIL)).toBe(true);
+        expect(readsLive(`    mkdirSync(join(dir, 'docs', '${TAIL}'), { recursive: true });`, TAIL)).toBe(false);
+        expect(readsLive(`        'docs/${TAIL}/lane.md': INBOX,`, TAIL)).toBe(false);
+        expect(readsLive(`        const inbox = readFileSync(join(repo, 'docs/${TAIL}/lane.md'), 'utf8');`, TAIL)).toBe(false);
+    });
+
+    test('kills "a reader of a fenced path not listed", "a listed reader that no longer reads": the readers found in frontend/src and frontend/scripts are the table, the table lane-run keys', () => {
+        const l = lab();
+        const a = merge(l, '2026-09-27T10:40');
+        const fences: [string, string[]][] = a.res.before.parts.fences;
+        expect(fences.map(([p]) => p)).toEqual(['docs/log-inbox']);
+        const FRONTEND = resolve(HERE, '..', '..', '..');
+        const files = [...testFiles(join(FRONTEND, 'src')), ...testFiles(join(FRONTEND, 'scripts'))];
+        expect(files.length).toBeGreaterThan(100);
+        for (const [path, readers] of fences) {
+            const tail = path.split('/').pop() as string;
+            const found = files.filter((f) => readFileSync(f, 'utf8').split('\n').some((line) => readsLive(line, tail))).map((f) => relative(FRONTEND, f)).sort();
+            expect(found, path).toEqual([...readers].sort());
+        }
     });
 });
