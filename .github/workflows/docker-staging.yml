@@ -6,6 +6,12 @@ on:
       - staging
   workflow_dispatch:
 
+# One run per ref: a newer push cancels the older run, so an older build can
+# never finish last and overwrite the newer image tag.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docker:
     runs-on: ubuntu-latest
