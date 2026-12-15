@@ -383,6 +383,14 @@
  *                older than 14 days go at write time. --no-suite-cache (with
  *                --direct) forces a live run. result.json `before` holds cache,
  *                key, written, load (start, end) and, on a hit, from, at, check.
+ *                RC-64: the after-suite of a direct merge, complete and at load
+ *                <= 20, writes a record under the merge commit's key whatever the
+ *                gate says (result.json `afterRecord`), with the rerun's files
+ *                green alone at load <= 20 folded in. docs/log-inbox is fenced:
+ *                keyed apart with its readers (SUITE_CACHE_FENCES), so a tip that
+ *                differs from a record only there is a partial hit that runs the
+ *                readers live (`before.cache: 'partial'`, `fenced`, `ran`; more
+ *                than 10 readers is a miss). Records are named by the base key.
  *                Rotation (RC-57): every gate green, into the trunk, the merge
  *                commit's docs/claude-code-log.md above 40 entries, the worker
  *                runs `npm run log:rotate -- --fold --rotate --write` and commits
@@ -4075,6 +4083,18 @@ const SUITE_CACHE_ENV = /^(JJODEL_|NUXMV$|OL_|OPSEM_|TLM_|NODE_|TZ$|LANG$|LC_|VI
 // Set per lane by launch (the lane's log, its offset, the lock holder): not knobs, never keyed.
 const SUITE_CACHE_ENV_PER_LANE = ['JJODEL_LANE_LOG', 'JJODEL_LANE_LOG_FROM', 'LANE_RUN_LOCK_HOLDER'];
 const suiteCacheDir = () => join(lanesRoot(), 'board', 'suite-cache');
+// RC-64: a fenced path is keyed apart, its tree sha beside the base key, with the test files that
+// read it. A tip whose base key matches a record and whose fenced shas differ is a partial hit: only
+// the readers of the differing fences run live. One row a fence, the evidence line of each reader;
+// laneRunSuiteCache.test.ts greps the test tree for readers and fails on one not listed here. A fence
+// must be a root entry or a docs/ entry of the key, else its container still keys it (a miss, never wrong).
+const SUITE_CACHE_FENCES = [
+    { path: 'docs/log-inbox', readers: ['scripts/hooks/__tests__/laneTracking.test.ts'], evidence: ['laneTracking.test.ts:574 reads every live docs/log-inbox/*.md'] },
+];
+// Above this many fenced readers to run, a partial hit is a miss; LANE_RUN_SUITE_FENCE_MAX=<n> lowers it (the tests).
+const SUITE_FENCE_MAX = 10;
+const suiteFenceMax = () => (/^\d+$/.test(process.env.LANE_RUN_SUITE_FENCE_MAX || '') ? Number(process.env.LANE_RUN_SUITE_FENCE_MAX) : SUITE_FENCE_MAX);
+const SUITE_RECORD_VERSION = 2;
 
 const unkeyed = (p) => SUITE_CACHE_UNKEYED.some((x) => p === x || p.startsWith(x + '/'));
 
@@ -4094,9 +4114,16 @@ function suiteCacheKey(top, scope) {
         const [meta, name] = l.split('\t');
         return { path: prefix + name, sha: meta.split(' ')[2] };
     });
-    const trees = entries(tip, '').filter((e) => e.path !== 'docs');
+    let trees = entries(tip, '').filter((e) => e.path !== 'docs');
     const hasDocs = git(top, ['cat-file', '-e', tip + ':docs'], [0, 1, 128]).status === 0;
     if (hasDocs) trees.push(...entries(tip + ':docs', 'docs/').filter((e) => !unkeyed(e.path)));
+    // RC-64: each fence's tree sha (null when absent) leaves the base and is compared on its own.
+    const fenced = {};
+    for (const fence of SUITE_CACHE_FENCES) {
+        const r = git(top, ['rev-parse', '--verify', '--quiet', tip + ':' + fence.path], [0, 1, 128]);
+        fenced[fence.path] = r.status === 0 ? r.out.trim() : null;
+    }
+    trees = trees.filter((e) => !(e.path in fenced));
     const config = git(top, ['rev-parse', '--verify', '--quiet', tip + ':frontend/vitest.config.ts'], [0, 1, 128]);
     const vitestPkg = join(top, 'frontend', 'node_modules', 'vitest', 'package.json');
     let vitestVersion = null;
@@ -4117,10 +4144,59 @@ function suiteCacheKey(top, scope) {
         config: config.status === 0 ? config.out.trim() : null,
         engine: { node: process.version, vitest: vitestVersion, nuxmv: nuxmvStat ? nuxmvStat.size + ' ' + Math.round(nuxmvStat.mtimeMs) : null },
         env,
+        // The fence table itself is in the base: a fence or a reader added or dropped misses.
+        fences: SUITE_CACHE_FENCES.map((x) => [x.path, [...x.readers].sort()]),
+        fenced,
     };
     // The tip itself is recorded, not keyed: a prompt commit changes it and nothing a test reads.
-    const { tip: _tip, ...keyed } = parts;
-    return { key: createHash('sha256').update(JSON.stringify(keyed)).digest('hex').slice(0, 40), parts };
+    const { tip: _tip, fenced: _fenced, ...based } = parts;
+    const sha = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 40);
+    const base = sha(based);
+    return { key: sha({ base, fenced }), base, fenced, parts };
+}
+
+/**
+ * RC-64: the record of `base` against the tip's fenced shas: `hit` when every fence agrees, `partial`
+ * with the differing fences and the readers to run (those the scope expects), `miss` when there is no
+ * usable record, the record's fences cannot be told, or the readers are more than SUITE_FENCE_MAX.
+ */
+function suiteLookup(base, key, fenced, expectedFiles) {
+    const rec = readSuiteRecord(base, expectedFiles);
+    if (!rec) return { kind: 'miss' };
+    if (!rec.fenced || typeof rec.fenced !== 'object') return { kind: 'miss' };
+    const paths = Object.keys(fenced).sort();
+    if (Object.keys(rec.fenced).sort().join('\n') !== paths.join('\n')) return { kind: 'miss' };
+    const differ = paths.filter((p) => rec.fenced[p] !== fenced[p]);
+    if (differ.length === 0) return rec.key === key ? { kind: 'hit', rec } : { kind: 'miss' };
+    const readers = new Set();
+    for (const p of differ) {
+        const fence = SUITE_CACHE_FENCES.find((x) => x.path === p);
+        if (!fence) return { kind: 'miss' };
+        for (const r of fence.readers) if (expectedFiles.includes(r)) readers.add(r);
+    }
+    if (readers.size > suiteFenceMax()) return { kind: 'miss' };
+    return { kind: 'partial', rec, fenced: differ, ran: [...readers].sort() };
+}
+
+/** A vitest report with the entries of `files` taken from `overlay` instead of `base` (texts, relative to frontend/). */
+function spliceReport(baseText, overlayText, files, frontend) {
+    const root = realpathSync(frontend);
+    const rel = (t) => relative(root, t.name);
+    const b = JSON.parse(baseText);
+    const o = JSON.parse(overlayText);
+    b.testResults = [...(b.testResults || []).filter((t) => !files.includes(rel(t))), ...(o.testResults || []).filter((t) => files.includes(rel(t)))];
+    return JSON.stringify(b);
+}
+
+/** Writes a complete record whole, after pruning the old ones. `source` is the suite that measured it, `before` or `after`. */
+function writeSuiteRecord(k, id, scope, load, files, reportText, source, extra = {}) {
+    const now = clock();
+    pruneSuiteCache(now);
+    mkdirSync(suiteCacheDir(), { recursive: true });
+    writeJson(join(suiteCacheDir(), k.base + '.json'), {
+        version: SUITE_RECORD_VERSION, key: k.key, base: k.base, fenced: k.fenced, promptId: id, at: now.toISOString(), source, scope, parts: k.parts, load,
+        ...extra, complete: true, files, report: reportText,
+    });
 }
 
 /** The test files a complete before-suite must hold: the scripts scope's list, else the tracked files of vitest's include. */
@@ -4133,12 +4209,12 @@ function suiteExpectedFiles(top, scope) {
 }
 
 /** A cached record, or null when absent, unreadable or incomplete (written whole, the run ended, every expected file in it). */
-function readSuiteRecord(key, expectedFiles) {
-    const p = join(suiteCacheDir(), key + '.json');
+function readSuiteRecord(base, expectedFiles) {
+    const p = join(suiteCacheDir(), base + '.json');
     if (!existsSync(p)) return null;
     try {
         const r = JSON.parse(readFileSync(p, 'utf8'));
-        if (r.version !== 1 || r.key !== key || r.complete !== true || typeof r.report !== 'string' || !r.files || typeof r.files !== 'object') return null;
+        if (r.version !== SUITE_RECORD_VERSION || r.base !== base || r.complete !== true || typeof r.report !== 'string' || !r.files || typeof r.files !== 'object') return null;
         const report = JSON.parse(r.report);
         if (!Array.isArray(report.testResults)) return null;
         if (!expectedFiles.every((x) => r.files[x])) return null;
@@ -4184,19 +4260,21 @@ function suiteDifference(cached, live) {
 
 /**
  * RC-63: the before-suite of a direct merge, from the cache or live. `live` runs it and
- * returns its files, `parse` reads a report; res.before records what happened: cache `hit`,
+ * returns its files, `liveFiles` runs the named files alone (report vitest-fenced.json),
+ * `parse` reads a report; res.before records what happened: cache `hit`, `partial` (RC-64:
+ * the base key matched, the readers of the differing fences ran live and replaced their entries),
  * `miss`, `not-written: load` (start or end above MAX_LOAD), `not-written: incomplete`, or
  * `off: <reason>` (--no-suite-cache, a tree that is not its commit), with the key, the load
- * and, on a drawn hit, the live check. A live check that differs at load <= MAX_LOAD deletes
- * the record; under load it is inconclusive; either way the live result is used.
+ * and, on a drawn hit or partial hit, the live check. A live check that differs at load <= MAX_LOAD
+ * deletes the record; under load it is inconclusive; either way the live result is used.
  */
-function beforeSuite(plan, res, f, readLoad, live, parse, id) {
+function beforeSuite(plan, res, f, readLoad, live, liveFiles, parse, id) {
     const report = join(f.dir, 'vitest-before.json');
     const b = { cache: null, key: null, written: false, load: { start: res.load.before, end: null } };
     res.before = b;
+    let k = null;
     if (plan.suiteCache === false) b.cache = 'off: --no-suite-cache';
     else {
-        let k;
         try {
             k = suiteCacheKey(plan.top, res.scope);
         } catch (err) {
@@ -4204,15 +4282,29 @@ function beforeSuite(plan, res, f, readLoad, live, parse, id) {
         }
         if (k.key) {
             b.key = k.key;
+            b.base = k.base;
             b.parts = k.parts;
-        } else b.cache = 'off: ' + k.reason;
+        } else {
+            b.cache = 'off: ' + k.reason;
+            k = null;
+        }
     }
-    const expectedFiles = b.key ? suiteExpectedFiles(plan.top, res.scope) : [];
-    const recordPath = b.key ? join(suiteCacheDir(), b.key + '.json') : null;
-    const rec = b.key ? readSuiteRecord(b.key, expectedFiles) : null;
-    if (rec) {
-        Object.assign(b, { cache: 'hit', from: rec.promptId, at: rec.at, check: null });
-        writeFileSync(report, rec.report);
+    const expectedFiles = k ? suiteExpectedFiles(plan.top, res.scope) : [];
+    const recordPath = k ? join(suiteCacheDir(), k.base + '.json') : null;
+    let look = k ? suiteLookup(k.base, k.key, k.fenced, expectedFiles) : { kind: 'miss' };
+    let cachedText = null;
+    if (look.kind === 'partial') {
+        // RC-64: the readers of the differing fences run live; their entries replace the record's.
+        const ranFiles = look.ran.length ? liveFiles(look.ran) : {};
+        if (look.ran.every((x) => ranFiles[x])) {
+            cachedText = look.ran.length ? spliceReport(look.rec.report, readFileSync(join(f.dir, 'vitest-fenced.json'), 'utf8'), look.ran, join(plan.top, 'frontend')) : look.rec.report;
+        } else look = { kind: 'miss' };
+    } else if (look.kind === 'hit') cachedText = look.rec.report;
+    if (cachedText !== null) {
+        const rec = look.rec;
+        Object.assign(b, { cache: look.kind, from: rec.promptId, source: rec.source, at: rec.at, check: null });
+        if (look.kind === 'partial') Object.assign(b, { fenced: look.fenced, ran: look.ran });
+        writeFileSync(report, cachedText);
         const cached = parse(report);
         const draw = suiteCheckDraw();
         if (!draw.drawn) return cached;
@@ -4224,21 +4316,21 @@ function beforeSuite(plan, res, f, readLoad, live, parse, id) {
         b.check = { outcome, rate: draw.rate, files: differ.slice(0, 20) };
         mkdirSync(suiteCacheDir(), { recursive: true });
         appendFileSync(join(suiteCacheDir(), 'checks.jsonl'), JSON.stringify({
-            at: clock().toISOString(), promptId: id, key: b.key, from: rec.promptId, outcome, files: differ.slice(0, 20), load: b.load,
+            at: clock().toISOString(), promptId: id, key: b.key, cache: b.cache, from: rec.promptId, outcome, files: differ.slice(0, 20), load: b.load,
         }) + '\n');
         if (outcome === 'differ') {
             rmSync(recordPath, { force: true });
             b.deleted = true;
-            const line = 'suite-cache: the live check differs from the record of ' + rec.promptId + ' on ' + differ.slice(0, 5).join(', ') + '; record ' + b.key + ' deleted, the live result used';
+            const line = 'suite-cache: the live check differs from the record of ' + rec.promptId + ' on ' + differ.slice(0, 5).join(', ') + '; record ' + k.base + ' deleted, the live result used';
             b.warning = line;
             console.log(JSON.stringify({ type: 'system', subtype: 'suite-cache', prompt_id: id, warning: line }));
         }
         return files;
     }
-    if (b.key) b.cache = 'miss';
+    if (k) b.cache = 'miss';
     const files = live();
     b.load.end = readLoad.peek();
-    if (!b.key) return files;
+    if (!k) return files;
     if ([b.load.start, b.load.end].some((x) => x === null || x > MAX_LOAD)) {
         b.cache = 'not-written: load';
         return files;
@@ -4247,15 +4339,72 @@ function beforeSuite(plan, res, f, readLoad, live, parse, id) {
         b.cache = 'not-written: incomplete';
         return files;
     }
-    const now = clock();
-    pruneSuiteCache(now);
-    mkdirSync(suiteCacheDir(), { recursive: true });
-    writeJson(recordPath, {
-        version: 1, key: b.key, promptId: id, at: now.toISOString(), scope: res.scope, parts: b.parts, load: b.load,
-        complete: true, files, report: readFileSync(report, 'utf8'),
-    });
+    writeSuiteRecord(k, id, res.scope, b.load, files, readFileSync(report, 'utf8'), 'before');
     b.written = true;
     return files;
+}
+
+/**
+ * RC-64: the after-suite of a direct merge measures the merge commit, which is the next merge's
+ * receiving tip but for its closure commit. `start` keys it before the run (null and the reason
+ * when the cache is off or the tree is not its commit); `finish` writes the record when the
+ * after-suite was complete and its load at start and end at most MAX_LOAD, whatever the gate
+ * says, folding in the rerun's files that came back green alone at a load at most MAX_LOAD.
+ */
+function afterSuiteRecord(plan, res) {
+    const a = { cache: null, key: null, base: null, written: false, folded: [] };
+    res.afterRecord = a;
+    let k = null;
+    let expectedFiles = [];
+    return {
+        start() {
+            if (plan.suiteCache === false) {
+                a.cache = 'off: --no-suite-cache';
+                return;
+            }
+            try {
+                k = suiteCacheKey(plan.top, res.scope);
+            } catch (err) {
+                k = { key: null, reason: 'no key: ' + (err && err.message ? err.message : String(err)) };
+            }
+            if (!k.key) {
+                a.cache = 'off: ' + k.reason;
+                k = null;
+                return;
+            }
+            Object.assign(a, { key: k.key, base: k.base });
+            expectedFiles = suiteExpectedFiles(plan.top, res.scope);
+        },
+        finish(id, report, after, rerun) {
+            if (!k || !after) return;
+            const load = { start: res.load.afterStart, end: res.load.afterEnd };
+            if ([load.start, load.end].some((x) => x === null || x > MAX_LOAD)) {
+                a.cache = 'not-written: load';
+                return;
+            }
+            if (!existsSync(report) || expectedFiles.some((x) => !after[x])) {
+                a.cache = 'not-written: incomplete';
+                return;
+            }
+            let files = after;
+            let text = readFileSync(report, 'utf8');
+            // RC-57/RC-61 corrections: a file the rerun ran green alone, at a load at most MAX_LOAD at its start and end, replaces the after-suite's entry.
+            if (rerun && rerun.alone && [rerun.loadStart, rerun.loadEnd].every((x) => x !== null && x <= MAX_LOAD)) {
+                // The RC-57 test of one file: no failure, not red at import, and the expected test count.
+                const green = Object.keys(rerun.alone).filter((x) => rerun.alone[x].failed === 0 && !rerun.alone[x].importRed && rerun.alone[x].tests > 0 &&
+                    (!rerun.expected[x] || rerun.expected[x].tests === rerun.alone[x].tests)).sort();
+                if (green.length) {
+                    text = spliceReport(text, readFileSync(rerun.report, 'utf8'), green, join(plan.top, 'frontend'));
+                    files = { ...after };
+                    for (const x of green) files[x] = rerun.alone[x];
+                    a.folded = green;
+                }
+            }
+            writeSuiteRecord(k, id, res.scope, load, files, text, 'after', { folded: a.folded });
+            a.cache = 'written';
+            a.written = true;
+        },
+    };
 }
 
 /**
@@ -4708,7 +4857,7 @@ async function directRun(idArg) {
         reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
         scope: null, reds: { vitest: null, checkDocs: null },
         load: { before: null, afterStart: null, afterEnd: null }, failures: { before: null, after: null, rerun: null },
-        before: null,
+        before: null, afterRecord: null,
     };
     const readLoad = loadReader();
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
@@ -4746,7 +4895,7 @@ async function directRun(idArg) {
         // RC-61: the load the tip's reds are measured under, recorded, not gated.
         res.load.before = readLoad();
         // RC-63: a complete record on the tip's key replaces the before-suite; one hit in 4 runs it live anyway.
-        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (report) => vitestFiles(report, frontend, testTimeout), id);
+        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (files) => vitest('fenced', frontend, files), (report) => vitestFiles(report, frontend, testTimeout), id);
         // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
         const tipRed = redFiles(expected);
         res.failures.before = failuresOf(expected);
@@ -4787,6 +4936,10 @@ async function directRun(idArg) {
 
         // The gates of the template on the merge commit, every one of them, no fail-fast.
         let rerunCandidates = [];
+        // RC-64: the after-suite measures the next merge's receiving tip; keyed before it runs, written after the rerun.
+        const afterRecord = afterSuiteRecord(plan, res);
+        let afterFiles = null;
+        let rerunRun = null;
         for (const name of GATES) {
             if (name === 'typecheck') {
                 const after = typeErrors(run(name, frontend, ['run', 'typecheck']).text);
@@ -4795,8 +4948,10 @@ async function directRun(idArg) {
                 const ok = added.length === 0 && gone.length === 0;
                 res.gates.push({ name, ok, detail: after.length + ' errors' + (ok ? ', the receiving tip\'s set' : '; new: ' + (added.join(', ') || 'none') + '; gone: ' + (gone.join(', ') || 'none')) });
             } else if (name === 'vitest') {
+                afterRecord.start();
                 res.load.afterStart = readLoad();
                 const after = suite('after');
+                afterFiles = after;
                 res.load.afterEnd = readLoad();
                 res.failures.after = failuresOf(after);
                 const keys = [...new Set([...Object.keys(expected), ...Object.keys(after)])].sort();
@@ -4885,6 +5040,7 @@ async function directRun(idArg) {
                 vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' not run, the load still ' + rr.load.last + ' above ' + rr.maxLoad + waited + ' (cap ' + rr.waitMinutes + ' min)';
             } else {
                 const alone = vitest('rerun', frontend, rerunCandidates);
+                rerunRun = { alone, expected, report: join(f.dir, 'vitest-rerun.json'), loadStart: rr.load.atRerun, loadEnd: readLoad.peek() };
                 res.failures.rerun = failuresOf(alone);
                 const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
                     (!expected[k] || expected[k].tests === alone[k].tests));
@@ -4895,6 +5051,7 @@ async function directRun(idArg) {
                 } else vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' still red alone';
             }
         }
+        afterRecord.finish(id, join(f.dir, 'vitest-after.json'), afterFiles, rerunRun);
         // check:addonly, apart from GATES above: unlike a red typecheck/vitest/build/etc, which
         // leaves the merge commit for inspection, a merge commit that rewrites an add-only log
         // (docs/claude-code-log.md, its archive, a lane inbox) must never persist even for
@@ -4952,7 +5109,10 @@ async function directRun(idArg) {
         '[' + id + '] direct merge of ' + (plan.mode === 'into' ? plan.branch + ' into ' + plan.trunk : plan.trunk + ' into ' + plan.branch) +
             (res.merge ? ': merge ' + res.merge.slice(0, 9) : ': no merge commit') + (res.tag ? ', rollback tag ' + res.tag : '') + '.',
         ...res.gates.map((g) => '- ' + g.name + ': ' + (g.ok ? 'ok' : 'RED') + ', ' + g.detail),
-        ...(res.before ? ['Before-suite: ' + (res.before.cache === 'hit' ? 'cache hit, the record of ' + res.before.from + (res.before.check ? '; live check ' + res.before.check.outcome : '') : res.before.cache) + '.'] : []),
+        ...(res.before ? ['Before-suite: ' + (res.before.cache === 'hit' || res.before.cache === 'partial' ? 'cache ' + res.before.cache + ', the record of ' + res.before.from +
+            (res.before.source === 'after' ? ' (its after-suite)' : '') + (res.before.cache === 'partial' ? '; fences ' + res.before.fenced.join(', ') + ' differ, ran live: ' + (res.before.ran.join(', ') || 'none') : '') +
+            (res.before.check ? '; live check ' + res.before.check.outcome : '') : res.before.cache) + '.'] : []),
+        ...(res.afterRecord && res.afterRecord.cache ? ['After-suite record: ' + res.afterRecord.cache + (res.afterRecord.folded.length ? ', rerun folded: ' + res.afterRecord.folded.join(', ') : '') + '.'] : []),
         ...(res.before && res.before.warning ? [res.before.warning + '.'] : []),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
