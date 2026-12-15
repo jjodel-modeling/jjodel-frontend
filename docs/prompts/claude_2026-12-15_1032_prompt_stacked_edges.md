@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-15-1032
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-15, Phase 2 S1 13bc699b9 (then/else crossing deferred to item 5)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-15 10:32 («Edge accatastati»), after the screenshots of Tiny of 2026-12-13 20:19 and 23:26.
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 
