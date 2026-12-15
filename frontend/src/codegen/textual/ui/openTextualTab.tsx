@@ -42,13 +42,13 @@ import type { AppBarTabHooks } from '../../ui/generatorTabs';
 import { dockBeside, keepBeside, panelOf, shownCanvas } from '../../ui/canvasSelection';
 import type { SyntaxAnnotations } from '../annotations';
 import { inverseEbnf } from '../ebnfInverse';
-import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
+import { metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { renameAnchors } from '../ebnfAnchors';
 import { semanticsPlan } from '../ebnfSemantics';
-import { markDerived } from '../ebnfHints';
+import { firstDifferenceModuloDefaults, markDerived } from '../ebnfHints';
 import type { OpsemRenameResult } from '../../../model/opsem/opsemRename';
 import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
@@ -478,7 +478,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
     }
     const ms = Math.round(performance.now() - start);
     const ebnf = metamodelEbnf(lookupOf(), metamodelId);
-    const difference = ebnf === null ? null : firstDifference(ebnf, text);
+    // Modulo the bindings left to their default (P-2026-12-15-1355): the short print of a text with them written is no difference.
+    const difference = ebnf === null ? null : firstDifferenceModuloDefaults(ebnf, text);
     const message = outcome.failed > 0
         ? `${outcome.failed} of ${script.lines.length} line(s) did not run.`
         : !written ? 'The metamodel was built; its syntax record was not written.' : `${script.lines.length} line(s) run in ${ms} ms.`;

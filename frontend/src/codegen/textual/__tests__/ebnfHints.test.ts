@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest';
 import { inverseEbnf } from '../ebnfInverse';
 import { renameAnchors } from '../ebnfAnchors';
 import { ebnfDelta } from '../ebnfDelta';
-import { ebnfInlayHints, markDerived } from '../ebnfHints';
+import { ebnfInlayHints, firstDifferenceModuloDefaults, markDerived } from '../ebnfHints';
+import { firstDifference } from '../ebnfImport';
+import { forwardEbnf } from '../ebnfInverse';
 
 const TINY2 = readFileSync(join(__dirname, '../../../model/opsem/__tests__/fixtures/tiny2/tiny2.ebnf'), 'utf8');
 /** tiny2 with two bindings dropped: `{Decl}` (many) and `["=" Expr_]` (one). */
@@ -62,5 +64,29 @@ describe('markDerived', () => {
         const entries = markDerived(ebnfDelta(before.metamodel, after.metamodel, anchors).entries, after.occurrences);
         const renamed = entries.filter(e => e.kind === 'renamed' && e.element === 'feature').map(e => [e.from, e.name, !!e.derived]);
         expect(renamed).toEqual(expect.arrayContaining([['Program.decls', 'Program.declarations', true], ['While.cond', 'While.test', false]]));
+    }, 60_000);
+});
+
+describe('firstDifferenceModuloDefaults: the import\'s informational diff (P-2026-12-15-1355, follow-up of P-2026-12-15-1235)', () => {
+    const inv = inverseEbnf(TINY2);
+    /** The print the import compares the input with: bindings equal to their default dropped (R-TXT-124). */
+    const SHORT_PRINT = forwardEbnf(inv.metamodel, inv.record);
+    /** An old tiny2 text, every binding written out. */
+    const EXPLICIT = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
+
+    it('tiny2 with every binding written: the short print drops `stmts+=`, no difference modulo it (kills: the plain token diff)', () => {
+        expect(SHORT_PRINT).toContain('{Stmt_}');
+        expect(EXPLICIT).toContain('{stmts+=Stmt_}');
+        expect(firstDifference(SHORT_PRINT, EXPLICIT)).not.toBeNull();
+        expect(firstDifferenceModuloDefaults(SHORT_PRINT, EXPLICIT)).toBeNull();
+    }, 60_000);
+
+    it('a real difference still shows, at its place in the print (kills: dropping every binding)', () => {
+        const edited = EXPLICIT.replace(/^(While .*)cond=/m, '$1test=');
+        const d = firstDifferenceModuloDefaults(SHORT_PRINT, edited);
+        expect(d).not.toBeNull();
+        const line = SHORT_PRINT.split('\n')[d!.line - 1];
+        expect(line.startsWith('While')).toBe(true);
+        expect(line.slice(d!.column - 1, d!.column - 1 + 5)).toBe('cond=');
     }, 60_000);
 });
