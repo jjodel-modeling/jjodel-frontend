@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 // direct merge and the 1-minute load average at the start or the end of the after-suite was
 // above MAX_LOAD (20), the worker waits, under the RC-56 tree lock, for the load to fall to
 // --rerun-max-load (8) for at most --rerun-wait minutes (20), then reruns the RC-57
-// candidates once; at load <= 20 the rerun is immediate as before. Each failing test is
+// candidates once; at load <= 20 the rerun is immediate as before. Since RC-67 the wait holds
+// the suite slot and the load is read net of the share the last suite still holds, at most
+// 63 (the after-suite's own, here, decayed over milliseconds): an after-suite at 90 leaves 27
+// of other load, at 30 none. Each failing test is
 // classed timeout or assertion in result.json, information only. Run as child processes
 // against a fake `npm` on temporary repos, the load stubbed by LANE_RUN_LOADAVG as a
 // sequence (one value a reading, the last repeated: before-suite, after-suite start,
@@ -37,8 +40,9 @@ const GIT_ENV = {
 // A file of FAKE_FAIL_<PHASE> fails with an AssertionError; of FAKE_STACK_<PHASE> with
 // vitest 4's `Error: STACK_TRACE_ERROR` after 16 s; of FAKE_SHORT_<PHASE> with the same
 // message after 10 s (under the repo's testTimeout of 15 s); of FAKE_TIMEDOUT_<PHASE> with
-// `Test timed out in 15000ms`. The rerun records how many tree locks are held while it runs.
-// Every other script exits 0. Every call is logged.
+// `Test timed out in 15000ms`.
+// Every other script exits 0. Every call is logged. The rerun records the entries of locks/
+// while it runs (the tree lock, the RC-67 suite slot and the last suite's record).
 const fakeNpm = () => `#!${process.execPath}
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +56,7 @@ if (args[1] === 'test') {
   const phase = path.basename(out).replace(/^vitest-/, '').replace(/\\.json$/, '').toUpperCase();
   if (phase === 'RERUN') {
     const locks = path.join(process.env.HOME, '.jjodel-lanes', 'locks');
-    fs.writeFileSync(path.join(process.env.FAKE_STATE, 'locks-at-rerun.txt'), String(fs.existsSync(locks) ? fs.readdirSync(locks).length : 0));
+    fs.writeFileSync(path.join(process.env.FAKE_STATE, 'locks-at-rerun.txt'), fs.existsSync(locks) ? fs.readdirSync(locks).sort().join(',') : '');
   }
   const named = rest.filter((a) => !a.startsWith('--'));
   const files = named.length ? named : list('FAKE_TESTS');
@@ -177,19 +181,19 @@ const npmCalls = (l: Lab) => (existsSync(join(l.state, 'npm.txt')) ? readFileSyn
 const rerunCalls = (l: Lab) => npmCalls(l).filter((x) => x.startsWith('run test') && x.includes('vitest-rerun.json'));
 
 describe('lane-run merge --direct: the rerun waits for the load to fall (RC-61)', { timeout: 120000 }, () => {
-    test('kills "no wait", "the rerun not recorded", "the lock released for the wait": a red under load waits until the load falls, reruns once and turns the gate green', () => {
+    test('kills "no wait", "the rerun not recorded", "the lock released for the wait", "the slot released for the wait": a red under other load waits until it falls, reruns once and turns the gate green', () => {
         const l = lab();
-        const { res, vitest, log } = directMerge(l, { LANE_RUN_LOADAVG: '2,30,30,30,5', FAKE_STACK_AFTER: 'src/b.test.ts' });
+        const { res, vitest, log } = directMerge(l, { LANE_RUN_LOADAVG: '2,90,90,90,5', FAKE_STACK_AFTER: 'src/b.test.ts' });
         expect(vitest.ok, JSON.stringify(res)).toBe(true);
         expect(res.outcome).toBe('hard-stop');
         expect(res.rerun).toMatchObject({
-            files: ['src/b.test.ts'], deferred: true, outcome: 'green', lock: 'held', maxLoad: 8, waitMinutes: 20,
-            load: { afterStart: 30, afterEnd: 30, atRerun: 5 },
+            files: ['src/b.test.ts'], deferred: true, outcome: 'green', lock: 'held', slot: 'held', maxLoad: 8, waitMinutes: 20,
+            load: { afterStart: 90, afterEnd: 90, atRerun: 5 }, gates: 0,
         });
         expect(typeof res.rerun.waitedSeconds).toBe('number');
-        expect(res.load).toEqual({ before: 2, afterStart: 30, afterEnd: 30 });
+        expect(res.load).toEqual({ before: 2, afterStart: 90, afterEnd: 90 });
         expect(rerunCalls(l)).toHaveLength(1);
-        expect(readFileSync(join(l.state, 'locks-at-rerun.txt'), 'utf8')).toBe('1');
+        expect(readFileSync(join(l.state, 'locks-at-rerun.txt'), 'utf8')).toMatch(/^[0-9a-f]{16}\.lock,suite\.last\.json,suite\.slot$/);
         expect(vitest.detail).toContain('src/b.test.ts green alone');
         expect(log).toContain('Rerun deferred under the RC-56 tree lock');
     });
@@ -206,10 +210,10 @@ describe('lane-run merge --direct: the rerun waits for the load to fall (RC-61)'
 
     test('kills "the wait without a cap", "a run-out wait read as green": the wait runs out, nothing reruns and the merge stays blocked', () => {
         const l = lab();
-        const { res, vitest, log } = directMerge(l, { LANE_RUN_LOADAVG: '2,30', FAKE_STACK_AFTER: 'src/b.test.ts' }, ['--rerun-wait', '0']);
+        const { res, vitest, log } = directMerge(l, { LANE_RUN_LOADAVG: '2,90', FAKE_STACK_AFTER: 'src/b.test.ts' }, ['--rerun-wait', '0']);
         expect(vitest.ok, JSON.stringify(res)).toBe(false);
         expect(res.outcome).toBe('blocked');
-        expect(res.rerun).toMatchObject({ files: ['src/b.test.ts'], deferred: true, outcome: 'wait ran out', waitMinutes: 0, load: { atRerun: null, last: 30 } });
+        expect(res.rerun).toMatchObject({ files: ['src/b.test.ts'], deferred: true, outcome: 'wait ran out', waitMinutes: 0, load: { atRerun: null, last: 90 } });
         expect(rerunCalls(l)).toHaveLength(0);
         expect(vitest.detail).toContain('not run');
         expect(log).toContain('wait ran out');
@@ -217,7 +221,7 @@ describe('lane-run merge --direct: the rerun waits for the load to fall (RC-61)'
 
     test('kills "a rerun red after the wait read as green": still red after the wait keeps the merge blocked', () => {
         const l = lab();
-        const { res, vitest } = directMerge(l, { LANE_RUN_LOADAVG: '2,30,30,5', FAKE_STACK_AFTER: 'src/b.test.ts', FAKE_STACK_RERUN: 'src/b.test.ts' });
+        const { res, vitest } = directMerge(l, { LANE_RUN_LOADAVG: '2,90,90,90,5', FAKE_STACK_AFTER: 'src/b.test.ts', FAKE_STACK_RERUN: 'src/b.test.ts' });
         expect(vitest.ok).toBe(false);
         expect(res.outcome).toBe('blocked');
         expect(res.rerun).toMatchObject({ deferred: true, outcome: 'red' });
@@ -233,14 +237,15 @@ describe('lane-run merge --direct: the rerun waits for the load to fall (RC-61)'
 
     test('kills "the failure class gates the wait": an assertion failure under load waits too', () => {
         const l = lab();
-        const { res, vitest } = directMerge(l, { LANE_RUN_LOADAVG: '2,30,30,30,5', FAKE_FAIL_AFTER: 'src/b.test.ts' });
+        const { res, vitest } = directMerge(l, { LANE_RUN_LOADAVG: '2,90,90,90,5', FAKE_FAIL_AFTER: 'src/b.test.ts' });
         expect(vitest.ok, JSON.stringify(res)).toBe(true);
         expect(res.rerun).toMatchObject({ deferred: true, outcome: 'green', load: { atRerun: 5 } });
     });
 
-    test('kills "--rerun-max-load ignored": the flag sets the load the wait falls to, recorded in direct.json and result.json', () => {
+    test('kills "--rerun-max-load ignored": the flag sets the other load the wait falls to, recorded in direct.json and result.json', () => {
         const l = lab();
-        const { res } = directMerge(l, { LANE_RUN_LOADAVG: '2,30,30,5,2', FAKE_STACK_AFTER: 'src/b.test.ts' }, ['--rerun-max-load', '3']);
+        // 70 is about 7 above the after-suite's own 63: under the default 8, not under 3.
+        const { res } = directMerge(l, { LANE_RUN_LOADAVG: '2,90,90,70,2', FAKE_STACK_AFTER: 'src/b.test.ts' }, ['--rerun-max-load', '3']);
         expect(res.rerun).toMatchObject({ maxLoad: 3, outcome: 'green', load: { atRerun: 2 } });
         const plan = JSON.parse(readFileSync(join(l.lanes, MERGE_ID, 'direct.json'), 'utf8'));
         expect(plan.rerunPolicy).toEqual({ maxLoad: 3, waitMinutes: 20 });

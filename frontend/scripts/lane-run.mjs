@@ -70,6 +70,14 @@
  *                load average is above 20 (--max-load <n> overrides; the env
  *                LANE_RUN_LOADAVG stubs the reading); the same start can be
  *                retried. Merges, chains and resumes are not gated by load.
+ *                Net of our own suite (RC-67): while a live suite of lane-run
+ *                holds the suite slot the limit is 90 (above one suite's ~63,
+ *                below two); otherwise it is the limit plus the share the last
+ *                suite still holds (its load at the end, at most 63, decayed
+ *                with the average's 60 s time constant, from
+ *                locks/suite.last.json). A deferral appends one line to
+ *                board/deferred-starts.jsonl (at, prompt, load, limit, reason,
+ *                slot, residual).
  *                Go-ahead by default (RC-57): without --critical-zone-goahead,
  *                a prompt whose DOVE names a CLAUDE.md 3.2 file and that
  *                demands the Layer Impact Report gets its own Prompt-ID as the
@@ -144,6 +152,15 @@
  *                the fourth ceiling writes ceiling-blocked.json and status reads
  *                `Outcome: blocked`; a refusal goes to continuation-refused.json and
  *                the lane stays at its hard stop. Output in after-exit.log.
+ *                RC-67: a refused seal names each failed condition of six
+ *                (session, head, base, fresh, untracked, diff) with the values
+ *                compared, in the message and in `checks` of
+ *                continuation-refused.json. The lane's new files (untracked, not
+ *                ignored, regular, inside the worktree) do not refuse: path and
+ *                blob go to handoff-new.json, their content to handoff-new.diff,
+ *                the fresh input lists them; they are never staged. A symlink or
+ *                path leaving the tree, or an ignored file the Read windows
+ *                name, still fails `untracked` by name.
  *                LANE_RUN_AFTER_EXIT=0 in the launching environment turns it off.
  *   objective link|accept|reopen|show <objective> ...
  *                explicit lineage and acceptance; see lane-objective.mjs for options.
@@ -230,7 +247,8 @@
  *                shell call ends near 180 s.
  *                --continue-on-ceiling, with one lane, opts into at most one fresh
  *                continuation. It requires a seal or an attributed current handoff
- *                with a matching binary diff and no untracked files. A generic stop
+ *                with a matching binary diff and no untracked file other than the
+ *                lane's new files (RC-67, as after-exit). A generic stop
  *                or an incomplete handoff never launches work. status is unchanged.
  *                Since RC-60 the wrapper continues by itself (after-exit); a lane
  *                whose after-exit.pending is younger than a fresh launch's wait
@@ -359,12 +377,26 @@
  *                first waits, still holding the RC-56 tree lock, for it to fall
  *                to --rerun-max-load (8), reading it once a minute for at most
  *                --rerun-wait minutes (20); a wait that runs out reruns nothing
- *                and the merge stays blocked. result.json `rerun` holds files,
+ *                and the merge stays blocked. RC-67: it waits holding the suite
+ *                slot and ends when the other load is gone: no lane gate (vitest,
+ *                tsc, vite build, by ps; LANE_RUN_GATE_COUNT stubs the count)
+ *                running, and the load minus the share the last suite still
+ *                holds at most --rerun-max-load. result.json `rerun` holds files,
  *                deferred, maxLoad, waitMinutes, load (afterStart, afterEnd,
- *                atRerun, last), waitedSeconds, lock and outcome (green, red,
- *                wait ran out); `load` the readings of the before- and
- *                after-suite; `failures` each failing test of before, after and
- *                rerun classed timeout or assertion, information only.
+ *                atRerun, last, residual), gates, waitedSeconds, lock, slot and
+ *                outcome (green, red, wait ran out); `load` the readings of the
+ *                before- and after-suite; `failures` each failing test of before,
+ *                after and rerun classed timeout or assertion, information only.
+ *                Suite slot (RC-67): one suite of lane-run at a time on this Mac.
+ *                The before-, incoming- and after-suites (either scope; the
+ *                scripts-scope suite measured at ~18 on its own), a fenced run
+ *                and a rerun of more than 5 files, or deferred by load, take
+ *                ~/.jjodel-lanes/locks/suite.slot (owner.json, the tree lock's
+ *                stale rule), after the RC-56 tree lock and never before it, and
+ *                its holder takes no tree lock: the two cannot deadlock. A taken
+ *                slot is polled every 15 s; the wait goes to result.json
+ *                `slot.waits` and board/lock-events.jsonl (kind suite-wait).
+ *                Suites a session runs through run-quiet do not take it.
  *                Before-suite cache (RC-63): the key is a hash, from git objects
  *                of the receiving tip, of every root entry and of docs/ minus
  *                docs/prompts/, docs/claude-code-log.md, its archive and
@@ -514,11 +546,9 @@
  * text (tierRule, below; heavy when in doubt), prints it, and writes it to
  * tier.txt; --tier heavy|light on start, merge --launch and chain overrides it,
  * light refused where the rule forces heavy. A merge that falls back to a
- * session runs the RC-59 trial: light for the first 20 such merges, each counted
- * at launch in ~/.jjodel-lanes/board/tier-trial.json with its outcome written
- * back when status completes its run; from the 21st heavy, printing that the
- * trial is complete and waits for a decision row (a file that does not parse:
- * heavy, nothing counted). DOVE is the `## DOVE` section, or
+ * session runs heavy: RC-68 closed the RC-59 light-tier trial, not measured
+ * (0 draws, conflict merges start with `start`), and board/tier-trial.json is
+ * no longer written. DOVE is the `## DOVE` section, or
  * without one every paragraph that opens with `DOVE:` or `DOVE.` (bold or not).
  * The draw (RC-45, P-2026-10-10-1757): a lane is eligible when the rule does not
  * force heavy, its Lane word is `fast`, its DOVE names a path outside docs/, and
@@ -1042,14 +1072,35 @@ function defaultGoAhead(text, id) {
     return { goAhead: id, line: 'goahead: ' + id + ' (DOVE names ' + named + ', the prompt demands the Layer Impact Report; RC-57)' };
 }
 
-/** RC-57: the 1-minute load average start is admitted under; LANE_RUN_LOADAVG stubs the reading. */
-function admitLoad(rest) {
+/**
+ * RC-57, RC-67: the 1-minute load average start is admitted under; LANE_RUN_LOADAVG stubs the
+ * reading. Our own suite does not count against it: while a suite of lane-run holds the slot the
+ * limit is LOAD_CEILING, and after it the share the last suite left (suiteResidual) is added to
+ * --max-load (MAX_LOAD). A deferral is one line of board/deferred-starts.jsonl.
+ */
+function admitLoad(rest, id = null) {
     const given = option(rest, '--max-load');
     if (given !== null && !(Number(given) > 0)) refuse('--max-load takes a positive number: ' + given);
-    const limit = given === null ? MAX_LOAD : Number(given);
+    const base = given === null ? MAX_LOAD : Number(given);
     const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
     const load = stub !== '' ? Number(stub) : loadavg()[0];
-    if (Number.isFinite(load) && load > limit) throw new Deferred('deferred: load ' + load.toFixed(2) + ' above ' + limit);
+    if (!Number.isFinite(load)) return;
+    const holder = suiteSlotHolder();
+    const residual = holder ? 0 : suiteResidual();
+    const limit = holder ? Math.max(base, LOAD_CEILING) : Math.round((base + residual) * 100) / 100;
+    if (load <= limit) return;
+    const why = holder ? ' (the ceiling while the suite of ' + (holder.promptId || 'unknown') + ' holds the slot)' : residual > 0 ? ' (' + base + ' plus ' + residual + ' left by the last suite)' : '';
+    try {
+        mkdirSync(join(lanesRoot(), 'board'), { recursive: true });
+        appendFileSync(join(lanesRoot(), 'board', 'deferred-starts.jsonl'), JSON.stringify({
+            at: new Date().toISOString(), prompt: id, load: Math.round(load * 100) / 100, limit,
+            reason: holder ? 'ceiling, slot held' : residual > 0 ? 'above max-load plus residual' : 'above max-load',
+            slot: holder ? holder.promptId || 'unknown' : null, residual,
+        }) + '\n');
+    } catch {
+        // the record fails open: a deferral is never turned into another error
+    }
+    throw new Deferred('deferred: load ' + load.toFixed(2) + ' above ' + limit + why);
 }
 
 /** The auto.json of a lane started with --auto (RC-36), its gh-empty/ folder made sure of; null for any other lane. */
@@ -1142,8 +1193,8 @@ function doveTargets(dove) {
  * why, with the model and the effort of that tier (withRouting; chooseTier and
  * the draw may change the tier, and start computes the effort of the tier it
  * runs), from the header, DOVE and the command, never from free text. A merge
- * session: the RC-59 trial decides (mergeTier), light for the first 20, then
- * heavy. Forced heavy: the critical-zone go-ahead, the governance go-ahead,
+ * session runs heavy (RC-68 closed the RC-59 light-tier trial). Forced
+ * heavy: the critical-zone go-ahead, the governance go-ahead,
  * a critical-zone name in the header or DOVE, a governance file in DOVE,
  * `Lane: full`, a discovery whose DOVE writes outside docs/. Light: `Lane: fast`
  * or `Lane: discovery` whose DOVE writes docs/ only. Heavy when in doubt.
@@ -1155,11 +1206,8 @@ function tierRule(text, ctx) {
     const docsOnly = targets.length > 0 && targets.every((p) => p.startsWith('docs/'));
     const forced = (reason) => withRouting({ tier: 'heavy', forced: true, reason }, text, ctx);
     if (ctx.goahead) return forced('--critical-zone-goahead');
-    if (ctx.merge) {
-        // RC-59: the light-tier trial of merge sessions decides, light for the first TIER_TRIAL_MAX.
-        const t = mergeTier(headerPromptId(text));
-        return withRouting({ tier: t.tier, forced: true, reason: t.reason }, text, ctx);
-    }
+    // RC-68: the light-tier trial of RC-59 (3) is closed, not measured; a merge session runs heavy.
+    if (ctx.merge) return forced(MERGE_TIER_REASON);
     if (ctx.governanceGoahead) return forced('--governance-goahead');
     const cz = CRITICAL_NAMES.find((n) => header.includes(n) || (dove || '').includes(n));
     if (cz) return forced('names ' + cz);
@@ -1277,66 +1325,9 @@ function tierOption(rest) {
     return v;
 }
 
-// ── the light-tier trial of merge sessions (RC-59) ───────────────────────────
-
-const TIER_TRIAL_MAX = 20;
-const tierTrialFile = () => join(lanesRoot(), 'board', 'tier-trial.json');
-const TIER_TRIAL_BASE = 'a merge that falls back to a session';
-
-/** board/tier-trial.json: { decision, max, merges: [{ promptId, at, model, outcome, exit }] }; empty when missing, null when it does not parse. */
-function readTierTrial() {
-    const path = tierTrialFile();
-    if (!existsSync(path)) return { decision: 'RC-59', max: TIER_TRIAL_MAX, merges: [] };
-    try {
-        const j = JSON.parse(readFileSync(path, 'utf8'));
-        return j && Array.isArray(j.merges) ? j : null;
-    } catch {
-        return null;
-    }
-}
-
-/**
- * The tier of a merge session under the RC-59 trial: light for the first
- * TIER_TRIAL_MAX merge sessions (a merge already counted keeps its place),
- * heavy once they are counted, until a decision row; heavy when the file does
- * not parse, so a broken counter never restarts the trial.
- */
-function mergeTier(id) {
-    const trial = readTierTrial();
-    if (!trial) return { tier: 'heavy', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) unreadable: ' + tierTrialFile() };
-    const at = id ? trial.merges.findIndex((x) => x && x.promptId === id) : -1;
-    if (at >= 0) return { tier: 'light', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) ' + (at + 1) + '/' + TIER_TRIAL_MAX };
-    const n = trial.merges.length;
-    if (n >= TIER_TRIAL_MAX) {
-        return { tier: 'heavy', complete: true, n, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) complete at ' + n + '/' + TIER_TRIAL_MAX + ', heavy until a decision row' };
-    }
-    return { tier: 'light', complete: false, reason: TIER_TRIAL_BASE + ', tier trial (RC-59) ' + (n + 1) + '/' + TIER_TRIAL_MAX };
-}
-
-/** A merge session launched light, counted once in the trial; its outcome comes later from completeRun. */
-function recordTierTrial(id, model) {
-    const trial = readTierTrial();
-    if (!trial) return 'tier trial (RC-59): ' + tierTrialFile() + ' does not parse, ' + id + ' not counted';
-    if (trial.merges.some((x) => x && x.promptId === id)) return null;
-    trial.merges.push({ promptId: id, at: ledgerTime(clock()), model, outcome: null, exit: null });
-    mkdirSync(dirname(tierTrialFile()), { recursive: true });
-    writeJson(tierTrialFile(), trial);
-    return null;
-}
-
-/** The outcome and exit of a completed run of a lane the trial counts, written back; never throws. */
-function noteTierTrial(id, run) {
-    try {
-        const trial = readTierTrial();
-        const entry = trial && trial.merges.find((x) => x && x.promptId === id);
-        if (!entry) return;
-        entry.outcome = run.outcome;
-        entry.exit = run.exit;
-        writeJson(tierTrialFile(), trial);
-    } catch {
-        // the trial file is a record, never a reason for status to fail
-    }
-}
+// RC-68 (amends RC-59 (3)): the light-tier trial of merge sessions is closed with 0 draws, conflict
+// merges start with `start`; a merge session runs heavy and board/tier-trial.json is never written.
+const MERGE_TIER_REASON = 'a merge session runs heavy (RC-68: the RC-59 light-tier trial closed, not measured)';
 
 // ── the tier draw (RC-45) ────────────────────────────────────────────────────
 
@@ -1578,7 +1569,6 @@ function completeRun(f) {
     const tmp = f.runs + '.tmp';
     writeFileSync(tmp, [...runs.lines.slice(0, -1), JSON.stringify(run)].join('\n') + '\n');
     renameSync(tmp, f.runs);
-    noteTierTrial(basename(f.dir), run);
     return run;
 }
 
@@ -2012,7 +2002,7 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     if (existsSync(f.session)) refuse(id + ' already has a session (' + readTrim(f.session) + '): use resume');
     if (isRunning(f)) refuse(id + ' is running');
     // RC-57: the command start (not a merge, not a chain) is admitted on load, before anything is written.
-    if (ctx.cli) admitLoad(rest);
+    if (ctx.cli) admitLoad(rest, id);
     // AM-5: the cited decisions and log entries, read before the draw and before anything is written (fail closed).
     const injected = await injection(worktree, text, ctx);
     // RC-62: a session in the trunk tree takes the RC-56 lock before the draw; a merge's session has its merge's lock.
@@ -2046,9 +2036,6 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     const compact = laneCompact(f, 'start');
     const args = ['-p', ...claudeFlags(compact), ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
     launch(f, claude, worktree, promptFile, args, goAhead, autoRun, injected.text);
-    // RC-59: a merge session launched light is counted in the trial; past the trial it runs heavy and says so.
-    const trialNote = ctx.merge && tier.tier === 'light' ? recordTierTrial(id, tier.model) : null;
-    const trialDone = ctx.merge && tier.tier === 'heavy' ? mergeTier(id) : null;
     appendRun(f, {
         at: ledgerTime(clock()), kind: ctx.merge ? 'merge' : ctx.kind === 'chain' ? 'chain' : 'start', session: null, tier: tier.tier,
         requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes, logFrom: from, errFrom,
@@ -2056,10 +2043,6 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     console.log('prompt: ' + promptFile);
     console.log('tier: ' + tier.line);
     console.log('draw: ' + tier.draw);
-    if (trialNote) console.log(trialNote);
-    if (trialDone && trialDone.complete) {
-        console.log('tier trial (RC-59): complete, ' + trialDone.n + ' of ' + TIER_TRIAL_MAX + ' merge sessions ran light; heavy until a decision row in docs/decisions.md (outcomes in ' + tierTrialFile() + ')');
-    }
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
     if (byDefault) console.log(byDefault.line);
     if (light && light.source === 'constant') console.log('light model: constant (settings env not set, B7)');
@@ -2315,6 +2298,70 @@ function stoppedAtCeiling(f, session) {
         Number.isFinite(Date.parse(evidence.at)) && Date.parse(evidence.at) >= Number(readTrim(f.started));
 }
 
+/**
+ * The six conditions of an automatic seal (RC-60, named since P-2026-12-15-1630): session, head,
+ * base, fresh, untracked, diff. Each failure carries its name and the values compared. Untracked
+ * files that git does not ignore, regular and inside the worktree, are the lane's new files: they
+ * pass and are returned for the record; a symlink or a path leaving the tree, or an ignored file the
+ * Read windows name (the handoff diff cannot carry it), fails `untracked` by name.
+ */
+function automaticHandoffChecks(f, tree, text, session, state) {
+    const field = (name) => (new RegExp('^' + name + ': ([^\\n]+)$', 'm').exec(text) || [])[1];
+    const base = field('Base') || state.head;
+    const evidence = JSON.parse(readFileSync(join(f.dir, 'ceiling-stop.json'), 'utf8'));
+    const failed = [];
+    const fail = (name, detail) => failed.push({ name, detail });
+    if (field('Session') !== session) fail('session', 'handoff Session ' + (field('Session') || 'missing') + ', current session ' + session);
+    if (field('Head') !== state.head) fail('head', 'handoff Head ' + (field('Head') || 'missing') + ', worktree HEAD ' + state.head);
+    if (!/^[a-f0-9]{40,64}$/.test(base)) fail('base', 'handoff Base ' + base + ' is not a full commit sha');
+    const written = statSync(join(f.dir, 'handoff.md')).mtimeMs;
+    if (written < Date.parse(evidence.at)) fail('fresh', 'handoff.md written ' + new Date(written).toISOString() + ', before the ceiling stop at ' + evidence.at);
+    const root = realpathSync(tree);
+    const newFiles = [];
+    const others = [];
+    for (const path of git(tree, ['ls-files', '--others', '--exclude-standard', '-z']).out.split('\0').filter(Boolean)) {
+        const file = join(tree, path);
+        const st = lstatSync(file);
+        let real = null;
+        try { real = realpathSync(file); } catch { /* a dangling link */ }
+        const inside = real !== null && (real === root || real.startsWith(root + '/'));
+        if (st.isFile() && inside) newFiles.push(path);
+        else others.push(path + (st.isSymbolicLink() ? ' (symlink to ' + (real || readlinkSync(file)) + (inside ? ')' : ', outside the tree)') : ' (not a regular file)'));
+    }
+    for (const w of readWindows(text).windows || []) {
+        if (git(tree, ['check-ignore', '-q', '--', w.path], [0, 1]).status === 0) others.push(w.path + ' (ignored, named by the Read windows)');
+    }
+    if (others.length) fail('untracked', others.slice(0, 10).join(', '));
+    // With no valid Base the diff is not compared: `base` has already failed, by its own name.
+    if (/^[a-f0-9]{40,64}$/.test(base)) {
+        const want = git(tree, ['diff', '--binary', base], [0, 128]);
+        const have = readFileSync(join(f.dir, 'handoff.diff'), 'utf8');
+        if (want.status !== 0) fail('diff', 'git diff --binary ' + base + ' failed: Base is not a commit of the worktree');
+        else if (have !== want.out) fail('diff', 'handoff.diff ' + hash(have).slice(0, 12) + ' (' + have.length + ' bytes), git diff --binary ' + base.slice(0, 12) + ' ' + hash(want.out).slice(0, 12) + ' (' + want.out.length + ' bytes)');
+    }
+    return { failed, newFiles };
+}
+
+/**
+ * The lane's new files at an automatic seal: path and blob in handoff-new.json, their content as a
+ * binary diff against nothing in handoff-new.diff, beside handoff.diff; never staged or committed.
+ * Both go when there is none, so a later seal never carries an earlier one's record.
+ */
+function recordNewFiles(f, tree, paths) {
+    const json = join(f.dir, 'handoff-new.json');
+    const diff = join(f.dir, 'handoff-new.diff');
+    if (!paths.length) {
+        rmSync(json, { force: true });
+        rmSync(diff, { force: true });
+        return null;
+    }
+    const files = paths.map((path) => ({ path, blob: git(tree, ['hash-object', '--', path]).out.trim() }));
+    const text = paths.map((path) => git(tree, ['diff', '--no-index', '--binary', '--', '/dev/null', path], [0, 1]).out).join('');
+    writeFileSync(diff, text);
+    writeFileSync(json, JSON.stringify({ schema: 1, files }, null, 1) + '\n');
+    return { files, diff: hash(text) };
+}
+
 async function sealHandoff(idArg, automatic = false) {
     const id = checkId(idArg);
     const f = laneFiles(id);
@@ -2333,18 +2380,17 @@ async function sealHandoff(idArg, automatic = false) {
         }
         const text = handoffBody(f);
         checkWindowBlobs(tree, text);
+        let newFiles = null;
         if (automatic) {
-            const field = name => (new RegExp('^' + name + ': ([^\\n]+)$', 'm').exec(text) || [])[1];
-            const base = field('Base') || state.head;
-            const evidence = JSON.parse(readFileSync(join(f.dir, 'ceiling-stop.json'), 'utf8'));
-            if (field('Session') !== session || field('Head') !== state.head || !/^[a-f0-9]{40,64}$/.test(base) ||
-                statSync(join(f.dir, 'handoff.md')).mtimeMs < Date.parse(evidence.at) ||
-                git(tree, ['ls-files', '--others', '--exclude-standard']).out.trim() ||
-                readFileSync(join(f.dir, 'handoff.diff'), 'utf8') !== git(tree, ['diff', '--binary', base]).out) {
-                refuse('automatic handoff needs current Session/Head, a matching binary diff and no untracked files; inspect and seal manually');
+            const checked = automaticHandoffChecks(f, tree, text, session, state);
+            if (checked.failed.length) {
+                const err = new Refusal('automatic handoff refused, failed: ' + checked.failed.map((c) => c.name + ' (' + c.detail + ')').join('; ') + '; inspect and seal manually');
+                err.checks = checked.failed;
+                throw err;
             }
+            newFiles = recordNewFiles(f, tree, checked.newFiles);
         }
-        const seal = { schema: 1, session, logFrom: latestRunFrom(f).log, worktree: realpathSync(tree), ...state,
+        const seal = { schema: 1, session, logFrom: latestRunFrom(f).log, worktree: realpathSync(tree), ...state, ...(newFiles ? { newFiles } : {}),
             handoff: hash(text), diff: hash(readFileSync(join(f.dir, 'handoff.diff'))), prompt: hash(readFileSync(prompt)),
             authorization: hash(readTrim(f.goahead) + '\n' + readTrim(f.auto)), at: new Date().toISOString() };
         const path = join(f.dir, 'handoff-state.json');
@@ -2399,7 +2445,9 @@ async function freshResume(idArg, expected = null, trigger = 'wait', waitSeconds
         const input = writeMessage(f, '[' + id + '] Continue only the same task after its context ceiling.\n\n' +
             readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n\n' +
             'Read windows (RC-60): read the windows the handoff lists with Read offset and limit, not the whole files. ' +
-            'A file whose `git hash-object` differs from the listed blob has changed since the handoff: read it whole.\n');
+            'A file whose `git hash-object` differs from the listed blob has changed since the handoff: read it whole.\n' +
+            (seal.newFiles ? '\nNew files of the lane, untracked and not committed (in the worktree; content in ' + join(f.dir, 'handoff-new.diff') + '): ' +
+                seal.newFiles.files.map((x) => x.path + ' blob ' + x.blob).join(', ') + '.\n' : ''));
         // RC-62: a continuation in the trunk tree takes the RC-56 lock, as start and resume do.
         await claimSessionTree(id, tree, laneChat(id), 'lane-run resume --fresh', waitSeconds);
         // The pending record prevents a failed new launch from silently resuming the old exhausted session.
@@ -2529,7 +2577,7 @@ async function afterExit(idArg) {
         return await freshResume(id, session, 'after-exit');
     } catch (err) {
         if (!(err instanceof Refusal)) throw err;
-        writeFileSync(join(f.dir, 'continuation-refused.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, reason: err.message, at }) + '\n');
+        writeFileSync(join(f.dir, 'continuation-refused.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, reason: err.message, ...(err.checks ? { checks: err.checks } : {}), at }) + '\n');
         console.log(at + ' ' + id + ': automatic continuation refused: ' + err.message);
         return 2;
     }
@@ -3422,7 +3470,7 @@ function parseMerge(rest) {
         else positional.push(a);
     }
     if (o.chatUrl !== undefined && !/^https:\/\//.test(o.chatUrl)) refuse('--chat-url must start with https://: ' + o.chatUrl);
-    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs the RC-59 trial\'s tier, --tier heavy opts out of it');
+    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs heavy (RC-68 closed the RC-59 light-tier trial); --tier heavy is the only value');
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) refuse('--effort takes ' + EFFORTS.join(', ') + ': ' + o.effort);
     if (o.wait !== undefined && !/^\d+$/.test(o.wait)) refuse('--wait takes a whole number of seconds: ' + o.wait);
     o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
@@ -3743,7 +3791,11 @@ function breakTreeLock(lock, s) {
 
 /** One mkdir: the lock folder when taken, else the owner of the lock that holds it. */
 function takeTreeLock(tree, owner) {
-    const lock = treeLockDir(tree);
+    return takeLock(treeLockDir(tree), owner, 'the tree lock');
+}
+
+/** takeTreeLock on any lock folder under locks/ (the tree lock, the suite slot). */
+function takeLock(lock, owner, what) {
     mkdirSync(treeLocksDir(), { recursive: true });
     for (let i = 0; i < 5; i++) {
         try {
@@ -3758,7 +3810,7 @@ function takeTreeLock(tree, owner) {
         writeTreeLockOwner(lock, owner);
         return { lock, holder: null };
     }
-    refuse('the tree lock ' + lock + ' changed hands five times in a row: run again');
+    refuse(what + ' ' + lock + ' changed hands five times in a row: run again');
 }
 
 /** Only the lock this owner took (its token) is removed; anything else is left to its owner. */
@@ -3889,6 +3941,103 @@ function releaseLaneTree(id) {
     const lock = treeLockDir(top.stdout.trim());
     const owner = treeLockOwner(lock);
     if (owner && owner.lane === id) releaseTreeLock(lock, owner.token);
+}
+
+// ── the suite slot: one full suite of lane-run at a time on this Mac (RC-67) ──
+
+// RC-67: one full vitest suite of ours drives the 1-minute load to about this on the 8-core Mac
+// (report of P-2026-12-15-1350 §2c); the share a finished suite leaves in the average is capped at it.
+const SUITE_LOAD = 63;
+// RC-67: while a suite of ours holds the slot, start is admitted up to this 1-minute load: well
+// above one suite (63), below two (126); a --max-load above it wins.
+const LOAD_CEILING = 90;
+// The 1-minute load average decays with a 60 s time constant (5 s samples damped by exp(-5/60)).
+const LOAD_TAU_S = 60;
+// A rerun of more files than this takes the slot; a rerun deferred by load always does.
+const SLOT_RERUN_FILES = 5;
+const suiteSlotDir = () => join(treeLocksDir(), 'suite.slot');
+const suiteLastFile = () => join(treeLocksDir(), 'suite.last.json');
+const suiteSlotPollMs = () => Number(process.env.LANE_RUN_SLOT_POLL_MS) || TREE_LOCK_POLL_MS;
+// RC-67: a lane gate running outside lane-run: vitest, tsc or vite build, by its command line.
+const GATE_PROCESS = /(?:^|[\s/])(?:vitest|tsc)(?:\.m?js)?(?:\s|$)|(?:^|[\s/])vite(?:\.m?js)? build(?:\s|$)/;
+
+/**
+ * RC-67: the suite slot, taken before a suite runs, waiting (one poll every 15 s) while a live holder
+ * has it; a stale slot (its holder's pid dead) is broken by the tree lock's rule. Taken after the
+ * RC-56 tree lock and never the other way round, and its holder takes no tree lock, so the two cannot
+ * deadlock. A wait is printed once, appended to board/lock-events.jsonl (kind suite-wait) and
+ * returned; release(load) gives the slot back and writes suite.last.json, the time and the 1-minute
+ * load at the end of the suite, which suiteResidual decays.
+ */
+function takeSuiteSlot(id, tree, suite) {
+    const owner = { slot: 'suite', tree, pid: process.pid, promptId: id, command: 'lane-run ' + suite + '-suite', started: Date.now(), token: process.pid + '-' + Date.now() + '-' + randomInt(1e9) };
+    const begun = Date.now();
+    let holder = null;
+    for (;;) {
+        const t = takeLock(suiteSlotDir(), owner, 'the suite slot');
+        if (t.lock) {
+            const wait = holder === null ? null : { suite, holder, seconds: Math.round((Date.now() - begun) / 1000) };
+            if (wait) appendLockEvent(lanesRoot(), { tree: suiteSlotDir(), holder, asker: id, kind: 'suite-wait', seconds: wait.seconds });
+            const giveBack = () => releaseTreeLock(t.lock, owner.token);
+            process.once('exit', giveBack);
+            return {
+                wait,
+                release(load) {
+                    process.removeListener('exit', giveBack);
+                    giveBack();
+                    try {
+                        writeJson(suiteLastFile(), { at: Date.now(), load, promptId: id, suite });
+                    } catch {
+                        // a record, never a reason for the merge to fail
+                    }
+                },
+            };
+        }
+        if (holder === null) console.log(JSON.stringify({ type: 'system', subtype: 'suite-wait', prompt_id: id, suite, holder: ownerWords(t.holder) }));
+        holder = t.holder ? t.holder.promptId || 'pid ' + t.holder.pid : 'unknown';
+        sleepSync(suiteSlotPollMs());
+    }
+}
+
+/** RC-67: the owner of the suite slot while a live holder has it, else null. */
+function suiteSlotHolder() {
+    const s = treeLockState(suiteSlotDir());
+    return s.state === 'held' ? s.owner || { promptId: 'unknown' } : null;
+}
+
+/** RC-67: the share of the 1-minute load the last finished suite still holds: its load at the end, at most SUITE_LOAD, decayed since. */
+function suiteResidual(now = Date.now()) {
+    let last;
+    try {
+        last = JSON.parse(readFileSync(suiteLastFile(), 'utf8'));
+    } catch {
+        return 0;
+    }
+    if (!last || !Number.isFinite(last.at) || !Number.isFinite(last.load)) return 0;
+    const share = Math.min(Math.max(last.load, 0), SUITE_LOAD);
+    return Math.round(share * Math.exp(-Math.max(0, now - last.at) / 1000 / LOAD_TAU_S) * 100) / 100;
+}
+
+/**
+ * RC-67: a reader of the lane gates running on this Mac outside this process (GATE_PROCESS, by ps).
+ * LANE_RUN_GATE_COUNT stubs it as LANE_RUN_LOADAVG stubs the load (`a,b,c`, one value a reading, the
+ * last repeated); with the load stubbed and no LANE_RUN_GATE_COUNT it reads 0, a lab measures nothing
+ * real. An unreadable ps reads 0.
+ */
+function gateReader() {
+    const stub = (process.env.LANE_RUN_GATE_COUNT || '').trim();
+    const seq = stub === '' ? null : stub.split(',').map((x) => Number(x.trim()) || 0);
+    let i = 0;
+    return () => {
+        if (seq) return seq[Math.min(i++, seq.length - 1)];
+        if ((process.env.LANE_RUN_LOADAVG || '').trim() !== '') return 0;
+        const r = spawnSync('ps', ['-A', '-o', 'pid=,command='], { encoding: 'utf8' });
+        if (r.status !== 0) return 0;
+        return r.stdout.split('\n').filter((l) => {
+            const m = /^\s*(\d+)\s+(.*)$/.exec(l);
+            return m && Number(m[1]) !== process.pid && GATE_PROCESS.test(m[2]);
+        }).length;
+    };
 }
 
 /** One line per held tree lock, for status --all. */
@@ -4938,7 +5087,7 @@ async function directRun(idArg) {
         reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
         scope: null, reds: { vitest: null, checkDocs: null },
         load: { before: null, afterStart: null, afterEnd: null }, failures: { before: null, after: null, rerun: null },
-        before: null, afterRecord: null,
+        before: null, afterRecord: null, slot: { waits: [] },
     };
     const readLoad = loadReader();
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
@@ -4957,6 +5106,16 @@ async function directRun(idArg) {
             return { code: r.error || r.status === null ? 1 : r.status, text: readFileSync(log, 'utf8') };
         };
         const testTimeout = vitestTimeout(frontend);
+        // RC-67: a suite runs holding the machine-wide suite slot, taken after the RC-56 tree lock; a wait is recorded.
+        const slotted = (name, fn) => {
+            const slot = takeSuiteSlot(id, plan.top, name);
+            if (slot.wait) res.slot.waits.push(slot.wait);
+            try {
+                return fn();
+            } finally {
+                slot.release(readLoad.peek());
+            }
+        };
         const vitest = (name, cwd, files, extra = []) => {
             const report = join(f.dir, 'vitest-' + name + '.json');
             run('vitest-' + name, cwd, ['run', 'test', '--', ...files, '--reporter=json', '--outputFile=' + report, ...extra]);
@@ -4966,9 +5125,9 @@ async function directRun(idArg) {
         // frontend/scripts test files of the tree, before and after; any other merge the full suite.
         res.scope = mergeScope(plan.top, plan.base, plan.incomingTip);
         const suite = (name) => {
-            if (res.scope === 'full') return vitest(name, frontend, []);
+            if (res.scope === 'full') return slotted(name, () => vitest(name, frontend, []));
             const files = scriptsTests(plan.top);
-            return files.length ? vitest(name, frontend, files, ['--passWithNoTests']) : {};
+            return files.length ? slotted(name, () => vitest(name, frontend, files, ['--passWithNoTests'])) : {};
         };
 
         // Before the merge: the receiving tip's type errors, tests and check:docs, and the incoming side's changed test files.
@@ -4976,13 +5135,13 @@ async function directRun(idArg) {
         // RC-61: the load the tip's reds are measured under, recorded, not gated.
         res.load.before = readLoad();
         // RC-63: a complete record on the tip's key replaces the before-suite; one hit in 4 runs it live anyway.
-        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (files) => vitest('fenced', frontend, files), (report) => vitestFiles(report, frontend, testTimeout), id);
+        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (files) => (files.length > SLOT_RERUN_FILES ? slotted('fenced', () => vitest('fenced', frontend, files)) : vitest('fenced', frontend, files)), (report) => vitestFiles(report, frontend, testTimeout), id);
         // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
         const tipRed = redFiles(expected);
         res.failures.before = failuresOf(expected);
         const docsBefore = failingDocChecks(run('check-docs-before', frontend, ['run', 'check:docs']));
         if (plan.incomingTests.length) {
-            const incoming = vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']);
+            const incoming = slotted('incoming', () => vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']));
             for (const p of plan.incomingTests) {
                 if (incoming[p]) expected[p] = incoming[p];
                 else delete expected[p];
@@ -5081,55 +5240,73 @@ async function directRun(idArg) {
         // RC-57: vitest the only red gate, its red files run alone once, at the same engine and npm. Each
         // must be present, with no failure, not red at import, and as many tests as expected; then the gate is green.
         // RC-61: when the load at the start or the end of the after-suite was above MAX_LOAD, the rerun
-        // first waits, still holding the RC-56 tree lock, for the load to fall to the plan's maxLoad,
-        // polling up to waitMinutes; a wait that runs out reruns nothing and the gate stays red.
+        // first waits, still holding the RC-56 tree lock, polling up to waitMinutes; a wait that runs out
+        // reruns nothing and the gate stays red. RC-67: it waits holding the suite slot, and ends when the
+        // other load is gone: no lane gate running (gateReader) and the load net of the share the last
+        // finished suite still holds (suiteResidual) at most the plan's maxLoad.
         const vitestGate = res.gates.find((g) => g.name === 'vitest');
         if (vitestGate && !vitestGate.ok && rerunCandidates.length && res.gates.every((g) => g.ok || g === vitestGate)) {
             const policy = { maxLoad: LOAD_RERUN_MAX, waitMinutes: LOAD_RERUN_WAIT, ...(plan.rerunPolicy || {}) };
             const sampled = [res.load.afterStart, res.load.afterEnd].filter((x) => x !== null);
             const rr = {
                 files: rerunCandidates, deferred: sampled.some((x) => x > MAX_LOAD), maxLoad: policy.maxLoad, waitMinutes: policy.waitMinutes,
-                load: { afterStart: res.load.afterStart, afterEnd: res.load.afterEnd, atRerun: null, last: null }, waitedSeconds: 0, lock: 'held', outcome: null,
+                load: { afterStart: res.load.afterStart, afterEnd: res.load.afterEnd, atRerun: null, last: null, residual: null }, gates: null,
+                waitedSeconds: 0, lock: 'held', slot: null, outcome: null,
             };
             res.rerun = rr;
-            if (rr.deferred) {
-                console.log(JSON.stringify({ type: 'system', subtype: 'rerun-wait', prompt_id: id, files: rr.files, load: rr.load, max_load: rr.maxLoad, wait_minutes: rr.waitMinutes, lock: 'held' }));
-                const pollMs = Number(process.env.LANE_RUN_RERUN_POLL_MS) || LOAD_RERUN_POLL_MS;
-                const t0 = Date.now();
-                const cap = policy.waitMinutes * 60000;
-                for (;;) {
-                    const now = readLoad();
-                    rr.load.last = now;
-                    rr.waitedSeconds = Math.round((Date.now() - t0) / 1000);
-                    if (now !== null && now <= policy.maxLoad) {
-                        rr.load.atRerun = now;
-                        break;
-                    }
-                    const left = cap - (Date.now() - t0);
-                    if (left <= 0) {
-                        rr.outcome = 'wait ran out';
-                        break;
-                    }
-                    await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
+            let slot = null;
+            try {
+                if (rr.deferred || rerunCandidates.length > SLOT_RERUN_FILES) {
+                    slot = takeSuiteSlot(id, plan.top, 'rerun');
+                    if (slot.wait) res.slot.waits.push(slot.wait);
+                    rr.slot = 'held';
                 }
-            } else {
-                rr.load.atRerun = readLoad();
-                rr.load.last = rr.load.atRerun;
-            }
-            const waited = rr.deferred ? ' after ' + rr.waitedSeconds + ' s waiting for the load, ' + rr.load.afterStart + '/' + rr.load.afterEnd + ' during the after-suite, under the tree lock' : '';
-            if (rr.outcome === 'wait ran out') {
-                vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' not run, the load still ' + rr.load.last + ' above ' + rr.maxLoad + waited + ' (cap ' + rr.waitMinutes + ' min)';
-            } else {
-                const alone = vitest('rerun', frontend, rerunCandidates);
-                rerunRun = { alone, expected, report: join(f.dir, 'vitest-rerun.json'), loadStart: rr.load.atRerun, loadEnd: readLoad.peek() };
-                res.failures.rerun = failuresOf(alone);
-                const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
-                    (!expected[k] || expected[k].tests === alone[k].tests));
-                rr.outcome = green ? 'green' : 'red';
-                if (green) {
-                    vitestGate.ok = true;
-                    vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' green alone';
-                } else vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' still red alone';
+                if (rr.deferred) {
+                    console.log(JSON.stringify({ type: 'system', subtype: 'rerun-wait', prompt_id: id, files: rr.files, load: rr.load, max_load: rr.maxLoad, wait_minutes: rr.waitMinutes, lock: 'held', slot: 'held' }));
+                    const pollMs = Number(process.env.LANE_RUN_RERUN_POLL_MS) || LOAD_RERUN_POLL_MS;
+                    const gates = gateReader();
+                    const t0 = Date.now();
+                    const cap = policy.waitMinutes * 60000;
+                    for (;;) {
+                        const now = readLoad();
+                        const others = gates();
+                        const residual = suiteResidual();
+                        rr.load.last = now;
+                        rr.load.residual = residual;
+                        rr.gates = others;
+                        rr.waitedSeconds = Math.round((Date.now() - t0) / 1000);
+                        if (now !== null && others === 0 && now - residual <= policy.maxLoad) {
+                            rr.load.atRerun = now;
+                            break;
+                        }
+                        const left = cap - (Date.now() - t0);
+                        if (left <= 0) {
+                            rr.outcome = 'wait ran out';
+                            break;
+                        }
+                        await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
+                    }
+                } else {
+                    rr.load.atRerun = readLoad();
+                    rr.load.last = rr.load.atRerun;
+                }
+                const waited = rr.deferred ? ' after ' + rr.waitedSeconds + ' s waiting for the load, ' + rr.load.afterStart + '/' + rr.load.afterEnd + ' during the after-suite, under the tree lock and the suite slot' : '';
+                if (rr.outcome === 'wait ran out') {
+                    vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' not run, the load still ' + rr.load.last + ' (' + rr.load.residual + ' of it the last suite\'s, ' + rr.gates + ' lane gates running) above ' + rr.maxLoad + waited + ' (cap ' + rr.waitMinutes + ' min)';
+                } else {
+                    const alone = vitest('rerun', frontend, rerunCandidates);
+                    rerunRun = { alone, expected, report: join(f.dir, 'vitest-rerun.json'), loadStart: rr.load.atRerun, loadEnd: readLoad.peek() };
+                    res.failures.rerun = failuresOf(alone);
+                    const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
+                        (!expected[k] || expected[k].tests === alone[k].tests));
+                    rr.outcome = green ? 'green' : 'red';
+                    if (green) {
+                        vitestGate.ok = true;
+                        vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' green alone';
+                    } else vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' still red alone';
+                }
+            } finally {
+                if (slot) slot.release(readLoad.peek());
             }
         }
         afterRecord.finish(id, join(f.dir, 'vitest-after.json'), afterFiles, rerunRun);
@@ -5197,8 +5374,9 @@ async function directRun(idArg) {
         ...(res.before && res.before.warning ? [res.before.warning + '.'] : []),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
-        ...(res.rerun && res.rerun.deferred ? ['Rerun deferred under the RC-56 tree lock: load ' + res.rerun.load.afterStart + '/' + res.rerun.load.afterEnd +
-            ' during the after-suite, above ' + MAX_LOAD + '; waited ' + res.rerun.waitedSeconds + ' s for ' + res.rerun.maxLoad + ' or less (cap ' + res.rerun.waitMinutes + ' min); ' +
+        ...(res.slot && res.slot.waits.length ? ['Suite slot (RC-67): waited ' + res.slot.waits.map((w) => w.seconds + ' s before the ' + w.suite + '-suite for ' + w.holder).join(', ') + '.'] : []),
+        ...(res.rerun && res.rerun.deferred ? ['Rerun deferred under the RC-56 tree lock and the suite slot: load ' + res.rerun.load.afterStart + '/' + res.rerun.load.afterEnd +
+            ' during the after-suite, above ' + MAX_LOAD + '; waited ' + res.rerun.waitedSeconds + ' s for no lane gate running and ' + res.rerun.maxLoad + ' or less net of the last suite\'s share (cap ' + res.rerun.waitMinutes + ' min); ' +
             (res.rerun.outcome === 'wait ran out' ? 'the wait ran out at load ' + res.rerun.load.last + ', nothing rerun.' : 'rerun at load ' + res.rerun.load.atRerun + ', ' + res.rerun.outcome + '.')] : []),
         ...(rerunGreenFiles(res.rerun).length ? ['Rerun alone, green: ' + rerunGreenFiles(res.rerun).join(', ') + '.'] : []),
         ...(res.rotation ? ['Rotation: ' + (res.rotation.state === 'rotated' ? 'the prompt log rotated in ' + res.rotation.commit.slice(0, 9) : 'refused, the merge stays: ' + res.rotation.reason) + '.'] : []),
