@@ -1098,8 +1098,18 @@ function recognizeIn(mm: TextMetamodel, ctx: RecordContext, bracketed: boolean):
         const c = byCls.get(cls);
         return c ? classFeatures(mm, c).filter(f => !isNameFeature(f)) : [];
     };
+    // P-2026-12-14-1858: the search tries one draft many times over (an edit that sets what the draft already holds, the
+    // same edit at the next step), and the forward text is nearly all its cost: computed once per draft of this search.
+    // The key keeps an undefined field apart from an absent one, so equal keys are drafts equal field for field.
+    const forwards = new Map<string, Ruled | undefined>();
+    const draftKey = (d: Draft): string => JSON.stringify(d, (_k, v: unknown) => (v === undefined ? '\u0000undefined' : v));
     const fwd = (d: Draft): Ruled | undefined => {
-        try { return ruled(forwardEbnf(mm, tidy(d) as SyntaxAnnotations, print)); } catch { return undefined; }
+        const k = draftKey(d);
+        if (forwards.has(k)) return forwards.get(k);
+        let o: Ruled | undefined;
+        try { o = ruled(forwardEbnf(mm, tidy(d) as SyntaxAnnotations, print)); } catch { o = undefined; }
+        forwards.set(k, o);
+        return o;
     };
     const same = (o: Ruled | undefined): boolean => !!o && o.whole === target.whole;
     const prefix = (a: string, b: string): number => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };

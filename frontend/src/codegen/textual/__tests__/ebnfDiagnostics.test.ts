@@ -11,6 +11,17 @@ import { ebnfTokens, parseEbnf } from '../ebnfParse';
 import type { TextMetamodel } from '../metamodel';
 import { fixtures, underStyles } from './ebnfFixtures';
 
+/**
+ * The inverse of a text, computed once per file and copied on each call (P-2026-12-14-1858): its record search is the
+ * slow part of these tests, and they read the same texts many times over.
+ */
+const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
+const inverseOf = (text: string): ReturnType<typeof inverseEbnf> => {
+    let r = inverses.get(text);
+    if (!r) inverses.set(text, (r = inverseEbnf(text)));
+    return structuredClone(r);
+};
+
 /** The Tiny grammar as Alfonso typed it (version A): postfix `*`. */
 const TINY_A = `Program  ::= "program" ID "{" VarDecl* Block "}" ;
 VarDecl  ::= "var" ID ":" Type [ "=" INT ] ";" ;
@@ -80,14 +91,14 @@ const SHAPES: TextMetamodel = { classes: [
     { name: 'Shape', isAbstract: true, attributes: [{ name: 'name', type: 'EString' }] },
 ], enumerations: [] };
 
-const roundtrips = (text: string): string[] => inverseEbnf(text).issues.filter(i => i.code === 'roundtrip').map(i => `${i.line}:${i.column} ${i.message}`);
+const roundtrips = (text: string): string[] => inverseOf(text).issues.filter(i => i.code === 'roundtrip').map(i => `${i.line}:${i.column} ${i.message}`);
 
 describe('EBNF import: A1 compares token sequences, blind to layout', () => {
     it('a forward text in another layout raises no A1', () => {
         const text = forwardEbnf(SHAPES, null);
         expect(relaid(text)).not.toBe(text);
         expect(relaid(text)).toContain('[ name = NAME ]');
-        expect(inverseEbnf(relaid(text)).issues).toEqual([]);
+        expect(inverseOf(relaid(text)).issues).toEqual([]);
     });
     it('every fixture, under every record and style, relaid: no A1 and the record of the forward text', { timeout: 300_000 }, async () => {
         const misses: string[] = [];
@@ -95,9 +106,9 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
             for (const [rn, r] of [['none', null] as const, ...f.records]) {
                 for (const [sn, rec] of underStyles(r)) {
                     const text = forwardEbnf(f.mm, rec);
-                    const plain = inverseEbnf(text);
+                    const plain = inverseOf(text);
                     if (plain.issues.some(i => i.code === 'roundtrip')) continue;
-                    const other = inverseEbnf(relaid(text));
+                    const other = inverseOf(relaid(text));
                     const rt = other.issues.filter(i => i.code === 'roundtrip');
                     if (rt.length || JSON.stringify(other.record) !== JSON.stringify(plain.record)) misses.push(`${f.name} / ${rn} / ${sn}: ${JSON.stringify(rt)}`);
                 }
@@ -111,7 +122,7 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
         expect(roundtrips(text)).toEqual(['1:21 no record of the catalog styles prints this text; the forward text has `Circle` here instead (A1)']);
     });
     it('Tiny version B: ID and EXPR named once each where they first stand, Type and Stmt unsuffixed, A1 at the missing Model rule', () => {
-        expect(inverseEbnf(TINY_B).issues.map(i => `${i.code}@${i.line}:${i.column} ${i.message}`)).toEqual([
+        expect(inverseOf(TINY_B).issues.map(i => `${i.code}@${i.line}:${i.column} ${i.message}`)).toEqual([
             'shape@1:24 ID is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
             'shape@8:32 EXPR is defined by no rule of the text and is not a terminal of the dialect (NAME, INT, FLOAT, BOOL, STRING, REF)',
             'choice-unsuffixed@3:1 `Type` chooses among rules (BoolType, RangeType), so its name ends in `_`: rename the rule to `Type_` and use `Type_` where one of them can appear (R-TXT-116)',
@@ -120,11 +131,11 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
         ]);
     });
     it('Tiny version A: a rule the parser refused still defines its name', () => {
-        const shapes = inverseEbnf(TINY_A).issues.filter(i => i.code === 'shape').map(i => i.message.split(' ')[0]);
+        const shapes = inverseOf(TINY_A).issues.filter(i => i.code === 'shape').map(i => i.message.split(' ')[0]);
         expect(shapes).toEqual(['ID', 'EXPR']);
     });
     it('an assigned name no rule defines is reported once, as the feature\'s', () => {
-        const shapes = inverseEbnf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" ["x" x=Nowhere] "}" ;\n').issues.filter(i => i.code === 'shape');
+        const shapes = inverseOf('Model ::= {A} ;\nA ::= "A" [name=NAME] "{" ["x" x=Nowhere] "}" ;\n').issues.filter(i => i.code === 'shape');
         expect(shapes.map(i => i.message)).toEqual(['x: the rule Nowhere is not defined']);
     });
 });
@@ -135,7 +146,7 @@ describe('EBNF import: A1 compares token sequences, blind to layout', () => {
  * R-TXT-117 (P-2026-12-12-0035): so is an alias, a choice of one rule (V1, `choice-unsuffixed`), and an expression
  * rule (V2, `expr-unsuffixed`).
  */
-const suffixIssues = (text: string): string[] => inverseEbnf(text).issues
+const suffixIssues = (text: string): string[] => inverseOf(text).issues
     .filter(i => i.code === 'choice-suffix' || i.code === 'choice-unsuffixed' || i.code === 'expr-unsuffixed')
     .map(i => `${i.code}@${i.line}:${i.column} ${i.message}`);
 
@@ -152,7 +163,7 @@ describe('EBNF import: the suffix `_` means a choice rule (R-TXT-116)', () => {
         expect(suffixIssues('Model ::= {Foo_} ;\nFoo_ ::= "a" x=INT\n     | "b" ;\n').map(m => m.split(' ')[0])).toEqual(['choice-suffix@2:1']);
     });
     it('U1 is a blocking error, as the parser\'s are: the import refuses on any code but shape and roundtrip', () => {
-        const codes = inverseEbnf('Model ::= {Foo_} ;\nFoo_  ::= "foo" x=INT ;\n').issues.map(i => i.code);
+        const codes = inverseOf('Model ::= {Foo_} ;\nFoo_  ::= "foo" x=INT ;\n').issues.map(i => i.code);
         expect(codes.some(c => c !== 'shape' && c !== 'roundtrip')).toBe(true);
     });
     it('the legal forms: a choice of rules, of one rule, of none, and a concrete class with concrete heirs', () => {
@@ -199,7 +210,7 @@ describe('EBNF import: the suffix `_` means a choice rule (R-TXT-116)', () => {
     it('V2: any other unsuffixed rule over several lines, and V2 is a blocking error', () => {
         const text = 'Model ::= {P} ;\nP ::= "p" f=Foo ;\nFoo ::= "a" x=INT\n    | "b" ;\n';
         expect(suffixIssues(text).map(m => m.split(' ')[0])).toEqual(['expr-unsuffixed@3:1']);
-        expect(inverseEbnf(text).issues.map(i => i.code).some(c => c !== 'shape' && c !== 'roundtrip')).toBe(true);
+        expect(inverseOf(text).issues.map(i => i.code).some(c => c !== 'shape' && c !== 'roundtrip')).toBe(true);
     });
     it('out of V2: the Model rule over several lines, a cascade primary over several lines, a single-line rule', () => {
         expect(suffixIssues('Model ::= {A}\n        | {B} ;\nA ::= "a" x=INT ;\nB ::= "b" y=INT ;\n')).toEqual([]);
