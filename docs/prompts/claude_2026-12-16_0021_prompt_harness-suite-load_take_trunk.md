@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-16-0021
 Chat: C-2026-12-13-1850
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-13-1850)
 Lane: full (merge of the trunk into the branch; 2 conflicts: `docs/decisions.md`, `docs/log-inbox/harness.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane harness-suite-load · 0b1255c0e · verifica visiva passata 2026-12-16 (no visual surface: harness-only branch (lane-run.mjs, scripts tests, docs); gates green on the merged branch tree)
 
 Worktree: `/Users/alfonso/jjodel-w-suiteload`, branch `harness-suite-load`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-suiteload`, branch `harness-suite-load`, `git log -1` is the commit that adds this file (its parent `a60205981`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-16-0021 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
