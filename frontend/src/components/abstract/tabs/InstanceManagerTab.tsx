@@ -133,6 +133,8 @@ import {
 import { entityLetter } from '../../../common/entityMeta';
 import { saveProjectWithFeedback } from '../../../common/libraries/saveProject';
 import { DATA_MANAGER_VIEWPOINT_ID, LProject, U } from '../../../joiner';
+import { JjodelEvents } from '../../../events/registry';
+import { takeManagerReveal, type ManagerRevealDetail } from './managerReveal';
 import { paletteAttr } from '../../../jjform';
 import './instanceManagerTab.scss';
 
@@ -1960,6 +1962,49 @@ export function InstanceManagerTab({ modelid }: InstanceManagerTabProps) {
         const best = mostPopulatedClassId(classes, counts);
         if (best) setSelectedClassId(best);
     }, [classes, counts, selectedClassId]);
+
+    // #240: «show this object», from a double-click on its canvas node. Declared AFTER the
+    // resting-state effect so that, on a mount with a pending request, its class wins over
+    // the most populated one. The collection becomes the object's metaclass with filters
+    // cleared (a query could hide the row), and the page follows once `visible` has it.
+    const [revealPageFor, setRevealPageFor] = useState<string | null>(null);
+    const idlookupRef = useRef(idlookup);
+    idlookupRef.current = idlookup;
+    useEffect(() => {
+        const reveal = (objectId: string | null) => {
+            const lookup = idlookupRef.current;
+            const d = objectId ? lookup?.[objectId] : null;
+            if (!objectId || d?.className !== 'DObject' || modelIdOfObject(lookup, objectId) !== modelid) return;
+            if (typeof d.instanceof === 'string') setSelectedClassId(d.instanceof);
+            setSelectedObjectId(objectId);
+            setAlsoSelected([]);
+            setBulkTouched({});
+            setNav(null);
+            setMenuFor(null);
+            setQuery('');
+            setSegment('');
+            setPage(1);
+            setRevealPageFor(objectId);
+        };
+        reveal(takeManagerReveal(modelid));
+        const onReveal = (e: Event) => {
+            if ((e as CustomEvent<ManagerRevealDetail>).detail?.modelId !== modelid) return;
+            reveal(takeManagerReveal(modelid));
+        };
+        window.addEventListener(JjodelEvents.MANAGER_REVEAL, onReveal);
+        return () => window.removeEventListener(JjodelEvents.MANAGER_REVEAL, onReveal);
+    }, [modelid]);
+
+    // The page of the revealed row, once the table lists the object's collection. A row
+    // that never appears (an uninstantiable class, say) leaves the request standing until
+    // the next reveal replaces it; the form shows the object either way through `subjectId`.
+    useEffect(() => {
+        if (!revealPageFor) return;
+        const at = visible.findIndex(r => r.id === revealPageFor);
+        if (at < 0) return;
+        setPage(Math.floor(at / PAGE_SIZE) + 1);
+        setRevealPageFor(null);
+    }, [revealPageFor, visible]);
 
     /** Quante istanze ha il modello, tutte le metaclassi insieme. Distingue
      *  «modello vuoto» — l'unico empty state possibile — da «collezione vuota»,

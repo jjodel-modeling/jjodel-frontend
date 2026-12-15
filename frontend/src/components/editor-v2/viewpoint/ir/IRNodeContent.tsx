@@ -210,6 +210,13 @@ export interface IRNodeContentProps {
      * handed over by the host from the node data. Absent = every outside label on its declared side, as before.
      */
     labelAnchors?: Partial<Record<LabelAnchor, LabelAnchor>>;
+    /**
+     * Whether the canvas node is selected (#240), handed over by the host. Present, the name label
+     * renames on a click of the already-selected node and leaves double-click to the host, which
+     * opens the Data manager on the object. Absent = the name label renames on double-click, as in
+     * the authoring preview, which has no manager to open.
+     */
+    selected?: boolean;
 }
 
 /** The four sides an outside label's anchor can name. */
@@ -293,7 +300,7 @@ function ExpressionLabel({ text, caption, className, style }: { text: string; ca
     );
 }
 
-function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature, renderRowValue, collapsed = false, colorOverride, barOrientation, labelAnchors }: IRNodeContentProps) {
+function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature, renderRowValue, collapsed = false, colorOverride, barOrientation, labelAnchors, selected }: IRNodeContentProps) {
     const form = resolveNodeForm(compiled, readCtx, objectId, collapsed);
     // A collapsed fill that resolves empty (a conditional with no match) falls back to the
     // expanded fill, the same convention as an empty fill falling back to the box colour.
@@ -310,6 +317,14 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
     // Singleton select (R-SGL-4). Disjoint from editingRow by construction: a reference row is
     // never `editableValue` (that stays `kind === 'A'`), so the two can never be open together.
     const [selectingRow, setSelectingRow] = useState<SelectingRowState | null>(null);
+    // #240: the click-to-rename of the name label waits out a possible second click, so a
+    // double-click reaches the host instead of landing in the input the first click opened.
+    const renameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelPendingRename = () => {
+        if (renameTimer.current) clearTimeout(renameTimer.current);
+        renameTimer.current = null;
+    };
+    useLayoutEffect(() => () => { if (renameTimer.current) clearTimeout(renameTimer.current); }, []);
     // Null outside a provider — the authoring preview mounts this component without one.
     const editorCtx = useEditorContextSafe();
 
@@ -814,12 +829,23 @@ function IRNodeContent({ compiled, objectId, vertexId, readCtx, onInspectFeature
                 return (
                     <span
                         key={`label_${i}`}
-                        className={`ir-label ir-label--${position}${anchorClass}`}
+                        // `ir-label--edits-feature` marks a label whose double-click is its own
+                        // (it edits an attribute), so the host does not open the manager on it.
+                        className={`ir-label ir-label--${position}${anchorClass}${!l.editsName && editsFeature ? ' ir-label--edits-feature' : ''}`}
                         style={overText(resolveTextStyle(l.style, readCtx, objectId), position)}
-                        onDoubleClick={l.editsName ? () => {
+                        onClick={l.editsName && selected !== undefined ? (e) => {
+                            cancelPendingRename();
+                            if (!selected || e.detail > 1) return;
+                            renameTimer.current = setTimeout(() => {
+                                renameTimer.current = null;
+                                setEditingLabel(i);
+                                setEditValue(readCtx.getName(objectId) ?? '');
+                            }, 300);
+                        } : undefined}
+                        onDoubleClick={l.editsName ? (selected !== undefined ? undefined : () => {
                             setEditingLabel(i);
                             setEditValue(readCtx.getName(objectId) ?? '');
-                        } : editsFeature ? () => {
+                        }) : editsFeature ? () => {
                             // The slot decides at the gesture, as openRowSelect does: a view can
                             // apply to classes where the feature is not a single string attribute.
                             const info = labelFeatureInfoOf((store.getState() as any).idlookup, objectId, editsFeature);

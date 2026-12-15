@@ -113,6 +113,10 @@ export const JjodelEvents = {
   // open, reveals and highlights the line of the element (its feature's item when there is one) without moving the
   // caret. detail: { modelId: string; elementId: string; featureName?: string }.
   TEXTUAL_REVEAL: 'jjodel:textual-reveal',
+  // #240. Show one object in the Data manager of its model: an open manager tab selects it at once, a manager
+  // mounting later takes it from the pending slot (components/abstract/tabs/managerReveal.ts).
+  // detail: { modelId: string; objectId: string }.
+  MANAGER_REVEAL: 'jjodel:manager-reveal',
 } as const;
 
 // ─── JjScript ───────────────────────────────────────────────────
