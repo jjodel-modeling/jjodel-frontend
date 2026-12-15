@@ -467,3 +467,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Measured on 7 throwaway `claude -p` runs in /tmp and 849 lane sessions: root `CLAUDE.md` 17.6k tokens per call (not 11.8k), 14.5% of 30-day context tokens; compact fixed prefix 41.8k; connectors a 6.2k block from call 2 in 71% of starts, 0 MCP calls in 30 days; `disableClaudeAiConnectors` removes it. Split outline ~14k B. Five questions in report §9.
 **Prompt document name**: 2026-12-15 23:45
+
+## 2026-12-16 — docs: root CLAUDE.md split, 44.9k to 18.5k bytes (P-2026-12-15-2345)
+**Prompt**: `claude_2026-12-15_2345_prompt_harness_fixed_prefix_phase1.md`, Phase 2 on the chat's GO (RC-25): split the root `CLAUDE.md` per §4 of the discovery report, format block and self-assessment to `docs/PROTOCOL.md` P9 with the `log-entry` skill and check A, the §6 ablation, decision row RC-69. Continued after a context ceiling.
+**Files touched**: `3ad7df14f` (16 files: split into `docs/PROTOCOL.md`, `docs/harness/evidence-rules.md`, `docs/lir/README.md`, `docs/CODEBASE-MAP.md`, `docs/harness/claude-md-map.md`, `docs/harness/rule-triggers.json`, nested `frontend/src/{,jjel/,jjtl/,services/ai/}CLAUDE.md` and their `AGENTS.md`, two skills), `156e1ad7f` (`check-docs.ts`, `checkDocs.test.ts`, two skills), `1fe2429c4` (`CLAUDE.md`, `AGENTS.md`, `docs/PROTOCOL.md`, `claude-md-map.md`), `cb500d180` (RC-67 to RC-69 in the two gate files), `52508003d` (RC-69 citations, `docs/decisions.md`, `claude-md-map.md`), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. check:agents, check:triggers, check:scripts, typecheck:scripts exit 0; check:docs A PASS, B red with the same 12 inherited errors; `vitest run scripts` 50 files, 1571 passed at `1fe2429c4`; ablation 12 of 12 pass on both arms.
+**Out-of-scope changes**: yes. Over five files (Rule 19 lifted by the GO), four commits instead of two (bash-guard refuses docs and code in one commit, P13), row RC-69 not RC-66 (taken).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Ablation, compact profile, base `d197f98e2` against `1fe2429c4`, 2 runs x 3 prompts: first-call context 41.8k to 31.6k tokens, minus 10 250 on every prompt (expected 11-13k). Critical-zone trigger compared mechanically: same 6 files, 3 tokens, 11 paths. Per section destination and the script lines citing root sections: `docs/harness/claude-md-map.md`.
+**Prompt document name**: 2026-12-15 23:45
