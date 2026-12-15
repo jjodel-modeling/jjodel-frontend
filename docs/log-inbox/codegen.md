@@ -536,3 +536,22 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list: requiredParts.test.ts (pinned tiny4's old text via the fixture). Check limited to repetitions: on lists it fired on 21 generated models below bound (stop rule); empty 1..* list left open in R-TXT-119. 11086 models, 3732 clean, 0 fire. Measured on node 26.8.1: requiredRepeats.test.ts has 4 reds on node 22.23.3 before and after (engine-dependent generator, P-2026-12-13-1210). Sweep green but ebnfInverse seed 133, red on the base too.
 **Prompt document name**: 2026-12-13 19:42
+
+## 2026-12-15 — perf(codegen): the slow textual tests made light (P-2026-12-14-1858)
+**Prompt**: `P-2026-12-14-1858`, four textual test files that time out under load (`ebnfDelta`, `ebnfDiagnostics`, `lowerBound`, `requiredParts`): measure, make them light, timeouts only where earned. Amended 2026-12-15: measure at any load, old and new back to back.
+**Files touched**: `docs/discovery/discovery_2026-12-14_textual_slow_tests.md` and its index sidecar (`9aa234356`); `frontend/src/codegen/textual/ebnfInverse.ts` (`a5e1c9ff8`); `ebnfDelta.test.ts` (`b6676499d`), `ebnfDiagnostics.test.ts` (`487a80142`), `lowerBound.test.ts` (`4740272c5`), `requiredParts.test.ts` (`73d83f01b`); `docs/decisions.md` R-TXT-120 (`7315cd66f`)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (eight files, all named by the prompt's DOVE and commit list; `ebnfInverse.ts` under its production-code clause)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Back to back, load 3 to 6: the four files together 142 s -> 46 s wall (334 -> 94 s summed), 94/94 tests, names diff empty. Per-file memo of inverseEbnf plus a memo of fwd in recognizeIn (92% of inverseEbnf, R-TXT-120 provisional). No timeout added: slowest new test 3.5 s idle-equivalent (measured / (1 + load/8)). Gate: typecheck 0; textual+opsem red only on requiredRepeats, red on the tip too (ticket below).
+**Prompt document name**: 2026-12-14 18:58
+
+## 2026-12-15 — ticket: requiredRepeats.test.ts red on the tip, corpus counts moved
+**Ticket**: Five tests of `frontend/src/codegen/textual/__tests__/requiredRepeats.test.ts` fail on `07d3f728a` with the HEAD `ebnfInverse.ts`, same numbers after R-TXT-120: rewritten 76 vs 81, seeds 65 vs 70 (`:515`), Pascal terminator repetitions 0 vs 2 (`:529`), models 10546/3566 vs 11086/3732. The counts pinned by slices 2 to 4 no longer match the corpus.
+**Priority**: high
+**Found in**: P-2026-12-14-1858
+**Detail**: docs/discovery/discovery_2026-12-14_textual_slow_tests.md
