@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-15-1430
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito
 Lane: full (harness scripts, a git hook, governance docs; short discovery inside the lane)
 Front: harness
 Depends: P-2026-12-15-1350 (report `docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md`, commit 49b3d1d on harness-cost-reanalysis; read §2d, §2e, §3a, §3c, levers 2 and 5 with `git show 49b3d1d:<path>` if it is not on your tree yet)
