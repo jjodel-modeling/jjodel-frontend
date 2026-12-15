@@ -569,3 +569,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list by name: ebnfDiagnostics.test.ts (the tests the prompt asks for). Corpus 669 texts, 0 new errors, control fired. Code written before its tests, after the probe. Choice-shaped bodies excluded (Tiny B's Type and Stmt alternatives). Every group binding blocks until R-TXT-121 lands. requiredRepeats 5 reds equal on HEAD's ebnfInverse.ts; 19 timeouts under load green on rerun.
 **Prompt document name**: 2026-12-15 10:25
+
+## 2026-12-15 — merge: ebnf-silent-drop into alfonso-frontend-jjtl, rows renumbered R-TXT-121..127 (P-2026-12-15-1122)
+**Prompt**: `claude_2026-12-15_1122_prompt_merge_ebnf-silent-drop.md`: merge d8dcdb31f with --no-ff, renumber the branch's R-TXT-120..126 to 121..127 keeping the trunk's R-TXT-120, keep both sides of the ebnfDiagnostics test and the inbox, close P-2026-12-15-1025's Status, gates.
+**Files touched**: merge `ee111a4b4`: `docs/decisions.md`, `docs/log-inbox/codegen.md`, `frontend/src/codegen/textual/__tests__/ebnfDiagnostics.test.ts`, `frontend/src/codegen/textual/ebnfInverse.ts` (renumbered comments and messages), `docs/prompts/claude_2026-12-15_1025_prompt_ebnf_silent_drop_and_rows.md` (Status, renumber line); this inbox and this prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Three conflicts as measured, none else. parseRows: 1070 rows (trunk 1063 + 7), R-TXT-120..127 once each, R-TXT-128 absent. Branch test cases moved to the trunk's inverseOf. Gates: typecheck 0; textual+opsem 2180 passed, the 5 requiredRepeats failures of the ticket with its numbers, no timeout; build 0. check:docs B red on entries of claude-code-log.md, maintenance.md, simulation.md, not touched here. Tip had moved by docs-only ded7b1e36, accepted. Rollback tag pre-ebnf-silent-drop.
+**Prompt document name**: 2026-12-15 11:22

@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-15-1122
 Chat: C-2026-12-14-1317
 Front: codegen
 Lane: full (merge; three conflicts measured and a register number collision)
-Status: da eseguire
+Status: eseguito 2026-12-15 · lane full · ee111a4b4 · verifica visiva non applicabile · log entry in docs/log-inbox/codegen.md
 Request: none (chat C-2026-12-14-1317 runs in a cloud session whose claude.ai URL is not known to it)
 Authorization: Alfonso, chat C-2026-12-14-1317, 2026-12-15 10:23 («ok alle raccomandazioni in /lane auto»), which ratified R-TXT-121 and the rows of the discovery P-2026-12-14-1850, and the standing plan of that /lane auto to merge them.
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
