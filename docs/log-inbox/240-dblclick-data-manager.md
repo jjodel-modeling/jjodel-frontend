@@ -1,0 +1,12 @@
+## 2026-12-15 — feat(#240): double-click on an M1 node opens its Data manager page
+**Prompt**: issue #240 — in an M1 model, double-clicking a node (not on an attribute) opens the Data manager on that object; single click keeps selecting. Follow-up in chat: cover viewpoint (IR) nodes too, with the name label's rename moved to a click on the selected node
+**Files touched**: `src/components/editor-v2/nodes/ObjectNode.tsx` (double-click on native and IR nodes opens the manager; header rename behind a 300 ms delayed click on a selected node), `src/components/editor-v2/viewpoint/ir/IRNodeContent.tsx` (optional `selected` prop; with it the name label renames on a delayed click and leaves double-click to the host; `ir-label--edits-feature` marks attribute labels), `src/components/abstract/tabs/managerReveal.ts` (new: pending-reveal slot + event), `src/components/abstract/tabs/InstanceManagerTab.tsx` (consumes the reveal on mount and on event: metaclass, object, page), `src/events/registry.ts` (`MANAGER_REVEAL`), this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no — typecheck exit 0, build exit 0 (chunk-size warning only); vitest on abstract/tabs, nodes, viewpoint/ir and dataManagerPicker: 2184 passed, 3 files red only for the absent Chromium binary (irCollapsedRender, irSelectionRing, irOmitSelfEdit)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato (Library template. Structured syntax: dblclick Luca opens the manager on Member/Luca, dblclick Book_1 with the tab open switches it, single click selects only, click on a selected header renames, dblclick on a value cell edits inline. Library viewpoint: dblclick Emma opens Book/Book_1, dblclick Luca with the tab open switches to Member/Luca, single click selects only, click on a selected label renames)
+**Notes**: IR compartments, attribute labels and buttons keep their own double-click (excluded by selector in ObjectNode); not exercised in the app, the Library viewpoint has label-only nodes, and irOmitSelfEdit needs Chromium. The authoring preview passes no `selected`, so its label keeps double-click rename. DockManager is imported dynamically in ObjectNode (static import broke 6 node suites' `joiner` mock). Dev only: after an HMR update of registry.ts a reload is needed.
+**Prompt document name**: — (user in chat: «Retrieve issue #240 and implement the feature», «Cover IR nodes too»)
