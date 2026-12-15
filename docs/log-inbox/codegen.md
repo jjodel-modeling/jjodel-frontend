@@ -582,3 +582,18 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Three conflicts as measured, none else. parseRows: 1070 rows (trunk 1063 + 7), R-TXT-120..127 once each, R-TXT-128 absent. Branch test cases moved to the trunk's inverseOf. Gates: typecheck 0; textual+opsem 2180 passed, the 5 requiredRepeats failures of the ticket with its numbers, no timeout; build 0. check:docs B red on entries of claude-code-log.md, maintenance.md, simulation.md, not touched here. Tip had moved by docs-only ded7b1e36, accepted. Rollback tag pre-ebnf-silent-drop.
 **Prompt document name**: 2026-12-15 11:22
+
+## 2026-12-15 — feat(codegen): EBNF group binding, plural table, default names, shorter print (P-2026-12-15-1235)
+**Prompt**: `claude_2026-12-15_1235_prompt_ebnf_default_names_impl.md`: implement R-TXT-121 (group binding of one value on input), R-TXT-125 (frozen plural table), R-TXT-123 (a bare non-terminal binds its default feature name), R-TXT-124 (the print omits a binding its read gives back), one slice per commit, in `src/codegen/textual`.
+**Files touched**: `939c1cdee` ebnfInverse.ts, ebnfDiagnostics.test.ts; `c06ab5336` pluralTable.ts (new), pluralTable.test.ts (new); `12afcc9a4` ebnfInverse.ts, pluralTable.ts, defaultNames.test.ts (new), ebnfDiagnostics.test.ts; `59376a5a3` concreteGrammar.ts, ebnfInverse.ts, and the tests annotations, blockTokens, cascade, defaultNames, ebnfParse, portLine, requiredParts, requiredRepeats, textual; this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (15 files, above five, all inside `frontend/src/codegen/textual/` as the prompt's DOVE names; listed in Files touched)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Acceptance on 1353 texts: metamodel equal 1353/1353, no change; 674 print pairs, 437 bindings dropped (opsem 16, fixtures 421, seeds 0), bindings-stripped diff empty 674/674. Record equal 1347/1353: expr and tiny2 unbracketed print read the root prefix back as classCase lower, identical at 12afcc9a4, pre-existing. Gates: typecheck 0; textual+opsem 2197 passed, only the 5 known requiredRepeats reds, same values; build 0. Session cut twice at the context ceiling.
+**Prompt document name**: 2026-12-15 12:35
+
+**Ticket** (residues, outside scope): `ui/openTextualTab.tsx:478` compares the input with the metamodel's EBNF, now short, so an old explicit text shows an informational difference there. Defaulted features have no source-map occurrence until R-TXT-126. The seeds' feature pool never equals a default name, so the seeds exercise no dropped binding. `implies` pluralises to `implieses` (pinned in the table test, debatable). The unbracketed print of expr.ebnf and tiny2.ebnf loses the root's `calc`/`program` prefix keyword to `style.classCase: lower` on re-read (pre-existing at 12afcc9a4). A bare non-terminal no rule defines stays `unbound-rule`, not defaulted (no type to give it).
