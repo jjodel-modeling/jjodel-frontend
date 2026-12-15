@@ -139,6 +139,12 @@ export interface LaneSegment {
     turnHi?: number;
     /** A segment of a drawn inheritance tree (bar, trunk or branch): fixed, never shifted. */
     tree?: boolean;
+    /**
+     * The whole extent of a terminal along its axis (P-2026-12-15-1032), where `from`/`to` keep
+     * only its first LANE_APPROACH_RUN. Corridor grouping reads `from`/`to`; the ladder beside a
+     * tree and its price read `reach`, so a rung clears the whole terminal.
+     */
+    reach?: { from: number; to: number };
 }
 
 /** Polilinea di un arco, come la catena automatica la produce. */
@@ -179,7 +185,8 @@ const axis = (a: Point, b: Point) => ({
  * perpendicolarmente allunga o accorcia i vicini e lascia i due capi dove sono — è la
  * stessa operazione che il trascinamento di una maniglia compie.
  *
- * **Fissi**: i due tratti d'approccio di ogni arco, troncati a `LANE_APPROACH_RUN`.
+ * **Fissi**: i due tratti d'approccio di ogni arco, troncati a `LANE_APPROACH_RUN`; il
+ * tratto intero sta in `reach` (P-2026-12-15-1032).
  * Escono perpendicolari dall'ancora e non si toccano: sono gli altri a scansarli. Un
  * arco a due soli segmenti (una L) contribuisce quindi solo ostacoli.
  */
@@ -216,6 +223,9 @@ export function collectLaneSegments(edges: LaneEdge[], rects?: LaneRect[]): Lane
             const along = horizontal
                 ? [a.x, a.x + Math.sign(b.x - a.x) * run]
                 : [a.y, a.y + Math.sign(b.y - a.y) * run];
+            // The whole final segment (P-2026-12-15-1032): beside a tree a rung settled 4.5 px
+            // from the part of a terminal past its first LANE_APPROACH_RUN.
+            const whole = horizontal ? [a.x, b.x] : [a.y, b.y];
             out.push({
                 edgeId: e.id,
                 segmentIndex: -1,
@@ -224,6 +234,7 @@ export function collectLaneSegments(edges: LaneEdge[], rects?: LaneRect[]): Lane
                 from: Math.min(along[0], along[1]),
                 to: Math.max(along[0], along[1]),
                 fixed: true,
+                reach: { from: Math.min(whole[0], whole[1]), to: Math.max(whole[0], whole[1]) },
             });
         }
 
@@ -328,6 +339,43 @@ function corridors(segments: LaneSegment[]): LaneSegment[][] {
 }
 
 /**
+ * The price of placing `movable[k]` at `pos[k]` (P-2026-12-15-1032), against the other segments at
+ * their positions before the lanes. `tight` counts the pairs closer than LANE_MIN_GAP that the move
+ * creates; `crossings` the crossings it adds minus those it removes, on the moved segment and on
+ * the two neighbours it stretches or shortens (a neighbour leaves each end towards `turnLo` /
+ * `turnHi`).
+ */
+function ladderCost(movable: LaneSegment[], pos: number[], segments: LaneSegment[]): { tight: number; crossings: number } {
+    const own = new Set(movable);
+    let tight = 0, crossings = 0;
+    movable.forEach((s, k) => {
+        const y = pos[k];
+        const d = y - s.at;
+        if (Math.abs(d) < 0.01) return;
+        const [lo, hi] = d > 0 ? [s.at, y] : [y, s.at];
+        for (const seg of segments) {
+            if (seg.edgeId === s.edgeId || own.has(seg)) continue;
+            const o = { at: seg.at, ...(seg.reach ?? { from: seg.from, to: seg.to }) };
+            if (seg.horizontal === s.horizontal) {
+                const span = Math.min(s.to, o.to) - Math.max(s.from, o.from);
+                if (span >= LANE_MIN_OVERLAP && Math.abs(y - o.at) < LANE_MIN_GAP && Math.abs(s.at - o.at) >= LANE_MIN_GAP) tight++;
+                // A neighbour crosses `o` where the stretch [lo, hi] at the joint meets it.
+                if (o.at > lo && o.at < hi) {
+                    for (const [c, turn] of [[s.from, s.turnLo ?? 0], [s.to, s.turnHi ?? 0]] as const) {
+                        if (c > o.from && c < o.to) crossings += turn !== 0 && Math.sign(d) === turn ? -1 : 1;
+                    }
+                }
+            } else if (o.at > s.from && o.at < s.to) {
+                const was = s.at > o.from && s.at < o.to;
+                const now = y > o.from && y < o.to;
+                crossings += Number(now) - Number(was);
+            }
+        }
+    });
+    return { tight, crossings };
+}
+
+/**
  * Lo scostamento del corridoio centrale, per arco.
  *
  * Ogni corridoio conteso diventa una scala di pioli distanti `LANE_MIN_GAP`, centrata
@@ -347,6 +395,7 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
         if (list) list.push(o); else shifts.set(edgeId, [o]);
     };
 
+    const allFixed = segments.filter((s) => s.fixed);
     for (const group of corridors(segments)) {
         const movable = group.filter((s) => !s.fixed);
         if (movable.length === 0) continue;
@@ -387,7 +436,7 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
         const span = (movable.length - 1) * LANE_STEP;
         const ladder = movable.map((_, k) => centre - span / 2 + k * LANE_STEP);
 
-        const overlaps = (a: LaneSegment, b: LaneSegment) =>
+        const overlaps = (a: LaneSegment, b: { from: number; to: number }) =>
             Math.min(a.to, b.to) - Math.max(a.from, b.from) >= LANE_MIN_OVERLAP;
         const blocked = (delta: number) => ladder.some((rung, k) =>
             fixed.some((f) => Math.abs(rung + delta - f.at) < LANE_MIN_GAP && overlaps(movable[k], f)));
@@ -413,23 +462,55 @@ export function assignLanes(segments: LaneSegment[]): Map<string, LaneOffset[]> 
         // clears it. Each rung climbs from its lower bound to the first position clear of
         // every fixed occupant it overlaps, and the next rung starts LANE_STEP above it.
         // When a rung runs past its upper bound the corridor keeps the block placement.
+        //
+        // A rung clears every fixed occupant of its orientation, not only those of its group
+        // (P-2026-12-15-1032): groups are formed once, on the positions before the lanes, so a
+        // terminal 21 px from the tree is outside the group and a rung could land 4.5 px from it.
+        // The ladder is built twice, climbing from below and descending from above, and the
+        // side with no new pair under LANE_MIN_GAP and fewer crossings wins; ties keep the climb.
         if (fixed.some((f) => f.tree) && blocked(base)) {
-            const clash = (y: number, s: LaneSegment) => fixed.some((f) => Math.abs(y - f.at) < LANE_MIN_GAP && overlaps(s, f));
-            const lo0 = Math.min(...movable.map((s) => s.at + (s.minOffset ?? -Infinity)));
-            const pos: number[] = [];
-            let ok = Number.isFinite(lo0);
-            let y = Math.max(lo0, centre - span / 2 - LANE_STEP * fixed.length);
-            for (let k = 0; ok && k < movable.length; k++) {
-                const s = movable[k];
-                y = Math.max(y, s.at + (s.minOffset ?? -Infinity));
-                for (let guard = 0; clash(y, s) && guard < 64; guard++) y += 1;
-                if (y > s.at + (s.maxOffset ?? Infinity) + 1e-6) ok = false;
-                pos.push(y);
-                y += LANE_STEP;
-            }
-            if (ok) {
+            const clash = (y: number, s: LaneSegment) => allFixed.some((f) => f.horizontal === s.horizontal
+                && f.edgeId !== s.edgeId && Math.abs(y - f.at) < LANE_MIN_GAP && overlaps(s, f.reach ?? f));
+            const minAt = (s: LaneSegment) => s.at + (s.minOffset ?? -Infinity);
+            const maxAt = (s: LaneSegment) => s.at + (s.maxOffset ?? Infinity);
+            const climb = (): number[] | null => {
+                const lo0 = Math.min(...movable.map(minAt));
+                if (!Number.isFinite(lo0)) return null;
+                const pos: number[] = [];
+                let y = Math.max(lo0, centre - span / 2 - LANE_STEP * fixed.length);
+                for (const s of movable) {
+                    y = Math.max(y, minAt(s));
+                    for (let guard = 0; clash(y, s) && guard < 64; guard++) y += 1;
+                    if (y > maxAt(s) + 1e-6) return null;
+                    pos.push(y);
+                    y += LANE_STEP;
+                }
+                return pos;
+            };
+            const descend = (): number[] | null => {
+                const hi0 = Math.max(...movable.map(maxAt));
+                if (!Number.isFinite(hi0)) return null;
+                const pos: number[] = new Array(movable.length);
+                let y = Math.min(hi0, centre + span / 2 + LANE_STEP * fixed.length);
+                for (let k = movable.length - 1; k >= 0; k--) {
+                    const s = movable[k];
+                    y = Math.min(y, maxAt(s));
+                    for (let guard = 0; clash(y, s) && guard < 64; guard++) y -= 1;
+                    if (y < minAt(s) - 1e-6) return null;
+                    pos[k] = y;
+                    y -= LANE_STEP;
+                }
+                return pos;
+            };
+            const options = [climb(), descend()]
+                .filter((p): p is number[] => p !== null)
+                .map((pos) => ({ pos, ...ladderCost(movable, pos, segments) }));
+            const kept = options.filter((o) => o.tight === 0);
+            kept.sort((a, b) => a.crossings - b.crossings);
+            const best = kept[0];
+            if (best) {
                 movable.forEach((s, k) => {
-                    const offset = pos[k] - s.at;
+                    const offset = best.pos[k] - s.at;
                     if (Math.abs(offset) > 0.01) push(s.edgeId, { segmentIndex: s.segmentIndex, offset });
                 });
                 continue;
