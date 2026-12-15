@@ -318,3 +318,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: New window 22 lanes, figures are directions. Top three levers: lock for every trunk writer, before-suite cache on frontend tree plus governance docs (59 of 72 min), suite semaphore with load net of our own suite (one suite = load 63). One ceiling continuation (sessions adec659d, cc8c60e4). Four decisions await Alfonso (report §7). Scripts under /tmp/p1350, commands in §0.1.
 **Prompt document name**: 2026-12-15 13:50
+
+## 2026-12-15 — merge: harness-cost-reanalysis into alfonso-frontend-jjtl (P-2026-12-15-1420)
+**Prompt**: `claude_2026-12-15_1420_prompt_merge_harness-cost-reanalysis.md`, a direct merge by `lane-run merge --direct`, no session: `harness-cost-reanalysis` at `3249b3d1d` into `alfonso-frontend-jjtl`, merge base `b2e8d01f9`, 2 commits on the branch side.
+**Files touched**: merge `fa05d06a5`: 4 files from the branch side (`docs/discovery/discovery_2026-12-15_harness_cost_reanalysis.md`, `docs/discovery/index/discovery_2026-12-15_harness_cost_reanalysis.jsonl`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1350_prompt_harness_cost_reanalysis.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `fa05d06a5` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1447 tests in 39 files, scope scripts, 0 red at import, hooks 1065; 1 failed; new red: scripts/hooks/__tests__/laneRunLock.test.ts; rerun at load 6.53 after 120 s waiting for the load, 20.99/26.6 during the after-suite, under the tree lock: scripts/hooks/__tests__/laneRunLock.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; docs-only merge (discovery report, index, log entry), no UI change
+**Notes**: Rollback tag `pre-harness-cost-reanalysis` on `fa65aa360` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-1420/result.json`. rerun: `scripts/hooks/__tests__/laneRunLock.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-15 14:20
