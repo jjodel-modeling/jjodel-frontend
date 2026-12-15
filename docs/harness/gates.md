@@ -188,6 +188,52 @@ a session and not in the chat:
   by message is unreliable for the reason above, so nothing gates on it; `load.before` and `load.afterStart`
   / `load.afterEnd` make an inherited red measured under load visible in `result.json`.
 
+## The tree lock for every trunk writer, push after resolve and GO (RC-62, P-2026-12-15-1430)
+
+Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts`.
+
+- **The pre-commit hook.** `frontend/scripts/hooks/git/pre-commit.mjs`, Node built-ins only. For a commit in a
+  tree (the realpath of the hook's cwd, the worktree root) whose lock `~/.jjodel-lanes/locks/<hash>.lock/` is
+  held by a live holder, it refuses unless the committer is the holder: the committer is
+  `LANE_RUN_LOCK_HOLDER` (a Prompt-ID), else the lane folder of `JJODEL_LANE_LOG`, else `unknown`; the holder
+  is the lock's `lane`, else its `promptId`. The refusal is one line on stderr naming the holder, its chat and
+  command, since when, the committer, and what to do (wait, `lane-run status <id>`, or `git commit
+  --no-verify`, the human override). No lock, a stale or released lock (the rule of `lane-run`'s lock state),
+  or another tree: it passes and prints nothing. `launch` sets `LANE_RUN_LOCK_HOLDER` for every session and
+  worker; `merge` sets it for its own commits under the lock. Chats commit as before and are refused only
+  while a lock is held on the tree they commit in.
+- **Installed form.** `lane-run install-hooks` writes `<hooks>/jjodel-pre-commit.mjs` (a copy of the
+  versioned script) and the shim `<hooks>/pre-commit`, which carries the marker `jjodel-lane-lock
+  pre-commit`, fails open (no node, a crash of the script) and maps only the refusal exit (42) to 1.
+  `<hooks>` is `git rev-parse --git-path hooks`: the common git dir, so every worktree of the repository,
+  `core.hooksPath` honoured. A pre-commit without the marker is never overwritten (refused, exit 2, the file
+  named); other hooks there, `pre-push` included, are not touched. `--check` prints `hooks: ok|missing|
+  outdated|foreign <path>` and exits 1 unless `ok`. `merge` and `start` print one `hooks: check failed
+  (<state>)` line when it is not `ok`, and go on. Cost: about 90 ms a commit, 10 ms over a bare node start
+  (measured 2026-12-15 at load 9). The chat installs it in `~/jjodel` after the merge of this lane.
+- **Session lanes in the trunk tree.** `start`, `resume` (the GO included) and `resume --fresh` (the
+  after-exit continuation included) whose worktree has `alfonso-frontend-jjtl` checked out, the receiver of
+  `merge --into`, take the RC-56 lock before writing anything: exit 3 while another holds it or a lane runs
+  there, `--wait <seconds>` as `merge`. The lock passes to the launched run and reads released once
+  `exit.txt` is written; after-exit removes it. A lane in its own worktree, the receiver of `--trunk-into`
+  included, takes none; the session of `merge --launch` inherits the merge's lock instead of claiming again.
+- **Lock events.** `~/.jjodel-lanes/board/lock-events.jsonl`, one JSON line per lock wait (after a claim that
+  polled) and per busy refusal, `lane-run`'s and the hook's: `{ at, tree, holder, asker, kind, seconds }`,
+  `kind` one of `wait`, `refused`, `hook-refused`. Writing it never fails a commit or a merge.
+- **Push after a resolve.** `resolve` on a direct merge (`direct.json` in the lane folder) whose merge commit
+  stands and whose only red gate was vitest pushes as the green path does: `pushAfterMerge` on the plan of
+  `direct.json`, so the same refs, the same `PUSH_POLICY` refusals and the merge's `--no-push`. Any other red
+  gate prints `push: none: ...` and pushes nothing. `push.txt` and `result.json` `push` hold the outcome.
+- **Push after the GO of a session merge.** `go` on a merge lane that ran as a session (`merge.json` of `merge
+  --launch`, else a prompt titled `# Prompt: merge X into Y` or `X takes the trunk` with `Lane: full (merge`)
+  plans the push in the foreground into `go-push.json`; the wrapper hands the exit to after-exit, which
+  pushes the trunk and the merged branch once the run ended on `Outcome: done` (after the closure commit) and
+  writes `push.txt` and `push.json`. Another outcome pushes nothing; a refused GO plans nothing.
+- **The trial.** Each push of these two paths is recorded in `~/.jjodel-lanes/board/push-trial.json` (`path`
+  `resolve` or `go`, Prompt-ID, state, refs). Past ten, or with the record unreadable, neither path pushes and
+  the line says a decision row decides (the shape of RC-59's tier trial). Inside a Claude Code session
+  (`CLAUDECODE=1` or `JJODEL_LANE_LOG`) neither pushes (RC-19).
+
 ## Rule triggers (B4, P-2026-10-18-1420)
 
 - `docs/harness/rule-triggers.json`, schema 1: entries `{ glob, docs, why }`, a doc being `<repo path>[#<heading fragment>]`; one entry per nested `CLAUDE.md`, glob `<its directory>/**`. The root `CLAUDE.md` has none (it loads by itself).

@@ -331,3 +331,22 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; docs-only merge (discovery report, index, log entry), no UI change
 **Notes**: Rollback tag `pre-harness-cost-reanalysis` on `fa65aa360` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-1420/result.json`. rerun: `scripts/hooks/__tests__/laneRunLock.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-15 14:20
+
+## 2026-12-15 — feat: the RC-56 lock holds for every trunk writer, push after resolve and go (P-2026-12-15-1430)
+**Prompt**: `claude_2026-12-15_1430_prompt_harness_trunk_lock_push.md`: levers 2 and 5 of the report of P-2026-12-15-1350. A pre-commit hook enforcing the RC-56 lock, `lane-run install-hooks [--check]`, session lanes in the trunk tree take the lock, lock waits and refusals recorded, push after a vitest-only resolve and after the GO of a session merge (trial of ten). RC-62.
+**Files touched**: `677adfda5`: `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/git/pre-commit.mjs` (new), `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts` (new); docs commit: `docs/decisions.md` (RC-62), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: yes, fixed in the lane. The `hooks: warning:` line of merge turned three `laneRun.test.ts` Request-line tests red (they assert no `warning:` in stdout); reworded to `hooks: check failed (<state>)`, green in the full run.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 8 files, all in DOVE. Bench: 17 of 17 lane-run and 3 of 3 hook mutants killed. Hook ~90 ms, 10 ms over bare node (load 9). Unattended under RC-25: holder by env LANE_RUN_LOCK_HOLDER, session lock test = trunk branch checked out, trial shape as RC-59. Full vitest: 2 src files red (load 45-54); dcnToEsm green alone, requiredRepeats red on the tip (ticket below). Context-ceiling continuation of session afcc3ca8. The chat runs `lane-run install-hooks` in ~/jjodel after the merge.
+**Prompt document name**: 2026-12-15 14:30
+
+## 2026-12-15 — ticket: requiredRepeats.test.ts red on the trunk tip, 5 tests
+**Ticket**: `frontend/src/codegen/textual/__tests__/requiredRepeats.test.ts` fails 5 tests (R-TXT-118 slices 2 and 3, R-TXT-119 slice 4; e.g. `{ rewritten: 76 }` against 81, 65 against 70) on a tree whose `frontend/src`, `vitest.config.ts` and `package.json` are byte-identical to `18719563f` (fa65aa360 plus a prompt doc). Red alone too, at load 10: not a load artefact. Likely the textual commits of P-2026-12-15-1235 (merged by P-2026-12-15-1345) against the fixtures the test counts.
+**Priority**: high
+**Found in**: P-2026-12-15-1430
+**Detail**: .agent-logs/p1430-src-rerun-20261215-150321.log in ~/jjodel-w-trunklock

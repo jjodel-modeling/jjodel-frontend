@@ -455,6 +455,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   session keeps the lock until it exits; a stale lock (owner pid dead, lane not running) is broken with a line
   saying whose it was; `status --all` lists the held locks. Born of two collisions on `~/jjodel-release` on
   2026-12-13 (01:33 and 04:07).
+  - *Every trunk writer (RC-62, `P-2026-12-15-1430`).* A pre-commit hook in the common git dir, installed by
+    `lane-run install-hooks` (`--check` verifies it; `merge` and `start` warn when it fails), refuses a commit in
+    a tree whose lock a live holder keeps unless the committer is the holder (`LANE_RUN_LOCK_HOLDER`, set by
+    `lane-run` for what it launches), naming the holder and since when; `git commit --no-verify` is the human
+    override. `start`, `resume` and `resume --fresh` in the trunk tree (`alfonso-frontend-jjtl` checked out)
+    take the lock for the run, busy and `--wait` as `merge`; a lane in its own worktree takes none. Every wait
+    and refusal is one line of `~/.jjodel-lanes/board/lock-events.jsonl`.
 - **What the chat no longer asks (RC-57, decided 2026-12-13, `P-2026-12-13-1855`).** No request reaches Alfonso
   for what a gate has already verified; `lane-run` does it, and the chat neither asks nor does it by hand:
   - *Push.* After a green direct merge the worker pushes the receiving branch and, into the trunk, the merged
@@ -462,6 +469,10 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     lane branch (`PUSH_POLICY` in `lane-run.mjs`; never `main`, `master`, `release*`, `auto/*`). The remote heads
     go to `push.txt`; `--no-push` skips it; a rejected push leaves the merge `blocked`. A Claude Code session
     still never pushes: `bash-guard` keeps its deny, and `lane-run` run inside a session refuses the push.
+    Two more paths, a trial of ten in `~/.jjodel-lanes/board/push-trial.json` (RC-62): `resolve` of a direct
+    merge whose only red gate was vitest pushes as the green path would, any other red pushes nothing; `go` on
+    a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once the
+    run ends on `Outcome: done`. Past ten, neither pushes until a decision row decides.
   - *Critical zone.* `start` and `resume` give the RC-30 go-ahead without `--critical-zone-goahead` when DOVE
     names a `CLAUDE.md` 3.2 file and the prompt demands the Layer Impact Report; never to an `--auto` lane.
   - *Governance.* `merge` needs no `--governance-goahead` when a decision row whose header says `decided by
