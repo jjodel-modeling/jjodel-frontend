@@ -555,3 +555,4 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Priority**: high
 **Found in**: P-2026-12-14-1858
 **Detail**: docs/discovery/discovery_2026-12-14_textual_slow_tests.md
+**Owner**: the chat of the EBNF front (ebnf-to-metamodel), on the ok of Alfonso of 2026-12-15 10:29.
