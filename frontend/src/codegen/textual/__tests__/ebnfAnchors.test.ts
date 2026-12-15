@@ -85,6 +85,28 @@ describe('renameAnchors', () => {
         expect(entries(a.classes)).toEqual([]);
     });
 
+    // R-TXT-126 (P-2026-12-15-1355): a defaulted feature stands at its bare non-terminal, `via: 'default'`.
+    const BARE = 'Model ::= {Program} ;\nProgram ::= "program" name=NAME "{" {Decl} [Init] "}" ;\nDecl ::= "var" name=NAME ;\nInit ::= "init" value=INT ;\n';
+
+    it('a defaulted feature is an occurrence at its non-terminal, by default (kills: no default occurrence)', () => {
+        const occ = inverseEbnf(BARE).occurrences ?? [];
+        const at = (name: string) => occ.filter(o => o.name === name).map(o => [o.via, BARE.slice(o.span.start, o.span.end)]);
+        expect(at('Program.decls')).toEqual([['default', 'Decl']]);
+        expect(at('Program.init')).toEqual([['default', 'Init']]);
+    });
+
+    it('a rule renamed, its uses with it, is evidence for the class and for the feature it names by default', () => {
+        const a = anchors(BARE, BARE.replace(/\bDecl\b/g, 'Declaration'));
+        expect(entries(a.classes)).toEqual([['Decl', 'Declaration']]);
+        expect(entries(a.features)).toEqual([['Program.decls', 'Program.declarations']]);
+    });
+
+    it('bare uses typed over, their rules kept, are no rename of a feature: the type changed, not a name (kills: no head guard)', () => {
+        const a = anchors(BARE, BARE.replace('{Decl}', '{Init}').replace('[Init]', '[Decl]'));
+        expect(entries(a.classes)).toEqual([]);
+        expect(entries(a.features)).toEqual([]);
+    });
+
     it('the same text gives no anchor', () => {
         const a = anchors(EXPR, EXPR);
         expect([a.classes.size, a.enumerations.size, a.features.size, a.literals.size]).toEqual([0, 0, 0, 0]);

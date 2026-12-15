@@ -42,11 +42,14 @@ import type { AppBarTabHooks } from '../../ui/generatorTabs';
 import { dockBeside, keepBeside, panelOf, shownCanvas } from '../../ui/canvasSelection';
 import type { SyntaxAnnotations } from '../annotations';
 import { inverseEbnf } from '../ebnfInverse';
-import { firstDifference, metamodelScript, recordWithIds } from '../ebnfImport';
+import { metamodelScript, recordWithIds } from '../ebnfImport';
 import type { EbnfImportResult } from '../ebnfImport';
 import { elementIdsOf, readSyntax, storedSyntax, syntaxPatch } from '../syntaxRecord';
 import { deletionReferences, ebnfDelta, storedEbnf, TEXTUAL_EBNF_KEY } from '../ebnfDelta';
 import { renameAnchors } from '../ebnfAnchors';
+import { semanticsPlan } from '../ebnfSemantics';
+import { firstDifferenceModuloDefaults, markDerived } from '../ebnfHints';
+import type { OpsemRenameResult } from '../../../model/opsem/opsemRename';
 import type { DeltaSet } from '../ebnfDelta';
 import { ebnfTextWrite, storedEbnfDraft, TEXTUAL_EBNF_DRAFT_KEY } from '../ebnfDrafts';
 import type { EbnfDelta, LostReference } from '../ebnfDelta';
@@ -475,7 +478,8 @@ export async function importEbnf(metamodelId: string, text: string): Promise<Ebn
     }
     const ms = Math.round(performance.now() - start);
     const ebnf = metamodelEbnf(lookupOf(), metamodelId);
-    const difference = ebnf === null ? null : firstDifference(ebnf, text);
+    // Modulo the bindings left to their default (P-2026-12-15-1355): the short print of a text with them written is no difference.
+    const difference = ebnf === null ? null : firstDifferenceModuloDefaults(ebnf, text);
     const message = outcome.failed > 0
         ? `${outcome.failed} of ${script.lines.length} line(s) did not run.`
         : !written ? 'The metamodel was built; its syntax record was not written.' : `${script.lines.length} line(s) run in ${ms} ms.`;
@@ -538,6 +542,8 @@ export interface EbnfPlan {
     readonly errors: readonly InverseIssue[];
     readonly delta: EbnfDelta | null;
     readonly lost: readonly LostReference[];
+    /** The JjSem text with the feature renames carried into it (R-TXT-126); absent when nothing in it changes. */
+    readonly semantics?: OpsemRenameResult | null;
 }
 
 /** Plans `text` against the last applied text of `metamodelId`; no write. */
@@ -551,7 +557,10 @@ export function planEbnf(metamodelId: string, text: string): EbnfPlan {
     // Rename evidence from the stored text against the edited one (R-TXT-109, P-2026-12-11-0030).
     const anchors = renameAnchors({ text: base, occurrences: before.occurrences }, { text, occurrences: after.occurrences });
     const delta = ebnfDelta(before.metamodel, after.metamodel, anchors);
-    return { errors: [], delta, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)) };
+    const semantics = semanticsPlan(storedSemantics(lookup, metamodelId), before.metamodel, delta);
+    // R-TXT-127: a feature renamed to the name the text gives it by default is marked `(derived)` in the preview.
+    const marked = { ...delta, entries: markDerived(delta.entries, after.occurrences) };
+    return { errors: [], delta: marked, lost: deletionReferences(lookup, delta.deleted, elementIdsOf(lookup as any, metamodelId)), semantics };
 }
 
 /**
@@ -680,6 +689,8 @@ export async function applyEbnf(metamodelId: string, text: string): Promise<{ ok
             toast.warning(message, 'Apply EBNF');
             return { ok: false, message };
         }
+        // The JjSem references follow the renamed features, in this undo step (R-TXT-126).
+        if (plan.semantics?.rewrites.length) writeTextualSemantics(metamodelId, plan.semantics.text);
         if (delta.lines.length) {
             window.dispatchEvent(new CustomEvent(JjScriptEvents.EXECUTION_START, { detail: { script: joined, commandCount: delta.lines.length, mode: 'textual' } }));
             try {

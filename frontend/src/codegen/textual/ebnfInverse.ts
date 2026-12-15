@@ -43,13 +43,15 @@ export interface InverseIssue {
  * of (`Stmt_`), `binary` and `unary` the head of the precedence cascade it is derived from (`Expr_`, R-TXT-83),
  * `operator` the class word of its operator comment, `line` the class word of its abstract line (R-TXT-68), `assign`
  * the feature name of its first assignment, `literal` the quoted literal. A feature an abstract class pulls up from its
- * members stands at the first member rule that assigns it. The cascade's operator features stand nowhere.
+ * members stands at the first member rule that assigns it. The cascade's operator features stand nowhere. `default`
+ * (R-TXT-126, P-2026-12-15-1355): a feature named by default (R-TXT-123) and assigned nowhere stands at its first bare
+ * non-terminal, so renaming the rule is evidence for the feature too (ebnfAnchors.ts).
  */
 export interface ElementOccurrence {
     readonly element: 'class' | 'enumeration' | 'feature' | 'literal';
     readonly name: string;
     readonly span: EbnfSpan;
-    readonly via: 'rule' | 'choice' | 'binary' | 'unary' | 'operator' | 'line' | 'assign' | 'literal';
+    readonly via: 'rule' | 'choice' | 'binary' | 'unary' | 'operator' | 'line' | 'assign' | 'literal' | 'default';
 }
 
 export interface EbnfInverse {
@@ -59,6 +61,16 @@ export interface EbnfInverse {
     readonly issues: readonly InverseIssue[];
     /** The source map of the metamodel's elements, in text order; always set by `inverseEbnf` (R-TXT-109). */
     readonly occurrences?: readonly ElementOccurrence[];
+    /**
+     * R-TXT-127 (P-2026-12-15-1355): the bindings the reading supplies to bare non-terminals (R-TXT-123), each at the
+     * offset of its non-terminal, `label` the binding written out (`decls+=`, `init=`): the EBNF editor's inlay hints.
+     */
+    readonly defaults?: readonly { readonly at: number; readonly label: string }[];
+}
+
+/** `record: false` stops before the record search, the costly part: the metamodel, issues, source map and defaults only. */
+export interface InverseOptions {
+    readonly record?: boolean;
 }
 
 /** The element ids of a metamodel keyed by name, a feature's lower bound its declared one (0 when it declares none). */
@@ -353,7 +365,7 @@ function edited(text: string, edits: readonly TextEdit[]): { text: string; back:
 
 // ---- The import ------------------------------------------------------------------------------------------------------
 
-export function inverseEbnf(text: string): EbnfInverse {
+export function inverseEbnf(text: string, options?: InverseOptions): EbnfInverse {
     const parsed = parseEbnf(text);
     const lineStarts = [0];
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
@@ -544,6 +556,8 @@ export function inverseEbnf(text: string): EbnfInverse {
     // The text with every binding the reading supplies written out (R-TXT-121, R-TXT-123): what the record search compares
     // with the explicit forward print, so a text in the shorter form gets the record of the form it reads as.
     const explicitEdits: TextEdit[] = [];
+    // R-TXT-127: the part of `explicitEdits` that names a bare non-terminal by default.
+    const defaultEdits: TextEdit[] = [];
 
     /**
      * R-TXT-121 (P-2026-12-15-1235): a group bound as a whole, `f={X}`, `f=[... X ...]`, `f=(X {"s" X})`, read as the
@@ -686,7 +700,7 @@ export function inverseEbnf(text: string): EbnfInverse {
         for (const o of all) {
             if (!o.dflt) continue;
             const other = all.filter(p => p !== o && p.feat === o.feat && (!p.dflt || (p.at ?? 0) < (o.at ?? 0))).sort((p, q) => (p.at ?? 0) - (q.at ?? 0))[0];
-            if (!other) { explicitEdits.push(...(o.edits ?? [])); continue; }
+            if (!other) { explicitEdits.push(...(o.edits ?? [])); defaultEdits.push(...(o.edits ?? [])); continue; }
             clash.add(o);
             const w = at(other.at ?? 0);
             issues.push({ code: 'unbound-rule', ...at(o.at ?? 0), message: `\`${o.dflt}\` stands bare in the rule \`${ruleName}\`, and its default name \`${o.feat}\` names the feature at ${w.line}:${w.column} too: two features cannot share a name, so bind them, write \`f${o.op}${o.dflt}\`, \`f\` the name of each feature (R-TXT-123)` });
@@ -738,6 +752,14 @@ export function inverseEbnf(text: string): EbnfInverse {
         return undefined;
     };
 
+    // R-TXT-126 (P-2026-12-15-1355): where each defaulted feature stands, per class: its first bare non-terminal.
+    const defaultAt = new Map<string, Map<string, EbnfSpan>>();
+    const standsAt = (cls: string, feat: string, rule: string, start: number): void => {
+        const m = defaultAt.get(cls) ?? new Map<string, EbnfSpan>();
+        defaultAt.set(cls, m);
+        if (!m.has(feat) && text.slice(start, start + rule.length) === rule) m.set(feat, { start, end: start + rule.length });
+    };
+
     // Concrete classes: their feature lists, the name apart.
     const fullOf = new Map<string, SeenFeature[]>();
     const named = new Map<string, FeatureBounds | undefined>();
@@ -753,6 +775,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (!named.has(r.name)) named.set(r.name, o.comment?.bounds ?? (o.ctx === 'one' ? IMPLIED.one : undefined));
                 continue;
             }
+            if (o.dflt && o.at !== undefined) standsAt(r.name, o.feat, o.dflt, o.at);
             if (list.some(f => f.name === o.feat) && o.index === lastIndex.get(o.feat)) continue;
             lastIndex.set(o.feat, o.index);
             const f = seen(o, r.span.start);
@@ -773,7 +796,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     // The operands of an operator alternative in text order, each named once. R-TXT-123 (P-2026-12-15-1235): a bare
     // non-terminal is an operand named after its rule, plural under a repetition; a name two operands share, one of them
     // a default, is an error at the bare one.
-    const operandsOf = (alt: EbnfNode, ruleName: string): string[] => {
+    const operandsOf = (alt: EbnfNode, ruleName: string, cls: string): string[] => {
         const feats: string[] = [];
         const where = new Map<string, { at: number; rule?: string; op?: string }>();
         const clash = (rule: string, feat: string, op: string, at1: number, at2: number): void => {
@@ -794,7 +817,9 @@ export function inverseEbnf(text: string): EbnfInverse {
                 if (prev) { clash(x.name, feat, op, x.span.start, prev.at); return; }
                 feats.push(feat);
                 where.set(feat, { at: x.span.start, rule: x.name, op });
+                standsAt(cls, feat, x.name, x.span.start);
                 explicitEdits.push({ at: x.span.start, del: 0, ins: `${feat}${op}` });
+                defaultEdits.push({ at: x.span.start, del: 0, ins: `${feat}${op}` });
                 return;
             }
             children(x).forEach(c => visit(c, under || x.t === 'star' || x.t === 'list'));
@@ -819,7 +844,7 @@ export function inverseEbnf(text: string): EbnfInverse {
                 continue;
             }
             const quotedTexts = nodes(alt).flatMap(x => (isQuoted(x) ? [x.text] : []));
-            const feats = att.k === 'operator' ? operandsOf(alt, r.name) : [];
+            const feats = att.k === 'operator' ? operandsOf(alt, r.name, att.cls) : [];
             if (att.k === 'call') {
                 const op = operators.find(o => o.cls === att.cls);
                 if (op) op.call = quotedTexts[0];
@@ -1022,7 +1047,7 @@ export function inverseEbnf(text: string): EbnfInverse {
     // The record is searched on the text with its supplied bindings written out; an A1 miss is located back on the input.
     const explicit = edited(text, explicitEdits);
     const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text: explicit.text, groups, elseNames, cascades: [...cascades.values()] };
-    const { record, roundtrip } = recognizeRecord(metamodel, context, issues.length === 0);
+    const { record, roundtrip } = options?.record === false ? { record: { v: 1 } as SyntaxAnnotations, roundtrip: undefined } : recognizeRecord(metamodel, context, issues.length === 0);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(explicit.back(roundtrip.offset)), message: roundtrip.message });
 
     // ---- Source map (P-2026-12-11-0030, R-TXT-109) ----------------------------------------------------------------------
@@ -1086,12 +1111,20 @@ export function inverseEbnf(text: string): EbnfInverse {
                     if (span) break;
                     if ((ancestorsOf.get(d) ?? []).includes(c.name)) span = m.get(f.name);
                 }
-                if (span) put({ element: 'feature', name: `${c.name}.${f.name}`, span, via: 'assign' });
+                if (span) { put({ element: 'feature', name: `${c.name}.${f.name}`, span, via: 'assign' }); continue; }
+                // R-TXT-126: a feature named by default stands at its non-terminal, its class's or a subclass's.
+                let dspan = defaultAt.get(c.name)?.get(f.name);
+                for (const [d, m] of defaultAt) {
+                    if (dspan) break;
+                    if ((ancestorsOf.get(d) ?? []).includes(c.name)) dspan = m.get(f.name);
+                }
+                if (dspan) put({ element: 'feature', name: `${c.name}.${f.name}`, span: dspan, via: 'default' });
             }
         }
         sourceMap.sort((x, y) => x.span.start - y.span.start);
     }
-    return { metamodel, record, issues, occurrences: sourceMap };
+    const defaults = [...defaultEdits].sort((a, b) => a.at - b.at).map(e => ({ at: e.at, label: e.ins }));
+    return { metamodel, record, issues, occurrences: sourceMap, defaults };
 }
 
 const pick = (f: SeenFeature): { lower?: number; upper?: number } => ({ ...(f.lower !== undefined ? { lower: f.lower } : {}), ...(f.upper !== undefined ? { upper: f.upper } : {}) });

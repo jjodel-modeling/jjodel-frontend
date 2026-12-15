@@ -610,3 +610,18 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: No conflict, as merge-tree measured; merged tree equal to 9282af9b4 but for this prompt. parseRows: 1070 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 69 files, 2196 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The branch's entry says 2197 passed on the same code: one test off, a count of its report. Rollback tag pre-ebnf-default-names.
 **Prompt document name**: 2026-12-15 13:45
+
+## 2026-12-15 — feat: EBNF default names in the source map, JjSem rewrite on rename, inlay hints
+**Prompt**: `claude_2026-12-15_1355_prompt_ebnf_rename_jjsem_hints.md`: R-TXT-126 (defaulted features as `via: 'default'` occurrences; the Apply rewrites JjSem references to renamed features in the same undo step), R-TXT-127 (inlay hints, `(derived)` in the preview), the import diff modulo dropped bindings, default-name seeds.
+**Files touched**: `0431153eb` ebnfInverse.ts, ebnfAnchors.ts; `003c4cb02` model/opsem/opsemRename.ts; `48da75215` ebnfSemantics.ts, ui/openTextualTab.tsx, ui/EbnfTab.tsx; `0f6f7cacb` ebnfHints.ts, ebnfDelta.ts, ui/textualMonaco.ts; `4a7083bf0` ebnfHints.ts, ui/openTextualTab.tsx; `0b8311721` concreteGrammar.ts, __tests__/defaultNameSeeds.ts; tests beside each; `b20308d5a` scripts/probe/ebnf-hints-jjsem-probe.ts; crops ebnf_inlay_hints.png, ebnf_jjsem_preview.png
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Over five files (17 code files, 1 probe, 2 crops); outside textual/ and opsem/: the probe and the crops. concreteGrammar.ts fixed in slice 5 (two defaults of one rule kept bound). Gates on 0b8311721: typecheck 0, build 0, textual+opsem only the 5 known requiredRepeats reds (same values) plus timeouts green on rerun. Probe on port 3146, 10/10 PASS, 0 errors. Seeds kept apart from requiredRepeats' corpus; slice 2 written before its tests.
+**Prompt document name**: 2026-12-15 13:55
+
+**Ticket** (choices and residues to report): a default occurrence is rename evidence only with its rule's own rename. Class renames are not carried into JjSem (R-TXT-126 names features): `rule Decl ...` stays as written after a rule rename. Ambiguous JjSem references are skipped and listed in the preview. The `opsemRenamesOf` feature filter survives every test (no class rename in the plan test). The 1353-text round-trip script of P-2026-12-15-1235 was not rerun; the suite's corpus tests stand for it. Importing tiny2 reports a real difference at 3:31: `[":" type=Type_ (* 1 *)]` prints as `":" Type_`, also on base 06e30c8da (record behaviour, not this lane's).
