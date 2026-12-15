@@ -218,6 +218,10 @@ framework sarebbero finiti a referto come difetti dei tipi nuovi. Nella verifica
 stato la prima stesura leggeva prima del commit, otteneva lo stato vecchio con le chiavi al posto
 giusto, e dava la risposta **opposta** a quella vera.
 
+Il testo completo delle regole sulla prova (bug visivi, ricerche e controllo positivo, il `grep` che e'
+`ugrep --ignore-files`, test sul sorgente e banco delle mutazioni) e' in `docs/harness/evidence-rules.md`,
+spostato verbatim da `CLAUDE.md` §5 il 2026-12-15 (RC-67); `CLAUDE.md` §5 ne tiene il riassunto.
+
 ## P13 — Concorrenza tra lane
 
 Piu' sessioni lavorano sullo **stesso working tree** nello stesso momento. Non e' un caso

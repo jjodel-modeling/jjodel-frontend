@@ -99,3 +99,21 @@ Worker (`jjodel-ai-proxy`), the only copy of it; see its README before moving or
 | `components/common/providerVisuals.ts` | UI-side provider table: logo, colours, initial, key placeholder, key URL. |
 | `components/Jodie/types.ts` | Jodie chat and console types (`ChatMessage`, `ConsoleEntry`, `CONSOLE_MODES`). |
 | `types/documentation.ts` | Generated documentation types (`ProjectDocumentation`, `DocumentationStatus`). |
+
+---
+
+Moved verbatim out of the root `CLAUDE.md` (§2.5) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67).
+
+## 2.5 Aree attive (2026-08-05)
+
+These areas absorb the majority of current activity but are not yet fully
+stabilized. Discovery on tasks touching them must explicitly explore local
+constraints.
+
+| Area | File hot | Stato |
+|------|----------|-------|
+| IR / Authoring | `VertexAuthoringPanel.tsx`, `EdgeAuthoringPanel.tsx`, `irStyle.ts` | In sviluppo |
+| IR / Execution | `executor.ts`, `irCompile.ts`, `irTypes.ts` | In sviluppo |
+| Validazione | `editor-v2/problems/` (registry, conformance, uniqueness) | Attivo |
+| Jodie UI | `JodieWindow.tsx` | Convergenza visiva |
+| Tree View | `TreeViewContent.tsx`, `tree-view-sidebar.scss` | Rifiniture |

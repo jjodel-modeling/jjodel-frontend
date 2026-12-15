@@ -60,3 +60,45 @@ Railroad diagrams are user-facing visual documentation and do **not** update aut
   resolved to the `DEnumLiteral` pointer in `writeAttribute` at write-back time, with a
   warning when no literal matches. This keeps Jjodel pointers out of the executor.
   See SPEC.md §9.2.
+
+---
+
+Moved verbatim out of the root `AGENTS.md` (§12.6, whole) on 2026-12-15 (P-2026-12-15-2345 Phase 2, RC-67). The root file keeps the symbol-ownership list and the `forAll` line,
+since they govern JjEL and JjScript too.
+
+### 12.6 Language boundaries — JjEL / JjTL / JjScript
+
+| Aspect | JjEL | JjTL | JjScript |
+|--------|------|------|----------|
+| Purpose | Expression evaluation | Model-to-model transformation | Metamodel scripting |
+| Nature | Pure (no side effects) | Declarative + side effects | Imperative |
+| Own evaluator? | Yes (`JjelEvaluator`) | No — delegates to JjEL via AST bridge | Yes (command executor) |
+| `forall` semantics | Set comprehension: `forall x in coll [such that P] [: expr]` | Mapping constructor: `forall x in coll -> Type {...}` | N/A |
+
+**JjEL has no `forAll`.** Its `forall` is a set comprehension, not a boolean quantifier — an
+explicit design decision (`docs/spec/concern_languages.md:53`). The boolean quantifier is
+`coll.all(x => pred)`, with `coll.any` / `coll.none` alongside it; the existential also reads
+`exists x in coll such that P`, and the negated universal `(forall x in coll such that P).isEmpty`.
+
+Two things measured on 2026-09-08 and reported in
+`docs/discovery/discovery_2026-09-08_validazione_definita_utente.md` §5.3:
+
+- `coll.forAll(...)` **never parses**, in either lambda form. Both lexers lowercase before the
+  keyword lookup (`jjel/lexer/lexer.ts:397-400`, `jjtl/lexer/lexer.ts:330`), so `forAll` becomes
+  the `FORALL` token and cannot follow a `.`. There is no `forAll` collection builtin either.
+- The lambda form `x: pred` is **not** accepted as a method argument: `coll.all(x: pred)` fails
+  at the colon, `coll.all(x => pred)` parses and evaluates. The `:` belongs to the `forall`
+  projection only, as the symbol table below already says.
+
+The lexer fix is a lane of its own, not yet opened. This note records what is true today.
+
+**Symbol ownership**:
+- `do` — only in JjEL `with...do`. Nowhere else.
+- `->` — only in JjTL (mapping arrow). Not in JjEL.
+- `:` — JjEL forall projection + JjTL conversion/value mapping (distinguished by context).
+- `=>` — lambda in both JjEL and JjTL.
+- `--` — comments in both JjEL and JjTL.
+
+Full reference, roadmap and the syntax-change checklist moved to
+`frontend/src/jjtl/AGENTS.md` on 2026-09-19 (P-2026-09-18-1930 Phase 3) — loads when work is
+already under that directory.
