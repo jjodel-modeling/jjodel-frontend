@@ -410,12 +410,18 @@ interface FragmentCardProps {
     readonly current?: string | null;
 }
 
+/** P-2026-12-14-1805: the arc `rule:<i>` of the line `link:effect:<i>` to or from the pill of its effects, else `null`. */
+const ruleOfLink = (key: string): string | null => {
+    const m = /^link:effect:(\d+)$/.exec(key);
+    return m ? `rule:${m[1]}` : null;
+};
+
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
 function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
-        const { input, kinds, tests, points = [] } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
+        const { input, kinds, tests, points = [] } = fragmentLayout(f, (t, write = false) => measureLines([{ text: t, write }])[0]);
         const placed = place(input, measureLines);
         // The exit point of a catch sits where its arc leaves the slot node, on the node's border; the arc starts at its rim.
         const marks = new Map<string, { readonly p: FragExitPoint; readonly x: number; readonly y: number }>();
@@ -520,13 +526,15 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                 ))}
                 {placed.edges.map(e => {
                     const on = isOn(e);
-                    const can = selectable.edges.has(e.key);
+                    // P-2026-12-14-1805 (R-OPS-54): the line to or from the pill of a step's effects selects the step's arc.
+                    const pick = ruleOfLink(e.key) ?? e.key;
+                    const can = selectable.edges.has(pick);
                     // P-2026-12-14-0950: an open head along the chord of the last HEAD_LEN, one size in user space.
                     const arrow = opsemArcHasHead(e.data?.kind) ? opsemArcHead(e.points, on) : null;
                     return (
                         <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${e.data?.kind ?? 'rule'}` + (on ? ' opsem-graph__edge--on' : '')
-                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === e.key ? ' opsem-graph__edge--selected' : '') + (pendingEdge === e.key ? ' opsem-graph__edge--pending' : '')}
-                           onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? pickProps(e.key, `Select the arc: ${e.data?.tip ?? e.key}`) : {})}>
+                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === pick ? ' opsem-graph__edge--selected' : '') + (pendingEdge === e.key ? ' opsem-graph__edge--pending' : '')}
+                           onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? { ...pickProps(pick, `Select the arc: ${e.data?.tip ?? pick}`), ...(pick !== e.key ? { tabIndex: -1 } : {}) } : {})}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
                             {/* P-2026-12-14-1330: the line to the pill of a test is arrowed too; the pill's dashed border says it is no position. */}
@@ -570,6 +578,24 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             <g key={key} data-node={key} className={fragNodeClass('entry') + nodeClass(key)} {...nodeProps(key, `the initial of ${f.cls}`)}>
                                 <title>{f.frame ? 'initial: where the start declaration begins' : `initial: the entry of ${f.binder}`}</title>
                                 <circle cx={n.x} cy={n.y} r={ENTRY_R} />
+                            </g>
+                        );
+                    }
+                    // P-2026-12-14-1805 (R-OPS-54): the effects of a step, a pill as the test's in the writes' style; it is part
+                    // of its arc `rule:<i>`: its tooltip, its hover (hotOf, the span in the editor) and its selection.
+                    if (kind === 'effect') {
+                        const rk = `rule:${key.slice('effect:'.length)}`;
+                        const re = placed.edges.find(x => x.key === rk);
+                        const can = selectable.edges.has(rk);
+                        const under = boxed?.line === 'effects' && boxed.key === rk;
+                        return (
+                            <g key={key} data-node={key} data-rule={rk}
+                               className={fragNodeClass('effect') + nodeClass(key) + (re && isOn(re) ? ' opsem-graph__effect--on' : '') + (can ? ' opsem-frag__selectable' : '') + (selectedKey === rk ? ' opsem-frag__selected' : '')}
+                               onMouseEnter={() => { if (re) enter(re); }} onMouseLeave={leave}
+                               {...(can ? { ...pickProps(rk, `Select the arc: ${re?.data?.tip ?? rk}`), tabIndex: -1 } : {})}>
+                                <title>{re?.data?.tip ?? n.label}</title>
+                                <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
+                                <text className={'opsem-graph__label-write' + (under ? ' opsem-frag__boxed' : '')} x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
@@ -820,7 +846,8 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         let below = false;
         if (b.op === 'edit-test') r = card.querySelector(`[data-node="${k}"] rect`)?.getBoundingClientRect() ?? null;
         else {
-            const hidden = [...card.querySelectorAll<SVGTSpanElement>(`.opsem-graph__tag[data-edge="${k}"] .opsem-frag__boxed`)].map(x => x.getBoundingClientRect());
+            // P-2026-12-14-1805: the effects of a step are the text of their pill (`data-rule`), no longer a line of its label.
+            const hidden = [...card.querySelectorAll<SVGElement>(`.opsem-graph__tag[data-edge="${k}"] .opsem-frag__boxed, [data-rule="${k}"] .opsem-frag__boxed`)].map(x => x.getBoundingClientRect());
             if (hidden.length > 0) {
                 const top = Math.min(...hidden.map(x => x.top)), bottom = Math.max(...hidden.map(x => x.bottom));
                 const left = Math.min(...hidden.map(x => x.left)), right = Math.max(...hidden.map(x => x.right));

@@ -472,6 +472,11 @@
         stroke: var(--color-canvas-accent);
     }
 
+    // P-2026-12-14-1805 (R-OPS-54): the pill of a step's effects is the test's; it lights with its arc.
+    &__effect--on rect {
+        stroke: var(--color-canvas-accent);
+    }
+
     &__unsupported {
         margin: 0;
         padding: var(--space-1) var(--space-2) var(--space-2);
@@ -670,6 +675,12 @@
 .opsem-graph__edge--pending .opsem-graph__line {
     stroke: var(--color-canvas-accent);
     stroke-dasharray: 5 4;
+}
+
+// P-2026-12-14-1805 (R-OPS-53): on a fragment card a wiring or a catch is drawn solid, its colour and width as before;
+// the missing numeral tells it from a step. The Model view keeps its dashed attribute links. A pending pick stays dashed.
+.opsem-frag .opsem-graph__edge--attr:not(.opsem-graph__edge--pending) .opsem-graph__line {
+    stroke-dasharray: none;
 }
 
 .opsem-frags__bar {

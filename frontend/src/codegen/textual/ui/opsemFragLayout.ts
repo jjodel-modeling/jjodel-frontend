@@ -10,7 +10,7 @@
  *
  * A named exit (P-2026-12-12-1816, slice S5c, the notation ratified on 2026-12-12) is the UML exit point, a circle with
  * a cross: the fragment's own is a node of the layout, sized as the final with its name under it, and the arc of a
- * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc a dashed
+ * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc an unnumbered
  * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
@@ -63,7 +63,10 @@ export function ruleNumeral(rule: number): string {
 export const hotOf = (cls: string, rule: number | null): string => (rule === null ? `start:${cls}` : `rule:${rule}`);
 
 export interface FragEdgeData {
-    /** `test`: the line from a position to the pill of its test, arrowed like every arc (P-2026-12-14-1330). */
+    /**
+     * `test`: the line from a position to the pill of its test, arrowed like every arc (P-2026-12-14-1330), and since
+     * P-2026-12-14-1805 the line from the source of a step to the pill of its effects (`link:effect:<i>`).
+     */
     readonly kind: 'start' | 'rule' | 'attr' | 'test';
     /** The key of the node the edge enters. */
     readonly to: string;
@@ -74,8 +77,11 @@ export interface FragEdgeData {
     readonly exit?: string;
 }
 
-/** What a node of a card is drawn as: a node of the fragment, or the pill of a test. */
-export type FragDrawKind = OpsemFragNode['kind'] | 'test';
+/**
+ * What a node of a card is drawn as: a node of the fragment, the pill of a test, or (P-2026-12-14-1805, R-OPS-54) the
+ * pill of the effects of a step, `effect:<i>` for the arc `rule:<i>`.
+ */
+export type FragDrawKind = OpsemFragNode['kind'] | 'test' | 'effect';
 
 /** The radius of the final's ring (its centre is a filled dot inside it) and of the initial's dot. */
 export const EXIT_R = 10;
@@ -107,6 +113,8 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     switch (kind) {
         case 'entry': return 'opsem-frag__entry opsem-graph__initial';
         case 'test': return 'opsem-graph__test';
+        // P-2026-12-14-1805 (R-OPS-54): the effects of a step, the test's pill and dashed border.
+        case 'effect': return 'opsem-graph__test opsem-graph__effect';
         case 'block': return 'opsem-frag__block';
         case 'exit': return o.named ? exitPointClass('card') : 'opsem-frag__exit opsem-graph__final';
         default: return 'opsem-graph__node' + (o.ghost ? ' opsem-graph__node--ghost' : '') + (kind === 'done' ? ' opsem-graph__node--done' : '')
@@ -181,8 +189,13 @@ export interface FragmentLayout {
 /**
  * A fragment as the layout's input: the initial and the final sized as circles, the places inside their block, the
  * pill of each test sized to its text (`textWidth`, the view's measure; by default a fixed width per character).
+ * P-2026-12-14-1805 (R-OPS-54): the effects of a step are a pill `effect:<i>` on its arc, sized to its text in the
+ * writes' font (`textWidth(text, true)`). A step: an unnumbered line `link:effect:<i>` from its source into the pill
+ * (kind `test`), then `rule:<i>` with the numeral and the guard from the pill to the target. A branch of a test: `rule:<i>`
+ * with the numeral and the branch from the test's pill into the effects' pill, then an unnumbered `link:effect:<i>` (kind
+ * `rule`) to the target. `rule:<i>` stays the arc that is selected, addressed and edited.
  */
-export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => number = t => t.length * CHAR_W): FragmentLayout {
+export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write?: boolean) => number = t => t.length * CHAR_W): FragmentLayout {
     const kinds = new Map<string, FragDrawKind>(f.nodes.map(n => [n.key, n.kind]));
     const nodes: LayoutNode[] = f.nodes.map(n => {
         switch (n.kind) {
@@ -219,21 +232,36 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         const test = e.test ? tests.get(e.test.key) : undefined;
         // The branch of a test leaves its pill and says which branch it is; the guard is the pill's.
         const head = [numeral, test ? String(e.test!.branch) : e.guard, alt].filter(Boolean).join(' ');
-        const lines: LabelLine[] = [...(head ? [{ text: head, write: false }] : []), ...(e.effects.length ? [{ text: e.effects.join(', '), write: true }] : [])];
+        const lines: LabelLine[] = head ? [{ text: head, write: false }] : [];
         const what = e.rule === null ? `start of ${f.cls} ${f.binder}` : `rule ${e.rule} on ${f.binder}`;
         const guard = test ? `${e.test!.branch} branch of ${test.test}` : e.guard;
         const text = ruleText.get(e.rule);
         const tip = `${text ? `${text}\n` : ''}${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
-        edges.push({ key: `rule:${i}`, from: test ? test.key : opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
-            data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
+        const from = test ? test.key : opsemFragKey(e.from), to = opsemFragKey(e.to);
+        const data: FragEdgeData = { kind: 'rule', to, hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) };
+        if (!e.effects.length) {
+            edges.push({ key: `rule:${i}`, from, to, lines, data });
+            return;
+        }
+        const effects = e.effects.join(', ');
+        const pill = `effect:${i}`;
+        nodes.push({ key: pill, label: effects, width: Math.ceil(textWidth(effects, true)) + 2 * PILL_PAD, height: PILL_H });
+        kinds.set(pill, 'effect');
+        if (test) {
+            edges.push({ key: `rule:${i}`, from, to: pill, lines, data: { ...data, to: pill } });
+            edges.push({ key: `link:${pill}`, from: pill, to, lines: [], data });
+        } else {
+            edges.push({ key: `link:${pill}`, from, to: pill, lines: [], data: { ...data, kind: 'test', to: pill } });
+            edges.push({ key: `rule:${i}`, from: pill, to, lines, data });
+        }
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
-    const finals = new Set(f.nodes.filter(n => n.kind === 'exit' && n.named === undefined).map(n => n.key));
+    // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); no numeral says it.
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
-        const text = !l.caught && l.attr === 'final' && finals.has(opsemFragKey(l.to)) ? alt.trim() : `${l.attr}${alt}`;
+        const text = !l.caught && l.attr === 'final' ? alt.trim() : `${l.attr}${alt}`;
         edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
             data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
@@ -622,7 +650,7 @@ const itemAt = (decl: FragmentDecl, span: OpsemSpan): number => decl.items.findI
 
 /**
  * The address of what a key of a card's layout stands for: an arc `rule:<i>` (a step, an `initial` arc, or a branch of a
- * test, with its branch), a dashed arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
+ * test, with its branch), an unnumbered arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
  * pill `test:<n>` (the test). `null` for the implied `entry` edge, a node, a derived card or a card not read.
  */
 export function opsemFragAddress(spec: OpsemSpec, f: OpsemFragment, key: string): OpsemPatchAddress | null {
@@ -726,7 +754,8 @@ export interface OpsemFragSelectable {
 export function opsemFragSelectable(f: OpsemFragment, spec?: OpsemSpec): OpsemFragSelectable {
     if (!editable(f)) return { edges: [], nodes: [] };
     const l = fragmentLayout(f);
-    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry');
+    // P-2026-12-14-1805: the line of a step to or from the pill of its effects is no item; it selects its arc `rule:<i>`.
+    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry' && !k.startsWith('link:'));
     const nodes = l.input.nodes.map(n => n.key).filter(k => {
         const kind = l.kinds.get(k);
         return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'))
