@@ -51,7 +51,8 @@ import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { useHistory } from './hooks/useHistory';
 import { useAlignment } from './hooks/useAlignment';
 import { useAutoAnchor, computeAnchorsWithHysteresis, getNodeRect, computeGeometricAnchorsForAllEdges } from './hooks/useAutoAnchor';
-import { computeLaneShifts, laneEdgesFromLayout, setLaneShifts } from './utils/edgeLanes';
+import { setLaneShifts } from './utils/edgeLanes';
+import { laneShiftsWithSlotSwaps } from './utils/routeSlotSwaps';
 import { reduceReLayout, countReferenceEdges, INITIAL_RELAYOUT_STATE, type ReLayoutState, type ReLayoutEvent } from './utils/reLayoutWatcher';
 import { shouldAutoLayoutOnOpen } from './utils/autoLayoutOnOpen';
 import { clientCentre } from './utils/canvasCentre';
@@ -1521,8 +1522,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // Apply port distribution — assigns indexed handle IDs to edges.
     // All handles are pre-allocated in the DOM (pool pattern), so we can
     // assign the correct indexed handles immediately without waiting.
-    const applyDistribution = useCallback((edgeList: Edge[]): Edge[] => {
-        const currentNodes = getNodes();
+    // `nodeList` (optional): the nodes to distribute on, for a caller whose `setNodes` has not reached the store yet.
+    // Auto layout passes its placed nodes, so slots, swaps and lane shifts match the drawn positions (P-2026-12-14-0952).
+    const applyDistribution = useCallback((edgeList: Edge[], nodeList?: Node[]): Edge[] => {
+        const currentNodes = nodeList ?? getNodes();
         const nodeIds = currentNodes.map(n => n.id);
         const positions = buildNodePositions(currentNodes);
 
@@ -1596,7 +1599,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         // A node the run hides keeps its box (P-2026-10-04-0935), so the lanes do not move with the events.
         // The same boxes bound the lane shifts, so no shift moves a detour into a body (P-2026-12-11-1935).
         const laneRects = currentNodes.filter(occupiesCanvas).map(n => getNodeRect(n)).filter(r => r.width > 0 && r.height > 0);
-        setLaneShifts(computeLaneShifts(laneEdgesFromLayout(
+        // Route-aware slot swaps (P-2026-12-13-2327) run between the lanes and the registry, at rest only.
+        setLaneShifts(laneShiftsWithSlotSwaps(
             edgeList.map(e => ({
                 id: e.id,
                 source: e.source,
@@ -1610,7 +1614,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             laneRects,
             // The drawn inheritance trees are fixed lane occupants (P-2026-12-13-1345).
             currentNodes.filter(occupiesCanvas).map(n => ({ id: n.id, type: n.type ?? '', rect: getNodeRect(n) })).filter(r => r.rect.width > 0 && r.rect.height > 0),
-        ), laneRects));
+            !currentNodes.some(n => n.dragging),
+        ));
 
         return edgeList.map(edge => {
             const distributed = edgeHandles.get(edge.id);
@@ -4611,7 +4616,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             // geometry on the final rects; a derived IR notation keeps ELK's routes and their sides (utils/autoLayoutEdges.ts).
             const placedRects = new Map(placed.map(n => [n.id, getNodeRect(n)]));
             const edgePlan = planAutoLayoutEdges(currentEdges, placedRects, result.routes, { derived: isDerivedLayout(stored) });
-            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan)));
+            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan), placed));
             requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
             return;
         }
@@ -4662,7 +4667,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     },
                 };
             });
-            return applyDistribution(recomputed);
+            return applyDistribution(recomputed, layoutedNodes);
         });
         requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
     }, [getNodes, getEdges, setNodes, setEdges, fitView, applyDistribution, modelid, ensureNodeInView]);

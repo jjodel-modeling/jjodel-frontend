@@ -178,3 +178,29 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: owed on the trunk after merge (Auto layout on Tiny after hard refresh)
 **Notes**: real click, port 3092: tinyExpr and tinyStmt onTree/near16 0/0 (ELK 1/3, 2/3); tiny 2/0 (ELK 0/7), BinaryExpr→Expr on the Expr bar at the new ELK positions, router defect left to the stacked-edges lane; petri as plain metamodel x 1→5; labels on their lines. Derived Petri not measured.
 **Prompt document name**: 2026-12-13 20:21
+
+## 2026-12-14 — feat: route-aware slot swaps after routing (P-2026-12-13-2327)
+**Prompt**: `claude_2026-12-13_2327_prompt_route_aware_slots.md`, Phase 1 report `e98890985`; Phase 2 on the chat GO of 2026-12-14 00:21 under Alfonso's mandate of 00:05 («porta a chiudere questo task»).
+**Files touched**: `273764965`: `frontend/src/components/editor-v2/utils/routeSlotSwaps.ts` (new), `utils/handlePosition.ts` (swap registry), `components/DynamicHandles.tsx` (revision in the memo deps), `EditorV2.tsx` (call site), `utils/__tests__/routeSlotSwaps.test.ts` (new, 31 tests). This entry and the prompt Status by the chat (closure).
+**Outcome**: ✅ completed
+**Corregge**: same-side crossings next to the node after Auto layout (Decl init/var)
+**Causa**: slot order follows the partner centre above the 10-node cap; the drawn path is decided later (avoidance, lanes); `nodeLocalSideSwaps` swaps sides, not slots
+**Regressions**: petri body 0 -> 1 at the second Auto layout, fixed by P-2026-12-14-0952 (`80b37579f`)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: owed on the trunk after merge
+**Notes**: guard scene-wide (col and near must not rise, x + col strictly drops), one batch plus at most 4 single trials, only at rest (not while dragging). Cases Program and then/else of Alfonso's crops not reproduced on the fixtures.
+**Prompt document name**: 2026-12-13 23:27
+
+## 2026-12-14 — fix: distribute Auto layout edges on placed nodes (P-2026-12-14-0952)
+**Prompt**: `claude_2026-12-14_0952_prompt_autolayout_slot_dependency.md`, report `a46b034a7`; fix A on Alfonso's GO (2026-12-14 13:11), petri reclassification accepted by Alfonso (2026-12-15 09:27).
+**Files touched**: `80b37579f`: `frontend/src/components/editor-v2/EditorV2.tsx` (`applyDistribution(edgeList, nodeList?)`, `handleAutoLayout` passes the placed nodes in both branches). This entry and the prompt Status by the chat (closure).
+**Outcome**: ✅ completed
+**Corregge**: lane shifts computed on pre-layout positions and applied by segment index to the new route (petri PetriNet->Transition 3 px inside ArcTP)
+**Causa**: `applyDistribution` read `getNodes()` before React Flow had the placed nodes
+**Regressions**: no; petri x/xT redistributed with x + xT unchanged (7 per layout)
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: owed on the trunk after merge
+**Notes**: petri body 0 on both clicks with the pass on and off, lane model equal to the drawn path 9/9 after each click; tiny2ebnf nearTree 1 -> 0; drag p50 16.7 ms. No unit test (applyDistribution is a hook callback). Fix B (labels by edge id for ELK) left to its own lane. Vitest reds all known: requiredRepeats red on 273764965 too, the rest pass alone.
+**Prompt document name**: 2026-12-14 09:52
