@@ -16,13 +16,24 @@ import { parseText } from '../parser';
 import { printTextModel } from '../printer';
 import { checkStyle } from '../styleCheck';
 
+/**
+ * The inverse of a text, computed once per file and copied on each call (P-2026-12-14-1858): its record search is the
+ * slow part of these tests, and they read the same texts many times over.
+ */
+const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
+const inverseOf = (text: string): ReturnType<typeof inverseEbnf> => {
+    let r = inverses.get(text);
+    if (!r) inverses.set(text, (r = inverseEbnf(text)));
+    return structuredClone(r);
+};
+
 const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
 const tiny2 = readFileSync(join(OPSEM, 'tiny2', 'tiny2.ebnf'), 'utf8');
 const tiny1 = readFileSync(join(OPSEM, 'tiny', 'tiny.ebnf'), 'utf8');
 const gcd2 = readFileSync(join(OPSEM, 'tiny2', 'gcd2.tiny'), 'utf8');
 
 const grammarOf = (text: string) => {
-    const inv = inverseEbnf(text);
+    const inv = inverseOf(text);
     const resolved = resolveAnnotations(inv.record, namedIds(inv.metamodel), inv.metamodel);
     return deriveConcreteGrammar(deriveBaseGrammar(inv.metamodel), withStyleOptions(styleOf(resolved.style.base), resolved), resolved);
 };
