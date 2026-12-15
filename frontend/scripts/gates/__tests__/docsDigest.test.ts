@@ -8,6 +8,8 @@ import {
     HeaderParseError,
     MANUAL_MARKER,
     MANUAL_STUB,
+    TRIAL_END,
+    TRIAL_START,
     confidence,
     datesOf,
     manualSection,
@@ -260,6 +262,93 @@ describe('parseRows refuses a header it cannot parse', () => {
     test('every bad header is reported in one run, not the first only', () => {
         const f = failures('## S\n\n- **RC-1** (2026-09-27) **T.**\n- **RC-2** (2026-09-27): fine.\n- **RC-3** (x): **T.**\n');
         expect(f.map((x) => x.line)).toEqual([3, 5]);
+    });
+});
+
+describe('ratified by digest <date> (RC-66)', () => {
+    const one = (header: string): Row => parseRows(`## S\n\n- **RC-1** (${header}): **T.**\n`)[0];
+    const refusal = (header: string): string => {
+        try {
+            parseRows(`## S\n\n- **RC-1** (${header}): **T.**\n`);
+        } catch (err) {
+            expect(err).toBeInstanceOf(HeaderParseError);
+            return (err as HeaderParseError).failures[0].reason;
+        }
+        return '';
+    };
+
+    test('the field is read as the digest date, not kept as an annotation, and the row is ratified', () => {
+        const r = one('2026-12-16, ratified by digest 2026-12-18, unattended, evidence: measured, verified: agent, reversible: trunk');
+        expect(r).toMatchObject({ date: '2026-12-16', provisional: false, unattended: true, ratifiedByDigest: '2026-12-18', annotations: [] });
+        expect(confidence(r)).toBe('ratified');
+    });
+
+    test('the digest date may be the row date', () => {
+        expect(one('2026-12-16, ratified by digest 2026-12-16').ratifiedByDigest).toBe('2026-12-16');
+    });
+
+    test('a row without the field has no ratifiedByDigest key, so every existing row reads as before', () => {
+        const rows = parseRows(REGISTER);
+        expect(rows.some((r) => 'ratifiedByDigest' in r)).toBe(false);
+        expect(rows.find((r) => r.id === 'R-RAIL-34')?.annotations).toEqual(['«D9» nel prompt']);
+    });
+
+    test('other `ratified by` annotations are untouched', () => {
+        expect(one('2026-12-16, ratified by Alfonso 2026-12-16 09:00').annotations).toEqual(['ratified by Alfonso 2026-12-16 09:00']);
+    });
+
+    test.each([
+        ['without a date', '2026-12-16, ratified by digest', /one date/],
+        ['with a date that does not exist', '2026-12-16, ratified by digest 2026-12-32', /one date/],
+        ['glued to the date', '2026-12-16, ratified by digest2026-12-18', /one date/],
+        ['with text after the date','2026-12-16, ratified by digest 2026-12-18 by Alfonso', /one date/],
+        ['together with provisional', '2026-12-16, provisional, unattended, ratified by digest 2026-12-18', /not provisional/],
+        ['dated before the row', '2026-12-16, ratified by digest 2026-12-15', /before the row/],
+    ])('refused %s', (_name, header, reason) => {
+        expect(refusal(header)).toMatch(reason);
+    });
+});
+
+describe('render: rows awaiting digest ratification (RC-66)', () => {
+    test('the trial window is two weeks', () => {
+        expect([TRIAL_START, TRIAL_END]).toEqual(['2026-12-16', '2026-12-29']);
+    });
+
+    const trial: Row[] = [
+        row({ id: 'R-T-1', date: '2026-12-16', evidence: 'measured', verified: 'agent', reversible: 'trunk', title: 'one' }),
+        row({ id: 'R-T-2', date: '2026-12-16', unattended: false, title: 'not unattended' }),
+        row({ id: 'R-T-3', date: '2026-12-15', title: 'before the trial' }),
+        row({ id: 'R-T-4', date: '2026-12-20', evidence: 'read', verified: 'none', reversible: 'trunk', title: 'after the digest date' }),
+        row({ id: 'R-T-5', date: '2026-12-17', provisional: false, ratifiedByDigest: '2026-12-18', title: 'ratified by digest' }),
+        row({ id: 'R-T-6', date: '2026-12-30', title: 'after the trial' }),
+    ];
+    const awaiting = (date: string): string[] => {
+        const head = render(trial, date, null, 'x').split(MANUAL_MARKER)[0];
+        const at = head.indexOf('## Awaiting digest ratification');
+        if (at === -1) return [];
+        return [...head.slice(at).matchAll(/^- \*\*(R-T-\d)\*\*/gm)].map((m) => m[1]);
+    };
+
+    test('provisional unattended rows of the trial dated up to the digest date, low first', () => {
+        expect(awaiting('2026-12-18')).toEqual(['R-T-1']);
+        expect(awaiting('2026-12-29')).toEqual(['R-T-4', 'R-T-1']);
+    });
+
+    test('rows dated after the trial end are not listed', () => {
+        expect(awaiting('2026-12-31')).toEqual(['R-T-4', 'R-T-1']);
+    });
+
+    test('the section counts the rows ratified by digest so far', () => {
+        expect(render(trial, '2026-12-18', null, 'x')).toContain('Ratified by digest so far: 1.');
+        expect(render(trial, '2026-12-17', null, 'x')).toContain('Ratified by digest so far: 0.');
+    });
+
+    test('an empty list says so', () => {
+        expect(render([], '2026-12-16', null, 'x')).toContain('## Awaiting digest ratification (RC-66)\n\nNone.');
+    });
+
+    test('a date before the trial renders no such section', () => {
+        expect(render(trial, '2026-12-15', null, 'x')).not.toContain('Awaiting digest ratification');
     });
 });
 

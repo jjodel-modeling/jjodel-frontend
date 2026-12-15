@@ -454,3 +454,29 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: localhost:3001 answers 200; harness-only merge (lane-run.mjs, scripts tests, docs), no UI change; scripts tests 1489 green
 **Notes**: Union: none; merge-tree zero conflicts, committed tree equals the merge-tree result `5405821ca`. Probes: RC-64 once, both branch inbox headings once, RC-66 none. Lane board not restarted: no file under `frontend/scripts/lane-board/`. 3001 up, not restarted.
 **Prompt document name**: 2026-12-15 22:57
+
+## 2026-12-15 — feat: digest with veto for short ratifications, two-week trial, compact profile measure (P-2026-12-15-2330)
+**Prompt**: `claude_2026-12-15_2330_prompt_harness_digest_trial.md`: lever 7 of the report of P-2026-12-15-1350 as a trial 2026-12-16 to 2026-12-29 (digest, 48 hours of silence ratify, veto reverts), the `ratified by digest <date>` header in the digest parser, and the first measure of the RC-65 compact profile. RC-66.
+**Files touched**: `30fb81491`: `frontend/scripts/gates/docs-digest.ts`, `frontend/scripts/gates/__tests__/docsDigest.test.ts`; docs commit: `docs/decisions.md` (RC-66), `docs/PROTOCOL.md` (P16), `docs/harness/ratification-digest.md` (new), the prompt's Status, this inbox
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Compact profile: fresh-run first call median 54 414 (10 lanes) to 52 611 (3 lanes), -1 803 (-3.3 %), a direction (spread 15.8k). Register parse byte-identical before and after the code (1073 rows); bench 15 of 15 killed. Gates: typecheck:scripts 0, check:scripts pass, scripts tests 1571 in 49, check:agents pass, check:docs B red on 12 inherited entries (none in this inbox). List (c) puts the MODELS demo back as Alfonso's, which RC-57 had let go: flagged. docs/digest/README.md outside DOVE.
+**Prompt document name**: 2026-12-15 23:30
+
+## 2026-12-15 — merge: harness-digest-trial takes alfonso-frontend-jjtl (P-2026-12-15-2328)
+**Prompt**: `claude_2026-12-15_2328_prompt_harness-digest-trial_take_trunk.md`, a direct merge by `lane-run merge --direct`, no session: `alfonso-frontend-jjtl` at `80487fc9b` into `harness-digest-trial`, merge base `977141f75`, 9 commits on the trunk side.
+**Files touched**: merge `34c717366`: 9 files from the trunk side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-15_1615_prompt_harness_suite_cache_hits.md`, `docs/prompts/claude_2026-12-15_2242_prompt_harness-suite-cache-hits_take_trunk.md`, `docs/prompts/claude_2026-12-15_2257_prompt_merge_harness-suite-cache-hits.md`, `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `34c717366` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1505 tests in 41 files, scope scripts, 0 red at import, hooks 1107; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: harness-only branch (docs, register parser, scripts tests); gates green on the merged branch tree
+**Notes**: Union: `docs/decisions.md`, `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-15-2328/result.json`.
+**Prompt document name**: 2026-12-15 23:28

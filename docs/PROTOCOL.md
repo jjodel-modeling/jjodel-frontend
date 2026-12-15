@@ -517,6 +517,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
 - **Recommended answers (RC-21).** A question carrying one unconditional `Recommended:` line is answered with it
   by the chat, within the limits of RC-21 and with the record it requires. The lane's closing report lists those
   adoptions first.
+- **Ratification digest with veto (RC-66, trial 2026-12-16 to 2026-12-29, amends RC-25, RC-26 and RC-57 for its
+  duration).** A provisional row covered by a gate that passed, named in the row or its log entry, and not on the list
+  that stays Alfonso's (the RC-57 waiting list, what the MODELS demo shows, the amendment of a row he decided in his
+  own words beyond a short yes) is not brought to him one by one: it enters the chat's next digest, at most once a
+  day and at each checkpoint, the three most consequential rows first. Silence for 48 hours ratifies it, the header
+  becoming `ratified by digest <date>`; a veto reverts the row and opens a ticket. `npm run docs:digest` lists the
+  rows awaiting it. Rule, header shape and measures: `docs/harness/ratification-digest.md`.
 - **Refusals.** In a `-p` session an `ask` cannot be answered and is a refusal with its reason (measured
   2026-09-26 for a hook `ask`, same report §7). A critical-zone lane is resumed only with the Layer Impact Report
   and the explicit go-ahead in the resumed text, or is opened by Alfonso by hand.
