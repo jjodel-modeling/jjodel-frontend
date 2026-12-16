@@ -917,3 +917,21 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Priority**: low
 **Found in**: P-2026-12-16-2040
 **Detail**: report F5.
+
+## 2026-12-17 — ticket: JjSem Fragments view: draw a chain x.f ?? y.g ?? T, which compiles and is not drawn yet
+**Ticket**: A chain `x.f ?? y.g ?? T` (R-OPS-68) compiles: the desugarer nests the `case`, folded per object, and Pascal-0's test «a chain: i.else ?? i.then ?? final nests» is green. The Fragments view does not draw it: `targetEnds` in `opsemFragments.ts` (about line 640) refuses a fallback that is itself a choice or touches a list, and the card reads «Not drawn yet: the fallback of i.else is a chain or touches a list: not drawn yet», with no graph and no edit bar on that card. Expected: one choice node per link of the chain, each «absent» exit going into the next choice, the last into the ends of `T`; the Model view keeping, per object, the one exit taken (`altHolds` in compose already reads one choice per arc). Measure with a fixture that chains two optional slots, and check the bar's Fallback on an inner link.
+**Priority**: low
+**Found in**: P-2026-12-16-2202
+
+## 2026-12-17 — feat: x.f ?? T, the explicit choice on an optional slot in JjSem fragments (P-2026-12-16-2202)
+**Prompt**: `claude_2026-12-16_2202_prompt_jjsem_optional_slot.md`, Phase 2 after the GO of chat C-2026-12-16-1112 on the discovery: `x.f ?? T` as a fragment target, resolved at compile time; `fragment-optional` at a 0..1 slot target with the fallback as fix; the choice node and the bar's Fallback; Create fragments extended; Pascal-0 `If` back to a fragment.
+**Files touched**: discovery `799a0f924`; `opsemTypes.ts`, `opsemParse.ts`, `opsemDesugar.ts`, `opsemFragments.ts`, `opsemRename.ts`, `opsemPatch.ts`, `pascal0.frag.opsem` and the tests of `src/model/opsem` (`63b16c30e`); `opsemFragLayout.ts`, `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `opsemOptionalSlot.test.ts` (`03382b347`); `TextualTab.tsx`, `syntaxRecord.test.ts` (`32147ad3c`); probe `jjsem-optional-slot-probe.ts`, four crops (`6c6033b54`); `docs/decisions.md` R-OPS-68..72 (`0646ecda3`).
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. More than five files, the 13 items of discovery §8 listed above; beyond them `syntaxRecord.test.ts`, the new `opsemOptionalSlot.test.ts`, the crop `jjsem_optional_slot_error_problems.png`, and a 60 s timeout on that file's fixture scan.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Probe ALL GREEN, 21 checks, 0 page errors. Mutants red then reverted: fallback ignored, run-time choice. nuXmv same verdicts. 5 known reds in requiredRepeats; 13 timeouts at load ~30 green alone. Ticket: the chain in the view; its board card skipped (missing project scope). Hand-drawn metamodels: every single slot is 0..1, see R-OPS-69.
+**Prompt document name**: 2026-12-16 22:02
