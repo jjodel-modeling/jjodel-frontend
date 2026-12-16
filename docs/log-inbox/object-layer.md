@@ -716,3 +716,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Ten code files, all named by the report §6 (above five, RC-11). Gates: typecheck 0, build 0; sweep opsem+textual red only in requiredRepeats (5, same on base) and two load timeouts, green alone 40/40. Four layout tests changed by design, marked. Three mutations caught. Probe port 3291: 7 cards, start Program p written, wire gives final(w.body) -> w, Undo once drops it, twice restores the empty state. Two sessions: context ceiling.
 **Prompt document name**: 2026-12-16 11:12
+
+## 2026-12-16 — merge: jjsem-fragment-scaffold into alfonso-frontend-jjtl (P-2026-12-16-1238)
+**Prompt**: `claude_2026-12-16_1238_prompt_merge_jjsem-fragment-scaffold.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-scaffold` at `8af136220` into `alfonso-frontend-jjtl`, merge base `9e61140dc`, 5 commits on the branch side.
+**Files touched**: merge `690eb52d6`: 18 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_scaffold_created.png`, `docs/discovery/crops/jjsem_scaffold_empty.png`, `docs/discovery/crops/jjsem_scaffold_while_wired.png`, `docs/discovery/discovery_2026-12-16_jjsem_fragment_scaffold.md`, `docs/discovery/index/discovery_2026-12-16_jjsem_fragment_scaffold.jsonl`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1112_prompt_jjsem_fragment_scaffold.md`, and 10 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `690eb52d6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18942 tests in 756 files, scope full, 0 red at import, hooks 1139; 10 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: scripts/gates/__tests__/decisionsQuery.test.ts, scripts/gates/__tests__/docsDigest.test.ts; rerun at load 17.85 after 0 s waiting for the load, 18.68/33.91 during the after-suite, under the tree lock and the suite slot: scripts/gates/__tests__/decisionsQuery.test.ts, scripts/gates/__tests__/docsDigest.test.ts still red alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the three crops of P-2026-12-16-1112 from the branch, not from the merged tree: empty state with Stmt, Decl, Expr, Type; seven cards with their slots; While with w.body wired to w. Probe of the lane: two Undo return to the empty state.
+**Notes**: Blocked (red: vitest), resolved: 2026-12-16 13:03 · chat-C-2026-12-16-1112 · the two new reds (decisionsQuery, docsDigest) were the headers of R-OPS-55..60: annotations and verified: test outside the register vocabulary; headers fixed in a docs commit on top of the merge, both files green alone (101 of 101); the other reds are inherited. Rollback tag `pre-jjsem-fragment-scaffold` on `bb283825e` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1238/result.json`.
+**Prompt document name**: 2026-12-16 12:38
