@@ -729,3 +729,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: One subcommand, no wrapper file: lane-run exec [--engine <path>] -- <cmd>, execve on node 22 (same pid), spawn with signal forwarding on node 23. The plist and 3001 are not changed: patch and restart commands for the chat in the report, section 4, after the release tree carries this branch.
 **Prompt document name**: 2026-12-13 16:51
+
+## 2026-12-16 — merge: node22-everywhere takes alfonso-frontend-jjtl (P-2026-12-16-1728)
+**Prompt**: `claude_2026-12-16_1728_prompt_node22-everywhere_take_trunk.md`: bring the trunk at `d8278ddfc` into `node22-everywhere`, one merge commit `--no-ff` (RC-14), union on the log inboxes, gates, hard stop for the GO.
+**Files touched**: merge commit `e66ebd0f3` (parents `42f8d01a2`, `d8278ddfc`), union resolution of `docs/log-inbox/harness.md`, hand resolution of two hunks of `frontend/scripts/lane-run.mjs`; this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 2 conflicts: harness.md by union (trunk file, then branch entry); lane-run.mjs, 2 hunks by hand on the chat's approval after a step-2 stop (os import with both names; exec line, then start { cli: true }). Probes: 49 rows, 81 headings once; R-OPS-66 0. Gates: addonly, typecheck 0, typecheck:scripts, check:scripts PASS; build exit 0; hooks 1148 = trunk 1142 + 6 exec. Vitest 759 files, 18987 tests, 8 red, the trunk tip's. check:docs 4/5, B red on trunk entries only. GO by the chat.
+**Prompt document name**: 2026-12-16 17:28

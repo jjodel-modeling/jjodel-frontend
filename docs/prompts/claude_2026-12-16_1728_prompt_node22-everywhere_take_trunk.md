@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-16-1728
 Chat: C-2026-12-13-0108
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-13-0108)
 Lane: full (merge of the trunk into the branch; 2 conflicts: `docs/log-inbox/harness.md`, `frontend/scripts/lane-run.mjs` measured)
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane node22-everywhere · e66ebd0f3 · verifica visiva passata 2026-12-16 (chat, unattended; Alfonso in the morning digest)
 
 Worktree: `/Users/alfonso/jjodel-w-node22all`, branch `node22-everywhere`, a fresh session started by `lane-run`. Before anything else: `pwd` is `/Users/alfonso/jjodel-w-node22all`, branch `node22-everywhere`, `git log -1` is the commit that adds this file (its parent `f5be7119a`), `git status` empty apart from gitignored `frontend/scripts/smoke/_tmp_*`, `MERGE_HEAD` absent. Otherwise stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-16-1728 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
