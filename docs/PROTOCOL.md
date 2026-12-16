@@ -542,8 +542,16 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     When the 1-minute load at the start or the end of the after-suite was above 20, the direct worker first
     waits, holding the RC-56 lock, for it to fall to `--rerun-max-load` (8), at most `--rerun-wait` minutes
     (20); a wait that runs out reruns nothing and the merge stays blocked (RC-61, `docs/harness/gates.md`).
+    Amended by RC-67: the wait holds the suite slot and ends when the other load is gone, no lane gate running
+    and the load net of the share the last suite still holds at most `--rerun-max-load`.
   - *Load.* `start` defers with exit 4 and `deferred: load <x> above <limit>` above a 1-minute load of 20
-    (`--max-load <n>`); nothing is written, so the chat retries the same start. Merges are not gated by load.
+    (`--max-load <n>`); the chat retries the same start. Merges are not gated by load. Amended by RC-67: our own
+    suite does not count, the limit is 90 while a live suite of `lane-run` holds the slot and 20 plus the share
+    the last suite still holds otherwise; a deferral appends one line to `board/deferred-starts.jsonl`.
+  - *Suite slot (RC-67, `P-2026-12-15-1630`).* At most one suite of `lane-run` runs at a time on this Mac: the
+    direct worker's before-, incoming- and after-suites, a fenced run and a large or load-deferred rerun take
+    `~/.jjodel-lanes/locks/suite.slot`, after the RC-56 tree lock and never before it; a wait is recorded in
+    `result.json` and `board/lock-events.jsonl` (kind `suite-wait`). Suites a session runs itself do not take it.
 - **Discovery cache (RC-58, decided 2026-12-13, `P-2026-12-13-1856`).** When the worktree has
   `docs/discovery/index/`, `start` adds a third block after AM-5, `## Findings in scope`: the findings whose paths
   the prompt's DOVE or text names, `verified` (reusable, every blob equal to the worktree's) in full, `stale` by id
@@ -555,8 +563,8 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   gate passes when its red files after the merge are a subset of the receiving tip's red files before it; a file
   red only after the merge blocks. `check:docs` compares its failing check ids the same way, per check. A merge
   that brings no file under `frontend/` outside `frontend/scripts/` runs only the `frontend/scripts` tests
-  (`scope: scripts`). A merge that falls back to a session runs on the light tier for the first 20 such merges
-  (`~/.jjodel-lanes/board/tier-trial.json`), then heavy until a decision row; `merge --tier heavy` opts out.
+  (`scope: scripts`). A merge that falls back to a session runs heavy: RC-68 closed the light-tier trial of
+  RC-59 (3) as not measured (0 draws), `merge --tier light` is refused and `tier-trial.json` is no longer written.
   - *Before-suite cache (RC-63, `P-2026-12-15-1530`).* The direct worker takes the receiving tip's red files from
     a record in `~/.jjodel-lanes/board/suite-cache/<key>.json` when one is complete, the key computed from git
     objects of the tip (everything but `docs/prompts/`, the prompt log, its archive and `docs/sessioni/`), the
@@ -575,6 +583,13 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
 - **Recommended answers (RC-21).** A question carrying one unconditional `Recommended:` line is answered with it
   by the chat, within the limits of RC-21 and with the record it requires. The lane's closing report lists those
   adoptions first.
+- **Ratification digest with veto (RC-66, trial 2026-12-16 to 2026-12-29, amends RC-25, RC-26 and RC-57 for its
+  duration).** A provisional row covered by a gate that passed, named in the row or its log entry, and not on the list
+  that stays Alfonso's (the RC-57 waiting list, what the MODELS demo shows, the amendment of a row he decided in his
+  own words beyond a short yes) is not brought to him one by one: it enters the chat's next digest, at most once a
+  day and at each checkpoint, the three most consequential rows first. Silence for 48 hours ratifies it, the header
+  becoming `ratified by digest <date>`; a veto reverts the row and opens a ticket. `npm run docs:digest` lists the
+  rows awaiting it. Rule, header shape and measures: `docs/harness/ratification-digest.md`.
 - **Refusals.** In a `-p` session an `ask` cannot be answered and is a refusal with its reason (measured
   2026-09-26 for a hook `ask`, same report §7). A critical-zone lane is resumed only with the Layer Impact Report
   and the explicit go-ahead in the resumed text, or is opened by Alfonso by hand.
@@ -585,7 +600,10 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   Amended by RC-60: the handoff carries `## Read windows` (`- <path> lines a-b blob <sha>` or `none: <reason>`),
   and `lane-run handoff` refuses a seal without it; when the session exits on a sealed ceiling stop, `lane-run`
   starts the fresh continuation itself (`after-exit`), no chat in the loop. At most three continuations per
-  lane; the fourth ceiling is `Outcome: blocked`, which the chat reports.
+  lane; the fourth ceiling is `Outcome: blocked`, which the chat reports. Amended by RC-67: a refused automatic
+  seal names its failed conditions (`session`, `head`, `base`, `fresh`, `untracked`, `diff`) with the values, in
+  `continuation-refused.json`; the lane's new untracked files no longer refuse and travel in `handoff-new.json`
+  and `handoff-new.diff`, never staged.
 - **One slice per session (RC-52).** Slice n+1 starts from the committed result of slice n, never from its
   transcript; until B8a the chat writes one prompt per slice. A resume after a Phase 1 hard stop starts fresh
   from the committed report (RC-60).

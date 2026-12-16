@@ -123,8 +123,9 @@ a session and not in the chat:
   3.2 file and the prompt demands the Layer Impact Report (`goahead.txt`, `JJODEL_CRITICAL_ZONE_GOAHEAD`);
   never for `--auto` or a merge prompt. `--critical-zone-goahead` still works.
 - **Admission on load.** `start` exits 4 with `deferred: load <x> above <limit>` when the 1-minute load
-  average is above 20 (`--max-load <n>`; `LANE_RUN_LOADAVG` stubs the reading in tests). Nothing is
-  written; the same start is retried. Merges are not gated by load.
+  average is above 20 (`--max-load <n>`; `LANE_RUN_LOADAVG` stubs the reading in tests). The same start is
+  retried. Merges are not gated by load. Since RC-67 our own suite does not count and a deferral is written
+  to `board/deferred-starts.jsonl` (see "Suite slot" below).
 
 ## Merge gates against the receiving tip (RC-59, P-2026-12-13-2345)
 
@@ -146,13 +147,13 @@ a session and not in the chat:
   `{ inherited, new }`. `new: null` on `check:docs` means a red exit that named no check.
 - **Merge sessions.** `merge-into-trunk.md` and `trunk-into-branch.md` state the same subset rule and the
   same scripts scope (`npx vitest run scripts/hooks scripts/gates`).
-- **Light tier trial.** A merge that falls back to a session runs on the light tier.
-  `~/.jjodel-lanes/board/tier-trial.json` (`{ decision, max, merges: [{ promptId, at, model, outcome, exit }] }`)
-  counts each such merge when it launches light, and `status` writes back its outcome and exit. After 20,
-  merge sessions run heavy and `start` prints `tier trial (RC-59): complete, ...; heavy until a decision row`.
-  A counter that does not parse means heavy, with nothing counted. A Prompt-ID already counted keeps light
-  on resume. `merge --tier heavy` opts out; `merge --tier light` is refused. Discovery lanes and other
-  lanes keep `chooseTier` as before.
+- **Light tier trial: closed (RC-68, P-2026-12-15-1630).** RC-59 (3) ran merge sessions on the light tier for
+  20 merges counted in `~/.jjodel-lanes/board/tier-trial.json`. The file was never written: conflict merges
+  are started with `start`, so `merge` never fell back to a session, and the trial drew 0. Alfonso closed it
+  as not measured. A merge that falls back to a session runs heavy (forced, reason `a merge session runs heavy
+  (RC-68: the RC-59 light-tier trial closed, not measured)`); `merge --tier light` is refused, `--tier heavy` is the only
+  value; `lane-run` no longer reads or writes `tier-trial.json`. Discovery lanes and other lanes keep
+  `chooseTier` as before.
 
 ## Load-deferred rerun (RC-61, P-2026-12-15-0935)
 
@@ -187,6 +188,56 @@ a session and not in the chat:
   timeouts only, that gains a real assertion after the merge, still reads as inherited (RC-59). Classifying it
   by message is unreliable for the reason above, so nothing gates on it; `load.before` and `load.afterStart`
   / `load.afterEnd` make an inherited red measured under load visible in `result.json`.
+
+## Suite slot, load net of our own suite, handoff checks (RC-67, P-2026-12-15-1630)
+
+Amends RC-57 (start admission), RC-60 (the automatic handoff) and RC-61 (the wait). Tests in
+`laneRunSuiteSlot.test.ts` and `laneRunHandoffChecks.test.ts` under `frontend/scripts/hooks/__tests__/`.
+
+- **Measured.** One full vitest suite alone drives the 1-minute load to 55-88 on this 8-core Mac (sampled
+  every 15 s on 2026-12-15, report §2c says about 63); the scripts-scope suite (43 files) holds it at 17-22.
+  The 1-minute average decays with a 60 s time constant: after a suite at 63 ends, its own share takes about
+  69 s to fall under 20 and 124 s under 8.
+- **The slot.** At most one suite of `lane-run` runs at a time on this Mac. The `direct-run` worker's
+  before-, incoming- and after-suites (both scopes), a fenced run of more than 5 files, and the RC-61 rerun
+  when it is deferred by load or has more than 5 files take `~/.jjodel-lanes/locks/suite.slot/`
+  (`owner.json`: slot, tree, pid, promptId, command, started, token), broken when stale by the tree lock's
+  rule (holder pid dead). A held slot is polled every 15 s (`LANE_RUN_SLOT_POLL_MS` in tests); the wait goes
+  to `result.json` `slot.waits` (`{ suite, holder, seconds }`), to `board/lock-events.jsonl` (kind
+  `suite-wait`) and to the summary (`Suite slot (RC-67): waited ...`). Release writes
+  `locks/suite.last.json` (`{ at, load, promptId, suite }`, the load at the suite's end).
+- **No deadlock with RC-56.** The slot is taken only by the worker, after it holds the tree lock, and the
+  slot's holder never asks for a tree lock; a worker waiting for the slot holds a tree lock nobody holding
+  the slot needs.
+- **Not covered.** Suites a session runs through `run-quiet` do not take the slot: `lane-run.mjs` runs its
+  main on import, so the code would need a shared module (`frontend/scripts/suite-slot.mjs`), and a
+  session's shell call ends at 10 minutes, so its wait would need a bound under that. The RC-61 wait sees
+  those gates by `ps` instead.
+- **Start admission.** While a live holder has the slot the limit is 90 (`LOAD_CEILING`: above one suite,
+  below two; a larger `--max-load` wins); otherwise `--max-load` (20) plus the residual share of the last
+  suite, `min(load at its end, 63) * exp(-dt / 60 s)`. A deferral prints, as before, `deferred: load <x>
+  above <limit>` (with the reason in parentheses when the slot or a residual set it) and appends
+  `{ at, prompt, load, limit, reason, slot, residual }` to `~/.jjodel-lanes/board/deferred-starts.jsonl`.
+  The alternative, the load minus 63 per running suite, was rejected: it masks up to 63 of foreign load while
+  a suite ramps up and goes negative after it ends.
+- **The RC-61 wait.** The worker takes the slot first, then reads every poll: the load, the lane gates
+  running on the Mac (`vitest`, `tsc` or `vite build` by command line in `ps`, its own pid excluded;
+  `LANE_RUN_GATE_COUNT` stubs the count as `a,b,c`, and with the load stubbed and no count it reads 0), and
+  the residual share. It reruns when no lane gate runs and the load minus the residual is at most
+  `--rerun-max-load`; `--rerun-wait` still caps it. `result.json` `rerun` gains `load.residual`, `gates` and
+  `slot` (`held` or `null`).
+- **Automatic handoff.** The seal of `after-exit` (and `wait --continue-on-ceiling`) checks six conditions
+  and names each that fails, with the values compared, in the message and in `continuation-refused.json`
+  `checks: [{ name, detail }]`: `session` (handoff Session vs the lane's), `head` (handoff Head vs the
+  worktree HEAD), `base` (a full sha), `fresh` (`handoff.md` written after `ceiling-stop.json`'s `at`),
+  `untracked`, `diff` (`handoff.diff` equal to `git diff --binary <Base>`; not compared when `base` fails).
+  Untracked files git does not ignore, regular and resolving inside the worktree, are the lane's new files:
+  they pass, `handoff-new.json` holds `{ schema: 1, files: [{ path, blob }] }`, `handoff-new.diff` their
+  content (`git diff --no-index --binary /dev/null <path>`), the seal `newFiles`, and the fresh input lists
+  them. Nothing stages or commits them. Both files are removed by a seal with no new file. `untracked`
+  still fails for a symlink or a path leaving the tree, a non-regular file, and an ignored file the Read
+  windows name (the diff cannot carry it); ignored files the handoff does not name (build outputs,
+  `.agent-logs/`) change in every lane and are not checked.
 
 ## The tree lock for every trunk writer, push after resolve and GO (RC-62, P-2026-12-15-1430)
 
@@ -344,7 +395,7 @@ Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
 - Lane session (lane folder by `session.txt` under `~/.jjodel-lanes/`, or `JJODEL_LANES_DIR`): at soft, once per session (marker `jjodel-context-ceiling-<session_id>.json` in `os.tmpdir()`), deny naming `handoff.md`, `handoff.diff` and `Outcome: hard-stop`; at hard, deny all but the handoff writes and one unchained `git status`/`git diff`. Interactive session: once at soft, no hard stop. Fails open. Registered by B7 (P-2026-10-18-1655, merge `b93c3fd46`) in `.claude/settings.json`, its own PreToolUse entry with matcher `*`.
 - Under `claude -p` the measure lags one call: at the first PreToolUse of a fresh session the transcript does not exist yet (fail open), and at call n the transcript holds the `assistant` events of calls 1..n-1 only. The first call of a session is never stopped, and calls issued in parallel in one message are all measured on the previous call (B7; ticket for B8a).
 - Read windows (RC-60, P-2026-12-14-0010): `handoff.md` has seven sections, the seventh `## Read windows`, one line per file `- <path> lines a-b[, c-d] blob <sha>` or one line `none: <reason>`. `lane-run handoff` refuses a seal without the section, with a malformed line, or with a blob that differs from `git hash-object <path>`; the hook allows `git hash-object <path>...` above hard (paths only, no flag). A mechanical handoff writes `none: not recorded (mechanical handoff)`.
-- Continuation without the chat (RC-60): the detached wrapper runs `lane-run after-exit <Prompt-ID>` when the provider exits with `ceiling-stop.json` in the lane folder (marker `after-exit.pending` meanwhile, which `wait` counts as live). It starts `resume --fresh` from the sealed handoff (runs line `trigger: after-exit`), resealing a seal that names the previous session. Cap: three continuations per lane, counted in `runs.jsonl` by reason `context-ceiling continuation`, binding a manual `resume --fresh` too; the fourth ceiling writes `ceiling-blocked.json` and the lane state reads `Outcome: blocked`. A refusal writes `continuation-refused.json`. `LANE_RUN_AFTER_EXIT=0` disables it.
+- Continuation without the chat (RC-60): the detached wrapper runs `lane-run after-exit <Prompt-ID>` when the provider exits with `ceiling-stop.json` in the lane folder (marker `after-exit.pending` meanwhile, which `wait` counts as live). It starts `resume --fresh` from the sealed handoff (runs line `trigger: after-exit`), resealing a seal that names the previous session. Cap: three continuations per lane, counted in `runs.jsonl` by reason `context-ceiling continuation`, binding a manual `resume --fresh` too; the fourth ceiling writes `ceiling-blocked.json` and the lane state reads `Outcome: blocked`. A refusal writes `continuation-refused.json`, since RC-67 with the failed conditions by name in `checks`; the lane's new untracked files pass ("Suite slot, load net of our own suite, handoff checks" above). `LANE_RUN_AFTER_EXIT=0` disables it.
 - Phase 2 fresh (RC-60): `resume` after a run that exited 0 with `Outcome: hard-stop` and wrote a `docs/discovery/` report, tracked and clean at HEAD, starts a fresh session (prompt + report + Phase 2 message, the run's `--model`; runs line kind `fresh`). `go` keeps the session.
 
 ## Settings env and agent models (AM-1, B7, P-2026-10-18-1655)
