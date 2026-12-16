@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1112
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · 6bdc118f8
 Lane: full (two-phase: a new operation of the card editor, a change to what a card draws)
 Front: object-layer
 Depends: P-2026-12-12-1949 (editing discovery, merged), P-2026-12-12-2255 (S8b-4, merged), P-2026-12-14-1805 (R-OPS-52..54, merged)
