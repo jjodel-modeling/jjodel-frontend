@@ -51,7 +51,9 @@ describe('P-2026-12-08-2216 lower bound 1 in the LL(1) check and the parser', ()
     it('a part with lower bound 0 is still optional and still warned', () => {
         const optionalElse = tiny2.replace('["else" else=Stmt_ (* 1 *)]', '["else" else=Stmt_]');
         expect(optionalElse).not.toBe(tiny2);
-        expect(ll1(optionalElse)).toContain('If.else: not LL(1): "else" can both start the optional part and follow it');
+        // P-2026-12-16-1708: the dangling else, taken by the nearest If, is warned as a notice, no longer a conflict.
+        expect(ll1(optionalElse).some(w => w.startsWith('If.else:'))).toBe(false);
+        expect(checkStyle(grammarOf(optionalElse)).some(f => f.level === 'notice' && f.where === 'If.else' && f.message.startsWith('"else" can both start the optional part and follow it'))).toBe(true);
         // Both parts lower bound 0, as before: a required value would stand between target and what follows Assign.
         const optionalTarget = tiny2.replace('[target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)]', '[target=REF (* Decl *)] [":=" value=Expr_]');
         expect(optionalTarget).not.toBe(tiny2);

@@ -12,7 +12,7 @@ import { styleTokenFault } from './annotations';
 import type { BlockOrigin, ConcreteGrammar, ExprOperator, GrammarNode, ObjectRule } from './concreteGrammar';
 import { endsInExpression } from './concreteGrammar';
 import type { Matcher } from './parser';
-import { firstSetsOf, requiredPart, word } from './parser';
+import { firstSetsOf, grammarWords, requiredPart, word } from './parser';
 import { featureKeyword } from './printer';
 
 export type StyleRule =
@@ -236,6 +236,12 @@ export function checkStyle(g: ConcreteGrammar): StyleFinding[] {
             const k = `${c.where}|${c.message}`;
             if (seen.has(k)) continue;
             seen.add(k);
+            // P-2026-12-16-1708 (the dangling else): an optional part whose token follows it only because the part itself
+            // may come after a nested object of its rule is read by the nearest object, as Pascal's `else`: a notice.
+            if (c.node?.t === 'opt' && !ll1Conflicts(g, c.node).conflicts.some(x => x.node === c.node)) {
+                out.push({ level: 'notice', rule: 'annotations', where: c.where, message: `${c.message}: the part goes to the nearest object that can take it (the dangling else); a print where an outer object holds it over an inner one without it reads back otherwise` });
+                continue;
+            }
             error('annotations', c.where, `not LL(1): ${c.message}`);
         }
     }
@@ -417,12 +423,14 @@ const shownMatchers = (ms: readonly Matcher[]): string => [...new Set(ms)].map(m
  * grammar is marked as on the next line, and an optional part or a repetition that cannot stand where a line may break
  * (the start, after a line break, at an INDENT or a DEDENT) never starts on the next line, so such a token is no conflict.
  */
-function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly where: string; readonly message: string }[]; readonly follow: ReadonlyMap<string, ReadonlySet<Matcher>> } {
+function ll1Conflicts(g: ConcreteGrammar, skip?: GrammarNode): { readonly conflicts: { readonly where: string; readonly message: string; readonly node?: GrammarNode }[]; readonly follow: ReadonlyMap<string, ReadonlySet<Matcher>> } {
     const first = firstSetsOf(g);
     const reserved = reservedWords(g);
+    // P-2026-12-16-1708: a separated list never reads a word of the grammar as the name that starts an item (parser.ts `separated`).
+    const listReserved = new Set([...reserved, ...grammarWords(g)]);
     const follow = new Map<string, Set<Matcher>>(g.rules.map(r => [r.name, new Set<Matcher>()]));
     follow.get('Model')?.add('EOF');
-    const out: { where: string; message: string }[] = [];
+    const out: { where: string; message: string; node?: GrammarNode }[] = [];
     let report = false;
     let changed = true;
     let rule = '';
@@ -463,7 +471,7 @@ function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly wher
     const conflict = (n: GrammarNode, message: string): void => {
         if (!report) return;
         const feat = n.t === 'opt' || n.t === 'star' ? n.feat : undefined;
-        out.push({ where: feat ? `${rule}.${feat}` : `rule ${rule}`, message });
+        out.push({ where: feat ? `${rule}.${feat}` : `rule ${rule}`, message, node: n });
     };
     /** Walks `n` with the tokens that may follow it and whether it may stand at a line start; adds to the FOLLOW of the rules it reaches. */
     const walk = (n: GrammarNode, after: ReadonlySet<Matcher>, atStart: boolean): void => {
@@ -479,6 +487,21 @@ function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly wher
             case 'star': {
                 const f = first(n.item);
                 if (f.nullable) conflict(n, 'the repeated part can be empty');
+                if (n.separator !== undefined) {
+                    // P-2026-12-16-1708: the loop decides on the separator, which neither starts an item nor follows the
+                    // list; an item starting where it is missing is read as one (parser.ts `separated`), so no item starts
+                    // where the list may end either.
+                    const sep = new Set([word(n.separator)]);
+                    const next = facing(after, atStart);
+                    const starts = common(sep, f.set, reserved);
+                    if (starts.length) conflict(n, `the separator ${shownMatchers(starts)} can start the repeated part`);
+                    const ends = common(sep, next, reserved);
+                    if (ends.length) conflict(n, `the separator ${shownMatchers(ends)} can follow the repeated part`);
+                    const both = common(f.set, next, listReserved);
+                    if (both.length) conflict(n, `${shownMatchers(both)} can both start the repeated part and follow it`);
+                    walk(n.item, new Set([...sep, ...after]), atStart || breaksAfter(n.item, true));
+                    return;
+                }
                 // The loop decides again after each item, at a line start if the item may end at a line break.
                 const again = atStart || breaksAfter(n.item, true);
                 const both = common(f.set, facing(after, again), reserved);
@@ -544,6 +567,8 @@ function ll1Conflicts(g: ConcreteGrammar): { readonly conflicts: { readonly wher
         for (let i = items.length - 1; i >= 0; i--) {
             afters[i] = rest;
             if (indent && items[i].t === 'nl') { rest = onNextLine(rest); continue; }
+            // The dangling-else test: the part `skip` adds nothing to what may follow the items before it.
+            if (items[i] === skip) continue;
             const f = first(items[i]);
             rest = new Set(f.nullable ? [...f.set, ...rest] : f.set);
         }

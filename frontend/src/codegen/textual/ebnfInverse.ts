@@ -1046,7 +1046,39 @@ export function inverseEbnf(text: string, options?: InverseOptions): EbnfInverse
     const elseNames = new Map(rules.map(r => [r.name, nodes(r.body).flatMap(n => commentsOf(n)).flatMap(c => (c.attachment.k === 'elseName' ? [c.attachment.pattern] : []))]));
     // The record is searched on the text with its supplied bindings written out; an A1 miss is located back on the input.
     const explicit = edited(text, explicitEdits);
-    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text: explicit.text, groups, elseNames, cascades: [...cascades.values()] };
+    // P-2026-12-16-1708: the separators the text states, `f+=X {"s" f+=X}` in the rule of a class, on its bindings written out.
+    const separators = new Map<string, string>();
+    // And the shape of a rule that holds such a list among literals only: `"begin" f+=X {";" f+=X} "end"` a block of its
+    // own, `"repeat" f+=X {";" f+=X} ...` a one-line class after its keyword. The search starts there (a draft's shape).
+    const separatedShapes = new Map<string, { readonly feat: string; readonly open: readonly string[]; readonly close?: readonly string[] }>();
+    const separatedAt = (items: readonly EbnfNode[], i: number): string | undefined => {
+        const [a, b] = [items[i], items[i + 1]];
+        const s = b?.t === 'star' && b.item.t === 'seq' ? b.item.items[0] : undefined;
+        return a?.t === 'assign' && s?.t === 'quoted' && repeatOf(a, b) ? a.feat : undefined;
+    };
+    for (const r of parseEbnf(explicit.text).rules) {
+        if (kinds.get(r.name) !== 'object') continue;
+        for (const n of nodes(r.body)) {
+            if (n.t !== 'seq') continue;
+            n.items.forEach((a, i) => {
+                const b = n.items[i + 1];
+                const s = b?.t === 'star' && b.item.t === 'seq' ? b.item.items[0] : undefined;
+                if (a.t === 'assign' && s?.t === 'quoted' && repeatOf(a, b) && !separators.has(`${r.name}.${a.feat}`)) separators.set(`${r.name}.${a.feat}`, s.text);
+            });
+        }
+        const top = r.body.t === 'seq' ? r.body.items : [r.body];
+        const i = top.findIndex((x, k) => separatedAt(top, k) !== undefined || (x.t === 'opt' && x.item.t === 'seq' && x.item.items.length === 2 && separatedAt(x.item.items, 0) !== undefined));
+        if (i < 0) continue;
+        const x = top[i];
+        const feat = x.t === 'opt' && x.item.t === 'seq' ? separatedAt(x.item.items, 0)! : separatedAt(top, i)!;
+        const lead = top.slice(0, i);
+        const tail = top.slice(i + (x.t === 'opt' ? 1 : 2));
+        const texts = (ns: readonly EbnfNode[]): string[] | undefined => (ns.every(q => q.t === 'quoted') ? ns.map(q => (q as EbnfQuoted).text) : undefined);
+        const [open, close] = [texts(lead), texts(tail)];
+        if (open?.length && close?.length) separatedShapes.set(r.name, { feat, open, close });
+        else if (open?.length === 1 && IDENT.test(open[0])) separatedShapes.set(r.name, { feat, open });
+    }
+    const context: RecordContext = { rules, kinds, byName, derivedBase, subsets, operators, valueName, modelAlts: modelAlts.map(a => classOfRule(a) ?? a), text: explicit.text, groups, elseNames, cascades: [...cascades.values()], separators, separatedShapes };
     const { record, roundtrip } = options?.record === false ? { record: { v: 1 } as SyntaxAnnotations, roundtrip: undefined } : recognizeRecord(metamodel, context, issues.length === 0);
     if (roundtrip) issues.push({ code: 'roundtrip', ...at(explicit.back(roundtrip.offset)), message: roundtrip.message });
 
@@ -1181,6 +1213,10 @@ interface RecordContext {
     readonly elseNames: ReadonlyMap<string, readonly string[]>;
     /** R-TXT-83: the cascades collapsed. */
     readonly cascades: readonly Cascade[];
+    /** P-2026-12-16-1708: `Cls.f` written `f+=X {"s" f+=X}`, by its separator `s`. */
+    readonly separators: ReadonlyMap<string, string>;
+    /** P-2026-12-16-1708: a class whose rule is a separated list among literals: its block tokens, or its keyword alone. */
+    readonly separatedShapes: ReadonlyMap<string, { readonly feat: string; readonly open: readonly string[]; readonly close?: readonly string[] }>;
 }
 
 /** A record under construction: plain data keyed by names. */
@@ -1368,6 +1404,24 @@ function recognizeIn(mm: TextMetamodel, ctx: RecordContext, bracketed: boolean):
             const [cls, f] = key.split('.');
             const k = ownerKey(cls, f);
             if (k) features[k] = { ...(features[k] ?? {}), value: 'name' };
+        }
+        // P-2026-12-16-1708: a many-valued containment written with a separator between its objects.
+        for (const [key, sep] of ctx.separators) {
+            const [cls, f] = key.split('.');
+            const x = featuresOf(cls).find(g => g.name === f);
+            if (x?.kind === 'containment' && x.many) features[`${x.owner}.${x.name}`] = { ...(features[`${x.owner}.${x.name}`] ?? {}), separator: sep };
+        }
+        for (const [cls, s] of ctx.separatedShapes) {
+            const x = featuresOf(cls).find(g => g.name === s.feat);
+            const k = x ? `${x.owner}.${x.name}` : undefined;
+            if (!k || features[k]?.separator === undefined) continue;
+            if (s.close) {
+                classes[cls] = { ...(classes[cls] ?? {}), keyword: '', blockOpen: [...s.open], blockClose: [...s.close] };
+                features[k] = { ...features[k], inline: true };
+            } else {
+                classes[cls] = { ...(classes[cls] ?? {}), layout: 'line', keyword: s.open[0] };
+                features[k] = { ...features[k], keyword: '' };
+            }
         }
         for (const g of ctx.groups) {
             const k = ownerKey(g.cls, g.feat);

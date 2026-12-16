@@ -71,6 +71,8 @@ export interface FeatureAnnotation {
     /** R-TXT-51: the tokens that open and close a containment's block (each group's, when grouped), over the style's (lane B1). */
     readonly blockOpen?: readonly string[];
     readonly blockClose?: readonly string[];
+    /** P-2026-12-16-1708: the token between two objects of a many-valued containment (`;` between statements), one token. */
+    readonly separator?: string;
 }
 
 export interface EnumSubset {
@@ -164,6 +166,7 @@ export interface ResolvedFeature {
     readonly value?: 'name';
     readonly blockOpen?: readonly string[];
     readonly blockClose?: readonly string[];
+    readonly separator?: string;
 }
 
 /** The annotations keyed by names: classes by name, features by `Owner.f`, enumerations by name. */
@@ -192,7 +195,7 @@ const isSymbol = (v: string): boolean => IDENTIFIER.test(v) || /^[^\w\s]+$/.test
 const BLOCK_SIDES = ['blockOpen', 'blockClose'] as const;
 /** The keys of a class entry and of a feature entry; any other is a notice (R-TXT-52 D6). */
 const CLASS_KEYS: readonly string[] = ['keyword', 'layout', 'name', 'operator', ...BLOCK_SIDES, 'prefix', 'cascade'];
-const FEATURE_KEYS: readonly string[] = ['keyword', 'inline', 'itemKeyword', 'groupBy', 'value', ...BLOCK_SIDES];
+const FEATURE_KEYS: readonly string[] = ['keyword', 'inline', 'itemKeyword', 'groupBy', 'value', ...BLOCK_SIDES, 'separator'];
 
 /**
  * Why one style token is not well formed, or undefined (report §4.4): empty, a blank, the string quote `"` (the EBNF's
@@ -426,7 +429,7 @@ export function resolveAnnotations(record: SyntaxAnnotations, ids: ElementIds, m
         const f = ids.features[id];
         if (f === undefined) { error('features', `no feature has the id ${JSON.stringify(id)}`); continue; }
         const where = `${f.owner}.${f.name}`;
-        const out: { keyword?: string; inline?: boolean; itemKeyword?: string; groupBy?: { attr: string; owner: string; mandatory: boolean }; value?: 'name'; blockOpen?: readonly string[]; blockClose?: readonly string[] } = {};
+        const out: { keyword?: string; inline?: boolean; itemKeyword?: string; groupBy?: { attr: string; owner: string; mandatory: boolean }; value?: 'name'; blockOpen?: readonly string[]; blockClose?: readonly string[]; separator?: string } = {};
         unknownKeys(a, FEATURE_KEYS, where);
         if (a.keyword !== undefined) { if (isFeatureKeyword(a.keyword)) out.keyword = a.keyword; else error(where, `the keyword ${JSON.stringify(a.keyword)} is not an identifier, "" or one punctuation token`); }
         if (a.itemKeyword !== undefined) { if (typeof a.itemKeyword === 'string' && IDENTIFIER.test(a.itemKeyword)) out.itemKeyword = a.itemKeyword; else error(where, `the item keyword ${JSON.stringify(a.itemKeyword)} is not an identifier`); }
@@ -438,6 +441,12 @@ export function resolveAnnotations(record: SyntaxAnnotations, ids: ElementIds, m
             else out.groupBy = { attr: g.name, owner: g.owner, mandatory: (g.lower ?? 0) >= 1 };
         }
         blockSides(a, where, out);
+        // P-2026-12-16-1708: one token, by the rule of a style token; whether it applies is the derivation's.
+        if (a.separator !== undefined) {
+            const why = tokenFault(a.separator);
+            if (why) error(where, `the separator ${JSON.stringify(a.separator)} ${why}`);
+            else out.separator = a.separator as string;
+        }
         features[where] = out;
     }
 
