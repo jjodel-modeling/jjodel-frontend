@@ -651,3 +651,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: 8 files over two commits (RC-11), all in DOVE. 12 of 12 mutants killed (cap on each of the three paths, unreadable blocks, session push on resolve and go-resolved, protected branch, record overwritten, unwritten unsaid, records dropped). Scripts tests 51 files, 1613 tests green; register tests 101 green. pushTrialClosed removed; PUSH_TRIAL_MAX kept as the max of a new record.
 **Prompt document name**: 2026-12-16 10:05
+
+## 2026-12-16 — merge: harness-push-permanent into alfonso-frontend-jjtl (P-2026-12-16-1014)
+**Prompt**: `claude_2026-12-16_1014_prompt_merge_harness-push-permanent.md`, a direct merge by `lane-run merge --direct`, no session: `harness-push-permanent` at `f52521c6c` into `alfonso-frontend-jjtl`, merge base `9e61140dc`, 3 commits on the branch side.
+**Files touched**: merge `54afbcab4`: 8 files from the branch side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, `docs/prompts/claude_2026-12-16_1005_prompt_harness_push_permanent.md`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `54afbcab4` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1540 tests in 43 files, scope scripts, 0 red at import, hooks 1134; 2 failed; new red: scripts/hooks/__tests__/laneRun.test.ts; rerun at load 12.82 after 60 s waiting for the load, 5.68/51.94 during the after-suite, under the tree lock and the suite slot: scripts/hooks/__tests__/laneRun.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; port 3001 up
+**Notes**: Rollback tag `pre-harness-push-permanent` on `9e61140dc` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1014/result.json`. rerun: `scripts/hooks/__tests__/laneRun.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 10:14
