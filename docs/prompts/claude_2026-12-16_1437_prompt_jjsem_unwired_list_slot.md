@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1437
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · 4d105f758
 Lane: full (short: one cause known, discovery folded in, no hard stop before the code)
 Front: object-layer
 Depends: P-2026-12-16-1318 (To complete list, R-OPS-61 and 62, merged by P-2026-12-16-1359)
