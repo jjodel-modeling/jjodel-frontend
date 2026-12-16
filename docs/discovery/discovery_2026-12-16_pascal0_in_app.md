@@ -43,7 +43,7 @@ Findings:
 | F1 | medium | The fragment form cannot express an optional `else` (language gap) |
 | F2 | low | Import of a `.jjodel` into an empty profile names the project «Pascal-0 copy» |
 | F3 | low | The EBNF import keeps the metamodel name `metamodel_1`; the tabs read `metamodel_1`, not Pascal-0 |
-| F4 | high, cause open | Run in Run mode leaves the status at «Not started» on a model whose semantics compiles |
+| F4 | medium | Run opens an «Initial values» dialog (Choices default Ask) for every variable, an internal `v_limit_Pointer…__USER__…` among them; the run waits on it (cause found 22:00, §2 F4 addendum) |
 | F5 | low | The Tip popover covers the Simulation panel at the bottom left of a 1600x1000 viewport |
 
 How Alfonso opens the file in his app (once F4 is resolved and the file is committed):
@@ -129,6 +129,22 @@ Not yet ruled out:
 - (c) a refusal path in `startRun` (`SimulationPanel.tsx:792`) that sets no line.
 
 Next step: a full-page screenshot right after Run, and a look for a dialog.
+
+**Addendum, 21:56-22:02 (two more probe runs).** The cause is (a). Three seconds after Run, a `sim-roles-modal
+sim-input-dialog` is open: «Initial values. Reset reads these values.» It asks for n, p, q, d, r, prime, found, ok, k,
+and a variable named `v_limit_Pointer1797454676046__USER__185`, then offers Cancel and Reset. The panel's Choices are
+«Ask | Random», with Ask the default. The run waits on the dialog, so it is not a refused run. There are two defects
+for the user:
+- every Pascal-0 variable is assigned before it is read, yet Ask asks for all of them;
+- the hidden limit of the `for` loop is shown under an internal pointer name.
+
+Proposed fix:
+- show the dialog only for variables that are read before they are written, or default Choices to Random when every
+  variable is written first;
+- name the loop limit after its loop (`k limit`).
+
+The probe's click on Random did not land, because Random is not a `<button>`. The run to the end is still unmeasured.
+The ticket in `docs/log-inbox/object-layer.md` was written before this addendum and reads «cause open».
 
 ### F5. The Tip popover covers the Simulation panel (low)
 
