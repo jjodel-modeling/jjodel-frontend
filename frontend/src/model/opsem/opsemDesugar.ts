@@ -610,8 +610,8 @@ class Desugarer {
                         this.report('fragment-optional', at, t.span,
                             `${name} can be absent: say where to go, '${name} ?? final', or make the slot required (lower bound 1)`,
                             'error', `${name} ?? ...`);
-                        return undefined;
                     }
+                    // The rule stays, so a card under construction keeps its numbers; the error stops the compile.
                     return enter;
                 }
                 if (many) {

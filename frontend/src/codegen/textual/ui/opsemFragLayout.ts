@@ -19,11 +19,11 @@ import type { TextMetamodel } from '../metamodel';
 import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
 import { opsemControlCandidates, opsemFragClasses, opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
-import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
+import type { OpsemFragAlt, OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
 import { opsemModel } from '../../../model/opsem/opsemModel';
-import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
+import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetFallback, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchCreatePlan, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
-import type { OpsemDecl, OpsemDiagnostic, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
+import type { OpsemDecl, OpsemDiagnostic, OpsemFragTarget, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
 export const CHAR_W = 7;
@@ -113,6 +113,8 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     switch (kind) {
         case 'entry': return 'opsem-frag__entry opsem-graph__initial';
         case 'test': return 'opsem-graph__test';
+        // P-2026-12-16-2202: the choice of `x.f ?? T`, the test's pill with a solid border: decided at compile time.
+        case 'choice': return 'opsem-graph__choice';
         // P-2026-12-14-1805 (R-OPS-54): the effects of a step, the test's pill and dashed border.
         case 'effect': return 'opsem-graph__test opsem-graph__effect';
         case 'block': return 'opsem-frag__block';
@@ -204,6 +206,7 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write
             case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label, n.named !== undefined) };
             case 'done': return fragDoneAsEye('done', f) ? { key: n.key, label: n.label, ...eyeSize(n.label) } : { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
             case 'ghost': return { key: n.key, label: n.label, ghost: true };
+            case 'choice': return { key: n.key, label: n.label, width: Math.ceil(textWidth(n.label)) + 2 * PILL_PAD, height: PILL_H };
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
         }
     });
@@ -226,8 +229,28 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write
     // P-2026-12-14-1330: the rule lines left the card; the text of an arc's rule opens its tooltip (two branches of one
     // test: the item's text once, with the arc's branch).
     const ruleText = new Map(f.rules.filter(r => r.text).map(r => [r.rule, r.text]));
+    const labels = new Map(f.nodes.map(n => [n.key, n.label]));
+    /**
+     * P-2026-12-16-2202: an alternative of a choice `x.f ?? T` is an unnumbered exit `link:<choice>:<i>` from the choice
+     * node, «present» or «absent», kind of its arc, once per target; the arc itself goes into the choice once per place
+     * it leaves from (a catch on a list leaves two). `true` when that arc is drawn already.
+     */
+    const drawn = new Set<string>();
+    const viaChoice = (alt: OpsemFragAlt, i: number, from: string, to: string, kind: FragEdgeData['kind'], hot: string | null, span?: OpsemSpan): boolean => {
+        const c = alt.choice!;
+        const what = alt.empty ? 'absent' : 'present';
+        if (!drawn.has(`${c} ${what} ${to}`)) {
+            drawn.add(`${c} ${what} ${to}`);
+            edges.push({ key: `link:${c}:${i}`, from: c, to, lines: [{ text: `«${what}»`, write: false }],
+                data: { kind, to, hot, tip: `${labels.get(c) ?? c} ${what}: decided per object when the program is compiled`, ...(span ? { span } : {}) } });
+        }
+        if (drawn.has(`${c} from ${from}`)) return true;
+        drawn.add(`${c} from ${from}`);
+        return false;
+    };
     f.edges.forEach((e, i) => {
-        const alt = e.alt ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
+        const choice = e.alt?.choice;
+        const alt = e.alt && !choice ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const numeral = e.rule === null ? '' : ruleNumeral(e.rule);
         const test = e.test ? tests.get(e.test.key) : undefined;
         // The branch of a test leaves its pill and says which branch it is; the guard is the pill's.
@@ -237,7 +260,9 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write
         const guard = test ? `${e.test!.branch} branch of ${test.test}` : e.guard;
         const text = ruleText.get(e.rule);
         const tip = `${text ? `${text}\n` : ''}${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
-        const from = test ? test.key : opsemFragKey(e.from), to = opsemFragKey(e.to);
+        const from = test ? test.key : opsemFragKey(e.from);
+        if (choice && viaChoice(e.alt!, i, from, opsemFragKey(e.to), 'rule', hotOf(f.cls, e.rule), e.span)) return;
+        const to = choice ?? opsemFragKey(e.to);
         const data: FragEdgeData = { kind: 'rule', to, hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) };
         if (!e.effects.length) {
             edges.push({ key: `rule:${i}`, from, to, lines, data });
@@ -255,15 +280,17 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write
             edges.push({ key: `rule:${i}`, from: pill, to, lines, data });
         }
     });
-    const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
     // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); no numeral says it.
     f.links.forEach((l, i) => {
-        const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
+        const choice = l.alt?.choice;
+        const alt = l.alt && !choice ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
+        if (choice && viaChoice(l.alt!, i, from, opsemFragKey(l.to), 'attr', null)) return;
+        const to = choice ?? opsemFragKey(l.to);
         const text = !l.caught && l.attr === 'final' ? alt.trim() : `${l.attr}${alt}`;
-        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
-            data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
+        edges.push({ key: `attr:${i}`, from, to, lines: text ? [{ text, write: false }] : [],
+            data: { kind: 'attr', to, hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
         const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
         points.push({ key: `catch:${i}`, at: 'slot', exit: l.attr, node: from, edge: `attr:${i}`, tip: `${l.attr} of ${slot}: caught here` });
@@ -874,10 +901,13 @@ export type OpsemFragGated =
  * The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged);
  * P-2026-12-16-1112 (R-OPS-59): a position with no step out of it is one too.
  */
-const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial', 'fragment-optional']);
 
-/** P-2026-12-16-1318: the order of the entries of a card under construction: initial, step, then the slots in class order. */
-const TODO_RANK: Readonly<Record<string, number>> = { 'fragment-no-initial': 0, 'fragment-no-step': 1, 'fragment-unwired': 2 };
+/**
+ * P-2026-12-16-1318: the order of the entries of a card under construction: initial, step, then the slots in class order.
+ * P-2026-12-16-2202: a target on an optional slot with no fallback (`fragment-optional`) after them, in text order.
+ */
+const TODO_RANK: Readonly<Record<string, number>> = { 'fragment-no-initial': 0, 'fragment-no-step': 1, 'fragment-unwired': 2, 'fragment-optional': 3 };
 
 /**
  * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
@@ -1016,8 +1046,11 @@ export interface OpsemEditSelection {
 /** The operations of slice S8b-3 (report §4.3 rows 1, 2, 3, 9, 10, 11, §4.4): those that end in a pick, and the menus. */
 export type OpsemEditPickOp = 'add-step' | 'wire' | 'retarget' | 'start' | 'catch';
 export type OpsemEditMenuOp = 'catch' | 'raise' | 'add-fragment';
-/** P-2026-12-12-2255 (slice S8b-4, report §4.3 rows 5 to 8): the operations that open a text box over a label or a pill. */
-export type OpsemEditBoxOp = 'guard' | 'effects' | 'to-test' | 'edit-test';
+/**
+ * P-2026-12-12-2255 (slice S8b-4, report §4.3 rows 5 to 8): the operations that open a text box over a label or a pill.
+ * P-2026-12-16-2202: `fallback`, the `?? T` of an arc or a branch to a slot, in a box of the bar.
+ */
+export type OpsemEditBoxOp = 'guard' | 'effects' | 'to-test' | 'edit-test' | 'fallback';
 /** P-2026-12-16-1112 (R-OPS-55): an operation of the bar that patches at once, with no pick, menu or box. */
 export type OpsemEditDirectOp = 'create-fragments';
 export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp | OpsemEditDirectOp;
@@ -1079,6 +1112,8 @@ export type OpsemEditPatch =
     | { readonly op: 'effects'; readonly at: OpsemPatchAddress; readonly effects: string | undefined }
     | { readonly op: 'to-test'; readonly at: OpsemPatchAddress; readonly test: string }
     | { readonly op: 'edit-test'; readonly at: OpsemPatchAddress; readonly test: string }
+    /** P-2026-12-16-2202: `fallback` without `??`; `undefined` removes it. */
+    | { readonly op: 'fallback'; readonly at: OpsemPatchAddress; readonly fallback: string | undefined }
     /** P-2026-12-16-1112 (R-OPS-55): `cls`, the card brought into view after it: the first fragment the plan creates. */
     | { readonly op: 'create-fragments'; readonly cls: string; readonly plan: OpsemPatchCreatePlan };
 
@@ -1096,6 +1131,7 @@ export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
         case 'effects': return (t, s) => opsemPatchSetEffects(t, s, p.at, p.effects);
         case 'to-test': return (t, s) => opsemPatchStepToTest(t, s, p.at, p.test);
         case 'edit-test': return (t, s) => opsemPatchSetTest(t, s, p.at, p.test);
+        case 'fallback': return (t, s) => opsemPatchSetFallback(t, s, p.at, p.fallback);
         case 'create-fragments': return (t, s) => opsemPatchCreateFragments(t, s, p.plan);
     }
 }
@@ -1110,6 +1146,7 @@ export const opsemEditPatchCard = (p: OpsemEditPatch): string => ('at' in p ? p.
 /** The accelerators of a selection (report §4.2), lower case; `enter` is Enter on a selected pill (P-2026-12-12-2255). */
 export const OPSEM_EDIT_KEYS: Readonly<Record<string, OpsemEditOp>> = {
     a: 'add-step', w: 'wire', t: 'retarget', c: 'catch', r: 'raise', g: 'guard', e: 'effects', x: 'to-test', enter: 'edit-test',
+    f: 'fallback',
 };
 
 export type OpsemEditEvent =
@@ -1257,6 +1294,7 @@ export interface OpsemEditBarOp {
 const OP_LABEL: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'Add step', wire: 'Wire final', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
     guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test', 'create-fragments': 'Create fragments',
+    fallback: 'Fallback',
 };
 
 /** The name of an accelerator in a title: the letter in upper case, `Enter` for the long key. */
@@ -1305,13 +1343,30 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     const plain = item?.k === 'arc' && item.source.k === 'binder' && sel.at.branch === undefined;
     const branch = item?.k === 'test' && sel.at.branch !== undefined;
     const guarded = item?.k === 'arc' && item.guardSpan !== undefined;
+    // P-2026-12-16-2202: an arc or a branch to a slot `x.f` the desugarer says can be absent (`fragment-optional` at the
+    // target) says where to go when it is, `x.f ?? T`; a fallback already written is edited or removed. Not on a required
+    // slot, where it would never apply, nor on a list.
+    const slotted = fallbackTargetOf(spec, sel.at);
+    const target = slotted && (slotted.fallbackSpan
+        || (ctx.cards.get(sel.card) ?? []).some(d => d.code === 'fragment-optional' && d.span?.start === slotted.span.start)) ? slotted : null;
+    const named = target ? `${target.slot.binder}.${target.slot.feature}` : '';
     return [
         op('retarget', 'Send the selected arc to a target you pick'),
+        ...(target ? [op('fallback', target.fallbackSpan
+            ? `Edit where to go when ${named} is absent; empty removes it`
+            : `Say where to go when ${named} is absent: writes ${named} ?? T`)] : []),
         ...(plain ? [op('guard', guarded ? 'Edit the guard of the step; empty removes it' : 'Add a guard to the step')] : []),
         ...(plain || branch ? [op('effects', 'Edit the effects, as one text; empty removes them')] : []),
         ...(plain ? [op('to-test', 'Turn the step into a test: both branches go to its target with its effects', guarded ? 'Remove the guard first: a test takes none' : undefined)] : []),
         ...(step ? [op('raise', exits ? 'Leave through a named exit raised by some fragment, or a new one' : 'Leave through a new named exit')] : []),
     ];
+}
+
+/** P-2026-12-16-2202: the target of the arc or branch at `at` when it is a slot `x.f` (with or without `?? T`), else `null`. */
+function fallbackTargetOf(spec: OpsemSpec, at: OpsemPatchAddress): Extract<OpsemFragTarget, { k: 'slot' }> | null {
+    const item = declOf(spec, at.fragment)?.items[at.item];
+    const part = item?.k === 'test' ? (at.branch === undefined ? undefined : item.branches[at.branch ? 'true' : 'false']) : item;
+    return part?.target.k === 'slot' ? part.target : null;
 }
 
 /** The pick confirmed on `target`: the operation, the selection kept. */
@@ -1344,6 +1399,7 @@ function boxTextOf(ctx: OpsemEditCtx, op: OpsemEditBoxOp, at: OpsemPatchAddress)
             return cut(span).replace(/^\/\s*/, '');
         }
         case 'edit-test': return item.k === 'test' ? cut(item.testSpan) : '';
+        case 'fallback': return ctx.spec ? cut(fallbackTargetOf(ctx.spec, at)?.fallbackSpan).replace(/^\?\?\s*/, '') : '';
         default: return '';
     }
 }
@@ -1365,6 +1421,12 @@ function applyBox(state: OpsemEditState, text: string, ctx: OpsemEditCtx): Opsem
         }
         case 'to-test': case 'edit-test':
             return sel?.at ? { state: keep, patch: { op: b.op, at: sel.at, test: t } } : { state };
+        case 'fallback': {
+            if (!sel?.at) return { state };
+            // As the guard's: empty removes, and a box that opened empty and is applied empty closes.
+            if (t === '' && b.text.trim() === '') return { state: { selected: sel, notice: null } };
+            return { state: keep, patch: { op: 'fallback', at: sel.at, fallback: t === '' ? undefined : t } };
+        }
         case 'computed': {
             const r = confirm(state, ctx, `{ ${t} }`);
             return r.patch ? { state: keep, patch: r.patch } : { state };
@@ -1404,9 +1466,9 @@ function act(state: OpsemEditState, op: OpsemEditOp, ctx: OpsemEditCtx): OpsemEd
             if (items.length === 0) return { state: { selected: sel, notice: null, box: { op: 'new-exit', card: sel.card, key: null, text: '' } } };
             return { state: { selected: sel, notice: null, menu: { op, items, index: 0, more: OPSEM_EDIT_NEW_EXIT } } };
         }
-        case 'guard': case 'effects': case 'to-test': case 'edit-test': {
+        case 'guard': case 'effects': case 'to-test': case 'edit-test': case 'fallback': {
             if (!sel?.at) return { state };
-            const key = op === 'edit-test' ? `test:${sel.at.item}` : sel.key;
+            const key = op === 'edit-test' ? `test:${sel.at.item}` : op === 'fallback' ? null : sel.key;
             return { state: { selected: sel, notice: null, box: { op, card: sel.card, key, text: boxTextOf(ctx, op, sel.at) } } };
         }
         default:
@@ -1563,16 +1625,19 @@ const BOX_TEXT: Readonly<Record<Exclude<OpsemEditBoxKind, 'binder'>, string>> = 
     'edit-test': 'Expression of the test: Enter applies, Escape cancels',
     computed: 'Expression of the computed target: Enter applies, Escape cancels',
     'new-exit': 'Name of the new exit: Enter raises it, Escape cancels',
+    fallback: 'Where to go when the slot is absent (final, done, another slot): Enter applies, empty removes it, Escape cancels',
 };
 
 const BOX_NAME: Readonly<Record<OpsemEditBoxKind, readonly [label: string, placeholder: string]>> = {
     guard: ['Guard', 'guard, empty removes it'], effects: ['Effects', 'x := e, empty removes them'],
     'to-test': ['Test expression', 'expression'], 'edit-test': ['Test expression', 'expression'],
     computed: ['Computed target', 'expression'], 'new-exit': ['New exit name', 'exit name'], binder: ['Binder', 'binder'],
+    fallback: ['Fallback', 'target when absent, empty removes it'],
 };
 
 const BOX_WHERE: Readonly<Record<OpsemEditBoxKind, OpsemEditBarBox['where']>> = {
     guard: 'label', effects: 'label', 'to-test': 'label', 'edit-test': 'pill', computed: 'bar', 'new-exit': 'bar', binder: 'menu',
+    fallback: 'bar',
 };
 
 /** The bar's view of an open box. */

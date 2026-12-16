@@ -324,6 +324,28 @@ export function opsemPatchSetEffects(text: string, spec: OpsemSpec, at: OpsemPat
     return done({ start: anchor, end: anchor, text: ` / ${e}` });
 }
 
+/**
+ * P-2026-12-16-2202: sets, replaces (`fallback` given, without `??`) or removes the fallback `?? T` of the slot an arc or
+ * a branch goes to, one patch, so one undo step. Only a slot target takes one; a replaced fallback goes whole, its chain
+ * included.
+ */
+export function opsemPatchSetFallback(text: string, spec: OpsemSpec, at: OpsemPatchAddress, fallback: string | undefined): OpsemPatchResult {
+    const found = arcOrBranchOf(spec, at);
+    if (typeof found === 'string') return refuse(found);
+    const target = found.part.target;
+    if (target.k !== 'slot') return refuse(`the target '${text.slice(target.span.start, target.span.end)}' is no slot x.f: only a slot can be absent`);
+    if (fallback === undefined) {
+        if (!target.fallbackSpan) return refuse(`the target ${target.slot.binder}.${target.slot.feature} has no fallback to remove`);
+        return done({ start: whiteBefore(text, target.fallbackSpan.start, target.slot.span.end), end: target.fallbackSpan.end, text: '' });
+    }
+    const f = fallback.trim();
+    const bad = checkTarget(f);
+    if (bad) return refuse(bad);
+    if (target.fallbackSpan) return done({ start: target.fallbackSpan.start, end: target.fallbackSpan.end, text: `?? ${f}` });
+    const end = target.slot.span.end;
+    return done({ start: end, end, text: ` ?? ${f}` });
+}
+
 /** An exit name, as `raises` declares it: one identifier that is not a keyword. */
 function checkExitName(name: string): string | undefined {
     if (name === '') return 'an empty exit name';
