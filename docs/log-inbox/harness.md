@@ -742,3 +742,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: 2 conflicts: harness.md by union (trunk file, then branch entry); lane-run.mjs, 2 hunks by hand on the chat's approval after a step-2 stop (os import with both names; exec line, then start { cli: true }). Probes: 49 rows, 81 headings once; R-OPS-66 0. Gates: addonly, typecheck 0, typecheck:scripts, check:scripts PASS; build exit 0; hooks 1148 = trunk 1142 + 6 exec. Vitest 759 files, 18987 tests, 8 red, the trunk tip's. check:docs 4/5, B red on trunk entries only. GO by the chat.
 **Prompt document name**: 2026-12-16 17:28
+
+## 2026-12-16 — merge: node22-everywhere into alfonso-frontend-jjtl (P-2026-12-16-1824)
+**Prompt**: `claude_2026-12-16_1824_prompt_merge_node22-everywhere.md`: `node22-everywhere` at `ff4521ed6` into `alfonso-frontend-jjtl`, merge base `d8278ddfc`, 8 commits on the branch side, one merge commit `--no-ff` (RC-14) in a session: `merge --direct` fell back on `docs/PROTOCOL.md`, launched on Alfonso's `--governance-goahead`.
+**Files touched**: merge `b9c8ffc91` (parents `078b5c4fe`, `ff4521ed6`): 10 files from the branch side (`docs/PROTOCOL.md`, `docs/discovery/discovery_2026-12-13_node22_everywhere.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, two prompt files, `frontend/scripts/hooks/__tests__/laneRunExec.test.ts`, `frontend/scripts/hooks/__tests__/laneRunLock.test.ts`, `frontend/scripts/lane-board/README.md`, `frontend/scripts/lane-run.mjs`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b9c8ffc91`: typecheck 0 errors; typecheck:scripts exit 0; vitest scope scripts 44 files, 1554 tests, 0 red (trunk tip 43/1548, branch tip 44/1554, expected 44/1554); hooks 1148 = 1142 + 6; build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: harness scripts and docs only; port 3001 up
+**Notes**: Zero conflicts, union: none; merge tree `16ad5c845` equal to the index. Probes: the two harness.md headings once each. Lane board restarted with launchctl kickstart (lane-board/README.md changed), /api 200 after 2 s. 3001 not restarted. GO by the chat.
+**Prompt document name**: 2026-12-16 18:24
