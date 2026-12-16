@@ -1,0 +1,67 @@
+control Stmt
+start Block b
+
+state VarDecl v .[value] : domain(v.type)
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+state For f .[limit] : domain(f.var.type)
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+state For f .[active] : bool init false
+
+eval BinaryExpr = case op of
+  "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ;
+  "=": eval(left) = eval(right) ; "<>": eval(left) != eval(right) ;
+  "<": eval(left) < eval(right) ; "<=": eval(left) <= eval(right) ;
+  ">": eval(left) > eval(right) ; ">=": eval(left) >= eval(right) ;
+  "and": eval(left) & eval(right) ; "or": eval(left) | eval(right)
+eval UnaryExpr = case op of "not": ! eval(operand) ; "-": - eval(operand)
+eval VarRef   = var.[value]
+eval IntLit   = value
+eval TrueLit  = true
+eval FalseLit = false
+
+fragment Block b {
+  initial -> b.stmts
+  final(b.stmts) -> done
+}
+
+fragment Assign a {
+  a -> final / a.target.[value] := eval(a.value)
+}
+
+fragment Compound c {
+  c -> c.stmts
+  final(c.stmts) -> final
+}
+
+fragment If i {
+  i -> test eval(i.cond) {
+    true  -> i.then
+    false -> final
+  }
+  final(i.then) -> final
+}
+
+fragment While w {
+  w -> test eval(w.cond) {
+    true  -> w.body
+    false -> final
+  }
+  final(w.body) -> w
+}
+
+fragment Repeat r {
+  initial -> r.stmts
+  final(r.stmts) -> r
+  r -> test eval(r.cond) {
+    true  -> final
+    false -> r.stmts
+  }
+}
+
+fragment For f {
+  f -> f.body [!f.[active] & eval(f.from) <= eval(f.to)] / f.var.[value] := eval(f.from), f.[limit] := eval(f.to), f.[active] := true
+  f -> final  [!f.[active] & eval(f.from) > eval(f.to)]
+  f -> f.body [f.[active] & f.var.[value] < f.[limit]] / f.var.[value] := f.var.[value] + 1
+  f -> final  [f.[active] & f.var.[value] >= f.[limit]] / f.[active] := false
+  final(f.body) -> f
+}
