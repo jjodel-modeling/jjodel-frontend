@@ -757,3 +757,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1318 from the branch, not from the merged tree: after Create fragments every card lists what it misses under To complete; While with one entry left after its first arc.
 **Notes**: Rollback tag `pre-jjsem-card-todo` on `20ebf98eb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1359/result.json`.
 **Prompt document name**: 2026-12-16 13:59
+
+## 2026-12-16 — fix: JjSem, undo and redo keys act on the card editor in the Fragments view (P-2026-12-16-1444)
+**Prompt**: `claude_2026-12-16_1444_prompt_jjsem_card_undo_key.md`: Cmd/Ctrl+Z and Cmd+Shift+Z or Ctrl+Y on the Fragments view run its bar's Undo and Redo, never the project's undo (slice S8b-5, Q2 (c) of R-OPS-41)
+**Files touched**: `f966fc6ae` Navbar.tsx (early return for the two keys inside `data-own-undo`), keyboardShortcuts.ts (`OWN_UNDO_ATTR`, `matchesUndoRedo`, `isOwnUndoKey`), its new test, OpsemGraphView.tsx (mark on the root, keys in `onKeyDown`, focus back after a redraw, button titles); docs commit: `docs/decisions.md` R-OPS-64, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck 0, build 0, textual+utils+pages red only requiredRepeats (5) and cascade (green alone); register tests 101/101. Probe port 3344 all green: acceptance 1-4 measured, project undo/redo lengths equal. Mutant (Navbar return off) red: project undo disposed the model, focus to BODY; reverted. Focus was already on the root after each key, so the refocus effect is a guard not exercised. Commit subject shortened to 71 chars (72 limit).
+**Prompt document name**: 2026-12-16 14:44

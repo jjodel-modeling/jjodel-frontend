@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1444
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · f966fc6ae
 Lane: full (short: the discovery is done, no hard stop before the code)
 Front: object-layer
 Depends: P-2026-12-12-1949 (discovery of the card editor, merged: its §2 and Q2 (c) are the discovery of this lane)
