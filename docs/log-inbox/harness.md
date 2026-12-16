@@ -545,3 +545,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: non applicabile
 **Notes**: Ablation, compact profile, base `d197f98e2` against `1fe2429c4`, 2 runs x 3 prompts: first-call context 41.8k to 31.6k tokens, minus 10 250 on every prompt (expected 11-13k). Critical-zone trigger compared mechanically: same 6 files, 3 tokens, 11 paths. Per section destination and the script lines citing root sections: `docs/harness/claude-md-map.md`.
 **Prompt document name**: 2026-12-15 23:45
+
+## 2026-12-16 — merge: harness-fixed-prefix takes alfonso-frontend-jjtl (P-2026-12-16-0052)
+**Prompt**: `claude_2026-12-16_0052_prompt_harness-fixed-prefix_take_trunk.md`, a lane-run merge session (direct fell back: governance files `AGENTS.md`, `CLAUDE.md`, `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 00:52): `alfonso-frontend-jjtl` at `176a9a46e` into `harness-fixed-prefix`, merge base `80487fc9b`, 18 commits on the trunk side, 8 on the branch side (RC-14).
+**Files touched**: merge `996548e38`: 19 files from the trunk side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/harness/ratification-digest.md`, `docs/log-inbox/harness.md`, six trunk prompt files, `frontend/scripts/lane-run.mjs`, `frontend/scripts/gates/docs-digest.ts`, six scripts test files); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `996548e38`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scope scripts 1526 tests in 43 files, 0 red (trunk tip 1522 in 43, branch tip 1493 in 41, both 0 red; branch adds 4 in `checkDocs.test.ts`); hooks 1124 in 33 (trunk 1124); build exit 0; check:docs exit 1, inherited: B (12 errors, as on the branch tip); check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and the register checks; gates green on the merged branch tree (check:agents, check:scripts, scripts tests 1526)
+**Notes**: Union: `docs/decisions.md` RC-66, RC-67, RC-68 (trunk) then RC-69 (branch); `docs/log-inbox/harness.md` the trunk's five entries, then the branch's two. Probes all once, RC-70 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (branch P9 and P12, trunk P16). Stated vitest expectation 1523 was a miscount: a grep saw 1 of the 4 new `checkDocs` tests; per-file lists confirm 1522 + 4.
+**Prompt document name**: 2026-12-16 00:52
