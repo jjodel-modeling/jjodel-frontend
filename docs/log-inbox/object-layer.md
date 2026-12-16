@@ -796,3 +796,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Gates: typecheck 0, build 0, textual+utils+pages red only requiredRepeats (5) and cascade (green alone); register tests 101/101. Probe port 3344 all green: acceptance 1-4 measured, project undo/redo lengths equal. Mutant (Navbar return off) red: project undo disposed the model, focus to BODY; reverted. Focus was already on the root after each key, so the refocus effect is a guard not exercised. Commit subject shortened to 71 chars (72 limit).
 **Prompt document name**: 2026-12-16 14:44
+
+## 2026-12-16 — merge: jjsem-card-undo-key into alfonso-frontend-jjtl (P-2026-12-16-1512)
+**Prompt**: `claude_2026-12-16_1512_prompt_merge_jjsem-card-undo-key.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-card-undo-key` at `e667c2c3e` into `alfonso-frontend-jjtl`, merge base `ae9c10f0c`, 4 commits on the branch side.
+**Files touched**: merge `1fdeb26b8`: 7 files from the branch side (`docs/decisions.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1444_prompt_jjsem_card_undo_key.md`, `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/pages/components/Navbar.tsx`, `frontend/src/utils/__tests__/keyboardShortcuts.test.ts`, `frontend/src/utils/keyboardShortcuts.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1fdeb26b8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18967 tests in 757 files, scope full, 0 red at import, hooks 1142; 9 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/__tests__/ebnfDiagnostics.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts; rerun at load 6.58 after 180 s waiting for the load, 14.29/50.55 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/__tests__/ebnfDiagnostics.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1444 on port 3344, five acceptance checks green on the branch; no crop: keys only. The chat read the diff, not the merged tree on screen.
+**Notes**: Rollback tag `pre-jjsem-card-undo-key` on `ae9c10f0c` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1512/result.json`. rerun: `src/codegen/textual/__tests__/ebnfDiagnostics.test.ts`, `src/codegen/textual/__tests__/lowerBound.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 15:12
