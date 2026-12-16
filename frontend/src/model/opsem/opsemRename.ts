@@ -133,7 +133,7 @@ export function renameOpsemFeatures(text: string, mm: TextMetamodel, renames: re
     const slot = (cls: string, feature: string, end: number): void => { hit(cls, feature, end - feature.length); };
     const effects = (fs: readonly OpsemFragEffect[], s: Scope): void => { for (const f of fs) { expr(f.target, s); expr(f.value, s); } };
     const target = (t: OpsemFragTarget, cls: string, s: Scope): void => {
-        if (t.k === 'slot') slot(cls, t.slot.feature, t.slot.span.end);
+        if (t.k === 'slot') { slot(cls, t.slot.feature, t.slot.span.end); if (t.fallback) target(t.fallback, cls, s); }
         else if (t.k === 'expr') expr(t.expr, s);
     };
     const branch = (b: OpsemFragBranch, cls: string, s: Scope): void => { target(b.target, cls, s); effects(b.effects, s); };
