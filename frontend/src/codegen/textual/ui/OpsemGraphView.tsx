@@ -26,6 +26,7 @@ import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
 import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
+import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import './OpsemGraphView.scss';
 
 export interface OpsemGraphViewProps {
@@ -705,6 +706,9 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
+/** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
+const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
+
 export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId }: OpsemFragmentsViewProps) {
     useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
@@ -904,10 +908,29 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         return () => { scroller?.removeEventListener('scroll', placeBox); window.removeEventListener('resize', placeBox); };
     }, [edit.box, placeBox]);
 
+    // R-OPS-64: after an Undo or Redo key, a redrawn card may have dropped the focused element; the view takes the focus
+    // back, so that the next key comes here again and not to the body and the project's undo.
+    const undoFocus = useRef(false);
+    useEffect(() => {
+        if (!undoFocus.current) return;
+        undoFocus.current = false;
+        const root = rootRef.current;
+        if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+    }, [text]);
     const onKeyDown = (ev: ReactKeyboardEvent<HTMLDivElement>): void => {
         if (ev.key === 'Escape') { run({ t: 'escape' }); return; }
         const t = ev.target as HTMLElement;
         const inBox = t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+        // R-OPS-64: the Undo and Redo keys are the bar's buttons, never the project's undo (the root's OWN_UNDO_ATTR keeps
+        // the Navbar out); a disabled button makes the key do nothing; in a box the input keeps its own undo.
+        const undoKey = matchesUndoRedo(ev.nativeEvent);
+        if (undoKey !== null) {
+            if (inBox) return;
+            ev.preventDefault();
+            const act = undoKey === 'undo' ? onUndo : onRedo;
+            if (act) { undoFocus.current = true; act(); }
+            return;
+        }
         // P-2026-12-12-2255: Enter on a selected pill (its own handler lets it through) is Edit test; not on a button or a menu.
         if (ev.key === 'Enter' && !inBox && t.tagName !== 'BUTTON' && t.getAttribute('role') !== 'listbox') {
             const before = editRef.current;
@@ -991,11 +1014,11 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                     </button>
                 )}
                 <button type="button" className="opsem-frags__bar-button" disabled={!onUndo} onClick={onUndo}
-                        title="Undo the last edit of the semantics (Cmd+Z here undoes the project, not the semantics)">
+                        title="Undo the last edit of the semantics (Cmd+Z)">
                     <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />Undo
                 </button>
                 <button type="button" className="opsem-frags__bar-button" disabled={!onRedo} onClick={onRedo}
-                        title="Redo the last undone edit of the semantics">
+                        title="Redo the last undone edit of the semantics (Cmd+Shift+Z)">
                     <i className="bi bi-arrow-clockwise" aria-hidden="true" />Redo
                 </button>
             </span>
@@ -1080,7 +1103,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
             ev.stopPropagation();
         };
         return (
-            <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
+            <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown} {...OWN_UNDO_MARK}>
                 {editBar}
                 <div className="opsem-frags__body">
                     {cands.length === 0 ? (
@@ -1132,7 +1155,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         : null;
 
     return (
-        <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
+        <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown} {...OWN_UNDO_MARK}>
             {editBar}
             {menuAnchor}
             {boxAnchor}

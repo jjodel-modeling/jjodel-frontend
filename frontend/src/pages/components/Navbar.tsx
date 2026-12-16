@@ -57,7 +57,7 @@ import ActivityLogger from '../../services/ActivityLogger';
 import { ActivityType } from '../../types/activity';
 import { LayoutMode, getSavedLayoutMode, saveLayoutMode, getInitialPanelWidth } from '../../components/abstract/Dock';
 import { isProjectOverviewPage } from '../../utils/navigationUtils';
-import { formatShortcutPills, getRedoShortcutPills, SHORTCUTS, matchesShortcut, detectCurrentContext, matchesZoomIn, matchesZoomOut, matchesZoomReset, isMac } from '../../utils/keyboardShortcuts';
+import { formatShortcutPills, getRedoShortcutPills, SHORTCUTS, matchesShortcut, detectCurrentContext, matchesZoomIn, matchesZoomOut, matchesZoomReset, isMac, isOwnUndoKey } from '../../utils/keyboardShortcuts';
 import { AdvancedModeTutorial, shouldShowAdvancedModeTutorial } from '../../components/AdvancedModeTutorial';
 import { M2AnalyticsModal, M2AnalyticsData } from '../../components/M2AnalyticsModal';
 import { ShortcutsReference } from '../../components/ShortcutsReference';
@@ -1155,6 +1155,11 @@ function NavbarComponent(props: AllProps) {
 
             const target = event.target as HTMLElement;
             const isInputField = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+
+            // R-OPS-64: an element that declares its own undo (data-own-undo) gets the Undo and Redo keys itself.
+            if (isOwnUndoKey(event)) {
+                return;
+            }
 
             // ========================================
             // IMMEDIATELY block browser shortcuts BEFORE any other processing
