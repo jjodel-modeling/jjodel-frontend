@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-15-1053
 Chat: C-2026-12-13-1850
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-13-1850)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane merge · 44a8d4ca8 · resolved: 2026-12-15 11:08 · chat-C-2026-12-13-1850 · vitest: the two new reds (decisionsQuery.test.ts, docsDigest.test.ts) are a HeaderParseError on docs/decisions.md line 7851, row R-TXT-120, whose header uses semicolons. That row came in a4b2a5a9f, committed on the trunk at 10:57:56 by another chat while this merge held the lock; the before-suite ran on 5a942eedc without it. This merge touches no header parser and its own RC-61 header parses. Not caused by this merge. · verifica visiva passata 2026-12-16 (no visual surface: lane-run code and tests; merge resolved, the two reds came from another row header since fixed in ded7b1e36)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-15-1053 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
