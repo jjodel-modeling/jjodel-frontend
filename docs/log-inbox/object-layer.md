@@ -744,3 +744,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Prompt document name**: 2026-12-16 13:18
 
 **Ticket** (found in P-2026-12-16-1318, inherited, not fixed): `initial -> p.body` on Program with `p.body` not yet wired makes the card `unsupported` («the empty p.body passes through to a target that is itself a list or none: not read yet»), so it turns to error mode instead of listing `final(p.body) -> ...`. Applying the initial before the wiring passes through a read-only card; wiring first avoids it. Discovery 2026-12-16 F2/F6/F9 unchanged otherwise.
+
+## 2026-12-16 — merge: jjsem-card-todo into alfonso-frontend-jjtl (P-2026-12-16-1359)
+**Prompt**: `claude_2026-12-16_1359_prompt_merge_jjsem-card-todo.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-card-todo` at `20f1fe3a8` into `alfonso-frontend-jjtl`, merge base `ee6293245`, 4 commits on the branch side.
+**Files touched**: merge `efc720afb`: 13 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_todo_created.png`, `docs/discovery/crops/jjsem_todo_while_partial.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1318_prompt_jjsem_card_todo.md`, `frontend/src/codegen/textual/ui/OpsemGraphView.scss`, `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, and 5 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `efc720afb` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18952 tests in 756 files, scope full, 0 red at import, hooks 1142; 8 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1318 from the branch, not from the merged tree: after Create fragments every card lists what it misses under To complete; While with one entry left after its first arc.
+**Notes**: Rollback tag `pre-jjsem-card-todo` on `20ebf98eb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1359/result.json`.
+**Prompt document name**: 2026-12-16 13:59
