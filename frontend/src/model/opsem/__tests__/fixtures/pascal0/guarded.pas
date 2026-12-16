@@ -6,5 +6,5 @@ begin
   c := 0;
   while (d <> 0) and (n mod d = 0) do d := d - 1;
   if d <> 0 then c := n div d;
-  ok := (d = 0) or (n mod d <> 0);
+  ok := (d = 0) or (n mod d <> 0)
 end.

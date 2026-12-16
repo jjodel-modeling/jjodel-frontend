@@ -14,8 +14,7 @@ begin
       while prime and (d * d <= p) do
       begin
         r := p mod d;
-        if r = 0 then prime := false;
-        d := d + 1;
+        if r = 0 then prime := false else d := d + 1
       end;
       if prime then
       begin
@@ -24,13 +23,12 @@ begin
         while prime and (d * d <= q) do
         begin
           r := q mod d;
-          if r = 0 then prime := false;
-          d := d + 1;
+          if r = 0 then prime := false else d := d + 1
         end;
-        if prime then found := true;
+        found := prime
       end;
-      p := p + 1;
+      p := p + 1
     until found or (p > n div 2);
-    if not found then ok := false;
-  end;
+    if not found then ok := false
+  end
 end.

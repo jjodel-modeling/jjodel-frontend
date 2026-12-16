@@ -1,15 +1,15 @@
 Model     ::= {Program} ;
 Program   ::= "program" name=NAME ";" "var" {vars+=VarDecl} body=Block "." ;
-Block     ::= "begin" {stmts+=Stmt_} "end" ;
+Block     ::= "begin" stmts+=Stmt_ {";" stmts+=Stmt_} "end" ;
 VarDecl   ::= name=NAME ":" type=Type_ ";" ;
 BoolType  ::= "boolean" ; (* extends Type *)
 RangeType ::= lo=INT ".." hi=INT ; (* extends Type *)
-Compound  ::= "begin" {stmts+=Stmt_} "end" ";" ; (* extends Stmt *)
-If        ::= "if" cond=Expr_ "then" then=Stmt_ ; (* extends Stmt *)
+Compound  ::= "begin" [stmts+=Stmt_ {";" stmts+=Stmt_}] "end" ; (* extends Stmt *)
+If        ::= "if" cond=Expr_ "then" then=Stmt_ ["else" else=Stmt_] ; (* extends Stmt *)
 While     ::= "while" cond=Expr_ "do" body=Stmt_ ; (* extends Stmt *)
-Repeat    ::= "repeat" {stmts+=Stmt_} "until" cond=Expr_ ";" ; (* extends Stmt *)
+Repeat    ::= "repeat" stmts+=Stmt_ {";" stmts+=Stmt_} "until" cond=Expr_ ; (* extends Stmt *)
 For       ::= "for" var=REF (* VarDecl *) ":=" from=Expr_ "to" to=Expr_ "do" body=Stmt_ ; (* extends Stmt *)
-Assign    ::= target=REF (* VarDecl *) ":=" value=Expr_ ";" ; (* extends Stmt *)
+Assign    ::= target=REF (* VarDecl *) ":=" value=Expr_ ; (* extends Stmt *)
 IntLit    ::= value=INT ; (* extends Expr *)
 TrueLit   ::= "true" ; (* extends Expr *)
 FalseLit  ::= "false" ; (* extends Expr *)
