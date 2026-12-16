@@ -69,8 +69,10 @@ function tokenize(text: string): { tokens: Token[]; errors: OpsemDiagnostic[] } 
 const tokenEnd = (t: Token): number => t.at.offset + t.text.length + (t.kind === 'str' ? 2 : 0);
 
 const BINARY_LEVELS: readonly (readonly OpsemBinaryOp[])[] = [
-    ['|'], ['&'], ['=', '!=', '<', '<=', '>', '>='], ['+', '-'], ['*'],
+    ['|'], ['&'], ['=', '!=', '<', '<=', '>', '>='], ['+', '-'], ['*', 'div', 'mod'],
 ];
+
+const WORD_OPS = new Set(['div', 'mod']);
 
 class Parser {
     private pos = 0;
@@ -422,7 +424,8 @@ class Parser {
         const ops = BINARY_LEVELS[level];
         let left = this.binary(level + 1);
         const comparison = level === 2;
-        while (this.t.kind === 'p' && (ops as readonly string[]).includes(this.t.text)) {
+        // `div` and `mod` are words, reserved (P-2026-12-16-1709); a quoted "mod" is a str token and stays a literal.
+        while ((this.t.kind === 'p' || (this.t.kind === 'word' && WORD_OPS.has(this.t.text))) && (ops as readonly string[]).includes(this.t.text)) {
             const op = this.next();
             const right = this.binary(level + 1);
             left = { k: 'binary', op: op.text as OpsemBinaryOp, left, right, at: op.at };

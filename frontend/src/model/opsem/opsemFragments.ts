@@ -166,7 +166,7 @@ export interface OpsemFragments {
 
 // ── the text of an expression ────────────────────────────────────────────────
 
-const PREC: Record<string, number> = { '??': 0, '|': 1, '&': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, '+': 4, '-': 4, '*': 5 };
+const PREC: Record<string, number> = { '??': 0, '|': 1, '&': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, '+': 4, '-': 4, '*': 5, div: 5, mod: 5 };
 const UNARY = 6;
 const POSTFIX = 7;
 const precOf = (e: OpsemExpr): number => (e.k === 'binary' ? PREC[e.op] : e.k === 'unary' ? UNARY : e.k === 'case' ? -1 : POSTFIX);

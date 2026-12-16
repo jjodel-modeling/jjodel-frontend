@@ -34,7 +34,7 @@ export type OpsemDyn =
     | { readonly k: 'un'; readonly op: '!' | '-'; readonly a: OpsemDyn }
     | { readonly k: 'bin'; readonly op: DynOp; readonly a: OpsemDyn; readonly b: OpsemDyn };
 
-type DynOp = '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*';
+type DynOp = '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*' | 'div' | 'mod';
 
 type Val =
     | { readonly k: 'obj'; readonly id: string }
@@ -101,6 +101,12 @@ export interface OpsemTrace {
     readonly vars: ReadonlyMap<string, { readonly id: string; readonly state: string }>;
     /** OL operation to the rule (1-based, text order, with its place in the text) and the M1 object it runs on. */
     readonly operations: ReadonlyMap<string, { readonly rule: number; readonly id: string; readonly line: number; readonly col: number }>;
+    /**
+     * P-2026-12-16-1709: the halting operation of each M1 object whose rule instances may divide by zero, to that object
+     * and the first such rule (1-based, with its place in the text). Absent when no position divides. Not in
+     * `operations`: it is no rule, and the Model view and the run's labels do not take it for one.
+     */
+    readonly divisionByZero?: ReadonlyMap<string, { readonly id: string; readonly rule: number; readonly line: number; readonly col: number }>;
 }
 
 export interface OpsemCompileResult {
@@ -139,7 +145,22 @@ export function lintOpsem(text: string, mm: TextMetamodel): { readonly spec: Ops
 
 const JJEL_OP: Record<DynOp, string> = {
     '|': 'or', '&': 'and', '=': '==', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=', '+': '+', '-': '-', '*': '*',
+    div: '/', mod: '%',
 };
+
+/**
+ * `a div b` and `a mod b` in JjEL (P-2026-12-16-1709): `%` is the truncated remainder, as nuXmv `mod`, and
+ * `(a - (a % b)) / b` the truncated quotient, exact, the shape `olExprToSmv` prints as nuXmv `/`. A divisor that is no
+ * constant is masked, `if b == 0 then 0 else ...`: the 0 is never a value of a run, since the rule instance is disabled
+ * wherever its divisor is zero (the `!Z` of its guard) and the halting operation fires instead; the mask is there so
+ * that nuXmv encodes the model, which it refuses on any unmasked division whose divisor can be 0.
+ */
+function divisionText(op: 'div' | 'mod', x: OpsemDyn, y: OpsemDyn): string {
+    const a = opsemDynText(x);
+    const b = opsemDynText(y);
+    const v = op === 'mod' ? `(${a} % ${b})` : `((${a} - (${a} % ${b})) / ${b})`;
+    return y.k === 'int' ? v : `(if (${b} == 0) then 0 else ${v})`;
+}
 
 /** Fully parenthesised JjEL (memo §7, R-OPS-8). */
 export function opsemDynText(e: OpsemDyn): string {
@@ -150,14 +171,15 @@ export function opsemDynText(e: OpsemDyn): string {
         case 'pc': return `self.[${OPSEM_PC}]`;
         case 'var': return `self.[${e.attr}]`;
         case 'un': return e.op === '!' ? `(not ${opsemDynText(e.a)})` : `(0 - ${opsemDynText(e.a)})`;
-        case 'bin': return `(${opsemDynText(e.a)} ${JJEL_OP[e.op]} ${opsemDynText(e.b)})`;
+        case 'bin': return e.op === 'div' || e.op === 'mod' ? divisionText(e.op, e.a, e.b) : `(${opsemDynText(e.a)} ${JJEL_OP[e.op]} ${opsemDynText(e.b)})`;
     }
 }
 
 const INFIX_OP: Record<DynOp, string> = {
     '|': '|', '&': '&', '=': '==', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=', '+': '+', '-': '-', '*': '*',
+    div: 'div', mod: 'mod',
 };
-const INFIX_PREC: Record<DynOp, number> = { '|': 1, '&': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, '+': 4, '-': 4, '*': 5 };
+const INFIX_PREC: Record<DynOp, number> = { '|': 1, '&': 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, '+': 4, '-': 4, '*': 5, div: 5, mod: 5 };
 const UNARY_PREC = 6;
 
 /**
@@ -178,7 +200,9 @@ export function opsemDynInfix(e: OpsemDyn): string {
             const p = INFIX_PREC[e.op];
             const associative = e.op === '&' || e.op === '|' || e.op === '+' || e.op === '*';
             const left = wrap(e.a, p === 3 ? prec(e.a) <= p : prec(e.a) < p);
-            const right = wrap(e.b, associative ? prec(e.b) < p : prec(e.b) <= p);
+            // `div` and `mod` share the level of `*` but do not associate with it: `a * (b div c)` keeps its parentheses.
+            const divisionOnRight = e.op === '*' && e.b.k === 'bin' && (e.b.op === 'div' || e.b.op === 'mod');
+            const right = wrap(e.b, associative && !divisionOnRight ? prec(e.b) < p : prec(e.b) <= p);
             return `${left} ${INFIX_OP[e.op]} ${right}`;
         }
     }
@@ -207,10 +231,49 @@ export function opsemDynEval(e: OpsemDyn, s: { readonly pc: string; readonly var
                 case '+': return (a as number) + (b as number);
                 case '-': return (a as number) - (b as number);
                 case '*': return (a as number) * (b as number);
+                // The printed text's value: truncation, and the mask's 0 at a zero divisor; never -0.
+                case 'div': return truncDiv(a as number, b as number);
+                case 'mod': return truncMod(a as number, b as number);
             }
         }
     }
 }
+
+/** Truncated quotient, as nuXmv `/` and the printed `(a - (a % b)) / b`; 0 at `b = 0` (the mask); never -0. */
+export const truncDiv = (a: number, b: number): number => (b === 0 ? 0 : (a - (a % b)) / b || 0);
+/** Truncated remainder, as nuXmv `mod` and JjEL `%`; 0 at `b = 0` (the mask); never -0. */
+export const truncMod = (a: number, b: number): number => (b === 0 ? 0 : a % b || 0);
+
+const FALSE_DYN: OpsemDyn = { k: 'bool', v: false };
+const orDyn = (a: OpsemDyn, b: OpsemDyn): OpsemDyn =>
+    a.k === 'bool' ? (a.v ? a : b) : b.k === 'bool' ? (b.v ? b : a) : { k: 'bin', op: '|', a, b };
+const andDyn = (a: OpsemDyn, b: OpsemDyn): OpsemDyn =>
+    a.k === 'bool' ? (a.v ? b : a) : b.k === 'bool' ? (b.v ? a : b) : { k: 'bin', op: '&', a, b };
+const notDyn = (a: OpsemDyn): OpsemDyn => (a.k === 'bool' ? { k: 'bool', v: !a.v } : { k: 'un', op: '!', a });
+
+/**
+ * Z(e), the states where evaluating `e` divides by zero (P-2026-12-16-1709, discovery §2.3), left to right: `&` and `|`
+ * short-circuit, so `d != 0 & n mod d = 0` never divides. `nonZero(attr)` says that a state variable's domain excludes
+ * 0; a constant divisor is never 0 (the compiler refuses one). Folded: `false` when nothing can divide.
+ */
+export function opsemDivZero(e: OpsemDyn, nonZero: (attr: string) => boolean = () => false): OpsemDyn {
+    const z = (x: OpsemDyn): OpsemDyn => opsemDivZero(x, nonZero);
+    switch (e.k) {
+        case 'int': case 'bool': case 'pos': case 'pc': case 'var': return FALSE_DYN;
+        case 'un': return z(e.a);
+        case 'bin': {
+            if (e.op === '&') return orDyn(z(e.a), andDyn(e.a, z(e.b)));
+            if (e.op === '|') return orDyn(z(e.a), andDyn(notDyn(e.a), z(e.b)));
+            const operands = orDyn(z(e.a), z(e.b));
+            if (e.op !== 'div' && e.op !== 'mod') return operands;
+            const zero: OpsemDyn = e.b.k === 'int' || (e.b.k === 'var' && nonZero(e.b.attr)) ? FALSE_DYN : { k: 'bin', op: '=', a: e.b, b: { k: 'int', v: 0 } };
+            return orDyn(operands, zero);
+        }
+    }
+}
+
+/** The halting operation of position `id` when its rule instances may divide by zero (P-2026-12-16-1709). */
+export const opsemDivZeroOperationName = (id: string): string => `z_${opsemIdName(id)}`;
 
 function readsOf(e: OpsemDyn, out: Set<string>): Set<string> {
     if (e.k === 'pc') out.add(OPSEM_PC);
@@ -525,8 +588,16 @@ class Compiler {
                 case '+': return { k: 'int', v: this.int(l, at, "'+'") + this.int(r, at, "'+'") };
                 case '-': return { k: 'int', v: this.int(l, at, "'-'") - this.int(r, at, "'-'") };
                 case '*': return { k: 'int', v: this.int(l, at, "'*'") * this.int(r, at, "'*'") };
+                case 'div': case 'mod': {
+                    const a = this.int(l, at, `'${o}'`);
+                    const b = this.int(r, at, `'${o}'`);
+                    if (b === 0) throw new CompileError('division-by-zero', `'${o}' by the constant 0`, at);
+                    return { k: 'int', v: o === 'div' ? truncDiv(a, b) : truncMod(a, b) };
+                }
             }
         }
+        // P-2026-12-16-1709: a constant zero divisor is a defect of the text, wherever it stands.
+        if ((o === 'div' || o === 'mod') && r.k === 'int' && r.v === 0) throw new CompileError('division-by-zero', `'${o}' by the constant 0`, at);
         // One side reads the state: a boolean constant on the other side of '&' or '|' folds away.
         if (o === '&' || o === '|') {
             const unit = o === '&';
@@ -651,6 +722,38 @@ class Compiler {
             }
         }
 
+        // P-2026-12-16-1709, discovery §2.3: where some rule instance of an object would divide by zero, in its guard or,
+        // the guard holding, in its writes, every instance of the object is disabled (`!Z & guard`) and one operation
+        // halts in its place. `dyn` keeps the rules' own guards. No division, no change: the program is the same.
+        const typeOfAttr = new Map(features.map(f => [f.name, f.type]));
+        const nonZero = (attr: string): boolean => { const t = typeOfAttr.get(attr); return t?.kind === 'range' && (t.lo > 0 || t.hi < 0); };
+        const isFalse = (e: OpsemDyn): boolean => e.k === 'bool' && !e.v;
+        const divisionByZero = new Map<string, { id: string; rule: number; line: number; col: number }>();
+        for (const [id, names] of byObject) {
+            let zp: OpsemDyn = FALSE_DYN;
+            let first: { rule: number; line: number; col: number } | undefined;
+            const seen = new Set<string>(); // the two arms of a test share the Z of their condition
+            for (const name of names) {
+                const d = dyn.get(name)!;
+                let zw: OpsemDyn = FALSE_DYN;
+                for (const w of d.writes.values()) zw = orDyn(zw, opsemDivZero(w, nonZero));
+                const zr = orDyn(opsemDivZero(d.guard, nonZero), andDyn(d.guard, zw));
+                if (isFalse(zr) || seen.has(JSON.stringify(zr))) continue;
+                seen.add(JSON.stringify(zr));
+                zp = orDyn(zp, zr);
+                first ??= opTrace.get(name);
+            }
+            if (isFalse(zp) || !first) continue;
+            for (const name of names) {
+                const i = operations.findIndex(o => o.name === name);
+                operations[i] = { ...operations[i], pre: jjel(opsemDynText(andDyn(notDyn(zp), dyn.get(name)!.guard))) };
+            }
+            const zname = opsemDivZeroOperationName(id);
+            operations.push({ name: zname, pre: jjel(opsemDynText(zp)), body: [], halt: true });
+            comments[zname] = `division by zero at ${id}: rule ${first.rule}, line ${first.line}`;
+            divisionByZero.set(zname, { id, rule: first.rule, line: first.line, col: first.col });
+        }
+
         // Stuck positions: a control instance that no rule applies to.
         for (const id of this.positions.keys()) {
             if (!this.rules.some(r => m.isA(this.cls(id), r.cls))) {
@@ -684,7 +787,7 @@ class Compiler {
         const positions = new Map<string, string | null>([...[...this.positions].map(([id, lit]) => [lit, id] as [string, string | null]), [OPSEM_DONE, null]]);
         return {
             ok: true, program, free,
-            trace: { object: { name: objectName, id: startId }, positions, vars, operations: opTrace },
+            trace: { object: { name: objectName, id: startId }, positions, vars, operations: opTrace, ...(divisionByZero.size > 0 ? { divisionByZero } : {}) },
             diagnostics: sortDiagnostics(this.out),
             dyn,
             statics: this.statics(),
@@ -759,7 +862,7 @@ class Compiler {
             case 'int': case 'pos': case 'pc': return false;
             case 'var': return this.boolAttrs().has(e.attr);
             case 'un': return e.op === '!';
-            case 'bin': return !['+', '-', '*'].includes(e.op);
+            case 'bin': return !['+', '-', '*', 'div', 'mod'].includes(e.op);
         }
     }
 

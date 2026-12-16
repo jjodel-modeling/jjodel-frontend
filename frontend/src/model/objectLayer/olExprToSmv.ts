@@ -110,9 +110,34 @@ function handled(n: JjelExpression): boolean {
     switch (n.type) {
         case 'Literal': return typeof n.value === 'string' || n.value === null;
         case 'IfThenElse': case 'Implies': return true;
-        case 'Binary': return n.operator === '==' || n.operator === '!=';
+        case 'Binary': return n.operator === '==' || n.operator === '!=' || n.operator === '%' || quotientOf(n) !== null;
         default: return false;
     }
+}
+
+/** `e` without its places in the text, for a structural comparison. */
+const shape = (e: JjelExpression): string => JSON.stringify(e, (k, v) => (k === 'location' ? undefined : v));
+
+/**
+ * P-2026-12-16-1709: the operands of `(x - (x % y)) / y`, structurally equal `x` and `y`, the truncated quotient as
+ * opsem prints its `div`; `null` for any other `/`, which stays a defect (JjEL `/` is real division).
+ */
+function quotientOf(e: JjelExpression): { readonly x: JjelExpression; readonly y: JjelExpression } | null {
+    if (e.type !== 'Binary' || e.operator !== '/') return null;
+    const d = e.left;
+    if (d.type !== 'Binary' || d.operator !== '-' || d.right.type !== 'Binary' || d.right.operator !== '%') return null;
+    const r = d.right;
+    return shape(r.left) === shape(d.left) && shape(r.right) === shape(e.right) ? { x: d.left, y: e.right } : null;
+}
+
+/** nuXmv `mod` and `/` on two integers: both truncate, as JjEL `%` and the quotient shape (discovery P-2026-12-16-1709 §1). */
+function integerDivision(op: 'mod' | '/', x: JjelExpression, y: JjelExpression): OlSmvText {
+    const a = olExprToSmv(x);
+    const b = olExprToSmv(y);
+    if (a.type.kind !== 'integer' || b.type.kind !== 'integer') {
+        throw new SmvTranslationDefect(`'${op}' needs two integers, got ${typeText(a.type)} and ${typeText(b.type)}`);
+    }
+    return { text: `(${a.text} ${op} ${b.text})`, type: { kind: 'integer' } };
 }
 
 /** `e` through `bvToSmv`, with `pre` the already translated children. */
@@ -154,6 +179,9 @@ export function olExprToSmv(e: JjelExpression): OlSmvText {
             return { text: `(${a.text} -> ${b.text})`, type: { kind: 'boolean' } };
         }
         case 'Binary': {
+            if (e.operator === '%') return integerDivision('mod', e.left, e.right);
+            const q = quotientOf(e);
+            if (q) return integerDivision('/', q.x, q.y);
             if (e.operator !== '==' && e.operator !== '!=') return delegate(e);
             const a = olExprToSmv(e.left);
             const b = olExprToSmv(e.right);

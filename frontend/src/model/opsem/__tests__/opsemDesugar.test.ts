@@ -1089,7 +1089,7 @@ describe('P-2026-12-16-1112: fragment-no-step (R-OPS-59)', () => {
                 seen++;
             }
         }
-        expect(seen).toBe(8);
+        expect(seen).toBe(9);
     }, 120_000);
 
     it('an empty Assign: an error on the head of its fragment that says what to write', () => {
@@ -1126,7 +1126,7 @@ describe('P-2026-12-16-1318: fragment-no-initial, the frame a short start starts
                 seen++;
             }
         }
-        expect(seen).toBe(8);
+        expect(seen).toBe(9);
     }, 120_000);
 
     it('a short start on a frame with no initial: an error on its head, with the line to write', () => {
