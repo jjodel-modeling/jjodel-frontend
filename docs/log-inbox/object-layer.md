@@ -729,3 +729,18 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat read the three crops of P-2026-12-16-1112 from the branch, not from the merged tree: empty state with Stmt, Decl, Expr, Type; seven cards with their slots; While with w.body wired to w. Probe of the lane: two Undo return to the empty state.
 **Notes**: Blocked (red: vitest), resolved: 2026-12-16 13:03 · chat-C-2026-12-16-1112 · the two new reds (decisionsQuery, docsDigest) were the headers of R-OPS-55..60: annotations and verified: test outside the register vocabulary; headers fixed in a docs commit on top of the merge, both files green alone (101 of 101); the other reds are inherited. Rollback tag `pre-jjsem-fragment-scaffold` on `bb283825e` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1238/result.json`.
 **Prompt document name**: 2026-12-16 12:38
+
+## 2026-12-16 — feat: JjSem, a fragment card lists everything that is left to complete (P-2026-12-16-1318)
+**Prompt**: `claude_2026-12-16_1318_prompt_jjsem_card_todo.md`, unattended: `fragment-no-initial` on the frame a short start starts in; an editable card lists every missing line (initial, step, slots) under `To complete`
+**Files touched**: `717fda848` opsemDesugar.ts, opsemTypes.ts, opsemFragLayout.ts, OpsemGraphView.tsx, OpsemGraphView.scss, opsemDesugar.test.ts, opsemFragLayout.test.ts, opsemFragments.test.ts; `7e3e10c3a` OpsemGraphView.scss (entry gap); docs commit: `docs/decisions.md` R-OPS-61, R-OPS-62, crops `jjsem_todo_created.png`, `jjsem_todo_while_partial.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Eight code files, above five (RC-11), all in DOVE; opsemFragments.test.ts only for its own copy of the tolerated set. Three existing tests changed by design, marked. Gates: typecheck 0, build 0; opsem+textual red only in requiredRepeats (5) and load timeouts (cascade, ebnfDelta, lowerBound) green alone; register tests 101/101. Both mutations red, reverted. Probe port 3318: 7 cards as acceptance 2, While one entry then none, 0 console errors. Frames only: a position needs no initial.
+**Prompt document name**: 2026-12-16 13:18
+
+**Ticket** (found in P-2026-12-16-1318, inherited, not fixed): `initial -> p.body` on Program with `p.body` not yet wired makes the card `unsupported` («the empty p.body passes through to a target that is itself a list or none: not read yet»), so it turns to error mode instead of listing `final(p.body) -> ...`. Applying the initial before the wiring passes through a read-only card; wiring first avoids it. Discovery 2026-12-16 F2/F6/F9 unchanged otherwise.

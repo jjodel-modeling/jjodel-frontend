@@ -14,7 +14,7 @@ import { opsemFragments } from '../../../../model/opsem/opsemFragments';
 import type { OpsemFragment } from '../../../../model/opsem/opsemFragments';
 import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import {
-    opsemPatchAddCatch, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete, opsemPatchRetarget,
+    opsemPatchAddCatch, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete, opsemPatchRetarget,
     opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchToTest,
 } from '../../../../model/opsem/opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchResult } from '../../../../model/opsem/opsemPatch';
@@ -583,7 +583,8 @@ describe('the gate switched on (S8b-2): the function the view calls', () => {
         const w = ctx.fragments.find(f => f.cls === 'While')!;
         expect(w.unsupported).toBeUndefined();
         const mode = opsemFragCardMode(w, ctx.cards.get('While'));
-        expect(mode).toEqual({ kind: 'editable', error: expect.stringMatching(/w\.body of While has no wiring/) });
+        // P-2026-12-16-1318: changed by design, the card lists the line to write beside its error.
+        expect(mode).toEqual({ kind: 'editable', error: expect.stringMatching(/w\.body of While has no wiring/), todo: [{ text: 'final(w.body) -> ...', message: expect.stringMatching(/w\.body of While has no wiring/) }] });
         expect(edgesOf(fragmentLayout(w))).toEqual([
             'I → self [] start', 'self → test:0 [] test', 'test:0 → sub:body [③ true] rule', 'test:0 → exit:final [④ false] rule',
         ]);
@@ -1207,7 +1208,8 @@ describe('owner-unwired: a class that still has to get its fragment (S8b-4)', ()
         if ('error' in back) throw new Error(back.error);
         expect(back.unwired).toBeUndefined();
         const w = back.frags.fragments.find(f => f.cls === 'While')!;
-        expect(opsemFragCardMode(w, back.cards.get('While'))).toEqual({ kind: 'editable', error: expect.stringMatching(/has no wiring/) });
+        // P-2026-12-16-1318: changed by design, the card lists the line to write beside its error.
+        expect(opsemFragCardMode(w, back.cards.get('While'))).toMatchObject({ kind: 'editable', error: expect.stringMatching(/has no wiring/), todo: [{ text: 'w -> ...' }, { text: 'final(w.body) -> ...' }] });
     });
 
     it('with one more error outside every fragment the view is blank as today', () => {
@@ -1751,4 +1753,68 @@ describe('P-2026-12-16-1112: Create fragments (R-OPS-55..60)', () => {
         expect(covered.frags.fragments.find(f => f.cls === 'Skip')?.rules.length).toBeGreaterThan(0);
         expect(covered.unwired).toBeUndefined();
     }, 60_000);
+});
+
+// ── P-2026-12-16-1318: a fragment card lists everything that is left to complete ──
+
+describe('P-2026-12-16-1318: the to-complete list of a card under construction', () => {
+    const viewOf = (text: string) => {
+        const g = opsemFragmentsForView(text, mm3);
+        if ('error' in g) throw new Error(g.error);
+        return g;
+    };
+    const todoOf = (text: string): Record<string, string[]> => {
+        const g = viewOf(text);
+        return Object.fromEntries(g.frags.fragments.flatMap(f => {
+            const mode = opsemFragCardMode(f, g.cards.get(f.cls));
+            return mode.kind === 'editable' && mode.todo ? [[f.cls, mode.todo.map(t => t.text)]] : [];
+        }));
+    };
+    const created = apply('', opsemEditPatchStep(opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!)('', specOf('')));
+    const step = (text: string, r: (t: string, s: OpsemSpec) => OpsemPatchResult): string => apply(text, r(text, specOf(text)));
+
+    it('acceptance 2: after Create fragments with Stmt, each card lists initial, step, then its slots in class order', () => {
+        expect(todoOf(created)).toEqual({
+            Program: ['initial -> ...', 'final(p.body) -> ...'],
+            While: ['w -> ...', 'final(w.body) -> ...'],
+            If: ['i -> ...', 'final(i.then) -> ...', 'final(i.else) -> ...'],
+            Assign: ['a -> ...'],
+            Block: ['b -> ...', 'final(b.stmts) -> ...'],
+            Break: ['b -> ...'],
+            Continue: ['c -> ...'],
+        });
+        // The full message of each entry goes with it, for its title and accessible name.
+        const g = viewOf(created);
+        const program = g.frags.fragments.find(f => f.cls === 'Program')!;
+        const mode = opsemFragCardMode(program, g.cards.get('Program'));
+        expect(mode.kind === 'editable' && mode.todo?.map(t => t.message)).toEqual([
+            "the frame p of Program has no initial arc: write 'initial -> ...'",
+            "the slot p.body of Program has no wiring: write 'final(p.body) -> ...'",
+        ]);
+        // The Problems panel keeps the full messages, fragment-no-initial among them.
+        expect(lintOpsem(created, mm3).diagnostics.some(d => d.code === 'fragment-no-initial')).toBe(true);
+    });
+
+    it('acceptance 3: each entry goes when its card operation is applied, the list with the last one', () => {
+        let t = step(created, (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'));
+        expect(todoOf(t).While).toEqual(['final(w.body) -> ...']);
+        t = step(t, (x, s) => opsemPatchAddWiring(x, s, 'While', 'w.body', 'w'));
+        expect(todoOf(t).While).toBeUndefined();
+        const g = viewOf(t);
+        expect(opsemFragCardMode(g.frags.fragments.find(f => f.cls === 'While')!, g.cards.get('While'))).toEqual({ kind: 'editable' });
+        // The wiring before the initial arc: `initial -> p.body` with p.body unwired is a pass-through not read yet.
+        t = step(t, (x, s) => opsemPatchAddWiring(x, s, 'Program', 'p.body', 'done'));
+        expect(todoOf(t).Program).toEqual(['initial -> ...']);
+        t = step(t, (x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body'));
+        expect(todoOf(t).Program).toBeUndefined();
+    });
+
+    it('a card in error keeps its one error line and lists nothing; a complete semantics lists nothing', () => {
+        const bad = created.replace(/fragment While w \{\n\}/, 'fragment While w {\n  w -> w.nope\n}');
+        const g = viewOf(bad);
+        const mode = opsemFragCardMode(g.frags.fragments.find(f => f.cls === 'While')!, g.cards.get('While'));
+        expect(mode.kind).toBe('error');
+        expect('todo' in mode).toBe(false);
+        expect(todoOf(FRAG3)).toEqual({});
+    });
 });

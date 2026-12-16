@@ -632,6 +632,37 @@
         font-size: var(--text-xs);
         color: var(--color-error);
     }
+
+    // P-2026-12-16-1318: what a card under construction misses, as lines to write. Like the error line it takes no
+    // width of its own; its entries wrap inside the width of the graph.
+    &__todo {
+        width: 0;
+        min-width: 100%;
+        margin: 0;
+        padding: 0 var(--space-2) var(--space-1);
+        box-sizing: border-box;
+        font-size: var(--text-xs);
+    }
+
+    &__todo-label {
+        color: var(--color-text-secondary);
+    }
+
+    &__todo-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-4);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__todo-item {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-family: var(--font-mono);
+        color: var(--color-text-primary);
+    }
 }
 
 .opsem-graph {
