@@ -306,6 +306,23 @@ Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/_
   record logs it as `go-direct`; `push.txt` and `result.json` `closurePush` hold the outcome, the merge's own
   `push` is kept. A merge whose own push failed (blocked, every gate green) is closed after `resolve` and takes
   the same push; a merge whose push the plan refused is closed and pushes nothing.
+- **Every push of `go` carries only the merge's own commits (RC-73, P-2026-12-16-1250).** One rule for the
+  reader: a push of `go` carries the commits of the merge it closes and nothing else. The resolved closure
+  (`go-resolved`) now takes the tip guard of `go-direct`, one guard in `closurePush`: it pushes only when the
+  closure sits on the merge commit (or its rotation commit); a commit landed on the receiving branch after the
+  merge, before or after `resolve`, keeps the closure local, with `push: none: the closure of a direct merge
+  pushes only over the tip the merge left, <tip>; it sits on <foreign tip>, ...`, nothing recorded and
+  `result.json` `push` left as `resolve` wrote it. The GO of a session merge (`go`): the launch wrapper writes
+  the HEAD of the run's tree to `exit-head.txt` before the exit code, at every exit (removed at each launch), so
+  the tip the session left at its hard stop is on record; `go` plans the push only when the tree is still at it,
+  otherwise it prints `push: none: the GO of a session merge pushes only over the tip the session left at its hard
+  stop, ...`, writes no `go-push.json` and pushes nothing. No lane run is alive between the hard stop and `go`,
+  and the GO's own run holds the RC-56 lock of a trunk tree (RC-62), so the commits it makes are its own. A lane
+  whose last run predates RC-73 has no `exit-head.txt` and pushes as before, with one `push: tip guard: ...`
+  line. Unchanged: what `resolve` itself pushes, the refusals (session, `PUSH_POLICY`, `--no-push`), the record and
+  its paths. Open: the merged branch the resolved closure and the session GO push along with the trunk is pushed
+  by name, without a tip guard of its own. Tests in `laneRunDirect.test.ts` (two) and `laneRunTrunkLock.test.ts`
+  (one); the rotation commit as the merge's own stays covered by `laneRunVerifiedGates.test.ts`.
 
 ## Before-suite cache (RC-63, P-2026-12-15-1530)
 
