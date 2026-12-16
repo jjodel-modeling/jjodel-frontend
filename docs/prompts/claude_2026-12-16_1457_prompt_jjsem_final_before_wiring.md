@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1457
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · f94068530
 Lane: full (short: one cause known and measured, discovery folded in, no hard stop before the code)
 Front: object-layer
 Depends: P-2026-12-16-1437 (an arc into a list slot not wired yet, R-OPS-63; this branch is cut from its tip)
