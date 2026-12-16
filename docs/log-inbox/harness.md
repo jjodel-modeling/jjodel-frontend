@@ -586,3 +586,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Prompt document name**: 2026-12-16 01:00
 
 **Ticket** (check:docs red at the tip): Check B fails on e81a8acab before this lane with 12 errors, none in this lane's files: 4 in `docs/claude-code-log.md` (two 2026-12-04 entries without Corregge/Causa), 6 in `docs/log-inbox/maintenance.md`, 2 in `docs/log-inbox/simulation.md`; measured in a temporary worktree of the tip, same count after this lane.
+
+## 2026-12-16 — merge: harness-connectors-scope takes alfonso-frontend-jjtl (P-2026-12-16-0150)
+**Prompt**: `claude_2026-12-16_0150_prompt_harness-connectors-scope_take_trunk.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 01:50): `alfonso-frontend-jjtl` at `ed5615d97` into `harness-connectors-scope`, merge base `176a9a46e`, 14 commits on the trunk side, 3 on the branch side plus this prompt (RC-14).
+**Files touched**: merge `1ceeb040a`: 27 files from the trunk side (root and nested `CLAUDE.md`/`AGENTS.md`, `docs/PROTOCOL.md`, `docs/decisions.md`, `docs/CODEBASE-MAP.md`, `docs/harness/*`, `docs/lir/README.md`, the fixed-prefix discovery report and its index, `docs/log-inbox/harness.md`, three trunk prompts, two skills, `check-docs.ts` and its test); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1ceeb040a`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest full scope (trunk brings `frontend/src/**/CLAUDE.md`) 18917 tests in 756 files as stated (trunk tip 18905 + 12 of the branch), red `requiredRepeats.test.ts` (inherited, red on both tips) and `dcnToEsm.test.ts` (2 timeouts at load 23, alone 26/26; accepted at the GO); hooks 1132 (trunk 1124 + 8); build exit 0; check:docs inherited B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; gates green on the merged branch tree, dcnToEsm timeouts under load pass alone 26/26
+**Notes**: Union: `docs/decisions.md` RC-69 (trunk) then RC-70 (branch); `docs/log-inbox/harness.md` the trunk's four entries, then the branch's one with its Ticket paragraph. Probes all once, RC-71 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (trunk P9 and P12, branch P16). Trunk tip also had `cascade.test.ts` red.
+**Prompt document name**: 2026-12-16 01:50
