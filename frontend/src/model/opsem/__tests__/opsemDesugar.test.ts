@@ -4,7 +4,7 @@
  * a text without fragments untouched, and diagnoses what this slice does not support.
  */
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inverseEbnf, namedIds } from '../../../codegen/textual/ebnfInverse';
@@ -17,7 +17,9 @@ import type { TextObject } from '../../../codegen/textual/metamodel';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import type { OpsemCompileResult } from '../opsemCompile';
 import { desugarOpsem, opsemArmKey, opsemUncaughtExits } from '../opsemDesugar';
-import { opsemExprText } from '../opsemFragments';
+import { opsemExprText, opsemFragClasses } from '../opsemFragments';
+import { opsemPatchAddCatch, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchSetEffects, opsemPatchToTest } from '../opsemPatch';
+import type { OpsemPatchStep } from '../opsemPatch';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemDecl, OpsemEffect, OpsemSpec } from '../opsemTypes';
 import { tiny, tinyFile } from './tinyFixture';
@@ -1064,5 +1066,97 @@ describe('opsemDesugar S6c: the checks of a hand-written owner', () => {
     it('exit-name still refuses the class equation of a raised exit, not its owner equation', () => {
         expect(errorsOf(`${HAND3_WHILE}\nattr break(Stmt s) = s\n`).map(d => d.code)).toEqual(['exit-name']);
         expect(errorsOf(HAND3_WHILE)).toEqual([]);
+    });
+});
+
+// ── P-2026-12-16-1112: the fragments of a language created in one step ──────
+
+describe('P-2026-12-16-1112: fragment-no-step (R-OPS-59)', () => {
+    const noStep = (text: string, m = mm3) => desugarOpsem(parsed(text), m).diagnostics.filter(d => d.code === 'fragment-no-step');
+
+    it('fires on no .opsem fixture', () => {
+        const root = join(__dirname, 'fixtures');
+        let seen = 0;
+        for (const dir of readdirSync(root)) {
+            const names = readdirSync(join(root, dir));
+            const texts = names.filter(x => x.endsWith('.opsem'));
+            if (texts.length === 0) continue;
+            const ebnf = names.find(n => n.endsWith('.ebnf'))!;
+            const m = dir === 'tiny2' ? mm : dir === 'tiny3' ? mm3 : inverseEbnf(readFileSync(join(root, dir, ebnf), 'utf8')).metamodel;
+            for (const n of texts) {
+                const r = lintOpsem(readFileSync(join(root, dir, n), 'utf8'), m);
+                expect(r.diagnostics.filter(d => d.code === 'fragment-no-step'), `${dir}/${n}`).toEqual([]);
+                seen++;
+            }
+        }
+        expect(seen).toBe(8);
+    }, 120_000);
+
+    it('an empty Assign: an error on the head of its fragment that says what to write', () => {
+        const empty = FRAG3.replace(/fragment Assign a \{\n[^}]*\}/, 'fragment Assign a {\n}');
+        expect(noStep(empty).map(d => [d.severity, d.message])).toEqual([['error', "the position a of Assign has no step out of it: write 'a -> final' or a test"]]);
+        const assign = parsed(empty).decls.find((d): d is Extract<OpsemDecl, { k: 'fragment' }> => d.k === 'fragment' && d.cls === 'Assign')!;
+        expect(noStep(empty)[0].span).toEqual(assign.head);
+    });
+
+    it('a position whose initial skips it needs no step; one entered again through an arc to its binder does; a frame never', () => {
+        const block = (body: string) => FRAG3.replace(/fragment Block k \{\n[^}]*\}/, `fragment Block k {\n${body}\n}`);
+        expect(noStep(block('  initial -> k.stmts\n  final(k.stmts) -> final'))).toEqual([]);
+        expect(noStep(block('  initial -> k.stmts\n  final(k.stmts) -> k')).map(d => d.message)).toEqual([expect.stringContaining('the position k of Block has no step')]);
+        expect(noStep(FRAG3.replace(/fragment Program p \{[^\n]*\n[^}]*\}/, 'fragment Program p {\n}'))).toEqual([]);
+    });
+});
+
+describe('P-2026-12-16-1112: acceptance 3, the created fragments of tiny3 completed with the card operations', () => {
+    const applied = (text: string, step: OpsemPatchStep): string => {
+        const r = step(text, parsed(text));
+        if (!r.ok) throw new Error(r.reason);
+        const a = opsemPatchApply(text, r.replacements);
+        if (!a.ok) throw new Error(a.reason);
+        return a.text;
+    };
+
+    it('compiles to the program of tiny3.frag.opsem with its fragments in metamodel order', () => {
+        const { frames, positions } = opsemFragClasses(mm3, 'Stmt');
+        const order = [...frames, ...positions];
+        expect(order).toEqual(['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue']);
+        let text = applied('', (t, s) => opsemPatchCreateFragments(t, s, {
+            control: 'Stmt', start: { cls: 'Program', binder: 'p' }, fragments: order.map(cls => ({ cls, binder: opsemPatchFragmentBinder(cls) })),
+        }));
+        const steps: OpsemPatchStep[] = [
+            (t, s) => opsemPatchAddInitial(t, s, 'Program', 'p.body'),
+            (t, s) => opsemPatchAddWiring(t, s, 'Program', 'p.body', 'done'),
+            (t, s) => opsemPatchAddStep(t, s, 'Break', 'final'),
+            (t, s) => opsemPatchRaise(t, s, { fragment: 'Break', item: 0 }, 'break'),
+            (t, s) => opsemPatchAddStep(t, s, 'Continue', 'final'),
+            (t, s) => opsemPatchRaise(t, s, { fragment: 'Continue', item: 0 }, 'continue'),
+            (t, s) => opsemPatchAddStep(t, s, 'While', 'w.body'),
+            (t, s) => opsemPatchToTest(t, s, { fragment: 'While', item: 0 }, 'eval(w.cond)', 'w.body', 'final'),
+            (t, s) => opsemPatchAddWiring(t, s, 'While', 'w.body', 'w'),
+            (t, s) => opsemPatchAddCatch(t, s, 'While', 'break', 'w.body', 'final'),
+            (t, s) => opsemPatchAddCatch(t, s, 'While', 'continue', 'w.body', 'w'),
+            (t, s) => opsemPatchAddStep(t, s, 'If', 'i.then'),
+            (t, s) => opsemPatchToTest(t, s, { fragment: 'If', item: 0 }, 'eval(i.cond)', 'i.then', 'i.else'),
+            (t, s) => opsemPatchAddWiring(t, s, 'If', 'i.then', 'final'),
+            (t, s) => opsemPatchAddWiring(t, s, 'If', 'i.else', 'final'),
+            (t, s) => opsemPatchAddStep(t, s, 'Assign', 'final'),
+            (t, s) => opsemPatchSetEffects(t, s, { fragment: 'Assign', item: 0 }, 'a.target.[value] := eval(a.value)'),
+            (t, s) => opsemPatchAddStep(t, s, 'Block', 'b.stmts'),
+            (t, s) => opsemPatchAddWiring(t, s, 'Block', 'b.stmts', 'final'),
+        ];
+        for (const step of steps) text = applied(text, step);
+        // The state and eval declarations, written as text after the start.
+        const decls = FRAG3.slice(FRAG3.indexOf('state Decl'), FRAG3.indexOf('fragment Program'));
+        text = text.replace('start Program p\n', `start Program p\n\n${decls}`);
+        const blocks = new Map([...FRAG3.matchAll(/^fragment (\w+)[^\n]*\n[\s\S]*?^\}[^\n]*\n?/gm)].map(m => [m[1], m[0]]));
+        expect([...blocks.keys()].sort()).toEqual([...order].sort());
+        const reordered = FRAG3.slice(0, FRAG3.indexOf('fragment Program')) + order.map(c => blocks.get(c)).join('\n');
+        for (const [name, objects] of Object.entries(MODELS3)) {
+            const made = compileOpsem(text, mm3, objects);
+            const fixture = compileOpsem(reordered, mm3, objects);
+            expect(made.ok, `${name}: ${JSON.stringify(made.diagnostics)}`).toBe(true);
+            expect(fixture.ok, name).toBe(true);
+            expect(comparable(made, false), name).toEqual(comparable(fixture, false));
+        }
     });
 });

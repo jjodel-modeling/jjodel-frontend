@@ -18,11 +18,11 @@ import dagre from '@dagrejs/dagre';
 import type { TextMetamodel } from '../metamodel';
 import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
-import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
+import { opsemControlCandidates, opsemFragClasses, opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
 import { opsemModel } from '../../../model/opsem/opsemModel';
-import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
-import type { OpsemPatchAddress, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
+import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
+import type { OpsemPatchAddress, OpsemPatchCreatePlan, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import type { OpsemDecl, OpsemDiagnostic, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
@@ -730,6 +730,7 @@ export function opsemFragCandidates(frags: OpsemFragments, f: OpsemFragment, mm:
     if (!f.frame) offer('final');
     offer('done');
     const m = opsemModel(mm, []);
+    // TODO: cleanup. P-2026-12-16-1112 (R-OPS-57): an editable card draws every control slot, so this row is empty there.
     const other = m.features(f.cls)
         .filter(x => x.kind === 'containment' && m.isA(x.type, frags.control))
         .map(x => `${f.binder}.${x.name}`)
@@ -853,15 +854,27 @@ export function opsemFragErrorGate(text: string, spec: OpsemSpec, diagnostics: r
 }
 
 export type OpsemFragGated =
-    | { readonly error: string }
+    | {
+        readonly error: string;
+        /** P-2026-12-16-1112 (R-OPS-55): the text parses and declares no control class; the candidates, ranked, for the empty state. */
+        readonly scaffold?: { readonly candidates: readonly string[] };
+    }
     | {
         readonly frags: OpsemFragments; readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>; readonly spec?: OpsemSpec;
-        /** P-2026-12-12-2255: the classes that still have to get a fragment or owner equations (`owner-unwired`, R-OPS-40). */
+        /**
+         * P-2026-12-12-2255: the classes that still have to get a fragment or owner equations (`owner-unwired`, R-OPS-40);
+         * P-2026-12-16-1112 (R-OPS-60): also a position with no slot, no fragment and no rule, once the text has a fragment.
+         */
         readonly unwired?: readonly string[];
+        /** P-2026-12-16-1112 (R-OPS-58): one `control`, no `start`: the view stays up and the idle bar says the start is missing. */
+        readonly noStart?: boolean;
     };
 
-/** The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged). */
-const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired']);
+/**
+ * The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged);
+ * P-2026-12-16-1112 (R-OPS-59): a position with no step out of it is one too.
+ */
+const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step']);
 
 /**
  * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
@@ -876,14 +889,30 @@ export function opsemFragmentsGated(text: string, mm: TextMetamodel): OpsemFragG
     const lint = lintOpsem(text, mm);
     const gate = opsemFragErrorGate(text, lint.spec, lint.diagnostics);
     const n = gate.view.length;
+    // P-2026-12-16-1112 (R-OPS-55): with no `control`, the empty state offers the candidate control classes.
+    const count = (k: OpsemDecl['k']): number => parsed.spec.decls.filter(d => d.k === k).length;
+    const candidates = count('control') === 0 ? opsemControlCandidates(mm) : [];
+    const scaffold = candidates.length > 0 ? { scaffold: { candidates } } : {};
+    // P-2026-12-16-1112 (R-OPS-58): one `control` and no `start` in the parse: the check's missing-start error, at the
+    // origin, does not blank the view. A second `control` or `start` still does.
+    const noStart = count('control') === 1 && count('start') === 0;
+    const missingStart = (d: OpsemDiagnostic): boolean => noStart && d.code === 'control' && d.line === 1 && d.col === 1 && d.span === undefined;
     // P-2026-12-12-2255: a class that still has to get its fragment (`owner-unwired`, outside every fragment) does not
     // blank the view, as `fragment-unwired` does not blank a card; any other error outside the fragments still does.
-    const unwired = gate.view.every(d => d.code === 'owner-unwired') ? opsemFragUnwiredClasses(gate.view) : [];
-    if (n > 0 && unwired.length === 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.` };
+    const rest = gate.view.filter(d => !missingStart(d));
+    const unwired = rest.every(d => d.code === 'owner-unwired') ? opsemFragUnwiredClasses(rest) : [];
+    if (rest.length > 0 && unwired.length === 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.`, ...scaffold };
     const frags = opsemFragments(lint.spec, mm, text, UNDER_CONSTRUCTION);
-    if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
+    if (!frags) return { error: 'The semantics declares no control class: see Problems.', ...scaffold };
     if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
-    return { frags, cards: gate.cards, spec: lint.spec, ...(unwired.length > 0 ? { unwired } : {}) };
+    // P-2026-12-16-1112 (R-OPS-60): a position with no slot is no `owner-unwired`: named when it has no fragment, no rule
+    // of its own or of an ancestor (fragments included) and is not written by hand, once the text has a fragment.
+    const taken = takenOf(lint.spec);
+    const leaves = lint.spec.decls.some(d => d.k === 'fragment')
+        ? frags.fragments.filter(f => !f.written && !f.frame && f.rules.length === 0 && !taken.has(f.cls) && !unwired.includes(f.cls)).map(f => f.cls)
+        : [];
+    const named = [...unwired, ...leaves];
+    return { frags, cards: gate.cards, spec: lint.spec, ...(named.length > 0 ? { unwired: named } : {}), ...(noStart ? { noStart } : {}) };
 }
 
 /** The classes of `owner-unwired` errors, each once, from the message of `checkHandWired` (`... of <C> has no wiring ...`). */
@@ -961,6 +990,8 @@ export interface OpsemEditCtx {
     readonly mm?: TextMetamodel;
     /** P-2026-12-12-2255: the classes that still have to get their fragment (`opsemFragmentsGated`): first in Add fragment, named in the idle bar. */
     readonly unwired?: readonly string[];
+    /** P-2026-12-16-1112 (R-OPS-58): the text has one `control` and no `start`: the idle bar says so. */
+    readonly noStart?: boolean;
 }
 
 /** A selected part of a card: its layout key, and its address when it is an item (`null` for a node, a target). */
@@ -975,7 +1006,9 @@ export type OpsemEditPickOp = 'add-step' | 'wire' | 'retarget' | 'start' | 'catc
 export type OpsemEditMenuOp = 'catch' | 'raise' | 'add-fragment';
 /** P-2026-12-12-2255 (slice S8b-4, report §4.3 rows 5 to 8): the operations that open a text box over a label or a pill. */
 export type OpsemEditBoxOp = 'guard' | 'effects' | 'to-test' | 'edit-test';
-export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp;
+/** P-2026-12-16-1112 (R-OPS-55): an operation of the bar that patches at once, with no pick, menu or box. */
+export type OpsemEditDirectOp = 'create-fragments';
+export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp | OpsemEditDirectOp;
 /** What a text box edits: an operation on a label or a pill, or a box of the bar (a computed target, a new exit, a binder). */
 export type OpsemEditBoxKind = OpsemEditBoxOp | 'computed' | 'new-exit' | 'binder';
 
@@ -1033,7 +1066,9 @@ export type OpsemEditPatch =
     | { readonly op: 'guard'; readonly at: OpsemPatchAddress; readonly guard: string | undefined }
     | { readonly op: 'effects'; readonly at: OpsemPatchAddress; readonly effects: string | undefined }
     | { readonly op: 'to-test'; readonly at: OpsemPatchAddress; readonly test: string }
-    | { readonly op: 'edit-test'; readonly at: OpsemPatchAddress; readonly test: string };
+    | { readonly op: 'edit-test'; readonly at: OpsemPatchAddress; readonly test: string }
+    /** P-2026-12-16-1112 (R-OPS-55): `cls`, the card brought into view after it: the first fragment the plan creates. */
+    | { readonly op: 'create-fragments'; readonly cls: string; readonly plan: OpsemPatchCreatePlan };
 
 /** The `opsemPatch` call of an operation. */
 export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
@@ -1049,6 +1084,7 @@ export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
         case 'effects': return (t, s) => opsemPatchSetEffects(t, s, p.at, p.effects);
         case 'to-test': return (t, s) => opsemPatchStepToTest(t, s, p.at, p.test);
         case 'edit-test': return (t, s) => opsemPatchSetTest(t, s, p.at, p.test);
+        case 'create-fragments': return (t, s) => opsemPatchCreateFragments(t, s, p.plan);
     }
 }
 
@@ -1134,11 +1170,42 @@ export function opsemFragRaisedExits(spec: OpsemSpec): string[] {
  * `attr N(C x . f)`, no `start` with a body): such a class with a fragment would be `fragment-style`.
  */
 export function opsemFragAddable(spec: OpsemSpec, fragments: readonly OpsemFragment[]): string[] {
+    const taken = takenOf(spec);
+    return fragments.filter(f => !f.written && !taken.has(f.cls)).map(f => f.cls);
+}
+
+/** The classes of `spec` that have a fragment or are written by hand: no fragment is added for them (R-OPS-40). */
+function takenOf(spec: OpsemSpec): Set<string> {
     const taken = new Set<string>();
     for (const d of spec.decls) {
         if (d.k === 'fragment' || d.k === 'rule' || (d.k === 'attr' && d.slot !== undefined) || (d.k === 'start' && !d.short)) taken.add(d.cls);
     }
-    return fragments.filter(f => !f.written && !taken.has(f.cls)).map(f => f.cls);
+    return taken;
+}
+
+/**
+ * What Create fragments writes on `spec` (P-2026-12-16-1112, R-OPS-55, R-OPS-58), with the control class of the text or,
+ * when it declares none, `control`: `control K` when absent; an empty fragment for every frame and position of K
+ * (`opsemFragClasses`, frames first, metamodel order) that has no fragment and is not written by hand; `start F f` when
+ * the text has no start and K has exactly one frame, with the binder of that frame's fragment. As the patch of the bar,
+ * `null` when there is nothing to write.
+ */
+export function opsemFragCreatePatch(spec: OpsemSpec, mm: TextMetamodel, control?: string): Extract<OpsemEditPatch, { op: 'create-fragments' }> | null {
+    const declared = spec.decls.find((d): d is Extract<OpsemDecl, { k: 'control' }> => d.k === 'control')?.cls;
+    const K = declared ?? control;
+    if (K === undefined) return null;
+    const { frames, positions } = opsemFragClasses(mm, K);
+    const taken = takenOf(spec);
+    const exits = opsemFragRaisedExits(spec);
+    const fragments = [...frames, ...positions].filter(c => !taken.has(c)).map(cls => ({ cls, binder: opsemPatchFragmentBinder(cls, exits) }));
+    let start: OpsemPatchCreatePlan['start'];
+    if (!spec.decls.some(d => d.k === 'start') && frames.length === 1) {
+        const written = declOf(spec, frames[0])?.binder ?? fragments.find(f => f.cls === frames[0])?.binder;
+        if (written !== undefined) start = { cls: frames[0], binder: written };
+    }
+    const plan: OpsemPatchCreatePlan = { ...(declared === undefined ? { control: K } : {}), ...(start ? { start } : {}), fragments };
+    if (plan.control === undefined && !plan.start && fragments.length === 0) return null;
+    return { op: 'create-fragments', cls: fragments[0]?.cls ?? start?.cls ?? K, plan };
 }
 
 /** The binder Add fragment writes: the lower-case initial of the class. */
@@ -1177,7 +1244,7 @@ export interface OpsemEditBarOp {
 
 const OP_LABEL: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'Add step', wire: 'Wire final', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
-    guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test',
+    guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test', 'create-fragments': 'Create fragments',
 };
 
 /** The name of an accelerator in a title: the letter in upper case, `Enter` for the long key. */
@@ -1198,7 +1265,13 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     const sel = state.selected;
     if (!sel) {
         const none = addableOf(ctx, spec).length === 0;
-        return [op('add-fragment', 'Add an empty fragment for a class that has none', none ? 'Every control class and frame has a fragment or rules already' : undefined)];
+        // P-2026-12-16-1112 (R-OPS-55): every missing fragment at once, beside Add fragment.
+        const create = ctx.mm ? opsemFragCreatePatch(spec, ctx.mm) : null;
+        return [
+            op('add-fragment', 'Add an empty fragment for a class that has none', none ? 'Every control class and frame has a fragment or rules already' : undefined),
+            op('create-fragments', 'Create an empty fragment for every control class and frame that has none, in one step',
+                create ? undefined : 'Every control class and frame has a fragment or rules already'),
+        ];
     }
     const c = cardOf(ctx, sel.card);
     if (!c || c.mode.kind !== 'editable') return [];
@@ -1308,6 +1381,10 @@ function act(state: OpsemEditState, op: OpsemEditOp, ctx: OpsemEditCtx): OpsemEd
         }
         case 'catch':
             return { state: { selected: sel, notice: null, menu: { op, items: opsemFragRaisedExits(ctx.spec), index: 0 } } };
+        case 'create-fragments': {
+            const patch = ctx.mm ? opsemFragCreatePatch(ctx.spec, ctx.mm) : null;
+            return patch ? { state: OPSEM_EDIT_IDLE, patch } : { state };
+        }
         case 'raise': {
             if (!sel) return { state };
             const items = opsemFragRaisedExits(ctx.spec);
@@ -1498,6 +1575,9 @@ export const opsemEditUnwiredText = (classes: readonly string[]): string =>
 
 export const OPSEM_EDIT_IDLE_TEXT = 'Select an arc, a node or a slot to edit it';
 
+/** P-2026-12-16-1112 (R-OPS-58): the line of the idle bar for a semantics with no `start`. */
+export const OPSEM_EDIT_NO_START_TEXT = "no start yet: write 'start C p' for the frame the run starts in";
+
 /** The text of a selection, on one line: its item's text, or the target a node stands for. */
 function quoteOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string {
     const f = ctx.fragments.find(x => x.cls === sel.card);
@@ -1554,7 +1634,9 @@ export function opsemEditBarView(state: OpsemEditState, ctx: OpsemEditCtx): Opse
         return { tone: 'idle', quote: null, message: MENU_TEXT[state.menu.op], actions: [], ops, menu: state.menu, ...(state.box ? { box: barBoxOf(state.box) } : {}) };
     }
     if (state.notice) return { tone: 'refusal', quote: null, message: state.notice.text, actions: [], ops };
-    if (ctx.unwired?.length) return { tone: 'refusal', quote: null, message: opsemEditUnwiredText(ctx.unwired), actions: [], ops };
+    // P-2026-12-16-1112 (R-OPS-58): the missing start beside the classes still to get their fragment.
+    const pending = [...(ctx.unwired?.length ? [opsemEditUnwiredText(ctx.unwired)] : []), ...(ctx.noStart ? [OPSEM_EDIT_NO_START_TEXT] : [])];
+    if (pending.length > 0) return { tone: 'refusal', quote: null, message: pending.join('; '), actions: [], ops };
     return { tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [], ops };
 }
 

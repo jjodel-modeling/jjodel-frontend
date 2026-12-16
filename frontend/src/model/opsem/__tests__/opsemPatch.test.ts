@@ -13,7 +13,7 @@ import { inverseEbnf } from '../../../codegen/textual/ebnfInverse';
 import { lintOpsem } from '../opsemCompile';
 import { parseOpsem } from '../opsemParse';
 import {
-    opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply,
+    opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchCreateFragments, opsemPatchFragmentBinder,
     opsemPatchCompose, opsemPatchDelete, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard,
     opsemPatchSetTest, opsemPatchStepToTest, opsemPatchToTest,
 } from '../opsemPatch';
@@ -561,5 +561,42 @@ describe('operation 12: add an initial arc', () => {
         expect(out).toBe('control Stmt\nfragment A a { a -> final ; initial -> a }\n');
         expect(lintOpsem(out, MM2).diagnostics.filter(d => d.code === 'syntax')).toEqual([]);
         expect(applied('fragment A a { }', ok(opsemPatchAddInitial('fragment A a { }', spec('fragment A a { }'), 'A', 'a')))).toBe('fragment A a { initial -> a }');
+    });
+});
+
+describe('operation 13 (P-2026-12-16-1112): create fragments', () => {
+    const plan = { control: 'Stmt', start: { cls: 'Program', binder: 'p' }, fragments: [{ cls: 'Program', binder: 'p' }, { cls: 'Assign', binder: 'a' }] };
+
+    it('on an empty text: control, start and the fragments, as one replacement', () => {
+        const reps = ok(opsemPatchCreateFragments('', spec(''), plan));
+        expect(reps).toHaveLength(1);
+        expect(applied('', reps)).toBe('control Stmt\nstart Program p\n\nfragment Program p {\n}\n\nfragment Assign a {\n}\n');
+    });
+
+    it('a comment and a declaration already there stay as they are; the heads go before the first declaration, the fragments at the end', () => {
+        const text = '-- my language\nstate Decl v .[value] : bool\n';
+        const out = applied(text, ok(opsemPatchCreateFragments(text, spec(text), plan)));
+        expect(out).toBe('-- my language\ncontrol Stmt\nstart Program p\nstate Decl v .[value] : bool\n\nfragment Program p {\n}\n\nfragment Assign a {\n}\n');
+        noSyntaxError(out);
+    });
+
+    it('with control present: the start after its line, the missing fragments after the last one', () => {
+        const text = 'control Stmt -- the positions\n\nfragment Assign a {\n  a -> final\n}\n';
+        const out = applied(text, ok(opsemPatchCreateFragments(text, spec(text), { start: plan.start, fragments: [{ cls: 'Program', binder: 'p' }] })));
+        expect(out).toBe('control Stmt -- the positions\nstart Program p\n\nfragment Assign a {\n  a -> final\n}\n\nfragment Program p {\n}\n');
+    });
+
+    it('refused: nothing to write, a declaration there already, a class with a fragment', () => {
+        expect(refused(opsemPatchCreateFragments(T3, spec(T3), { fragments: [] }))).toBe('every control class and frame has a fragment or rules already');
+        expect(refused(opsemPatchCreateFragments(T3, spec(T3), { control: 'Stmt', fragments: [] }))).toBe('the semantics declares its control class already');
+        expect(refused(opsemPatchCreateFragments(T3, spec(T3), { start: plan.start, fragments: [] }))).toBe('the semantics declares its start already');
+        expect(refused(opsemPatchCreateFragments(T3, spec(T3), { fragments: [{ cls: 'Assign', binder: 'a' }] }))).toBe('the class Assign has a fragment already');
+    });
+
+    it('the binder: the initial; x, x1 when the initial is an exit raised, or refused by the head', () => {
+        expect(opsemPatchFragmentBinder('While')).toBe('w');
+        expect(opsemPatchFragmentBinder('Break', ['break', 'b'])).toBe('x');
+        expect(opsemPatchFragmentBinder('Xor', ['x'])).toBe('x1');
+        expect(opsemPatchFragmentBinder('_Skip')).toBe('_');
     });
 });

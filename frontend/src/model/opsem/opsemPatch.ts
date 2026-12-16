@@ -492,3 +492,70 @@ export function opsemPatchStepToTest(text: string, spec: OpsemSpec, at: OpsemPat
     }
     return opsemPatchCompose(text, steps);
 }
+
+// ── create fragments (P-2026-12-16-1112) ─────────────────────────────────────
+
+/** What Create fragments writes (R-OPS-55): `control K` and `start F f` when given, and an empty fragment per class. */
+export interface OpsemPatchCreatePlan {
+    readonly control?: string;
+    readonly start?: { readonly cls: string; readonly binder: string };
+    readonly fragments: readonly { readonly cls: string; readonly binder: string }[];
+}
+
+/**
+ * The binder Create fragments gives the fragment of `cls` (R-OPS-55): the lower-case initial of the class, as Add fragment
+ * writes it; `x`, then `x1`, `x2`, ... when the head of a fragment refuses it or it is in `avoid` (the exits raised).
+ */
+export function opsemPatchFragmentBinder(cls: string, avoid: readonly string[] = []): string {
+    const ok = (b: string): boolean => {
+        if (avoid.includes(b)) return false;
+        const probe = parseOpsem(`fragment ${cls} ${b} { }`);
+        const head = probe.spec.decls[0];
+        return probe.errors.length === 0 && head?.k === 'fragment' && head.cls === cls && head.binder === b;
+    };
+    const initial = cls.charAt(0).toLowerCase();
+    if (ok(initial)) return initial;
+    for (let i = 0; i < 100; i++) if (ok(i === 0 ? 'x' : `x${i}`)) return i === 0 ? 'x' : `x${i}`;
+    return 'x';
+}
+
+/**
+ * The declarations `lines` on lines of their own: after the line of the `control` declaration when there is one, else
+ * before the first declaration (a comment above it stays above), else at the end of the text.
+ */
+function insertHeads(text: string, spec: OpsemSpec, lines: readonly string[]): OpsemPatchResult {
+    if (lines.length === 0) return done();
+    const block = lines.join('\n');
+    const control = spec.decls.find(d => d.k === 'control');
+    if (control) {
+        const at = lineEnd(text, control.at.offset);
+        return done({ start: at, end: at, text: `\n${block}` });
+    }
+    if (spec.decls.length > 0) {
+        const at = lineStart(text, Math.min(...spec.decls.map(d => d.at.offset)));
+        return done({ start: at, end: at, text: `${block}\n` });
+    }
+    const nl = text.length === 0 || text.endsWith('\n');
+    return done({ start: text.length, end: text.length, text: `${nl ? '' : '\n'}${block}\n` });
+}
+
+/**
+ * Operation 13, Create fragments (P-2026-12-16-1112, R-OPS-55): `control K` and `start F f` when the plan gives them, on
+ * lines of their own (`insertHeads`), then an empty fragment for each class of the plan, in its order, after the existing
+ * text (operation 11). One patch, so one undo step. Refused when there is nothing to write, when a declaration the plan
+ * gives is there already, and when a class has a fragment already.
+ */
+export function opsemPatchCreateFragments(text: string, spec: OpsemSpec, plan: OpsemPatchCreatePlan): OpsemPatchResult {
+    if (plan.control === undefined && plan.start === undefined && plan.fragments.length === 0) {
+        return refuse('every control class and frame has a fragment or rules already');
+    }
+    if (plan.control !== undefined && spec.decls.some(d => d.k === 'control')) return refuse('the semantics declares its control class already');
+    if (plan.start !== undefined && spec.decls.some(d => d.k === 'start')) return refuse('the semantics declares its start already');
+    const heads = [
+        ...(plan.control !== undefined ? [`control ${plan.control}`] : []),
+        ...(plan.start !== undefined ? [`start ${plan.start.cls} ${plan.start.binder}`] : []),
+    ];
+    const steps: OpsemPatchStep[] = [(t, s) => insertHeads(t, s, heads)];
+    for (const f of plan.fragments) steps.push((t, s) => opsemPatchAddFragment(t, s, f.cls, f.binder));
+    return opsemPatchCompose(text, steps);
+}
