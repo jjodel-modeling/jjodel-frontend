@@ -822,3 +822,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: Fix in the desugarer (it knows `final` is generated and whether a gap is reported) plus one optional parameter of checkOpsem, passed at its two calls in opsemCompile.ts. Enumerated 72 first edits: 68 editable, 4 exceptions `final(x.f) -> x.f` on list slots (R-OPS-63). Same trap fixed for Raise and test branches. Fixtures byte-identical. Mutations red 5/8 and 1/8, reverted. Gates: typecheck 0, build 0; reds only known. Probe port 3457 ALL GREEN.
 **Prompt document name**: 2026-12-16 14:57
+
+## 2026-12-16 — merge: jjsem-final-first into alfonso-frontend-jjtl (P-2026-12-16-1540)
+**Prompt**: `claude_2026-12-16_1540_prompt_merge_jjsem-final-first.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-final-first` at `ade90206c` into `alfonso-frontend-jjtl`, merge base `cdc1a52dd`, 4 commits on the branch side.
+**Files touched**: merge `3d0617dfd`: 9 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_final_first_assign.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1457_prompt_jjsem_final_before_wiring.md`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `frontend/src/model/opsem/__tests__/opsemDesugar.test.ts`, `frontend/src/model/opsem/opsemCheck.ts`, `frontend/src/model/opsem/opsemCompile.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3d0617dfd` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18975 tests in 757 files, scope full, 0 red at import, hooks 1142; 18 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: scripts/hooks/__tests__/laneRunCeilings.test.ts, scripts/hooks/__tests__/laneRunDirect.test.ts, scripts/hooks/__tests__/laneRunRouting.test.ts, src/codegen/textual/__tests__/ebnfDelta.test.ts; rerun at load 6.02 after 180 s waiting for the load, 12.64/266.71 during the after-suite, under the tree lock and the suite slot: scripts/hooks/__tests__/laneRunCeilings.test.ts, scripts/hooks/__tests__/laneRunDirect.test.ts, scripts/hooks/__tests__/laneRunRouting.test.ts, src/codegen/textual/__tests__/ebnfDelta.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1457 on port 3457 green on the branch: a -> final as the first edit leaves Assign editable. The chat read the diff and the report, not the crop nor the merged tree.
+**Notes**: Rollback tag `pre-jjsem-final-first` on `cdc1a52dd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1540/result.json`. rerun: `scripts/hooks/__tests__/laneRunCeilings.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts`, `scripts/hooks/__tests__/laneRunRouting.test.ts`, `src/codegen/textual/__tests__/ebnfDelta.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 15:40
