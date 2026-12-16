@@ -5,6 +5,9 @@
  * alone. An independent Pascal-0 interpreter, written here over the program text, is the reference; nuXmv checks the
  * `.smv` where it is installed. `div` and `mod` truncate (nuXmv's `/` and `mod`); a zero divisor halts the run through
  * the halting operation of its position; `and` and `or` short-circuit left to right.
+ *
+ * P-2026-12-16-2040: the grammar writes `;` as a separator between statements (none before `end` or `until`) and
+ * `if e then s [else s]`, the `else` going to the nearest `if`; the semantics gives `else` its branch.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -18,6 +21,8 @@ import { deriveBaseGrammar } from '../../../codegen/textual/baseGrammar';
 import { deriveConcreteGrammar } from '../../../codegen/textual/concreteGrammar';
 import { styleOf } from '../../../codegen/textual/style';
 import { parseText } from '../../../codegen/textual/parser';
+import { printTextModel } from '../../../codegen/textual/printer';
+import type { TextObject } from '../../../codegen/textual/metamodel';
 import { olNucleus } from '../../objectLayer/olNucleus';
 import type { OlFreeVariable } from '../../objectLayer/olNucleus';
 import type { SimValue } from '../../simulation/netTypes';
@@ -162,7 +167,12 @@ function interpret(src: string): Vars {
         const t = peek();
         if (t === ';') { eat(); return null; }
         if (t === 'begin') { eat(); const ss = block('end'); return () => ss.forEach(s => s()); }
-        if (t === 'if') { eat(); const c = expr(); eat('then'); const s = stmt()!; return () => { if (c()) s(); }; }
+        if (t === 'if') {
+            // The `else` goes to the nearest `if`: the innermost call meets it first.
+            eat(); const c = expr(); eat('then'); const s = stmt()!;
+            const e = peek() === 'else' ? (eat(), stmt()!) : undefined;
+            return () => { if (c()) s(); else e?.(); };
+        }
         if (t === 'while') { eat(); const c = expr(); eat('do'); const s = stmt()!; return () => { while (c()) s(); }; }
         if (t === 'repeat') { eat(); const ss = block('until'); const c = expr(); return () => { do ss.forEach(s => s()); while (!c()); }; }
         if (t === 'for') {
@@ -198,18 +208,65 @@ function nuxmv(smv: string, specs: readonly { readonly kind: 'invar' | 'ltl'; re
     return { verdicts, out: r.stdout };
 }
 
-/** Steps of goldbach on the nucleus, Block steps included (measured, P-2026-12-16-1709). */
-const GOLDBACH_STEPS = 864;
+/**
+ * Steps of goldbach on the nucleus, Block steps included (measured). 864 under P-2026-12-16-1709; 825 under P-2026-12-16-2040,
+ * where `else d := d + 1` skips the increment on a divisor and `found := prime` replaces an `if`.
+ */
+const GOLDBACH_STEPS = 825;
 /** Steps of divzero up to its halt, the halting step included (measured). */
 const DIVZERO_STEPS = 5;
 
 // ── the tests ───────────────────────────────────────────────────────────────────
 
+/** The model with its ids replaced by the order of the objects: equal for two parses of texts that mean the same. */
+const shape = (os: readonly TextObject[]): string => {
+    const index = new Map(os.map((o, i) => [o.id, `#${i}`]));
+    const swap = (v: unknown): unknown => (typeof v === 'string' && index.has(v) ? index.get(v) : Array.isArray(v) ? v.map(swap) : v);
+    return JSON.stringify(os.map(o => [o.cls, Object.fromEntries(Object.entries(o.slots).map(([k, v]) => [k, swap(v)]))]));
+};
+
+const PROGRAMS = ['goldbach.pas', 'edge.pas', 'overflow.pas', 'divzero.pas', 'guarded.pas', 'nearest.pas'] as const;
+
 describe('Pascal-0 with div and mod (P-2026-12-16-1709)', () => {
-    it('the grammar imports with no issue, the semantics lints clean, the five programs parse', () => {
+    it('the grammar imports with no issue, the semantics lints clean, the six programs parse', () => {
         expect(inv.issues).toEqual([]);
         expect(lintOpsem(SEMANTICS, inv.metamodel).diagnostics).toEqual([]);
-        for (const p of ['goldbach.pas', 'edge.pas', 'overflow.pas', 'divzero.pas', 'guarded.pas']) expect([p, parseText(file(p), grammar).errors]).toEqual([p, []]);
+        for (const p of PROGRAMS) expect([p, parseText(file(p), grammar).errors]).toEqual([p, []]);
+    });
+
+    it('each program prints and parses again to the same model, with no `;` before `end` or `until` (P-2026-12-16-2040)', () => {
+        for (const p of PROGRAMS) {
+            const r = parseText(file(p), grammar);
+            const printed = printTextModel(grammar, r.objects);
+            expect([p, printed.unprinted]).toEqual([p, []]);
+            expect(printed.text).not.toMatch(/;\s*(end|until)\b/);
+            const again = parseText(printed.text, grammar);
+            expect([p, again.errors]).toEqual([p, []]);
+            expect([p, shape(again.objects)]).toEqual([p, shape(r.objects)]);
+        }
+    });
+
+    it('nearest: the else goes to the nearest if, in the model and in the run (P-2026-12-16-2040)', () => {
+        const objs = parseText(file('nearest.pas'), grammar).objects;
+        const ifs = objs.filter(o => o.cls === 'If');
+        const outers = ifs.filter(o => ifs.some(i => i.id === o.slots.then));
+        expect(outers).toHaveLength(2);
+        for (const outer of outers) {
+            const inner = ifs.find(i => i.id === outer.slots.then)!;
+            expect(outer.slots.else).toBeUndefined();
+            expect(inner.slots.else).toBeDefined();
+        }
+        // The third if has an else that is itself an if with an else.
+        const chained = ifs.filter(o => ifs.some(i => i.id === o.slots.else));
+        expect(chained).toHaveLength(1);
+        const ref = interpret(file('nearest.pas'));
+        expect(ref).toMatchObject({ x: 2, y: 3 });
+        const c = compiled(file('nearest.pas'));
+        const a = run(c, true);
+        const b = run(c, false);
+        expect(a.trail).toEqual(b.trail);
+        expect(a.end).toEqual({ kind: 'done' });
+        for (const v of ['x', 'y', 'a', 'b']) expect([v, a.vars[v]]).toEqual([v, ref[v]]);
     });
 
     const goldbach = compiled(file('goldbach.pas'));
@@ -317,7 +374,7 @@ describe('Pascal-0 with div and mod (P-2026-12-16-1709)', () => {
 
     it('the table: the compiler folds constants as truncation, and a constant zero divisor is a compile error', () => {
         for (const [a, b] of pairs) {
-            const c = compile(`program t; var q: 0..20; m: 0..20; begin q := ${lit(a)} div ${lit(b)} + 7; m := ${lit(a)} mod ${lit(b)} + 7; end.`);
+            const c = compile(`program t; var q: 0..20; m: 0..20; begin q := ${lit(a)} div ${lit(b)} + 7; m := ${lit(a)} mod ${lit(b)} + 7 end.`);
             if (b === 0) {
                 expect(c.ok).toBe(false);
                 expect(c.diagnostics.map(d => d.code)).toContain('division-by-zero');
@@ -329,7 +386,7 @@ describe('Pascal-0 with div and mod (P-2026-12-16-1709)', () => {
         }
     });
 
-    const table = compiled('program t; var x: 0..14; y: 0..6; q: 0..20; m: 0..20; begin q := (x - 7) div (y - 3) + 7; m := (x - 7) mod (y - 3) + 7; end.');
+    const table = compiled('program t; var x: 0..14; y: 0..6; q: 0..20; m: 0..20; begin q := (x - 7) div (y - 3) + 7; m := (x - 7) mod (y - 3) + 7 end.');
 
     it('the table: closures and JjEL give truncation, and halt on a zero divisor', () => {
         for (const [a, b] of pairs) {

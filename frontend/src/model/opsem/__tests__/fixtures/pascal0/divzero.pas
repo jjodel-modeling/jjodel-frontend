@@ -6,5 +6,5 @@ begin
   c := a div b;
   b := b - 2;
   c := a mod b;
-  c := 1;
+  c := 1
 end.
