@@ -1107,6 +1107,48 @@ describe('P-2026-12-16-1112: fragment-no-step (R-OPS-59)', () => {
     });
 });
 
+describe('P-2026-12-16-1318: fragment-no-initial, the frame a short start starts in has an initial arc', () => {
+    const noInitial = (text: string, m = mm3) => desugarOpsem(parsed(text), m).diagnostics.filter(d => d.code === 'fragment-no-initial');
+    const emptyProgram = FRAG3.replace(/fragment Program p \{[^\n]*\n[^}]*\}/, 'fragment Program p {\n  final(p.body) -> done\n}');
+
+    it('fires on no .opsem fixture', () => {
+        const root = join(__dirname, 'fixtures');
+        let seen = 0;
+        for (const dir of readdirSync(root)) {
+            const names = readdirSync(join(root, dir));
+            const texts = names.filter(x => x.endsWith('.opsem'));
+            if (texts.length === 0) continue;
+            const ebnf = names.find(n => n.endsWith('.ebnf'))!;
+            const m = dir === 'tiny2' ? mm : dir === 'tiny3' ? mm3 : inverseEbnf(readFileSync(join(root, dir, ebnf), 'utf8')).metamodel;
+            for (const n of texts) {
+                const r = lintOpsem(readFileSync(join(root, dir, n), 'utf8'), m);
+                expect(r.diagnostics.filter(d => d.code === 'fragment-no-initial'), `${dir}/${n}`).toEqual([]);
+                seen++;
+            }
+        }
+        expect(seen).toBe(8);
+    }, 120_000);
+
+    it('a short start on a frame with no initial: an error on its head, with the line to write', () => {
+        expect(noInitial(emptyProgram).map(d => [d.severity, d.message, d.todo]))
+            .toEqual([['error', "the frame p of Program has no initial arc: write 'initial -> ...'", 'initial -> ...']]);
+        const program = parsed(emptyProgram).decls.find((d): d is Extract<OpsemDecl, { k: 'fragment' }> => d.k === 'fragment' && d.cls === 'Program')!;
+        expect(noInitial(emptyProgram)[0].span).toEqual(program.head);
+    });
+
+    it('none with no start, with a long start, or on a frame the run does not start in', () => {
+        expect(noInitial(emptyProgram.replace('start Program p\n', ''))).toEqual([]);
+        expect(noInitial(emptyProgram.replace('start Program p\n', 'start Program p = entry(p.body)\n'))).toEqual([]);
+        expect(noInitial(emptyProgram.replace('start Program p\n', 'start Block b\n'))).toEqual([]);
+    });
+
+    it('the other findings of a card under construction carry their line too', () => {
+        const empty = FRAG3.replace(/fragment While w \{\n[\s\S]*?\n\}/, 'fragment While w {\n}');
+        const ds = desugarOpsem(parsed(empty), mm3).diagnostics.filter(d => d.code === 'fragment-no-step' || d.code === 'fragment-unwired');
+        expect(ds.map(d => d.todo)).toEqual(['final(w.body) -> ...', 'w -> ...']);
+    });
+});
+
 describe('P-2026-12-16-1112: acceptance 3, the created fragments of tiny3 completed with the card operations', () => {
     const applied = (text: string, step: OpsemPatchStep): string => {
         const r = step(text, parsed(text));

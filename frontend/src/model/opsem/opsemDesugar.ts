@@ -211,8 +211,8 @@ class Desugarer {
         for (const f of fragments) for (const e of f.raises) if (!this.exits.includes(e)) this.exits.push(e);
     }
 
-    private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string, severity: 'error' | 'warning' = 'error'): void {
-        this.out.push({ severity, code, message, line: at.line, col: at.col, ...(span ? { span } : {}) });
+    private report(code: string, at: OpsemLoc, span: OpsemSpan | undefined, message: string, severity: 'error' | 'warning' = 'error', todo?: string): void {
+        this.out.push({ severity, code, message, line: at.line, col: at.col, ...(span ? { span } : {}), ...(todo !== undefined ? { todo } : {}) });
     }
 
     run(): OpsemDesugarResult {
@@ -461,7 +461,8 @@ class Desugarer {
         // Every slot of control type is wired (report §10.2 Q3): an unwired one would leave its final undefined.
         for (const feat of this.m.features(f.cls)) {
             if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!) || wired.has(feat.name)) continue;
-            this.report('fragment-unwired', f.at, f.head, `the slot ${f.binder}.${feat.name} of ${f.cls} has no wiring: write 'final(${f.binder}.${feat.name}) -> ...'`);
+            this.report('fragment-unwired', f.at, f.head, `the slot ${f.binder}.${feat.name} of ${f.cls} has no wiring: write 'final(${f.binder}.${feat.name}) -> ...'`,
+                'error', `final(${f.binder}.${feat.name}) -> ...`);
         }
         // P-2026-12-16-1112 (R-OPS-59): a position the run can enter, by default or through an arc to the binder, has a
         // step out of it; with none the run stops there, so an empty fragment does not pass for a finished one.
@@ -470,8 +471,16 @@ class Desugarer {
             const targets = f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]));
             const entered = !f.items.some(i => i.k === 'arc' && i.source.k === 'initial') || targets.some(t => t.k === 'binder');
             if (!step && entered) {
-                this.report('fragment-no-step', f.at, f.head, `the position ${f.binder} of ${f.cls} has no step out of it: write '${f.binder} -> final' or a test`);
+                this.report('fragment-no-step', f.at, f.head, `the position ${f.binder} of ${f.cls} has no step out of it: write '${f.binder} -> final' or a test`,
+                    'error', `${f.binder} -> ...`);
             }
+        }
+        // P-2026-12-16-1318: the frame a short `start F f` starts in has an initial arc; a long `start F f = e` gives
+        // the start itself, and with no `start` the idle bar names what is missing (R-OPS-58).
+        const start = this.spec.decls.find((d): d is Extract<OpsemDecl, { k: 'start' }> => d.k === 'start');
+        if (start?.short && start.cls === f.cls && this.control && !this.m.isA(f.cls, this.control) && !f.items.some(i => i.k === 'arc' && i.source.k === 'initial')) {
+            this.report('fragment-no-initial', f.at, f.head, `the frame ${f.binder} of ${f.cls} has no initial arc: write 'initial -> ...'`,
+                'error', 'initial -> ...');
         }
         return decls;
     }

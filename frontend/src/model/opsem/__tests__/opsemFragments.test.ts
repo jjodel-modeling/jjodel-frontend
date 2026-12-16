@@ -752,7 +752,8 @@ describe('P-2026-12-16-1112: a written card draws every control slot (R-OPS-57)'
     const mm3 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.ebnf'), 'utf8')).metamodel;
     const FRAG3 = readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.frag.opsem'), 'utf8');
     const empty = ['control Stmt', 'start Program p', ...['Program p', 'While w', 'If i', 'Assign a', 'Block b', 'Break b', 'Continue c'].map(h => `fragment ${h} {\n}`)].join('\n');
-    const tolerate = new Set(['fragment-unwired', 'fragment-no-step']);
+    // P-2026-12-16-1318: changed by design, the view tolerates fragment-no-initial too.
+    const tolerate = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
     const slotsOf = (f: OpsemFragments) => Object.fromEntries(f.fragments.map(x => [x.cls, x.nodes.filter(n => n.kind === 'sub' || n.kind === 'block' || n.kind === 'place').map(n => n.key)]));
 
     it('empty fragments draw the slots of the complete fixture, after the entry and the binder', () => {

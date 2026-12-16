@@ -874,7 +874,10 @@ export type OpsemFragGated =
  * The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged);
  * P-2026-12-16-1112 (R-OPS-59): a position with no step out of it is one too.
  */
-const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step']);
+const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+
+/** P-2026-12-16-1318: the order of the entries of a card under construction: initial, step, then the slots in class order. */
+const TODO_RANK: Readonly<Record<string, number>> = { 'fragment-no-initial': 0, 'fragment-no-step': 1, 'fragment-unwired': 2 };
 
 /**
  * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
@@ -940,7 +943,11 @@ export const opsemFragmentsForView: (text: string, mm: TextMetamodel) => OpsemFr
  * not drawn yet, read-only. `derived`: written as rules.
  */
 export type OpsemFragCardMode =
-    | { readonly kind: 'editable'; readonly error?: string }
+    | {
+        readonly kind: 'editable'; readonly error?: string;
+        /** P-2026-12-16-1318: everything the card misses, each the line to write and its full message, in TODO_RANK order. */
+        readonly todo?: readonly { readonly text: string; readonly message: string }[];
+    }
     | { readonly kind: 'error'; readonly error: string }
     | { readonly kind: 'unsupported'; readonly reason: string }
     | { readonly kind: 'derived' };
@@ -950,7 +957,12 @@ export function opsemFragCardMode(f: OpsemFragment, errors: readonly OpsemDiagno
     if (!f.written) return { kind: 'derived' };
     const errs = errors.filter(d => d.code !== 'fragment-unsupported');
     if (errs.length === 0) return f.unsupported?.length ? { kind: 'unsupported', reason: f.unsupported[0] } : { kind: 'editable' };
-    if (!f.unsupported?.length && errs.every(d => UNDER_CONSTRUCTION.has(d.code))) return { kind: 'editable', error: errs[0].message };
+    if (!f.unsupported?.length && errs.every(d => UNDER_CONSTRUCTION.has(d.code))) {
+        const todo = errs.map((d, i) => ({ d, i })).filter(x => x.d.todo !== undefined)
+            .sort((p, q) => (TODO_RANK[p.d.code] ?? 3) - (TODO_RANK[q.d.code] ?? 3) || p.i - q.i)
+            .map(x => ({ text: x.d.todo!, message: x.d.message }));
+        return { kind: 'editable', error: errs[0].message, ...(todo.length > 0 ? { todo } : {}) };
+    }
     return { kind: 'error', error: errs[0].message };
 }
 

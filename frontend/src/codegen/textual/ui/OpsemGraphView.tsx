@@ -479,7 +479,19 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
         + (candidates ? (candidates.has(key) ? ' opsem-frag__candidate' : ' opsem-frag__dimmed') : '');
     const onCard = (ev: ReactMouseEvent): void => { ev.stopPropagation(); onPick?.(f.cls, null); };
     const errorText = mode && (mode.kind === 'error' || mode.kind === 'editable') ? mode.error : undefined;
-    const errorLine = errorText === undefined ? null : (
+    // P-2026-12-16-1318: a card under construction lists everything it misses, each the line to write; a card in error
+    // keeps its one error line.
+    const todo = mode?.kind === 'editable' ? mode.todo : undefined;
+    const errorLine = todo?.length ? (
+        <div className="opsem-frag__todo">
+            <span className="opsem-frag__todo-label">To complete</span>
+            <ul className="opsem-frag__todo-list" aria-label={`To complete in ${f.cls}`}>
+                {todo.map(t => (
+                    <li key={t.text} className="opsem-frag__todo-item" title={t.message} aria-label={t.message}>{t.text}</li>
+                ))}
+            </ul>
+        </div>
+    ) : errorText === undefined ? null : (
         <p className="opsem-frag__error" role="alert" title={errorText}>{`Error: ${errorText}`}</p>
     );
     const isOn = (e: PlacedEdge<FragEdgeData>): boolean => e.key === hoveredEdge || (e.data?.hot != null && e.data.hot === hot);
