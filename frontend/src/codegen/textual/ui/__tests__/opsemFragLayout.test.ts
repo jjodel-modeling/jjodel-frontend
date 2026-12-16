@@ -1915,3 +1915,128 @@ describe('P-2026-12-16-1437: an arc into a list slot not wired yet', () => {
         expect(viewOf(t).cards.size).toBe(0);
     });
 });
+
+// ── P-2026-12-16-1457: a step to final before any slot is wired ──
+
+describe('P-2026-12-16-1457: every first edit after Create fragments keeps every card editable', () => {
+    const created = apply('', opsemEditPatchStep(opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!)('', specOf('')));
+    const modesOf = (text: string): [string, string][] => {
+        const g = opsemFragmentsForView(text, mm3);
+        if ('error' in g) throw new Error(g.error);
+        return g.frags.fragments.map(f => [f.cls, opsemFragCardMode(f, g.cards.get(f.cls)).kind]);
+    };
+    /** Every pick the edit bar offers on the fresh text: each selectable part of each card, each enabled op, each target. */
+    const firstEdits = (): { what: string; patch: OpsemEditPatch }[] => {
+        const ctx = ctxOf(created, mm3);
+        const out: { what: string; patch: OpsemEditPatch }[] = [];
+        for (const f of ctx.fragments) {
+            for (const k of opsemFragSelectable(f, ctx.spec!).nodes) {
+                const selected = run(ctx, [click(f.cls, k)]).state;
+                for (const o of opsemEditBarView(selected, ctx).ops ?? []) {
+                    if (o.disabled) continue;
+                    const picking = run(ctx, [act(o.op)], selected).state;
+                    const cands = opsemFragCandidates(ctx.frags!, f, mm3);
+                    for (const t of [...cands.targets.map(c => c.target), ...cands.other]) {
+                        const p = run(ctx, [{ t: 'target', target: t }], picking).patch;
+                        if (p) out.push({ what: `${f.cls} ${k} ${o.op} ${t}`, patch: p });
+                    }
+                }
+            }
+        }
+        return out;
+    };
+
+    it('acceptance 1: each single operation of the bar, alone on the fresh text, leaves no card in error or unsupported', () => {
+        const edits = firstEdits();
+        // The enumeration reaches the edits the prompt names.
+        for (const w of ['Assign self add-step final', 'Break self add-step final', 'If sub:then wire final', 'Program I start p.body', 'Block self add-step b.stmts']) {
+            expect(edits.map(e => e.what), w).toContain(w);
+        }
+        const bad = edits.flatMap(e => {
+            const ms = modesOf(applyPatch(created, e.patch)).filter(([, m]) => m !== 'editable');
+            return ms.length > 0 ? [`${e.what}: ${ms.map(([c, m]) => `${c} ${m}`).join(', ')}`] : [];
+        });
+        // The exceptions, each with its reason: a list slot wired to itself, `final(x.f) -> x.f`, leaves its empty list
+        // passing through to a list, the case R-OPS-63 keeps not read; the other cards stay editable.
+        expect(bad).toEqual([
+            'Program block:body wire p.body: Program error', 'Program place:body:first wire p.body: Program error',
+            'Block block:stmts wire b.stmts: Block error', 'Block place:stmts:first wire b.stmts: Block error',
+        ]);
+        for (const [cls, slot] of [['Program', 'p.body'], ['Block', 'b.stmts']] as const) {
+            const t = apply(created, opsemPatchAddWiring(created, specOf(created), cls, slot, slot));
+            const g = opsemFragmentsForView(t, mm3);
+            if ('error' in g) throw new Error(g.error);
+            expect(g.frags.fragments.find(f => f.cls === cls)?.unsupported?.[0], cls).toBe(
+                `the empty ${slot} passes through to a target that is itself a list or none: not read yet`);
+        }
+    }, 120_000);
+
+    it('the second edits of the same trap: Raise on `b -> final` and `c -> final`, a test with a branch to final; every card stays editable', () => {
+        const at = (cls: string, item: number, branch?: boolean): OpsemPatchAddress => ({ fragment: cls, item, ...(branch === undefined ? {} : { branch }) });
+        const seqs: [string, ((x: string, s: OpsemSpec) => OpsemPatchResult)[]][] = [
+            ['b -> break', [(x, s) => opsemPatchAddStep(x, s, 'Break', 'final'), (x, s) => opsemPatchRaise(x, s, at('Break', 0), 'break')]],
+            ['c -> continue', [(x, s) => opsemPatchAddStep(x, s, 'Continue', 'final'), (x, s) => opsemPatchRaise(x, s, at('Continue', 0), 'continue')]],
+            ['w -> test, false to final', [
+                (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'), (x, s) => opsemPatchStepToTest(x, s, at('While', 0), 'eval(w.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('While', 0, false), 'final')]],
+            ['i -> test, both to final', [(x, s) => opsemPatchAddStep(x, s, 'If', 'final'), (x, s) => opsemPatchStepToTest(x, s, at('If', 0), 'eval(i.cond)')]],
+        ];
+        for (const [what, ops] of seqs) {
+            let t = created;
+            for (const op of ops) {
+                t = apply(t, op(t, specOf(t)));
+                expect(modesOf(t).filter(([, m]) => m !== 'editable'), what).toEqual([]);
+            }
+        }
+    });
+
+    it('acceptance 4: tiny3 completed in three orders of the cards, never a read-only card, the same text at the end', () => {
+        const header = FRAG3.slice(FRAG3.indexOf('state Decl'), FRAG3.indexOf('fragment Program'));
+        const at = (cls: string, item: number, branch?: boolean): OpsemPatchAddress => ({ fragment: cls, item, ...(branch === undefined ? {} : { branch }) });
+        type Op = (x: string, s: OpsemSpec) => OpsemPatchResult;
+        const card: Record<string, Op[]> = {
+            Program: [(x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body'), (x, s) => opsemPatchAddWiring(x, s, 'Program', 'p.body', 'done')],
+            While: [
+                (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'), (x, s) => opsemPatchStepToTest(x, s, at('While', 0), 'eval(w.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('While', 0, false), 'final'), (x, s) => opsemPatchAddWiring(x, s, 'While', 'w.body', 'w'),
+            ],
+            If: [
+                (x, s) => opsemPatchAddStep(x, s, 'If', 'i.then'), (x, s) => opsemPatchStepToTest(x, s, at('If', 0), 'eval(i.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('If', 0, false), 'i.else'),
+                (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.then', 'final'), (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.else', 'final'),
+            ],
+            Assign: [(x, s) => opsemPatchAddStep(x, s, 'Assign', 'final', undefined, 'a.target.[value] := eval(a.value)')],
+            Block: [(x, s) => opsemPatchAddStep(x, s, 'Block', 'b.stmts'), (x, s) => opsemPatchAddWiring(x, s, 'Block', 'b.stmts', 'final')],
+            Break: [(x, s) => opsemPatchAddStep(x, s, 'Break', 'final'), (x, s) => opsemPatchRaise(x, s, at('Break', 0), 'break')],
+            Continue: [(x, s) => opsemPatchAddStep(x, s, 'Continue', 'final'), (x, s) => opsemPatchRaise(x, s, at('Continue', 0), 'continue')],
+        };
+        // The catches of While need the exits raised: they close every order.
+        const catches: Op[] = [
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'break', 'w.body', 'final'),
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'continue', 'w.body', 'w'),
+        ];
+        const SEVEN = ['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue'];
+        const orders = { listed: SEVEN, reversed: [...SEVEN].reverse(), leavesFirst: ['Assign', 'Break', 'Continue', 'Block', 'If', 'While', 'Program'] };
+        const ends = Object.entries(orders).map(([name, order]) => {
+            let t = created.replace('start Program p\n', `start Program p\n\n${header}`);
+            [...order.flatMap(c => card[c]), ...catches].forEach((op, n) => {
+                t = apply(t, op(t, specOf(t)));
+                expect(modesOf(t).filter(([, m]) => m !== 'editable'), `${name}, after op ${n}`).toEqual([]);
+            });
+            expect(lintOpsem(t, mm3).diagnostics.filter(d => d.severity === 'error'), name).toEqual([]);
+            return t;
+        });
+        expect(ends[1]).toBe(ends[0]);
+        expect(ends[2]).toBe(ends[0]);
+    }, 120_000);
+
+    it('acceptance 2: `a -> final` alone does not compile, and the diagnostics name the unwired slots', () => {
+        const t = apply(created, opsemPatchAddStep(created, specOf(created), 'Assign', 'final'));
+        expect(itemTexts(t, 'Assign')).toEqual(['a -> final']);
+        const ds = lintOpsem(t, mm3).diagnostics;
+        expect(ds.some(d => d.code === 'unknown-name')).toBe(false);
+        expect(ds.filter(d => d.code === 'fragment-unwired').map(d => d.todo)).toEqual([
+            'final(p.body) -> ...', 'final(w.body) -> ...', 'final(i.then) -> ...', 'final(i.else) -> ...', 'final(b.stmts) -> ...',
+        ]);
+    });
+});

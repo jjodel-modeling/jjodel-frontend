@@ -72,6 +72,12 @@ export interface OpsemDesugarResult {
      * attribute of its name, beside the fixed `OPSEM_GENERATED_ATTRS`. Absent or empty when no fragment raises one.
      */
     readonly exits?: readonly string[];
+    /**
+     * P-2026-12-16-1457: generated attributes that a fragment calls and that have no equation yet, while the slots that
+     * would give them one are reported (`fragment-unwired`, `owner-unwired`); the check passes them to `checkOpsem`, so
+     * the gap is said once, on the slots. Absent when there is none, or when no such diagnostic says the gap.
+     */
+    readonly pending?: readonly string[];
 }
 
 /**
@@ -239,7 +245,14 @@ class Desugarer {
         if (this.control) this.escapes();
         const rules = new Map<number, OpsemFragOrigin>();
         const decls = this.assemble(rules);
-        return { spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin }, exits: this.exits };
+        // P-2026-12-16-1457: `x -> final` before any wiring calls a `final` that nobody declares yet. The missing
+        // equation is the unwired slots' to say; with no such diagnostic the check keeps its `unknown-name`.
+        const gap = this.out.some(d => d.code === 'fragment-unwired' || d.code === 'owner-unwired');
+        const pending = gap && !decls.some(d => d.k === 'attr' && d.name === 'final') ? ['final'] : [];
+        return {
+            spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin }, exits: this.exits,
+            ...(pending.length > 0 ? { pending } : {}),
+        };
     }
 
     /** F1 (one style per class) and the generated attribute names against the hand-written ones. */

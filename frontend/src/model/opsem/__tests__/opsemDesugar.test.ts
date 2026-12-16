@@ -1202,3 +1202,46 @@ describe('P-2026-12-16-1112: acceptance 3, the created fragments of tiny3 comple
         }
     });
 });
+
+// ── P-2026-12-16-1457: a call to `final` before any slot is wired ──
+
+describe('P-2026-12-16-1457: `final` pending while its slots are unwired', () => {
+    const DIR3 = join(__dirname, 'fixtures', 'tiny3');
+    const mm3 = inverseEbnf(readFileSync(join(DIR3, 'tiny3.ebnf'), 'utf8')).metamodel;
+    const codes = (text: string, m = mm3) => lintOpsem(text, m).diagnostics.map(d => d.code);
+    const ONE = 'control Stmt\nstart Program p\n\nfragment Program p {\n}\n\nfragment Assign a {\n  a -> final\n}\n';
+
+    it('with a slot unwired: final is pending, no unknown-name, the unwired slot is said', () => {
+        const sugar = desugarOpsem(parsed(ONE), mm3);
+        expect(sugar.pending).toEqual(['final']);
+        expect(codes(ONE)).not.toContain('unknown-name');
+        expect(codes(ONE)).toContain('fragment-unwired');
+        expect(codes(ONE)).toContain('owner-unwired');
+    });
+
+    it('the gap is never silent: pending only beside a fragment-unwired or owner-unwired; a metamodel with no slot keeps unknown-name', () => {
+        const flat = inverseEbnf('Program   ::= "program" name=NAME ;\nSkip      ::= "skip" ; (* extends Stmt *)\n').metamodel;
+        const text = 'control Stmt\nstart Skip s\n\nfragment Skip s {\n  s -> final\n}\n';
+        const sugar = desugarOpsem(parsed(text), flat);
+        expect(sugar.diagnostics.map(d => d.code).filter(c => c === 'fragment-unwired' || c === 'owner-unwired')).toEqual([]);
+        expect(sugar.pending).toBeUndefined();
+        expect(codes(text, flat)).toContain('unknown-name');
+    });
+
+    it('a semantics written wholly in rules keeps unknown-name on a call to an undeclared final', () => {
+        const text = 'control Stmt\nstart Program p = p.body\nrule Assign a: pc = a -> pc := final(a)\n';
+        expect(desugarOpsem(parsed(text), mm3).pending).toBeUndefined();
+        expect(codes(text)).toContain('unknown-name');
+    });
+
+    it('acceptance 3: no fixture has a pending name, so its check runs as before', () => {
+        for (const d of ['tiny', 'tiny2', 'tiny3', 'tiny4']) {
+            const dir = join(__dirname, 'fixtures', d);
+            const files = readdirSync(dir);
+            const m = inverseEbnf(readFileSync(join(dir, files.find(f => f.endsWith('.ebnf'))!), 'utf8')).metamodel;
+            for (const o of files.filter(f => f.endsWith('.opsem'))) {
+                expect(desugarOpsem(parsed(readFileSync(join(dir, o), 'utf8')), m).pending, o).toBeUndefined();
+            }
+        }
+    }, 120_000);
+});

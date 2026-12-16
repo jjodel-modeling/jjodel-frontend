@@ -809,3 +809,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1444 on port 3344, five acceptance checks green on the branch; no crop: keys only. The chat read the diff, not the merged tree on screen.
 **Notes**: Rollback tag `pre-jjsem-card-undo-key` on `ae9c10f0c` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1512/result.json`. rerun: `src/codegen/textual/__tests__/ebnfDiagnostics.test.ts`, `src/codegen/textual/__tests__/lowerBound.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-16 15:12
+
+## 2026-12-16 — fix: JjSem, a step to final is accepted before any slot is wired (P-2026-12-16-1457)
+**Prompt**: `claude_2026-12-16_1457_prompt_jjsem_final_before_wiring.md`, unattended: `a -> final` as the first edit after Create fragments left Assign read-only with «no attribute 'final'»; now the card stays editable and the unwired slots say what is missing
+**Files touched**: `f94068530` opsemDesugar.ts, opsemCheck.ts, opsemCompile.ts, opsemDesugar.test.ts, opsemFragLayout.test.ts; docs commit: `docs/decisions.md` R-OPS-65, crop `jjsem_final_first_assign.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 14:37
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Fix in the desugarer (it knows `final` is generated and whether a gap is reported) plus one optional parameter of checkOpsem, passed at its two calls in opsemCompile.ts. Enumerated 72 first edits: 68 editable, 4 exceptions `final(x.f) -> x.f` on list slots (R-OPS-63). Same trap fixed for Raise and test branches. Fixtures byte-identical. Mutations red 5/8 and 1/8, reverted. Gates: typecheck 0, build 0; reds only known. Probe port 3457 ALL GREEN.
+**Prompt document name**: 2026-12-16 14:57
