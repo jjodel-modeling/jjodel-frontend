@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1005
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane harness-push-permanent · 06531181e · verifica visiva non applicabile (harness only, no visual surface)
 Lane: fast (one script and its tests, a few doc lines; the design is given)
 Front: harness
 Depends: P-2026-12-15-1430 (RC-62, the trial of ten), P-2026-12-16-0100 (RC-70, `go` closes a resolved merge), both merged

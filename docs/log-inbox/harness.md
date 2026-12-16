@@ -638,3 +638,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and tests; merge resolved, the two reds came from another row header since fixed in ded7b1e36
 **Notes**: Blocked (red: vitest), resolved: 2026-12-15 11:08 · chat-C-2026-12-13-1850 · vitest: the two new reds (decisionsQuery.test.ts, docsDigest.test.ts) are a HeaderParseError on docs/decisions.md line 7851, row R-TXT-120, whose header uses semicolons. That row came in a4b2a5a9f, committed on the trunk at 10:57:56 by another chat while this merge held the lock; the before-suite ran on 5a942eedc without it. This merge touches no header parser and its own RC-61 header parses. Not caused by this merge...
 **Prompt document name**: 2026-12-15 10:53
+
+## 2026-12-16 — feat: the push after resolve and after go made permanent (P-2026-12-16-1005)
+**Prompt**: P-2026-12-16-1005: remove the cap of ten of RC-62's push trial on resolve, go on a session merge and go on a resolved merge; keep push-trial.json as a log with no cap; an unreadable record no longer blocks the push; RC-71; docs.
+**Files touched**: 06531181e `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`; docs commit: `docs/decisions.md` (RC-71), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 8 files over two commits (RC-11), all in DOVE. 12 of 12 mutants killed (cap on each of the three paths, unreadable blocks, session push on resolve and go-resolved, protected branch, record overwritten, unwritten unsaid, records dropped). Scripts tests 51 files, 1613 tests green; register tests 101 green. pushTrialClosed removed; PUSH_TRIAL_MAX kept as the max of a new record.
+**Prompt document name**: 2026-12-16 10:05
