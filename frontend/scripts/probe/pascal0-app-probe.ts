@@ -176,9 +176,15 @@ async function runModel(page: Page, modelId: string, label: string): Promise<{ r
     const runBtn = await poll<boolean>(page, `!!(window.__p0panel && window.__p0panel.querySelector('.sim-panel__btn--run'))`, 10000);
     check(`${label}: Run mode shows the Run button`, !!runBtn, '');
     if (!runBtn) return null;
+    // Choices: Random, not the default Ask: Ask opens «Initial values» for every variable before Reset (F4).
+    note(`${label} Random`, await page.evaluate(`(() => { const b = [...window.__p0panel.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Random'); if (!b) return false; b.click(); return true; })()`));
+    await wait(page, 800);
     const t0 = Date.now();
     await page.evaluate(`window.__p0panel.querySelector('.sim-panel__btn--run').click()`);
-    const panel = await poll<any>(page, String.raw`(() => { const p = ${PANEL}; return p && p.status && p.status !== 'Running' && p.status !== 'Not started' ? p : null; })()`, 120000);
+    await wait(page, 3000);
+    await page.screenshot({ path: `${SHOTS}/${label.replace(/\s+/g, '_')}_after_run.png` });
+    note(`${label} after Run`, await page.evaluate(`({ dialogs: [...document.querySelectorAll('[role="dialog"], .modal, .sim-panel__ask, [class*="dialog"]')].filter((d) => d.getBoundingClientRect().width > 0).map((d) => d.className + ': ' + d.textContent.trim().replace(/\\s+/g, ' ').slice(0, 300)).slice(0, 5), panel: window.__p0panel ? window.__p0panel.textContent.trim().replace(/\\s+/g, ' ').slice(0, 500) : null })`));
+    const panel = await poll<any>(page, String.raw`(() => { const p = ${PANEL}; return p && p.status && p.status !== 'Running' && p.status !== 'Not started' ? p : null; })()`, Number(process.env.P0_RUN_MS || 120000));
     const ms = Date.now() - t0;
     await wait(page, 800);
     const run = await page.evaluate(RUN(modelId));
