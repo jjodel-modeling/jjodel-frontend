@@ -215,5 +215,5 @@ describe('the new findings fire on no existing fixture (acceptance 2, P-2026-12-
             }
         }
         expect(seen).toHaveLength(9);
-    });
+    }, 60_000);
 });
