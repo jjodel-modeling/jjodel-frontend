@@ -772,3 +772,54 @@ describe('P-2026-12-16-1112: a written card draws every control slot (R-OPS-57)'
         expect(keys.indexOf('sub:else')).toBeLessThan(keys.indexOf('sub:then'));
     });
 });
+
+describe('P-2026-12-16-1437: an arc into a list slot not wired yet keeps the card editable', () => {
+    const mm3 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.ebnf'), 'utf8')).metamodel;
+    const mm1 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny', 'tiny.ebnf'), 'utf8')).metamodel;
+    const tolerate = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+    const heads3 = ['Program p', 'While w', 'If i', 'Assign a', 'Block b', 'Break b', 'Continue c'];
+    const text3 = (body: Record<string, string>) =>
+        ['control Stmt', 'start Program p', ...heads3.map(h => `fragment ${h} {\n${body[h.split(' ')[0]] ?? ''}}`)].join('\n');
+    const card = (text: string, cls: string, mm = mm3, tol: ReadonlySet<string> | null = tolerate) =>
+        opsemFragments(parseOpsem(text).spec, mm, text, tol ?? undefined)!.fragments.find(f => f.cls === cls)!;
+    const first = (feature: string): OpsemFragEnd => ({ k: 'place', feature, place: 'first' });
+
+    it('Program: `initial -> p.body` is read, one arc to the first place of p.body, no empty branch', () => {
+        const f = card(text3({ Program: '  initial -> p.body\n' }), 'Program');
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.from, e.to, e.alt])).toEqual([[{ k: 'entry' }, first('body'), { feature: 'body', empty: false }]]);
+        expect(f.links).toEqual([]);
+    });
+
+    it('Block: the step `b -> b.stmts` is read with its one rule, one arc to the first place of b.stmts', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n' }), 'Block');
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.from, e.to, e.alt])).toEqual([[{ k: 'self' }, first('stmts'), { feature: 'stmts', empty: false }]]);
+        expect(f.edges[0].rule).not.toBeNull();
+    });
+
+    it('a test branch into a list not wired yet: the arc to first, the other branch as written', () => {
+        const text = ['control Stmt', 'eval IntLit = value', 'fragment If i {', '  i -> test eval(i.cond) {', '    true  -> i.then', '    false -> final', '  }', '}'].join('\n');
+        const f = card(text, 'If', mm1);
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.test?.branch, e.to])).toEqual([[true, first('then')], [false, { k: 'exit', attr: 'final' }]]);
+    });
+
+    it('once wired, both branches as before', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n  final(b.stmts) -> final\n' }), 'Block');
+        expect(f.edges.map(e => [e.to, e.alt?.empty])).toEqual([[first('stmts'), false], [{ k: 'exit', attr: 'final' }, true]]);
+    });
+
+    it('a wiring whose target is another list keeps today\'s message, wired or not', () => {
+        const text = ['control Stmt', 'eval IntLit = value', 'fragment If i {', '  i -> i.then', '  final(i.then) -> i.else', '}'].join('\n');
+        const f = card(text, 'If', mm1);
+        expect(f.unsupported).toEqual(['the empty i.then passes through to a target that is itself a list or none: not read yet']);
+        const cyc = card(text3({ Block: '  b -> b.stmts\n  final(b.stmts) -> b.stmts\n' }), 'Block');
+        expect([...new Set(cyc.unsupported)]).toEqual(['the empty b.stmts passes through to a target that is itself a list or none: not read yet']);
+    });
+
+    it('without tolerate the card stays unread: fragment-unwired', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n' }), 'Block', mm3, null);
+        expect(f.unsupported?.some(m => m.includes("has no wiring: write 'final(b.stmts) -> ...'"))).toBe(true);
+    });
+});

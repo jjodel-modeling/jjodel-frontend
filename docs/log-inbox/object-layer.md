@@ -758,6 +758,32 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Notes**: Rollback tag `pre-jjsem-card-todo` on `20ebf98eb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1359/result.json`.
 **Prompt document name**: 2026-12-16 13:59
 
+## 2026-12-16 — fix: JjSem, an arc into a list slot not wired yet keeps its card editable (P-2026-12-16-1437)
+**Prompt**: `claude_2026-12-16_1437_prompt_jjsem_unwired_list_slot.md`, unattended: `initial -> p.body` and `b -> b.stmts` before the wiring left the card read-only; now the arc goes to `first` and the wiring stays in To complete
+**Files touched**: `4d105f758` opsemFragments.ts, opsemFragments.test.ts, opsemFragLayout.test.ts; docs commit: `docs/decisions.md` R-OPS-63, crops `jjsem_unwired_program.png`, `jjsem_unwired_block.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 13:18
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One cause only: opsemDesugar already gave the step of Block one rule. Code subject shortened to 72 characters (hook): «an unwired list slot». 8 fixtures byte-identical before/after (fragments, layouts, lint). Mutation red 7 of 9, reverted. Gates: typecheck 0, build 0; opsem+textual red only requiredRepeats (5), cascade timeout green alone; register 101/101. Probe port 3437 ALL GREEN, 0 console errors. Closes the ticket of P-2026-12-16-1318.
+**Prompt document name**: 2026-12-16 14:37
+
+## 2026-12-16 — merge: jjsem-unwired-list into alfonso-frontend-jjtl (P-2026-12-16-1453)
+**Prompt**: `claude_2026-12-16_1453_prompt_merge_jjsem-unwired-list.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-unwired-list` at `42f06fdd5` into `alfonso-frontend-jjtl`, merge base `3334db0e1`, 3 commits on the branch side.
+**Files touched**: merge `ede381d3c`: 8 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_unwired_block.png`, `docs/discovery/crops/jjsem_unwired_program.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1437_prompt_jjsem_unwired_list_slot.md`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `frontend/src/model/opsem/__tests__/opsemFragments.test.ts`, `frontend/src/model/opsem/opsemFragments.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ede381d3c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18961 tests in 756 files, scope full, 0 red at import, hooks 1142; 8 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/__tests__/cascade.test.ts; rerun at load 17.98 after 0 s waiting for the load, 46.62/36.08 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/__tests__/cascade.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1437 from the branch, not from the merged tree: Program and Block stay editable after the first arc into the list, which goes to first; only the missing wiring is listed.
+**Notes**: Rollback tag `pre-jjsem-unwired-list` on `51ffeb651` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1453/result.json`. rerun: `src/codegen/textual/__tests__/cascade.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 14:53
+
 ## 2026-12-16 — fix: JjSem, undo and redo keys act on the card editor in the Fragments view (P-2026-12-16-1444)
 **Prompt**: `claude_2026-12-16_1444_prompt_jjsem_card_undo_key.md`: Cmd/Ctrl+Z and Cmd+Shift+Z or Ctrl+Y on the Fragments view run its bar's Undo and Redo, never the project's undo (slice S8b-5, Q2 (c) of R-OPS-41)
 **Files touched**: `f966fc6ae` Navbar.tsx (early return for the two keys inside `data-own-undo`), keyboardShortcuts.ts (`OWN_UNDO_ATTR`, `matchesUndoRedo`, `isOwnUndoKey`), its new test, OpsemGraphView.tsx (mark on the root, keys in `onKeyDown`, focus back after a redraw, button titles); docs commit: `docs/decisions.md` R-OPS-64, this inbox, Status of the prompt
