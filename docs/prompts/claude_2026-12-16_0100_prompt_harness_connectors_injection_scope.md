@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-0100
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane harness-connectors-scope · 4b375b8ae · verifica visiva non applicabile (harness only, no visual surface)
 Lane: fast (one script and its tests, a few doc lines; the design is given)
 Front: harness
 Depends: P-2026-12-15-2345 (report `docs/discovery/discovery_2026-12-15_fixed_prefix.md` §0, §2, §5, §7, §9 Q4 and Q5; read it with `git show harness-fixed-prefix:<path>` if it is not on your tree), P-2026-12-15-1645 (RC-65, compact profile, of chat C-2026-12-15-1640), P-2026-12-15-1630 (RC-67, merged)

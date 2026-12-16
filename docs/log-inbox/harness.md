@@ -519,3 +519,18 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: harness-only branch (lane-run.mjs, scripts tests, docs); gates green on the merged branch tree
 **Notes**: Union: `docs/decisions.md`, `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-0021/result.json`.
 **Prompt document name**: 2026-12-16 00:21
+
+## 2026-12-16 — feat: connectors off in the compact profile, narrower findings injection, tier reads writes, resolved closure
+**Prompt**: P-2026-12-16-0100: `disableConnectors` key in the RC-65 profile; findings injection selected by DOVE/RIFERIMENTI paths and capped at 4000 bytes; `tierRule` ignores paths named in prohibitions; `go` closes a resolved direct merge; RC-70; docs.
+**Files touched**: 4b375b8ae `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunRouting.test.ts`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/gates/__tests__/findings-index.test.ts`; docs commit: `docs/decisions.md` (RC-70), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 9 files over two commits (RC-11). Scope: the cache tests live in `scripts/gates/__tests__/findings-index.test.ts`, not under hooks/. 21/21 mutants killed; scripts tests 52 files, 1612 tests green. Throwaway `claude -p`, first-call context 31 933 -> 25 897 tokens with the key. One context-ceiling continuation (handoff in the lane folder). RC-70 because RC-69 is taken on `harness-fixed-prefix`.
+**Prompt document name**: 2026-12-16 01:00
+
+**Ticket** (check:docs red at the tip): Check B fails on e81a8acab before this lane with 12 errors, none in this lane's files: 4 in `docs/claude-code-log.md` (two 2026-12-04 entries without Corregge/Causa), 6 in `docs/log-inbox/maintenance.md`, 2 in `docs/log-inbox/simulation.md`; measured in a temporary worktree of the tip, same count after this lane.
