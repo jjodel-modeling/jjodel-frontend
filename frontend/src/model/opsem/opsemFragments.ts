@@ -637,7 +637,10 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const feature = t.slot.feature;
                     if (!mention(feature)) return [{ end: { k: 'sub', feature } }];
                     const w = wiring.get(feature);
-                    const empty = w && !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
+                    // P-2026-12-16-1437: a list not wired yet is entered at its first element alone; where the empty list
+                    // goes is what the missing wiring will say (`fragment-unwired`, tolerated only under construction).
+                    if (!w) return [{ end: { k: 'place', feature, place: 'first' }, alt: { feature, empty: false } }];
+                    const empty = !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
                     if (empty.length === 0 || empty.some(e => e.alt)) {
                         problems.push(`the empty ${binder}.${feature} passes through to a target that is itself a list or none: not read yet`);
                         return [];
