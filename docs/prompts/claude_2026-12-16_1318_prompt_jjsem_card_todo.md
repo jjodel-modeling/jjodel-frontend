@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1318
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · 717fda848, 7e3e10c3a
 Lane: full (short: discovery folded in, no hard stop before the code)
 Front: object-layer
 Depends: P-2026-12-16-1112 (Create fragments, R-OPS-55..60, merged by P-2026-12-16-1238)
