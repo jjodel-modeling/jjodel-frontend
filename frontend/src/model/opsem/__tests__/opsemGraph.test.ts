@@ -306,7 +306,7 @@ describe('opsemDropDoubleNegation (R-OPS-21)', () => {
 
 describe('opsemDynInfix', () => {
     const v = (attr: string): OpsemDyn => ({ k: 'var', attr });
-    const bin = (op: '&' | '|' | '-' | '<' | '*' | '+', a: OpsemDyn, b: OpsemDyn): OpsemDyn => ({ k: 'bin', op, a, b });
+    const bin = (op: '&' | '|' | '-' | '<' | '*' | '+' | 'div' | 'mod', a: OpsemDyn, b: OpsemDyn): OpsemDyn => ({ k: 'bin', op, a, b });
 
     it('puts parentheses only where precedence needs them', () => {
         expect(opsemDynInfix(bin('|', bin('&', v('a'), v('b')), v('c')))).toBe('a & b | c');
@@ -315,6 +315,15 @@ describe('opsemDynInfix', () => {
         expect(opsemDynInfix(bin('-', bin('-', v('a'), v('b')), v('c')))).toBe('a - b - c');
         expect(opsemDynInfix(bin('*', bin('+', v('a'), v('b')), v('c')))).toBe('(a + b) * c');
         expect(opsemDynInfix(bin('<', bin('+', v('a'), { k: 'int', v: 1 }), v('b')))).toBe('a + 1 < b');
+    });
+
+    it('keeps a div or mod on the right of * in parentheses: 2 * (3 div 2) is 2, 2 * 3 div 2 is 3 (P-2026-12-16-1709)', () => {
+        expect(opsemDynInfix(bin('*', v('a'), bin('div', v('b'), v('c'))))).toBe('a * (b div c)');
+        expect(opsemDynInfix(bin('*', v('a'), bin('mod', v('b'), v('c'))))).toBe('a * (b mod c)');
+        expect(opsemDynInfix(bin('*', v('a'), bin('*', v('b'), v('c'))))).toBe('a * b * c');
+        expect(opsemDynInfix(bin('*', bin('*', v('a'), v('b')), v('c')))).toBe('a * b * c');
+        expect(opsemDynInfix(bin('div', bin('*', v('a'), v('b')), v('c')))).toBe('a * b div c');
+        expect(opsemDynInfix(bin('mod', v('a'), bin('*', v('b'), v('c'))))).toBe('a mod (b * c)');
     });
 });
 

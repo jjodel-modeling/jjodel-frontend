@@ -200,7 +200,9 @@ export function opsemDynInfix(e: OpsemDyn): string {
             const p = INFIX_PREC[e.op];
             const associative = e.op === '&' || e.op === '|' || e.op === '+' || e.op === '*';
             const left = wrap(e.a, p === 3 ? prec(e.a) <= p : prec(e.a) < p);
-            const right = wrap(e.b, associative ? prec(e.b) < p : prec(e.b) <= p);
+            // `div` and `mod` share the level of `*` but do not associate with it: `a * (b div c)` keeps its parentheses.
+            const divisionOnRight = e.op === '*' && e.b.k === 'bin' && (e.b.op === 'div' || e.b.op === 'mod');
+            const right = wrap(e.b, associative && !divisionOnRight ? prec(e.b) < p : prec(e.b) <= p);
             return `${left} ${INFIX_OP[e.op]} ${right}`;
         }
     }
