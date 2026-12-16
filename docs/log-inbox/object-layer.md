@@ -847,6 +847,7 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
 **Notes**: Z groups by the M1 object of the rule instances; the two arms of a test share one Z. The masked 0 sits only in disabled rules' guard and writes and in the out-of-range check read under enabledness (R-OPS-67). opsemDesugar.test.ts counted the .opsem fixtures as 8; pascal0.frag.opsem, added by 343ff672b, made it 9, red on the tip ef6d90c0f (measured in a detached worktree); fixed in this lane on the chat's answer. Gates: typecheck 0, build ok; reds 5 requiredRepeats, load timeouts green alone.
+**Fix after review**: `fe7a02efc` opsemCompile.ts, __tests__/opsemGraph.test.ts: `opsemDynInfix` printed `a * (b div c)` as `a * b div c`, another value (2 * (3 div 2) is 2, 2 * 3 div 2 is 3), found by chat C-2026-12-16-1112 reading the diff; the right operand of `*` is now wrapped when it is a `div` or `mod`. Test red then green; src/model/opsem 383 green (two tiny2.oracle load timeouts green alone), typecheck 0.
 **Prompt document name**: 2026-12-16 17:09
 
 ## 2026-12-16 — ticket: the panel names a division by zero by its bare operation name
