@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-16-1453
 Chat: C-2026-12-16-1112
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-16-1112)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane merge · ede381d3c · verifica visiva passata 2026-12-16 (Chat read the two crops of P-2026-12-16-1437 from the branch, not from the merged tree: Program and Block stay editable after the first arc into the list, which goes to first; only the missing wiring is listed.)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-16-1453 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
