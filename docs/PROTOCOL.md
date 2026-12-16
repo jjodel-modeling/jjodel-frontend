@@ -527,10 +527,14 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     lane branch (`PUSH_POLICY` in `lane-run.mjs`; never `main`, `master`, `release*`, `auto/*`). The remote heads
     go to `push.txt`; `--no-push` skips it; a rejected push leaves the merge `blocked`. A Claude Code session
     still never pushes: `bash-guard` keeps its deny, and `lane-run` run inside a session refuses the push.
-    Two more paths, a trial of ten in `~/.jjodel-lanes/board/push-trial.json` (RC-62): `resolve` of a direct
-    merge whose only red gate was vitest pushes as the green path would, any other red pushes nothing; `go` on
-    a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once the
-    run ends on `Outcome: done`. Past ten, neither pushes until a decision row decides.
+    Two more paths, tried ten times under RC-62 and permanent since RC-71 (`P-2026-12-16-1005`): `resolve` of
+    a direct merge whose only red gate was vitest pushes as the green path would, any other red pushes nothing;
+    `go` on a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once
+    the run ends on `Outcome: done`; `go` on a resolved merge pushes under the rule of `resolve` (RC-70). No
+    cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
+    path, and a record that cannot be read or written never blocks the push (`record: not written` in
+    `push.txt`). A refused or failed push is recorded and reported, never retried. What stays Alfonso's: a
+    push to `main` or a release branch, an `auto/` branch, and any push path these do not name.
   - *Critical zone.* `start` and `resume` give the RC-30 go-ahead without `--critical-zone-goahead` when DOVE
     names a `CLAUDE.md` 3.2 file and the prompt demands the Layer Impact Report; never to an `--auto` lane.
   - *Governance.* `merge` needs no `--governance-goahead` when a decision row whose header says `decided by

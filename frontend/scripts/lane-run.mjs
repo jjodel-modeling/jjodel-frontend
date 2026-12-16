@@ -3,8 +3,9 @@
  *
  * Starts a lane from its committed prompt file, resumes it with a message, and
  * reports its state. It pushes only from the worker of a green direct merge
- * (RC-57, PUSH_POLICY), and, in the trial of RC-62, from resolve of a direct merge
- * whose one red gate was vitest and from the after-exit of a GO on a session merge;
+ * (RC-57, PUSH_POLICY), and, as RC-62 tried and RC-71 made permanent, from resolve
+ * of a direct merge whose one red gate was vitest, from the after-exit of a GO on a
+ * session merge and from the GO that closes a resolved merge (RC-70);
  * never from inside a session and never --force. What it keeps lives in
  * ~/.jjodel-lanes/<Prompt-ID>/; it writes in a repo only where a command below
  * says so (merge, with --launch, moves the prompt it rendered into the tree and
@@ -181,7 +182,7 @@
  *                entry reads `Regressions: unknown.` and its Notes open with the
  *                red gates and the resolution; after the closure commit go pushes
  *                as resolve would (vitest the one red gate, never from a session,
- *                never past the trial), records the trial as `go-resolved`, and
+ *                no cap since RC-71), records the push as `go-resolved`, and
  *                writes push.txt and result.json `push`; any other red prints
  *                `push: none: ...`. Without resolved.txt the refusal is unchanged.
  *                On a merge lane that ran as a session (merge.json of merge
@@ -192,10 +193,11 @@
  *                the exit to after-exit, which pushes once the run ended on
  *                `Outcome: done`, after the closure commit, and writes push.txt
  *                and push.json (RC-62). A refused GO plans nothing.
- *                Push trial (RC-62): this path and resolve's record every push in
- *                ~/.jjodel-lanes/board/push-trial.json; past ten, or with that
- *                file unreadable, they push nothing and say a decision row
- *                decides. Inside a Claude Code session they never push (RC-19).
+ *                Push record (RC-62, permanent by RC-71): this path and resolve's
+ *                append every push to ~/.jjodel-lanes/board/push-trial.json, a
+ *                log with no cap; an unreadable or unwritable record never blocks
+ *                the push, which adds a `record: not written` line. Inside a Claude
+ *                Code session they never push (RC-19).
  *   status <Prompt-ID> [--limit <minutes>]
  *                running, exited or blocked (running past the limit, 90 minutes
  *                by default); the exit code; the last `Outcome:` line of the
@@ -241,7 +243,7 @@
  *                would (pushAfterMerge on direct.json's plan: same refs, same
  *                refusals for main, release and auto/ branches, the merge's
  *                --no-push honoured), writes push.txt and result.json `push`, and
- *                records the trial (RC-62); any other red gate pushes nothing and
+ *                records the push (RC-62, RC-71); any other red gate pushes nothing and
  *                prints `push: none: ...`.
  *   status <chain-id>
  *                a chain: state (running, done, stopped, lost when its
@@ -5027,12 +5029,13 @@ function pushAfterMerge(plan, f) {
     return out;
 }
 
-// ── RC-62: push after a resolve and after a closed session merge (a trial of ten) ──
+// ── RC-62, RC-71: push after a resolve and after a closed session merge, each push recorded ──
 
+/** The size of RC-62's trial, kept as the `max` of a new record; since RC-71 it caps nothing. */
 const PUSH_TRIAL_MAX = 10;
 const pushTrialFile = () => join(lanesRoot(), 'board', 'push-trial.json');
 
-/** The trial's record, or null when the file is unreadable (then nothing is pushed by these two paths). */
+/** The record, or null when the file is unreadable (RC-71: then the push goes on and the record is not written). */
 function readPushTrial() {
     const p = pushTrialFile();
     if (!existsSync(p)) return { schema: 1, max: PUSH_TRIAL_MAX, pushes: [] };
@@ -5044,20 +5047,27 @@ function readPushTrial() {
     }
 }
 
-/** Why the trial lets no push through now, or null. */
-function pushTrialClosed() {
+/**
+ * Appends the push to the record, a log since RC-71 (no cap; the re-measure counts pushes by path).
+ * The record never blocks a push: unreadable or unwritable, it is left as it is and one line says so,
+ * in out.lines and in push.txt, before the caller writes the result.
+ */
+function recordPushTrial(id, path, out, f) {
     const t = readPushTrial();
-    if (t === null) return 'the push trial record ' + pushTrialFile() + ' is unreadable (RC-62)';
-    if (t.pushes.length >= PUSH_TRIAL_MAX) return 'the push trial is complete, ' + t.pushes.length + ' of ' + PUSH_TRIAL_MAX + ' recorded in ' + pushTrialFile() + '; a decision row decides what follows (RC-62)';
-    return null;
-}
-
-function recordPushTrial(id, path, out) {
-    const t = readPushTrial();
-    if (t === null) return;
-    t.pushes.push({ promptId: id, at: ledgerTime(clock()), path, state: out.state, pushed: out.pushed, lines: out.lines });
-    mkdirSync(dirname(pushTrialFile()), { recursive: true });
-    writeJson(pushTrialFile(), t);
+    let why = t === null ? 'is unreadable' : null;
+    if (t !== null) {
+        try {
+            t.pushes.push({ promptId: id, at: ledgerTime(clock()), path, state: out.state, pushed: out.pushed, lines: out.lines });
+            mkdirSync(dirname(pushTrialFile()), { recursive: true });
+            writeJson(pushTrialFile(), t);
+        } catch (e) {
+            why = 'could not be written: ' + ((e && e.message) || e);
+        }
+    }
+    if (why === null) return;
+    const line = 'record: not written, ' + pushTrialFile() + ' ' + why + '; the push stands (RC-71)';
+    out.lines.push(line);
+    appendFileSync(join(f.dir, 'push.txt'), line + '\n');
 }
 
 /** RC-19 at the time of the command: a session never pushes, not even through lane-run. */
@@ -5067,7 +5077,7 @@ const inSession = () => process.env.CLAUDECODE === '1' || Boolean(process.env.JJ
  * resolve on a direct merge: when its only red gate was vitest and the merge commit stands, the
  * push the green path would have made (pushAfterMerge on the plan of direct.json, so the same refs,
  * the same PUSH_POLICY refusals and the merge's --no-push); any other red gate pushes nothing and
- * says so. push.txt and result.json `push` written; the trial records it.
+ * says so. push.txt and result.json `push` written; the record logs it (RC-71).
  */
 function resolvePush(id, f) {
     const resPath = join(f.dir, 'result.json');
@@ -5084,14 +5094,12 @@ function resolvePush(id, f) {
         return null;
     }
     const plan = JSON.parse(readFileSync(join(f.dir, 'direct.json'), 'utf8'));
-    const closed = pushTrialClosed();
     if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
-    else if (closed) plan.push = { state: 'skipped', reason: closed, branches: [] };
     const out = pushAfterMerge(plan, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'resolve', out, f);
     res.push = out;
     writeJson(resPath, res);
     for (const line of out.lines) console.log('push: ' + line);
-    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'resolve', out);
     return out;
 }
 
@@ -5114,15 +5122,14 @@ function sessionMerge(f, id) {
 
 /**
  * go on a merge lane that ran as a session: the push, decided now in the foreground (pushPlan's
- * refusals, the trial), written to go-push.json; the wrapper hands the exit to after-exit, which
+ * refusals), written to go-push.json; the wrapper hands the exit to after-exit, which
  * pushes once the GO's run ends on `Outcome: done`, after the closure commit.
  */
 function planGoPush(id, f) {
     const m = sessionMerge(f, id);
     if (!m) return;
     const tree = readTrim(f.worktree);
-    const closed = pushTrialClosed();
-    const plan = closed ? { state: 'skipped', reason: closed, branches: [] } : pushPlan(m);
+    const plan = pushPlan(m);
     writeFileSync(join(f.dir, 'go-push.json'), JSON.stringify({ top: tree, merge: m, push: plan, at: ledgerTime(clock()) }) + '\n');
     console.log('push: ' + (plan.state === 'planned' ? 'after the closure commit (Outcome: done), origin ' + plan.branches.join(' ') : plan.state + ': ' + plan.reason) + ' (RC-62)');
 }
@@ -5144,9 +5151,9 @@ function goPushAfterExit(id, f) {
         return;
     }
     const out = pushAfterMerge({ top: g.top, push: g.push }, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go', out, f);
     writeJson(join(f.dir, 'push.json'), { ...g, pushedAt: new Date().toISOString(), push: out });
     unlinkSync(p);
-    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go', out);
     console.log(new Date().toISOString() + ' ' + id + ': ' + out.lines.map((x) => 'push: ' + x).join('; '));
 }
 
@@ -5876,7 +5883,7 @@ function closeDirect(id, smoke, frontArg) {
 
 /**
  * The push after the closure of a resolved merge (P-2026-12-16-0100), as RC-62 allows a resolve:
- * only when vitest was the one red gate, never from a session, never past the trial; the plan of
+ * only when vitest was the one red gate, never from a session (no cap since RC-71); the plan of
  * direct.json gives the refs and the PUSH_POLICY refusals. push.txt and result.json `push` written.
  */
 function closurePush(id, f, plan, res, resultFile) {
@@ -5885,14 +5892,12 @@ function closurePush(id, f, plan, res, resultFile) {
         console.log('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: ' + (red.join(', ') || 'none') + ' (RC-62)');
         return null;
     }
-    const closed = pushTrialClosed();
     if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
-    else if (closed) plan.push = { state: 'skipped', reason: closed, branches: [] };
     const out = pushAfterMerge(plan, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go-resolved', out, f);
     res.push = out;
     writeJson(resultFile, res);
     for (const line of out.lines) console.log('push: ' + line);
-    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go-resolved', out);
     return out;
 }
 

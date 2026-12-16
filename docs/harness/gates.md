@@ -280,16 +280,22 @@ Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/_
   plans the push in the foreground into `go-push.json`; the wrapper hands the exit to after-exit, which
   pushes the trunk and the merged branch once the run ended on `Outcome: done` (after the closure commit) and
   writes `push.txt` and `push.json`. Another outcome pushes nothing; a refused GO plans nothing.
-- **The trial.** Each push of these two paths is recorded in `~/.jjodel-lanes/board/push-trial.json` (`path`
-  `resolve` or `go`, Prompt-ID, state, refs). Past ten, or with the record unreadable, neither path pushes and
-  the line says a decision row decides (the shape of RC-59's tier trial). Inside a Claude Code session
-  (`CLAUDECODE=1` or `JJODEL_LANE_LOG`) neither pushes (RC-19).
+- **The record, no longer a trial (RC-71, P-2026-12-16-1005).** The trial of ten ended on 2026-12-16 with ten
+  pushes of ten `pushed` (seven `go`, one `resolve`, two `go-resolved`), and Alfonso made the push permanent.
+  Each pushed or failed push of the three paths is still appended to `~/.jjodel-lanes/board/push-trial.json`
+  (`path` `resolve`, `go` or `go-resolved`, Prompt-ID, at, state, refs, lines), with no cap: the file past ten
+  entries is valid, and the re-measure of 2026-12-29 counts pushes by path from it. A record that is unreadable
+  or cannot be written is left as it is and never blocks the push: one line `record: not written, <file> ...;
+  the push stands (RC-71)` goes to `push.txt` and to the `lines` of the result's `push`. Unchanged: inside a
+  Claude Code session (`CLAUDECODE=1` or `JJODEL_LANE_LOG`) none pushes (RC-19); `PUSH_POLICY` refuses `main`,
+  `master`, `release*` and `auto/*`, which stay Alfonso's (RC-57); only the receiving and the merged branch;
+  `--no-push` honoured; a refused or failed push is recorded and reported, never retried by itself.
 - **Closure after a resolve (RC-70, P-2026-12-16-0100).** `go` on a direct merge that exited blocked, whose merge
   commit stands and that holds `resolved.txt`, makes the closure commit all the same: the Status gains
   ` · resolved: <the line of resolved.txt>` before the smoke, the entry reads `Regressions: unknown.` and its
   Notes open with `Blocked (red: <gates>), resolved: <line>.`. After the commit it pushes under the rule of
-  resolve (vitest the one red gate, never from a session, never past the trial), so the push carries the
-  closure commit; the trial records it as `go-resolved`. Without `resolved.txt` the refusal `no closure over
+  resolve (vitest the one red gate, never from a session; no cap since RC-71), so the push carries the
+  closure commit; the record logs it as `go-resolved`. Without `resolved.txt` the refusal `no closure over
   it` is unchanged.
 
 ## Before-suite cache (RC-63, P-2026-12-15-1530)
