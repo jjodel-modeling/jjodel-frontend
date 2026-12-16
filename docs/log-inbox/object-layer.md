@@ -835,3 +835,28 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1457 on port 3457 green on the branch: a -> final as the first edit leaves Assign editable. The chat read the diff and the report, not the crop nor the merged tree.
 **Notes**: Rollback tag `pre-jjsem-final-first` on `cdc1a52dd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1540/result.json`. rerun: `scripts/hooks/__tests__/laneRunCeilings.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts`, `scripts/hooks/__tests__/laneRunRouting.test.ts`, `src/codegen/textual/__tests__/ebnfDelta.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-16 15:40
+
+## 2026-12-16 — feat: JjSem div and mod, a zero divisor halts, Pascal-0 fixture (P-2026-12-16-1709)
+**Prompt**: `claude_2026-12-16_1709_prompt_jjsem_div_mod.md`, Phase 2 after the GO of chat C-2026-12-16-1112 on the discovery `ef6d90c0f`: `div` and `mod` truncating down to the .smv, a zero divisor as a halt on both sides, Pascal-0 a real fixture.
+**Files touched**: `9303e186e` opsemTypes.ts, opsemParse.ts, opsemCompile.ts, opsemFragments.ts, objectLayer/olExprToSmv.ts, __tests__/pascal0.test.ts (new), __tests__/opsemDesugar.test.ts, fixtures/pascal0: pascal0.ebnf, pascal0.frag.opsem, goldbach.pas, divzero.pas (new), guarded.pas (new); docs commit: `docs/decisions.md` R-OPS-66, R-OPS-67, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. The fifteen tiny compilations hash identically (program, diagnostics, trace, dyn, .smv) under the old and the new code; two mutations red, reverted.
+**Out-of-scope changes**: yes. Twelve files, above five, as listed in Files touched; the seventh code file `opsemDesugar.test.ts` (two counts 8 to 9) by the chat's answer.
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Z groups by the M1 object of the rule instances; the two arms of a test share one Z. The masked 0 sits only in disabled rules' guard and writes and in the out-of-range check read under enabledness (R-OPS-67). opsemDesugar.test.ts counted the .opsem fixtures as 8; pascal0.frag.opsem, added by 343ff672b, made it 9, red on the tip ef6d90c0f (measured in a detached worktree); fixed in this lane on the chat's answer. Gates: typecheck 0, build ok; reds 5 requiredRepeats, load timeouts green alone.
+**Prompt document name**: 2026-12-16 17:09
+
+## 2026-12-16 — ticket: the panel names a division by zero by its bare operation name
+**Ticket**: A run of a JjSem semantics that divides by zero halts through the operation `z_<id>` (R-OPS-67). Today the user sees only the bare name: the choice list and «Last step» show `z_t35` (`simOlRuns.ts` `olCandidateLabel`, which falls back to the operation name when it is not in `trace.operations`), and the halt line says «Halted: ol:main.z_t35 halts.» (`simBridge`). It should say «division by zero» with the rule and the line, which `trace.divisionByZero` and the program's comment already carry.
+**Priority**: medium
+**Found in**: P-2026-12-16-1709
+**Detail**: `docs/decisions.md` R-OPS-67; fixture `frontend/src/model/opsem/__tests__/fixtures/pascal0/divzero.pas`.
+
+## 2026-12-16 — ticket: the comment of JjEL .mod() says always positive
+**Ticket**: `numbers.ts:250` says `.mod()` is «always positive»; it takes the sign of the divisor: `7.mod(-3)` is -2 (measured). Fix the comment, or the function if a positive result is the intent.
+**Priority**: low
+**Found in**: P-2026-12-16-1709
+**Detail**: `frontend/src/jjel/evaluator/builtins/numbers.ts:250-253`; discovery `docs/discovery/discovery_2026-12-16_jjsem_div_mod.md` §1.

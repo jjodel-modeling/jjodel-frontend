@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1709
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane object-layer · 9303e186e
 Lane: full (two-phase: the expression language of the semantics, down to the .smv)
 Front: object-layer
 Depends: none (the prototype is on this branch: `343ff672b`)
