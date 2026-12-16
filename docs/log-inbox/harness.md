@@ -558,3 +558,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and the register checks; gates green on the merged branch tree (check:agents, check:scripts, scripts tests 1526)
 **Notes**: Union: `docs/decisions.md` RC-66, RC-67, RC-68 (trunk) then RC-69 (branch); `docs/log-inbox/harness.md` the trunk's five entries, then the branch's two. Probes all once, RC-70 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (branch P9 and P12, trunk P16). Stated vitest expectation 1523 was a miscount: a grep saw 1 of the 4 new `checkDocs` tests; per-file lists confirm 1522 + 4.
 **Prompt document name**: 2026-12-16 00:52
+
+## 2026-12-16 — merge: harness-fixed-prefix into alfonso-frontend-jjtl (P-2026-12-16-0122)
+**Prompt**: `claude_2026-12-16_0122_prompt_merge_harness-fixed-prefix.md`, a lane-run merge session (direct fell back: governance files `AGENTS.md`, `CLAUDE.md`, `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 01:22): `harness-fixed-prefix` at `27986a8e2` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `176a9a46e`, 11 commits on the branch side, 0 on the trunk side plus this prompt (RC-14).
+**Files touched**: merge `e048ad660`: 26 files from the branch side (root and nested `CLAUDE.md`/`AGENTS.md`, `docs/PROTOCOL.md`, `docs/decisions.md`, `docs/CODEBASE-MAP.md`, `docs/harness/*`, `docs/lir/README.md`, the discovery report and its index, `docs/log-inbox/harness.md`, two branch prompts, two skills, `check-docs.ts` and its test); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e048ad660`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest full scope (branch touches `frontend/src/**/CLAUDE.md`) 18905 tests in 756 files, red `requiredRepeats.test.ts` (inherited: red on the trunk tip, 18901 in 756, and on the branch tip, 18905 in 756); hooks 1124 in 33 (trunk 1124); build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and register checks only; gates green on the merged trunk, port 3001 up
+**Notes**: Zero conflicts, no union; merge tree `6879d8be2` equal to the merge-tree measurement. Probes all once (RC-69 and the three harness headings), RC-70 none. `dcnToEsm.test.ts` was red on the trunk tip only (15 s timeouts at load ~8), green after the merge. Lane board untouched, no restart.
+**Prompt document name**: 2026-12-16 01:22
