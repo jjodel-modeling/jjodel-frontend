@@ -19,6 +19,6 @@ Type_     ::= BoolType | RangeType ;
 Expr_     ::= Rel ;
 Rel       ::= Simple {("=" | "<>" | "<" | "<=" | ">" | ">=") Simple} ;
 Simple    ::= Term {("+" | "-" | "or") Term} ;
-Term      ::= Factor {("*" | "and") Factor} ;
+Term      ::= Factor {("*" | "div" | "mod" | "and") Factor} ;
 Factor    ::= {("not" | "-")} Atom ;
 Atom      ::= IntLit | TrueLit | FalseLit | VarRef | "(" Expr_ ")" ;

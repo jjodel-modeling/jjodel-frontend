@@ -35,7 +35,8 @@ export interface OpsemDiagnostic {
     readonly todo?: string;
 }
 
-export type OpsemBinaryOp = '??' | '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*';
+/** `div` and `mod` truncate, as nuXmv's `/` and `mod` (P-2026-12-16-1709): `-7 div 2` is -3, `-7 mod 2` is -1. */
+export type OpsemBinaryOp = '??' | '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*' | 'div' | 'mod';
 export type OpsemUnaryOp = '!' | '-';
 
 export type OpsemExpr =
@@ -182,7 +183,7 @@ export const OPSEM_PRIMITIVES: readonly string[] = ['first', 'following', 'owner
 
 export const OPSEM_KEYWORDS: readonly string[] = [
     'control', 'start', 'state', 'init', 'where', 'attr', 'block', 'eval', 'rule', 'case', 'of', 'else', 'bool', 'true',
-    'false', 'done', 'pc', 'self',
+    'false', 'done', 'pc', 'self', 'div', 'mod',
 ];
 
 /**

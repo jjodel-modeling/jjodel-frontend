@@ -9,6 +9,7 @@ state For f .[active] : bool init false
 
 eval BinaryExpr = case op of
   "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ;
+  "div": eval(left) div eval(right) ; "mod": eval(left) mod eval(right) ;
   "=": eval(left) = eval(right) ; "<>": eval(left) != eval(right) ;
   "<": eval(left) < eval(right) ; "<=": eval(left) <= eval(right) ;
   ">": eval(left) > eval(right) ; ">=": eval(left) >= eval(right) ;
