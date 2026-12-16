@@ -1,6 +1,7 @@
 # Prompt: lane-run must not lock itself out of its own prompt commit
 
 Prompt-ID: P-2026-12-16-1911
+Status: da eseguire
 Lane: harness, fix
 Chat: C-2026-12-13-0108
 Front: harness
