@@ -520,6 +520,58 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Notes**: Union: `docs/decisions.md`, `docs/log-inbox/harness.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-0021/result.json`.
 **Prompt document name**: 2026-12-16 00:21
 
+## 2026-12-15 — discovery: fixed prefix of lane sessions, CLAUDE.md and connectors (P-2026-12-15-2345)
+**Prompt**: `claude_2026-12-15_2345_prompt_harness_fixed_prefix_phase1.md`: Phase 1, read-only: what the ~50k first-call prefix is made of, `CLAUDE.md` section by section, a split outline, the claude.ai connectors and their switch, a Phase 2 ablation plan.
+**Files touched**: `docs/discovery/discovery_2026-12-15_fixed_prefix.md` (new), `docs/discovery/index/discovery_2026-12-15_fixed_prefix.jsonl` (new, 6 findings), this entry, the Status line of the prompt.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Docs only; no gate run (no vitest per the prompt).
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Measured on 7 throwaway `claude -p` runs in /tmp and 849 lane sessions: root `CLAUDE.md` 17.6k tokens per call (not 11.8k), 14.5% of 30-day context tokens; compact fixed prefix 41.8k; connectors a 6.2k block from call 2 in 71% of starts, 0 MCP calls in 30 days; `disableClaudeAiConnectors` removes it. Split outline ~14k B. Five questions in report §9.
+**Prompt document name**: 2026-12-15 23:45
+
+## 2026-12-16 — docs: root CLAUDE.md split, 44.9k to 18.5k bytes (P-2026-12-15-2345)
+**Prompt**: `claude_2026-12-15_2345_prompt_harness_fixed_prefix_phase1.md`, Phase 2 on the chat's GO (RC-25): split the root `CLAUDE.md` per §4 of the discovery report, format block and self-assessment to `docs/PROTOCOL.md` P9 with the `log-entry` skill and check A, the §6 ablation, decision row RC-69. Continued after a context ceiling.
+**Files touched**: `3ad7df14f` (16 files: split into `docs/PROTOCOL.md`, `docs/harness/evidence-rules.md`, `docs/lir/README.md`, `docs/CODEBASE-MAP.md`, `docs/harness/claude-md-map.md`, `docs/harness/rule-triggers.json`, nested `frontend/src/{,jjel/,jjtl/,services/ai/}CLAUDE.md` and their `AGENTS.md`, two skills), `156e1ad7f` (`check-docs.ts`, `checkDocs.test.ts`, two skills), `1fe2429c4` (`CLAUDE.md`, `AGENTS.md`, `docs/PROTOCOL.md`, `claude-md-map.md`), `cb500d180` (RC-67 to RC-69 in the two gate files), `52508003d` (RC-69 citations, `docs/decisions.md`, `claude-md-map.md`), this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. check:agents, check:triggers, check:scripts, typecheck:scripts exit 0; check:docs A PASS, B red with the same 12 inherited errors; `vitest run scripts` 50 files, 1571 passed at `1fe2429c4`; ablation 12 of 12 pass on both arms.
+**Out-of-scope changes**: yes. Over five files (Rule 19 lifted by the GO), four commits instead of two (bash-guard refuses docs and code in one commit, P13), row RC-69 not RC-66 (taken).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Ablation, compact profile, base `d197f98e2` against `1fe2429c4`, 2 runs x 3 prompts: first-call context 41.8k to 31.6k tokens, minus 10 250 on every prompt (expected 11-13k). Critical-zone trigger compared mechanically: same 6 files, 3 tokens, 11 paths. Per section destination and the script lines citing root sections: `docs/harness/claude-md-map.md`.
+**Prompt document name**: 2026-12-15 23:45
+
+## 2026-12-16 — merge: harness-fixed-prefix takes alfonso-frontend-jjtl (P-2026-12-16-0052)
+**Prompt**: `claude_2026-12-16_0052_prompt_harness-fixed-prefix_take_trunk.md`, a lane-run merge session (direct fell back: governance files `AGENTS.md`, `CLAUDE.md`, `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 00:52): `alfonso-frontend-jjtl` at `176a9a46e` into `harness-fixed-prefix`, merge base `80487fc9b`, 18 commits on the trunk side, 8 on the branch side (RC-14).
+**Files touched**: merge `996548e38`: 19 files from the trunk side (`docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/harness/ratification-digest.md`, `docs/log-inbox/harness.md`, six trunk prompt files, `frontend/scripts/lane-run.mjs`, `frontend/scripts/gates/docs-digest.ts`, six scripts test files); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `996548e38`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scope scripts 1526 tests in 43 files, 0 red (trunk tip 1522 in 43, branch tip 1493 in 41, both 0 red; branch adds 4 in `checkDocs.test.ts`); hooks 1124 in 33 (trunk 1124); build exit 0; check:docs exit 1, inherited: B (12 errors, as on the branch tip); check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and the register checks; gates green on the merged branch tree (check:agents, check:scripts, scripts tests 1526)
+**Notes**: Union: `docs/decisions.md` RC-66, RC-67, RC-68 (trunk) then RC-69 (branch); `docs/log-inbox/harness.md` the trunk's five entries, then the branch's two. Probes all once, RC-70 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (branch P9 and P12, trunk P16). Stated vitest expectation 1523 was a miscount: a grep saw 1 of the 4 new `checkDocs` tests; per-file lists confirm 1522 + 4.
+**Prompt document name**: 2026-12-16 00:52
+
+## 2026-12-16 — merge: harness-fixed-prefix into alfonso-frontend-jjtl (P-2026-12-16-0122)
+**Prompt**: `claude_2026-12-16_0122_prompt_merge_harness-fixed-prefix.md`, a lane-run merge session (direct fell back: governance files `AGENTS.md`, `CLAUDE.md`, `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 01:22): `harness-fixed-prefix` at `27986a8e2` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `176a9a46e`, 11 commits on the branch side, 0 on the trunk side plus this prompt (RC-14).
+**Files touched**: merge `e048ad660`: 26 files from the branch side (root and nested `CLAUDE.md`/`AGENTS.md`, `docs/PROTOCOL.md`, `docs/decisions.md`, `docs/CODEBASE-MAP.md`, `docs/harness/*`, `docs/lir/README.md`, the discovery report and its index, `docs/log-inbox/harness.md`, two branch prompts, two skills, `check-docs.ts` and its test); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `e048ad660`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest full scope (branch touches `frontend/src/**/CLAUDE.md`) 18905 tests in 756 files, red `requiredRepeats.test.ts` (inherited: red on the trunk tip, 18901 in 756, and on the branch tip, 18905 in 756); hooks 1124 in 33 (trunk 1124); build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and register checks only; gates green on the merged trunk, port 3001 up
+**Notes**: Zero conflicts, no union; merge tree `6879d8be2` equal to the merge-tree measurement. Probes all once (RC-69 and the three harness headings), RC-70 none. `dcnToEsm.test.ts` was red on the trunk tip only (15 s timeouts at load ~8), green after the merge. Lane board untouched, no restart.
+**Prompt document name**: 2026-12-16 01:22
+
 ## 2026-12-16 — feat: connectors off in the compact profile, narrower findings injection, tier reads writes, resolved closure
 **Prompt**: P-2026-12-16-0100: `disableConnectors` key in the RC-65 profile; findings injection selected by DOVE/RIFERIMENTI paths and capped at 4000 bytes; `tierRule` ignores paths named in prohibitions; `go` closes a resolved direct merge; RC-70; docs.
 **Files touched**: 4b375b8ae `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunRouting.test.ts`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/gates/__tests__/findings-index.test.ts`; docs commit: `docs/decisions.md` (RC-70), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
