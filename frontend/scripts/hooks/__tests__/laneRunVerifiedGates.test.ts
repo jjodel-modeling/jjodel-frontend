@@ -310,6 +310,20 @@ describe('lane-run merge rotates the prompt log above 40 entries (RC-57)', { tim
         expect(gitIn(l.env, l.repo, ['status', '--porcelain'])).toBe('');
     });
 
+    // RC-72: the closure of a green direct merge sits on the rotation commit, the tip the worker left and pushed.
+    test('kills "the closure guard ignores the rotation": go after a rotated merge pushes the closure over the rotation commit', () => {
+        const l = lab({ base: base(41) });
+        const { res } = directMerge(l);
+        expect(res.rotation).toMatchObject({ state: 'rotated' });
+        expect(remoteHead(l, l.trunk)).toBe(res.rotation.commit);
+        const g = laneRun(l, ['go', MERGE_ID, '--smoke', 'the chat checked it', '--front', 'feat']);
+        expect(g.status, g.stderr).toBe(0);
+        const closure = gitIn(l.env, l.repo, ['rev-parse', 'HEAD']);
+        expect(gitIn(l.env, l.repo, ['rev-parse', 'HEAD^'])).toBe(res.rotation.commit);
+        expect(g.stdout).toContain(`push: pushed ${l.trunk} ${closure}`);
+        expect(remoteHead(l, l.trunk)).toBe(closure);
+    });
+
     test('kills "rotation at or below 40": 40 entries do not rotate', () => {
         const l = lab({ base: base(40) });
         const { res } = directMerge(l);

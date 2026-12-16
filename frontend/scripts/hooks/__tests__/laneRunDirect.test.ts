@@ -863,6 +863,125 @@ describe('lane-run go on a direct merge', { timeout: 60000 }, () => {
     });
 });
 
+// ── RC-72: go pushes the closure of a green direct merge ─────────────────────
+
+interface OriginLab extends RepoLab {
+    origin: string;
+    trunk: string;
+}
+
+/** repoLab with a bare origin holding the trunk (renamed to `trunk` when given) and feat at their tips. */
+function originLab(trunk = 'trunk', o: RepoOpts = {}): OriginLab {
+    const r = repoLab(o);
+    if (trunk !== 'trunk') gitIn(r.l, r.repo, ['branch', '-m', 'trunk', trunk]);
+    const origin = join(r.l.root, 'origin.git');
+    gitIn(r.l, r.l.root, ['init', '-q', '--bare', origin]);
+    gitIn(r.l, r.repo, ['remote', 'add', 'origin', origin]);
+    gitIn(r.l, r.repo, ['push', '-q', 'origin', trunk, 'feat']);
+    return { ...r, origin, trunk };
+}
+
+/** The direct merge of feat into the lab's trunk, run to the end of its worker. */
+function mergeInto(r: OriginLab, extra: string[] = []) {
+    const out = laneRun(r.l, ['merge', 'feat', '--into', r.trunk, '--direct', ...extra], { cwd: r.repo });
+    if (out.status !== 0 || !waitFor(join(laneDir(r.l), 'exit.txt'))) throw new Error('direct merge did not end: ' + out.stdout + out.stderr);
+    return gitIn(r.l, r.repo, ['rev-parse', 'HEAD']);
+}
+
+const remoteTip = (r: OriginLab, b: string) => gitIn(r.l, r.origin, ['rev-parse', 'refs/heads/' + b]);
+const pushRecord = (l: Lab) => {
+    const p = join(l.lanes, 'board', 'push-trial.json');
+    return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).pushes : [];
+};
+
+describe('RC-72: go pushes the closure of a green direct merge', { timeout: 60000 }, () => {
+    test('kills "go-direct never pushes", "both branches pushed", "the push not recorded", "recorded under another path", "the merge\'s own push overwritten": the closure goes to origin on the receiving branch alone', () => {
+        const r = originLab();
+        const mergeSha = mergeInto(r);
+        expect(result(r.l).push.state).toBe('pushed');
+        expect(remoteTip(r, 'trunk')).toBe(mergeSha);
+        // the lane branch moves after the merge: go never pushes it.
+        commitFiles(r.l, r.wt, 'feat: after the merge', { 'frontend/src/b.ts': 'b after\n' });
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        const closure = gitIn(r.l, r.repo, ['rev-parse', 'HEAD']);
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(mergeSha);
+        expect(g.stdout).toContain(`push: pushed trunk ${closure}`);
+        expect(g.stdout).not.toContain('push: pushed feat');
+        expect(remoteTip(r, 'trunk')).toBe(closure);
+        expect(remoteTip(r, 'feat')).toBe(r.branchTip);
+        const res = result(r.l);
+        expect(res.closurePush.state).toBe('pushed');
+        expect(res.push.pushed.map((x: { branch: string; sha: string }) => x.sha)).toEqual([mergeSha, r.branchTip]);
+        const rec = pushRecord(r.l);
+        expect(rec.map((x: { path: string; promptId: string; state: string }) => [x.path, x.promptId, x.state])).toEqual([['go-direct', NEW_ID, 'pushed']]);
+        expect(rec[0].pushed).toEqual([{ branch: 'trunk', sha: closure }]);
+        expect(readFileSync(join(laneDir(r.l), 'push.txt'), 'utf8')).toBe(`pushed trunk ${closure}\n`);
+    });
+
+    test('kills "a session pushes the closure", "--no-push forgotten", "a protected branch pushed": go from a session, after --no-push, or into master commits the closure and pushes nothing', () => {
+        const s = originLab();
+        const sMerge = mergeInto(s);
+        const g = laneRun(s.l, ['go', NEW_ID, '--smoke', SMOKE], { env: { CLAUDECODE: '1' } });
+        expect(g.status, g.stderr).toBe(0);
+        expect(g.stdout).toContain('closure: committed');
+        expect(g.stdout).toContain('push: refused (exit 2): lane-run runs inside a Claude Code session');
+        expect(remoteTip(s, 'trunk')).toBe(sMerge);
+        expect(result(s.l).closurePush.state).toBe('refused');
+        expect(pushRecord(s.l)).toEqual([]);
+
+        const n = originLab();
+        mergeInto(n, ['--no-push']);
+        const ng = laneRun(n.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(ng.status, ng.stderr).toBe(0);
+        expect(ng.stdout).toContain('push: skipped: --no-push');
+        expect(remoteTip(n, 'trunk')).toBe(n.trunkTip);
+
+        const m = originLab('master');
+        mergeInto(m);
+        expect(result(m.l).push.state).toBe('refused');
+        const mg = laneRun(m.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(mg.status, mg.stderr).toBe(0);
+        expect(mg.stdout).toContain('push: refused (exit 2): master is never pushed by lane-run');
+        expect(remoteTip(m, 'master')).toBe(m.trunkTip);
+        expect(pushRecord(m.l)).toEqual([]);
+    });
+
+    test('kills "a commit after the merge pushed", "the tip guard always passes": a commit landed on the trunk between the merge and go keeps the closure local', () => {
+        const r = originLab();
+        const mergeSha = mergeInto(r);
+        const other = commitFiles(r.l, r.repo, 'docs: add prompt P-2026-09-27-1100', { 'docs/prompts/claude_2026-09-27_1100_prompt_next.md': lanePrompt('P-2026-09-27-1100', 'da eseguire') });
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(other);
+        expect(g.stdout).toContain(`push: none: the closure of a direct merge pushes only over the tip the merge left, ${short(mergeSha)}; it sits on ${short(other)}`);
+        expect(remoteTip(r, 'trunk')).toBe(mergeSha);
+        expect(result(r.l).closurePush).toBeUndefined();
+        expect(pushRecord(r.l)).toEqual([]);
+    });
+
+    test('kills "a failed merge push never closed", "a failed merge push not pushed at go": a merge whose own push failed is resolved, closed, and go pushes the receiving branch', () => {
+        const r = originLab();
+        gitIn(r.l, r.repo, ['remote', 'set-url', 'origin', join(r.l.root, 'nowhere.git')]);
+        const mergeSha = mergeInto(r);
+        const res = result(r.l);
+        expect(res.outcome).toBe('blocked');
+        expect(res.push.state).toBe('failed');
+        expect(res.gates.every((x: { ok: boolean }) => x.ok)).toBe(true);
+        gitIn(r.l, r.repo, ['remote', 'set-url', 'origin', r.origin]);
+        expect(laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]).stderr).toContain('no closure over it');
+        expect(laneRun(r.l, ['resolve', NEW_ID, '--why', 'origin was unreachable', '--by', 'chat']).status).toBe(0);
+        expect(remoteTip(r, 'trunk')).toBe(r.trunkTip);
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        const closure = gitIn(r.l, r.repo, ['rev-parse', 'HEAD']);
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(mergeSha);
+        expect(g.stdout).toContain(`push: pushed trunk ${closure}`);
+        expect(remoteTip(r, 'trunk')).toBe(closure);
+        expect(pushRecord(r.l).map((x: { path: string }) => x.path)).toEqual(['go-direct']);
+    });
+});
+
 // ── chain ────────────────────────────────────────────────────────────────────
 
 const A = 'P-2026-09-27-0301';

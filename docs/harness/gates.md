@@ -297,6 +297,15 @@ Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/_
   resolve (vitest the one red gate, never from a session; no cap since RC-71), so the push carries the
   closure commit; the record logs it as `go-resolved`. Without `resolved.txt` the refusal `no closure over
   it` is unchanged.
+- **Push of the closure of a green direct merge (RC-72, P-2026-12-16-1120).** After the closure commit of a
+  direct merge whose gates were all green, `go` pushes the receiving branch alone (the merged branch is not
+  pushed again), through the same `closurePush` as the resolved closure, on the plan of `direct.json`
+  (`PUSH_POLICY`, `--no-push`), never from a session. It pushes only when the closure sits on the tip the
+  worker left, the merge commit or its rotation commit; a commit landed after the merge keeps the closure
+  local, with `push: none: the closure of a direct merge pushes only over the tip the merge left, ...`. The
+  record logs it as `go-direct`; `push.txt` and `result.json` `closurePush` hold the outcome, the merge's own
+  `push` is kept. A merge whose own push failed (blocked, every gate green) is closed after `resolve` and takes
+  the same push; a merge whose push the plan refused is closed and pushes nothing.
 
 ## Before-suite cache (RC-63, P-2026-12-15-1530)
 
