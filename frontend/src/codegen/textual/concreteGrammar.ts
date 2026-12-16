@@ -782,6 +782,8 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             return { t: 'seq', items: [...prefix, { t: 'alt', alts: [nameAssign, block([])] }] };
         }
         if (r.named && sh.nameKeyword === undefined) head.push(sh.nameRequired ? nameAssign : { t: 'opt', feat: 'name', ...derive, item: nameAssign });
+        // P-2026-12-13-1650: a call's name keyword part goes in the head, `"A" ["called" name=NAME] "(" ... ")"`.
+        if (sh.call && r.named && sh.nameKeyword !== undefined) head.push({ t: 'opt', feat: 'name', ...derive, item: { t: 'seq', items: [{ t: 'kw', text: sh.nameKeyword, src: { k: 'nameKeyword', cls: r.cls } }, nameAssign] } });
         if (sh.call) {
             // C1d: `Word(32)`, the arguments in declaration order, every one mandatory and single-valued (shapes).
             const args = r.features.flatMap((f, i): GrammarNode[] => [

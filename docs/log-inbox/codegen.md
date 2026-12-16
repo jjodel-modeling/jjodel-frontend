@@ -638,3 +638,29 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: No conflict, as merge-tree measured. parseRows: 1071 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 72 files, 2227 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The prompt put the 1345 merge on the trunk side: it is below the base 674084bb4; the trunk side took stacked-edges, harness-cost-reanalysis and harness-trunk-lock. Rollback tag pre-ebnf-rename-jjsem.
 **Prompt document name**: 2026-12-15 15:25
+
+## 2026-12-13 — fix(codegen): a call class with a name keyword keeps its name (P-2026-12-13-1650)
+**Prompt**: `claude_2026-12-13_1650_prompt_forward_ebnf_call_name.md`: `layout: 'call'` with a name keyword printed `"A" "(" ")"`, the name lost; reproduce, find the cause, fix it; hard stop on the print if no rule decides it.
+**Files touched**: `callNameKeyword.test.ts` (`4122b8931`), `concreteGrammar.ts` (`beeb249a8`), `docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md` (`d4611a68d`); this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause in concreteGrammar.ts, not ebnfInverse.ts: the call branch returned before the name part. Hard stop, option A chosen (name part in the head), DOVE widened to concreteGrammar.ts by the ACK before the edit. Model text changes: A(3) becomes A called foo(3). 17 files alone before/after, same counts; requiredParts one load timeout, 21/21 alone; requiredRepeats 4 red on node 22 both sides, 27/27 on node 26. Seeds 115/135 not run here.
+**Prompt document name**: 2026-12-13 16:50
+
+## 2026-12-16 — merge: forward-ebnf-call-name takes alfonso-frontend-jjtl (P-2026-12-16-1621)
+**Prompt**: `claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`: bring the trunk at `3c1917233` into `forward-ebnf-call-name`, one merge commit `--no-ff` (RC-14), union on the log inboxes, gates, hard stop for the GO.
+**Files touched**: merge commit `d39688ecf` (parents `a8d960b7c`, `3c1917233`), union resolution of `docs/log-inbox/codegen.md`; this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 1 conflict, codegen.md, both sides append-only: trunk file then branch entry. Probes: 49 rows, 78 headings once; R-OPS-66 0. Gates: addonly, typecheck, typecheck:scripts, check:scripts PASS; hooks 1142/1142 = trunk; build built. Vitest 758 files, 18981 tests, 9 red: the trunk tip's 7 (requiredRepeats 5, dcnToEsm 2) plus 2 timeouts under load (cascade, lowerBound), green alone. check:docs 4/5, Check B red only on files equal to the trunk tip. GO by the chat.
+**Prompt document name**: 2026-12-16 16:21
