@@ -79,7 +79,7 @@ No `lint` script: ESLint is not installed, so do not run it. No coverage script.
 
 ## What `lane-run` records and injects (AM-5, AM-7)
 
-- `~/.jjodel-lanes/<Prompt-ID>/runs.jsonl`, one JSON line per launch, appended at launch: `at`, `kind` (`start`, `resume`, `merge`, `chain`), `session` (null at a start), `tier`, `requestedModel` (the settings pin for heavy, the light model for light, null for a resume), `effort`, `reason`, `injectedBytes` (starts only), `logFrom` (the byte offset of the run in `log.jsonl`), `errFrom` (its byte offset in `stderr.log`), and `compact` (the RC-65 profile the launch passed, absent when off).
+- `~/.jjodel-lanes/<Prompt-ID>/runs.jsonl`, one JSON line per launch, appended at launch: `at`, `kind` (`start`, `resume`, `merge`, `chain`), `session` (null at a start), `tier`, `requestedModel` (the settings pin for heavy, the light model for light, null for a resume), `effort`, `reason`, `injectedBytes` (starts only), `logFrom` (the byte offset of the run in `log.jsonl`), `errFrom` (its byte offset in `stderr.log`), `compact` (the RC-65 profile the launch passed, absent when off), and `findings` (starts in a worktree with `docs/discovery/index/`, merges excepted: `{ injected, bytes, withheld }`, RC-70).
 - `lane-run status <id>` (and `--all`, each lane once) completes the last line after the run exits, written back once: `effectiveModel` (the first `init` event of the run), `outcome` (`done`, `hard-stop`, `question`, `blocked`, `unparsed`, `none`) and `exit`. A lane without the file prints `runs: none`; `tier.txt` is unchanged.
 - `lane-run status` reads the `Outcome:` line of the latest run only, from the `logFrom` of the last `runs.jsonl` line (issue #181): an exited latest run without one prints `limit` when its last `result` event or its `stderr.log` tail (from `errFrom`) carries the usage-limit message, `died` on any other non-zero exit, else `none`.
 - `~/.jjodel-lanes/<Prompt-ID>/engine.txt`, rewritten at every launch (P-2026-12-13-1301): the node engine of the lane, `node vX.Y.Z (<path>)`, with `; --engine override, .nvmrc <declared>` after an override. `start`, `resume`, `handoff`, `go`, `merge`, `probe`, `chain` and the two workers run under the major of the tree's `.nvmrc`, looked up in the nvm versions (`$NVM_DIR`, else `~/.nvm`, newest first), then Homebrew's `node@<major>` and `node` (`/opt/homebrew`, `/usr/local`), then the PATH; a lane-run on another major re-execs under it once and refuses (exit 2) when none is installed; `--engine <path>` overrides the lookup. Each such command prints one line `engine: node vX.Y.Z (<path>)` (the workers excepted), puts the engine's directory first on every child's PATH (sessions, workers, gates) and hands it to descendants in `LANE_RUN_ENGINE`; `status <id>` shows `engine:`. The other commands (`status`, `wait`, `monitor`, `track`, `ticket`, `objective`, `resolve`) launch no session and no gate: they run on the node that starts them and refuse `--engine`.
@@ -284,6 +284,13 @@ Amends RC-56 (the lock) and RC-57 (the push). Tests in `frontend/scripts/hooks/_
   `resolve` or `go`, Prompt-ID, state, refs). Past ten, or with the record unreadable, neither path pushes and
   the line says a decision row decides (the shape of RC-59's tier trial). Inside a Claude Code session
   (`CLAUDECODE=1` or `JJODEL_LANE_LOG`) neither pushes (RC-19).
+- **Closure after a resolve (RC-70, P-2026-12-16-0100).** `go` on a direct merge that exited blocked, whose merge
+  commit stands and that holds `resolved.txt`, makes the closure commit all the same: the Status gains
+  ` · resolved: <the line of resolved.txt>` before the smoke, the entry reads `Regressions: unknown.` and its
+  Notes open with `Blocked (red: <gates>), resolved: <line>.`. After the commit it pushes under the rule of
+  resolve (vitest the one red gate, never from a session, never past the trial), so the push carries the
+  closure commit; the trial records it as `go-resolved`. Without `resolved.txt` the refusal `no closure over
+  it` is unchanged.
 
 ## Before-suite cache (RC-63, P-2026-12-15-1530)
 
@@ -367,10 +374,13 @@ Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
 ## Compact profile (RC-65, P-2026-12-15-1645)
 
 - **Off by default, one machine, not versioned.** `~/.jjodel-lanes/compact.json` (`<lanes root>/compact.json`)
-  holds `disableSynced` (synced plugin names, `lane` refused) and `batchReads` (boolean). The first adds
-  `--settings {"enabledPlugins":{"<name>@synced":false}}`, the second one `--append-system-prompt` sentence, to
-  the four Claude launches: start, resume, the fresh continuation and the fresh Phase 2. Any other key or shape
-  makes the file invalid: one `lane-run: ignoring <file>: ...` line on stderr and the original arguments.
+  holds `disableSynced` (synced plugin names, `lane` refused), `batchReads` (boolean) and, from RC-70,
+  `disableConnectors` (boolean). The first adds `--settings {"enabledPlugins":{"<name>@synced":false}}`, the
+  second one `--append-system-prompt` sentence, the third `"disableClaudeAiConnectors": true` to the same
+  `--settings` object (alone when `disableSynced` is empty or absent), to the four Claude launches: start,
+  resume, the fresh continuation and the fresh Phase 2. The lane's `compact` carries `disableConnectors` only
+  when true, so a file without it records what it recorded before. Any other key or shape makes the file
+  invalid: one `lane-run: ignoring <file>: ...` line on stderr and the original arguments.
 - **Sticky per lane.** `start`, merge sessions included, reads the file. `resume`, `go`, `resume --fresh`,
   `after-exit` and the fresh Phase 2 inherit the `compact` of the lane's last `runs.jsonl` line; none there
   means none now. Creating or editing the file never changes a lane already started, so a resumed session keeps
@@ -382,6 +392,26 @@ Tests in `frontend/scripts/hooks/__tests__/laneRunSuiteCache.test.ts`.
 - **Measured** by the chat on 2026-12-15, Claude Code 2.1.326, `bypassPermissions`, one session each way, both
   options on: skills 63 to 40, MCP servers 5 to 0, first context 45 113 to 41 959 tokens; the project hooks still
   fire (`bash-guard` denied a `git push --dry-run` in both). A check, not a rate.
+- **Connectors measured** (RC-70) on 2026-12-16 with a throwaway `claude -p` in a temporary directory and
+  `lane-run`'s flags, one run each way: first-call context 31 933 tokens without the key, 25 897 with
+  `disableClaudeAiConnectors` (-6 036), the claude.ai servers gone from the init event. A check, not a rate.
+
+## Findings injection and the tier rule (RC-70, P-2026-12-16-0100)
+
+- **What selects a finding** (amends RC-58). A finding of `npm run findings`, verified or stale, is injected
+  in `## Findings in scope` only when one of its `rests_on` or `depends_on` paths is named in the prompt's DOVE
+  or `## RIFERIMENTI`, as a path or as a directory that contains it. A sentence that forbids (opening on No,
+  Not, Nothing, Never or Do not, with no except, but, unless or apart from) selects nothing, nor does a whole
+  tree: a directory of at most two segments (`docs/`, `frontend/src/`, `docs/harness/`). The rest of the prompt
+  selects nothing.
+- **The cap.** The block holds at most 4 000 bytes (`CACHE_CAP`): findings ordered by their report's
+  Prompt-ID, most recent first, kept while the block and one line `left out by the 4000-byte cap, older
+  reports: <ids>` fit. `start` prints `findings: N injected, B bytes[, M left out by the 4000-byte cap]`;
+  `cache-check.json` and the sampled check (1 in 4) see only the kept findings. Never skip Phase 1, unchanged.
+- **The tier rule reads writes** (amends RC-32). `tierRule` counts the paths the DOVE writes (`doveWrites`),
+  not those it mentions: a sentence that opens on a prohibition as above, or on «Read» without a write verb,
+  writes nothing. Any other sentence counts as a write, so heavy stays the answer when in doubt. The RC-45
+  draw eligibility keeps reading every DOVE path.
 
 ## Rule triggers (B4, P-2026-10-18-1420)
 

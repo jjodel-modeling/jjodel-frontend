@@ -218,8 +218,12 @@ interface Lab {
     env: Record<string, string>;
 }
 
+const PROMPT_HEAD = `# Prompt: a lane\n\nPrompt-ID: ${ID}\nChat: C-2026-12-13-1850\nLane: fast\nStatus: da eseguire\n\n`;
+// P-2026-12-16-0100: the findings follow DOVE and RIFERIMENTI, so the fixture names a.ts in DOVE.
+const PROMPT = PROMPT_HEAD + '## COSA\n\nFix the constant.\n\n## DOVE\n\n`frontend/src/a.ts`.\n';
+
 /** A HOME, a worktree repo whose index holds F1 (verified on a.ts), and a fake claude on the PATH. */
-function lab(withIndex = true): Lab {
+function lab(withIndex = true, prompt = PROMPT): Lab {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'lane-cache-')));
     dirs.push(root);
     const home = join(root, 'home');
@@ -233,7 +237,7 @@ function lab(withIndex = true): Lab {
         put(worktree, 'docs/discovery/discovery_2026-12-13_l.md', report([finding(worktree, 1), finding(worktree, 2, { kind: 'inferred' })]));
         expect(checkReport(worktree, 'docs/discovery/discovery_2026-12-13_l.md', true).errors).toEqual([]);
     }
-    put(worktree, 'prompt.md', `# Prompt: a lane\n\nPrompt-ID: ${ID}\nChat: C-2026-12-13-1850\nLane: fast\nStatus: da eseguire\n\n## COSA\n\nFix \`frontend/src/a.ts\`.\n`);
+    put(worktree, 'prompt.md', prompt);
     return { home, worktree, state, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_STATE: state, FAKE_SESSION: SESSION, LANE_RUN_LOADAVG: '0' } };
 }
 
@@ -341,5 +345,80 @@ describe('lane-run cache-check', () => {
         const l = lab();
         started(l, 'never');
         expect(laneRun(l, ['cache-check', ID]).stderr).toContain('was not drawn');
+    });
+});
+
+// P-2026-12-16-0100 (amends RC-58): a finding is injected only when DOVE or RIFERIMENTI name one of
+// its paths, as the file or a directory that contains it, outside a prohibition and narrower than a
+// whole tree; the block is capped at 4000 bytes, most recent reports first, the rest named in one line.
+describe('lane-run start: the scope and the cap of the findings block (P-2026-12-16-0100)', () => {
+    const runs = (l: Lab) => readFileSync(join(laneDir(l), 'runs.jsonl'), 'utf8').trim().split('\n').map((x) => JSON.parse(x));
+    const ids = (text: string) => [...text.matchAll(/^- (?:\*\*)?(P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+)/gm)].map((m) => m[1]);
+    // The lane's input as lane-run kept it (input-1.md): the findings block, up to the closing line.
+    function blockOf(l: Lab): string {
+        const text = readFileSync(join(laneDir(l), 'input-1.md'), 'utf8');
+        const at = text.indexOf(INJECT_HEADING);
+        if (at === -1) return '';
+        const end = text.indexOf('\n---\n', at);
+        return text.slice(at, end === -1 ? text.length : end + 1);
+    }
+
+    test('kills "the whole text still selects": a path named only in COSA injects nothing', () => {
+        const l = lab(true, PROMPT_HEAD + '## COSA\n\nFix `frontend/src/a.ts`.\n\n## DOVE\n\n`docs/notes.md`.\n');
+        const r = started(l, 'never');
+        expect(ids(blockOf(l))).toEqual([]);
+        expect(r.stdout).toContain('cache: 0 verified, 0 stale');
+        expect(runs(l)[0].findings).toEqual({ injected: 0, bytes: expect.any(Number), withheld: 0 });
+    });
+
+    test('kills "a prohibition selects", "a whole tree selects": `frontend/src/` and a path after «Nothing under» or «No edit to» inject nothing', () => {
+        for (const dove of ['`docs/notes.md`; nothing under `frontend/src/`.', '`docs/notes.md`. No edit to `frontend/src/a.ts` or `frontend/src/b.ts`.', 'Anything in `frontend/src/`.']) {
+            const l = lab(true, PROMPT_HEAD + '## COSA\n\nx\n\n## DOVE\n\n' + dove + '\n');
+            started(l, 'never');
+            expect(ids(blockOf(l)), dove).toEqual([]);
+        }
+    });
+
+    test('kills "RIFERIMENTI ignored", "a directory narrower than a tree ignored": RIFERIMENTI naming b.ts, or DOVE naming frontend/src/lib/, selects', () => {
+        const a = lab(true, PROMPT_HEAD + '## COSA\n\nx\n\n## DOVE\n\n`docs/notes.md`.\n\n## RIFERIMENTI\n\n`frontend/src/b.ts`.\n');
+        started(a, 'never');
+        expect(ids(blockOf(a))).toEqual(['P-2026-12-13-1856#F1']);
+        const b = lab(false, PROMPT_HEAD + '## COSA\n\nx\n\n## DOVE\n\nTests under `frontend/src/lib/`.\n');
+        put(b.worktree, 'frontend/src/lib/c.ts', 'export const c = 3;\n');
+        const c = { path: 'frontend/src/lib/c.ts', blob: blob(b.worktree, 'frontend/src/lib/c.ts') };
+        put(b.worktree, 'docs/discovery/discovery_2026-12-14_c.md', report([finding(b.worktree, 1, { id: 'P-2026-12-14-0900#F1', rests_on: [{ ...c, lines: '1' }], depends_on: [c] })]));
+        expect(checkReport(b.worktree, 'docs/discovery/discovery_2026-12-14_c.md', true).errors).toEqual([]);
+        started(b, 'never');
+        expect(ids(blockOf(b))).toEqual(['P-2026-12-14-0900#F1']);
+    });
+
+    test('kills "no cap", "the cap keeps the oldest", "what was left out not named", "the counts not recorded": 4000 bytes at most, newest reports first, one line for the rest', () => {
+        const l = lab(false);
+        const long = 'a is one, read on the file at the blob the report read, '.repeat(3);
+        for (let day = 10; day <= 19; day++) {
+            const fs = [1, 2, 3].map((n) => finding(l.worktree, n, { id: `P-2026-11-${day}-1200#F${n}`, hypothesis: long }));
+            put(l.worktree, `docs/discovery/discovery_2026-11-${day}_r.md`, report(fs));
+            expect(checkReport(l.worktree, `docs/discovery/discovery_2026-11-${day}_r.md`, true).errors).toEqual([]);
+        }
+        const r = started(l, 'never');
+        const block = blockOf(l);
+        expect(Buffer.byteLength(block)).toBeLessThanOrEqual(4000);
+        const kept = ids(block);
+        expect(kept.length).toBeGreaterThan(0);
+        expect(kept.length).toBeLessThan(30);
+        expect(kept).toContain('P-2026-11-19-1200#F3');
+        const oldestKept = kept.map((x) => x.slice(0, 17)).sort()[0];
+        const line = block.split('\n').find((x) => x.startsWith('left out by the 4000-byte cap, older reports: '))!;
+        const out = line.split(': ')[1].split(', ');
+        expect(out).toHaveLength(30 - kept.length);
+        expect(out.every((x) => x.slice(0, 17) <= oldestKept)).toBe(true);
+        expect(out).toContain('P-2026-11-10-1200#F1');
+        expect(block).toContain('### Verified (' + kept.length + ')');
+        expect(r.stdout).toContain('findings: ' + kept.length + ' injected, ');
+        expect(r.stdout).toContain(', ' + out.length + ' left out by the 4000-byte cap');
+        const rec = runs(l)[0].findings;
+        expect([rec.injected, rec.withheld]).toEqual([kept.length, out.length]);
+        expect(Math.abs(rec.bytes - Buffer.byteLength(block))).toBeLessThanOrEqual(1);
+        expect(checkJson(l).verified).toEqual(kept);
     });
 });

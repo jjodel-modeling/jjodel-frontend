@@ -571,3 +571,31 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: governance docs, skills and register checks only; gates green on the merged trunk, port 3001 up
 **Notes**: Zero conflicts, no union; merge tree `6879d8be2` equal to the merge-tree measurement. Probes all once (RC-69 and the three harness headings), RC-70 none. `dcnToEsm.test.ts` was red on the trunk tip only (15 s timeouts at load ~8), green after the merge. Lane board untouched, no restart.
 **Prompt document name**: 2026-12-16 01:22
+
+## 2026-12-16 — feat: connectors off in the compact profile, narrower findings injection, tier reads writes, resolved closure
+**Prompt**: P-2026-12-16-0100: `disableConnectors` key in the RC-65 profile; findings injection selected by DOVE/RIFERIMENTI paths and capped at 4000 bytes; `tierRule` ignores paths named in prohibitions; `go` closes a resolved direct merge; RC-70; docs.
+**Files touched**: 4b375b8ae `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunRouting.test.ts`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/gates/__tests__/findings-index.test.ts`; docs commit: `docs/decisions.md` (RC-70), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 9 files over two commits (RC-11). Scope: the cache tests live in `scripts/gates/__tests__/findings-index.test.ts`, not under hooks/. 21/21 mutants killed; scripts tests 52 files, 1612 tests green. Throwaway `claude -p`, first-call context 31 933 -> 25 897 tokens with the key. One context-ceiling continuation (handoff in the lane folder). RC-70 because RC-69 is taken on `harness-fixed-prefix`.
+**Prompt document name**: 2026-12-16 01:00
+
+**Ticket** (check:docs red at the tip): Check B fails on e81a8acab before this lane with 12 errors, none in this lane's files: 4 in `docs/claude-code-log.md` (two 2026-12-04 entries without Corregge/Causa), 6 in `docs/log-inbox/maintenance.md`, 2 in `docs/log-inbox/simulation.md`; measured in a temporary worktree of the tip, same count after this lane.
+
+## 2026-12-16 — merge: harness-connectors-scope takes alfonso-frontend-jjtl (P-2026-12-16-0150)
+**Prompt**: `claude_2026-12-16_0150_prompt_harness-connectors-scope_take_trunk.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 01:50): `alfonso-frontend-jjtl` at `ed5615d97` into `harness-connectors-scope`, merge base `176a9a46e`, 14 commits on the trunk side, 3 on the branch side plus this prompt (RC-14).
+**Files touched**: merge `1ceeb040a`: 27 files from the trunk side (root and nested `CLAUDE.md`/`AGENTS.md`, `docs/PROTOCOL.md`, `docs/decisions.md`, `docs/CODEBASE-MAP.md`, `docs/harness/*`, `docs/lir/README.md`, the fixed-prefix discovery report and its index, `docs/log-inbox/harness.md`, three trunk prompts, two skills, `check-docs.ts` and its test); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1ceeb040a`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest full scope (trunk brings `frontend/src/**/CLAUDE.md`) 18917 tests in 756 files as stated (trunk tip 18905 + 12 of the branch), red `requiredRepeats.test.ts` (inherited, red on both tips) and `dcnToEsm.test.ts` (2 timeouts at load 23, alone 26/26; accepted at the GO); hooks 1132 (trunk 1124 + 8); build exit 0; check:docs inherited B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; gates green on the merged branch tree, dcnToEsm timeouts under load pass alone 26/26
+**Notes**: Union: `docs/decisions.md` RC-69 (trunk) then RC-70 (branch); `docs/log-inbox/harness.md` the trunk's four entries, then the branch's one with its Ticket paragraph. Probes all once, RC-71 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (trunk P9 and P12, branch P16). Trunk tip also had `cascade.test.ts` red.
+**Prompt document name**: 2026-12-16 01:50

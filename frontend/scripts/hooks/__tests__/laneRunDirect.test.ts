@@ -775,6 +775,45 @@ describe('lane-run go on a direct merge', { timeout: 60000 }, () => {
         expect(calls(m.l)).toEqual([]);
     });
 
+    // P-2026-12-16-0100 (amends RC-62): a blocked merge with resolved.txt is closed by go.
+    test('kills "go over a resolved merge refused", "the resolve not in the Status", "the resolve not in the entry", "a resolved closure pushes any red": go closes a blocked merge once resolved, and pushes only after a vitest-only red', () => {
+        const r = repoLab();
+        expect(directMerge(r, { FAKE_RED: 'build' }).status).toBe(0);
+        expect(waitFor(join(laneDir(r.l), 'exit.txt'))).toBe(true);
+        const mergeSha = gitIn(r.l, r.repo, ['rev-parse', 'HEAD']);
+        expect(laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]).stderr).toContain('no closure over it');
+        const res = laneRun(r.l, ['resolve', NEW_ID, '--why', 'build red, fixed on the trunk', '--by', 'chat']);
+        expect(res.status, res.stderr).toBe(0);
+        const line = readFileSync(join(laneDir(r.l), 'resolved.txt'), 'utf8').trim();
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        expect(g.stdout).toContain('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: build');
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(mergeSha);
+        const prompt = readFileSync(join(r.repo, MERGE_FILE), 'utf8');
+        expect(prompt.split('\n').filter((x) => x.startsWith('Status:'))).toEqual([
+            `Status: eseguito 2026-09-27 · lane merge · ${short(mergeSha)} · resolved: ${line} · verifica visiva passata 2026-09-27 (${SMOKE})`,
+        ]);
+        const e = lastEntry(readFileSync(join(r.repo, 'docs/log-inbox/lane.md'), 'utf8'));
+        expect(lintEntry(e, new Set()).findings).toEqual([]);
+        expect(e.text).toContain('**Regressions**: unknown.');
+        expect(e.text).toContain('Blocked (red: build), resolved: ' + line);
+        expect(result(r.l).closure).toBe(gitIn(r.l, r.repo, ['rev-parse', 'HEAD']));
+        expect(laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]).stderr).toContain('already closed');
+
+        // vitest the one red gate: the closure takes the push path of RC-62 (here: no origin, and a session refuses).
+        for (const [env, expected] of [[{}, 'push: skipped: no remote origin'], [{ CLAUDECODE: '1' }, 'push: refused (exit 2): lane-run runs inside a Claude Code session']] as const) {
+            const v = repoLab({ failedTest: true });
+            expect(directMerge(v).status).toBe(0);
+            expect(waitFor(join(laneDir(v.l), 'exit.txt'))).toBe(true);
+            expect(result(v.l).gates.filter((x: { ok: boolean }) => !x.ok).map((x: { name: string }) => x.name)).toEqual(['vitest']);
+            expect(laneRun(v.l, ['resolve', NEW_ID, '--why', 'vitest red under load']).status).toBe(0);
+            const c = laneRun(v.l, ['go', NEW_ID, '--smoke', SMOKE], { env });
+            expect(c.status, c.stderr).toBe(0);
+            expect(c.stdout).toContain(expected);
+            expect(result(v.l).push.state).toBe(Object.keys(env).length ? 'refused' : 'skipped');
+        }
+    });
+
     test('kills "the take-trunk closure flips nothing", "the take-trunk Status names the wrong lane", "no warning before the closure", "the warning after it": a direct trunk-into merge warns while its prompt reads da eseguire, and go flips it in the branch worktree', () => {
         const r = repoLab();
         const out = laneRun(r.l, ['merge', '--trunk-into', 'feat', '--from', 'trunk', '--direct'], { cwd: r.wt });

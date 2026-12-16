@@ -175,6 +175,15 @@
  *                the P9 entry, generated from git and result.json, to the one
  *                inbox the branch adds headings to (--front <name> when it
  *                writes several); refused on a blocked merge and on a second go.
+ *                A blocked merge whose commit stands and that holds resolved.txt
+ *                is closed all the same (P-2026-12-16-0100, amending RC-62): the
+ *                Status carries ` · resolved: <the line of resolved.txt>`, the
+ *                entry reads `Regressions: unknown.` and its Notes open with the
+ *                red gates and the resolution; after the closure commit go pushes
+ *                as resolve would (vitest the one red gate, never from a session,
+ *                never past the trial), records the trial as `go-resolved`, and
+ *                writes push.txt and result.json `push`; any other red prints
+ *                `push: none: ...`. Without resolved.txt the refusal is unchanged.
  *                On a merge lane that ran as a session (merge.json of merge
  *                --launch, else a prompt titled `# Prompt: merge X into Y` or `X
  *                takes the trunk` with `Lane: full (merge`), go plans the push now
@@ -502,8 +511,17 @@
  *                report docs/discovery/discovery_2026-12-13_discovery_cache.md
  *                §6.5). start injects a third block, `## Findings in scope`,
  *                when the worktree has docs/discovery/index/: the findings of
- *                npm run findings whose paths the prompt's DOVE or text names,
- *                verified (reusable, every blob equal) or stale. One start in
+ *                npm run findings, verified (reusable, every blob equal) or
+ *                stale, one of whose rests_on or depends_on paths the prompt's
+ *                DOVE or RIFERIMENTI names, as a path or as a directory that
+ *                contains it (P-2026-12-16-0100, amending RC-58): a sentence
+ *                that forbids (No, Not, Nothing, Never, Do not, without an
+ *                except) selects nothing, nor does a whole tree (a directory of
+ *                at most two segments, `docs/`, `frontend/src/`). The block is capped at
+ *                CACHE_CAP (4000) bytes, most recent reports first, what is left
+ *                out named in one line; start prints `findings: N injected, B
+ *                bytes[, M left out ...]` and runs.jsonl records `findings:
+ *                {injected, bytes, withheld}`. One start in
  *                4 with verified findings is drawn (LANE_RUN_CACHE_DRAW=
  *                always|never fixes it): the block is withheld and kept in
  *                cache-check.json, pending; an undrawn start records it as
@@ -550,6 +568,11 @@
  * (0 draws, conflict merges start with `start`), and board/tier-trial.json is
  * no longer written. DOVE is the `## DOVE` section, or
  * without one every paragraph that opens with `DOVE:` or `DOVE.` (bold or not).
+ * The tier rule reads the paths the DOVE writes, not those it mentions
+ * (doveWrites, P-2026-12-16-0100, amending RC-32): a sentence that opens on No,
+ * Not, Nothing, Never or Do not without an except/but/unless, or on Read without
+ * a write verb, writes nothing; any other sentence counts as a write (heavy when
+ * in doubt). The draw eligibility and the findings injection read doveTargets.
  * The draw (RC-45, P-2026-10-10-1757): a lane is eligible when the rule does not
  * force heavy, its Lane word is `fast`, its DOVE names a path outside docs/, and
  * the window is open (fewer than 40 lines in ~/.jjodel-lanes/rc45-draws.jsonl,
@@ -595,7 +618,11 @@
  * Compact profile (RC-65), off by default, one machine, not versioned:
  * ~/.jjodel-lanes/compact.json holds `disableSynced` (synced plugin names,
  * `lane` refused), passed as `--settings {"enabledPlugins":{"<name>@synced":
- * false}}`, and `batchReads` (boolean), one `--append-system-prompt` sentence,
+ * false}}`, `batchReads` (boolean), one `--append-system-prompt` sentence, and
+ * `disableConnectors` (boolean, P-2026-12-16-0100), which adds
+ * `"disableClaudeAiConnectors": true` to the same --settings object (the only
+ * key there when disableSynced is empty); the lane's `compact` carries it only
+ * when true. Any other key makes the file invalid. All three apply
  * on the four Claude launches. Sticky per lane: start (merge sessions
  * included) takes the file's profile; resume, go, resume --fresh, after-exit
  * and the fresh Phase 2 inherit the `compact` of the lane's last runs.jsonl
@@ -1188,6 +1215,30 @@ function doveTargets(dove) {
         .filter((p) => !p.includes('_tmp_'));
 }
 
+// A sentence of DOVE that only forbids or only reads (P-2026-12-16-0100): it opens on «No» («No
+// edit to»), «Not», «Nothing», «Never» or «Do not», and carries no «except», «but» or
+// «unless» that could turn part of it into a write; or it opens on «Read» and names no write verb.
+const DOVE_FORBIDS = /^\W*(?:no|not|nothing|never|do not|don't)\b/i;
+const DOVE_EXCEPT = /\b(?:except|but|unless|apart from)\b/i;
+const DOVE_READS = /^\W*read(?:-only)?\b/i;
+const DOVE_WRITE_VERB = /\b(?:write|writes|edit|edits|change|changes|create|creates|add|adds|modify|modifies|update|updates|delete|deletes|move|moves|commit|commits)\b/i;
+
+/**
+ * The paths DOVE writes, not the ones it mentions (P-2026-12-16-0100): doveTargets minus a path
+ * named only in sentences that forbid or read it. A sentence the rule cannot tell counts as a
+ * write, so the reading stays heavy when in doubt.
+ */
+function doveWrites(dove) {
+    const sentences = dove.replace(/\s+/g, ' ').split(/(?<=[.;])\s+/);
+    const writes = new Set();
+    for (const s of sentences) {
+        const t = s.trim();
+        if ((DOVE_FORBIDS.test(t) && !DOVE_EXCEPT.test(t)) || (DOVE_READS.test(t) && !DOVE_WRITE_VERB.test(t))) continue;
+        for (const p of doveTargets(s)) writes.add(p);
+    }
+    return doveTargets(dove).filter((p) => writes.has(p));
+}
+
 /**
  * The rule of RC-32: the tier a prompt runs, whether the rule forces it, and
  * why, with the model and the effort of that tier (withRouting; chooseTier and
@@ -1202,7 +1253,7 @@ function doveTargets(dove) {
 function tierRule(text, ctx) {
     const { header, dove } = promptParts(text);
     const lane = (/^Lane:\s*([A-Za-z-]+)/m.exec(header) || [])[1] || '';
-    const targets = dove === null ? [] : doveTargets(dove);
+    const targets = dove === null ? [] : doveWrites(dove);
     const docsOnly = targets.length > 0 && targets.every((p) => p.startsWith('docs/'));
     const forced = (reason) => withRouting({ tier: 'heavy', forced: true, reason }, text, ctx);
     if (ctx.goahead) return forced('--critical-zone-goahead');
@@ -1573,19 +1624,24 @@ function completeRun(f) {
 }
 
 // Opt in per machine with <lanesRoot>/compact.json (RC-65). Only synced plugin
-// names and one boolean are accepted, never arbitrary settings or prompts.
-const COMPACT_KEYS = ['batchReads', 'disableSynced'];
+// names and two booleans are accepted, never arbitrary settings or prompts.
+const COMPACT_KEYS = ['batchReads', 'disableConnectors', 'disableSynced'];
 
-/** A compact profile checked and normalised; throws on anything else. Null when it asks for nothing. */
+/**
+ * A compact profile checked and normalised; throws on anything else. Null when it asks for nothing.
+ * `disableConnectors` (P-2026-12-16-0100) is recorded only when true, so a profile without it keeps
+ * the shape of before.
+ */
 function compactShape(profile) {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('expected an object');
-    const { disableSynced = [], batchReads = false } = profile;
-    if (typeof batchReads !== 'boolean' || !Array.isArray(disableSynced) || disableSynced.length > 64 ||
+    const { disableSynced = [], batchReads = false, disableConnectors = false } = profile;
+    if (typeof batchReads !== 'boolean' || typeof disableConnectors !== 'boolean' || !Array.isArray(disableSynced) || disableSynced.length > 64 ||
         !disableSynced.every((x) => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(x) && x !== 'lane') ||
         Object.keys(profile).some((k) => !COMPACT_KEYS.includes(k))) {
-        throw new Error('expected disableSynced (plugin names excluding lane) and/or batchReads (boolean)');
+        throw new Error('expected disableSynced (plugin names excluding lane), batchReads (boolean) and/or disableConnectors (boolean)');
     }
-    return disableSynced.length || batchReads ? { disableSynced: [...new Set(disableSynced)], batchReads } : null;
+    if (!disableSynced.length && !batchReads && !disableConnectors) return null;
+    return { disableSynced: [...new Set(disableSynced)], batchReads, ...(disableConnectors ? { disableConnectors: true } : {}) };
 }
 
 // The machine switch, read once per invocation: the profile of compact.json, or null when the
@@ -1627,10 +1683,11 @@ function laneCompact(f, how) {
 function claudeFlags(profile) {
     if (!profile) return FLAGS;
     const flags = [...FLAGS];
-    if (profile.disableSynced.length) {
-        const enabledPlugins = Object.fromEntries(profile.disableSynced.map((name) => [name + '@synced', false]));
-        flags.push('--settings', JSON.stringify({ enabledPlugins }));
-    }
+    const settings = {};
+    if (profile.disableSynced.length) settings.enabledPlugins = Object.fromEntries(profile.disableSynced.map((name) => [name + '@synced', false]));
+    // The claude.ai connectors block (report of P-2026-12-15-2345 §5): about 6.2k tokens re-sent by every call.
+    if (profile.disableConnectors) settings.disableClaudeAiConnectors = true;
+    if (Object.keys(settings).length) flags.push('--settings', JSON.stringify(settings));
     if (profile.batchReads) {
         flags.push('--append-system-prompt', 'Group independent searches and bounded reads in one turn. Reuse unchanged windows already in context. Keep dependent checks sequential and verify every required result.');
     }
@@ -1808,7 +1865,9 @@ async function injection(worktree, text, ctx = {}) {
         trimmed = true;
     }
     const cache = c ? { verified: c.verified, stale: c.stale, drawn, block: c.text } : null;
-    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed, cache };
+    // P-2026-12-16-0100: what the findings block put in the input, and what its cap left out.
+    const findings = c ? { injected: cacheText ? c.injected : 0, bytes: Buffer.byteLength(cacheText), withheld: c.withheld.length } : null;
+    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed, cache, findings };
 }
 
 // ── the discovery cache (P-2026-12-13-1856) ──────────────────────────────────
@@ -1828,11 +1887,81 @@ const CACHE_CHECK_ASK = [
     'the window. Change no file and commit nothing.',
 ].join('\n');
 
-/** The paths a prompt puts in scope: its DOVE targets and every path of the tree it names. */
+// P-2026-12-16-0100 (amends RC-58): the injected block's bytes, most recent reports first.
+const CACHE_CAP = 4000;
+const TREE_PATH = /(?:^|[\s`(\[])((?:frontend|docs|scripts|backend|\.claude)\/[A-Za-z0-9_./@-]*[A-Za-z0-9_/@-])/g;
+
+/** A section of a prompt by its `## ` heading, '' when it has none. */
+function promptSection(text, name) {
+    const lines = text.split('\n');
+    const s = lines.findIndex((l) => new RegExp('^## ' + name + '\\b').test(l));
+    if (s === -1) return '';
+    const e = lines.findIndex((l, i) => i > s && l.startsWith('## '));
+    return lines.slice(s + 1, e === -1 ? lines.length : e).join('\n');
+}
+
+/** A directory that names a whole tree, `docs/` or `frontend/src/`: two segments or fewer. */
+const wholeTree = (p) => p.endsWith('/') && p.split('/').filter(Boolean).length <= 2;
+
+/**
+ * The paths a prompt puts in scope of the findings (P-2026-12-16-0100, amends RC-58): the paths
+ * its DOVE and RIFERIMENTI name, as files or as directories that contain them; a path named only
+ * in a sentence that forbids (DOVE_FORBIDS) and a directory naming a whole tree do not select.
+ */
 function cachePaths(text) {
-    const { dove } = promptParts(text);
-    const named = [...text.matchAll(/(?:^|[\s`(\[])((?:frontend|docs|scripts|backend|\.claude)\/[A-Za-z0-9_./@-]*[A-Za-z0-9_/@-])/g)].map((m) => m[1]);
-    return [...new Set([...(dove === null ? [] : doveTargets(dove)), ...named])];
+    const dove = promptParts(text).dove || '';
+    const scope = dove + '\n' + promptSection(text, 'RIFERIMENTI');
+    const out = new Set();
+    for (const sentence of scope.replace(/\s+/g, ' ').split(/(?<=[.;])\s+/)) {
+        const t = sentence.trim();
+        if (DOVE_FORBIDS.test(t) && !DOVE_EXCEPT.test(t)) continue;
+        const named = [...doveTargets(t), ...[...t.matchAll(TREE_PATH)].map((m) => m[1])];
+        for (const p of named) if (!wholeTree(p)) out.add(p.replace(/[.,;:]+$/, ''));
+    }
+    return [...out];
+}
+
+const FINDING_ID = /^- (?:\*\*)?(P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+)/;
+
+/** The block with only the finding lines of `keep`, its section counts and `none` kept true. */
+function keepFindings(block, keep) {
+    const out = block.split('\n').filter((line) => {
+        const id = (FINDING_ID.exec(line) || [])[1];
+        return !id || keep.has(id);
+    });
+    // Recount each section and mark an emptied one.
+    for (let i = 0; i < out.length; i++) {
+        const m = /^### (Verified|Stale) \(\d+\)$/.exec(out[i]);
+        if (!m) continue;
+        let n = 0;
+        let j = i + 1;
+        while (j < out.length && !out[j].startsWith('### ') && !out[j].startsWith('not reusable')) {
+            if (FINDING_ID.test(out[j])) n++;
+            j++;
+        }
+        out[i] = '### ' + m[1] + ' (' + n + ')';
+        if (n === 0 && !out.slice(i + 1, j).some((l) => l === 'none')) out.splice(i + 2, 0, 'none');
+    }
+    return out.join('\n');
+}
+
+/**
+ * The cap of the block (P-2026-12-16-0100): the finding lines of the most recent reports first,
+ * while the block and the one line naming what was left out fit in CACHE_CAP bytes.
+ */
+function capFindings(block) {
+    const ids = block.split('\n').map((l) => (FINDING_ID.exec(l) || [])[1]).filter(Boolean);
+    if (Buffer.byteLength(block) <= CACHE_CAP) return { text: block, kept: ids, withheld: [], note: '' };
+    const order = [...ids].sort((a, b) => (a.split('#')[0] < b.split('#')[0] ? 1 : a.split('#')[0] > b.split('#')[0] ? -1 : ids.indexOf(a) - ids.indexOf(b)));
+    const render = (n) => {
+        const keep = new Set(order.slice(0, n));
+        const withheld = ids.filter((x) => !keep.has(x));
+        const note = withheld.length ? '\nleft out by the ' + CACHE_CAP + '-byte cap, older reports: ' + withheld.join(', ') + '\n' : '';
+        return { text: keepFindings(block, keep).replace(/\n*$/, '\n') + note, kept: ids.filter((x) => keep.has(x)), withheld, note };
+    };
+    let n = 0;
+    while (n < order.length && Buffer.byteLength(render(n + 1).text) <= CACHE_CAP) n++;
+    return render(n);
 }
 
 /** The findings block of a start: null when the worktree has no docs/discovery/index (the cache is not set up there). */
@@ -1840,8 +1969,8 @@ function cacheBlock(worktree, text) {
     if (!existsSync(join(worktree, CACHE_INDEX))) return null;
     const paths = cachePaths(text);
     if (!paths.length) {
-        const none = CACHE_HEADING + '\n\nnone: the prompt names no path of the tree\n';
-        return { text: none, idsText: none, verified: [], stale: [] };
+        const none = CACHE_HEADING + '\n\nnone: the prompt\'s DOVE and RIFERIMENTI name no path of the tree narrower than a whole tree\n';
+        return { text: none, idsText: none, verified: [], stale: [], injected: 0, withheld: [] };
     }
     const r = gateCli('findings-index.ts', ['--root', worktree, '--inject', '--json', '--paths', ...paths], worktree);
     let j = null;
@@ -1851,7 +1980,13 @@ function cacheBlock(worktree, text) {
         j = null;
     }
     if (!j || j.absent || typeof j.block !== 'string' || !Array.isArray(j.verified)) injectionFailed('npm run findings --inject exited ' + r.status, r.err || r.out);
-    return { text: j.block, idsText: j.idsBlock || j.block, verified: j.verified, stale: j.stale || [] };
+    const cap = capFindings(j.block);
+    const kept = new Set(cap.kept);
+    const idsText = cap.withheld.length ? keepFindings(j.idsBlock || j.block, kept).replace(/\n*$/, '\n') + cap.note : j.idsBlock || j.block;
+    return {
+        text: cap.text, idsText, verified: j.verified.filter((x) => kept.has(x)), stale: (j.stale || []).filter((x) => kept.has(x)),
+        injected: cap.kept.length, withheld: cap.withheld,
+    };
 }
 
 /** The draw of the check, one in CACHE_RATE; LANE_RUN_CACHE_DRAW=always|never fixes it (the tests). */
@@ -2038,7 +2173,8 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     launch(f, claude, worktree, promptFile, args, goAhead, autoRun, injected.text);
     appendRun(f, {
         at: ledgerTime(clock()), kind: ctx.merge ? 'merge' : ctx.kind === 'chain' ? 'chain' : 'start', session: null, tier: tier.tier,
-        requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes, logFrom: from, errFrom,
+        requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes,
+        ...(injected.findings ? { findings: injected.findings } : {}), logFrom: from, errFrom,
     }, compact);
     console.log('prompt: ' + promptFile);
     console.log('tier: ' + tier.line);
@@ -2055,6 +2191,8 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
             ? '; drawn for the check (1 in ' + CACHE_RATE + '): the block is withheld, run `lane-run cache-check ' + id + '` after the report commit'
             : '; injected, not drawn (1 in ' + CACHE_RATE + ')';
         console.log('cache: ' + c.verified.length + ' verified, ' + c.stale.length + ' stale' + check);
+        const fi = injected.findings;
+        console.log('findings: ' + fi.injected + ' injected, ' + fi.bytes + ' bytes' + (fi.withheld ? ', ' + fi.withheld + ' left out by the ' + CACHE_CAP + '-byte cap' : ''));
     }
     if (request) console.log('request: ' + f.request);
     if (unnamed) console.log('warning: ' + promptFile + ': no `Request:` line in the header and no --request; the request is not recorded (P13, RC-43)');
@@ -5643,7 +5781,7 @@ function promptDocumentName(file) {
 }
 
 /** The P9 entry of a direct merge, generated from git and result.json; Notes within the cap of CLAUDE.md 21.2. */
-function directEntry(plan, res, smoke, date) {
+function directEntry(plan, res, smoke, date, resolved = null) {
     const into = plan.mode === 'into';
     const cwd = plan.top;
     const s = (sha) => shortSha(cwd, sha);
@@ -5651,7 +5789,8 @@ function directEntry(plan, res, smoke, date) {
     const shown = files.slice(0, 8).map((p) => '`' + p + '`').join(', ') + (files.length > 8 ? ', and ' + (files.length - 8) + ' more' : '');
     const commits = nonEmpty(git(cwd, ['rev-list', plan.base + '..' + plan.incomingTip]).out).length;
     const incomingSide = into ? 'the branch side' : 'the trunk side';
-    let notes = (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    let notes = (resolved ? 'Blocked (red: ' + (red.join(', ') || 'none') + '), resolved: ' + resolved + '. ' : '') + (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
         'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.' +
         (rerunGreenFiles(res.rerun).length ? ' rerun: ' + rerunGreenFiles(res.rerun).map((p) => '`' + p + '`').join(', ') + ' (green alone, RC-57).' : '');
     if (notes.length > NOTES_MAX) notes = notes.slice(0, NOTES_MAX - 3) + '...';
@@ -5663,7 +5802,7 @@ function directEntry(plan, res, smoke, date) {
         '**Outcome**: ✅ completed',
         '**Corregge**: —',
         '**Causa**: —',
-        '**Regressions**: no. Gates on `' + s(res.merge) + '` in the worker: ' + res.gates.map((g) => g.name + ' ' + g.detail).join('; ') + '.',
+        '**Regressions**: ' + (resolved ? 'unknown' : 'no') + '. Gates on `' + s(res.merge) + '` in the worker: ' + res.gates.map((g) => g.name + ' ' + g.detail).join('; ') + '.',
         '**Out-of-scope changes**: no',
         '**Layer Impact Report**: not-required',
         '**Smoke visivo**: passato — chat, unattended: ' + smoke,
@@ -5685,7 +5824,9 @@ function closeDirect(id, smoke, frontArg) {
     if (!existsSync(resultFile)) refuse(id + ' has no result.json: the worker ended without one; see ' + f.err);
     const res = JSON.parse(readFileSync(resultFile, 'utf8'));
     if (res.closure) refuse(id + ' is already closed at ' + res.closure.slice(0, 9));
-    if (!res.ok || !res.merge) refuse(id + ' is blocked (' + (res.reason || 'no merge') + '): no closure over it');
+    // P-2026-12-16-0100 (amends RC-62): a blocked merge whose commit stands is closed once resolve wrote resolved.txt.
+    const resolved = !res.ok && res.merge && existsSync(f.resolved) ? readTrim(f.resolved) : null;
+    if ((!res.ok && !resolved) || !res.merge) refuse(id + ' is blocked (' + (res.reason || 'no merge') + '): no closure over it');
     const top = plan.top;
     if (git(top, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], [0, 1]).status === 0) refuse('a merge is in progress in ' + top);
     if (git(top, ['merge-base', '--is-ancestor', res.merge, 'HEAD'], [0, 1]).status !== 0) refuse('the merge ' + res.merge.slice(0, 9) + ' is not in the history of HEAD in ' + top);
@@ -5710,11 +5851,11 @@ function closeDirect(id, smoke, frontArg) {
     const at = lines.findIndex((l, i) => (end === -1 || i < end) && /^Status:/.test(l));
     if (at === -1 || lines[at].trim() !== 'Status: da eseguire') refuse(promptRel + ': the header Status is not `da eseguire`');
     const lane = plan.mode === 'into' ? 'merge' : plan.branch;
-    lines[at] = 'Status: eseguito ' + date + ' · lane ' + lane + ' · ' + shortSha(top, res.merge) + ' · verifica visiva passata ' + date + ' (' + smoke + ')';
+    lines[at] = 'Status: eseguito ' + date + ' · lane ' + lane + ' · ' + shortSha(top, res.merge) + (resolved ? ' · resolved: ' + resolved : '') + ' · verifica visiva passata ' + date + ' (' + smoke + ')';
     writeFileSync(plan.prompt, lines.join('\n'));
     const current = readFileSync(join(top, inbox), 'utf8');
     const sep = current === '' || current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
-    writeFileSync(join(top, inbox), current + sep + directEntry(plan, res, smoke, date));
+    writeFileSync(join(top, inbox), current + sep + directEntry(plan, res, smoke, date, resolved));
 
     const long = 'docs: Status flip and log entry for the ' + plan.branch + ' merge';
     const subject = (long.length <= SUBJECT_MAX ? long : 'docs: Status flip and log entry for a direct merge') + ' (' + id + ')';
@@ -5728,8 +5869,31 @@ function closeDirect(id, smoke, frontArg) {
     console.log('closure: committed ' + res.closure.slice(0, 9));
     console.log('status: ' + promptRel);
     console.log('entry: ' + inbox);
+    if (resolved) closurePush(id, f, plan, res, resultFile);
     if (plan.mode === 'into') trackMerged(plan);
     return 0;
+}
+
+/**
+ * The push after the closure of a resolved merge (P-2026-12-16-0100), as RC-62 allows a resolve:
+ * only when vitest was the one red gate, never from a session, never past the trial; the plan of
+ * direct.json gives the refs and the PUSH_POLICY refusals. push.txt and result.json `push` written.
+ */
+function closurePush(id, f, plan, res, resultFile) {
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    if (red.length !== 1 || red[0] !== 'vitest') {
+        console.log('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: ' + (red.join(', ') || 'none') + ' (RC-62)');
+        return null;
+    }
+    const closed = pushTrialClosed();
+    if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    else if (closed) plan.push = { state: 'skipped', reason: closed, branches: [] };
+    const out = pushAfterMerge(plan, f);
+    res.push = out;
+    writeJson(resultFile, res);
+    for (const line of out.lines) console.log('push: ' + line);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go-resolved', out);
+    return out;
 }
 
 // ── track: the lane's card on GitHub (RC-44) ─────────────────────────────────

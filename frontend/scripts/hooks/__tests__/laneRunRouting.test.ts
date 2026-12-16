@@ -271,6 +271,123 @@ describe('lane-run: the compact profile is sticky per lane (RC-65)', () => {
     });
 });
 
+// P-2026-12-16-0100 (amends RC-65 (1)): a third key, `disableConnectors`, puts
+// "disableClaudeAiConnectors": true into the --settings of the profile; validation, stickiness
+// and «off always wins» extended, not changed.
+describe('lane-run: the disableConnectors key of the compact profile (P-2026-12-16-0100)', () => {
+    const A = { disableSynced: ['slides'], batchReads: true };
+    const C = { disableConnectors: true };
+    const C_RECORDED = { disableSynced: [], batchReads: false, disableConnectors: true };
+    const compactFile = (home: string) => join(home, '.jjodel-lanes', 'compact.json');
+    function put(home: string, profile: unknown) {
+        mkdirSync(dirname(compactFile(home)), { recursive: true });
+        writeFileSync(compactFile(home), JSON.stringify(profile));
+    }
+    function resumed(l: Lab, env: Record<string, string> = {}) {
+        const r = laneRun(l, ['resume', ID, '--text', 'next'], env);
+        expect(r.status, r.stderr).toBe(0);
+        expect(waitFor(join(laneDir(l), 'exit.txt'))).toBe(true);
+        return r;
+    }
+    const settingsOf = (args: string[]) => {
+        const v = valueAfter(args, '--settings');
+        return v === null ? null : JSON.parse(v);
+    };
+
+    test('kills "the key not read", "the key not passed", "the key not recorded": alone, it passes only disableClaudeAiConnectors, at start and on resume', () => {
+        const l = lab(prompt());
+        put(l.home, C);
+        started(l);
+        resumed(l);
+        for (const args of calls(l)) {
+            expect(settingsOf(args)).toEqual({ disableClaudeAiConnectors: true });
+            expect(args).not.toContain('--append-system-prompt');
+        }
+        expect(runs(l).map((x) => x.compact)).toEqual([C_RECORDED, C_RECORDED]);
+    });
+
+    test('kills "the key replaces the plugins", "two --settings": with disableSynced both go into one --settings', () => {
+        const l = lab(prompt());
+        put(l.home, { ...A, disableConnectors: true });
+        started(l);
+        const args = calls(l)[0];
+        expect(args.filter((x) => x === '--settings')).toHaveLength(1);
+        expect(settingsOf(args)).toEqual({ enabledPlugins: { 'slides@synced': false }, disableClaudeAiConnectors: true });
+    });
+
+    test('kills "a non-boolean accepted", "false recorded as a profile": a string key makes the file invalid, false alone is no profile', () => {
+        for (const [profile, invalid] of [[{ disableConnectors: 'yes' }, true], [{ disableConnectors: false }, false]] as const) {
+            const l = lab(prompt());
+            put(l.home, profile);
+            const r = started(l);
+            expect(r.stderr.includes('ignoring '), JSON.stringify(profile)).toBe(invalid);
+            expect(calls(l)[0]).not.toContain('--settings');
+            expect(runs(l)[0]).not.toHaveProperty('compact');
+        }
+    });
+
+    test('kills "a profile without the key changed", "resume takes the new key", "off loses to the key": stickiness and off-wins hold with the key', () => {
+        // Started on A, the file then asks for connectors: the lane stays A, recorded without the key.
+        const a = lab(prompt());
+        put(a.home, A);
+        started(a);
+        put(a.home, { ...A, disableConnectors: true });
+        resumed(a);
+        expect(settingsOf(calls(a)[1])).toEqual({ enabledPlugins: { 'slides@synced': false } });
+        expect(runs(a).map((x) => x.compact)).toEqual([A, A]);
+        // Started on C, the file then holds A: the lane stays C.
+        const c = lab(prompt());
+        put(c.home, C);
+        started(c);
+        put(c.home, A);
+        resumed(c);
+        expect(settingsOf(calls(c)[1])).toEqual({ disableClaudeAiConnectors: true });
+        // Started on C, then LANE_RUN_COMPACT=0: off for good.
+        const o = lab(prompt());
+        put(o.home, C);
+        started(o);
+        resumed(o, { LANE_RUN_COMPACT: '0' });
+        resumed(o);
+        expect(calls(o).slice(1).every((args) => !args.includes('--settings'))).toBe(true);
+        expect(runs(o).map((x) => x.compact ?? null)).toEqual([C_RECORDED, null, null]);
+    });
+});
+
+// P-2026-12-16-0100 (amends RC-32): tierRule reads the paths DOVE writes, not the ones it forbids or
+// reads. The two DOVE texts of P-2026-12-15-2345, verbatim: Phase 1 (read-only) and its Phase 2 GO.
+describe('lane-run: the tier rule reads writes, not mentions (P-2026-12-16-0100)', () => {
+    const PHASE1 = [
+        'Write only: `docs/discovery/discovery_2026-12-15_fixed_prefix.md` (mandatory, P4: objective, files analysed with full',
+        'paths, method per figure, findings, risks, open questions), its RC-58 index file under `docs/discovery/index/`, the log',
+        'entry in `docs/log-inbox/harness.md`, the Status flip in this prompt. Read: `CLAUDE.md`, `AGENTS.md`, `.claude/`,',
+        '`frontend/scripts/hooks/`, `docs/PROTOCOL.md`, `~/.jjodel-lanes/` (read-only), `~/.claude/` (read-only, names and sizes',
+        'only for anything personal). No edit to `CLAUDE.md`, `.claude/`, `lane-run.mjs` or `~/.jjodel-lanes/compact.json`.',
+    ].join('\n');
+    const PHASE2 = '6. DOVE for Phase 2: `CLAUDE.md`, `AGENTS.md` and the nested pairs your §4 creates, `frontend/scripts/hooks/rule-triggers.json` (or wherever it lives), `docs/PROTOCOL.md`, `docs/harness/evidence-rules.md`, `docs/lir/README.md`, `docs/CODEBASE-MAP.md`, the two skills under `.claude/skills/`, `frontend/scripts/gates/check-docs.ts` and its tests, `docs/decisions.md`, the log entry in `docs/log-inbox/harness.md`. Nothing under `frontend/src/` except the new nested `CLAUDE.md`/`AGENTS.md` files. If a hook under `.claude/` or `.claude/settings.json` denies an edit you need (the skills, `CLAUDE.md`), stop and report which rule: do not work around it.';
+    const reasonOf = (lane: string, dove: string) => {
+        const l = lab(prompt({ lane, dove }));
+        started(l, ['--no-draw', 'test']);
+        return runs(l)[0];
+    };
+
+    test('kills "a prohibition read as a write", "a Read: list read as a write": Phase 1 is not «DOVE writes CLAUDE.md», and as a fast lane it writes docs only', () => {
+        expect(reasonOf('full (discovery, Phase 1 read-only)', PHASE1).reason).toMatch(/^Lane: full;/);
+        const fast = reasonOf('fast', PHASE1);
+        expect(fast.reason).toMatch(/^Lane: fast, DOVE writes docs only;/);
+        expect(fast.tier).toBe('light');
+    });
+
+    test('kills "every mention dropped": the Phase 2 GO writes CLAUDE.md', () => {
+        expect(reasonOf('fast', PHASE2).reason).toMatch(/^DOVE writes CLAUDE\.md;/);
+    });
+
+    test('kills "a mixed sentence read as a prohibition", "except ignored": in doubt the path is a write', () => {
+        expect(reasonOf('fast', 'Write `docs/a.md`, no edit to `CLAUDE.md`.').reason).toMatch(/^DOVE writes CLAUDE\.md;/);
+        expect(reasonOf('fast', '`docs/a.md`. Nothing in `CLAUDE.md` except its header.').reason).toMatch(/^DOVE writes CLAUDE\.md;/);
+        expect(reasonOf('fast', '`docs/a.md`. Read `CLAUDE.md` and edit its header.').reason).toMatch(/^DOVE writes CLAUDE\.md;/);
+    });
+});
+
 // The fresh paths (RC-60) need a fake that stops at a ceiling or writes a committed Phase 1 report:
 // a minimal copy of the one in laneRunCeilings.test.ts.
 describe('lane-run: the fresh launches inherit the compact profile (RC-65)', () => {
