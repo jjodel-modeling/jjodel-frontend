@@ -692,3 +692,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Prompt document name**: 2026-12-16 17:08
 
 **Ticket** (dangling else, print loss): the printer does not guard an outer `else` over an inner `if` without one. Smallest model: outer If with `else` set and `then` an If without `else`, i.e. `if b then (if c then x := 1) else x := 2`; it prints `if b then if c then x := 1 else x := 2`, which reads the else into the inner if. No channel reports it (printTextModel's `unprinted` is grouping-only). **Ticket** (keywords against names, Q5): outside separated lists a keyword of the grammar can be read as a name: with `Assign` listed first in `Stmt_`, `if`, `while`, `for` read as variable names (`parser.ts` `alts.find(can)`); the grammars keep `Assign` last. A lane of its own.
+
+## 2026-12-16 — merge: ebnf-contained-separator takes alfonso-frontend-jjtl (P-2026-12-16-1834)
+**Prompt**: `claude_2026-12-16_1834_prompt_ebnf-contained-separator_take_trunk.md`: bring the trunk at `d8278ddfc` into `ebnf-contained-separator`, one merge commit `--no-ff` (RC-14), union on the log inboxes, gates, hard stop for the GO.
+**Files touched**: merge commit `9e52faf03` (parents `94a2060eb`, `d8278ddfc`), union resolution of `docs/log-inbox/codegen.md`; this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface (grammar, parser, printer, check); the chat read the diff of 1708 and the gates
+**Notes**: 1 conflict, codegen.md, both sides append-only: trunk entries then branch entry. Probes: R-TXT-128..130 once, R-TXT-131 0, 4 headings once. Gates: addonly, typecheck, typecheck:scripts, check:scripts PASS; hooks 1142 = trunk; build 0. Vitest 759 files, 18991 = 18981 + 10 branch; red cascade, requiredRepeats, dcnToEsm, a subset of the tip's 6 (load ~40). check:docs B only, as tip. Trunk moved to dccf501ec mid-session; d8278ddfc merged. Untracked vitest cache left.
+**Prompt document name**: 2026-12-16 18:34
