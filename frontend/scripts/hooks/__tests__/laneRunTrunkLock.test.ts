@@ -486,4 +486,47 @@ describe('RC-62: push after a resolve and after a closed session merge', { timeo
         expect(until(() => existsSync(join(l2.lanes, id, 'exit.txt')) && !existsSync(join(l2.lanes, id, 'after-exit.pending')))).toBe(true);
         expect(existsSync(join(l2.lanes, id, 'go-push.json'))).toBe(true);
     });
+
+    // RC-73 (P-2026-12-16-1250): the GO of a session merge pushes only over the tip the session left at its hard stop.
+    test('kills "the exit tip not recorded", "the session GO pushes a foreign commit", "the guard refuses its own tip": a commit landed on the trunk between the hard stop and go is not pushed and is named; the session\'s own GO commit is pushed', () => {
+        const id = 'P-2026-12-15-1000';
+        const text = `# Prompt: merge feat into ${TRUNK}\n\nPrompt-ID: ${id}\nChat: ${CHAT}\nLane: full (merge; fixture)\nStatus: da eseguire\n\n## COSA\n\nMerge.\n`;
+        const started = (l: Lab) => {
+            writeFileSync(join(l.repo, 'm.md'), text);
+            gitOk(l.env, l.repo, ['add', 'm.md']);
+            gitOk(l.env, l.repo, ['commit', '-q', '-m', 'docs: add prompt ' + id]);
+            expect(laneRun(l, ['start', l.repo, 'm.md'], { FAKE_OUTCOME: 'hard-stop', FAKE_COMMIT: '1' }).status).toBe(0);
+            expect(until(() => existsSync(join(l.lanes, id, 'exit.txt')))).toBe(true);
+            const tip = gitOk(l.env, l.repo, ['rev-parse', 'HEAD']);
+            expect(readFileSync(join(l.lanes, id, 'exit-head.txt'), 'utf8').trim()).toBe(tip);
+            return tip;
+        };
+
+        const l = lab();
+        const tip = started(l);
+        commit(l, l.repo);
+        const foreign = gitOk(l.env, l.repo, ['rev-parse', 'HEAD']);
+        const g = laneRun(l, ['go', id, '--smoke', 'checked']);
+        expect(g.status, g.stderr).toBe(0);
+        expect(g.stdout).toContain(`push: none: the GO of a session merge pushes only over the tip the session left at its hard stop, ${tip.slice(0, 9)}; ${l.repo} is at ${foreign.slice(0, 9)}`);
+        expect(g.stdout).not.toContain('push: after the closure commit');
+        expect(existsSync(join(l.lanes, id, 'go-push.json'))).toBe(false);
+        expect(until(() => existsSync(join(l.lanes, id, 'exit.txt')))).toBe(true);
+        spawnSync('/bin/sleep', ['0.5']);
+        expect(remoteHead(l, TRUNK)).toBe('');
+        expect(existsSync(join(l.lanes, id, 'push.json'))).toBe(false);
+        expect(existsSync(join(l.lanes, 'board', 'push-trial.json'))).toBe(false);
+
+        // No foreign commit: the GO's own closure commit (FAKE_COMMIT) is pushed over the tip.
+        const l2 = lab();
+        const tip2 = started(l2);
+        const g2 = laneRun(l2, ['go', id, '--smoke', 'checked'], { FAKE_COMMIT: '1' });
+        expect(g2.status, g2.stderr).toBe(0);
+        expect(g2.stdout).toContain(`push: after the closure commit (Outcome: done), origin ${TRUNK} feat`);
+        expect(until(() => existsSync(join(l2.lanes, id, 'push.json')))).toBe(true);
+        const head = gitOk(l2.env, l2.repo, ['rev-parse', 'HEAD']);
+        expect(gitOk(l2.env, l2.repo, ['rev-parse', 'HEAD^'])).toBe(tip2);
+        expect(remoteHead(l2, TRUNK)).toBe(head);
+        expect(trial(l2).pushes.map((x: { path: string }) => x.path)).toEqual(['go']);
+    });
 });

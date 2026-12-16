@@ -532,7 +532,11 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     `go` on a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once
     the run ends on `Outcome: done`; `go` on a resolved merge pushes under the rule of `resolve` (RC-70); `go`
     on a direct merge whose gates were all green pushes the receiving branch after the closure commit, only when
-    the closure sits on the tip the worker left (RC-72, `P-2026-12-16-1120`). No cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
+    the closure sits on the tip the worker left (RC-72, `P-2026-12-16-1120`). A push of `go` carries the
+    merge's own commits and nothing else (RC-73, `P-2026-12-16-1250`): the resolved closure pushes only over the
+    tip the merge left, under the same guard as the green one, and the GO of a session merge only when the tree
+    still sits on the tip the session left at its hard stop (`exit-head.txt`, the HEAD the launch wrapper records
+    at every exit); otherwise the closure stays local and one `push: none: ...` line names the foreign tip. No cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
     path, and a record that cannot be read or written never blocks the push (`record: not written` in
     `push.txt`). A refused or failed push is recorded and reported, never retried. What stays Alfonso's: a
     push to `main` or a release branch, an `auto/` branch, and any push path these do not name.

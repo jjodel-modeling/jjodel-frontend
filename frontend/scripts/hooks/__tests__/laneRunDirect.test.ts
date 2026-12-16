@@ -982,6 +982,45 @@ describe('RC-72: go pushes the closure of a green direct merge', { timeout: 6000
     });
 });
 
+// RC-73 (P-2026-12-16-1250): the closure of a resolved merge pushes under the same tip guard.
+describe('RC-73: go on a resolved merge pushes only over the tip the merge left', { timeout: 60000 }, () => {
+    /** A direct merge with vitest its one red gate, resolved: resolve pushed both branches (RC-62). */
+    function resolvedLab() {
+        const r = originLab('trunk', { failedTest: true });
+        const mergeSha = mergeInto(r);
+        expect(result(r.l).gates.filter((x: { ok: boolean }) => !x.ok).map((x: { name: string }) => x.name)).toEqual(['vitest']);
+        expect(laneRun(r.l, ['resolve', NEW_ID, '--why', 'vitest red under load']).status).toBe(0);
+        expect(remoteTip(r, 'trunk')).toBe(mergeSha);
+        return { r, mergeSha };
+    }
+
+    test('kills "the resolved closure pushes a foreign commit", "the guard only on go-direct": a commit landed on the trunk between resolve and go keeps the closure local and is named', () => {
+        const { r, mergeSha } = resolvedLab();
+        const other = commitFiles(r.l, r.repo, 'docs: add prompt P-2026-09-27-1100', { 'docs/prompts/claude_2026-09-27_1100_prompt_next.md': lanePrompt('P-2026-09-27-1100', 'da eseguire') });
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        expect(g.stdout).toContain('closure: committed');
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(other);
+        expect(g.stdout).toContain(`push: none: the closure of a direct merge pushes only over the tip the merge left, ${short(mergeSha)}; it sits on ${short(other)}, and no gate of this merge saw what came after it (RC-73)`);
+        expect(g.stdout).not.toContain('push: pushed');
+        expect(remoteTip(r, 'trunk')).toBe(mergeSha);
+        expect(result(r.l).push.state).toBe('pushed'); // the resolve's push, kept
+        expect(pushRecord(r.l).map((x: { path: string }) => x.path)).toEqual(['resolve']);
+    });
+
+    test('kills "the guard refuses its own tip": without a foreign commit the resolved closure pushes as before, recorded as go-resolved', () => {
+        const { r, mergeSha } = resolvedLab();
+        const g = laneRun(r.l, ['go', NEW_ID, '--smoke', SMOKE]);
+        expect(g.status, g.stderr).toBe(0);
+        const closure = gitIn(r.l, r.repo, ['rev-parse', 'HEAD']);
+        expect(gitIn(r.l, r.repo, ['rev-parse', 'HEAD^'])).toBe(mergeSha);
+        expect(g.stdout).toContain(`push: pushed trunk ${closure}`);
+        expect(remoteTip(r, 'trunk')).toBe(closure);
+        expect(result(r.l).push.state).toBe('pushed');
+        expect(pushRecord(r.l).map((x: { path: string }) => x.path)).toEqual(['resolve', 'go-resolved']);
+    });
+});
+
 // ── chain ────────────────────────────────────────────────────────────────────
 
 const A = 'P-2026-09-27-0301';

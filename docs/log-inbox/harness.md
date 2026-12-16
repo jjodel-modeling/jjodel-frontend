@@ -690,3 +690,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; port 3001 up
 **Notes**: Rollback tag `pre-harness-go-direct-push` on `1ad843b85` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1140/result.json`. rerun: `scripts/hooks/__tests__/laneRun.test.ts`, `scripts/hooks/__tests__/laneRunCeilings.test.ts`, `scripts/hooks/__tests__/laneRunLock.test.ts`, `scripts/hooks/__tests__/laneRunRouting.test.ts`, `scripts/hooks/__tests__/laneRunSuiteSlot.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-16 11:40
+
+## 2026-12-16 — feat: every push of go carries only the merge's own commits (P-2026-12-16-1250)
+**Prompt**: P-2026-12-16-1250: the tip guard of `go-direct` on `go-resolved`, the third path (the GO of a session merge) checked and guarded, RC-73, docs.
+**Files touched**: f0d54b206 `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/hooks/__tests__/laneRunTrunkLock.test.ts`; docs commit: `docs/decisions.md` (RC-73), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 8 files over two commits (RC-11), all in DOVE. One guard in `closurePush` for both closures. Session GO: it pushed by branch name and nothing recorded the hard-stop tip; the launch wrapper now writes `exit-head.txt`, and `go` plans no push when the tree moved. 8 of 8 mutants killed. Scripts tests 51 files, 1621 green. Open: the merged branch is pushed by name, unguarded.
+**Prompt document name**: 2026-12-16 12:50
