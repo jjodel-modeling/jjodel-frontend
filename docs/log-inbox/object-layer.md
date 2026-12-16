@@ -954,3 +954,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Priority**: medium
 **Found in**: P-2026-12-16-2040
 **Detail**: `components/editor-v2/sim/SimulationPanel.tsx:781-789` (`olFreeInitials` under Ask), `:1767-1772` (Run goes on after Reset); `pascal0.frag.opsem:6` declares `For f .[limit]` without `init`; report F4.
+
+## 2026-12-17 — merge: jjsem-pascal0-app into alfonso-frontend-jjtl (P-2026-12-16-2325)
+**Prompt**: `claude_2026-12-16_2325_prompt_merge_jjsem-pascal0-app.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-pascal0-app` at `34cba1da4` into `alfonso-frontend-jjtl`, merge base `43b80f57e`, 8 commits on the branch side.
+**Files touched**: merge `6ad2dc0f4`: 22 files from the branch side (`docs/discovery/crops/pascal0_app_fragments.png`, `docs/discovery/crops/pascal0_app_grammar.png`, `docs/discovery/crops/pascal0_app_grammar_imported.png`, `docs/discovery/crops/pascal0_app_halt_zero.png`, `docs/discovery/crops/pascal0_app_initial_values.png`, `docs/discovery/crops/pascal0_app_program.png`, `docs/discovery/crops/pascal0_app_run_end.png`, `docs/discovery/crops/pascal0_app_semantics.png`, and 14 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `6ad2dc0f4` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19013 tests in 761 files, scope full, 0 red at import, hooks 1150; 11 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/ebnfDiagnostics.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/__tests__/ebnfHints.test.ts; rerun at load 5.79 after 180 s waiting for the load, 24.42/30.19 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/__tests__/ebnfHints.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passed, chat C-2026-12-16-1112, unattended: no product code; Goldbach run to the end in the app (step 825), crops read by the chat; ebnfHints timed out under load, green alone
+**Notes**: Rollback tag `pre-jjsem-pascal0-app` on `4b6f48330` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-2325/result.json`. rerun: `src/codegen/textual/__tests__/ebnfHints.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 23:25
