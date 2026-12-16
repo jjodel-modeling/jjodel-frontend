@@ -1426,7 +1426,9 @@ body:has(.not-strip > .dock-layout > .dock-hbox > .dock-panel.dock-style-models 
     position: absolute;
     top: 4px;
     right: 4px;
-    z-index: 6;   // over the sticky Filter row (5) and the row hover bands
+    // Over `.tree-view-panel-body` (100, effective because it is a flex item), whose stacking
+    // context holds the sticky Filter row (5): below 100 the Filter row covers the toggle.
+    z-index: 101;
     display: flex;
     align-items: center;
     justify-content: center;
