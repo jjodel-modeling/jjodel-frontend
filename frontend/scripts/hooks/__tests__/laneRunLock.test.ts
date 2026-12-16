@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = process.env.LANE_RUN ? resolve(process.env.LANE_RUN) : resolve(HERE, '..', '..', 'lane-run.mjs');
+// The pre-commit hook is always this tree's (install-hooks writes it into the common git dir), whichever copy LANE_RUN runs.
+const INSTALLER = resolve(HERE, '..', '..', 'lane-run.mjs');
 
 const SESSION = '5d1b0c8e-7a43-4a55-9e0b-1c2d3e4f5a6b';
 const NOW = '2026-09-27T10:40';
@@ -317,6 +319,50 @@ describe('lane-run merge, the tree lock', { timeout: 60000 }, () => {
         expect(after.status, after.stderr).toBe(0);
         expect(after.stdout).not.toContain('broke the stale lock');
         expect(existsSync(lockDir(l))).toBe(false);
+    });
+
+    test('kills "the merge\'s own commits not the holder\'s" (P-2026-12-16-1911): with the RC-62 hook installed, merge --trunk-into --launch commits its prompt under its own lock; other committers are still refused and --no-verify still passes', () => {
+        const l = lab();
+        // node on PATH, or the shim fails open and nothing here would be measured.
+        const env = { PATH: `${l.env.PATH.split(':')[0]}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin` };
+        const install = spawnSync(process.execPath, [INSTALLER, 'install-hooks'], { cwd: l.repo, env: { ...l.env, ...env }, encoding: 'utf8' });
+        expect(install.status, install.stderr).toBe(0);
+        const commit = (extra: Record<string, string>, flags: string[] = []) =>
+            spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'probe', ...flags], { cwd: l.repo, env: { ...l.env, ...env, ...extra }, encoding: 'utf8' });
+        // Positive control: the hook is live in this lab.
+        heldLock(l, process.pid);
+        expect(commit({}).status).toBe(1);
+        rmSync(lockDir(l), { recursive: true, force: true });
+
+        gitIn(l.env, l.repo, ['checkout', '-q', 'feat']);
+        writeFileSync(join(l.fake, NEW_ID + '.hold'), '');
+        const out = laneRun(l, ['merge', '--trunk-into', 'feat', '--from', 'trunk', '--launch'], env);
+        expect(out.stderr).not.toContain('commit refused');
+        expect(out.status, out.stdout + out.stderr).toBe(0);
+        expect(gitIn(l.env, l.repo, ['log', '-1', '--format=%s'])).toBe(`docs: add prompt ${NEW_ID}, merge trunk into feat`);
+        expect(owner(l).lane).toBe(NEW_ID);
+        // Anyone else is refused while the session holds the lock; the human override is unchanged.
+        const other = commit({ LANE_RUN_LOCK_HOLDER: OTHER_ID });
+        expect(other.status).toBe(1);
+        expect(other.stderr).toContain(`is locked by ${NEW_ID}`);
+        expect(commit({}).stderr).toContain('committer unknown');
+        expect(commit({}, ['--no-verify']).status).toBe(0);
+        writeFileSync(join(l.fake, NEW_ID + '.release'), '');
+        expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
+    });
+
+    test('kills "the direct worker\'s merge commit not the holder\'s" (P-2026-12-16-1911): with the RC-62 hook installed, merge --direct commits its prompt and its merge under its own lock', () => {
+        const l = lab();
+        const env = { PATH: `${l.env.PATH.split(':')[0]}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin` };
+        expect(spawnSync(process.execPath, [INSTALLER, 'install-hooks'], { cwd: l.repo, env: { ...l.env, ...env }, encoding: 'utf8' }).status).toBe(0);
+        const out = laneRun(l, ['merge', 'feat', '--into', 'trunk', '--direct'], env);
+        expect(out.stderr).not.toContain('commit refused');
+        expect(out.status, out.stdout + out.stderr).toBe(0);
+        expect(waitFor(join(l.lanes, NEW_ID, 'exit.txt'))).toBe(true);
+        const res = JSON.parse(readFileSync(join(l.lanes, NEW_ID, 'result.json'), 'utf8'));
+        // The worker's merge commit landed (the outcome waits for the visual GO, a hard stop by design).
+        expect(res.merge, JSON.stringify(res)).toBe(gitIn(l.env, l.repo, ['rev-parse', 'HEAD']));
+        expect(gitIn(l.env, l.repo, ['log', '-1', '--format=%P']).split(' ')).toHaveLength(2);
     });
 
     test('kills "resolve and status blocked by the lock": the read-only commands and resolve run while the lock is held', () => {
