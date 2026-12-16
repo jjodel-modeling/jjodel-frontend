@@ -7,6 +7,11 @@
       "why": "editor-v2 rules: TRANSACTION near sync, race-window guard, Step 4, bucket keys, store access"
     },
     {
+      "glob": "frontend/src/**",
+      "docs": ["frontend/src/CLAUDE.md"],
+      "why": "conventions, removed Editor V3, known gotchas, best practices (root CLAUDE.md 8, 10, 15, 20.2 until RC-69)"
+    },
+    {
       "glob": "frontend/src/jjel/**",
       "docs": ["frontend/src/jjel/CLAUDE.md"],
       "why": "JjEL language rules"
@@ -30,6 +35,11 @@
       "glob": "frontend/src/redux/**",
       "docs": ["frontend/src/redux/CLAUDE.md"],
       "why": "VersionFixer and jsxString persistence"
+    },
+    {
+      "glob": "frontend/src/services/ai/**",
+      "docs": ["frontend/src/services/ai/CLAUDE.md"],
+      "why": "AI provider system: public surface, boundary, provider resolution (root CLAUDE.md 16 until RC-69)"
     },
     {
       "glob": "frontend/src/services/export/**",

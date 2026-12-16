@@ -122,7 +122,7 @@ Formato:
 **Prompt document name**: YYYY-MM-DD HH:mm
 ```
 
-La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è definita in `CLAUDE.md` §21.3. Questo file non la duplica. Il blocco di formato qui sopra è verificato byte a byte contro `CLAUDE.md` §21.2 da `npm run check:docs`.
+Il blocco di formato qui sopra vive solo qui dal 2026-12-15 (RC-69): la skill `log-entry` lo inietta da questo file, e `npm run check:docs` (check A) verifica che ci sia una volta sola, dentro P9, e che una copia in `CLAUDE.md`, se c'è, sia identica byte a byte. La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è in fondo a questa clausola, spostata verbatim da `CLAUDE.md` §21.3 con la nota sul tetto di `Notes`.
 
 A **ticket** is an entry of its own type, for a finding that has to be found on its own and outlives the lane that made it. The heading is `## YYYY-MM-DD — ticket: short description` (the colon form, from 2026-09-24) and the fields are four, not twelve:
 
@@ -135,6 +135,60 @@ A **ticket** is an entry of its own type, for a finding that has to be found on 
 ```
 
 A ticket carries no `Corregge`, `Causa`, `Regressions`, `Out-of-scope changes`, `Layer Impact Report`, `Smoke visivo` or `Prompt document name`: they measure a task. It has no status either: the log is add-only, so closure is read from the entry of the lane that closes it. It counts toward the 40 entries and rotates by position, verbatim, like any other. The paragraph `**Ticket** (` after the last field of a task entry stays legal and is not linted. `npm run check:docs` lints the entries waiting in `docs/log-inbox/*.md` by the same rules as the active log, and `npm run log:rotate -- --fold` refuses to fold an inbox entry that would fail them.
+
+The cap on `Notes` is a budget, not a style rule. Measured 2026-08-18: 26 active entries, 136518
+bytes or roughly 33k tokens, median entry 4050 bytes, three `Notes` above 6000 characters. Beyond
+500 characters the reasoning goes in the discovery report, the ratification memo or the session
+file, and `Notes` cites that document by name. The rotation threshold is set in `docs/PROTOCOL.md`
+P9, not here.
+
+### 21.3 Self-assessment — fill the metrics honestly
+
+These fields exist to measure whether CLAUDE.md and the workflow are reducing regressions and scope creep over time. They are useful only if filled honestly. A compliant-looking log that hides issues defeats the purpose.
+
+**Corregge / Causa**
+
+The first-try success rate of past months had to be reconstructed by archaeology — inferring rework chains from prompt names and checkpoint prose. These two fields turn the same measurement into a grep, and make it possible to check in a month's time whether a rule actually worked.
+
+- `Corregge` — the name of the prompt document this task exists to remedy. Fill it whenever the task was born to fix the result of a previous one, **even if that task's outcome was ✅**. Otherwise `—`.
+- `Causa` — one letter from the taxonomy below. Fill it when the outcome is ⚠️ or ❌, **or** when `Corregge` is filled. Otherwise `—`.
+
+Taxonomy:
+
+```
+(a) ambiguous or incomplete specification in the prompt
+(b) scope exceeded: files touched that were not declared
+(c) insufficient discovery, or a wrong assumption about existing code
+(d) visual regression found only at manual verification
+(e) conflict with uncommitted git state
+(f) architectural decision changed midway
+(g) environmental or operational (port, dev server, build, quota, cache)
+```
+
+One letter per entry: the prevailing one. If there genuinely are two, the second goes in `**Notes**`.
+
+No back-filling: existing entries stay as they are. These fields apply from the tasks that follow the commit introducing them.
+
+**Regressions**
+- `yes` — the change broke something that worked before the task. Detected during the task, by tests, in CI, or reported by the user in the next turn.
+- `no` — nothing broke, as far as you can tell.
+- `unknown` — the task was not directly verifiable (no tests for that area, no manual smoke test possible).
+
+If you are uncertain whether something broke, prefer `unknown` over `no`. `no` means "I verified nothing broke," not "I hope nothing broke."
+
+**Out-of-scope changes**
+- `yes` — at least one file or function was modified that the prompt did not list, even if the change felt necessary or minor.
+- `no` — the diff is strictly limited to what the prompt requested.
+
+Adding a missing import in a file the prompt did list does **not** count as out-of-scope (it is normal completion). Modifying a separate file to "improve" something adjacent **does** count, regardless of intent.
+
+**Layer Impact Report**
+Applies only to tasks that explicitly touch the sync layer or D-L proxy (see §3.1 and §3.2).
+- `produced` — the report was written in chat before the diff.
+- `not-required` — the task did not touch sync/D-L files.
+- `skipped` — the task touched sync/D-L but no report was produced. This is a process violation; mark it honestly.
+
+**Honesty principle.** If you have a doubt, mark the worse option (`yes`, `unknown`, `skipped`). An honest negative signal is more useful than a compliant positive one. Nobody is grading the entries — they exist to surface patterns over time.
 
 Il log non sostituisce i commit message, e il discovery report non sostituisce il log: sono tre artefatti distinti.
 
@@ -217,6 +271,10 @@ creato accanto dava lo stesso identico esito, e senza quel confronto sei comport
 framework sarebbero finiti a referto come difetti dei tipi nuovi. Nella verifica sulle cartelle di
 stato la prima stesura leggeva prima del commit, otteneva lo stato vecchio con le chiavi al posto
 giusto, e dava la risposta **opposta** a quella vera.
+
+Il testo completo delle regole sulla prova (bug visivi, ricerche e controllo positivo, il `grep` che e'
+`ugrep --ignore-files`, test sul sorgente e banco delle mutazioni) e' in `docs/harness/evidence-rules.md`,
+spostato verbatim da `CLAUDE.md` §5 il 2026-12-15 (RC-69); `CLAUDE.md` §5 ne tiene il riassunto.
 
 ## P13 — Concorrenza tra lane
 
