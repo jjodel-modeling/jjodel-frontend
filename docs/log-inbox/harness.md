@@ -755,3 +755,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: harness scripts and docs only; port 3001 up
 **Notes**: Zero conflicts, union: none; merge tree `16ad5c845` equal to the index. Probes: the two harness.md headings once each. Lane board restarted with launchctl kickstart (lane-board/README.md changed), /api 200 after 2 s. 3001 not restarted. GO by the chat.
 **Prompt document name**: 2026-12-16 18:24
+
+## 2026-12-16 — fix: lane-run's own commits under its lock pass the hook (P-2026-12-16-1911)
+**Prompt**: `claude_2026-12-16_1911_prompt_lane_run_self_lock.md`: the prompt commit of `merge --trunk-into forward-ebnf-call-name --launch` (16:21, P-2026-12-16-1621) refused by the RC-62 hook, committer `unknown`; every commit lane-run makes under its own lock must carry the holder.
+**Files touched**: `docs/discovery/discovery_2026-12-16_lane_run_self_lock.md` and its index sidecar (`6ac53008b`); `frontend/scripts/hooks/__tests__/laneRunLock.test.ts` (`a4f99e437`, two tests); this entry and the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No code change: the tip already sets the holder (lane-run.mjs:3794, :1144). Cause: the 16:21 run used the branch's pre-RC-62 lane-run.mjs against the trunk's shared hook; reproduced with that copy (committer unknown), 0 branches exposed today. Mutants 4/5 killed, 1 equivalent. Gates: typecheck:scripts 0, check:scripts PASS, scripts 1629 green (14 load reds at load 370 green in isolation). See the report.
+**Prompt document name**: 2026-12-16 19:11
