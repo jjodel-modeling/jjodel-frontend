@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-16-0036
 Chat: C-2026-12-13-1850
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-13-1850)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane merge · 981458a6d · resolved: 2026-12-16 00:51 · chat-C-2026-12-13-1850 · vitest: the two new reds (decisionsQuery, docsDigest) were a real HeaderParseError caused by this merge: the RC-67 header carried free text inside the parenthesis of a provisional row (the shape the chat prescribed in prompt P-2026-12-15-1630, wrong). Fixed on the trunk in 176a9a46e (header in the RC-63 shape, text unchanged); the register parses and the two files pass alone, 101 of 101, at load 3. · verifica visiva passata 2026-12-16 (no visual surface: lane-run code and governance docs; merge resolved after the RC-67 header fix 176a9a46e)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-16-0036 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
