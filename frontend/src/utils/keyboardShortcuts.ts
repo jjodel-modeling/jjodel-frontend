@@ -198,6 +198,26 @@ export function matchesShortcut(event: KeyboardEvent, config: ShortcutConfig): b
 }
 
 /**
+ * The attribute an element sets when it handles the Undo and Redo keys inside it itself (R-OPS-64).
+ * The global shortcut handler lets those two keys through to it instead of undoing the project.
+ */
+export const OWN_UNDO_ATTR = 'data-own-undo';
+
+/** Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y: the keys of Undo and Redo. */
+export function matchesUndoRedo(event: KeyboardEvent): 'undo' | 'redo' | null {
+    if (matchesShortcut(event, SHORTCUTS.UNDO)) return 'undo';
+    if (matchesShortcut(event, SHORTCUTS.REDO_MAC) || matchesShortcut(event, SHORTCUTS.REDO_WIN)) return 'redo';
+    return null;
+}
+
+/** True when the event is an Undo or Redo key whose target sits inside an element marked with `OWN_UNDO_ATTR`. */
+export function isOwnUndoKey(event: KeyboardEvent): boolean {
+    if (matchesUndoRedo(event) === null) return false;
+    const target = event.target as { closest?: (selector: string) => unknown } | null;
+    return typeof target?.closest === 'function' && target.closest(`[${OWN_UNDO_ATTR}]`) != null;
+}
+
+/**
  * Check if a keyboard event matches a zoom in shortcut
  * Special handling because '+' is '=' on unshifted keyboard
  */
