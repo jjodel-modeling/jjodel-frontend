@@ -530,8 +530,9 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
     Two more paths, tried ten times under RC-62 and permanent since RC-71 (`P-2026-12-16-1005`): `resolve` of
     a direct merge whose only red gate was vitest pushes as the green path would, any other red pushes nothing;
     `go` on a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once
-    the run ends on `Outcome: done`; `go` on a resolved merge pushes under the rule of `resolve` (RC-70). No
-    cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
+    the run ends on `Outcome: done`; `go` on a resolved merge pushes under the rule of `resolve` (RC-70); `go`
+    on a direct merge whose gates were all green pushes the receiving branch after the closure commit, only when
+    the closure sits on the tip the worker left (RC-72, `P-2026-12-16-1120`). No cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
     path, and a record that cannot be read or written never blocks the push (`record: not written` in
     `push.txt`). A refused or failed push is recorded and reported, never retried. What stays Alfonso's: a
     push to `main` or a release branch, an `auto/` branch, and any push path these do not name.

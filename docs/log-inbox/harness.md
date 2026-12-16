@@ -664,3 +664,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; port 3001 up
 **Notes**: Rollback tag `pre-harness-push-permanent` on `9e61140dc` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1014/result.json`. rerun: `scripts/hooks/__tests__/laneRun.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-16 10:14
+
+## 2026-12-16 — feat: go pushes the closure of a green direct merge (P-2026-12-16-1120)
+**Prompt**: P-2026-12-16-1120: after the closure commit of a direct merge with green gates, `lane-run go` pushes the receiving branch under the limits of RC-71, recorded as `go-direct`; RC-72; docs.
+**Files touched**: bb2c788d3 `frontend/scripts/lane-run.mjs`, `frontend/scripts/hooks/__tests__/laneRunDirect.test.ts`, `frontend/scripts/hooks/__tests__/laneRunVerifiedGates.test.ts`; docs commit: `docs/decisions.md` (RC-72), `docs/PROTOCOL.md` (P16), `docs/harness/gates.md`, this inbox, the prompt's Status.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 8 files over two commits (RC-11), all in DOVE. Push only when the closure sits on the tip the worker left (merge or rotation commit), the receiving branch alone; a failed merge push, once resolved, takes it. 11 of 11 mutants killed. Scripts tests 51 files, 1618 green. Open: `go-resolved` has no such tip guard.
+**Prompt document name**: 2026-12-16 11:20

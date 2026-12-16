@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1120
 Chat: C-2026-12-13-1850
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane harness-go-direct-push · bb2c788d3 · verifica visiva non applicabile
 Lane: fast (one script and its tests, a few doc lines; the design is given)
 Front: harness
 Depends: P-2026-12-16-1005 (RC-71, the push after a resolve and after `go` is permanent), merged
