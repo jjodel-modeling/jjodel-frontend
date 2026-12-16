@@ -639,6 +639,45 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Notes**: No conflict, as merge-tree measured. parseRows: 1071 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 72 files, 2227 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The prompt put the 1345 merge on the trunk side: it is below the base 674084bb4; the trunk side took stacked-edges, harness-cost-reanalysis and harness-trunk-lock. Rollback tag pre-ebnf-rename-jjsem.
 **Prompt document name**: 2026-12-15 15:25
 
+## 2026-12-13 — fix(codegen): a call class with a name keyword keeps its name (P-2026-12-13-1650)
+**Prompt**: `claude_2026-12-13_1650_prompt_forward_ebnf_call_name.md`: `layout: 'call'` with a name keyword printed `"A" "(" ")"`, the name lost; reproduce, find the cause, fix it; hard stop on the print if no rule decides it.
+**Files touched**: `callNameKeyword.test.ts` (`4122b8931`), `concreteGrammar.ts` (`beeb249a8`), `docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md` (`d4611a68d`); this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause in concreteGrammar.ts, not ebnfInverse.ts: the call branch returned before the name part. Hard stop, option A chosen (name part in the head), DOVE widened to concreteGrammar.ts by the ACK before the edit. Model text changes: A(3) becomes A called foo(3). 17 files alone before/after, same counts; requiredParts one load timeout, 21/21 alone; requiredRepeats 4 red on node 22 both sides, 27/27 on node 26. Seeds 115/135 not run here.
+**Prompt document name**: 2026-12-13 16:50
+
+## 2026-12-16 — merge: forward-ebnf-call-name takes alfonso-frontend-jjtl (P-2026-12-16-1621)
+**Prompt**: `claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`: bring the trunk at `3c1917233` into `forward-ebnf-call-name`, one merge commit `--no-ff` (RC-14), union on the log inboxes, gates, hard stop for the GO.
+**Files touched**: merge commit `d39688ecf` (parents `a8d960b7c`, `3c1917233`), union resolution of `docs/log-inbox/codegen.md`; this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 1 conflict, codegen.md, both sides append-only: trunk file then branch entry. Probes: 49 rows, 78 headings once; R-OPS-66 0. Gates: addonly, typecheck, typecheck:scripts, check:scripts PASS; hooks 1142/1142 = trunk; build built. Vitest 758 files, 18981 tests, 9 red: the trunk tip's 7 (requiredRepeats 5, dcnToEsm 2) plus 2 timeouts under load (cascade, lowerBound), green alone. check:docs 4/5, Check B red only on files equal to the trunk tip. GO by the chat.
+**Prompt document name**: 2026-12-16 16:21
+
+## 2026-12-16 — merge: forward-ebnf-call-name into alfonso-frontend-jjtl (P-2026-12-16-1659)
+**Prompt**: `claude_2026-12-16_1659_prompt_merge_forward-ebnf-call-name.md`, a direct merge by `lane-run merge --direct`, no session: `forward-ebnf-call-name` at `abfe766c4` into `alfonso-frontend-jjtl`, merge base `3c1917233`, 7 commits on the branch side.
+**Files touched**: merge `c1e38763c`: 5 files from the branch side (`docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`, `frontend/src/codegen/textual/__tests__/callNameKeyword.test.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c1e38763c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18981 tests in 758 files, scope full, 0 red at import, hooks 1142; 10 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: codegen text only, no visual surface; the chat read the gate logs: vitest after equals before plus the branch tests, push done
+**Notes**: Rollback tag `pre-forward-ebnf-call-name` on `3c1917233` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1659/result.json`.
+**Prompt document name**: 2026-12-16 16:59
+
 ## 2026-12-16 — feat: a separator between contained objects (P-2026-12-16-1708)
 **Prompt**: `claude_2026-12-16_1708_prompt_ebnf_contained_separator.md` Phase 2 after the chat's GO: `stmts+=Stmt_ {";" stmts+=Stmt_}` for contained objects, import with no issue, parser and printer with the separator between objects, Pascal else to the nearest if. Continued after a context ceiling (handoff a46995fc).
 **Files touched**: `69d1f8e94`: textual/annotations.ts, concreteGrammar.ts, ebnfInverse.ts, parser.ts, printer.ts, styleCheck.ts, __tests__/containedSeparator.test.ts (new), __tests__/lowerBound.test.ts; docs/decisions.md (R-TXT-128..130), this inbox, the prompt's Status
