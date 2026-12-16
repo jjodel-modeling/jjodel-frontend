@@ -594,7 +594,16 @@ export function printTextModel(g: ConcreteGrammar, objects: readonly TextObject[
             case 'seq': for (const x of n.items) emit(x, o, elem); return;
             case 'opt': if (shown(n, o)) within({ kind: 'item', feature: n.feat }, () => emit(n.item, o, elem)); return;
             case 'star':
-                for (const v of values(n, o)) {
+                // A separated containment's values that resolve: an object missing from the model prints no item to separate.
+                for (const [i, v] of (n.separator !== undefined ? values(n, o).filter(x => resolve(x)) : values(n, o)).entries()) {
+                    // P-2026-12-16-1708: the separator at the end of the previous object's line, before its pending break.
+                    if (i && n.separator !== undefined) {
+                        const [pending, blank] = [breakPending, blankPending];
+                        breakPending = false;
+                        const punct = !isWord(n.separator);
+                        token(n.separator, punct, 'punctuation', punct);
+                        [breakPending, blankPending] = [pending, blank];
+                    }
                     if (n.feat !== undefined) within({ kind: 'item', feature: n.feat }, () => emit(n.item, o, v));
                     else emit(n.item, o, v);
                 }

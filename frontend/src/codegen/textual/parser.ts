@@ -271,6 +271,31 @@ const exprsOf = (g: ConcreteGrammar): Extract<GrammarNode, { t: 'expr' }>[] => g
 export const expressionWords = (g: ConcreteGrammar): string[] =>
     exprsOf(g).flatMap(e => e.operators.flatMap(o => [o.symbol, ...(o.call !== undefined ? [o.call] : [])])).filter(s => /^\w/.test(s));
 
+/**
+ * P-2026-12-16-1708: the words the grammar writes as literals (keywords, word tokens of blocks, lists and separators). A
+ * separated list reads none of them as the name that starts an item: `x := 1 until` ends the list at `until`.
+ */
+export const grammarWords = (g: ConcreteGrammar): ReadonlySet<string> => {
+    const out = new Set<string>();
+    const add = (s: string | undefined): void => { if (s !== undefined && /^\w/.test(s)) out.add(s); };
+    const seen = new Set<GrammarNode>();
+    const walk = (n: GrammarNode): void => {
+        if (seen.has(n)) return;
+        seen.add(n);
+        const x = n as unknown as Record<string, unknown>;
+        if (n.t === 'kw' || n.t === 'p') add(n.text);
+        for (const k of ['open', 'close', 'separator']) {
+            const v = x[k];
+            if (typeof v === 'string') add(v);
+            else if (Array.isArray(v)) for (const s of v) if (typeof s === 'string') add(s);
+        }
+        if (x.item && typeof x.item === 'object') walk(x.item as GrammarNode);
+        for (const k of ['items', 'alts', 'primaries']) if (Array.isArray(x[k])) for (const y of x[k] as GrammarNode[]) walk(y);
+    };
+    for (const r of g.rules) walk(r.body);
+    return out;
+};
+
 /** A token after which an operand has ended: a number written after it with a sign is an infix minus and a number (C1b). */
 const endsOperand = (t: Token | undefined): boolean => !!t && (t.k === 'ID' || t.k === 'INT' || t.k === 'FLOAT' || t.k === 'STR' || (t.k === 'P' && t.v === ')'));
 
@@ -675,6 +700,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
     // And a word that can stand at an optional head name's place (R-TXT-41, D3; C1d).
     const reserved = new Set([...g.style.reservedNames, ...expressionWords(g), ...(g.headWords ?? [])]);
     const isReserved = (t: Token): boolean => t.k === 'ID' && reserved.has(t.v);
+    const literalWords = grammarWords(g);
     const canAt = (n: GrammarNode, t: Token): boolean => [...first(n).set].some(m => hit(t, m) && !(m === 'ID' && isReserved(t)));
 
     let p = 0;
@@ -1368,6 +1394,55 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
         return within('item', { feature: feat }, fn);
     };
 
+    /**
+     * P-2026-12-16-1708: a separated repetition, `item {sep item}`, decided on the separator. Taken, an item follows: when
+     * none starts there (`; end`) the error is the ordinary one at that token and what follows is read on; a doubled
+     * separator is one error at the second, skipped. An item that starts where the separator is missing is one error at
+     * it, the separator its fix, and the item is read.
+     */
+    const separated = (n: Extract<GrammarNode, { t: 'star' }>, o: MutableObject | undefined): void => {
+        const text = n.separator ?? '';
+        const sep = word(text);
+        const flag = (t: Token, message: string, fix?: readonly TextFix[]): void => {
+            record(withFix(errorAt(t, message), fix));
+            const ow = owner();
+            if (ow) recovered.add(ow.id);
+        };
+        const noItem = (): string => `expected ${either(describeMatchers([...first(n.item).set]))}; found ${describeToken(peek())}`;
+        // A word of the grammar starts an item only as itself (`if`), never as a name (`end`, `until`, `else`).
+        const starts = (): boolean => [...first(n.item).set].some(m => hit(peek(), m) && !(m === 'ID' && (isReserved(peek()) || literalWords.has(peek().v))));
+        if (here() && lineOk()) offer(itemsOf(n.item));
+        if (!starts() || !lineOk()) return;
+        for (;;) {
+            const before = p;
+            if (n.feat !== undefined) within('item', { feature: n.feat }, () => run(n.item, o));
+            else run(n.item, o);
+            if (p === before) return;
+            if (here()) offer([tokenItem(text, n.feat)]);
+            if (hit(peek(), sep)) {
+                take('punctuation');
+                while (hit(peek(), sep)) {
+                    const message = noItem();
+                    flag(peek(), message);
+                    within('error', { message }, () => take());
+                }
+                if (here()) offer(itemsOf(n.item));
+                if (starts()) continue;
+                const message = noItem();
+                flag(peek(), message);
+                within('error', { message }, () => undefined);
+                return;
+            }
+            if (peek().k !== 'EOF' && starts() && lineOk() && !closesBody(peek())) {
+                const message = `expected ${either(describeMatchers([sep]))}; found ${describeToken(peek())}`;
+                flag(peek(), message, inserted([text], !/^\w/.test(text)));
+                within('error', { message }, () => undefined);
+                continue;
+            }
+            return;
+        }
+    };
+
     const run = (n: GrammarNode, o: MutableObject | undefined): void => {
         switch (n.t) {
             case 'seq':
@@ -1403,6 +1478,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
                 else if (n.derive && o) derives.set(o, n.derive);
                 return;
             case 'star':
+                if (n.separator !== undefined) { separated(n, o); return; }
                 if (here() && lineOk()) offer(itemsOf(n.item));
                 while (can(n.item) && lineOk()) {
                     const before = p;

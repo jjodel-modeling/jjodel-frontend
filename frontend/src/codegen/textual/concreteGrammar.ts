@@ -86,8 +86,11 @@ export type GrammarNode =
     | { readonly t: 'seq'; readonly items: readonly GrammarNode[] }
     /** Present iff the feature is set (R-TXT-5); with `where`, iff one of its values passes the filter; with `derive` (the name), absent when the name equals the pattern's expansion, which the parser fills in. */
     | { readonly t: 'opt'; readonly feat: string; readonly item: GrammarNode; readonly where?: GroupFilter; readonly derive?: NamePattern }
-    /** Once per value of the feature (with `where`, per value that passes the filter); without a feature only in the `Model` rule. */
-    | { readonly t: 'star'; readonly feat?: string; readonly item: GrammarNode; readonly where?: GroupFilter }
+    /**
+     * Once per value of the feature (with `where`, per value that passes the filter); without a feature only in the `Model`
+     * rule. `separator` (P-2026-12-16-1708): the token between two values, never after the last (`x := 1; y := 2`).
+     */
+    | { readonly t: 'star'; readonly feat?: string; readonly item: GrammarNode; readonly where?: GroupFilter; readonly separator?: string }
     | { readonly t: 'alt'; readonly alts: readonly GrammarNode[] }
     /** A contextual keyword: an identifier matched by its text where an item starts (R-TXT-9). */
     | { readonly t: 'kw'; readonly text: string; readonly src?: LiteralSrc }
@@ -308,6 +311,11 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
     const choiceRules = base.rules.flatMap(r => (r.t === 'choice' ? [r] : []));
     const featureKey = (f: TextFeature): string => `${f.owner}.${f.name}`;
     const featAnn = (f: TextFeature): ResolvedFeature => A?.features[featureKey(f)] ?? {};
+    /** P-2026-12-16-1708: the separator a many-valued containment prints between its objects; none under itemKeyword or groupBy. */
+    const separatorOf = (f: TextFeature): string | undefined => {
+        const a = featAnn(f);
+        return a.separator !== undefined && f.kind === 'containment' && f.many && a.itemKeyword === undefined && !a.groupBy ? a.separator : undefined;
+    };
     // A class with its own keyword takes no part in the case fallbacks: its keyword is printed as written.
     const unannotated = objectRules.filter(r => A?.classes[r.cls]?.keyword === undefined);
 
@@ -361,8 +369,9 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
         const where = `class ${r.cls}`;
         let line = a.layout === 'line';
         let call = a.layout === 'call';
-        // C1d: a one-line class may hold single-valued inline containments, printed in its line.
-        if (line && r.features.some(f => f.feature.kind === 'containment' && !(featAnn(f.feature).inline && !f.feature.many))) {
+        // C1d: a one-line class may hold single-valued inline containments, printed in its line; P-2026-12-16-1708: and
+        // many-valued ones with a separator, which ends the list where the next token is no separator.
+        if (line && r.features.some(f => f.feature.kind === 'containment' && !(featAnn(f.feature).inline && !f.feature.many) && separatorOf(f.feature) === undefined)) {
             refuse(where, `${r.cls} has a containment: layout line not applied`);
             line = false;
         }
@@ -718,6 +727,13 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             refuse(key, 'itemKeyword is not applied with groupBy: a group prints its own keyword');
             itemKw = undefined;
         }
+        // P-2026-12-16-1708: a separator stands between the objects of a many-valued containment only.
+        const sep = separatorOf(f);
+        if (a.separator !== undefined && sep === undefined) {
+            const why = v.t !== 'block' ? 'not a containment' : !v.many ? 'single-valued' : itemKw !== undefined ? 'printed with an item keyword' : 'grouped';
+            refuse(key, `separator applies to a many-valued containment, and ${key} is ${why}; not applied`);
+        }
+        if (sep !== undefined && /^\w/.test(sep)) blockWords.add(sep);
         // R-TXT-51 (D9): a containment printed without a block of its own has no block to take tokens.
         if (ownBlocks.has(key)) {
             // P-2026-12-06-1940: a single-valued containment of a one-line class takes its own tokens around its child (`"(" cond ")"`).
@@ -737,6 +753,8 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
                 ? [el, ...tokens('terminator', style.terminator)] : [el];
             // C1d: the child of a single-valued inline containment in a one-line class, in the line after the keyword.
             if (line) {
+                // P-2026-12-16-1708: the objects of a separated containment one after the other on the line.
+                if (sep !== undefined) return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...kw, { t: 'star', feat: f.name, separator: sep, item: el }] } };
                 const own = ownBlocks.get(key);
                 const side = (ts: readonly string[] | undefined): GrammarNode[] => (ts ?? []).map(text => (/^\w/.test(text) ? { t: 'kw', text, src: kwSrc } : { t: 'p', text, src: kwSrc }));
                 const item: GrammarNode = { t: 'seq', items: [...kw, ...side(own?.blockOpen), el, ...side(own?.blockClose)] };
@@ -748,7 +766,7 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
                 return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, { t: 'star', feat: f.name, item: { t: 'seq', items: [{ t: 'kw', text: itemKw, src: { k: 'itemKeyword', feature: key } }, el, { t: 'nl' }] } }] } };
             }
             const content: GrammarNode[] = (a.groupBy ? groups(f, v, a.groupBy) : undefined)
-                ?? (v.many ? [{ t: 'star', feat: f.name, item: { t: 'seq', items: [...closed, { t: 'nl' }] } }] : [...closed, { t: 'nl' }]);
+                ?? (v.many ? [{ t: 'star', feat: f.name, ...(sep !== undefined ? { separator: sep } : {}), item: { t: 'seq', items: [...(sep !== undefined ? [el] : closed), { t: 'nl' }] } }] : [...closed, { t: 'nl' }]);
             if (a.inline) return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, ...inlineKw, ...content] } };
             return { t: 'opt', feat: f.name, item: { t: 'seq', items: [...blank, ...kw, block(content, { k: 'feature', feature: key }), { t: 'nl' }] } };
         }
@@ -1014,6 +1032,14 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
             return ['[', ...nodeText(n.item, true, inOpt, quiet), `]${n.derive ? ` (* else name = ${n.derive.source} *)` : ''}`];
         }
         case 'star': {
+            // P-2026-12-16-1708: a separated repetition prints its item, then the separator and the item again repeated:
+            // one or more as R-TXT-118's `f+=X {"s" f+=X}`, zero or more in brackets, `[f+=X {"s" f+=X}]`. The comment once.
+            if (n.separator !== undefined) {
+                const some = ctx === 'one' && !bracketedParts && oneOrMore(starBounds(n));
+                const form: Implied = some ? 'some' : 'many';
+                const s: Chunk[] = [...nodeText(n.item, true, form, quiet), ' {', quoted(n.separator, FIXED), ' ', ...nodeText(n.item, true, form, true), '}'];
+                return some ? s : ['[', ...s, ']'];
+            }
             // R-TXT-118 slice 3 (P-2026-12-13-0608): a repetition of bounds 1..*, met where its part prints bare, prints
             // one or more, `f+=X {f+=X}`, its item twice with no bound; other bounds keep `{f+=X (* 2..5 *)}`.
             if (ctx === 'one' && !bracketedParts && oneOrMore(starBounds(n))) {
