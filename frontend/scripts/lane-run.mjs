@@ -185,6 +185,13 @@
  *                no cap since RC-71), records the push as `go-resolved`, and
  *                writes push.txt and result.json `push`; any other red prints
  *                `push: none: ...`. Without resolved.txt the refusal is unchanged.
+ *                After the closure of a direct merge whose gates were all green
+ *                (its own push went through, or failed and was resolved), go
+ *                pushes the receiving branch alone (RC-72): the plan of direct.json
+ *                (PUSH_POLICY refusals, --no-push), never from a session, and only
+ *                when the closure sits on the tip the worker left (the merge, or
+ *                its rotation commit), else `push: none: ...`; recorded as
+ *                `go-direct`, written to push.txt and result.json `closurePush`.
  *                On a merge lane that ran as a session (merge.json of merge
  *                --launch, else a prompt titled `# Prompt: merge X into Y` or `X
  *                takes the trunk` with `Lane: full (merge`), go plans the push now
@@ -193,7 +200,7 @@
  *                the exit to after-exit, which pushes once the run ended on
  *                `Outcome: done`, after the closure commit, and writes push.txt
  *                and push.json (RC-62). A refused GO plans nothing.
- *                Push record (RC-62, permanent by RC-71): this path and resolve's
+ *                Push record (RC-62, permanent by RC-71): these paths and resolve's
  *                append every push to ~/.jjodel-lanes/board/push-trial.json, a
  *                log with no cap; an unreadable or unwritable record never blocks
  *                the push, which adds a `record: not written` line. Inside a Claude
@@ -5867,6 +5874,7 @@ function closeDirect(id, smoke, frontArg) {
     const long = 'docs: Status flip and log entry for the ' + plan.branch + ' merge';
     const subject = (long.length <= SUBJECT_MAX ? long : 'docs: Status flip and log entry for a direct merge') + ' (' + id + ')';
     const trailer = 'Model: none (lane-run go, direct merge; ' + modelTrailer().replace(/^Model:\s*/, '') + ')';
+    const before = git(top, ['rev-parse', 'HEAD']).out.trim();
     git(top, ['add', '--', promptRel, inbox]);
     git(top, ['commit', '-q', '-m', subject, '-m', trailer, '--', promptRel, inbox]);
     res.closure = git(top, ['rev-parse', 'HEAD']).out.trim();
@@ -5876,26 +5884,41 @@ function closeDirect(id, smoke, frontArg) {
     console.log('closure: committed ' + res.closure.slice(0, 9));
     console.log('status: ' + promptRel);
     console.log('entry: ' + inbox);
-    if (resolved) closurePush(id, f, plan, res, resultFile);
+    closurePush(id, f, plan, res, resultFile, before);
     if (plan.mode === 'into') trackMerged(plan);
     return 0;
 }
 
 /**
- * The push after the closure of a resolved merge (P-2026-12-16-0100), as RC-62 allows a resolve:
- * only when vitest was the one red gate, never from a session (no cap since RC-71); the plan of
- * direct.json gives the refs and the PUSH_POLICY refusals. push.txt and result.json `push` written.
+ * The push after the closure commit of a direct merge, one path for both closures, never from a
+ * session (no cap since RC-71); the plan of direct.json gives the PUSH_POLICY refusals and --no-push.
+ * A resolved merge with a red gate (P-2026-12-16-0100, `go-resolved`) pushes as RC-62 allows a
+ * resolve: only when vitest was the one red gate; result.json `push`. A merge whose gates were all
+ * green (RC-72, `go-direct`: its own push went through, or failed and was resolved) pushes the
+ * receiving branch alone, and only when the closure sits on the tip the worker left (the merge, or
+ * its rotation commit): a commit landed after it was never pushed by RC-57 and stays Alfonso's;
+ * result.json `closurePush`, the merge's own `push` kept. push.txt written.
  */
-function closurePush(id, f, plan, res, resultFile) {
+function closurePush(id, f, plan, res, resultFile, before) {
     const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
-    if (red.length !== 1 || red[0] !== 'vitest') {
-        console.log('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: ' + (red.join(', ') || 'none') + ' (RC-62)');
+    const direct = red.length === 0;
+    if (!direct && (red.length !== 1 || red[0] !== 'vitest')) {
+        console.log('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: ' + red.join(', ') + ' (RC-62)');
         return null;
     }
-    if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
-    const out = pushAfterMerge(plan, f);
-    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go-resolved', out, f);
-    res.push = out;
+    let push = plan.push;
+    if (direct) {
+        const tip = res.rotation && res.rotation.state === 'rotated' ? res.rotation.commit : res.merge;
+        if (before !== tip) {
+            console.log('push: none: the closure of a direct merge pushes only over the tip the merge left, ' + tip.slice(0, 9) + '; it sits on ' + before.slice(0, 9) + ', and lane-run never pushed what came after the merge (RC-72)');
+            return null;
+        }
+        if (push && push.state === 'planned') push = { ...push, branches: [plan.mode === 'into' ? plan.trunk : plan.branch] };
+    }
+    if (inSession()) push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    const out = pushAfterMerge({ ...plan, push }, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, direct ? 'go-direct' : 'go-resolved', out, f);
+    res[direct ? 'closurePush' : 'push'] = out;
     writeJson(resultFile, res);
     for (const line of out.lines) console.log('push: ' + line);
     return out;
