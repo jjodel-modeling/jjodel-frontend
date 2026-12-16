@@ -664,3 +664,16 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: 1 conflict, codegen.md, both sides append-only: trunk file then branch entry. Probes: 49 rows, 78 headings once; R-OPS-66 0. Gates: addonly, typecheck, typecheck:scripts, check:scripts PASS; hooks 1142/1142 = trunk; build built. Vitest 758 files, 18981 tests, 9 red: the trunk tip's 7 (requiredRepeats 5, dcnToEsm 2) plus 2 timeouts under load (cascade, lowerBound), green alone. check:docs 4/5, Check B red only on files equal to the trunk tip. GO by the chat.
 **Prompt document name**: 2026-12-16 16:21
+
+## 2026-12-16 — merge: forward-ebnf-call-name into alfonso-frontend-jjtl (P-2026-12-16-1659)
+**Prompt**: `claude_2026-12-16_1659_prompt_merge_forward-ebnf-call-name.md`, a direct merge by `lane-run merge --direct`, no session: `forward-ebnf-call-name` at `abfe766c4` into `alfonso-frontend-jjtl`, merge base `3c1917233`, 7 commits on the branch side.
+**Files touched**: merge `c1e38763c`: 5 files from the branch side (`docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`, `frontend/src/codegen/textual/__tests__/callNameKeyword.test.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c1e38763c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18981 tests in 758 files, scope full, 0 red at import, hooks 1142; 10 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: codegen text only, no visual surface; the chat read the gate logs: vitest after equals before plus the branch tests, push done
+**Notes**: Rollback tag `pre-forward-ebnf-call-name` on `3c1917233` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1659/result.json`.
+**Prompt document name**: 2026-12-16 16:59
