@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-1708
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane full (Phase 2) · 69d1f8e94 · verifica visiva non applicabile · log entry in docs/log-inbox/codegen.md
 Lane: full (two-phase: the dialect, the syntax record, parser and printer)
 Front: codegen
 Depends: P-2026-12-13-0608 (one or more by the form, R-TXT-118 and 119, merged)

@@ -638,3 +638,18 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: No conflict, as merge-tree measured. parseRows: 1071 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 72 files, 2227 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The prompt put the 1345 merge on the trunk side: it is below the base 674084bb4; the trunk side took stacked-edges, harness-cost-reanalysis and harness-trunk-lock. Rollback tag pre-ebnf-rename-jjsem.
 **Prompt document name**: 2026-12-15 15:25
+
+## 2026-12-16 — feat: a separator between contained objects (P-2026-12-16-1708)
+**Prompt**: `claude_2026-12-16_1708_prompt_ebnf_contained_separator.md` Phase 2 after the chat's GO: `stmts+=Stmt_ {";" stmts+=Stmt_}` for contained objects, import with no issue, parser and printer with the separator between objects, Pascal else to the nearest if. Continued after a context ceiling (handoff a46995fc).
+**Files touched**: `69d1f8e94`: textual/annotations.ts, concreteGrammar.ts, ebnfInverse.ts, parser.ts, printer.ts, styleCheck.ts, __tests__/containedSeparator.test.ts (new), __tests__/lowerBound.test.ts; docs/decisions.md (R-TXT-128..130), this inbox, the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Over five files (8 code). lowerBound.test.ts is outside the nine: it pinned the dangling else as an LL(1) error, now a notice (R-TXT-130); one assertion changed. Gates: typecheck 0, build 0, textual 61 files with only the 5 known requiredRepeats reds (same values on the base), cascade alone green, opsem 371/371, 2 mutants red then reverted. T 1.7-3.6 s vs N 2.2-3.5 s, one process. Test grammar puts Type_ before Stmt_ (first-use order).
+**Prompt document name**: 2026-12-16 17:08
+
+**Ticket** (dangling else, print loss): the printer does not guard an outer `else` over an inner `if` without one. Smallest model: outer If with `else` set and `then` an If without `else`, i.e. `if b then (if c then x := 1) else x := 2`; it prints `if b then if c then x := 1 else x := 2`, which reads the else into the inner if. No channel reports it (printTextModel's `unprinted` is grouping-only). **Ticket** (keywords against names, Q5): outside separated lists a keyword of the grammar can be read as a name: with `Assign` listed first in `Stmt_`, `if`, `while`, `for` read as variable names (`parser.ts` `alts.find(can)`); the grammars keep `Assign` last. A lane of its own.
