@@ -599,3 +599,16 @@ Fix options: accept an optional parenthesised suffix in the regex, or make the h
 **Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; gates green on the merged branch tree, dcnToEsm timeouts under load pass alone 26/26
 **Notes**: Union: `docs/decisions.md` RC-69 (trunk) then RC-70 (branch); `docs/log-inbox/harness.md` the trunk's four entries, then the branch's one with its Ticket paragraph. Probes all once, RC-71 none. `docs/PROTOCOL.md` auto-merged in disjoint regions (trunk P9 and P12, branch P16). Trunk tip also had `cascade.test.ts` red.
 **Prompt document name**: 2026-12-16 01:50
+
+## 2026-12-16 — merge: harness-connectors-scope into alfonso-frontend-jjtl (P-2026-12-16-0220)
+**Prompt**: `claude_2026-12-16_0220_prompt_merge_harness-connectors-scope.md`, a lane-run merge session (direct fell back: governance file `docs/PROTOCOL.md` on the branch, go-ahead given 2026-12-16 02:20): `harness-connectors-scope` at `373d390a8` into `alfonso-frontend-jjtl`, `--no-ff` of the explicit sha, merge base `ed5615d97`, 6 commits on the branch side, 0 on the trunk side plus this prompt (RC-14).
+**Files touched**: merge `9910f7c3d`: 10 files from the branch side (`frontend/scripts/lane-run.mjs`, `laneRunRouting.test.ts`, `laneRunDirect.test.ts`, `findings-index.test.ts`, `docs/PROTOCOL.md`, `docs/decisions.md`, `docs/harness/gates.md`, `docs/log-inbox/harness.md`, two branch prompts); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `9910f7c3d`: typecheck exit 0, 0 errors; typecheck:scripts exit 0; vitest scripts scope (nothing under `frontend/` outside `frontend/scripts/`, RC-59) 1538 tests in 43 files as stated (trunk tip 1526 + 12 of the branch, branch tip 1538), none red on either side; hooks 1132 in 33 (trunk 1124 + 8); build exit 0; check:docs exit 1, inherited: B; check:agents, check:scripts, check:addonly PASS.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: no visual surface: lane-run code and governance docs; gates green on the merged trunk, port 3001 up
+**Notes**: Zero conflicts, no union; merge tree `8aa89aa8e` equal to the merge-tree measurement. Probes all once (RC-70 and the two harness headings), RC-71 none. Lane board untouched, no restart. `CLAUDE_SESSION_ID` unset, session id not known.
+**Prompt document name**: 2026-12-16 02:20
