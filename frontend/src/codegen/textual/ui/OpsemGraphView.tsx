@@ -12,7 +12,6 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import dagre from '@dagrejs/dagre';
 import type { TextMetamodel, TextObject } from '../metamodel';
 import { compileOpsem, OPSEM_DONE, opsemPositionName } from '../../../model/opsem/opsemCompile';
 import { desugarOpsem } from '../../../model/opsem/opsemDesugar';
@@ -24,9 +23,10 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneEyeClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, ruleNumeral } from './opsemFragLayout';
-import type { FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
+import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import './OpsemGraphView.scss';
 
 export interface OpsemGraphViewProps {
@@ -42,7 +42,6 @@ export interface OpsemGraphViewProps {
     readonly onHoverSpan: (span: OpsemSpan | null) => void;
 }
 
-const NODE_H = 30;
 /** Padding of the fitted graph inside its canvas, in screen pixels. */
 const FIT_PAD = 16;
 /** The wheel zoom range; the fit itself never goes below 1 (labels stay at their natural size). */
@@ -61,10 +60,6 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
     const s = Math.max(ZOOM_MIN, Math.min(byWidth, Math.max(1, (canvas.height - 2 * FIT_PAD) / graph.height)));
     return { s, tx: (canvas.width - graph.width * s) / 2, ty: FIT_PAD };
 }
-/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
-const LABEL_OFFSET = 6;
-const LABEL_PAD = 6;
-
 /**
  * The rendered widths of `lines` in the label's computed font: one hidden SVG with the classes the view draws them
  * with, so the font size, family and the italic of the writes are the stylesheet's (P-2026-12-10-2350, measured
@@ -95,19 +90,8 @@ function measureLines(lines: readonly LabelLine[]): number[] {
     return widths;
 }
 
-interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-
-// The neutral input of the layout (LayoutNode, LayoutEdge, LayoutInput) lives in opsemFragLayout.ts (P-2026-12-12-1110).
-
-interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
-interface Placed<E> {
-    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
-    readonly edges: readonly PlacedEdge<E>[];
-    readonly width: number;
-    readonly height: number;
-}
-
-const START = '__start';
+// The neutral input of the layout (LayoutNode, LayoutEdge, LayoutInput) lives in opsemFragLayout.ts (P-2026-12-12-1110),
+// and since P-2026-12-14-0015 the layout itself (`place`, `Placed`), so the bench measures it; the view hands it `measureLines`.
 
 type ModelEdgeData = { readonly edge?: OpsemGraphEdge; readonly attr?: string };
 type Built = { readonly error: string } | { readonly graph: OpsemGraph; readonly label: (lit: string) => string };
@@ -130,78 +114,6 @@ function modelLayout(graph: OpsemGraph, label: (lit: string) => string): LayoutI
     }
     for (const l of graph.links) if (!l.hidden) edges.push({ key: `${l.attr}:${l.from}`, from: l.from, to: l.to, lines: [{ text: l.attr, write: false }], data: { attr: l.attr } });
     return { nodes: [...nodes.values()], edges, start: graph.start };
-}
-
-/** The layout: dagre top to bottom, edge labels as dagre's label boxes. */
-function place<E>(input: LayoutInput<E>): Placed<E> {
-    const names = new Map<string, LayoutNode>();
-    for (const n of input.nodes) if (!names.has(n.key)) names.set(n.key, n);
-    const compound = input.nodes.some(n => n.parent !== undefined);
-
-    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
-    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
-    const pending = input.edges.map(e => ({ ...e, width: 0, height: 0 }));
-    const widths = measureLines(pending.flatMap(p => p.lines));
-    let at = 0;
-    for (const p of pending) {
-        const w = widths.slice(at, at + p.lines.length);
-        at += p.lines.length;
-        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
-        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
-    }
-
-    const layout = (offsetOf: (key: string) => number) => {
-        const g = new dagre.graphlib.Graph({ multigraph: true, compound });
-        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
-        g.setDefaultEdgeLabel(() => ({}));
-        for (const [key, n] of names) g.setNode(key, { width: n.width ?? Math.max(56, n.label.length * CHAR_W + 24), height: n.height ?? NODE_H });
-        for (const [key, n] of names) if (n.parent !== undefined && names.has(n.parent)) g.setParent(key, n.parent);
-        if (input.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, input.start, { minlen: 1 }, START); }
-        for (const p of pending) {
-            g.setEdge(p.from, p.to, p.lines.length
-                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
-                : { width: 0, height: 0 }, p.key);
-        }
-        dagre.layout(g);
-        return g;
-    };
-    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
-    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
-    // tangent at the label (the tangent `pathOf` draws there).
-    const first = layout(() => LABEL_OFFSET);
-    const gap = new Map<string, number>();
-    for (const ref of first.edges()) {
-        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
-        const pts = d.points ?? [];
-        if (d.y === undefined || pts.length < 3) continue;
-        let i = 0;
-        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
-        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
-        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
-    }
-    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
-
-    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
-    for (const [key, n] of names) {
-        const d = g.node(key);
-        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, label: n.label, ghost: n.ghost ?? false });
-    }
-    const byKey = new Map(pending.map(p => [p.key, p]));
-    const edges = g.edges().map((ref): PlacedEdge<E> => {
-        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
-        const key = ref.name ?? '';
-        const p = byKey.get(key);
-        const lines = p?.lines ?? [];
-        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
-        return {
-            key, points: d.points ?? [], lines,
-            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
-            ...(p ? { data: p.data } : {}),
-        };
-    });
-    const gg = g.graph() as { width?: number; height?: number };
-    return { nodes, edges, width: gg.width ?? 0, height: gg.height ?? 0 };
 }
 
 /** The centre of the ring of a bull's eye drawn in the box `n` (the caption under it), as the nodes draw it. */
@@ -264,7 +176,7 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
     }, []);
     const placed = useMemo(() => {
         if (!('graph' in built)) return null;
-        const p = place(modelLayout(built.graph, built.label));
+        const p = place(modelLayout(built.graph, built.label), measureLines);
         // The arcs into done end on its ring, as on the final of a card (P-2026-12-13-0015).
         const d = p.nodes.get(OPSEM_DONE);
         if (!d) return p;
@@ -356,26 +268,21 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                 {/* Fitted to the height, scale at least 1; wheel zooms about the pointer, drag pans. */}
                 <svg className="opsem-graph__svg" width="100%" height="100%"
                      role="img" aria-label="Model view: the positions the program counter walks">
-                    <defs>
-                        <marker id="opsem-graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                            <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow" />
-                        </marker>
-                        <marker id="opsem-graph-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                            <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
-                        </marker>
-                    </defs>
                     <g className="opsem-graph__world" transform={box ? `translate(${box.tx} ${box.ty}) scale(${box.s})` : undefined}
                        visibility={box ? undefined : 'hidden'}>
                     {placed.edges.map(e => {
                         const edge = e.data?.edge;
                         const on = e.key === hovered || (edge !== undefined && focusRules.has(edge.rule));
                         const kind = e.key === START ? 'start' : edge ? 'rule' : 'attr';
+                        // P-2026-12-14-0950: an open head along the chord of the last HEAD_LEN, one size in user space.
+                        const arrow = opsemArcHead(e.points, on);
                         return (
                             <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')}
                                onMouseEnter={() => enter(e.key, edge)} onMouseLeave={leave}>
                                 <title>{tipOf(e)}</title>
                                 <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                                <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={`url(#opsem-graph-arrow${on ? '-on' : ''})`} />
+                                <path d={arrow.line} className="opsem-graph__line" />
+                                <path {...arrow.head} />
                             </g>
                         );
                     })}
@@ -401,14 +308,14 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
                     {[...placed.nodes].map(([key, n]) => {
                         const current = key === currentLit;
                         const done = key === OPSEM_DONE;
-                        // P-2026-12-13-0015 (R-OPS-43): done is a bull's eye with its caption, current at the end of a run.
+                        // P-2026-12-13-2245 (was R-OPS-43's bull's eye): done is the BPMN terminate with its caption, current at the end of a run.
                         if (done && !n.ghost) {
                             const cy = ringY(n);
                             return (
-                                <g key={key} className={doneEyeClass(currentLit)}>
+                                <g key={key} className={doneTerminateClass(currentLit)}>
                                     <title>done: the run terminates here</title>
-                                    <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
-                                    <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                    <circle className="opsem-graph__terminate-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                    <circle className="opsem-graph__terminate-disc" cx={n.x} cy={cy} r={TERMINATE_DISC_R} />
                                     <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                                 </g>
                             );
@@ -504,13 +411,19 @@ interface FragmentCardProps {
     readonly current?: string | null;
 }
 
+/** P-2026-12-14-1805: the arc `rule:<i>` of the line `link:effect:<i>` to or from the pill of its effects, else `null`. */
+const ruleOfLink = (key: string): string | null => {
+    const m = /^link:effect:(\d+)$/.exec(key);
+    return m ? `rule:${m[1]}` : null;
+};
+
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
 function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
-        const { input, kinds, tests, points = [] } = fragmentLayout(f, t => measureLines([{ text: t, write: false }])[0]);
-        const placed = place(input);
+        const { input, kinds, tests, points = [] } = fragmentLayout(f, (t, write = false) => measureLines([{ text: t, write }])[0]);
+        const placed = place(input, measureLines);
         // The exit point of a catch sits where its arc leaves the slot node, on the node's border; the arc starts at its rim.
         const marks = new Map<string, { readonly p: FragExitPoint; readonly x: number; readonly y: number }>();
         for (const p of points) {
@@ -567,7 +480,19 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
         + (candidates ? (candidates.has(key) ? ' opsem-frag__candidate' : ' opsem-frag__dimmed') : '');
     const onCard = (ev: ReactMouseEvent): void => { ev.stopPropagation(); onPick?.(f.cls, null); };
     const errorText = mode && (mode.kind === 'error' || mode.kind === 'editable') ? mode.error : undefined;
-    const errorLine = errorText === undefined ? null : (
+    // P-2026-12-16-1318: a card under construction lists everything it misses, each the line to write; a card in error
+    // keeps its one error line.
+    const todo = mode?.kind === 'editable' ? mode.todo : undefined;
+    const errorLine = todo?.length ? (
+        <div className="opsem-frag__todo">
+            <span className="opsem-frag__todo-label">To complete</span>
+            <ul className="opsem-frag__todo-list" aria-label={`To complete in ${f.cls}`}>
+                {todo.map(t => (
+                    <li key={t.text} className="opsem-frag__todo-item" title={t.message} aria-label={t.message}>{t.text}</li>
+                ))}
+            </ul>
+        </div>
+    ) : errorText === undefined ? null : (
         <p className="opsem-frag__error" role="alert" title={errorText}>{`Error: ${errorText}`}</p>
     );
     const isOn = (e: PlacedEdge<FragEdgeData>): boolean => e.key === hoveredEdge || (e.data?.hot != null && e.data.hot === hot);
@@ -604,14 +529,6 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
             {errorLine}
             <svg className="opsem-graph__svg opsem-frag__svg" width={placed.width} height={placed.height}
                  viewBox={`0 0 ${placed.width} ${placed.height}`} role="img" aria-label={`Control-flow fragment of ${f.cls}`}>
-                <defs>
-                    <marker id="opsem-frag-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow" />
-                    </marker>
-                    <marker id="opsem-frag-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" className="opsem-graph__arrow opsem-graph__arrow--on" />
-                    </marker>
-                </defs>
                 {/* The blocks under everything: their places and the edges between them are drawn inside. */}
                 {nodes.filter(x => x.kind === 'block').map(({ key, n }) => (
                     <g key={key} data-node={key} className={fragNodeClass('block') + nodeClass(key)} {...nodeProps(key, `block ${n.label}`)}>
@@ -622,15 +539,20 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                 ))}
                 {placed.edges.map(e => {
                     const on = isOn(e);
-                    const can = selectable.edges.has(e.key);
+                    // P-2026-12-14-1805 (R-OPS-54): the line to or from the pill of a step's effects selects the step's arc.
+                    const pick = ruleOfLink(e.key) ?? e.key;
+                    const can = selectable.edges.has(pick);
+                    // P-2026-12-14-0950: an open head along the chord of the last HEAD_LEN, one size in user space.
+                    const arrow = opsemArcHasHead(e.data?.kind) ? opsemArcHead(e.points, on) : null;
                     return (
                         <g key={e.key} data-edge={e.key} className={`opsem-graph__edge opsem-graph__edge--${e.data?.kind ?? 'rule'}` + (on ? ' opsem-graph__edge--on' : '')
-                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === e.key ? ' opsem-graph__edge--selected' : '') + (pendingEdge === e.key ? ' opsem-graph__edge--pending' : '')}
-                           onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? pickProps(e.key, `Select the arc: ${e.data?.tip ?? e.key}`) : {})}>
+                               + (can ? ' opsem-frag__selectable' : '') + (selectedKey === pick ? ' opsem-graph__edge--selected' : '') + (pendingEdge === e.key ? ' opsem-graph__edge--pending' : '')}
+                           onMouseEnter={() => enter(e)} onMouseLeave={leave} {...(can ? { ...pickProps(pick, `Select the arc: ${e.data?.tip ?? pick}`), ...(pick !== e.key ? { tabIndex: -1 } : {}) } : {})}>
                             <title>{e.data?.tip ?? ''}</title>
                             <path d={pathOf(e.points)} className="opsem-graph__hit" />
-                            {/* The line to the pill of a test has no arrowhead: the run does not go there, it is evaluated there. */}
-                            <path d={pathOf(e.points)} className="opsem-graph__line" markerEnd={e.data?.kind === 'test' ? undefined : `url(#opsem-frag-arrow${on ? '-on' : ''})`} />
+                            {/* P-2026-12-14-1330: the line to the pill of a test is arrowed too; the pill's dashed border says it is no position. */}
+                            <path d={arrow ? arrow.line : pathOf(e.points)} className="opsem-graph__line" />
+                            {arrow && <path {...arrow.head} />}
                         </g>
                     );
                 })}
@@ -672,7 +594,25 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                             </g>
                         );
                     }
-                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling.
+                    // P-2026-12-14-1805 (R-OPS-54): the effects of a step, a pill as the test's in the writes' style; it is part
+                    // of its arc `rule:<i>`: its tooltip, its hover (hotOf, the span in the editor) and its selection.
+                    if (kind === 'effect') {
+                        const rk = `rule:${key.slice('effect:'.length)}`;
+                        const re = placed.edges.find(x => x.key === rk);
+                        const can = selectable.edges.has(rk);
+                        const under = boxed?.line === 'effects' && boxed.key === rk;
+                        return (
+                            <g key={key} data-node={key} data-rule={rk}
+                               className={fragNodeClass('effect') + nodeClass(key) + (re && isOn(re) ? ' opsem-graph__effect--on' : '') + (can ? ' opsem-frag__selectable' : '') + (selectedKey === rk ? ' opsem-frag__selected' : '')}
+                               onMouseEnter={() => { if (re) enter(re); }} onMouseLeave={leave}
+                               {...(can ? { ...pickProps(rk, `Select the arc: ${re?.data?.tip ?? rk}`), tabIndex: -1 } : {})}>
+                                <title>{re?.data?.tip ?? n.label}</title>
+                                <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
+                                <text className={'opsem-graph__label-write' + (under ? ' opsem-frag__boxed' : '')} x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
+                            </g>
+                        );
+                    }
+                    // The pill of a test: where the run evaluates, never where pc rests (R-OPS-28), so no position styling; dashed border (P-2026-12-14-1330).
                     if (kind === 'test') {
                         const t = tests.get(key);
                         return (
@@ -702,21 +642,21 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                         const cy = n.y - n.h / 2 + EXIT_R + 1;
                         return (
                             <g key={key} data-node={key} className={fragNodeClass('exit') + nodeClass(key)} {...nodeProps(key, 'final')}>
-                                <title>{`final: ${n.label}, wired by the fragment of the owner of ${f.binder}`}</title>
+                                <title>{`final: ${n.label}(${f.binder}), wired by the fragment of the owner of ${f.binder}`}</title>
                                 <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
-                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
-                                <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
+                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={FINAL_DOT_R} />
+                                {/* P-2026-12-14-1330: no caption under the unnamed final; its name stays in the tooltip. */}
                             </g>
                         );
                     }
-                    // P-2026-12-13-0015 (R-OPS-42): done on a frame is the UML final node; a position, so current at the end.
+                    // P-2026-12-13-2245 (was R-OPS-42's bull's eye): done on a frame is the BPMN terminate; a position, so current at the end.
                     if (fragDoneAsEye(kind, f)) {
                         const cy = ringY(n);
                         return (
-                            <g key={key} data-node={key} className={doneEyeClass(current) + nodeClass(key)} {...nodeProps(key, n.label)}>
+                            <g key={key} data-node={key} className={doneTerminateClass(current) + nodeClass(key)} {...nodeProps(key, n.label)}>
                                 <title>done: the run terminates here</title>
-                                <circle className="opsem-graph__final-ring" cx={n.x} cy={cy} r={EXIT_R} />
-                                <circle className="opsem-graph__final-dot" cx={n.x} cy={cy} r={EXIT_R - 4} />
+                                <circle className="opsem-graph__terminate-ring" cx={n.x} cy={cy} r={EXIT_R} />
+                                <circle className="opsem-graph__terminate-disc" cx={n.x} cy={cy} r={TERMINATE_DISC_R} />
                                 <text className="opsem-frag__caption" x={n.x} y={n.y + n.h / 2 - 2} textAnchor="middle">{n.label}</text>
                             </g>
                         );
@@ -748,18 +688,8 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     );
                 })}
             </svg>
-            <ol className="opsem-frag__rules" aria-label={`The rules of ${f.cls}`}>
-                {f.rules.map(r => {
-                    const h = hotOf(f.cls, r.rule);
-                    return (
-                        <li key={h} className={'opsem-frag__rule' + (hot === h ? ' opsem-frag__rule--on' : '')}
-                            onMouseEnter={() => onHot(h, r.span ?? null)} onMouseLeave={() => onHot(null, null)}>
-                            <span className="opsem-frag__numeral" aria-hidden={r.rule === null}>{r.rule === null ? '' : ruleNumeral(r.rule)}</span>
-                            <code className="opsem-frag__text">{r.text}</code>
-                        </li>
-                    );
-                })}
-            </ol>
+            {/* P-2026-12-14-1330: no rule lines under the card. The numerals stay on the solid arcs, whose tooltip opens with
+                the rule's text; hovering an arc lights its rule (hotOf) and marks its span in the editor, as the lines did. */}
         </article>
     );
 }
@@ -769,12 +699,16 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
     catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
     guard: 'bi-funnel', effects: 'bi-pencil', 'to-test': 'bi-signpost-2', 'edit-test': 'bi-input-cursor-text',
+    'create-fragments': 'bi-plus-square-dotted',
 };
 
 /**
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
+/** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
+const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
+
 export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId }: OpsemFragmentsViewProps) {
     useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
@@ -797,7 +731,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const lock = onPatch ? locked : 'The cards are read-only here';
     const ctx = useMemo<OpsemEditCtx>(() => ('error' in built
         ? { text, spec: null, fragments: [], cards: new Map(), locked: lock }
-        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired }), [built, text, lock, mm]);
+        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired, noStart: built.noStart }), [built, text, lock, mm]);
     const [edit, setEdit] = useState<OpsemEditState>(OPSEM_EDIT_IDLE);
     const editRef = useRef(edit);
     const ctxRef = useRef(ctx);
@@ -899,6 +833,10 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     // An open menu hangs under the button of its operation, laid over the cards (report §4.3): its left edge is the
     // button's, kept inside the view; the entry the arrows are on stays in sight.
     const menuId = useId();
+    // P-2026-12-16-1112 (R-OPS-55): the empty state of a semantics with no control class: the candidate the arrows are on,
+    // and the refusal of the last Create fragments.
+    const [scaffoldIndex, setScaffoldIndex] = useState(0);
+    const [scaffoldRefusal, setScaffoldRefusal] = useState<string | null>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     const [menuLeft, setMenuLeft] = useState(0);
     useLayoutEffect(() => {
@@ -929,7 +867,8 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         let below = false;
         if (b.op === 'edit-test') r = card.querySelector(`[data-node="${k}"] rect`)?.getBoundingClientRect() ?? null;
         else {
-            const hidden = [...card.querySelectorAll<SVGTSpanElement>(`.opsem-graph__tag[data-edge="${k}"] .opsem-frag__boxed`)].map(x => x.getBoundingClientRect());
+            // P-2026-12-14-1805: the effects of a step are the text of their pill (`data-rule`), no longer a line of its label.
+            const hidden = [...card.querySelectorAll<SVGElement>(`.opsem-graph__tag[data-edge="${k}"] .opsem-frag__boxed, [data-rule="${k}"] .opsem-frag__boxed`)].map(x => x.getBoundingClientRect());
             if (hidden.length > 0) {
                 const top = Math.min(...hidden.map(x => x.top)), bottom = Math.max(...hidden.map(x => x.bottom));
                 const left = Math.min(...hidden.map(x => x.left)), right = Math.max(...hidden.map(x => x.right));
@@ -969,10 +908,29 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         return () => { scroller?.removeEventListener('scroll', placeBox); window.removeEventListener('resize', placeBox); };
     }, [edit.box, placeBox]);
 
+    // R-OPS-64: after an Undo or Redo key, a redrawn card may have dropped the focused element; the view takes the focus
+    // back, so that the next key comes here again and not to the body and the project's undo.
+    const undoFocus = useRef(false);
+    useEffect(() => {
+        if (!undoFocus.current) return;
+        undoFocus.current = false;
+        const root = rootRef.current;
+        if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+    }, [text]);
     const onKeyDown = (ev: ReactKeyboardEvent<HTMLDivElement>): void => {
         if (ev.key === 'Escape') { run({ t: 'escape' }); return; }
         const t = ev.target as HTMLElement;
         const inBox = t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+        // R-OPS-64: the Undo and Redo keys are the bar's buttons, never the project's undo (the root's OWN_UNDO_ATTR keeps
+        // the Navbar out); a disabled button makes the key do nothing; in a box the input keeps its own undo.
+        const undoKey = matchesUndoRedo(ev.nativeEvent);
+        if (undoKey !== null) {
+            if (inBox) return;
+            ev.preventDefault();
+            const act = undoKey === 'undo' ? onUndo : onRedo;
+            if (act) { undoFocus.current = true; act(); }
+            return;
+        }
         // P-2026-12-12-2255: Enter on a selected pill (its own handler lets it through) is Edit test; not on a button or a menu.
         if (ev.key === 'Enter' && !inBox && t.tagName !== 'BUTTON' && t.getAttribute('role') !== 'listbox') {
             const before = editRef.current;
@@ -1056,11 +1014,11 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                     </button>
                 )}
                 <button type="button" className="opsem-frags__bar-button" disabled={!onUndo} onClick={onUndo}
-                        title="Undo the last edit of the semantics (Cmd+Z here undoes the project, not the semantics)">
+                        title="Undo the last edit of the semantics (Cmd+Z)">
                     <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />Undo
                 </button>
                 <button type="button" className="opsem-frags__bar-button" disabled={!onRedo} onClick={onRedo}
-                        title="Redo the last undone edit of the semantics">
+                        title="Redo the last undone edit of the semantics (Cmd+Shift+Z)">
                     <i className="bi bi-arrow-clockwise" aria-hidden="true" />Redo
                 </button>
             </span>
@@ -1122,14 +1080,65 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     );
 
     if ('error' in built) {
+        // P-2026-12-16-1112 (R-OPS-55): no control class: pick one of the candidates and confirm; one patch, one undo step.
+        const cands = built.scaffold?.candidates ?? [];
+        const picked = cands[Math.min(scaffoldIndex, cands.length - 1)];
+        const createWith = (control: string | undefined): void => {
+            const apply = onPatchRef.current;
+            if (!apply || lock !== null || control === undefined) return;
+            const p = opsemFragCreatePatch(parseOpsem(text).spec, mm, control);
+            if (!p) return;
+            const r = apply(opsemEditPatchStep(p));
+            if (!r.ok) { setScaffoldRefusal(r.reason); return; }
+            setScaffoldRefusal(null);
+            pending.current = { card: opsemEditPatchCard(p), patch: { before: r.before, replacements: r.replacements, insert: opsemEditPatchInserts(p) } };
+        };
+        const onScaffoldKey = (ev: ReactKeyboardEvent<HTMLUListElement>): void => {
+            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                const by = ev.key === 'ArrowDown' ? 1 : -1;
+                setScaffoldIndex(i => (Math.min(i, cands.length - 1) + by + cands.length) % cands.length);
+            } else if (ev.key === 'Enter' || ev.key === ' ') createWith(picked);
+            else return;
+            ev.preventDefault();
+            ev.stopPropagation();
+        };
         return (
-            <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
+            <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown} {...OWN_UNDO_MARK}>
                 {editBar}
                 <div className="opsem-frags__body">
-                    <div className="opsem-graph opsem-graph--empty" role="status">
-                        <i className="bi bi-puzzle" aria-hidden="true" />
-                        {built.error}
-                    </div>
+                    {cands.length === 0 ? (
+                        <div className="opsem-graph opsem-graph--empty" role="status">
+                            <i className="bi bi-puzzle" aria-hidden="true" />
+                            {built.error}
+                        </div>
+                    ) : (
+                        <div className="opsem-frags__scaffold" role="group" aria-label="Create the fragments">
+                            <p className="opsem-frags__scaffold-text">
+                                <i className="bi bi-puzzle" aria-hidden="true" />
+                                {cands.length === 1
+                                    ? `${cands[0]} is the only candidate control class: Create fragments writes control ${cands[0]} and an empty fragment for each of its classes.`
+                                    : 'The semantics declares no control class. Pick the class whose objects are the positions of a run:'}
+                            </p>
+                            {cands.length > 1 && (
+                                <ul className="opsem-frags__scaffold-list" role="listbox" tabIndex={0} aria-label="Candidate control classes"
+                                    aria-activedescendant={`${menuId}-scaffold-${cands.indexOf(picked)}`} onKeyDown={onScaffoldKey}>
+                                    {cands.map((c, i) => (
+                                        <li key={c} id={`${menuId}-scaffold-${i}`} role="option" aria-selected={c === picked}
+                                            className={'opsem-frags__scaffold-item' + (c === picked ? ' opsem-frags__scaffold-item--active' : '')}
+                                            onMouseDown={ev => ev.preventDefault()} onClick={() => setScaffoldIndex(i)}>
+                                            {c}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <button type="button" className="opsem-frags__bar-button opsem-frags__scaffold-button" disabled={!onPatch || lock !== null}
+                                    title={lock ?? `Write control ${picked} and an empty fragment for every class of it, in one step`}
+                                    onClick={() => createWith(picked)}>
+                                <i className={`bi ${OP_ICON['create-fragments']}`} aria-hidden="true" />Create fragments
+                            </button>
+                            {scaffoldRefusal !== null && <span className="opsem-frags__box-refusal" role="alert" title={scaffoldRefusal}>{scaffoldRefusal}</span>}
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -1146,7 +1155,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         : null;
 
     return (
-        <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
+        <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown} {...OWN_UNDO_MARK}>
             {editBar}
             {menuAnchor}
             {boxAnchor}

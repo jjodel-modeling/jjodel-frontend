@@ -11,6 +11,7 @@ import type { BaseGrammar, BaseRule, BaseValue } from './baseGrammar';
 import type { FeatureBounds, TextFeature } from './metamodel';
 import { boundsOf } from './metamodel';
 import { firstSetsOf, requiredPart } from './parser';
+import { defaultFeatureName } from './pluralTable';
 import type { LetterCase, NotationStyle } from './style';
 
 /** `NAME`: an object's name, an identifier or a quoted string (R-TXT-3, R-TXT-9). */
@@ -781,6 +782,8 @@ function derive(base: BaseGrammar, style: NotationStyle, annotations: ResolvedAn
             return { t: 'seq', items: [...prefix, { t: 'alt', alts: [nameAssign, block([])] }] };
         }
         if (r.named && sh.nameKeyword === undefined) head.push(sh.nameRequired ? nameAssign : { t: 'opt', feat: 'name', ...derive, item: nameAssign });
+        // P-2026-12-13-1650: a call's name keyword part goes in the head, `"A" ["called" name=NAME] "(" ... ")"`.
+        if (sh.call && r.named && sh.nameKeyword !== undefined) head.push({ t: 'opt', feat: 'name', ...derive, item: { t: 'seq', items: [{ t: 'kw', text: sh.nameKeyword, src: { k: 'nameKeyword', cls: r.cls } }, nameAssign] } });
         if (sh.call) {
             // C1d: `Word(32)`, the arguments in declaration order, every one mandatory and single-valued (shapes).
             const args = r.features.flatMap((f, i): GrammarNode[] => [
@@ -985,6 +988,12 @@ function featureComment(item: GrammarNode, bounds: FeatureBounds | undefined, im
 /** R-TXT-119: the print in progress keeps a required part in brackets with its bound 1, the form before R-TXT-118. */
 let bracketedParts = false;
 
+/**
+ * R-TXT-124 (P-2026-12-15-1235): the assignments of the rule in print whose `f=`/`f+=` the print omits, because the
+ * import reads the bare non-terminal back as `f` (R-TXT-123). Empty in the explicit print.
+ */
+let shortAssigns: ReadonlySet<GrammarNode> = new Set();
+
 /** `ctx`: the bounds the enclosing form implies for an assignment in `n`; `quiet`: no comment, the list's own item. */
 function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = false): Chunk[] {
     switch (n.t) {
@@ -1021,7 +1030,9 @@ function nodeText(n: GrammarNode, top = false, ctx: Implied = 'one', quiet = fal
         case 'rule': return [n.name];
         case 'assign': {
             const comment = quiet ? '' : featureComment(n.item, n.bounds, ctx);
-            return [`${n.feat}${n.op}`, ...nodeText(n.item, false, ctx, quiet), ...(comment ? [comment] : [])];
+            // R-TXT-124: the default name read where it stands, plural exactly where its form gives many values.
+            const short = shortAssigns.has(n) && (ctx === 'many' || ctx === 'some') === (n.op === '+=');
+            return [...(short ? [] : [`${n.feat}${n.op}`]), ...nodeText(n.item, false, ctx, quiet), ...(comment ? [comment] : [])];
         }
         case 'list': {
             const item = nodeText(n.item, false, 'many', true);
@@ -1172,14 +1183,64 @@ function refusalsOf(g: ConcreteGrammar, chunks: readonly Chunk[]): EbnfRefusal[]
     return out;
 }
 
-/** The EBNF text as chunks, a quoted literal as its own chunk. */
-function ebnfChunks(g: ConcreteGrammar): Chunk[] {
+/** Every assignment under `n`, depth first. */
+function assignsIn(n: GrammarNode, out: Extract<GrammarNode, { t: 'assign' }>[] = []): Extract<GrammarNode, { t: 'assign' }>[] {
+    if (n.t === 'assign') out.push(n);
+    const kids: readonly GrammarNode[] = n.t === 'seq' || n.t === 'block' ? n.items : n.t === 'alt' ? n.alts
+        : n.t === 'opt' || n.t === 'star' || n.t === 'list' || n.t === 'assign' ? [n.item] : [];
+    for (const k of kids) assignsIn(k, out);
+    return out;
+}
+
+/**
+ * R-TXT-124 (P-2026-12-15-1235): the assignments of an object rule the short print writes bare, `Decl` for
+ * `decl=Decl`, `{Decl}` for `{decls+=Decl}`: a non-terminal the text defines, the feature named by its default
+ * (R-TXT-123) and by no other assignment of the rule. None in a derived rule (`T_s`), where the import reads no default
+ * (a body that would read as a choice once bare is told by `readsAsChoice`, on the print).
+ */
+function shortAssignsOf(r: ConcreteRule, defined: ReadonlySet<string>): ReadonlySet<GrammarNode> {
+    if (r.t !== 'object' || !/^[A-Za-z][A-Za-z0-9]*$/.test(r.name)) return new Set();
+    const all = assignsIn(r.body);
+    const count = new Map<string, number>();
+    for (const a of all) count.set(a.feat, (count.get(a.feat) ?? 0) + 1);
+    // The non-terminal of a value: a class's or a choice's rule, or an enumeration's (`lit`).
+    const ruleOf = (x: GrammarNode): string | undefined => (x.t === 'rule' ? x.name : x.t === 'lit' ? x.rule : undefined);
+    const candidates = all.filter(a => {
+        const name = ruleOf(a.item);
+        return name !== undefined && defined.has(name) && /^[A-Za-z][A-Za-z0-9]*_?$/.test(name)
+            && count.get(a.feat) === 1 && a.feat === defaultFeatureName(name, a.op === '+=');
+    });
+    // P-2026-12-15-1355: two features defaulted from one non-terminal (`expr=Expr_ {exprs+=Expr_}`) print bound, since
+    // bare the read can pair them as one or more (`Expr_ {Expr_}`, one feature `exprs`).
+    const perRule = new Map<string, number>();
+    for (const a of candidates) perRule.set(ruleOf(a.item)!, (perRule.get(ruleOf(a.item)!) ?? 0) + 1);
+    return new Set(candidates.filter(a => perRule.get(ruleOf(a.item)!) === 1));
+}
+
+/**
+ * R-TXT-124: a printed body of rule names and bars only, comments aside (`B`, `B | C`, `(B | C)`): the import reads it
+ * as a choice (R-TXT-116), so an object rule printing it keeps its bindings. A quoted literal is a chunk of its own.
+ */
+const readsAsChoice = (body: readonly Chunk[]): boolean => body.every(c => typeof c === 'string')
+    && /^\(?\s*[A-Za-z_][A-Za-z0-9_]*(\s*\|\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\)?$/.test((body as string[]).join('').replace(/\(\*[\s\S]*?\*\)/g, '').trim());
+
+/** The EBNF text as chunks, a quoted literal as its own chunk. `explicit`: every binding written (R-TXT-124). */
+function ebnfChunks(g: ConcreteGrammar, explicit = false): Chunk[] {
     const width = Math.max(...g.rules.map(r => r.name.length));
+    const defined = new Set(g.rules.map(r => r.name));
     const lines = g.rules.map((r): Chunk[] => {
         const head = `${r.name.padEnd(width)} ::= `;
         // R-TXT-68: a class's own rule names its direct supertypes after its `;`.
         const tail = r.t === 'object' && r.supers?.length ? ` ; (* extends ${r.supers.join(', ')} *)` : ' ;';
-        if (r.body.t !== 'expr') return [head, ...nodeText(r.body, true), tail];
+        if (r.body.t !== 'expr') {
+            shortAssigns = explicit ? new Set() : shortAssignsOf(r, defined);
+            try {
+                const short = nodeText(r.body, true);
+                if (!shortAssigns.size || !readsAsChoice(short)) return [head, ...short, tail];
+                shortAssigns = new Set();
+                return [head, ...nodeText(r.body, true), tail];
+            } finally { shortAssigns = new Set(); }
+        }
         if (r.body.cascade) return cascadeText(r.body, r.body.cascade, width, head, tail);
         // An expression over several lines, one alternative per line, the bars under the `=` of `::=`.
         return [head, ...joined(exprAlternatives(r.body), `\n${' '.repeat(width + 3)}| `), tail];
@@ -1192,9 +1253,13 @@ function ebnfChunks(g: ConcreteGrammar): Chunk[] {
     return joined(lines, '\n');
 }
 
-/** `bracketed`: a required part prints `[f=X (* 1 *)]`, and a repetition of bounds 1..* `["ps" {ps+=P (* 1..* *)}]`, the form of the texts stored before R-TXT-118 (R-TXT-119). */
+/**
+ * `bracketed`: a required part prints `[f=X (* 1 *)]`, and a repetition of bounds 1..* `["ps" {ps+=P (* 1..* *)}]`, the form of the texts stored before R-TXT-118 (R-TXT-119).
+ * `explicit`: every binding prints, `decls+=Decl` where the short print writes `Decl`, the form before R-TXT-124.
+ */
 export interface EbnfPrintOptions {
     readonly bracketed?: boolean;
+    readonly explicit?: boolean;
 }
 
 /**
@@ -1205,7 +1270,7 @@ export interface EbnfPrintOptions {
 export function concreteGrammarEbnfSpans(g: ConcreteGrammar, options?: EbnfPrintOptions): { readonly text: string; readonly literals: readonly EbnfLiteral[]; readonly refused?: readonly EbnfRefusal[] } {
     bracketedParts = !!options?.bracketed;
     let chunks: Chunk[];
-    try { chunks = ebnfChunks(g); } finally { bracketedParts = false; }
+    try { chunks = ebnfChunks(g, !!options?.explicit); } finally { bracketedParts = false; }
     const refused = refusalsOf(g, chunks);
     if (refused.length) return { text: '', literals: [], refused };
     let text = '';

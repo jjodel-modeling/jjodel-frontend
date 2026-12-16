@@ -190,7 +190,7 @@ describe('the printed fixtures parse and print back (A1 at the text level)', () 
 });
 
 describe('the AST mirrors the grammar\'s shapes', () => {
-    const fixture = rulesOf(concreteGrammarEbnf(grammarOf(FIXTURE)));
+    const fixture = rulesOf(concreteGrammarEbnf(grammarOf(FIXTURE), { explicit: true }));
 
     it('terminals, REF, rule names, = and += (kills: REF read as a rule, a terminal read as a rule)', () => {
         const sys = fixture.get('Sys');
@@ -220,7 +220,7 @@ describe('the AST mirrors the grammar\'s shapes', () => {
     it('typed references and bounds (R-TXT-61, R-TXT-62) attach to the assignment they follow', () => {
         // The bracketed print (R-TXT-119), the form before R-TXT-118: a required part still carries its bounds comment.
         const g = deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE);
-        const b = rulesOf(concreteGrammarEbnf(g, { bracketed: true }));
+        const b = rulesOf(concreteGrammarEbnf(g, { bracketed: true, explicit: true }));
         const at = (rule: string, feat: string) => assignOf(b.get(rule), feat)?.comments?.map(c => c.attachment);
         expect(at('Sys', 'name')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: 1 } }]);
         expect(at('Sys', 'parts')).toEqual([{ k: 'feature', bounds: { lower: 1, upper: -1 } }]);
@@ -232,7 +232,7 @@ describe('the AST mirrors the grammar\'s shapes', () => {
     });
 
     it('in the default print a required single part carries no bounds comment, nor a 1..* repetition printed as one or more (R-TXT-118)', () => {
-        const d = rulesOf(concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE)));
+        const d = rulesOf(concreteGrammarEbnf(deriveConcreteGrammar(deriveBaseGrammar(bounded(metamodelOf(FIXTURE))), CLIKE_STYLE), { explicit: true }));
         const at = (rule: string, feat: string) => assignOf(d.get(rule), feat)?.comments?.map(c => c.attachment);
         expect(at('Sys', 'name')).toBeUndefined();
         expect(at('Sys', 'main')).toEqual([{ k: 'feature', type: 'Part' }]);

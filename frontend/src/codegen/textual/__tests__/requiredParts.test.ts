@@ -21,6 +21,17 @@ import { parseText } from '../parser';
 import { printTextModel } from '../printer';
 import { styleOf } from '../style';
 
+/**
+ * The inverse of a text, computed once per file and copied on each call (P-2026-12-14-1858): its record search is the
+ * slow part of these tests, and they read the same texts many times over.
+ */
+const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
+const inverseOf = (text: string): ReturnType<typeof inverseEbnf> => {
+    let r = inverses.get(text);
+    if (!r) inverses.set(text, (r = inverseEbnf(text)));
+    return structuredClone(r);
+};
+
 const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
 const fixture = (dir: string, file: string): string => readFileSync(join(OPSEM, dir, file), 'utf8');
 
@@ -50,9 +61,14 @@ Factor    ::= {("!" | "-")} Atom ;
 Atom      ::= IntLit | VarRef | "(" Expr_ ")" ;
 `;
 
+/** `tiny4.ebnf` as it stood before slice 4 (P-2026-12-13-1942): Tiny3 in the old form with For. */
+const TINY4_OLD = TINY3_OLD
+    .replace('Break     ::=', 'For       ::= "for" ["(" init=Stmt_ (* 1 *)] [";" cond=Expr_ (* 1 *)] [";" step=Stmt_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)\nBreak     ::=')
+    .replace('Continue ;', 'Continue | For ;');
+
 /** The metamodel and record of a text, as one digest. */
 const digest = (text: string): string => {
-    const inv = inverseEbnf(text);
+    const inv = inverseOf(text);
     return createHash('sha256').update(JSON.stringify({ metamodel: inv.metamodel, record: inv.record })).digest('hex').slice(0, 16);
 };
 
@@ -67,7 +83,7 @@ describe('R-TXT-118: the old-form fixtures read as before slice 1', () => {
     for (const [path, expected] of Object.entries(BEFORE)) {
         it(`${path}: same metamodel and record (f)`, () => {
             const [dir, file] = path.split('/');
-            expect(digest(fixture(dir, file))).toBe(expected);
+            expect(digest(dir === 'tiny4' ? TINY4_OLD : fixture(dir, file))).toBe(expected);
         }, 180_000);
     }
 });
@@ -181,16 +197,16 @@ const attrs = (inv: ReturnType<typeof inverseEbnf>, cls: string) => {
 
 describe('R-TXT-118: the forward printer on Tiny3', () => {
     const tiny3 = fixture('tiny3', 'tiny3.ebnf');
-    const old = inverseEbnf(TINY3_OLD);
+    const old = inverseOf(TINY3_OLD);
 
     it('(a) the forward print of the metamodel and record of Tiny3 is the new tiny3.ebnf, token for token', () => {
-        expect(spaces(forwardEbnf(old.metamodel, old.record))).toBe(spaces(tiny3));
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { explicit: true }))).toBe(spaces(tiny3));
         expect(tiny3).not.toContain('(* 1 *)');
         expect(tiny3).toContain('"if" "(" cond=Expr_ ")" "then" then=Stmt_ "else" else=Stmt_ ;');
     });
 
     it('the bracketed print of the same record is Tiny3 in the old form (R-TXT-119)', () => {
-        expect(spaces(forwardEbnf(old.metamodel, old.record, { bracketed: true }))).toBe(spaces(TINY3_OLD));
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { bracketed: true, explicit: true }))).toBe(spaces(TINY3_OLD));
     });
 });
 
@@ -204,10 +220,10 @@ describe('R-TXT-119: a text in the new form reads to the same metamodel and prin
     for (const [ebnf, programs] of CASES) {
         it(`${ebnf} printed in the new form (b)`, () => {
             const [dir, file] = ebnf.split('/');
-            const oldText = dir === 'tiny3' ? TINY3_OLD : fixture(dir, file);
-            const old = inverseEbnf(oldText);
+            const oldText = dir === 'tiny3' ? TINY3_OLD : dir === 'tiny4' ? TINY4_OLD : fixture(dir, file);
+            const old = inverseOf(oldText);
             const text = forwardEbnf(old.metamodel, old.record);
-            const now = inverseEbnf(text);
+            const now = inverseOf(text);
             // tiny4 has no exact record before the slice (A1 at its `For` rule), its closest one; its new form has one.
             expect(old.issues.map(i => i.code)).toEqual(dir === 'tiny4' ? ['roundtrip'] : []);
             expect(now.issues).toEqual([]);
@@ -222,7 +238,7 @@ describe('R-TXT-119: a text in the new form reads to the same metamodel and prin
     }
 
     it('a While with no cond prints `while do` under the record the new Tiny3 gets', () => {
-        const now = inverseEbnf(fixture('tiny3', 'tiny3.ebnf'));
+        const now = inverseOf(fixture('tiny3', 'tiny3.ebnf'));
         const g = grammarOf(now.metamodel, now.record);
         const read = parseText('program p { while (1) do break }', g);
         expect(read.errors).toEqual([]);
@@ -233,21 +249,21 @@ describe('R-TXT-119: a text in the new form reads to the same metamodel and prin
 
 describe('R-TXT-118: bounds the form cannot say', () => {
     it('(c) a part holding a required and an optional feature keeps the optional one at 0..1', () => {
-        const inv = inverseEbnf('Model ::= {X} ;\nX ::= "x" ["k" a=INT (* 1 *) b=INT] ;\n');
+        const inv = inverseOf('Model ::= {X} ;\nX ::= "x" ["k" a=INT (* 1 *) b=INT] ;\n');
         const [a, b] = ['a', 'b'].map(n => attrs(inv, 'X').find(f => f.name === n)!);
         expect(a.lower).toBe(1);
         expect(b.lower ?? 0).toBe(0);
     });
 
     it('(d) a required part inside an alternative keeps its bound', () => {
-        const inv = inverseEbnf('Model ::= {X} ;\nX ::= "x" ("a" | ["k" v=INT (* 1 *)]) ;\n');
+        const inv = inverseOf('Model ::= {X} ;\nX ::= "x" ("a" | ["k" v=INT (* 1 *)]) ;\n');
         expect(attrs(inv, 'X').find(f => f.name === 'v')!.lower).toBe(1);
     });
 
     it('(e) an issue on an old-form text points at the offset it has in that text', () => {
         const broken = TINY3_OLD.replace('["=" init=Expr_] ;', '["=" init=Expr_] Zork ;');
         expect(broken).not.toBe(TINY3_OLD);
-        const issue = inverseEbnf(broken).issues.find(i => i.message.startsWith('Zork '));
+        const issue = inverseOf(broken).issues.find(i => i.message.startsWith('Zork '));
         expect(issue?.offset).toBe(broken.indexOf('Zork'));
         const line = broken.split('\n').findIndex(l => l.includes('Zork'));
         expect(issue?.line).toBe(line + 1);
@@ -257,13 +273,13 @@ describe('R-TXT-118: bounds the form cannot say', () => {
     it('a text mixing old and new rules reads to the same metamodel, the exact record of the new print, models as before', () => {
         const mixed = TINY3_OLD.replace('"while" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)]', '"while" "(" cond=Expr_ ")" "do" body=Stmt_');
         expect(mixed).not.toBe(TINY3_OLD);
-        const inv = inverseEbnf(mixed);
-        const old = inverseEbnf(TINY3_OLD);
+        const inv = inverseOf(mixed);
+        const old = inverseOf(TINY3_OLD);
         expect(JSON.stringify(inv.metamodel)).toBe(JSON.stringify(old.metamodel));
         // R-TXT-119 slice 2: the bracketed print misses it, the new print of its rewrite does: no A1 issue, the record
         // of Tiny3 in the new form, and a model prints under it as under the record of the old text.
         expect(inv.issues).toEqual([]);
-        expect(JSON.stringify(inv.record)).toBe(JSON.stringify(inverseEbnf(fixture('tiny3', 'tiny3.ebnf')).record));
+        expect(JSON.stringify(inv.record)).toBe(JSON.stringify(inverseOf(fixture('tiny3', 'tiny3.ebnf')).record));
         expect(modelTextDifferences(old.metamodel, old.record, inv.record, fixture('tiny3', 'loop3.tiny'), requiredPartsOf(TINY3_OLD))).toEqual([]);
     }, 180_000);
 });

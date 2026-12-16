@@ -140,6 +140,20 @@ export interface SideEndpoint {
 const endpointRoutes = new WeakMap<SideEndpoint[], { ownNodeId: string; oppositeSides: (Side | undefined)[] }>();
 
 /**
+ * Slot swaps decided on the drawn paths by routeSlotSwaps (P-2026-12-13-2327), `${edgeId}:${role}`
+ * both ways. Written by applyDistribution, read by computeSidePositions; the revision is the memo
+ * key DynamicHandles uses to notice a swap that changes no handle id.
+ */
+const slotSwaps = new Map<string, string>();
+let slotSwapRevision = 0;
+export function setSlotSwaps(pairs: Array<[string, string]>): number {
+    slotSwaps.clear();
+    for (const [a, b] of pairs) { slotSwaps.set(a, b); slotSwaps.set(b, a); }
+    return ++slotSwapRevision;
+}
+export function slotSwapsRevision(): number { return slotSwapRevision; }
+
+/**
  * Collect every active endpoint on one side of a node from the current edge set.
  *
  * Shared builder so every caller of computeSidePositions (DynamicHandles for
@@ -352,6 +366,21 @@ export function computeSidePositions(
     // order degrades to byPairStable → bySortKey, unchanged from before.
     const ordered = [...endpoints].sort(byGeometry);
     ordered.forEach((e, k) => result.set(key(e), (k + 1) / (N + 1)));
+    // P-2026-12-13-2327: two ends of this side whose drawn paths cross next to the node trade slots.
+    if (slotSwaps.size > 0) {
+        const byEdge = new Map<string, SideEndpoint>();
+        for (const e of endpoints) if (e.edgeId) byEdge.set(`${e.edgeId}:${e.role}`, e);
+        const seen = new Set<string>();
+        for (const [k, e] of byEdge) {
+            const o = slotSwaps.get(k);
+            if (!o || seen.has(k)) continue;
+            const f = byEdge.get(o);
+            if (!f) continue;
+            seen.add(k); seen.add(o);
+            const a = result.get(key(e))!, b = result.get(key(f))!;
+            result.set(key(e), b); result.set(key(f), a);
+        }
+    }
     // D-B (P-2026-10-03-1920): an endpoint drawn on an ELK route sits where the route meets the side; every other one
     // keeps the slot above. After a toolbar Auto layout every routed end of a side is pinned, so they do not meet.
     for (const e of endpoints) if (e.pin !== undefined) result.set(key(e), e.pin);

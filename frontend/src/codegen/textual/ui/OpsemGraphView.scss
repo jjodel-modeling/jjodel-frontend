@@ -206,6 +206,15 @@
         }
     }
 
+    // P-2026-12-14-0950: the open arrowhead, a path of its own carrying `opsem-graph__line`, so it takes the stroke
+    // colour and width of its edge in every state (attr, on, selected, pending, test). Never filled, never dashed.
+    &__edge &__line.opsem-graph__head {
+        fill: none;
+        stroke-dasharray: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
     // The halo is the surface the view sits on (the Semantics editor's background), so a line under a label is hidden
     // around its glyphs rather than boxed in white (P-2026-12-10-2350).
     &__label {
@@ -387,47 +396,6 @@
     &__caption {
         fill: var(--color-text-tertiary);
     }
-
-    &__rules {
-        margin: 0;
-        padding: var(--space-1) 0;
-        list-style: none;
-        border-top: 1px solid var(--color-border-secondary);
-        background: var(--color-bg-primary);
-    }
-
-    &__rule {
-        display: flex;
-        gap: var(--space-2);
-        padding: 2px var(--space-2);
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-        color: var(--color-text-secondary);
-        cursor: default;
-
-        &--on {
-            background: var(--color-canvas-accent-subtle);
-            color: var(--color-text-primary);
-        }
-    }
-
-    &__numeral {
-        flex: 0 0 1.2em;
-        color: var(--color-text-tertiary);
-    }
-
-    &__rule--on &__numeral {
-        color: var(--color-canvas-accent);
-    }
-
-    &__text {
-        padding: 0;
-        background: none;
-        color: inherit;
-        font-family: inherit;
-        font-size: inherit;
-        white-space: pre-wrap;
-    }
 }
 
 // P-2026-12-12-1110 (JjSem fragment form, slice S4): the notation of UML state machines on the cards (premise F8), the
@@ -461,11 +429,34 @@
         fill: var(--color-canvas-accent);
     }
 
+    // P-2026-12-13-2245: `done` ends the run, drawn as the BPMN terminate end event: one circle with a thick stroke (twice
+    // the ring of the final) and a filled disc. A position, current at the end of a run in the tokens of a current node.
+    &__terminate &__terminate-ring {
+        fill: var(--color-bg-secondary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 3;
+    }
+
+    &__terminate &__terminate-disc {
+        fill: var(--color-text-secondary);
+    }
+
+    &__terminate.opsem-graph__node--current &__terminate-ring {
+        fill: var(--color-canvas-accent-subtle);
+        stroke: var(--color-canvas-accent);
+    }
+
+    &__terminate.opsem-graph__node--current &__terminate-disc {
+        fill: var(--color-canvas-accent);
+    }
+
     // The test is evaluated, pc never rests on it: a pill, no position styling, no current state.
+    // P-2026-12-14-1330: its border is dashed, now that the line into it is arrowed like a step.
     &__test rect {
         fill: var(--color-bg-primary);
         stroke: var(--color-border-hover);
         stroke-width: 1;
+        stroke-dasharray: 4 3;
     }
 
     &__test-text {
@@ -478,6 +469,11 @@
     }
 
     &__edge--on.opsem-graph__edge--test &__line {
+        stroke: var(--color-canvas-accent);
+    }
+
+    // P-2026-12-14-1805 (R-OPS-54): the pill of a step's effects is the test's; it lights with its arc.
+    &__effect--on rect {
         stroke: var(--color-canvas-accent);
     }
 
@@ -636,6 +632,37 @@
         font-size: var(--text-xs);
         color: var(--color-error);
     }
+
+    // P-2026-12-16-1318: what a card under construction misses, as lines to write. Like the error line it takes no
+    // width of its own; its entries wrap inside the width of the graph.
+    &__todo {
+        width: 0;
+        min-width: 100%;
+        margin: 0;
+        padding: 0 var(--space-2) var(--space-1);
+        box-sizing: border-box;
+        font-size: var(--text-xs);
+    }
+
+    &__todo-label {
+        color: var(--color-text-secondary);
+    }
+
+    &__todo-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-4);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__todo-item {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-family: var(--font-mono);
+        color: var(--color-text-primary);
+    }
 }
 
 .opsem-graph {
@@ -679,6 +706,12 @@
 .opsem-graph__edge--pending .opsem-graph__line {
     stroke: var(--color-canvas-accent);
     stroke-dasharray: 5 4;
+}
+
+// P-2026-12-14-1805 (R-OPS-53): on a fragment card a wiring or a catch is drawn solid, its colour and width as before;
+// the missing numeral tells it from a step. The Model view keeps its dashed attribute links. A pending pick stays dashed.
+.opsem-frag .opsem-graph__edge--attr:not(.opsem-graph__edge--pending) .opsem-graph__line {
+    stroke-dasharray: none;
 }
 
 .opsem-frags__bar {
@@ -867,5 +900,58 @@
 
     .opsem-frags__box-input {
         width: 100px;
+    }
+}
+
+// P-2026-12-16-1112 (R-OPS-55): the empty state of a semantics with no control class: the candidates and Create fragments.
+.opsem-frags__scaffold {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    max-width: 520px;
+    margin: var(--space-4) auto;
+    padding: var(--space-4);
+    font-size: var(--text-xs);
+
+    &-text {
+        display: flex;
+        gap: var(--space-2);
+        margin: 0;
+        color: var(--color-text-secondary);
+    }
+
+    &-list {
+        min-width: 160px;
+        max-height: 240px;
+        margin: 0;
+        padding: var(--space-1) 0;
+        list-style: none;
+        overflow-y: auto;
+        border: 1px solid var(--color-border-secondary);
+        border-radius: var(--radius-sm);
+        background: var(--color-bg-primary);
+
+        &:focus-visible {
+            outline: 2px solid var(--color-canvas-accent-subtle);
+        }
+    }
+
+    &-item {
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-text-secondary);
+        font-family: var(--font-mono);
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover {
+            color: var(--color-text-primary);
+            background: var(--color-bg-secondary);
+        }
+
+        &--active {
+            color: var(--color-text-primary);
+            background: var(--color-canvas-accent-subtle);
+        }
     }
 }

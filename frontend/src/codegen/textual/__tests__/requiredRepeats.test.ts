@@ -5,6 +5,8 @@
  */
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ClassAnnotation, FeatureAnnotation, SyntaxAnnotations } from '../annotations';
 import { resolveAnnotations, withStyleOptions } from '../annotations';
@@ -18,6 +20,7 @@ import { parseText } from '../parser';
 import type { StyleBase } from '../style';
 import { styleOf } from '../style';
 import { fixtures, underStyles } from './ebnfFixtures';
+import { generateSamples } from './oracle';
 
 const featuresOf = (inv: ReturnType<typeof inverseEbnf>, cls: string) => {
     const c = inv.metamodel.classes.find(x => x.name === cls)!;
@@ -481,7 +484,7 @@ describe('R-TXT-118 slice 3: one or more as `S {S}`, S one assignment and litera
 describe('R-TXT-118 slice 3: the new print of one or more', () => {
     it('the hand language prints its 1..* block and list bare, as one or more', () => {
         const inv = inverseEbnf(HAND_OLD);
-        const text = forwardEbnf(inv.metamodel, inv.record);
+        const text = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
         expect(text).toContain('"parts" "{" parts+=Part {parts+=Part} "}"');
         expect(text).toContain('"vals" ("[" vals+=INT {"," vals+=INT} "]")');
         expect(text).toContain('["tags" ("[" [tags+=STRING {"," tags+=STRING}] "]")]');
@@ -491,7 +494,7 @@ describe('R-TXT-118 slice 3: the new print of one or more', () => {
     it('other bounds keep their comment: a 2..* repetition is not printed as one or more', () => {
         const text = 'Model ::= {A} ;\nA ::= "a" "{" ["ps" "{" {ps+=P (* 2..* *)} "}"] "}" ;\nP ::= "p" v=INT ;\n';
         const inv = inverseEbnf(text);
-        const now = forwardEbnf(inv.metamodel, inv.record);
+        const now = forwardEbnf(inv.metamodel, inv.record, { explicit: true });
         // The repetition alone between the block's braces: `ps+=P (* 2..* *) {ps+=P (* 2..* *)}` is the 2..* mutant.
         expect(now).toContain('"ps" "{" {ps+=P (* 2..* *)} "}"');
     });
@@ -553,5 +556,135 @@ describe('R-TXT-118 slice 3: a part holding a repetition of lower bound 1 or mor
 
     it('a 0..* part missing reads clean, as today', () => {
         expect(parseText('Part p { vals [1] }', g).errors).toEqual([]);
+    });
+});
+
+/** A language whose Sys holds `part` in its block, its grammar under the record of its text. */
+const sysWith = (part: string) => {
+    const inv = inverseEbnf(`Model ::= {Sys | Part} ;\nSys   ::= "Sys" name=NAME "{" ${part} "}" ;\nPart  ::= "Part" name=NAME ;\n`);
+    expect(inv.issues).toEqual([]);
+    return grammarOf(inv.metamodel, inv.record!);
+};
+const errorsOf = (part: string, text: string): string[] => parseText(text, sysWith(part)).errors.map(e => e.message);
+
+describe('R-TXT-119 slice 4: a required part given fewer values than its lower bound reads with an error (R-TXT-97)', () => {
+    const MISSING = 'expected "Part" for the required "ps" of Sys; found "}"';
+
+    it('a 1..* repetition of inline items: none is an error naming the feature and its class, one reads clean', () => {
+        expect(errorsOf('ps+=Part {ps+=Part}', 'Sys s { }')).toEqual([MISSING]);
+        expect(errorsOf('ps+=Part {ps+=Part}', 'Sys s { Part p }')).toEqual([]);
+        expect(errorsOf('ps+=Part {ps+=Part}', 'Sys s { Part p Part q }')).toEqual([]);
+        // The empty form of the block, one token.
+        expect(errorsOf('ps+=Part {ps+=Part}', 'Sys s {}')).toEqual(['expected "Part" for the required "ps" of Sys; found "{}"']);
+    });
+
+    it('a 1..* repetition with an item keyword: none is an error, one reads clean', () => {
+        expect(errorsOf('"each" ps+=Part {"each" ps+=Part}', 'Sys s { }')).toEqual(['expected "each" for the required "ps" of Sys; found "}"']);
+        expect(errorsOf('"each" ps+=Part {"each" ps+=Part}', 'Sys s { each Part p }')).toEqual([]);
+    });
+
+    it('a 0..* repetition with no item reads clean, as today', () => {
+        expect(errorsOf('{ps+=Part}', 'Sys s { }')).toEqual([]);
+        expect(errorsOf('{"each" ps+=Part}', 'Sys s { }')).toEqual([]);
+    });
+
+    it('a 2..* repetition: one item is an error, two read clean', () => {
+        expect(errorsOf('{ps+=Part (* 2..* *)}', 'Sys s { Part p }')).toEqual([MISSING]);
+        expect(errorsOf('{ps+=Part (* 2..* *)}', 'Sys s { Part p Part q }')).toEqual([]);
+    });
+
+    it('the model is still read, the object with its other features', () => {
+        const read = parseText('Sys s { }', sysWith('ps+=Part {ps+=Part}'));
+        expect(read.objects.map(o => [o.cls, o.slots.name])).toEqual([['Sys', 's']]);
+    });
+
+    it('not closed here: an empty 1..* list, `vals []`, still reads clean (question 1 of the slice report)', () => {
+        const inv = inverseEbnf(forwardEbnf(inverseEbnf(HAND_OLD).metamodel, inverseEbnf(HAND_OLD).record));
+        expect(parseText('Part p { vals [] }', grammarOf(inv.metamodel, inv.record!)).errors).toEqual([]);
+    });
+
+    it('fires on no fixture program and no seed model that reads clean today', { timeout: 600_000 }, async () => {
+        const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
+        const PROGRAMS: readonly (readonly [string, string])[] = [
+            ['tiny/tiny.ebnf', 'tiny/gcd.tiny'], ['tiny/tiny.ebnf', 'tiny/gcd_free.tiny'], ['tiny/tiny.ebnf', 'tiny/overflow.tiny'],
+            ['tiny2/tiny2.ebnf', 'tiny2/gcd2.tiny'], ['tiny2/tiny2.ebnf', 'tiny2/gcd2_free.tiny'],
+            ['tiny3/tiny3.ebnf', 'tiny3/loop3.tiny'], ['tiny3/tiny3.ebnf', 'tiny3/uncaught3.tiny'], ['tiny4/tiny4.ebnf', 'tiny4/for4.tiny'],
+        ];
+        let models = 0;
+        let clean = 0;
+        const fixtureDirty: string[] = [];
+        for (const [ebnf, program] of PROGRAMS) {
+            const inv = inverseEbnf(readFileSync(join(OPSEM, ebnf), 'utf8'));
+            const errors = parseText(readFileSync(join(OPSEM, program), 'utf8'), grammarOf(inv.metamodel, inv.record!)).errors;
+            models++;
+            if (errors.length) fixtureDirty.push(program);
+            else clean++;
+        }
+        // The sentences of `oracle.ts` for every grammar of the corpus; a grammar the generator cannot walk gives none.
+        for (const c of await corpus()) {
+            const g = grammarOf(c.mm, c.record ?? { v: 1 });
+            let texts: string[] = [];
+            try { texts = generateSamples(g).map(s => s.text); } catch { texts = []; }
+            for (const text of texts) {
+                models++;
+                if (!parseText(text, g).errors.length) clean++;
+            }
+        }
+        expect(fixtureDirty).toEqual([]);
+        // Taken before the check on node 26.8.1 (the seeds' generator sorts with a random comparator, an engine's own
+        // order, P-2026-12-13-1210): 11086 models, 3732 clean. Every one of them still reads clean, and no error changed.
+        expect({ models, clean }).toEqual({ models: 11086, clean: 3732 });
+    });
+});
+
+const OPSEM = join(__dirname, '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
+
+/** `tiny4.ebnf` as it stood before slice 4 (P-2026-12-13-1942), in the old form. */
+const TINY4_OLD = `Model     ::= {Program} ;
+Program   ::= "program" name=NAME "{" {vars+=Decl} {body+=Stmt_} "}" ;
+Decl      ::= "var" name=NAME [":" type=Type_ (* 1 *)] ["=" init=Expr_] ;
+BoolType  ::= "bool" ; (* extends Type *)
+RangeType ::= [lo=INT (* 1 *)] [".." hi=INT (* 1 *)] ; (* extends Type *)
+While     ::= "while" ["(" cond=Expr_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)
+If        ::= "if" ["(" cond=Expr_ (* 1 *) ")"] ["then" then=Stmt_ (* 1 *)] ["else" else=Stmt_ (* 1 *)] ; (* extends Stmt *)
+Assign    ::= "set" [target=REF (* Decl 1 *)] [":=" value=Expr_ (* 1 *)] ; (* extends Stmt *)
+Block     ::= "{" {stmts+=Stmt_} "}" ; (* extends Stmt *)
+For       ::= "for" ["(" init=Stmt_ (* 1 *)] [";" cond=Expr_ (* 1 *)] [";" step=Stmt_ (* 1 *) ")"] ["do" body=Stmt_ (* 1 *)] ; (* extends Stmt *)
+Break     ::= "break" ; (* extends Stmt *)
+Continue  ::= "continue" ; (* extends Stmt *)
+IntLit    ::= value=INT ; (* extends Expr *)
+VarRef    ::= var=REF (* Decl *) ; (* extends Expr *)
+Stmt_     ::= While | If | Assign | Block | Break | Continue | For ;
+Type_     ::= BoolType | RangeType ;
+Expr_     ::= Disj ;
+Disj      ::= Conj {"||" Conj} ;
+Conj      ::= Rel {"&&" Rel} ;
+Rel       ::= Sum {("==" | "<") Sum} ;
+Sum       ::= Term {("+" | "-") Term} ;
+Term      ::= Factor {"*" Factor} ;
+Factor    ::= {("!" | "-")} Atom ;
+Atom      ::= IntLit | VarRef | "(" Expr_ ")" ;
+`;
+
+describe('R-TXT-119 slice 4: tiny4.ebnf in the new form', () => {
+    const tiny4 = readFileSync(join(OPSEM, 'tiny4', 'tiny4.ebnf'), 'utf8');
+
+    it('is the forward print of its own metamodel and record, token for token, with no bounds comment of a required part', () => {
+        const now = inverseEbnf(tiny4);
+        expect(now.issues).toEqual([]);
+        expect(spaces(forwardEbnf(now.metamodel, now.record, { explicit: true }))).toBe(spaces(tiny4));
+        expect(tiny4).not.toContain('(* 1 *)');
+        expect(spaces(tiny4)).toContain(spaces('For ::= "for" "(" init=Stmt_ ";" cond=Expr_ ";" step=Stmt_ ")" "do" body=Stmt_ ; (* extends Stmt *)'));
+    });
+
+    it('is the forward print of the metamodel and record its old form reads to', { timeout: 180_000 }, () => {
+        const old = inverseEbnf(TINY4_OLD);
+        expect(spaces(forwardEbnf(old.metamodel, old.record, { explicit: true }))).toBe(spaces(tiny4));
+    });
+
+    it('its old form gives the same metamodel, and the record it had before the slice byte for byte', { timeout: 180_000 }, () => {
+        // The digest of requiredParts.test.ts, taken on 1b94c8b95 when tiny4.ebnf was this text.
+        expect(digest(TINY4_OLD)).toBe('142cf7c520b7c54d');
+        expect(JSON.stringify(inverseEbnf(TINY4_OLD).metamodel)).toBe(JSON.stringify(inverseEbnf(tiny4).metamodel));
     });
 });

@@ -105,6 +105,7 @@
     "check:docs": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/check-docs.ts",
     "docs:digest": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/docs-digest.ts",
     "decisions": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/decisions-query.ts",
+    "findings": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/findings-index.ts",
     "log:find": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/log-find.ts",
     "trace:index": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/trace-index.ts",
     "check:agents": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/gates/check-agents.ts",

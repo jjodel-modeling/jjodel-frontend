@@ -125,6 +125,8 @@ function lab(): Lab {
         LANE_RUN_NPM: join(bin, 'npm'),
         LANE_RUN_LAUNCHCTL: join(bin, 'launchctl'),
         LANE_RUN_NOW: NOW,
+        // RC-61: a red vitest gate under real load would make the worker wait for the load to fall.
+        LANE_RUN_LOADAVG: '0',
         LANE_RUN_LOCK_POLL_MS: '300',
         ...GIT_ENV,
     };

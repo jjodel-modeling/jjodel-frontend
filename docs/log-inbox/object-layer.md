@@ -648,3 +648,190 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 2. A refusal on a card (S8b-4 text boxes): the reason text is truncated with dots and runs past the border of the card. Seen on `docs/discovery/crops/jjsem_card_box_refusal.png`. Expected: the reason wraps inside the card (or the card bar), never past its border, and is readable whole.
 **Priority**: low
 **Found in**: P-2026-12-12-2255
+
+## 2026-12-14 — merge: jjsem-fragment-trims into alfonso-frontend-jjtl (P-2026-12-14-1655)
+
+**Prompt**: `claude_2026-12-14_1655_prompt_merge_jjsem-fragment-trims.md`: merge --no-ff of `821abca83` (P-2026-12-14-1330, JjSem Fragments view trims, R-OPS-48..51), crop of the card `IF i` on the merged tree
+**Files touched**: merge `4b729662c` (16 files of the branch; `docs/decisions.md` resolved by hand); `docs/discovery/crops/jjsem_trims_if_merged.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: one conflict, decisions.md: kept R-OPS-47's note (trunk) then R-OPS-48..51, no renumbering. opsemArrowId/opsemArcMarkerEnd unreferenced. Gates: typecheck 0, opsem 12 files 464/464, build 0; requiredRepeats 5/37, the ticketed 5 (65 vs 70). Crop on vite 3283, temp worktree at 4b729662c: If 280x378, final 20x20, test line arrowed, pill dashed 4 3, no rule lines, no caption. Tag pre-jjsem-fragment-trims on e941b6620.
+**Prompt document name**: 2026-12-14 16:55
+
+## 2026-12-14 — feat: JjSem Fragments view, no `final` label on any wiring arc (P-2026-12-14-1805)
+
+**Prompt**: `claude_2026-12-14_1805_prompt_jjsem_no_final_labels.md`: drop the `final` label from every wiring arc of a fragment card (R-OPS-51 widened), fix R-OPS-50's size, new row R-OPS-52, crops of While and Program of tiny3
+**Files touched**: `a1c1ff8c1` `opsemFragLayout.ts`, `opsemFragLayout.test.ts`; `f760a5ce0` `docs/decisions.md`, `docs/discovery/crops/jjsem_nofinal_while.png`, `jjsem_nofinal_program.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-14 13:30
+**Causa**: (f)
+**Regressions**: no
+**Out-of-scope changes**: no; seven files, every one named by the prompt (RC-11)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: R-OPS-51's set of finals dropped, the condition is `!caught && attr === 'final'`. Size: the code holds (layout box 22x22, drawn ring 20x20 by getBBox), R-OPS-50 gets an erratum. Model view labels every link with its attr, `final` included (OpsemGraphView.tsx:114): left as is. Gates: typecheck 0, opsemFragLayout 131/131, opsem 12 files 464/464, build 0, requiredRepeats the known 5/37. Probe on vite 3284, no page errors. Extra commit 3158ec961 on the base, docs only.
+**Prompt document name**: 2026-12-14 18:05
+
+## 2026-12-14 — feat: JjSem Fragments view, solid wirings and effects as a pill (P-2026-12-14-1805)
+
+**Prompt**: follow-up of `claude_2026-12-14_1805_prompt_jjsem_no_final_labels.md` in chat C-2026-12-14-1317 at 18:06: wiring arcs solid on fragment cards; effects of a step or test branch as a pill on the arc, like the test pill; rows R-OPS-53, R-OPS-54; crops Assign, If, While of tiny3
+**Files touched**: `7e832952a` `OpsemGraphView.scss`, `opsemFragLayout.ts`; `770c93fbc` `opsemFragLayout.ts`, `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `opsemFragLayout.test.ts`; `0a9a6f582` `docs/decisions.md`, `docs/discovery/crops/jjsem_effects_{assign,if,while}.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-14 18:05
+**Causa**: (f)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: R-OPS-54 amends R-OPS-36 (the ` / ` row) for the drawing only. rule:<i> stays the edited arc; pill and link:effect:<i> route hover, tooltip, click to it. Probe on vite 3284: card attr lines none, Model 5px 4px; pill dash = test pill, italic; hover lights rule:0 + link:effect:0; E and X boxes placed. Gates: typecheck 0, opsemFragLayout 134/134, opsem 12 files 467/467, requiredRepeats the known 5/37, build 0. Ran across a context ceiling.
+**Prompt document name**: 2026-12-14 18:05
+
+## 2026-12-14 — merge: jjsem-no-final-labels into alfonso-frontend-jjtl (P-2026-12-14-1855)
+**Prompt**: `claude_2026-12-14_1855_prompt_merge_jjsem-no-final-labels.md`: merge --no-ff of `285ecede3` (P-2026-12-14-1805, no `final` label on wirings, solid wirings, effects pill, R-OPS-52..54), crops of Assign and While on the merged tree
+**Files touched**: merge `41895ae67` (12 files of the branch; `docs/decisions.md` resolved by hand); `7d35b0d8a` `docs/discovery/crops/jjsem_effects_assign_merged.png`, `jjsem_nofinal_while_merged.png`; this inbox; Status line of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: decisions.md: branch text for R-OPS-48..54, file equal to the branch's; parseRows 1061 rows (trunk 1058). Mac stopped overnight mid-gates, rerun from start: typecheck 0, opsem 12 files 467/467, build 0; requiredRepeats 6/37 = ticketed 5 + a 15 s timeout of tiny4.ebnf (alone 3/3). Crops on vite 3286, temp worktree at 41895ae67, no page errors: Assign effect pill dashed, final uncaptioned; While wiring solid, unlabelled. Tag pre-jjsem-no-final-labels on 986185d2b.
+**Prompt document name**: 2026-12-14 18:55
+
+## 2026-12-16 — feat: JjSem, create the missing fragments in one step (P-2026-12-16-1112)
+**Prompt**: `claude_2026-12-16_1112_prompt_jjsem_fragment_scaffold.md` Phase 2 after the GO of C-2026-12-16-1112: Create fragments from the metamodel, every slot drawn, fragment-no-step, leaves named in the idle bar
+**Files touched**: `6bdc118f8` opsemFragments.ts, opsemPatch.ts, opsemDesugar.ts, opsemFragLayout.ts, OpsemGraphView.tsx, OpsemGraphView.scss and their 4 test files; docs commit: `docs/decisions.md` R-OPS-55..60, crops `jjsem_scaffold_empty.png`, `jjsem_scaffold_created.png`, `jjsem_scaffold_while_wired.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Ten code files, all named by the report §6 (above five, RC-11). Gates: typecheck 0, build 0; sweep opsem+textual red only in requiredRepeats (5, same on base) and two load timeouts, green alone 40/40. Four layout tests changed by design, marked. Three mutations caught. Probe port 3291: 7 cards, start Program p written, wire gives final(w.body) -> w, Undo once drops it, twice restores the empty state. Two sessions: context ceiling.
+**Prompt document name**: 2026-12-16 11:12
+
+## 2026-12-16 — merge: jjsem-fragment-scaffold into alfonso-frontend-jjtl (P-2026-12-16-1238)
+**Prompt**: `claude_2026-12-16_1238_prompt_merge_jjsem-fragment-scaffold.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-scaffold` at `8af136220` into `alfonso-frontend-jjtl`, merge base `9e61140dc`, 5 commits on the branch side.
+**Files touched**: merge `690eb52d6`: 18 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_scaffold_created.png`, `docs/discovery/crops/jjsem_scaffold_empty.png`, `docs/discovery/crops/jjsem_scaffold_while_wired.png`, `docs/discovery/discovery_2026-12-16_jjsem_fragment_scaffold.md`, `docs/discovery/index/discovery_2026-12-16_jjsem_fragment_scaffold.jsonl`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1112_prompt_jjsem_fragment_scaffold.md`, and 10 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `690eb52d6` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18942 tests in 756 files, scope full, 0 red at import, hooks 1139; 10 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: scripts/gates/__tests__/decisionsQuery.test.ts, scripts/gates/__tests__/docsDigest.test.ts; rerun at load 17.85 after 0 s waiting for the load, 18.68/33.91 during the after-suite, under the tree lock and the suite slot: scripts/gates/__tests__/decisionsQuery.test.ts, scripts/gates/__tests__/docsDigest.test.ts still red alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the three crops of P-2026-12-16-1112 from the branch, not from the merged tree: empty state with Stmt, Decl, Expr, Type; seven cards with their slots; While with w.body wired to w. Probe of the lane: two Undo return to the empty state.
+**Notes**: Blocked (red: vitest), resolved: 2026-12-16 13:03 · chat-C-2026-12-16-1112 · the two new reds (decisionsQuery, docsDigest) were the headers of R-OPS-55..60: annotations and verified: test outside the register vocabulary; headers fixed in a docs commit on top of the merge, both files green alone (101 of 101); the other reds are inherited. Rollback tag `pre-jjsem-fragment-scaffold` on `bb283825e` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1238/result.json`.
+**Prompt document name**: 2026-12-16 12:38
+
+## 2026-12-16 — feat: JjSem, a fragment card lists everything that is left to complete (P-2026-12-16-1318)
+**Prompt**: `claude_2026-12-16_1318_prompt_jjsem_card_todo.md`, unattended: `fragment-no-initial` on the frame a short start starts in; an editable card lists every missing line (initial, step, slots) under `To complete`
+**Files touched**: `717fda848` opsemDesugar.ts, opsemTypes.ts, opsemFragLayout.ts, OpsemGraphView.tsx, OpsemGraphView.scss, opsemDesugar.test.ts, opsemFragLayout.test.ts, opsemFragments.test.ts; `7e3e10c3a` OpsemGraphView.scss (entry gap); docs commit: `docs/decisions.md` R-OPS-61, R-OPS-62, crops `jjsem_todo_created.png`, `jjsem_todo_while_partial.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Eight code files, above five (RC-11), all in DOVE; opsemFragments.test.ts only for its own copy of the tolerated set. Three existing tests changed by design, marked. Gates: typecheck 0, build 0; opsem+textual red only in requiredRepeats (5) and load timeouts (cascade, ebnfDelta, lowerBound) green alone; register tests 101/101. Both mutations red, reverted. Probe port 3318: 7 cards as acceptance 2, While one entry then none, 0 console errors. Frames only: a position needs no initial.
+**Prompt document name**: 2026-12-16 13:18
+
+**Ticket** (found in P-2026-12-16-1318, inherited, not fixed): `initial -> p.body` on Program with `p.body` not yet wired makes the card `unsupported` («the empty p.body passes through to a target that is itself a list or none: not read yet»), so it turns to error mode instead of listing `final(p.body) -> ...`. Applying the initial before the wiring passes through a read-only card; wiring first avoids it. Discovery 2026-12-16 F2/F6/F9 unchanged otherwise.
+
+## 2026-12-16 — merge: jjsem-card-todo into alfonso-frontend-jjtl (P-2026-12-16-1359)
+**Prompt**: `claude_2026-12-16_1359_prompt_merge_jjsem-card-todo.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-card-todo` at `20f1fe3a8` into `alfonso-frontend-jjtl`, merge base `ee6293245`, 4 commits on the branch side.
+**Files touched**: merge `efc720afb`: 13 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_todo_created.png`, `docs/discovery/crops/jjsem_todo_while_partial.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1318_prompt_jjsem_card_todo.md`, `frontend/src/codegen/textual/ui/OpsemGraphView.scss`, `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, and 5 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `efc720afb` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18952 tests in 756 files, scope full, 0 red at import, hooks 1142; 8 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1318 from the branch, not from the merged tree: after Create fragments every card lists what it misses under To complete; While with one entry left after its first arc.
+**Notes**: Rollback tag `pre-jjsem-card-todo` on `20ebf98eb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1359/result.json`.
+**Prompt document name**: 2026-12-16 13:59
+
+## 2026-12-16 — fix: JjSem, an arc into a list slot not wired yet keeps its card editable (P-2026-12-16-1437)
+**Prompt**: `claude_2026-12-16_1437_prompt_jjsem_unwired_list_slot.md`, unattended: `initial -> p.body` and `b -> b.stmts` before the wiring left the card read-only; now the arc goes to `first` and the wiring stays in To complete
+**Files touched**: `4d105f758` opsemFragments.ts, opsemFragments.test.ts, opsemFragLayout.test.ts; docs commit: `docs/decisions.md` R-OPS-63, crops `jjsem_unwired_program.png`, `jjsem_unwired_block.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 13:18
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One cause only: opsemDesugar already gave the step of Block one rule. Code subject shortened to 72 characters (hook): «an unwired list slot». 8 fixtures byte-identical before/after (fragments, layouts, lint). Mutation red 7 of 9, reverted. Gates: typecheck 0, build 0; opsem+textual red only requiredRepeats (5), cascade timeout green alone; register 101/101. Probe port 3437 ALL GREEN, 0 console errors. Closes the ticket of P-2026-12-16-1318.
+**Prompt document name**: 2026-12-16 14:37
+
+## 2026-12-16 — merge: jjsem-unwired-list into alfonso-frontend-jjtl (P-2026-12-16-1453)
+**Prompt**: `claude_2026-12-16_1453_prompt_merge_jjsem-unwired-list.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-unwired-list` at `42f06fdd5` into `alfonso-frontend-jjtl`, merge base `3334db0e1`, 3 commits on the branch side.
+**Files touched**: merge `ede381d3c`: 8 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_unwired_block.png`, `docs/discovery/crops/jjsem_unwired_program.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1437_prompt_jjsem_unwired_list_slot.md`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `frontend/src/model/opsem/__tests__/opsemFragments.test.ts`, `frontend/src/model/opsem/opsemFragments.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `ede381d3c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18961 tests in 756 files, scope full, 0 red at import, hooks 1142; 8 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/__tests__/cascade.test.ts; rerun at load 17.98 after 0 s waiting for the load, 46.62/36.08 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/__tests__/cascade.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1437 from the branch, not from the merged tree: Program and Block stay editable after the first arc into the list, which goes to first; only the missing wiring is listed.
+**Notes**: Rollback tag `pre-jjsem-unwired-list` on `51ffeb651` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1453/result.json`. rerun: `src/codegen/textual/__tests__/cascade.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 14:53
+
+## 2026-12-16 — fix: JjSem, undo and redo keys act on the card editor in the Fragments view (P-2026-12-16-1444)
+**Prompt**: `claude_2026-12-16_1444_prompt_jjsem_card_undo_key.md`: Cmd/Ctrl+Z and Cmd+Shift+Z or Ctrl+Y on the Fragments view run its bar's Undo and Redo, never the project's undo (slice S8b-5, Q2 (c) of R-OPS-41)
+**Files touched**: `f966fc6ae` Navbar.tsx (early return for the two keys inside `data-own-undo`), keyboardShortcuts.ts (`OWN_UNDO_ATTR`, `matchesUndoRedo`, `isOwnUndoKey`), its new test, OpsemGraphView.tsx (mark on the root, keys in `onKeyDown`, focus back after a redraw, button titles); docs commit: `docs/decisions.md` R-OPS-64, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Gates: typecheck 0, build 0, textual+utils+pages red only requiredRepeats (5) and cascade (green alone); register tests 101/101. Probe port 3344 all green: acceptance 1-4 measured, project undo/redo lengths equal. Mutant (Navbar return off) red: project undo disposed the model, focus to BODY; reverted. Focus was already on the root after each key, so the refocus effect is a guard not exercised. Commit subject shortened to 71 chars (72 limit).
+**Prompt document name**: 2026-12-16 14:44
+
+## 2026-12-16 — merge: jjsem-card-undo-key into alfonso-frontend-jjtl (P-2026-12-16-1512)
+**Prompt**: `claude_2026-12-16_1512_prompt_merge_jjsem-card-undo-key.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-card-undo-key` at `e667c2c3e` into `alfonso-frontend-jjtl`, merge base `ae9c10f0c`, 4 commits on the branch side.
+**Files touched**: merge `1fdeb26b8`: 7 files from the branch side (`docs/decisions.md`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1444_prompt_jjsem_card_undo_key.md`, `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`, `frontend/src/pages/components/Navbar.tsx`, `frontend/src/utils/__tests__/keyboardShortcuts.test.ts`, `frontend/src/utils/keyboardShortcuts.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `1fdeb26b8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18967 tests in 757 files, scope full, 0 red at import, hooks 1142; 9 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/__tests__/ebnfDiagnostics.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts; rerun at load 6.58 after 180 s waiting for the load, 14.29/50.55 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/__tests__/ebnfDiagnostics.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1444 on port 3344, five acceptance checks green on the branch; no crop: keys only. The chat read the diff, not the merged tree on screen.
+**Notes**: Rollback tag `pre-jjsem-card-undo-key` on `ae9c10f0c` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1512/result.json`. rerun: `src/codegen/textual/__tests__/ebnfDiagnostics.test.ts`, `src/codegen/textual/__tests__/lowerBound.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 15:12
+
+## 2026-12-16 — fix: JjSem, a step to final is accepted before any slot is wired (P-2026-12-16-1457)
+**Prompt**: `claude_2026-12-16_1457_prompt_jjsem_final_before_wiring.md`, unattended: `a -> final` as the first edit after Create fragments left Assign read-only with «no attribute 'final'»; now the card stays editable and the unwired slots say what is missing
+**Files touched**: `f94068530` opsemDesugar.ts, opsemCheck.ts, opsemCompile.ts, opsemDesugar.test.ts, opsemFragLayout.test.ts; docs commit: `docs/decisions.md` R-OPS-65, crop `jjsem_final_first_assign.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 14:37
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Fix in the desugarer (it knows `final` is generated and whether a gap is reported) plus one optional parameter of checkOpsem, passed at its two calls in opsemCompile.ts. Enumerated 72 first edits: 68 editable, 4 exceptions `final(x.f) -> x.f` on list slots (R-OPS-63). Same trap fixed for Raise and test branches. Fixtures byte-identical. Mutations red 5/8 and 1/8, reverted. Gates: typecheck 0, build 0; reds only known. Probe port 3457 ALL GREEN.
+**Prompt document name**: 2026-12-16 14:57
+
+## 2026-12-16 — merge: jjsem-final-first into alfonso-frontend-jjtl (P-2026-12-16-1540)
+**Prompt**: `claude_2026-12-16_1540_prompt_merge_jjsem-final-first.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-final-first` at `ade90206c` into `alfonso-frontend-jjtl`, merge base `cdc1a52dd`, 4 commits on the branch side.
+**Files touched**: merge `3d0617dfd`: 9 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_final_first_assign.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1457_prompt_jjsem_final_before_wiring.md`, `frontend/src/codegen/textual/ui/__tests__/opsemFragLayout.test.ts`, `frontend/src/model/opsem/__tests__/opsemDesugar.test.ts`, `frontend/src/model/opsem/opsemCheck.ts`, `frontend/src/model/opsem/opsemCompile.ts`, and 1 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `3d0617dfd` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18975 tests in 757 files, scope full, 0 red at import, hooks 1142; 18 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: scripts/hooks/__tests__/laneRunCeilings.test.ts, scripts/hooks/__tests__/laneRunDirect.test.ts, scripts/hooks/__tests__/laneRunRouting.test.ts, src/codegen/textual/__tests__/ebnfDelta.test.ts; rerun at load 6.02 after 180 s waiting for the load, 12.64/266.71 during the after-suite, under the tree lock and the suite slot: scripts/hooks/__tests__/laneRunCeilings.test.ts, scripts/hooks/__tests__/laneRunDirect.test.ts, scripts/hooks/__tests__/laneRunRouting.test.ts, src/codegen/textual/__tests__/ebnfDelta.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: Probe of P-2026-12-16-1457 on port 3457 green on the branch: a -> final as the first edit leaves Assign editable. The chat read the diff and the report, not the crop nor the merged tree.
+**Notes**: Rollback tag `pre-jjsem-final-first` on `cdc1a52dd` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1540/result.json`. rerun: `scripts/hooks/__tests__/laneRunCeilings.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts`, `scripts/hooks/__tests__/laneRunRouting.test.ts`, `src/codegen/textual/__tests__/ebnfDelta.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-16 15:40

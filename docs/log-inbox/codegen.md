@@ -523,3 +523,157 @@ Found by the lane P-2026-12-06-1940 (Tiny form 2), reported in its final result;
 **Smoke visivo**: non applicabile
 **Notes**: Out of list: ebnfParse.test.ts (sweep, pinned old print). Seeds 43/58 lost their pin because the test regenerated the old text from a record whose layout line the old grammar refused (headConflicts) and requiredPart now accepts; their stored texts keep the pinned digests. Old form 70/70 byte-equal; slices 1-2 form 6 seeds canonical; new print 70 changed, 70 canonical. A1 seeds {133} before and after. 4 mutations killed. Sweep 60 files green but seed 133.
 **Prompt document name**: 2026-12-13 06:08
+
+## 2026-12-13 — feat(codegen): EBNF required parts slice 4, tiny4 and empty repetitions (P-2026-12-13-1942)
+**Prompt**: `claude_2026-12-13_1942_prompt_ebnf_required_parts_4.md`, slice 4 of R-TXT-118/119: `tiny4.ebnf` rewritten by the printer in the new form; spec 6.3 rows in the new form; a required part holding a repetition given fewer values than its feature's lower bound reads with the error of R-TXT-97.
+**Files touched**: `frontend/src/codegen/textual/parser.ts`, `frontend/src/codegen/textual/__tests__/requiredRepeats.test.ts` (`f00a8204b`); `frontend/src/model/opsem/__tests__/fixtures/tiny4/tiny4.ebnf`, `frontend/src/codegen/textual/__tests__/requiredParts.test.ts` (`2f76fe31d`); `docs/spec/claude_spec_2026-12-04_ebnf_to_metamodel_import.md` (`8460d8e64`); `docs/decisions.md` (`637e697ab`)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of list: requiredParts.test.ts (pinned tiny4's old text via the fixture). Check limited to repetitions: on lists it fired on 21 generated models below bound (stop rule); empty 1..* list left open in R-TXT-119. 11086 models, 3732 clean, 0 fire. Measured on node 26.8.1: requiredRepeats.test.ts has 4 reds on node 22.23.3 before and after (engine-dependent generator, P-2026-12-13-1210). Sweep green but ebnfInverse seed 133, red on the base too.
+**Prompt document name**: 2026-12-13 19:42
+
+## 2026-12-15 — perf(codegen): the slow textual tests made light (P-2026-12-14-1858)
+**Prompt**: `P-2026-12-14-1858`, four textual test files that time out under load (`ebnfDelta`, `ebnfDiagnostics`, `lowerBound`, `requiredParts`): measure, make them light, timeouts only where earned. Amended 2026-12-15: measure at any load, old and new back to back.
+**Files touched**: `docs/discovery/discovery_2026-12-14_textual_slow_tests.md` and its index sidecar (`9aa234356`); `frontend/src/codegen/textual/ebnfInverse.ts` (`a5e1c9ff8`); `ebnfDelta.test.ts` (`b6676499d`), `ebnfDiagnostics.test.ts` (`487a80142`), `lowerBound.test.ts` (`4740272c5`), `requiredParts.test.ts` (`73d83f01b`); `docs/decisions.md` R-TXT-120 (`7315cd66f`)
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (eight files, all named by the prompt's DOVE and commit list; `ebnfInverse.ts` under its production-code clause)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Back to back, load 3 to 6: the four files together 142 s -> 46 s wall (334 -> 94 s summed), 94/94 tests, names diff empty. Per-file memo of inverseEbnf plus a memo of fwd in recognizeIn (92% of inverseEbnf, R-TXT-120 provisional). No timeout added: slowest new test 3.5 s idle-equivalent (measured / (1 + load/8)). Gate: typecheck 0; textual+opsem red only on requiredRepeats, red on the tip too (ticket below).
+**Prompt document name**: 2026-12-14 18:58
+
+## 2026-12-15 — ticket: requiredRepeats.test.ts red on the tip, corpus counts moved
+**Ticket**: Five tests of `frontend/src/codegen/textual/__tests__/requiredRepeats.test.ts` fail on `07d3f728a` with the HEAD `ebnfInverse.ts`, same numbers after R-TXT-120: rewritten 76 vs 81, seeds 65 vs 70 (`:515`), Pascal terminator repetitions 0 vs 2 (`:529`), models 10546/3566 vs 11086/3732. The counts pinned by slices 2 to 4 no longer match the corpus.
+**Priority**: high
+**Found in**: P-2026-12-14-1858
+**Detail**: docs/discovery/discovery_2026-12-14_textual_slow_tests.md
+**Owner**: the chat of the EBNF front (ebnf-to-metamodel), on the ok of Alfonso of 2026-12-15 10:29.
+
+## 2026-12-15 — fix(codegen): EBNF import refuses a bare non-terminal, R-TXT-121..127 registered (P-2026-12-15-1025)
+**Prompt**: `claude_2026-12-15_1025_prompt_ebnf_silent_drop_and_rows.md`: register R-TXT-121..127 from the discovery P-2026-12-14-1850 with the seven ratified answers; close the silent drop of R-TXT-122 in the EBNF import; search the corpus first.
+**Files touched**: `docs/decisions.md` (`e855a12a3`); `frontend/src/codegen/textual/ebnfInverse.ts`, `frontend/src/codegen/textual/__tests__/ebnfDiagnostics.test.ts` (`3bc72215d`); this inbox; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Out of list by name: ebnfDiagnostics.test.ts (the tests the prompt asks for). Corpus 669 texts, 0 new errors, control fired. Code written before its tests, after the probe. Choice-shaped bodies excluded (Tiny B's Type and Stmt alternatives). Every group binding blocks until R-TXT-121 lands. requiredRepeats 5 reds equal on HEAD's ebnfInverse.ts; 19 timeouts under load green on rerun.
+**Prompt document name**: 2026-12-15 10:25
+
+## 2026-12-15 — merge: ebnf-silent-drop into alfonso-frontend-jjtl, rows renumbered R-TXT-121..127 (P-2026-12-15-1122)
+**Prompt**: `claude_2026-12-15_1122_prompt_merge_ebnf-silent-drop.md`: merge d8dcdb31f with --no-ff, renumber the branch's R-TXT-120..126 to 121..127 keeping the trunk's R-TXT-120, keep both sides of the ebnfDiagnostics test and the inbox, close P-2026-12-15-1025's Status, gates.
+**Files touched**: merge `ee111a4b4`: `docs/decisions.md`, `docs/log-inbox/codegen.md`, `frontend/src/codegen/textual/__tests__/ebnfDiagnostics.test.ts`, `frontend/src/codegen/textual/ebnfInverse.ts` (renumbered comments and messages), `docs/prompts/claude_2026-12-15_1025_prompt_ebnf_silent_drop_and_rows.md` (Status, renumber line); this inbox and this prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Three conflicts as measured, none else. parseRows: 1070 rows (trunk 1063 + 7), R-TXT-120..127 once each, R-TXT-128 absent. Branch test cases moved to the trunk's inverseOf. Gates: typecheck 0; textual+opsem 2180 passed, the 5 requiredRepeats failures of the ticket with its numbers, no timeout; build 0. check:docs B red on entries of claude-code-log.md, maintenance.md, simulation.md, not touched here. Tip had moved by docs-only ded7b1e36, accepted. Rollback tag pre-ebnf-silent-drop.
+**Prompt document name**: 2026-12-15 11:22
+
+## 2026-12-15 — feat(codegen): EBNF group binding, plural table, default names, shorter print (P-2026-12-15-1235)
+**Prompt**: `claude_2026-12-15_1235_prompt_ebnf_default_names_impl.md`: implement R-TXT-121 (group binding of one value on input), R-TXT-125 (frozen plural table), R-TXT-123 (a bare non-terminal binds its default feature name), R-TXT-124 (the print omits a binding its read gives back), one slice per commit, in `src/codegen/textual`.
+**Files touched**: `939c1cdee` ebnfInverse.ts, ebnfDiagnostics.test.ts; `c06ab5336` pluralTable.ts (new), pluralTable.test.ts (new); `12afcc9a4` ebnfInverse.ts, pluralTable.ts, defaultNames.test.ts (new), ebnfDiagnostics.test.ts; `59376a5a3` concreteGrammar.ts, ebnfInverse.ts, and the tests annotations, blockTokens, cascade, defaultNames, ebnfParse, portLine, requiredParts, requiredRepeats, textual; this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no (15 files, above five, all inside `frontend/src/codegen/textual/` as the prompt's DOVE names; listed in Files touched)
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Acceptance on 1353 texts: metamodel equal 1353/1353, no change; 674 print pairs, 437 bindings dropped (opsem 16, fixtures 421, seeds 0), bindings-stripped diff empty 674/674. Record equal 1347/1353: expr and tiny2 unbracketed print read the root prefix back as classCase lower, identical at 12afcc9a4, pre-existing. Gates: typecheck 0; textual+opsem 2197 passed, only the 5 known requiredRepeats reds, same values; build 0. Session cut twice at the context ceiling.
+**Prompt document name**: 2026-12-15 12:35
+
+**Ticket** (residues, outside scope): `ui/openTextualTab.tsx:478` compares the input with the metamodel's EBNF, now short, so an old explicit text shows an informational difference there. Defaulted features have no source-map occurrence until R-TXT-126. The seeds' feature pool never equals a default name, so the seeds exercise no dropped binding. `implies` pluralises to `implieses` (pinned in the table test, debatable). The unbracketed print of expr.ebnf and tiny2.ebnf loses the root's `calc`/`program` prefix keyword to `style.classCase: lower` on re-read (pre-existing at 12afcc9a4). A bare non-terminal no rule defines stays `unbound-rule`, not defaulted (no type to give it).
+
+## 2026-12-15 — merge: ebnf-default-names-impl into alfonso-frontend-jjtl (P-2026-12-15-1345)
+**Prompt**: `claude_2026-12-15_1345_prompt_merge_ebnf-default-names-impl.md`: merge `ebnf-default-names-impl` at `9282af9b4` into the trunk, `--no-ff`, in the shape of `ee111a4b4`; gates on the merged tree; check the register with `parseRows`.
+**Files touched**: merge `0e58f6d94` (16 files of the branch, no conflict); this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No conflict, as merge-tree measured; merged tree equal to 9282af9b4 but for this prompt. parseRows: 1070 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 69 files, 2196 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The branch's entry says 2197 passed on the same code: one test off, a count of its report. Rollback tag pre-ebnf-default-names.
+**Prompt document name**: 2026-12-15 13:45
+
+## 2026-12-15 — feat: EBNF default names in the source map, JjSem rewrite on rename, inlay hints
+**Prompt**: `claude_2026-12-15_1355_prompt_ebnf_rename_jjsem_hints.md`: R-TXT-126 (defaulted features as `via: 'default'` occurrences; the Apply rewrites JjSem references to renamed features in the same undo step), R-TXT-127 (inlay hints, `(derived)` in the preview), the import diff modulo dropped bindings, default-name seeds.
+**Files touched**: `0431153eb` ebnfInverse.ts, ebnfAnchors.ts; `003c4cb02` model/opsem/opsemRename.ts; `48da75215` ebnfSemantics.ts, ui/openTextualTab.tsx, ui/EbnfTab.tsx; `0f6f7cacb` ebnfHints.ts, ebnfDelta.ts, ui/textualMonaco.ts; `4a7083bf0` ebnfHints.ts, ui/openTextualTab.tsx; `0b8311721` concreteGrammar.ts, __tests__/defaultNameSeeds.ts; tests beside each; `b20308d5a` scripts/probe/ebnf-hints-jjsem-probe.ts; crops ebnf_inlay_hints.png, ebnf_jjsem_preview.png
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Over five files (17 code files, 1 probe, 2 crops); outside textual/ and opsem/: the probe and the crops. concreteGrammar.ts fixed in slice 5 (two defaults of one rule kept bound). Gates on 0b8311721: typecheck 0, build 0, textual+opsem only the 5 known requiredRepeats reds (same values) plus timeouts green on rerun. Probe on port 3146, 10/10 PASS, 0 errors. Seeds kept apart from requiredRepeats' corpus; slice 2 written before its tests.
+**Prompt document name**: 2026-12-15 13:55
+
+**Ticket** (choices and residues to report): a default occurrence is rename evidence only with its rule's own rename. Class renames are not carried into JjSem (R-TXT-126 names features): `rule Decl ...` stays as written after a rule rename. Ambiguous JjSem references are skipped and listed in the preview. The `opsemRenamesOf` feature filter survives every test (no class rename in the plan test). The 1353-text round-trip script of P-2026-12-15-1235 was not rerun; the suite's corpus tests stand for it. Importing tiny2 reports a real difference at 3:31: `[":" type=Type_ (* 1 *)]` prints as `":" Type_`, also on base 06e30c8da (record behaviour, not this lane's).
+
+## 2026-12-15 — merge: ebnf-rename-jjsem into alfonso-frontend-jjtl (P-2026-12-15-1525)
+**Prompt**: `claude_2026-12-15_1525_prompt_merge_ebnf-rename-jjsem.md`: merge `ebnf-rename-jjsem` at `ab11c15c5` into the trunk, `--no-ff`, in the shape of `0e58f6d94`; gates on the merged tree; check the register with `parseRows`.
+**Files touched**: merge `1f4586a8a` (22 files of the branch, no conflict); this inbox and the prompt's Status
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: No conflict, as merge-tree measured. parseRows: 1071 rows, R-TXT-121..127 once each, R-TXT-128 absent. Gates: typecheck 0; textual+opsem 72 files, 2227 passed, 3 skipped, only the 5 known requiredRepeats reds with the ticket's values, no timeout; build built. The prompt put the 1345 merge on the trunk side: it is below the base 674084bb4; the trunk side took stacked-edges, harness-cost-reanalysis and harness-trunk-lock. Rollback tag pre-ebnf-rename-jjsem.
+**Prompt document name**: 2026-12-15 15:25
+
+## 2026-12-13 — fix(codegen): a call class with a name keyword keeps its name (P-2026-12-13-1650)
+**Prompt**: `claude_2026-12-13_1650_prompt_forward_ebnf_call_name.md`: `layout: 'call'` with a name keyword printed `"A" "(" ")"`, the name lost; reproduce, find the cause, fix it; hard stop on the print if no rule decides it.
+**Files touched**: `callNameKeyword.test.ts` (`4122b8931`), `concreteGrammar.ts` (`beeb249a8`), `docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md` (`d4611a68d`); this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cause in concreteGrammar.ts, not ebnfInverse.ts: the call branch returned before the name part. Hard stop, option A chosen (name part in the head), DOVE widened to concreteGrammar.ts by the ACK before the edit. Model text changes: A(3) becomes A called foo(3). 17 files alone before/after, same counts; requiredParts one load timeout, 21/21 alone; requiredRepeats 4 red on node 22 both sides, 27/27 on node 26. Seeds 115/135 not run here.
+**Prompt document name**: 2026-12-13 16:50
+
+## 2026-12-16 — merge: forward-ebnf-call-name takes alfonso-frontend-jjtl (P-2026-12-16-1621)
+**Prompt**: `claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`: bring the trunk at `3c1917233` into `forward-ebnf-call-name`, one merge commit `--no-ff` (RC-14), union on the log inboxes, gates, hard stop for the GO.
+**Files touched**: merge commit `d39688ecf` (parents `a8d960b7c`, `3c1917233`), union resolution of `docs/log-inbox/codegen.md`; this entry; the prompt's Status line
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: 1 conflict, codegen.md, both sides append-only: trunk file then branch entry. Probes: 49 rows, 78 headings once; R-OPS-66 0. Gates: addonly, typecheck, typecheck:scripts, check:scripts PASS; hooks 1142/1142 = trunk; build built. Vitest 758 files, 18981 tests, 9 red: the trunk tip's 7 (requiredRepeats 5, dcnToEsm 2) plus 2 timeouts under load (cascade, lowerBound), green alone. check:docs 4/5, Check B red only on files equal to the trunk tip. GO by the chat.
+**Prompt document name**: 2026-12-16 16:21
+
+## 2026-12-16 — merge: forward-ebnf-call-name into alfonso-frontend-jjtl (P-2026-12-16-1659)
+**Prompt**: `claude_2026-12-16_1659_prompt_merge_forward-ebnf-call-name.md`, a direct merge by `lane-run merge --direct`, no session: `forward-ebnf-call-name` at `abfe766c4` into `alfonso-frontend-jjtl`, merge base `3c1917233`, 7 commits on the branch side.
+**Files touched**: merge `c1e38763c`: 5 files from the branch side (`docs/discovery/discovery_2026-12-13_forward_ebnf_call_name.md`, `docs/log-inbox/codegen.md`, `docs/prompts/claude_2026-12-16_1621_prompt_forward-ebnf-call-name_take_trunk.md`, `frontend/src/codegen/textual/__tests__/callNameKeyword.test.ts`, `frontend/src/codegen/textual/concreteGrammar.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c1e38763c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18981 tests in 758 files, scope full, 0 red at import, hooks 1142; 10 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: codegen text only, no visual surface; the chat read the gate logs: vitest after equals before plus the branch tests, push done
+**Notes**: Rollback tag `pre-forward-ebnf-call-name` on `3c1917233` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1659/result.json`.
+**Prompt document name**: 2026-12-16 16:59

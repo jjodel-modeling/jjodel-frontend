@@ -19,6 +19,7 @@ import type * as Monaco from 'monaco-editor';
 import { jjscriptThemeRules } from '../../../jjscript/editor/jjscriptLanguage';
 import { jjtlTheme } from '../../../jjtl/editor/jjtlTheme';
 import type { ConcreteGrammar } from '../concreteGrammar';
+import { ebnfInlayHints } from '../ebnfHints';
 import { formatText, formatTextRange, minimalEdit } from '../format';
 import { hoverCard, hoverLinks, hoverLinksMarkdown } from '../hoverCard';
 import type { HoverCard, HoverCardLines } from '../hoverCard';
@@ -229,6 +230,16 @@ export function registerTextualMonaco(monaco: typeof Monaco): void {
     monaco.languages.register({ id: TEXTUAL_LANGUAGE_ID });
     monaco.languages.register({ id: EBNF_LANGUAGE_ID });
     monaco.languages.setMonarchTokensProvider(EBNF_LANGUAGE_ID, EBNF_MONARCH);
+    // R-TXT-127 (P-2026-12-15-1355): the binding a bare non-terminal gets by default, `decls+=` before `{Decl}`, as an
+    // inlay hint; the EBNF language only, on by default (the editor's `inlayHints` option is on unless set otherwise).
+    monaco.languages.registerInlayHintsProvider(EBNF_LANGUAGE_ID, {
+        provideInlayHints: (model, range) => ({
+            hints: ebnfInlayHints(model.getValue())
+                .filter(h => h.line >= range.startLineNumber && h.line <= range.endLineNumber)
+                .map(h => ({ position: { lineNumber: h.line, column: h.column }, label: h.label, kind: monaco.languages.InlayHintKind.Parameter })),
+            dispose: () => {},
+        }),
+    });
 
     const rangeOf = (model: Monaco.editor.ITextModel, r: TextRange): Monaco.Range => {
         const a = model.getPositionAt(r.start);

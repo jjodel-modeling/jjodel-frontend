@@ -31,6 +31,8 @@ export interface OpsemDiagnostic {
     readonly object?: string;
     /** The stretch the finding is about; set by the errors of the fragment form (P-2026-12-12-0125). */
     readonly span?: OpsemSpan;
+    /** The line still to write, short, for a finding of a fragment under construction (P-2026-12-16-1318): `initial -> ...`. */
+    readonly todo?: string;
 }
 
 export type OpsemBinaryOp = '??' | '|' | '&' | '=' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*';

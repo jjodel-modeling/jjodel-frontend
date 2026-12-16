@@ -11,6 +11,10 @@
  * retyped as a whole, or cut and pasted under another name, leaves no token replaced in place: no evidence, and
  * `ebnfDelta` falls back to the structure as before.
  *
+ * R-TXT-126 (P-2026-12-15-1355): a feature named by default stands at its bare non-terminal (`via: 'default'`). That
+ * token names the rule as well as the feature, so it is evidence for the feature only when the same token pair also
+ * renames the rule's class or enumeration: a use typed over with its rule unchanged changes the type, not a name.
+ *
  * Pure: no store, no UI.
  */
 
@@ -191,14 +195,21 @@ export function renameAnchors(applied: AnchoredText, edited: AnchoredText): Rena
     const after = at(edited.occurrences);
     const found: Record<ElementOccurrence['element'], [string, string][]> = { class: [], enumeration: [], feature: [], literal: [] };
     if (before.size && after.size) {
+        const classifierPairs = new Set<string>();
+        const defaults: { pair: [string, string]; tokens: string }[] = [];
         for (const { before: t, after: u } of replacedTokens(applied.text, edited.text)) {
             const bs = before.get(`${t.start}:${t.end}`) ?? [];
             const as = after.get(`${u.start}:${u.end}`) ?? [];
+            const tokens = `${t.text}\u0000${u.text}`;
             for (const o of bs) {
                 const p = as.filter(q => q.element === o.element && q.via === o.via);
-                if (p.length === 1 && p[0].name !== o.name) found[o.element].push([o.name, p[0].name]);
+                if (p.length !== 1 || p[0].name === o.name) continue;
+                if (o.via === 'default') { defaults.push({ pair: [o.name, p[0].name], tokens }); continue; }
+                if (o.element === 'class' || o.element === 'enumeration') classifierPairs.add(tokens);
+                found[o.element].push([o.name, p[0].name]);
             }
         }
+        for (const d of defaults) if (classifierPairs.has(d.tokens)) found.feature.push(d.pair);
     }
     const unique = (ps: readonly [string, string][]): Map<string, string> => {
         const from = new Map<string, number>();

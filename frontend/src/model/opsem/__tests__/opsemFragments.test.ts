@@ -20,7 +20,7 @@ import type { TextObject } from '../../../codegen/textual/metamodel';
 import { checkOpsem } from '../opsemCheck';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import { desugarOpsem } from '../opsemDesugar';
-import { opsemCompose, opsemFragments } from '../opsemFragments';
+import { opsemCompose, opsemControlCandidates, opsemFragClasses, opsemFragments } from '../opsemFragments';
 import type { OpsemFragEnd, OpsemFragment, OpsemFragments } from '../opsemFragments';
 import { opsemGraph } from '../opsemGraph';
 import { parseOpsem } from '../opsemParse';
@@ -76,7 +76,7 @@ describe('opsemFragments: tiny2 over the metamodel of tiny2.ebnf (the prompt\'s 
         expect(f.binder).toBe('w');
         expect(solid(f)).toEqual(['r3 self → body [eval(w.cond)]', 'r4 self → exit [!eval(w.cond)]']);
         expect(dashed(f)).toEqual(['next body → self']);
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:next(w)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:next']);
     });
 
     it('If i', () => {
@@ -252,7 +252,7 @@ describe('opsemFragments: tiny2.frag.opsem read as written (P-2026-12-12-1050)',
     it('While w: nodes, the two branches of its test, the loop-back as a dashed final', () => {
         const f = byCls.get('While')!;
         expect(f.binder).toBe('w');
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:final(w)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:w', 'sub:w.body', 'exit:final']);
         expect(solid(f)).toEqual(['r3 self → body [eval(w.cond)]', 'r4 self → exit [!eval(w.cond)]']);
         expect(dashed(f)).toEqual(['final body → self']);
         expect(f.links[0].via).toBe('final(w.body) -> w');
@@ -267,7 +267,7 @@ describe('opsemFragments: tiny2.frag.opsem read as written (P-2026-12-12-1050)',
 
     it('If i: one node per slot, both wired to the final', () => {
         const f = byCls.get('If')!;
-        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:i', 'sub:i.then', 'sub:i.else', 'exit:final(i)']);
+        expect(f.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:i', 'sub:i.then', 'sub:i.else', 'exit:final']);
         expect(solid(f)).toEqual(['r5 self → then [eval(i.cond)]', 'r6 self → else [!eval(i.cond)]']);
         expect(dashed(f)).toEqual(['final then → exit', 'final else → exit']);
         expect(f.edges.map(e => e.test)).toEqual([{ key: 'test:0', branch: true }, { key: 'test:0', branch: false }]);
@@ -337,7 +337,7 @@ describe('opsemFragments: a mixed text is read class by class (F1)', () => {
         ]);
         const a = frags.fragments.find(f => f.cls === 'Assign')!;
         expect(solid(a)).toEqual(['r2 self → exit ; a.target.[value] := eval(a.value)']);
-        expect(a.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:a', 'exit:final(a)']);
+        expect(a.nodes.map(n => `${n.kind}:${n.label}`)).toEqual(['entry:', 'self:a', 'exit:final']);
         expect(a.rules.map(r => [r.rule, r.text])).toEqual([[2, 'rule Assign a: pc = a -> pc := final(a), a.target.[value] := eval(a.value)']]);
         for (const objects of Object.values(MODELS3)) {
             crossCheckWritten(MIXED, objects());
@@ -560,7 +560,7 @@ describe('opsemFragments: tiny3.frag.opsem, named exits read (S5c)', () => {
             ['final', false, { k: 'self' }], ['break', true, { k: 'exit', attr: 'final' }], ['continue', true, { k: 'self' }],
         ]);
         expect(f.links.map(l => l.via)).toEqual(['final(w.body)    -> w', 'break(w.body)    -> final', 'continue(w.body) -> w']);
-        expect(exitNodes(f)).toEqual(['final(w)']);
+        expect(exitNodes(f)).toEqual(['final']);
     });
 
     it('If, Block and Program: no exit node of a named exit and no exit link', () => {
@@ -705,5 +705,121 @@ describe('opsemFragments: a link of a written fragment carries the span of its i
         const frags = writtenOf(MIXED).fragments;
         expect(frags.find(f => f.cls === 'Assign')!.written).toBeUndefined();
         expect(frags.filter(f => f.written).flatMap(f => f.links).every(l => l.span !== undefined)).toBe(true);
+    });
+});
+
+// ── the self final captioned bare (P-2026-12-13-2245) ─────────────────────────
+
+describe('opsemFragments: the self final of a written fragment is captioned `final`, no binder (P-2026-12-13-2245)', () => {
+    for (const fx of LINK_FIXTURES) {
+        it(`${fx.name}.frag.opsem: every plain final is \`final\`, a named exit keeps its name, no caption has a parenthesis`, () => {
+            const text = readFileSync(join(fx.dir, `${fx.name}.frag.opsem`), 'utf8');
+            const exits = fragsWith(text, fx.mm).fragments.flatMap(f => f.nodes.filter(n => n.kind === 'exit').map(n => ({ cls: f.cls, n })));
+            const plain = exits.filter(e => e.n.named === undefined);
+            expect(plain.length).toBeGreaterThan(0);
+            for (const e of plain) expect(`${e.cls}:${e.n.label}`).toBe(`${e.cls}:final`);
+            for (const e of exits) if (e.n.named !== undefined) expect(e.n.label).toBe(e.n.named);
+            for (const e of exits) expect(e.n.label).not.toContain('(');
+        });
+    }
+});
+
+// ── P-2026-12-16-1112: the class list, the candidate control classes, every slot drawn ─────
+
+describe('P-2026-12-16-1112: opsemFragClasses and opsemControlCandidates', () => {
+    const FIX = join(__dirname, 'fixtures');
+    const mmOf = (name: string) => inverseEbnf(readFileSync(join(FIX, name, `${name}.ebnf`), 'utf8')).metamodel;
+    const mm3 = mmOf('tiny3');
+
+    it('the frames and the positions of tiny3 under Stmt, in metamodel order: the classes the Fragments view draws', () => {
+        expect(opsemFragClasses(mm3, 'Stmt')).toEqual({ frames: ['Program'], positions: ['While', 'If', 'Assign', 'Block', 'Break', 'Continue'] });
+        const f = opsemFragments(parseOpsem('control Stmt\nstart Program p\n').spec, mm3)!;
+        expect(f.fragments.map(x => x.cls)).toEqual(['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue']);
+    });
+
+    it('R-OPS-56: the first candidate is Stmt on tiny to tiny4, Line on expr; the engineer confirms it', () => {
+        const first = Object.fromEntries(['expr', 'tiny', 'tiny2', 'tiny3', 'tiny4'].map(n => [n, opsemControlCandidates(mmOf(n))[0]]));
+        expect(first).toEqual({ expr: 'Line', tiny: 'Stmt', tiny2: 'Stmt', tiny3: 'Stmt', tiny4: 'Stmt' });
+        const all = opsemControlCandidates(mm3);
+        // Decl is no less undominated than Stmt: the recursive one comes first; Expr and Type, contained, after.
+        expect(all.slice(0, 2)).toEqual(['Stmt', 'Decl']);
+        expect(all.indexOf('Expr')).toBeGreaterThan(1);
+        expect(all.indexOf('Type')).toBeGreaterThan(1);
+    }, 60_000);
+});
+
+describe('P-2026-12-16-1112: a written card draws every control slot (R-OPS-57)', () => {
+    const mm3 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.ebnf'), 'utf8')).metamodel;
+    const FRAG3 = readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.frag.opsem'), 'utf8');
+    const empty = ['control Stmt', 'start Program p', ...['Program p', 'While w', 'If i', 'Assign a', 'Block b', 'Break b', 'Continue c'].map(h => `fragment ${h} {\n}`)].join('\n');
+    // P-2026-12-16-1318: changed by design, the view tolerates fragment-no-initial too.
+    const tolerate = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+    const slotsOf = (f: OpsemFragments) => Object.fromEntries(f.fragments.map(x => [x.cls, x.nodes.filter(n => n.kind === 'sub' || n.kind === 'block' || n.kind === 'place').map(n => n.key)]));
+
+    it('empty fragments draw the slots of the complete fixture, after the entry and the binder', () => {
+        const made = opsemFragments(parseOpsem(empty).spec, mm3, empty, tolerate)!;
+        const fixture = opsemFragments(parseOpsem(FRAG3).spec, mm3, FRAG3)!;
+        const sorted = (o: Record<string, string[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v].sort()]));
+        expect(sorted(slotsOf(made))).toEqual(sorted(slotsOf(fixture)));
+        expect(made.fragments.find(f => f.cls === 'If')!.nodes.map(n => n.key)).toEqual(['I', 'self', 'sub:then', 'sub:else']);
+        expect(made.fragments.find(f => f.cls === 'Assign')!.nodes.map(n => n.key)).toEqual(['I', 'self']);
+    });
+
+    it('a slot no item mentions is appended after the ones the items mention', () => {
+        const text = FRAG3.replace('  final(i.else) -> final\n', '').replace(/  i -> test[\s\S]*?\n  \}\n/, '  i -> i.else\n');
+        const f = opsemFragments(parseOpsem(text).spec, mm3, text, tolerate)!.fragments.find(x => x.cls === 'If')!;
+        const keys = f.nodes.map(n => n.key);
+        expect(keys.indexOf('sub:else')).toBeLessThan(keys.indexOf('sub:then'));
+    });
+});
+
+describe('P-2026-12-16-1437: an arc into a list slot not wired yet keeps the card editable', () => {
+    const mm3 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.ebnf'), 'utf8')).metamodel;
+    const mm1 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny', 'tiny.ebnf'), 'utf8')).metamodel;
+    const tolerate = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+    const heads3 = ['Program p', 'While w', 'If i', 'Assign a', 'Block b', 'Break b', 'Continue c'];
+    const text3 = (body: Record<string, string>) =>
+        ['control Stmt', 'start Program p', ...heads3.map(h => `fragment ${h} {\n${body[h.split(' ')[0]] ?? ''}}`)].join('\n');
+    const card = (text: string, cls: string, mm = mm3, tol: ReadonlySet<string> | null = tolerate) =>
+        opsemFragments(parseOpsem(text).spec, mm, text, tol ?? undefined)!.fragments.find(f => f.cls === cls)!;
+    const first = (feature: string): OpsemFragEnd => ({ k: 'place', feature, place: 'first' });
+
+    it('Program: `initial -> p.body` is read, one arc to the first place of p.body, no empty branch', () => {
+        const f = card(text3({ Program: '  initial -> p.body\n' }), 'Program');
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.from, e.to, e.alt])).toEqual([[{ k: 'entry' }, first('body'), { feature: 'body', empty: false }]]);
+        expect(f.links).toEqual([]);
+    });
+
+    it('Block: the step `b -> b.stmts` is read with its one rule, one arc to the first place of b.stmts', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n' }), 'Block');
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.from, e.to, e.alt])).toEqual([[{ k: 'self' }, first('stmts'), { feature: 'stmts', empty: false }]]);
+        expect(f.edges[0].rule).not.toBeNull();
+    });
+
+    it('a test branch into a list not wired yet: the arc to first, the other branch as written', () => {
+        const text = ['control Stmt', 'eval IntLit = value', 'fragment If i {', '  i -> test eval(i.cond) {', '    true  -> i.then', '    false -> final', '  }', '}'].join('\n');
+        const f = card(text, 'If', mm1);
+        expect(f.unsupported).toBeUndefined();
+        expect(f.edges.map(e => [e.test?.branch, e.to])).toEqual([[true, first('then')], [false, { k: 'exit', attr: 'final' }]]);
+    });
+
+    it('once wired, both branches as before', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n  final(b.stmts) -> final\n' }), 'Block');
+        expect(f.edges.map(e => [e.to, e.alt?.empty])).toEqual([[first('stmts'), false], [{ k: 'exit', attr: 'final' }, true]]);
+    });
+
+    it('a wiring whose target is another list keeps today\'s message, wired or not', () => {
+        const text = ['control Stmt', 'eval IntLit = value', 'fragment If i {', '  i -> i.then', '  final(i.then) -> i.else', '}'].join('\n');
+        const f = card(text, 'If', mm1);
+        expect(f.unsupported).toEqual(['the empty i.then passes through to a target that is itself a list or none: not read yet']);
+        const cyc = card(text3({ Block: '  b -> b.stmts\n  final(b.stmts) -> b.stmts\n' }), 'Block');
+        expect([...new Set(cyc.unsupported)]).toEqual(['the empty b.stmts passes through to a target that is itself a list or none: not read yet']);
+    });
+
+    it('without tolerate the card stays unread: fragment-unwired', () => {
+        const f = card(text3({ Block: '  b -> b.stmts\n' }), 'Block', mm3, null);
+        expect(f.unsupported?.some(m => m.includes("has no wiring: write 'final(b.stmts) -> ...'"))).toBe(true);
     });
 });

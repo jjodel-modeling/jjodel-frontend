@@ -10,18 +10,19 @@
  *
  * A named exit (P-2026-12-12-1816, slice S5c, the notation ratified on 2026-12-12) is the UML exit point, a circle with
  * a cross: the fragment's own is a node of the layout, sized as the final with its name under it, and the arc of a
- * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc a dashed
+ * raising step enters it; a catch is a mark on the border of its slot node where its arc leaves, the arc an unnumbered
  * wiring as `final(x.f) -> T` is, labelled with the exit's name through the label path. The final stays a bull's eye.
  */
 
+import dagre from '@dagrejs/dagre';
 import type { TextMetamodel } from '../metamodel';
 import { lintOpsem, OPSEM_DONE } from '../../../model/opsem/opsemCompile';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
-import { opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
+import { opsemControlCandidates, opsemFragClasses, opsemFragKey, opsemFragments } from '../../../model/opsem/opsemFragments';
 import type { OpsemFragment, OpsemFragments, OpsemFragNode, OpsemFragTest } from '../../../model/opsem/opsemFragments';
 import { opsemModel } from '../../../model/opsem/opsemModel';
-import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
-import type { OpsemPatchAddress, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
+import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
+import type { OpsemPatchAddress, OpsemPatchCreatePlan, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import type { OpsemDecl, OpsemDiagnostic, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
@@ -37,7 +38,21 @@ export interface LabelLine { readonly text: string; readonly write: boolean }
  */
 export interface LayoutNode { readonly key: string; readonly label: string; readonly ghost?: boolean; readonly parent?: string; readonly width?: number; readonly height?: number }
 export interface LayoutEdge<E> { readonly key: string; readonly from: string; readonly to: string; readonly lines: readonly LabelLine[]; readonly data: E }
-export interface LayoutInput<E> { readonly nodes: readonly LayoutNode[]; readonly edges: readonly LayoutEdge<E>[]; readonly start?: string | null }
+export interface LayoutInput<E> {
+    readonly nodes: readonly LayoutNode[];
+    readonly edges: readonly LayoutEdge<E>[];
+    readonly start?: string | null;
+    /**
+     * P-2026-12-14-0015: a node laid out below every node inside a block, `done` on the card of a frame, so the arcs that
+     * enter it leave the block downwards instead of crossing the corridor of the entry arcs.
+     */
+    readonly below?: string;
+    /**
+     * P-2026-12-14-0015: each label that dagre leaves off its own arc (farther than `LABEL_REACH`, nearer another arc,
+     * over a node, a label, an arc or a block's border) is moved beside its arc (`anchorLabels`); the card of a frame.
+     */
+    readonly anchorLabels?: boolean;
+}
 
 /** The numeral of a rule, as on its solid edges and its line (R-OPS-24): the rule's number in the whole text. */
 export function ruleNumeral(rule: number): string {
@@ -48,7 +63,10 @@ export function ruleNumeral(rule: number): string {
 export const hotOf = (cls: string, rule: number | null): string => (rule === null ? `start:${cls}` : `rule:${rule}`);
 
 export interface FragEdgeData {
-    /** `test`: the unarrowed line from a position to the pill of its test. */
+    /**
+     * `test`: the line from a position to the pill of its test, arrowed like every arc (P-2026-12-14-1330), and since
+     * P-2026-12-14-1805 the line from the source of a step to the pill of its effects (`link:effect:<i>`).
+     */
     readonly kind: 'start' | 'rule' | 'attr' | 'test';
     /** The key of the node the edge enters. */
     readonly to: string;
@@ -59,8 +77,11 @@ export interface FragEdgeData {
     readonly exit?: string;
 }
 
-/** What a node of a card is drawn as: a node of the fragment, or the pill of a test. */
-export type FragDrawKind = OpsemFragNode['kind'] | 'test';
+/**
+ * What a node of a card is drawn as: a node of the fragment, the pill of a test, or (P-2026-12-14-1805, R-OPS-54) the
+ * pill of the effects of a step, `effect:<i>` for the arc `rule:<i>`.
+ */
+export type FragDrawKind = OpsemFragNode['kind'] | 'test' | 'effect';
 
 /** The radius of the final's ring (its centre is a filled dot inside it) and of the initial's dot. */
 export const EXIT_R = 10;
@@ -92,6 +113,8 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     switch (kind) {
         case 'entry': return 'opsem-frag__entry opsem-graph__initial';
         case 'test': return 'opsem-graph__test';
+        // P-2026-12-14-1805 (R-OPS-54): the effects of a step, the test's pill and dashed border.
+        case 'effect': return 'opsem-graph__test opsem-graph__effect';
         case 'block': return 'opsem-frag__block';
         case 'exit': return o.named ? exitPointClass('card') : 'opsem-frag__exit opsem-graph__final';
         default: return 'opsem-graph__node' + (o.ghost ? ' opsem-graph__node--ghost' : '') + (kind === 'done' ? ' opsem-graph__node--done' : '')
@@ -99,14 +122,20 @@ export function fragNodeClass(kind: FragDrawKind, o: { readonly named?: boolean;
     }
 }
 
-/** The size of a bull's eye with its caption under it, as the layout gets it: the final, and `done` drawn as one. */
-export function eyeSize(label: string): { readonly width: number; readonly height: number } {
+/**
+ * The size of a bull's eye with its caption under it, as the layout gets it: a named exit, and `done` drawn as one.
+ * P-2026-12-14-1330: the unnamed final has no caption (`caption` false), so its box is the ring's, with no room under it;
+ * the ring stays at `n.y - n.h / 2 + EXIT_R + 1`, which on this box is its centre.
+ */
+export function eyeSize(label: string, caption = true): { readonly width: number; readonly height: number } {
+    if (!caption) return { width: 2 * EXIT_R + 2, height: 2 * EXIT_R + 2 };
     return { width: Math.max(2 * EXIT_R + 4, label.length * CHAR_W + 8), height: 2 * EXIT_R + LINE_H + 4 };
 }
 
 /**
  * P-2026-12-13-0015 (R-OPS-42): whether a node is `done` drawn as a bull's eye, the UML final node with its caption.
  * On the card of a frame it is; inside a fragment with a binder `done` stays the pill (`fragNodeClass('done')`).
+ * Since P-2026-12-13-2245 the circle is the terminate (`doneTerminateClass`), same size and outer radius as the eye.
  */
 export function fragDoneAsEye(kind: FragDrawKind, f: { readonly frame: boolean }): boolean {
     return kind === 'done' && f.frame;
@@ -116,8 +145,31 @@ export function fragDoneAsEye(kind: FragDrawKind, f: { readonly frame: boolean }
  * The class of `done` drawn as a bull's eye (R-OPS-42, R-OPS-43): the ring, dot and caption of the final. Unlike the
  * final, `done` is a position: it takes the current state when it is the current position `current` of the run.
  */
+// TODO: cleanup: no longer used by the view since P-2026-12-13-2245, `done` is drawn as the terminate (doneTerminateClass).
 export function doneEyeClass(current: string | null): string {
     return 'opsem-graph__final opsem-graph__final--done' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
+}
+
+/**
+ * The radius of the filled disc of the terminate, inside its thick circle of radius `EXIT_R` (P-2026-12-13-2245). The
+ * circle's stroke (`TERMINATE_STROKE`, twice the bull's eye's) is in the SCSS. P-2026-12-14-0015: the disc almost fills
+ * the ring, a gap of 1 px between the ring's inner edge (`EXIT_R - TERMINATE_STROKE / 2`) and the disc, against the
+ * bull's eye's 3.25 (`FINAL_DOT_R`), so the two read apart at a glance; it was `EXIT_R - 3.5`, a gap of 2.
+ */
+export const TERMINATE_DISC_R = EXIT_R - 2.5;
+/** The radius of the dot of the bull's eye, the UML final node, inside its ring of radius `EXIT_R` (was a literal in the view). */
+export const FINAL_DOT_R = EXIT_R - 4;
+/** The strokes of the two rings, as the SCSS draws them (`opsem-graph__terminate-ring`, `opsem-graph__final-ring`). */
+export const TERMINATE_STROKE = 3;
+export const FINAL_STROKE = 1.5;
+
+/**
+ * P-2026-12-13-2245: the class of `done` drawn as the BPMN terminate end event, one thick circle with a filled disc and
+ * the caption `done`, on the card of a frame (`fragDoneAsEye`) and in the Model view. `final` ends a construct and stays
+ * the UML final node (`fragNodeClass('exit')`); `done` ends the run. A position: current when `current` is `done`.
+ */
+export function doneTerminateClass(current: string | null): string {
+    return 'opsem-graph__terminate' + (current === OPSEM_DONE ? ' opsem-graph__node--current' : '');
 }
 
 /** The class of an exit point: the card's own, or the mark of a catch on its slot. */
@@ -137,14 +189,19 @@ export interface FragmentLayout {
 /**
  * A fragment as the layout's input: the initial and the final sized as circles, the places inside their block, the
  * pill of each test sized to its text (`textWidth`, the view's measure; by default a fixed width per character).
+ * P-2026-12-14-1805 (R-OPS-54): the effects of a step are a pill `effect:<i>` on its arc, sized to its text in the
+ * writes' font (`textWidth(text, true)`). A step: an unnumbered line `link:effect:<i>` from its source into the pill
+ * (kind `test`), then `rule:<i>` with the numeral and the guard from the pill to the target. A branch of a test: `rule:<i>`
+ * with the numeral and the branch from the test's pill into the effects' pill, then an unnumbered `link:effect:<i>` (kind
+ * `rule`) to the target. `rule:<i>` stays the arc that is selected, addressed and edited.
  */
-export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => number = t => t.length * CHAR_W): FragmentLayout {
+export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write?: boolean) => number = t => t.length * CHAR_W): FragmentLayout {
     const kinds = new Map<string, FragDrawKind>(f.nodes.map(n => [n.key, n.kind]));
     const nodes: LayoutNode[] = f.nodes.map(n => {
         switch (n.kind) {
             case 'entry': return { key: n.key, label: '', width: 2 * ENTRY_R + 2, height: 2 * ENTRY_R + 2 };
             case 'block': return { key: n.key, label: `${n.label} «list»` };
-            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label) };
+            case 'exit': return { key: n.key, label: n.label, ...eyeSize(n.label, n.named !== undefined) };
             case 'done': return fragDoneAsEye('done', f) ? { key: n.key, label: n.label, ...eyeSize(n.label) } : { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
             case 'ghost': return { key: n.key, label: n.label, ghost: true };
             default: return { key: n.key, label: n.label, ...(n.parent ? { parent: n.parent } : {}) };
@@ -166,30 +223,392 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string) => nu
         edges.push({ key: `probe:${t.key}`, from: 'self', to: t.key, lines: [],
             data: { kind: 'test', to: t.key, hot: null, span: t.span, tip: `the test of ${f.binder}: ${t.test}` } });
     }
+    // P-2026-12-14-1330: the rule lines left the card; the text of an arc's rule opens its tooltip (two branches of one
+    // test: the item's text once, with the arc's branch).
+    const ruleText = new Map(f.rules.filter(r => r.text).map(r => [r.rule, r.text]));
     f.edges.forEach((e, i) => {
         const alt = e.alt ? `«${e.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const numeral = e.rule === null ? '' : ruleNumeral(e.rule);
         const test = e.test ? tests.get(e.test.key) : undefined;
         // The branch of a test leaves its pill and says which branch it is; the guard is the pill's.
         const head = [numeral, test ? String(e.test!.branch) : e.guard, alt].filter(Boolean).join(' ');
-        const lines: LabelLine[] = [...(head ? [{ text: head, write: false }] : []), ...(e.effects.length ? [{ text: e.effects.join(', '), write: true }] : [])];
+        const lines: LabelLine[] = head ? [{ text: head, write: false }] : [];
         const what = e.rule === null ? `start of ${f.cls} ${f.binder}` : `rule ${e.rule} on ${f.binder}`;
         const guard = test ? `${e.test!.branch} branch of ${test.test}` : e.guard;
-        const tip = `${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
-        edges.push({ key: `rule:${i}`, from: test ? test.key : opsemFragKey(e.from), to: opsemFragKey(e.to), lines,
-            data: { kind: 'rule', to: opsemFragKey(e.to), hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) } });
+        const text = ruleText.get(e.rule);
+        const tip = `${text ? `${text}\n` : ''}${what}${guard ? `: ${guard}` : ''}${alt ? ` ${alt}` : ''}${e.effects.length ? `\n${e.effects.join(', ')}` : ''}`;
+        const from = test ? test.key : opsemFragKey(e.from), to = opsemFragKey(e.to);
+        const data: FragEdgeData = { kind: 'rule', to, hot: hotOf(f.cls, e.rule), tip, ...(e.span ? { span: e.span } : {}) };
+        if (!e.effects.length) {
+            edges.push({ key: `rule:${i}`, from, to, lines, data });
+            return;
+        }
+        const effects = e.effects.join(', ');
+        const pill = `effect:${i}`;
+        nodes.push({ key: pill, label: effects, width: Math.ceil(textWidth(effects, true)) + 2 * PILL_PAD, height: PILL_H });
+        kinds.set(pill, 'effect');
+        if (test) {
+            edges.push({ key: `rule:${i}`, from, to: pill, lines, data: { ...data, to: pill } });
+            edges.push({ key: `link:${pill}`, from: pill, to, lines: [], data });
+        } else {
+            edges.push({ key: `link:${pill}`, from, to: pill, lines: [], data: { ...data, kind: 'test', to: pill } });
+            edges.push({ key: `rule:${i}`, from: pill, to, lines, data });
+        }
     });
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
+    // P-2026-12-14-1330: a wiring (attribute `final`) into the unnamed final carries no `final`; a catch keeps its exit's name.
+    // P-2026-12-14-1805 (R-OPS-52): no wiring carries it, whatever it points to (a position, `done`); no numeral says it.
     f.links.forEach((l, i) => {
         const alt = l.alt ? ` «${l.alt.empty ? 'empty' : 'non-empty'}»` : '';
         const from = opsemFragKey(l.from);
-        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: [{ text: `${l.attr}${alt}`, write: false }],
+        const text = !l.caught && l.attr === 'final' ? alt.trim() : `${l.attr}${alt}`;
+        edges.push({ key: `attr:${i}`, from, to: opsemFragKey(l.to), lines: text ? [{ text, write: false }] : [],
             data: { kind: 'attr', to: opsemFragKey(l.to), hot: null, tip: `${l.attr}: ${l.via || 'no equation'}`, ...(l.caught ? { exit: l.attr } : {}) } });
         if (!l.caught) return;
         const slot = l.from.k === 'sub' || l.from.k === 'place' ? `${f.binder}.${l.from.feature}` : (labels.get(from) ?? from);
         points.push({ key: `catch:${i}`, at: 'slot', exit: l.attr, node: from, edge: `attr:${i}`, tip: `${l.attr} of ${slot}: caught here` });
     });
-    return { input: { nodes, edges }, kinds, tests, points };
+    // P-2026-12-14-0015: on the card of a frame `done` goes under the blocks, out of the corridor of the entry arcs.
+    // Its labels are anchored on their own arcs, which dagre does not do on the corners of the arcs around the blocks.
+    const below = f.frame && f.nodes.some(n => n.kind === 'done') ? { below: 'done' } : {};
+    return { input: { nodes, edges, ...below, ...(f.frame ? { anchorLabels: true } : {}) }, kinds, tests, points };
+}
+
+// ── the layout (moved from OpsemGraphView.tsx, P-2026-12-14-0015) ─────────────
+//
+// dagre stays behind the view's lazy import: this module reaches the main chunk only as types (TextualTab.tsx).
+
+/** The height of a node with no size: the Model view's box. */
+export const NODE_H = 30;
+/** The gap between an edge and the label beside it, and the padding of a label's box around its measured text. */
+export const LABEL_OFFSET = 6;
+export const LABEL_PAD = 6;
+
+export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+export interface PlacedEdge<E> { readonly key: string; readonly points: readonly { x: number; y: number }[]; readonly label: Box | null; readonly lines: readonly LabelLine[]; readonly data?: E }
+export interface Placed<E> {
+    readonly nodes: ReadonlyMap<string, Box & { readonly label: string; readonly ghost: boolean }>;
+    readonly edges: readonly PlacedEdge<E>[];
+    readonly width: number;
+    readonly height: number;
+}
+
+/** The key of the Model view's start dot, an extra node of the layout. */
+export const START = '__start';
+/** The prefix of the keys of the edges that only rank `LayoutInput.below`. */
+const BELOW = '__below:';
+
+/**
+ * The layout: dagre top to bottom, edge labels as dagre's label boxes. `measure` gives the rendered widths of label
+ * lines: the view passes its DOM measure (`measureLines`), the bench the default, a fixed width per character.
+ */
+export function place<E>(input: LayoutInput<E>, measure: (lines: readonly LabelLine[]) => number[] = lines => lines.map(l => l.text.length * CHAR_W)): Placed<E> {
+    const names = new Map<string, LayoutNode>();
+    for (const n of input.nodes) if (!names.has(n.key)) names.set(n.key, n);
+    const compound = input.nodes.some(n => n.parent !== undefined);
+
+    // Every label beside its edge, on its right (P-2026-12-10-2350): dagre reserves the label's measured box plus the
+    // offset in the label's rank, and the edge runs along the left side of that box, never through the text.
+    const pending = input.edges.map(e => ({ ...e, width: 0, height: 0 }));
+    const widths = measure(pending.flatMap(p => p.lines));
+    let at = 0;
+    for (const p of pending) {
+        const w = widths.slice(at, at + p.lines.length);
+        at += p.lines.length;
+        p.width = w.length ? Math.ceil(Math.max(...w)) + 2 * LABEL_PAD : 0;
+        p.height = p.lines.length * LINE_H + (p.lines.length ? 4 : 0);
+    }
+
+    const layout = (offsetOf: (key: string) => number) => {
+        const g = new dagre.graphlib.Graph({ multigraph: true, compound });
+        g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 46, edgesep: 16, marginx: 16, marginy: 16 });
+        g.setDefaultEdgeLabel(() => ({}));
+        for (const [key, n] of names) g.setNode(key, { width: n.width ?? Math.max(56, n.label.length * CHAR_W + 24), height: n.height ?? NODE_H });
+        for (const [key, n] of names) if (n.parent !== undefined && names.has(n.parent)) g.setParent(key, n.parent);
+        if (input.start) { g.setNode(START, { width: 10, height: 10 }); g.setEdge(START, input.start, { minlen: 1 }, START); }
+        // P-2026-12-14-0015: `below` one rank under every node of a block that no edge leaves (the deepest of its chains),
+        // through edges that only rank: no label, never drawn (dropped from the result).
+        if (input.below !== undefined && names.has(input.below)) {
+            const leaves = new Set(input.edges.map(e => e.from));
+            for (const [key, n] of names) {
+                if (n.parent !== undefined && key !== input.below && !leaves.has(key)) g.setEdge(key, input.below, { width: 0, height: 0, minlen: 1 }, `${BELOW}${key}`);
+            }
+        }
+        for (const p of pending) {
+            g.setEdge(p.from, p.to, p.lines.length
+                ? { width: p.width, height: p.height, labelpos: 'r', labeloffset: offsetOf(p.key) }
+                : { width: 0, height: 0 }, p.key);
+        }
+        dagre.layout(g);
+        return g;
+    };
+    // A straight run through the label's point still enters the box beside it when the edge is slanted: the second
+    // layout widens each label's gap by the run of its edge over half the label's height, read off the first layout's
+    // tangent at the label (the tangent `pathOf` draws there).
+    const first = layout(() => LABEL_OFFSET);
+    const gap = new Map<string, number>();
+    for (const ref of first.edges()) {
+        const d = first.edge(ref) as { points?: { x: number; y: number }[]; y?: number; height?: number };
+        const pts = d.points ?? [];
+        if (d.y === undefined || pts.length < 3) continue;
+        let i = 0;
+        for (let j = 1; j < pts.length; j++) if (Math.abs(pts[j].y - d.y) < Math.abs(pts[i].y - d.y)) i = j;
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const slope = b.y === a.y ? 0 : Math.abs((b.x - a.x) / (b.y - a.y));
+        gap.set(ref.name ?? '', Math.ceil(LABEL_OFFSET + slope * (d.height ?? 0) / 2));
+    }
+    const g = layout(key => gap.get(key) ?? LABEL_OFFSET);
+
+    const nodes = new Map<string, Box & { label: string; ghost: boolean }>();
+    for (const [key, n] of names) {
+        const d = g.node(key);
+        nodes.set(key, { x: d.x, y: d.y, w: d.width, h: d.height, label: n.label, ghost: n.ghost ?? false });
+    }
+    const byKey = new Map(pending.map(p => [p.key, p]));
+    const edges = g.edges().filter(ref => !(ref.name ?? '').startsWith(BELOW)).map((ref): PlacedEdge<E> => {
+        const d = g.edge(ref) as { points?: { x: number; y: number }[]; x?: number; y?: number; width?: number; height?: number };
+        const key = ref.name ?? '';
+        const p = byKey.get(key);
+        const lines = p?.lines ?? [];
+        const hasLabel = lines.length > 0 && d.x !== undefined && d.y !== undefined;
+        return {
+            key, points: d.points ?? [], lines,
+            label: hasLabel ? { x: d.x!, y: d.y!, w: d.width ?? 0, h: d.height ?? 0 } : null,
+            ...(p ? { data: p.data } : {}),
+        };
+    });
+    const gg = g.graph() as { width?: number; height?: number };
+    const width = gg.width ?? 0, height = gg.height ?? 0;
+    if (!input.anchorLabels) return { nodes, edges, width, height };
+    const blocks = new Set(input.nodes.flatMap(n => (n.parent !== undefined ? [n.parent] : [])));
+    return { nodes, edges: anchorLabels(edges, nodes, blocks, width, height), width, height };
+}
+
+// ── labels anchored on their own arcs (P-2026-12-14-0015) ─────────────────────
+
+type Pt = { readonly x: number; readonly y: number };
+
+/** The farthest a label's box may sit from the polyline of its own arc. */
+export const LABEL_REACH = 12;
+
+/**
+ * The curve the view draws through an arc's points (`pathOf`: Catmull-Rom as cubic segments), sampled `per` times a
+ * segment, so a label is kept off the curve and not only off the polyline.
+ */
+export function curveOf(points: readonly Pt[], per = 16): Pt[] {
+    if (points.length < 2) return [...points];
+    const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+    const out: Pt[] = [points[0]];
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+        const c1 = { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 };
+        const c2 = { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 };
+        for (let k = 1; k <= per; k++) {
+            const s = k / per, u = 1 - s;
+            out.push({ x: u * u * u * b.x + 3 * u * u * s * c1.x + 3 * u * s * s * c2.x + s * s * s * c.x, y: u * u * u * b.y + 3 * u * u * s * c1.y + 3 * u * s * s * c2.y + s * s * s * c.y });
+        }
+    }
+    return out;
+}
+
+// ── the open arrowhead of an arc (P-2026-12-14-0950) ─────────────────────────────────────────────────────────────
+
+/** The length of an arrowhead along its edge, and its half-width, in user space: one size, highlighted or not. */
+export const HEAD_LEN = 9;
+export const HEAD_HALF = 4.5;
+
+/** A cubic Bezier segment: start, two control points, end. */
+export type Cubic = readonly [Pt, Pt, Pt, Pt];
+
+/** The cubic segments the view draws through an arc's points (`pathOf`: Catmull-Rom). */
+export function arcCubics(points: readonly Pt[]): Cubic[] {
+    const p = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+    const out: Cubic[] = [];
+    for (let i = 0; i < points.length - 1; i++) {
+        const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+        out.push([b, { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 }, { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 }, c]);
+    }
+    return out;
+}
+
+const cubicAt = ([p0, p1, p2, p3]: Cubic, s: number): Pt => {
+    const u = 1 - s;
+    return { x: u * u * u * p0.x + 3 * u * u * s * p1.x + 3 * u * s * s * p2.x + s * s * s * p3.x, y: u * u * u * p0.y + 3 * u * u * s * p1.y + 3 * u * s * s * p2.y + s * s * s * p3.y };
+};
+
+/** The part of a cubic from its start to the parameter `s` (de Casteljau). */
+const cubicHead = ([p0, p1, p2, p3]: Cubic, s: number): Cubic => {
+    const mix = (a: Pt, b: Pt): Pt => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s });
+    const a = mix(p0, p1), b = mix(p1, p2), c = mix(p2, p3);
+    const d = mix(a, b), e = mix(b, c);
+    return [p0, a, d, mix(d, e)];
+};
+
+/** The props of the head's `<path>`: two strokes meeting at the tip, never filled (the UML open arrow). */
+export interface OpsemHeadPath {
+    readonly d: string;
+    readonly className: string;
+    readonly fill: 'none';
+}
+
+export interface OpsemArcHead {
+    /** The edge's line: the curve up to the point at arc length `L - HEAD_LEN`, then straight to the tip. */
+    readonly line: string;
+    readonly head: OpsemHeadPath;
+    readonly tip: Pt;
+    /** The point of the curve at arc length `L - HEAD_LEN` (the start, on an arc shorter than the head). */
+    readonly from: Pt;
+    /** The head's axis, in degrees (SVG frame, y down): the chord from `from` to `tip`. */
+    readonly angle: number;
+}
+
+const fmt = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * P-2026-12-14-0950: the open arrowhead of an arc, oriented along the visible approach of the edge. A marker with
+ * `orient="auto"` follows the tangent of the last point, which on a curve that bends near its end points elsewhere
+ * than the eye reads; here the head's axis is the chord of the last `HEAD_LEN` of the curve, and the line runs along
+ * that chord under the head, so the axis and the shaft agree. Size in user space: `on` changes the class, never the
+ * geometry. Pure; `per` samples a segment to measure the arc length.
+ */
+export function opsemArcHeadOfCubics(cubics: readonly Cubic[], on: boolean, per = 64): OpsemArcHead {
+    const className = 'opsem-graph__line opsem-graph__head' + (on ? ' opsem-graph__head--on' : '');
+    if (cubics.length === 0) return { line: '', head: { d: '', className, fill: 'none' }, tip: { x: 0, y: 0 }, from: { x: 0, y: 0 }, angle: 0 };
+    const start = cubics[0][0];
+    const tip = cubics[cubics.length - 1][3];
+    // Walk back from the tip, sample by sample, until HEAD_LEN of curve lies behind.
+    let left = HEAD_LEN;
+    let cut: { seg: number; s: number } | null = null;
+    for (let j = cubics.length - 1; j >= 0 && !cut; j--) {
+        let q = cubics[j][3];
+        for (let k = per - 1; k >= 0; k--) {
+            const s = k / per;
+            const r = cubicAt(cubics[j], s);
+            const len = Math.hypot(q.x - r.x, q.y - r.y);
+            if (len >= left) { cut = { seg: j, s: s + (1 / per) * (1 - left / len) }; break; }
+            left -= len;
+            q = r;
+        }
+    }
+    const from = cut ? cubicAt(cubics[cut.seg], cut.s) : start;
+    let line = `M ${fmt(start.x)} ${fmt(start.y)}`;
+    if (cut) {
+        const kept = [...cubics.slice(0, cut.seg), cubicHead(cubics[cut.seg], cut.s)];
+        for (const [, c1, c2, e] of kept) line += ` C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(e.x)} ${fmt(e.y)}`;
+    }
+    line += ` L ${fmt(tip.x)} ${fmt(tip.y)}`;
+    const rad = Math.atan2(tip.y - from.y, tip.x - from.x);
+    const ux = Math.cos(rad), uy = Math.sin(rad);
+    const wing = (side: number): Pt => ({ x: tip.x - HEAD_LEN * ux - side * HEAD_HALF * uy, y: tip.y - HEAD_LEN * uy + side * HEAD_HALF * ux });
+    const w1 = wing(1), w2 = wing(-1);
+    const d = `M ${fmt(w1.x)} ${fmt(w1.y)} L ${fmt(tip.x)} ${fmt(tip.y)} L ${fmt(w2.x)} ${fmt(w2.y)}`;
+    return { line, head: { d, className, fill: 'none' }, tip, from, angle: rad * 180 / Math.PI };
+}
+
+/** The open arrowhead of an arc drawn through `points` (the curve of `pathOf`). */
+export function opsemArcHead(points: readonly Pt[], on: boolean): OpsemArcHead {
+    return opsemArcHeadOfCubics(arcCubics(points), on);
+}
+
+/**
+ * Whether an arc carries an arrowhead: every arc. P-2026-12-14-1330: the line to the pill of a test too, which had none;
+ * the pill reads as no position by its dashed border (SCSS `opsem-graph__test rect`), not by an unarrowed line.
+ */
+export function opsemArcHasHead(kind: FragEdgeData['kind'] | undefined): boolean {
+    void kind;
+    return true;
+}
+
+const boxPointDist =(b: Box, q: Pt): number => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0));
+
+const pointSegDist = (q: Pt, a: Pt, b: Pt): number => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l = dx * dx + dy * dy;
+    const s = l === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l));
+    return Math.hypot(q.x - a.x - s * dx, q.y - a.y - s * dy);
+};
+
+/** Whether the segment a-b meets the box (Liang-Barsky). */
+const segMeetsBox = (a: Pt, b: Pt, box: Box): boolean => {
+    let lo = 0, hi = 1;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const clip = (p: number, q: number): boolean => {
+        if (p === 0) return q >= 0;
+        const r = q / p;
+        if (p < 0) { if (r > hi) return false; if (r > lo) lo = r; } else { if (r < lo) return false; if (r < hi) hi = r; }
+        return true;
+    };
+    return clip(-dx, a.x - (box.x - box.w / 2)) && clip(dx, box.x + box.w / 2 - a.x) && clip(-dy, a.y - (box.y - box.h / 2)) && clip(dy, box.y + box.h / 2 - a.y);
+};
+
+/** The distance between a box and a polyline: 0 when they meet. */
+export function boxPolylineDist(box: Box, pts: readonly Pt[]): number {
+    if (pts.length === 1) return boxPointDist(box, pts[0]);
+    const corners = [-1, 1].flatMap(sx => [-1, 1].map(sy => ({ x: box.x + sx * box.w / 2, y: box.y + sy * box.h / 2 })));
+    let d = Infinity;
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if (segMeetsBox(a, b, box)) return 0;
+        d = Math.min(d, boxPointDist(box, a), boxPointDist(box, b), ...corners.map(c => pointSegDist(c, a, b)));
+    }
+    return d;
+}
+
+const boxesMeet = (a: Box, b: Box, pad = 0): boolean =>
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + pad;
+const boxWithin = (a: Box, b: Box, pad = 0): boolean =>
+    a.x - a.w / 2 >= b.x - b.w / 2 + pad && a.x + a.w / 2 <= b.x + b.w / 2 - pad && a.y - a.h / 2 >= b.y - b.h / 2 + pad && a.y + a.h / 2 <= b.y + b.h / 2 - pad;
+
+/**
+ * P-2026-12-14-0015: every label on its own arc. dagre puts a label beside the point of its rank, pushed off by the
+ * slope there; on a corner that leaves it 20 px and more from its arc, or nearer another arc. A label that reads as its
+ * arc's (`LABEL_REACH` from the polyline, nearer it than any other, clear of the nodes, the other labels, every curve
+ * and the borders of the blocks) stays; any other is moved to the nearest such place beside a segment of its arc. The
+ * card keeps dagre's size. Pure: the bench measures it.
+ */
+export function anchorLabels<E>(edges: readonly PlacedEdge<E>[], nodes: Placed<E>['nodes'], blocks: ReadonlySet<string>, width: number, height: number): PlacedEdge<E>[] {
+    const curves = edges.map(e => curveOf(e.points));
+    const solid = [...nodes].filter(([k]) => !blocks.has(k)).map(([, n]) => n);
+    const frames = [...nodes].filter(([k]) => blocks.has(k)).map(([, n]) => n);
+    // The caption of a block, top left inside its border, as the view writes it.
+    const captions = frames.map(n => ({ x: n.x - n.w / 2 + 4 + (n.label.length * CHAR_W + 8) / 2, y: n.y - n.h / 2 + (LINE_H + 4) / 2, w: n.label.length * CHAR_W + 8, h: LINE_H + 4 }));
+    const fits = (i: number, b: Box, kept: readonly Box[]): boolean => {
+        if (b.x - b.w / 2 < 0 || b.x + b.w / 2 > width || b.y - b.h / 2 < 0 || b.y + b.h / 2 > height) return false;
+        if (solid.some(n => boxesMeet(b, n, 2)) || captions.some(c => boxesMeet(b, c, 2)) || kept.some(k => boxesMeet(b, k, 2))) return false;
+        if (frames.some(f => boxesMeet(b, f, 2) && !boxWithin(b, f, 2))) return false;
+        if (curves.some(c => boxPolylineDist(b, c) < 2)) return false;
+        const own = boxPolylineDist(b, edges[i].points);
+        return own <= LABEL_REACH && edges.every((e, j) => j === i || e.points.length === 0 || boxPolylineDist(b, e.points) > own);
+    };
+    const out = [...edges];
+    const kept: Box[] = [];
+    const moving: number[] = [];
+    edges.forEach((e, i) => {
+        if (!e.label) return;
+        if (fits(i, e.label, [])) kept.push(e.label); else moving.push(i);
+    });
+    for (const i of moving) {
+        const e = edges[i], l = e.label!;
+        let best: { box: Box; score: number } | null = null;
+        for (let s = 0; s + 1 < e.points.length; s++) {
+            const a = e.points[s], b = e.points[s + 1];
+            for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+                const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+                for (let d = LABEL_OFFSET; d <= LABEL_REACH; d += 2) {
+                    const ox = d + l.w / 2, oy = d + l.h / 2;
+                    for (const [x, y] of [[q.x + ox, q.y], [q.x - ox, q.y], [q.x + ox, q.y + oy], [q.x - ox, q.y + oy], [q.x + ox, q.y - oy], [q.x - ox, q.y - oy]]) {
+                        const box = { x, y, w: l.w, h: l.h };
+                        const score = Math.hypot(x - l.x, y - l.y);
+                        if ((!best || score < best.score) && fits(i, box, kept)) best = { box, score };
+                    }
+                }
+            }
+        }
+        if (!best) continue;
+        kept.push(best.box);
+        out[i] = { ...e, label: best.box };
+    }
+    return out;
 }
 
 export type FragBuilt = { readonly error: string } | { readonly frags: OpsemFragments };
@@ -231,7 +650,7 @@ const itemAt = (decl: FragmentDecl, span: OpsemSpan): number => decl.items.findI
 
 /**
  * The address of what a key of a card's layout stands for: an arc `rule:<i>` (a step, an `initial` arc, or a branch of a
- * test, with its branch), a dashed arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
+ * test, with its branch), an unnumbered arc `attr:<i>` (a wiring or a catch), the line to a pill `probe:test:<n>` and the
  * pill `test:<n>` (the test). `null` for the implied `entry` edge, a node, a derived card or a card not read.
  */
 export function opsemFragAddress(spec: OpsemSpec, f: OpsemFragment, key: string): OpsemPatchAddress | null {
@@ -311,6 +730,7 @@ export function opsemFragCandidates(frags: OpsemFragments, f: OpsemFragment, mm:
     if (!f.frame) offer('final');
     offer('done');
     const m = opsemModel(mm, []);
+    // TODO: cleanup. P-2026-12-16-1112 (R-OPS-57): an editable card draws every control slot, so this row is empty there.
     const other = m.features(f.cls)
         .filter(x => x.kind === 'containment' && m.isA(x.type, frags.control))
         .map(x => `${f.binder}.${x.name}`)
@@ -335,7 +755,8 @@ export interface OpsemFragSelectable {
 export function opsemFragSelectable(f: OpsemFragment, spec?: OpsemSpec): OpsemFragSelectable {
     if (!editable(f)) return { edges: [], nodes: [] };
     const l = fragmentLayout(f);
-    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry');
+    // P-2026-12-14-1805: the line of a step to or from the pill of its effects is no item; it selects its arc `rule:<i>`.
+    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry' && !k.startsWith('link:'));
     const nodes = l.input.nodes.map(n => n.key).filter(k => {
         const kind = l.kinds.get(k);
         return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'))
@@ -433,15 +854,30 @@ export function opsemFragErrorGate(text: string, spec: OpsemSpec, diagnostics: r
 }
 
 export type OpsemFragGated =
-    | { readonly error: string }
+    | {
+        readonly error: string;
+        /** P-2026-12-16-1112 (R-OPS-55): the text parses and declares no control class; the candidates, ranked, for the empty state. */
+        readonly scaffold?: { readonly candidates: readonly string[] };
+    }
     | {
         readonly frags: OpsemFragments; readonly cards: ReadonlyMap<string, readonly OpsemDiagnostic[]>; readonly spec?: OpsemSpec;
-        /** P-2026-12-12-2255: the classes that still have to get a fragment or owner equations (`owner-unwired`, R-OPS-40). */
+        /**
+         * P-2026-12-12-2255: the classes that still have to get a fragment or owner equations (`owner-unwired`, R-OPS-40);
+         * P-2026-12-16-1112 (R-OPS-60): also a position with no slot, no fragment and no rule, once the text has a fragment.
+         */
         readonly unwired?: readonly string[];
+        /** P-2026-12-16-1112 (R-OPS-58): one `control`, no `start`: the view stays up and the idle bar says the start is missing. */
+        readonly noStart?: boolean;
     };
 
-/** The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged). */
-const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired']);
+/**
+ * The desugarer's errors that leave a written fragment read and its card editable (P-2026-12-12-2052, R-OPS-27 unchanged);
+ * P-2026-12-16-1112 (R-OPS-59): a position with no step out of it is one too.
+ */
+const UNDER_CONSTRUCTION: ReadonlySet<string> = new Set(['fragment-unwired', 'fragment-no-step', 'fragment-no-initial']);
+
+/** P-2026-12-16-1318: the order of the entries of a card under construction: initial, step, then the slots in class order. */
+const TODO_RANK: Readonly<Record<string, number>> = { 'fragment-no-initial': 0, 'fragment-no-step': 1, 'fragment-unwired': 2 };
 
 /**
  * `opsemFragmentsOf` with the per-card gate: an error inside a written fragment no longer blanks the view, it goes with
@@ -456,14 +892,30 @@ export function opsemFragmentsGated(text: string, mm: TextMetamodel): OpsemFragG
     const lint = lintOpsem(text, mm);
     const gate = opsemFragErrorGate(text, lint.spec, lint.diagnostics);
     const n = gate.view.length;
+    // P-2026-12-16-1112 (R-OPS-55): with no `control`, the empty state offers the candidate control classes.
+    const count = (k: OpsemDecl['k']): number => parsed.spec.decls.filter(d => d.k === k).length;
+    const candidates = count('control') === 0 ? opsemControlCandidates(mm) : [];
+    const scaffold = candidates.length > 0 ? { scaffold: { candidates } } : {};
+    // P-2026-12-16-1112 (R-OPS-58): one `control` and no `start` in the parse: the check's missing-start error, at the
+    // origin, does not blank the view. A second `control` or `start` still does.
+    const noStart = count('control') === 1 && count('start') === 0;
+    const missingStart = (d: OpsemDiagnostic): boolean => noStart && d.code === 'control' && d.line === 1 && d.col === 1 && d.span === undefined;
     // P-2026-12-12-2255: a class that still has to get its fragment (`owner-unwired`, outside every fragment) does not
     // blank the view, as `fragment-unwired` does not blank a card; any other error outside the fragments still does.
-    const unwired = gate.view.every(d => d.code === 'owner-unwired') ? opsemFragUnwiredClasses(gate.view) : [];
-    if (n > 0 && unwired.length === 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.` };
+    const rest = gate.view.filter(d => !missingStart(d));
+    const unwired = rest.every(d => d.code === 'owner-unwired') ? opsemFragUnwiredClasses(rest) : [];
+    if (rest.length > 0 && unwired.length === 0) return { error: `The semantics does not check against the metamodel (${n} error${n === 1 ? '' : 's'}): see Problems.`, ...scaffold };
     const frags = opsemFragments(lint.spec, mm, text, UNDER_CONSTRUCTION);
-    if (!frags) return { error: 'The semantics declares no control class: see Problems.' };
+    if (!frags) return { error: 'The semantics declares no control class: see Problems.', ...scaffold };
     if (frags.fragments.length === 0) return { error: `No concrete class conforms to ${frags.control}: there is no fragment to draw.` };
-    return { frags, cards: gate.cards, spec: lint.spec, ...(unwired.length > 0 ? { unwired } : {}) };
+    // P-2026-12-16-1112 (R-OPS-60): a position with no slot is no `owner-unwired`: named when it has no fragment, no rule
+    // of its own or of an ancestor (fragments included) and is not written by hand, once the text has a fragment.
+    const taken = takenOf(lint.spec);
+    const leaves = lint.spec.decls.some(d => d.k === 'fragment')
+        ? frags.fragments.filter(f => !f.written && !f.frame && f.rules.length === 0 && !taken.has(f.cls) && !unwired.includes(f.cls)).map(f => f.cls)
+        : [];
+    const named = [...unwired, ...leaves];
+    return { frags, cards: gate.cards, spec: lint.spec, ...(named.length > 0 ? { unwired: named } : {}), ...(noStart ? { noStart } : {}) };
 }
 
 /** The classes of `owner-unwired` errors, each once, from the message of `checkHandWired` (`... of <C> has no wiring ...`). */
@@ -491,7 +943,11 @@ export const opsemFragmentsForView: (text: string, mm: TextMetamodel) => OpsemFr
  * not drawn yet, read-only. `derived`: written as rules.
  */
 export type OpsemFragCardMode =
-    | { readonly kind: 'editable'; readonly error?: string }
+    | {
+        readonly kind: 'editable'; readonly error?: string;
+        /** P-2026-12-16-1318: everything the card misses, each the line to write and its full message, in TODO_RANK order. */
+        readonly todo?: readonly { readonly text: string; readonly message: string }[];
+    }
     | { readonly kind: 'error'; readonly error: string }
     | { readonly kind: 'unsupported'; readonly reason: string }
     | { readonly kind: 'derived' };
@@ -501,7 +957,12 @@ export function opsemFragCardMode(f: OpsemFragment, errors: readonly OpsemDiagno
     if (!f.written) return { kind: 'derived' };
     const errs = errors.filter(d => d.code !== 'fragment-unsupported');
     if (errs.length === 0) return f.unsupported?.length ? { kind: 'unsupported', reason: f.unsupported[0] } : { kind: 'editable' };
-    if (!f.unsupported?.length && errs.every(d => UNDER_CONSTRUCTION.has(d.code))) return { kind: 'editable', error: errs[0].message };
+    if (!f.unsupported?.length && errs.every(d => UNDER_CONSTRUCTION.has(d.code))) {
+        const todo = errs.map((d, i) => ({ d, i })).filter(x => x.d.todo !== undefined)
+            .sort((p, q) => (TODO_RANK[p.d.code] ?? 3) - (TODO_RANK[q.d.code] ?? 3) || p.i - q.i)
+            .map(x => ({ text: x.d.todo!, message: x.d.message }));
+        return { kind: 'editable', error: errs[0].message, ...(todo.length > 0 ? { todo } : {}) };
+    }
     return { kind: 'error', error: errs[0].message };
 }
 
@@ -541,6 +1002,8 @@ export interface OpsemEditCtx {
     readonly mm?: TextMetamodel;
     /** P-2026-12-12-2255: the classes that still have to get their fragment (`opsemFragmentsGated`): first in Add fragment, named in the idle bar. */
     readonly unwired?: readonly string[];
+    /** P-2026-12-16-1112 (R-OPS-58): the text has one `control` and no `start`: the idle bar says so. */
+    readonly noStart?: boolean;
 }
 
 /** A selected part of a card: its layout key, and its address when it is an item (`null` for a node, a target). */
@@ -555,7 +1018,9 @@ export type OpsemEditPickOp = 'add-step' | 'wire' | 'retarget' | 'start' | 'catc
 export type OpsemEditMenuOp = 'catch' | 'raise' | 'add-fragment';
 /** P-2026-12-12-2255 (slice S8b-4, report §4.3 rows 5 to 8): the operations that open a text box over a label or a pill. */
 export type OpsemEditBoxOp = 'guard' | 'effects' | 'to-test' | 'edit-test';
-export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp;
+/** P-2026-12-16-1112 (R-OPS-55): an operation of the bar that patches at once, with no pick, menu or box. */
+export type OpsemEditDirectOp = 'create-fragments';
+export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp | OpsemEditDirectOp;
 /** What a text box edits: an operation on a label or a pill, or a box of the bar (a computed target, a new exit, a binder). */
 export type OpsemEditBoxKind = OpsemEditBoxOp | 'computed' | 'new-exit' | 'binder';
 
@@ -613,7 +1078,9 @@ export type OpsemEditPatch =
     | { readonly op: 'guard'; readonly at: OpsemPatchAddress; readonly guard: string | undefined }
     | { readonly op: 'effects'; readonly at: OpsemPatchAddress; readonly effects: string | undefined }
     | { readonly op: 'to-test'; readonly at: OpsemPatchAddress; readonly test: string }
-    | { readonly op: 'edit-test'; readonly at: OpsemPatchAddress; readonly test: string };
+    | { readonly op: 'edit-test'; readonly at: OpsemPatchAddress; readonly test: string }
+    /** P-2026-12-16-1112 (R-OPS-55): `cls`, the card brought into view after it: the first fragment the plan creates. */
+    | { readonly op: 'create-fragments'; readonly cls: string; readonly plan: OpsemPatchCreatePlan };
 
 /** The `opsemPatch` call of an operation. */
 export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
@@ -629,6 +1096,7 @@ export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
         case 'effects': return (t, s) => opsemPatchSetEffects(t, s, p.at, p.effects);
         case 'to-test': return (t, s) => opsemPatchStepToTest(t, s, p.at, p.test);
         case 'edit-test': return (t, s) => opsemPatchSetTest(t, s, p.at, p.test);
+        case 'create-fragments': return (t, s) => opsemPatchCreateFragments(t, s, p.plan);
     }
 }
 
@@ -714,11 +1182,42 @@ export function opsemFragRaisedExits(spec: OpsemSpec): string[] {
  * `attr N(C x . f)`, no `start` with a body): such a class with a fragment would be `fragment-style`.
  */
 export function opsemFragAddable(spec: OpsemSpec, fragments: readonly OpsemFragment[]): string[] {
+    const taken = takenOf(spec);
+    return fragments.filter(f => !f.written && !taken.has(f.cls)).map(f => f.cls);
+}
+
+/** The classes of `spec` that have a fragment or are written by hand: no fragment is added for them (R-OPS-40). */
+function takenOf(spec: OpsemSpec): Set<string> {
     const taken = new Set<string>();
     for (const d of spec.decls) {
         if (d.k === 'fragment' || d.k === 'rule' || (d.k === 'attr' && d.slot !== undefined) || (d.k === 'start' && !d.short)) taken.add(d.cls);
     }
-    return fragments.filter(f => !f.written && !taken.has(f.cls)).map(f => f.cls);
+    return taken;
+}
+
+/**
+ * What Create fragments writes on `spec` (P-2026-12-16-1112, R-OPS-55, R-OPS-58), with the control class of the text or,
+ * when it declares none, `control`: `control K` when absent; an empty fragment for every frame and position of K
+ * (`opsemFragClasses`, frames first, metamodel order) that has no fragment and is not written by hand; `start F f` when
+ * the text has no start and K has exactly one frame, with the binder of that frame's fragment. As the patch of the bar,
+ * `null` when there is nothing to write.
+ */
+export function opsemFragCreatePatch(spec: OpsemSpec, mm: TextMetamodel, control?: string): Extract<OpsemEditPatch, { op: 'create-fragments' }> | null {
+    const declared = spec.decls.find((d): d is Extract<OpsemDecl, { k: 'control' }> => d.k === 'control')?.cls;
+    const K = declared ?? control;
+    if (K === undefined) return null;
+    const { frames, positions } = opsemFragClasses(mm, K);
+    const taken = takenOf(spec);
+    const exits = opsemFragRaisedExits(spec);
+    const fragments = [...frames, ...positions].filter(c => !taken.has(c)).map(cls => ({ cls, binder: opsemPatchFragmentBinder(cls, exits) }));
+    let start: OpsemPatchCreatePlan['start'];
+    if (!spec.decls.some(d => d.k === 'start') && frames.length === 1) {
+        const written = declOf(spec, frames[0])?.binder ?? fragments.find(f => f.cls === frames[0])?.binder;
+        if (written !== undefined) start = { cls: frames[0], binder: written };
+    }
+    const plan: OpsemPatchCreatePlan = { ...(declared === undefined ? { control: K } : {}), ...(start ? { start } : {}), fragments };
+    if (plan.control === undefined && !plan.start && fragments.length === 0) return null;
+    return { op: 'create-fragments', cls: fragments[0]?.cls ?? start?.cls ?? K, plan };
 }
 
 /** The binder Add fragment writes: the lower-case initial of the class. */
@@ -757,7 +1256,7 @@ export interface OpsemEditBarOp {
 
 const OP_LABEL: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'Add step', wire: 'Wire final', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
-    guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test',
+    guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test', 'create-fragments': 'Create fragments',
 };
 
 /** The name of an accelerator in a title: the letter in upper case, `Enter` for the long key. */
@@ -778,7 +1277,13 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     const sel = state.selected;
     if (!sel) {
         const none = addableOf(ctx, spec).length === 0;
-        return [op('add-fragment', 'Add an empty fragment for a class that has none', none ? 'Every control class and frame has a fragment or rules already' : undefined)];
+        // P-2026-12-16-1112 (R-OPS-55): every missing fragment at once, beside Add fragment.
+        const create = ctx.mm ? opsemFragCreatePatch(spec, ctx.mm) : null;
+        return [
+            op('add-fragment', 'Add an empty fragment for a class that has none', none ? 'Every control class and frame has a fragment or rules already' : undefined),
+            op('create-fragments', 'Create an empty fragment for every control class and frame that has none, in one step',
+                create ? undefined : 'Every control class and frame has a fragment or rules already'),
+        ];
     }
     const c = cardOf(ctx, sel.card);
     if (!c || c.mode.kind !== 'editable') return [];
@@ -888,6 +1393,10 @@ function act(state: OpsemEditState, op: OpsemEditOp, ctx: OpsemEditCtx): OpsemEd
         }
         case 'catch':
             return { state: { selected: sel, notice: null, menu: { op, items: opsemFragRaisedExits(ctx.spec), index: 0 } } };
+        case 'create-fragments': {
+            const patch = ctx.mm ? opsemFragCreatePatch(ctx.spec, ctx.mm) : null;
+            return patch ? { state: OPSEM_EDIT_IDLE, patch } : { state };
+        }
         case 'raise': {
             if (!sel) return { state };
             const items = opsemFragRaisedExits(ctx.spec);
@@ -1078,6 +1587,9 @@ export const opsemEditUnwiredText = (classes: readonly string[]): string =>
 
 export const OPSEM_EDIT_IDLE_TEXT = 'Select an arc, a node or a slot to edit it';
 
+/** P-2026-12-16-1112 (R-OPS-58): the line of the idle bar for a semantics with no `start`. */
+export const OPSEM_EDIT_NO_START_TEXT = "no start yet: write 'start C p' for the frame the run starts in";
+
 /** The text of a selection, on one line: its item's text, or the target a node stands for. */
 function quoteOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string {
     const f = ctx.fragments.find(x => x.cls === sel.card);
@@ -1134,7 +1646,9 @@ export function opsemEditBarView(state: OpsemEditState, ctx: OpsemEditCtx): Opse
         return { tone: 'idle', quote: null, message: MENU_TEXT[state.menu.op], actions: [], ops, menu: state.menu, ...(state.box ? { box: barBoxOf(state.box) } : {}) };
     }
     if (state.notice) return { tone: 'refusal', quote: null, message: state.notice.text, actions: [], ops };
-    if (ctx.unwired?.length) return { tone: 'refusal', quote: null, message: opsemEditUnwiredText(ctx.unwired), actions: [], ops };
+    // P-2026-12-16-1112 (R-OPS-58): the missing start beside the classes still to get their fragment.
+    const pending = [...(ctx.unwired?.length ? [opsemEditUnwiredText(ctx.unwired)] : []), ...(ctx.noStart ? [OPSEM_EDIT_NO_START_TEXT] : [])];
+    if (pending.length > 0) return { tone: 'refusal', quote: null, message: pending.join('; '), actions: [], ops };
     return { tone: 'idle', quote: null, message: OPSEM_EDIT_IDLE_TEXT, actions: [], ops };
 }
 

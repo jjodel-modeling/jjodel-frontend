@@ -39,8 +39,9 @@ Ogni fase esplorativa, anche breve, produce un report su file. L'output di termi
 - Naming: `discovery_<YYYY-MM-DD>_<descrizione_snake_case>.md`, suffisso `_N` per più report dello stesso giorno sullo stesso tema
 - Contenuto minimo: ipotesi che la discovery sta falsificando, obiettivo, file letti con path completi, findings con `file:riga` e citazione verbatim, dipendenze e rischi, domande aperte
 - Il report chiude la Fase 1: l'hard stop non è raggiunto finché non è scritto
+- In coda il report porta un blocco ` ```findings `, un finding per riga con i blob (`git hash-object`) dei file su cui poggia e di quelli da cui dipende; `npm run findings -- --write <report>` lo verifica e scrive `docs/discovery/index/<report>.jsonl` (RC-58). Un finding `inferred` o senza `depends_on` è registrato e mai riusato
 
-Il report è un insieme di ipotesi con evidenze, non un riferimento definitivo. Chi lo usa a valle rilegge i file reali.
+Il report è un insieme di ipotesi con evidenze, non un riferimento definitivo. Chi lo usa a valle rilegge i file reali, salvo le finestre dei finding verificati iniettati da lane-run (P16).
 
 ## P5 — Critical zone
 
@@ -121,7 +122,7 @@ Formato:
 **Prompt document name**: YYYY-MM-DD HH:mm
 ```
 
-La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è definita in `CLAUDE.md` §21.3. Questo file non la duplica. Il blocco di formato qui sopra è verificato byte a byte contro `CLAUDE.md` §21.2 da `npm run check:docs`.
+Il blocco di formato qui sopra vive solo qui dal 2026-12-15 (RC-69): la skill `log-entry` lo inietta da questo file, e `npm run check:docs` (check A) verifica che ci sia una volta sola, dentro P9, e che una copia in `CLAUDE.md`, se c'è, sia identica byte a byte. La semantica dei campi di autovalutazione, incluse le regole di compilazione di `Corregge` e `Causa` e la tassonomia dei valori ammessi, è in fondo a questa clausola, spostata verbatim da `CLAUDE.md` §21.3 con la nota sul tetto di `Notes`.
 
 A **ticket** is an entry of its own type, for a finding that has to be found on its own and outlives the lane that made it. The heading is `## YYYY-MM-DD — ticket: short description` (the colon form, from 2026-09-24) and the fields are four, not twelve:
 
@@ -134,6 +135,60 @@ A **ticket** is an entry of its own type, for a finding that has to be found on 
 ```
 
 A ticket carries no `Corregge`, `Causa`, `Regressions`, `Out-of-scope changes`, `Layer Impact Report`, `Smoke visivo` or `Prompt document name`: they measure a task. It has no status either: the log is add-only, so closure is read from the entry of the lane that closes it. It counts toward the 40 entries and rotates by position, verbatim, like any other. The paragraph `**Ticket** (` after the last field of a task entry stays legal and is not linted. `npm run check:docs` lints the entries waiting in `docs/log-inbox/*.md` by the same rules as the active log, and `npm run log:rotate -- --fold` refuses to fold an inbox entry that would fail them.
+
+The cap on `Notes` is a budget, not a style rule. Measured 2026-08-18: 26 active entries, 136518
+bytes or roughly 33k tokens, median entry 4050 bytes, three `Notes` above 6000 characters. Beyond
+500 characters the reasoning goes in the discovery report, the ratification memo or the session
+file, and `Notes` cites that document by name. The rotation threshold is set in `docs/PROTOCOL.md`
+P9, not here.
+
+### 21.3 Self-assessment — fill the metrics honestly
+
+These fields exist to measure whether CLAUDE.md and the workflow are reducing regressions and scope creep over time. They are useful only if filled honestly. A compliant-looking log that hides issues defeats the purpose.
+
+**Corregge / Causa**
+
+The first-try success rate of past months had to be reconstructed by archaeology — inferring rework chains from prompt names and checkpoint prose. These two fields turn the same measurement into a grep, and make it possible to check in a month's time whether a rule actually worked.
+
+- `Corregge` — the name of the prompt document this task exists to remedy. Fill it whenever the task was born to fix the result of a previous one, **even if that task's outcome was ✅**. Otherwise `—`.
+- `Causa` — one letter from the taxonomy below. Fill it when the outcome is ⚠️ or ❌, **or** when `Corregge` is filled. Otherwise `—`.
+
+Taxonomy:
+
+```
+(a) ambiguous or incomplete specification in the prompt
+(b) scope exceeded: files touched that were not declared
+(c) insufficient discovery, or a wrong assumption about existing code
+(d) visual regression found only at manual verification
+(e) conflict with uncommitted git state
+(f) architectural decision changed midway
+(g) environmental or operational (port, dev server, build, quota, cache)
+```
+
+One letter per entry: the prevailing one. If there genuinely are two, the second goes in `**Notes**`.
+
+No back-filling: existing entries stay as they are. These fields apply from the tasks that follow the commit introducing them.
+
+**Regressions**
+- `yes` — the change broke something that worked before the task. Detected during the task, by tests, in CI, or reported by the user in the next turn.
+- `no` — nothing broke, as far as you can tell.
+- `unknown` — the task was not directly verifiable (no tests for that area, no manual smoke test possible).
+
+If you are uncertain whether something broke, prefer `unknown` over `no`. `no` means "I verified nothing broke," not "I hope nothing broke."
+
+**Out-of-scope changes**
+- `yes` — at least one file or function was modified that the prompt did not list, even if the change felt necessary or minor.
+- `no` — the diff is strictly limited to what the prompt requested.
+
+Adding a missing import in a file the prompt did list does **not** count as out-of-scope (it is normal completion). Modifying a separate file to "improve" something adjacent **does** count, regardless of intent.
+
+**Layer Impact Report**
+Applies only to tasks that explicitly touch the sync layer or D-L proxy (see §3.1 and §3.2).
+- `produced` — the report was written in chat before the diff.
+- `not-required` — the task did not touch sync/D-L files.
+- `skipped` — the task touched sync/D-L but no report was produced. This is a process violation; mark it honestly.
+
+**Honesty principle.** If you have a doubt, mark the worse option (`yes`, `unknown`, `skipped`). An honest negative signal is more useful than a compliant positive one. Nobody is grading the entries — they exist to surface patterns over time.
 
 Il log non sostituisce i commit message, e il discovery report non sostituisce il log: sono tre artefatti distinti.
 
@@ -217,6 +272,10 @@ framework sarebbero finiti a referto come difetti dei tipi nuovi. Nella verifica
 stato la prima stesura leggeva prima del commit, otteneva lo stato vecchio con le chiavi al posto
 giusto, e dava la risposta **opposta** a quella vera.
 
+Il testo completo delle regole sulla prova (bug visivi, ricerche e controllo positivo, il `grep` che e'
+`ugrep --ignore-files`, test sul sorgente e banco delle mutazioni) e' in `docs/harness/evidence-rules.md`,
+spostato verbatim da `CLAUDE.md` §5 il 2026-12-15 (RC-69); `CLAUDE.md` §5 ne tiene il riassunto.
+
 ## P13 — Concorrenza tra lane
 
 Piu' sessioni lavorano sullo **stesso working tree** nello stesso momento. Non e' un caso
@@ -250,6 +309,9 @@ The rules below still bind every tree that hosts more than one session.
 - **La rotazione del log e' una corsia esclusiva.** Nessun altro giro tocca
   `docs/claude-code-log.md` mentre e' in corso, e la rotazione non porta con se' altre modifiche.
   Criterio di spostamento: verbatim, nell'ordine del file attivo (RC-12).
+  Since RC-57 (2026-12-13) a direct merge into the trunk runs it itself, inside the RC-56 tree lock and above
+  40 entries, as a commit of its own that touches the log files only; nobody asks for it and the chat does not
+  open a rotation lane while that lock is held.
 - **Le deroghe a una regola numerata si flaggano nel giro, non si nascondono.** Chi supera una
   soglia lo dichiara — i file elencati con cosa cambia in ciascuno, e il campo
   `Out-of-scope changes` della entry che lo ripete — e prosegue; sanare o rifiutare e' del
@@ -304,7 +366,9 @@ The rules below still bind every tree that hosts more than one session.
   `state: closed` and `closedOn` in the registry, which then fails only prompts dated after `closedOn`;
   lane-run's GitHub sync closes its milestone. Decided RC-44.
 - **A prompt with several slices declares them** by `## Slice <n>` sections or a `Slices:` header; one slice
-  runs per session (RC-52).
+  runs per session (RC-52). Phase 2 after a Phase 1 hard stop is a new slice: `lane-run resume` starts it as a
+  fresh session from the prompt, the committed report and the Phase 2 message, once the report is committed and
+  clean; `go` keeps the session (RC-60).
 - **Every prompt file carries a Status line, flipped once, in the lane's closure commit.** The header
   of a prompt in `docs/prompts/` holds `Status: da eseguire`. After its code commit, the lane writes the
   Status flip, its log or inbox entry and the visual-check line into its worktree and does not commit
@@ -438,9 +502,9 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
 - **lane-run v3 (`P-2026-09-27-2330`, 2026-09-28).** Five additions, one line each; the measures behind them are
   in `docs/discovery/discovery_2026-09-27_lane_efficiency.md`.
   - `merge ... --direct` merges without a session when every precondition holds, and otherwise falls back, saying why: launched with `--launch`, parked without. RC-14 still decides what cannot go direct: a conflict outside the union files, a union hunk that edits, code changed on both sides, a governance file or an open prompt on the branch, a failed probe, a dirty tree, a running lane. It tags `pre-<branch>` (RC-31), runs the template's gates in a detached worker and ends at `Outcome: hard-stop` for the chat's visual check, or at `Outcome: blocked` on a red gate, the merge commit left in place.
-  - `go <Prompt-ID> --smoke "<what the chat verified>"` on a direct merge writes the closure itself: one docs commit with the Status flip and the P9 entry in the inbox the branch writes to (`--front <name>` when it writes several; this `--front` names a log inbox of `docs/log-inbox/`, not a front of `docs/harness/fronts.json`, P13). Every lane closes with one docs commit (RC-17, 2026-09-25): a merge session writes the P9 entry of the merge in it, from 2026-09-28.
+  - `go <Prompt-ID> --smoke "<what the chat verified>"` on a direct merge writes the closure itself: one docs commit with the Status flip and the P9 entry in the inbox the branch writes to (`--front <name>` when it writes several; this `--front` names a log inbox of `docs/log-inbox/`, not a front of `docs/harness/fronts.json`, P13). Every lane closes with one docs commit (RC-17, 2026-09-25): a merge session writes the P9 entry of the merge in it, from 2026-09-28. Amended by RC-70: a direct merge that exited blocked and holds `resolved.txt` is closed the same way, the resolution in its Status and entry, and `go` then pushes as RC-62 lets `resolve` push; without `resolved.txt` it is refused.
   - `chain <worktree> <prompt>... [--merge-after]` runs lanes one after the other under a detached supervisor, the next only on `Outcome: done` with exit 0, so it suits lanes without a visual check; `status` and `wait` take the chain id, and `chain --stop` stops it after the running lane.
-  - The model follows the activity (RC-32, 2026-09-28, amending RC-16): `lane-run` picks a heavy or a light tier from the prompt's header and DOVE and from the command, prints it and keeps it in `tier.txt`; `--tier` overrides it where the rule does not force heavy.
+  - The model follows the activity (RC-32, 2026-09-28, amending RC-16): `lane-run` picks a heavy or a light tier from the prompt's header and DOVE and from the command, prints it and keeps it in `tier.txt`; `--tier` overrides it where the rule does not force heavy. Amended by RC-70: the rule counts the paths the DOVE writes, not those a prohibition («No edit to», «Nothing in», «Never») or a read list names; a sentence it cannot tell counts as a write.
   - A discovery report opens with `## 0. Answer in brief`, at most 40 lines: the answer, the recommendation, the decisions awaiting Alfonso, and the questions with their `Recommended:` lines; the rest is appendix (2026-09-28). `lane-run status` warns when the brief of a report the lane wrote is missing, not the first section, or longer.
 - **Trace monitor (`P-2026-09-27-1030`, 2026-09-28).** `npm run trace:index` prints the trace index (lanes, prompts, chats, decisions, commits, log entries, checks and the edges between them, each edge with the place that declares it, plus the items that did not parse); `lane-run monitor [--port <n>] [--no-open]` serves it live on 127.0.0.1 (3008 by default, refused on 3001 and on a port in use). `lane-run` also keeps a copy of every input it sends to a lane in the lane folder.
 - **One merge at a time on a receiving tree (RC-56, ratified 2026-12-13, `P-2026-12-13-1020`).** Every `lane-run merge`
@@ -451,12 +515,100 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   session keeps the lock until it exits; a stale lock (owner pid dead, lane not running) is broken with a line
   saying whose it was; `status --all` lists the held locks. Born of two collisions on `~/jjodel-release` on
   2026-12-13 (01:33 and 04:07).
+  - *Every trunk writer (RC-62, `P-2026-12-15-1430`).* A pre-commit hook in the common git dir, installed by
+    `lane-run install-hooks` (`--check` verifies it; `merge` and `start` warn when it fails), refuses a commit in
+    a tree whose lock a live holder keeps unless the committer is the holder (`LANE_RUN_LOCK_HOLDER`, set by
+    `lane-run` for what it launches), naming the holder and since when; `git commit --no-verify` is the human
+    override. `start`, `resume` and `resume --fresh` in the trunk tree (`alfonso-frontend-jjtl` checked out)
+    take the lock for the run, busy and `--wait` as `merge`; a lane in its own worktree takes none. Every wait
+    and refusal is one line of `~/.jjodel-lanes/board/lock-events.jsonl`.
+- **What the chat no longer asks (RC-57, decided 2026-12-13, `P-2026-12-13-1855`).** No request reaches Alfonso
+  for what a gate has already verified; `lane-run` does it, and the chat neither asks nor does it by hand:
+  - *Push.* After a green direct merge the worker pushes the receiving branch and, into the trunk, the merged
+    lane branch to `origin` (`git push origin <branch>`, never `--force`), only for `alfonso-frontend-jjtl` or a
+    lane branch (`PUSH_POLICY` in `lane-run.mjs`; never `main`, `master`, `release*`, `auto/*`). The remote heads
+    go to `push.txt`; `--no-push` skips it; a rejected push leaves the merge `blocked`. A Claude Code session
+    still never pushes: `bash-guard` keeps its deny, and `lane-run` run inside a session refuses the push.
+    Two more paths, tried ten times under RC-62 and permanent since RC-71 (`P-2026-12-16-1005`): `resolve` of
+    a direct merge whose only red gate was vitest pushes as the green path would, any other red pushes nothing;
+    `go` on a merge that ran as a session pushes the trunk and the merged branch after the closure commit, once
+    the run ends on `Outcome: done`; `go` on a resolved merge pushes under the rule of `resolve` (RC-70); `go`
+    on a direct merge whose gates were all green pushes the receiving branch after the closure commit, only when
+    the closure sits on the tip the worker left (RC-72, `P-2026-12-16-1120`). A push of `go` carries the
+    merge's own commits and nothing else (RC-73, `P-2026-12-16-1250`): the resolved closure pushes only over the
+    tip the merge left, under the same guard as the green one, and the GO of a session merge only when the tree
+    still sits on the tip the session left at its hard stop (`exit-head.txt`, the HEAD the launch wrapper records
+    at every exit); otherwise the closure stays local and one `push: none: ...` line names the foreign tip. No cap: every such push is appended to `~/.jjodel-lanes/board/push-trial.json`, a log the re-measure counts by
+    path, and a record that cannot be read or written never blocks the push (`record: not written` in
+    `push.txt`). A refused or failed push is recorded and reported, never retried. What stays Alfonso's: a
+    push to `main` or a release branch, an `auto/` branch, and any push path these do not name.
+  - *Critical zone.* `start` and `resume` give the RC-30 go-ahead without `--critical-zone-goahead` when DOVE
+    names a `CLAUDE.md` 3.2 file and the prompt demands the Layer Impact Report; never to an `--auto` lane.
+  - *Governance.* `merge` needs no `--governance-goahead` when a decision row whose header says `decided by
+    Alfonso` or `ratified by Alfonso` cites the Prompt-ID of every governance commit on the branch.
+  - *Rotation.* A direct merge into the trunk rotates the prompt log above 40 entries, inside the RC-56 lock,
+    in a docs-only commit; a refused rotation leaves the merge and is reported.
+  - *Load-sensitive red.* When vitest is the only red gate, its red files rerun alone once; green lets the merge
+    proceed with `rerun: <files>` in the closure, red keeps the refusal (no `resolve` needed for a load red).
+    When the 1-minute load at the start or the end of the after-suite was above 20, the direct worker first
+    waits, holding the RC-56 lock, for it to fall to `--rerun-max-load` (8), at most `--rerun-wait` minutes
+    (20); a wait that runs out reruns nothing and the merge stays blocked (RC-61, `docs/harness/gates.md`).
+    Amended by RC-67: the wait holds the suite slot and ends when the other load is gone, no lane gate running
+    and the load net of the share the last suite still holds at most `--rerun-max-load`.
+  - *Load.* `start` defers with exit 4 and `deferred: load <x> above <limit>` above a 1-minute load of 20
+    (`--max-load <n>`); the chat retries the same start. Merges are not gated by load. Amended by RC-67: our own
+    suite does not count, the limit is 90 while a live suite of `lane-run` holds the slot and 20 plus the share
+    the last suite still holds otherwise; a deferral appends one line to `board/deferred-starts.jsonl`.
+  - *Suite slot (RC-67, `P-2026-12-15-1630`).* At most one suite of `lane-run` runs at a time on this Mac: the
+    direct worker's before-, incoming- and after-suites, a fenced run and a large or load-deferred rerun take
+    `~/.jjodel-lanes/locks/suite.slot`, after the RC-56 tree lock and never before it; a wait is recorded in
+    `result.json` and `board/lock-events.jsonl` (kind `suite-wait`). Suites a session runs itself do not take it.
+- **Discovery cache (RC-58, decided 2026-12-13, `P-2026-12-13-1856`).** When the worktree has
+  `docs/discovery/index/`, `start` adds a third block after AM-5, `## Findings in scope`: the findings whose paths
+  the prompt's DOVE or text names, `verified` (reusable, every blob equal to the worktree's) in full, `stale` by id
+  and changed path. A verified finding spares its window, never the file around it. One start in 4 with verified
+  findings is drawn: the block is withheld and kept in `cache-check.json`; after the report commit the chat runs
+  `lane-run cache-check <Prompt-ID>`, then `--collect` after the lane exits; a `contradicts` appends a ticket to
+  `docs/log-inbox/harness.md`. Phase 1 is never skipped until a row of `docs/decisions.md` says otherwise.
+  Amended by RC-70 (`P-2026-12-16-0100`): only the DOVE and `## RIFERIMENTI` select, by a path or a directory
+  that contains one of the finding's `rests_on` or `depends_on` paths; a prohibition or a whole tree (`docs/`,
+  `frontend/src/`) selects nothing; the block is capped at 4 000 bytes, most recent reports first, what is left
+  out named in one line, and `runs.jsonl` records the counts.
+- **Compact profile (RC-65, `P-2026-12-15-1645`; amended by RC-70).** `~/.jjodel-lanes/compact.json`, off by
+  default and on one machine, trims what a lane session loads: `disableSynced`, `batchReads` and
+  `disableConnectors`, the last turning the claude.ai connectors off (`disableClaudeAiConnectors`). Sticky per
+  lane, off always wins; detail in `docs/harness/gates.md`.
+- **Merge gates against the receiving tip (RC-59, decided 2026-12-13, `P-2026-12-13-2345`).** A merge's vitest
+  gate passes when its red files after the merge are a subset of the receiving tip's red files before it; a file
+  red only after the merge blocks. `check:docs` compares its failing check ids the same way, per check. A merge
+  that brings no file under `frontend/` outside `frontend/scripts/` runs only the `frontend/scripts` tests
+  (`scope: scripts`). A merge that falls back to a session runs heavy: RC-68 closed the light-tier trial of
+  RC-59 (3) as not measured (0 draws), `merge --tier light` is refused and `tier-trial.json` is no longer written.
+  - *Before-suite cache (RC-63, `P-2026-12-15-1530`).* The direct worker takes the receiving tip's red files from
+    a record in `~/.jjodel-lanes/board/suite-cache/<key>.json` when one is complete, the key computed from git
+    objects of the tip (everything but `docs/prompts/`, the prompt log, its archive and `docs/sessioni/`), the
+    scope, the tree, the branch, the day, the engine, the vitest config and the environment tests read. A run
+    under a load above 20 is never written; one hit in 4 (in 10 after 20 agreeing checks) runs live as well,
+    and a difference at low load deletes the record. `merge --direct --no-suite-cache` runs live. Detail in
+    `docs/harness/gates.md`.
+  - *After-suite records and fenced paths (RC-64, `P-2026-12-15-1615`).* A direct merge's after-suite, complete
+    and at a load of 20 or less, also writes a record, under the merge commit's key, with the rerun's files green
+    alone at low load folded in. `docs/log-inbox/` is fenced: keyed apart from the base key with the test files
+    that read it, so a receiving tip that differs from a record only there (the closure commit of the previous
+    merge) is a partial hit that runs only those files live. The RC-63 live check applies to partial hits too.
 - **The chat reads one line.** The final message of a session ends with the `Outcome` line of P13, and the chat
   acts on that line through `lane-run status <Prompt-ID>`, never on the prose. A `question` is a hard stop: the
   session writes it and exits, the chat answers it or takes it to Alfonso, then resumes the session.
 - **Recommended answers (RC-21).** A question carrying one unconditional `Recommended:` line is answered with it
   by the chat, within the limits of RC-21 and with the record it requires. The lane's closing report lists those
   adoptions first.
+- **Ratification digest with veto (RC-66, trial 2026-12-16 to 2026-12-29, amends RC-25, RC-26 and RC-57 for its
+  duration).** A provisional row covered by a gate that passed, named in the row or its log entry, and not on the list
+  that stays Alfonso's (the RC-57 waiting list, what the MODELS demo shows, the amendment of a row he decided in his
+  own words beyond a short yes) is not brought to him one by one: it enters the chat's next digest, at most once a
+  day and at each checkpoint, the three most consequential rows first. Silence for 48 hours ratifies it, the header
+  becoming `ratified by digest <date>`; a veto reverts the row and opens a ticket. `npm run docs:digest` lists the
+  rows awaiting it. Rule, header shape and measures: `docs/harness/ratification-digest.md`.
 - **Refusals.** In a `-p` session an `ask` cannot be answered and is a refusal with its reason (measured
   2026-09-26 for a hook `ask`, same report §7). A critical-zone lane is resumed only with the Layer Impact Report
   and the explicit go-ahead in the resumed text, or is opened by Alfonso by hand.
@@ -464,8 +616,16 @@ after it (P8). The figure is `docs/harness/lane-lifecycle-bpmn.svg`; the sequenc
   the chat reports it and does not resume it on its own.
 - **Context ceiling (RC-51).** At 200,000 tokens of context a lane session writes its handoff and ends `hard-stop`;
   at 250,000 the hook leaves only the handoff writes. Until B8a it continues as a new lane, never by a plain resume.
+  Amended by RC-60: the handoff carries `## Read windows` (`- <path> lines a-b blob <sha>` or `none: <reason>`),
+  and `lane-run handoff` refuses a seal without it; when the session exits on a sealed ceiling stop, `lane-run`
+  starts the fresh continuation itself (`after-exit`), no chat in the loop. At most three continuations per
+  lane; the fourth ceiling is `Outcome: blocked`, which the chat reports. Amended by RC-67: a refused automatic
+  seal names its failed conditions (`session`, `head`, `base`, `fresh`, `untracked`, `diff`) with the values, in
+  `continuation-refused.json`; the lane's new untracked files no longer refuse and travel in `handoff-new.json`
+  and `handoff-new.diff`, never staged.
 - **One slice per session (RC-52).** Slice n+1 starts from the committed result of slice n, never from its
-  transcript; until B8a the chat writes one prompt per slice.
+  transcript; until B8a the chat writes one prompt per slice. A resume after a Phase 1 hard stop starts fresh
+  from the committed report (RC-60).
 - **Rework.** After a failed visual GO the chat resumes the same session with a new Phase 2 prompt that
   `Corregge` the old one. When the cause is in the analysis, the chat says so and opens a new discovery, declared.
 - **Before a merge.** A session that reports `done` while the Status line of its prompt is not flipped is an
