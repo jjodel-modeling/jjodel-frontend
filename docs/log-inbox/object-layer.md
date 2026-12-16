@@ -861,3 +861,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Priority**: low
 **Found in**: P-2026-12-16-1709
 **Detail**: `frontend/src/jjel/evaluator/builtins/numbers.ts:250-253`; discovery `docs/discovery/discovery_2026-12-16_jjsem_div_mod.md` §1.
+
+## 2026-12-16 — merge: jjsem-div-mod into alfonso-frontend-jjtl (P-2026-12-16-1913)
+**Prompt**: `claude_2026-12-16_1913_prompt_merge_jjsem-div-mod.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-div-mod` at `b93717ea8` into `alfonso-frontend-jjtl`, merge base `3c1917233`, 7 commits on the branch side.
+**Files touched**: merge `0d9a382af`: 20 files from the branch side (`docs/decisions.md`, `docs/discovery/discovery_2026-12-16_jjsem_div_mod.md`, `docs/discovery/index/discovery_2026-12-16_jjsem_div_mod.jsonl`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-16_1709_prompt_jjsem_div_mod.md`, `frontend/src/model/objectLayer/olExprToSmv.ts`, `frontend/src/model/opsem/__tests__/fixtures/pascal0/divzero.pas`, `frontend/src/model/opsem/__tests__/fixtures/pascal0/edge.pas`, and 12 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `0d9a382af` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 18999 tests in 760 files, scope full, 0 red at import, hooks 1148; 7 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passed, chat C-2026-12-16-1112, unattended: no visual surface (JjSem expressions, compiler, smv print); the chat read the diff, gates green, no new red; Goldbach 864 steps, divzero halts on nucleus and nuXmv
+**Notes**: Rollback tag `pre-jjsem-div-mod` on `dccf501ec` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1913/result.json`.
+**Prompt document name**: 2026-12-16 19:13
