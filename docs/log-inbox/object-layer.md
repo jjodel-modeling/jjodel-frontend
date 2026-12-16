@@ -703,3 +703,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato
 **Notes**: decisions.md: branch text for R-OPS-48..54, file equal to the branch's; parseRows 1061 rows (trunk 1058). Mac stopped overnight mid-gates, rerun from start: typecheck 0, opsem 12 files 467/467, build 0; requiredRepeats 6/37 = ticketed 5 + a 15 s timeout of tiny4.ebnf (alone 3/3). Crops on vite 3286, temp worktree at 41895ae67, no page errors: Assign effect pill dashed, final uncaptioned; While wiring solid, unlabelled. Tag pre-jjsem-no-final-labels on 986185d2b.
 **Prompt document name**: 2026-12-14 18:55
+
+## 2026-12-16 — feat: JjSem, create the missing fragments in one step (P-2026-12-16-1112)
+**Prompt**: `claude_2026-12-16_1112_prompt_jjsem_fragment_scaffold.md` Phase 2 after the GO of C-2026-12-16-1112: Create fragments from the metamodel, every slot drawn, fragment-no-step, leaves named in the idle bar
+**Files touched**: `6bdc118f8` opsemFragments.ts, opsemPatch.ts, opsemDesugar.ts, opsemFragLayout.ts, OpsemGraphView.tsx, OpsemGraphView.scss and their 4 test files; docs commit: `docs/decisions.md` R-OPS-55..60, crops `jjsem_scaffold_empty.png`, `jjsem_scaffold_created.png`, `jjsem_scaffold_while_wired.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: Ten code files, all named by the report §6 (above five, RC-11). Gates: typecheck 0, build 0; sweep opsem+textual red only in requiredRepeats (5, same on base) and two load timeouts, green alone 40/40. Four layout tests changed by design, marked. Three mutations caught. Probe port 3291: 7 cards, start Program p written, wire gives final(w.body) -> w, Undo once drops it, twice restores the empty state. Two sessions: context ceiling.
+**Prompt document name**: 2026-12-16 11:12

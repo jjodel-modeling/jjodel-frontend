@@ -463,6 +463,16 @@ class Desugarer {
             if (feat.kind !== 'containment' || !this.m.isA(feat.type, this.control!) || wired.has(feat.name)) continue;
             this.report('fragment-unwired', f.at, f.head, `the slot ${f.binder}.${feat.name} of ${f.cls} has no wiring: write 'final(${f.binder}.${feat.name}) -> ...'`);
         }
+        // P-2026-12-16-1112 (R-OPS-59): a position the run can enter, by default or through an arc to the binder, has a
+        // step out of it; with none the run stops there, so an empty fragment does not pass for a finished one.
+        if (this.control && this.m.isA(f.cls, this.control)) {
+            const step = f.items.some(i => i.k === 'test' || i.source.k === 'binder');
+            const targets = f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]));
+            const entered = !f.items.some(i => i.k === 'arc' && i.source.k === 'initial') || targets.some(t => t.k === 'binder');
+            if (!step && entered) {
+                this.report('fragment-no-step', f.at, f.head, `the position ${f.binder} of ${f.cls} has no step out of it: write '${f.binder} -> final' or a test`);
+            }
+        }
         return decls;
     }
 

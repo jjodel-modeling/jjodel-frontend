@@ -20,7 +20,7 @@ import type { TextObject } from '../../../codegen/textual/metamodel';
 import { checkOpsem } from '../opsemCheck';
 import { compileOpsem, lintOpsem } from '../opsemCompile';
 import { desugarOpsem } from '../opsemDesugar';
-import { opsemCompose, opsemFragments } from '../opsemFragments';
+import { opsemCompose, opsemControlCandidates, opsemFragClasses, opsemFragments } from '../opsemFragments';
 import type { OpsemFragEnd, OpsemFragment, OpsemFragments } from '../opsemFragments';
 import { opsemGraph } from '../opsemGraph';
 import { parseOpsem } from '../opsemParse';
@@ -722,4 +722,52 @@ describe('opsemFragments: the self final of a written fragment is captioned `fin
             for (const e of exits) expect(e.n.label).not.toContain('(');
         });
     }
+});
+
+// ── P-2026-12-16-1112: the class list, the candidate control classes, every slot drawn ─────
+
+describe('P-2026-12-16-1112: opsemFragClasses and opsemControlCandidates', () => {
+    const FIX = join(__dirname, 'fixtures');
+    const mmOf = (name: string) => inverseEbnf(readFileSync(join(FIX, name, `${name}.ebnf`), 'utf8')).metamodel;
+    const mm3 = mmOf('tiny3');
+
+    it('the frames and the positions of tiny3 under Stmt, in metamodel order: the classes the Fragments view draws', () => {
+        expect(opsemFragClasses(mm3, 'Stmt')).toEqual({ frames: ['Program'], positions: ['While', 'If', 'Assign', 'Block', 'Break', 'Continue'] });
+        const f = opsemFragments(parseOpsem('control Stmt\nstart Program p\n').spec, mm3)!;
+        expect(f.fragments.map(x => x.cls)).toEqual(['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue']);
+    });
+
+    it('R-OPS-56: the first candidate is Stmt on tiny to tiny4, Line on expr; the engineer confirms it', () => {
+        const first = Object.fromEntries(['expr', 'tiny', 'tiny2', 'tiny3', 'tiny4'].map(n => [n, opsemControlCandidates(mmOf(n))[0]]));
+        expect(first).toEqual({ expr: 'Line', tiny: 'Stmt', tiny2: 'Stmt', tiny3: 'Stmt', tiny4: 'Stmt' });
+        const all = opsemControlCandidates(mm3);
+        // Decl is no less undominated than Stmt: the recursive one comes first; Expr and Type, contained, after.
+        expect(all.slice(0, 2)).toEqual(['Stmt', 'Decl']);
+        expect(all.indexOf('Expr')).toBeGreaterThan(1);
+        expect(all.indexOf('Type')).toBeGreaterThan(1);
+    }, 60_000);
+});
+
+describe('P-2026-12-16-1112: a written card draws every control slot (R-OPS-57)', () => {
+    const mm3 = inverseEbnf(readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.ebnf'), 'utf8')).metamodel;
+    const FRAG3 = readFileSync(join(__dirname, 'fixtures', 'tiny3', 'tiny3.frag.opsem'), 'utf8');
+    const empty = ['control Stmt', 'start Program p', ...['Program p', 'While w', 'If i', 'Assign a', 'Block b', 'Break b', 'Continue c'].map(h => `fragment ${h} {\n}`)].join('\n');
+    const tolerate = new Set(['fragment-unwired', 'fragment-no-step']);
+    const slotsOf = (f: OpsemFragments) => Object.fromEntries(f.fragments.map(x => [x.cls, x.nodes.filter(n => n.kind === 'sub' || n.kind === 'block' || n.kind === 'place').map(n => n.key)]));
+
+    it('empty fragments draw the slots of the complete fixture, after the entry and the binder', () => {
+        const made = opsemFragments(parseOpsem(empty).spec, mm3, empty, tolerate)!;
+        const fixture = opsemFragments(parseOpsem(FRAG3).spec, mm3, FRAG3)!;
+        const sorted = (o: Record<string, string[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v].sort()]));
+        expect(sorted(slotsOf(made))).toEqual(sorted(slotsOf(fixture)));
+        expect(made.fragments.find(f => f.cls === 'If')!.nodes.map(n => n.key)).toEqual(['I', 'self', 'sub:then', 'sub:else']);
+        expect(made.fragments.find(f => f.cls === 'Assign')!.nodes.map(n => n.key)).toEqual(['I', 'self']);
+    });
+
+    it('a slot no item mentions is appended after the ones the items mention', () => {
+        const text = FRAG3.replace('  final(i.else) -> final\n', '').replace(/  i -> test[\s\S]*?\n  \}\n/, '  i -> i.else\n');
+        const f = opsemFragments(parseOpsem(text).spec, mm3, text, tolerate)!.fragments.find(x => x.cls === 'If')!;
+        const keys = f.nodes.map(n => n.key);
+        expect(keys.indexOf('sub:else')).toBeLessThan(keys.indexOf('sub:then'));
+    });
 });

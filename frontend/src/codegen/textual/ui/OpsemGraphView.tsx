@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import './OpsemGraphView.scss';
@@ -686,6 +686,7 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
     catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
     guard: 'bi-funnel', effects: 'bi-pencil', 'to-test': 'bi-signpost-2', 'edit-test': 'bi-input-cursor-text',
+    'create-fragments': 'bi-plus-square-dotted',
 };
 
 /**
@@ -714,7 +715,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const lock = onPatch ? locked : 'The cards are read-only here';
     const ctx = useMemo<OpsemEditCtx>(() => ('error' in built
         ? { text, spec: null, fragments: [], cards: new Map(), locked: lock }
-        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired }), [built, text, lock, mm]);
+        : { text, spec: built.spec ?? null, fragments: built.frags.fragments, cards: built.cards, locked: lock, frags: built.frags, mm, unwired: built.unwired, noStart: built.noStart }), [built, text, lock, mm]);
     const [edit, setEdit] = useState<OpsemEditState>(OPSEM_EDIT_IDLE);
     const editRef = useRef(edit);
     const ctxRef = useRef(ctx);
@@ -816,6 +817,10 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     // An open menu hangs under the button of its operation, laid over the cards (report §4.3): its left edge is the
     // button's, kept inside the view; the entry the arrows are on stays in sight.
     const menuId = useId();
+    // P-2026-12-16-1112 (R-OPS-55): the empty state of a semantics with no control class: the candidate the arrows are on,
+    // and the refusal of the last Create fragments.
+    const [scaffoldIndex, setScaffoldIndex] = useState(0);
+    const [scaffoldRefusal, setScaffoldRefusal] = useState<string | null>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     const [menuLeft, setMenuLeft] = useState(0);
     useLayoutEffect(() => {
@@ -1040,14 +1045,65 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     );
 
     if ('error' in built) {
+        // P-2026-12-16-1112 (R-OPS-55): no control class: pick one of the candidates and confirm; one patch, one undo step.
+        const cands = built.scaffold?.candidates ?? [];
+        const picked = cands[Math.min(scaffoldIndex, cands.length - 1)];
+        const createWith = (control: string | undefined): void => {
+            const apply = onPatchRef.current;
+            if (!apply || lock !== null || control === undefined) return;
+            const p = opsemFragCreatePatch(parseOpsem(text).spec, mm, control);
+            if (!p) return;
+            const r = apply(opsemEditPatchStep(p));
+            if (!r.ok) { setScaffoldRefusal(r.reason); return; }
+            setScaffoldRefusal(null);
+            pending.current = { card: opsemEditPatchCard(p), patch: { before: r.before, replacements: r.replacements, insert: opsemEditPatchInserts(p) } };
+        };
+        const onScaffoldKey = (ev: ReactKeyboardEvent<HTMLUListElement>): void => {
+            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                const by = ev.key === 'ArrowDown' ? 1 : -1;
+                setScaffoldIndex(i => (Math.min(i, cands.length - 1) + by + cands.length) % cands.length);
+            } else if (ev.key === 'Enter' || ev.key === ' ') createWith(picked);
+            else return;
+            ev.preventDefault();
+            ev.stopPropagation();
+        };
         return (
             <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown}>
                 {editBar}
                 <div className="opsem-frags__body">
-                    <div className="opsem-graph opsem-graph--empty" role="status">
-                        <i className="bi bi-puzzle" aria-hidden="true" />
-                        {built.error}
-                    </div>
+                    {cands.length === 0 ? (
+                        <div className="opsem-graph opsem-graph--empty" role="status">
+                            <i className="bi bi-puzzle" aria-hidden="true" />
+                            {built.error}
+                        </div>
+                    ) : (
+                        <div className="opsem-frags__scaffold" role="group" aria-label="Create the fragments">
+                            <p className="opsem-frags__scaffold-text">
+                                <i className="bi bi-puzzle" aria-hidden="true" />
+                                {cands.length === 1
+                                    ? `${cands[0]} is the only candidate control class: Create fragments writes control ${cands[0]} and an empty fragment for each of its classes.`
+                                    : 'The semantics declares no control class. Pick the class whose objects are the positions of a run:'}
+                            </p>
+                            {cands.length > 1 && (
+                                <ul className="opsem-frags__scaffold-list" role="listbox" tabIndex={0} aria-label="Candidate control classes"
+                                    aria-activedescendant={`${menuId}-scaffold-${cands.indexOf(picked)}`} onKeyDown={onScaffoldKey}>
+                                    {cands.map((c, i) => (
+                                        <li key={c} id={`${menuId}-scaffold-${i}`} role="option" aria-selected={c === picked}
+                                            className={'opsem-frags__scaffold-item' + (c === picked ? ' opsem-frags__scaffold-item--active' : '')}
+                                            onMouseDown={ev => ev.preventDefault()} onClick={() => setScaffoldIndex(i)}>
+                                            {c}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <button type="button" className="opsem-frags__bar-button opsem-frags__scaffold-button" disabled={!onPatch || lock !== null}
+                                    title={lock ?? `Write control ${picked} and an empty fragment for every class of it, in one step`}
+                                    onClick={() => createWith(picked)}>
+                                <i className={`bi ${OP_ICON['create-fragments']}`} aria-hidden="true" />Create fragments
+                            </button>
+                            {scaffoldRefusal !== null && <span className="opsem-frags__box-refusal" role="alert" title={scaffoldRefusal}>{scaffoldRefusal}</span>}
+                        </div>
+                    )}
                 </div>
             </div>
         );

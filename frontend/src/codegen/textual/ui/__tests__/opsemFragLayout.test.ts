@@ -28,6 +28,7 @@ import {
     doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
     FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE, place,
     opsemArcHasHead, opsemArcHead, opsemArcHeadOfCubics, HEAD_LEN, HEAD_HALF,
+    opsemFragCreatePatch, OPSEM_EDIT_NO_START_TEXT,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -893,8 +894,10 @@ describe('opsemEditReduce: menus (S8b-3)', () => {
         expect(out).toContain('fragment Break b {\n}');
         expect(specOf(out).decls.some(d => d.k === 'fragment' && d.cls === 'Break' && d.binder === 'b' && d.items.length === 0)).toBe(true);
         expect(opsemFragAddable(specOf(out), ctxOf(out, mm3).fragments)).toEqual([]);
+        // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment, disabled with it.
         expect(opsemEditBarView(OPSEM_EDIT_IDLE, ctx).ops).toEqual([
             { op: 'add-fragment', label: 'Add fragment', key: null, disabled: true, title: 'Every control class and frame has a fragment or rules already' },
+            { op: 'create-fragments', label: 'Create fragments', key: null, disabled: true, title: 'Every control class and frame has a fragment or rules already' },
         ]);
         expect(run(ctx, [act('add-fragment')]).state).toBe(OPSEM_EDIT_IDLE);
     });
@@ -923,13 +926,15 @@ describe('opsemEditBarView: a pick and a menu (S8b-3)', () => {
         expect(opsemEditBarView(run(ctx, [click('While', 'self'), key('a')]).state, ctx).message).toBe('Pick the target of a new step w -> ?');
     });
 
-    it('a card under construction: the slots it does not draw are the other slots of the pick', () => {
+    // P-2026-12-16-1112 changed this test: a written card draws every control slot (R-OPS-57), so they are targets of the
+    // pick and the Other slot row is empty.
+    it('a card under construction: every slot drawn, a target of the pick; no other slot', () => {
         const text = FRAG3.replace(/fragment If i \{\n[\s\S]*?\n\}\n/, 'fragment If i {\n  i -> final\n}\n');
         const c = ctxOf(text, mm3);
         const f = c.fragments.find(x => x.cls === 'If')!;
         expect(opsemFragCardMode(f, c.cards.get('If')).kind).toBe('editable');
         const s = run(c, [click('If', 'self'), key('a')]).state;
-        expect(opsemEditBarView(s, c).pick).toEqual({ targets: ['i', 'final', 'done'], other: ['i.then', 'i.else'] });
+        expect(opsemEditBarView(s, c).pick).toEqual({ targets: ['i', 'i.then', 'i.else', 'final', 'done'], other: [] });
         expect(run(c, [{ t: 'target', target: 'i.else' }], s).patch).toEqual({ op: 'add-step', cls: 'If', target: 'i.else' });
     });
 
@@ -943,7 +948,9 @@ describe('opsemEditBarView: a pick and a menu (S8b-3)', () => {
         const add = run(ctxOf(NO_BREAK, mm3), [act('add-fragment')]).state;
         expect(opsemEditBarView(add, ctxOf(NO_BREAK, mm3))).toEqual({
             tone: 'idle', quote: null, message: 'Add a fragment for which class? Arrows and Enter, Escape closes', actions: [],
-            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })], menu: { op: 'add-fragment', items: ['Break'], index: 0 },
+            // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment.
+            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false }), expect.objectContaining({ op: 'create-fragments', disabled: false })],
+            menu: { op: 'add-fragment', items: ['Break'], index: 0 },
             // P-2026-12-12-2255 changed this expectation: the binder box beside the menu.
             box: { op: 'binder', where: 'menu', card: 'Break', key: null, text: 'b', label: 'Binder', placeholder: 'binder', refusal: null },
         });
@@ -1185,7 +1192,11 @@ describe('owner-unwired: a class that still has to get its fragment (S8b-4)', ()
         expect(editable.every(([, k]) => k === 'editable')).toBe(true);
         expect(run(ctx, [click('Assign', 'rule:0')]).state.selected?.key).toBe('rule:0');
         const bar = opsemEditBarView(OPSEM_EDIT_IDLE, ctx);
-        expect(bar).toEqual({ tone: 'refusal', quote: null, message: 'While has no fragment yet: Add fragment', actions: [], ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })] });
+        // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment.
+        expect(bar).toEqual({
+            tone: 'refusal', quote: null, message: 'While has no fragment yet: Add fragment', actions: [],
+            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false }), expect.objectContaining({ op: 'create-fragments', disabled: false })],
+        });
         expect(opsemEditUnwiredText(['While', 'If'])).toBe('While, If have no fragment yet: Add fragment');
         const menu = run(ctx, [act('add-fragment')]).state.menu;
         expect(menu?.items[0]).toBe('While');
@@ -1643,4 +1654,101 @@ describe('opsemArcHead: an open head along the chord of the last HEAD_LEN', () =
         expect(a.angle).toBeCloseTo(deg(Math.atan2(3, 4)), 6);
         expect(a.line).toBe('M 0 0 L 4 3');
     });
+});
+
+// ── P-2026-12-16-1112: create the fragments of a language in one step ───────
+
+describe('P-2026-12-16-1112: Create fragments (R-OPS-55..60)', () => {
+    const SEVEN = ['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue'];
+    const viewOf = (text: string, m: typeof mm = mm3) => {
+        const g = opsemFragmentsForView(text, m);
+        if ('error' in g) throw new Error(g.error);
+        return g;
+    };
+    const slotsOf = (fs: readonly OpsemFragment[]) => Object.fromEntries(fs.map(f => [f.cls,
+        f.nodes.filter(n => n.kind === 'sub' || n.kind === 'block' || n.kind === 'place').map(n => n.key).sort()]));
+    const createOp = (c: OpsemEditCtx) => opsemEditBarView(OPSEM_EDIT_IDLE, c).ops?.find(o => o.op === 'create-fragments');
+
+    it('an empty semantics: the view offers the candidates, Stmt first; a text with control offers none', () => {
+        const g = opsemFragmentsForView('', mm3);
+        if (!('error' in g)) throw new Error('drawn');
+        expect(g.scaffold?.candidates[0]).toBe('Stmt');
+        expect(g.scaffold?.candidates).toContain('Decl');
+        const bad = opsemFragmentsForView('control Stmt\ncontrol Stmt\n', mm3);
+        expect('error' in bad && bad.scaffold).toBeFalsy();
+    });
+
+    it('acceptance 2 and 5: with Stmt, one replacement writes control, start Program p and the seven fragments; seven cards with the slots of tiny3.frag.opsem; undone in one step', () => {
+        const p = opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!;
+        expect(p.plan).toEqual({
+            control: 'Stmt', start: { cls: 'Program', binder: 'p' },
+            fragments: SEVEN.map(cls => ({ cls, binder: cls === 'Block' ? 'b' : cls.charAt(0).toLowerCase() })),
+        });
+        expect(p.cls).toBe('Program');
+        const reps = okReps(opsemEditPatchStep(p)('', specOf('')));
+        expect(reps).toHaveLength(1);
+        const out = apply('', { ok: true, replacements: reps });
+        expect(out.startsWith('control Stmt\nstart Program p\n\n')).toBe(true);
+        for (const c of SEVEN) expect(out.split(`fragment ${c} `).length - 1, c).toBe(1);
+        const g = viewOf(out);
+        expect(g.frags.fragments.map(f => f.cls)).toEqual(SEVEN);
+        expect(g.unwired).toBeUndefined();
+        expect(g.noStart).toBeUndefined();
+        expect(slotsOf(g.frags.fragments)).toEqual(slotsOf(viewOf(FRAG3).frags.fragments));
+        expect(g.frags.fragments.every(f => opsemFragCardMode(f, g.cards.get(f.cls)).kind === 'editable')).toBe(true);
+        expect(g.cards.get('Assign')?.map(d => d.code)).toEqual(['fragment-no-step']);
+        // Undo: the one replacement, reversed, gives back the text before it.
+        const r = reps[0];
+        expect(out.slice(0, r.start) + '' + out.slice(r.start + r.text.length)).toBe('');
+        // Idempotent: on the new text the command is disabled, with its reason.
+        expect(opsemFragCreatePatch(specOf(out), mm3)).toBeNull();
+        expect(createOp(ctxOf(out, mm3))).toMatchObject({ disabled: true, title: 'Every control class and frame has a fragment or rules already' });
+    });
+
+    it('with control present: the bar creates every missing fragment at once and asks no class; the start too, with the binder of the frame', () => {
+        const text = 'control Stmt\n\nfragment Program q {\n  initial -> q.body\n  final(q.body) -> done\n}\n';
+        const c = { ...ctxOf(text, mm3), noStart: true };
+        expect(opsemEditBarView(OPSEM_EDIT_IDLE, c).message).toContain(OPSEM_EDIT_NO_START_TEXT);
+        const step = run(c, [act('create-fragments')]);
+        expect(step.state).toBe(OPSEM_EDIT_IDLE);
+        expect(step.patch).toEqual({ op: 'create-fragments', cls: 'While', plan: {
+            start: { cls: 'Program', binder: 'q' }, fragments: SEVEN.slice(1).map(cls => ({ cls, binder: cls === 'Block' ? 'b' : cls.charAt(0).toLowerCase() })),
+        } });
+        const out = applyPatch(text, step.patch);
+        expect(out.startsWith('control Stmt\nstart Program q\n')).toBe(true);
+        expect(opsemEditPatchInserts(step.patch!)).toBe(false);
+    });
+
+    it('R-OPS-58: one control and no start keeps the view, the idle bar says so; a second control or start still blanks it', () => {
+        const noStart = FRAG3.replace('start Program p\n', '');
+        const g = viewOf(noStart);
+        expect(g.noStart).toBe(true);
+        const bar = opsemEditBarView(OPSEM_EDIT_IDLE, { ...ctxOf(noStart, mm3), noStart: g.noStart });
+        expect(bar).toMatchObject({ tone: 'refusal', message: OPSEM_EDIT_NO_START_TEXT });
+        expect('error' in opsemFragmentsForView(FRAG3.replace('start Program p\n', 'start Program p\nstart Program p\n'), mm3)).toBe(true);
+        expect('error' in opsemFragmentsForView(noStart.replace('control Stmt\n', 'control Stmt\ncontrol Stmt\n'), mm3)).toBe(true);
+        expect(viewOf(FRAG3).noStart).toBeUndefined();
+    });
+
+    it('acceptance 4 (R-OPS-60): a class Skip with no slot under Stmt is named in the idle bar; tiny2.opsem names nothing; a class covered by an ancestor is not named', () => {
+        const ebnf = readFileSync(join(DIR3, 'tiny3.ebnf'), 'utf8');
+        const withSkip = inverseEbnf(ebnf
+            .replace('Continue  ::= "continue" ; (* extends Stmt *)', 'Continue  ::= "continue" ; (* extends Stmt *)\nSkip      ::= "skip" ; (* extends Stmt *)')
+            .replace('| Break | Continue ;', '| Break | Continue | Skip ;')).metamodel;
+        const g = viewOf(FRAG3, withSkip);
+        expect(g.unwired).toEqual(['Skip']);
+        const c = { ...ctxOf(FRAG3, withSkip), unwired: g.unwired };
+        expect(opsemEditBarView(OPSEM_EDIT_IDLE, c).message).toBe('Skip has no fragment yet: Add fragment');
+        expect(createOp(c)).toMatchObject({ disabled: false });
+        expect(opsemFragCreatePatch(c.spec!, withSkip)?.plan).toEqual({ fragments: [{ cls: 'Skip', binder: 's' }] });
+        // A semantics written wholly in rules names nothing.
+        expect(viewOf(SEMANTICS, mm).unwired).toBeUndefined();
+        // Skip under Break: the fragment of Break covers it, its rules are Skip's.
+        const underBreak = inverseEbnf(ebnf
+            .replace('Continue  ::= "continue" ; (* extends Stmt *)', 'Continue  ::= "continue" ; (* extends Stmt *)\nSkip      ::= "skip" ; (* extends Break *)')
+            .replace('| Break | Continue ;', '| Break | Continue | Skip ;')).metamodel;
+        const covered = viewOf(FRAG3, underBreak);
+        expect(covered.frags.fragments.find(f => f.cls === 'Skip')?.rules.length).toBeGreaterThan(0);
+        expect(covered.unwired).toBeUndefined();
+    }, 60_000);
 });
