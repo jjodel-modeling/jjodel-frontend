@@ -362,6 +362,12 @@ const remoteHead = (l: Lab, b: string) => gitIn(l.env, l.remote, ['rev-parse', '
 const trial = (l: Lab) => JSON.parse(readFileSync(join(l.lanes, 'board', 'push-trial.json'), 'utf8'));
 const PLANNED = { state: 'planned', reason: null, branches: [TRUNK, 'feat'] };
 
+/** The record as RC-62's trial left it: `n` entries. */
+function seedTrial(l: Lab, n: number) {
+    mkdirSync(join(l.lanes, 'board'), { recursive: true });
+    writeFileSync(join(l.lanes, 'board', 'push-trial.json'), JSON.stringify({ schema: 1, max: 10, pushes: Array.from({ length: n }, (_, k) => ({ promptId: 'seed-' + k })) }));
+}
+
 describe('RC-62: push after a resolve and after a closed session merge', { timeout: 60000 }, () => {
     test('kills "resolve never pushes", "resolve pushes any red", "the trial not recorded": a vitest-only red pushes both branches, another red pushes nothing', () => {
         const l = lab();
@@ -385,25 +391,58 @@ describe('RC-62: push after a resolve and after a closed session merge', { timeo
         expect(existsSync(join(d2, 'push.txt'))).toBe(false);
     });
 
-    test('kills "--no-push forgotten", "a session pushes", "the trial never closes": the merge plan, the session refusal and a full trial each push nothing', () => {
+    test('kills "--no-push forgotten", "a session pushes", "the cap kept": past ten recorded pushes, the merge plan and the session refusal still push nothing', () => {
         const l = lab();
+        seedTrial(l, 10);
         blockedDirect(l, A, ['vitest'], { state: 'skipped', reason: '--no-push', branches: [] });
         expect(laneRun(l, ['resolve', A, '--why', 'x']).stdout).toContain('push: skipped: --no-push');
         blockedDirect(l, B, ['vitest'], PLANNED);
         const s = laneRun(l, ['resolve', B, '--why', 'x'], { CLAUDECODE: '1' });
         expect(s.stdout).toContain('push: refused (exit 2): lane-run runs inside a Claude Code session');
         expect(remoteHead(l, TRUNK)).toBe('');
-
-        const l2 = lab();
-        mkdirSync(join(l2.lanes, 'board'), { recursive: true });
-        writeFileSync(join(l2.lanes, 'board', 'push-trial.json'), JSON.stringify({ schema: 1, max: 10, pushes: Array.from({ length: 10 }, () => ({})) }));
-        blockedDirect(l2, A, ['vitest'], PLANNED);
-        expect(laneRun(l2, ['resolve', A, '--why', 'x']).stdout).toContain('push: skipped: the push trial is complete, 10 of 10');
-        expect(remoteHead(l2, TRUNK)).toBe('');
+        expect(trial(l).pushes).toHaveLength(10);
     });
 
-    test('kills "go never pushes", "go pushes before the closure", "auto/ or main pushed": the GO of a session merge pushes after Outcome: done; a refused branch is not pushed', () => {
+    // RC-71: the push of RC-62 is permanent; the record is a log with no cap.
+    test('kills "the cap kept", "the record capped", "the old entries dropped": an eleventh and a twelfth push go through and are appended', () => {
         const l = lab();
+        seedTrial(l, 10);
+        const head = gitOk(l.env, l.repo, ['rev-parse', 'HEAD']);
+        for (const [i, id] of [[10, A], [11, B]] as const) {
+            const d = blockedDirect(l, id, ['vitest'], PLANNED);
+            const r = laneRun(l, ['resolve', id, '--why', 'vitest red under load']);
+            expect(r.status, r.stderr).toBe(0);
+            expect(r.stdout).not.toContain('push trial');
+            expect(readFileSync(join(d, 'push.txt'), 'utf8')).toBe(`pushed ${TRUNK} ${head}\npushed feat ${head}\n`);
+            expect(trial(l).pushes).toHaveLength(i + 1);
+            expect(trial(l).pushes[i]).toMatchObject({ promptId: id, path: 'resolve', state: 'pushed' });
+        }
+        expect(remoteHead(l, TRUNK)).toBe(head);
+        expect(trial(l).pushes.slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, k) => ({ promptId: 'seed-' + k })));
+    });
+
+    test('kills "an unreadable record blocks", "an unreadable record overwritten", "the unwritten record unsaid": the push goes on and says the record was not written', () => {
+        const l = lab();
+        mkdirSync(join(l.lanes, 'board'), { recursive: true });
+        const file = join(l.lanes, 'board', 'push-trial.json');
+        writeFileSync(file, 'not json');
+        const d = blockedDirect(l, A, ['vitest'], PLANNED);
+        const r = laneRun(l, ['resolve', A, '--why', 'x']);
+        expect(r.status, r.stderr).toBe(0);
+        const head = gitOk(l.env, l.repo, ['rev-parse', 'HEAD']);
+        expect(remoteHead(l, TRUNK)).toBe(head);
+        const note = `record: not written, ${file} is unreadable; the push stands (RC-71)`;
+        expect(r.stdout).toContain('push: ' + note);
+        expect(readFileSync(join(d, 'push.txt'), 'utf8')).toBe(`pushed ${TRUNK} ${head}\npushed feat ${head}\n${note}\n`);
+        const res = JSON.parse(readFileSync(join(d, 'result.json'), 'utf8'));
+        expect(res.push.state).toBe('pushed');
+        expect(res.push.lines).toContain(note);
+        expect(readFileSync(file, 'utf8')).toBe('not json');
+    });
+
+    test('kills "go never pushes", "go pushes before the closure", "auto/ or main pushed", "the cap kept on go": the GO of a session merge pushes after Outcome: done, past ten recorded pushes too; a refused branch is not pushed', () => {
+        const l = lab();
+        seedTrial(l, 10);
         const id = 'P-2026-12-15-1000';
         mkdirSync(join(l.repo, 'docs', 'prompts'), { recursive: true });
         const text = `# Prompt: merge feat into ${TRUNK}\n\nPrompt-ID: ${id}\nChat: ${CHAT}\nLane: full (merge; fixture)\nStatus: da eseguire\n\n## COSA\n\nMerge.\n`;
@@ -424,10 +463,12 @@ describe('RC-62: push after a resolve and after a closed session merge', { timeo
         expect(remoteHead(l, 'feat')).toBe(gitOk(l.env, l.repo, ['rev-parse', 'feat']));
         expect(existsSync(join(d, 'go-push.json'))).toBe(false);
         expect(readFileSync(join(d, 'push.txt'), 'utf8')).toContain(`pushed ${TRUNK} ${head}`);
-        expect(trial(l).pushes[0]).toMatchObject({ promptId: id, path: 'go', state: 'pushed' });
+        expect(trial(l).pushes).toHaveLength(11);
+        expect(trial(l).pushes[10]).toMatchObject({ promptId: id, path: 'go', state: 'pushed' });
 
         // A GO whose run ends on anything but done keeps the plan and pushes nothing.
         const l2 = lab();
+        seedTrial(l2, 12);
         writeFileSync(join(l2.repo, 'm.md'), text.replace('merge feat into', 'merge auto/x into'));
         gitOk(l2.env, l2.repo, ['add', 'm.md']);
         gitOk(l2.env, l2.repo, ['commit', '-q', '-m', 'p']);
@@ -437,6 +478,7 @@ describe('RC-62: push after a resolve and after a closed session merge', { timeo
         expect(refused.stdout).toContain('push: refused: auto/x is never pushed by lane-run');
         expect(until(() => existsSync(join(l2.lanes, id, 'push.json')))).toBe(true);
         expect(readFileSync(join(l2.lanes, id, 'push.txt'), 'utf8')).toContain('refused (exit 2)');
+        expect(trial(l2).pushes).toHaveLength(12);
         expect(remoteHead(l2, TRUNK)).toBe('');
         const notDone = laneRun(l2, ['go', id, '--smoke', 'again'], { FAKE_OUTCOME: 'question' });
         expect(notDone.status, notDone.stderr).toBe(0);

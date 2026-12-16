@@ -803,6 +803,9 @@ describe('lane-run go on a direct merge', { timeout: 60000 }, () => {
         // vitest the one red gate: the closure takes the push path of RC-62 (here: no origin, and a session refuses).
         for (const [env, expected] of [[{}, 'push: skipped: no remote origin'], [{ CLAUDECODE: '1' }, 'push: refused (exit 2): lane-run runs inside a Claude Code session']] as const) {
             const v = repoLab({ failedTest: true });
+            // RC-71: past the ten pushes of RC-62's trial the closure still takes the push path.
+            mkdirSync(join(v.l.lanes, 'board'), { recursive: true });
+            writeFileSync(join(v.l.lanes, 'board', 'push-trial.json'), JSON.stringify({ schema: 1, max: 10, pushes: Array.from({ length: 10 }, () => ({})) }));
             expect(directMerge(v).status).toBe(0);
             expect(waitFor(join(laneDir(v.l), 'exit.txt'))).toBe(true);
             expect(result(v.l).gates.filter((x: { ok: boolean }) => !x.ok).map((x: { name: string }) => x.name)).toEqual(['vitest']);
