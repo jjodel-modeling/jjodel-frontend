@@ -438,6 +438,51 @@ function endsOf(v: Sym, frame: boolean): { readonly end: OpsemFragEnd; readonly 
 }
 
 /**
+ * The classes that get a fragment under the control class `control` (P-2026-12-16-1112, R-OPS-55), each list in the order
+ * of the metamodel: `positions`, the concrete classes conforming to `control`; `frames`, the other concrete classes that
+ * own a containment typed by `control`. The one copy of the rule: `opsemFragments` draws these, Create fragments writes them.
+ */
+export function opsemFragClasses(mm: TextMetamodel, control: string): { readonly frames: readonly string[]; readonly positions: readonly string[] } {
+    const m = opsemModel(mm, []);
+    const frames: string[] = [];
+    const positions: string[] = [];
+    for (const c of mm.classes) {
+        if (c.isAbstract || !m.hasClass(c.name)) continue;
+        if (m.isA(c.name, control)) positions.push(c.name);
+        else if (m.features(c.name).some(f => f.kind === 'containment' && m.isA(f.type, control))) frames.push(c.name);
+    }
+    return { frames, positions };
+}
+
+/**
+ * The classes that can be the control class of `mm` (P-2026-12-16-1112, R-OPS-56): each types at least one containment
+ * and has at least one concrete class conforming to it. Ranked: a candidate no other one contains comes first (A contains
+ * B when a concrete class of A owns a containment, not typed inside A's own hierarchy, whose type conforms to B or B to
+ * it, and B does not contain A); then a recursive one (a class of it owns a slot typed by it); then the one with more
+ * concrete classes; then the order of the metamodel. A guess: the engineer confirms it.
+ */
+export function opsemControlCandidates(mm: TextMetamodel): string[] {
+    const m = opsemModel(mm, []);
+    const concrete = mm.classes.filter(c => !c.isAbstract && m.hasClass(c.name)).map(c => c.name);
+    const typed = new Set<string>();
+    for (const c of mm.classes) for (const f of m.features(c.name)) if (f.kind === 'containment') typed.add(f.type);
+    const below = (k: string): string[] => concrete.filter(c => m.isA(c, k));
+    const cands = mm.classes.map(c => c.name).filter(k => typed.has(k) && below(k).length > 0);
+    const slots = (k: string) => below(k).flatMap(c => m.features(c).filter(f => f.kind === 'containment'));
+    const contains = (a: string, b: string): boolean => slots(a).some(f =>
+        !m.isA(f.type, a) && !m.isA(a, f.type) && (m.isA(f.type, b) || m.isA(b, f.type)));
+    const dominated = (b: string): boolean => cands.some(a => a !== b && contains(a, b) && !contains(b, a));
+    const recursive = (k: string): boolean => slots(k).some(f => m.isA(f.type, k));
+    const key = (k: string): number[] => [dominated(k) ? 1 : 0, recursive(k) ? 0 : 1, -below(k).length];
+    const order = new Map(cands.map((k, i) => [k, [...key(k), i]]));
+    return [...cands].sort((a, b) => {
+        const x = order.get(a)!, y = order.get(b)!;
+        for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+        return 0;
+    });
+}
+
+/**
  * The fragments of a parsed and checked `spec` on `mm`; `text`, its source, gives the rule lines. `null` without `control`.
  * `spec` is the parsed one: with `fragment` declarations, it is desugared here, and the core is what the classes without
  * a written fragment are derived from. `tolerate` (P-2026-12-12-2052): codes of the desugarer's errors that do not stop a
@@ -488,7 +533,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             }
         }
         const noted = (end: OpsemFragEnd): OpsemFragEnd => {
-            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            // P-2026-12-13-2245: the self exit is captioned bare, as in the text; the binder is implicit inside the fragment.
+            if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr });
             else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
             else if (end.k === 'ghost') add({ key: opsemFragKey(end), kind: 'ghost', label: end.text });
             return end;
@@ -568,7 +614,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         };
         const noted = (end: OpsemFragEnd): OpsemFragEnd => {
             if (end.k === 'exit' && end.attr !== 'final') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr, named: end.attr });
-            else if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: `${end.attr}(${binder})` });
+            else if (end.k === 'exit') add({ key: opsemFragKey(end), kind: 'exit', label: end.attr });
             else if (end.k === 'done') add({ key: OPSEM_DONE, kind: 'done', label: OPSEM_DONE });
             return end;
         };
@@ -591,7 +637,10 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const feature = t.slot.feature;
                     if (!mention(feature)) return [{ end: { k: 'sub', feature } }];
                     const w = wiring.get(feature);
-                    const empty = w && !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
+                    // P-2026-12-16-1437: a list not wired yet is entered at its first element alone; where the empty list
+                    // goes is what the missing wiring will say (`fragment-unwired`, tolerated only under construction).
+                    if (!w) return [{ end: { k: 'place', feature, place: 'first' }, alt: { feature, empty: false } }];
+                    const empty = !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
                     if (empty.length === 0 || empty.some(e => e.alt)) {
                         problems.push(`the empty ${binder}.${feature} passes through to a target that is itself a list or none: not read yet`);
                         return [];
@@ -682,16 +731,21 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             }
         });
         if (problems.length > 0) return notRead(problems);
+        // P-2026-12-16-1112 (R-OPS-57): every control slot is drawn, also one no item mentions yet, so that it can be
+        // selected and wired. Appended after the items: a complete card mentions them all and keeps its node order.
+        for (const f of controlTyped(cls)) mention(f.name);
         return { cls, binder, frame, nodes: [...nodes.values()], edges, links, rules: lines, written: true, tests };
     };
 
     const frames: OpsemFragment[] = [];
     const fragments: OpsemFragment[] = [];
+    const listed = opsemFragClasses(mm, control);
+    const positions = new Set(listed.positions), framed = new Set(listed.frames);
     for (const c of mm.classes) {
         if (!isConcrete(c.name)) continue;
         const fd = writtenOf.get(c.name);
-        if (m.isA(c.name, control)) fragments.push(fd ? read(fd, false) : build(c.name, false));
-        else if (fd || controlTyped(c.name).length > 0) frames.push(fd ? read(fd, true) : build(c.name, true));
+        if (positions.has(c.name)) fragments.push(fd ? read(fd, false) : build(c.name, false));
+        else if (fd || framed.has(c.name)) frames.push(fd ? read(fd, true) : build(c.name, true));
     }
     const exits = sugar?.exits ?? [];
     return {

@@ -14,8 +14,8 @@ import { opsemFragments } from '../../../../model/opsem/opsemFragments';
 import type { OpsemFragment } from '../../../../model/opsem/opsemFragments';
 import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import {
-    opsemPatchAddCatch, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete, opsemPatchRetarget,
-    opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchToTest,
+    opsemPatchAddCatch, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchApply, opsemPatchDelete, opsemPatchRetarget,
+    opsemPatchSetEffects, opsemPatchSetGuard, opsemPatchToTest, opsemPatchStepToTest, opsemPatchRaise,
 } from '../../../../model/opsem/opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchResult } from '../../../../model/opsem/opsemPatch';
 import type { OpsemSpec } from '../../../../model/opsem/opsemTypes';
@@ -25,7 +25,10 @@ import {
     opsemFragSelectable, opsemFragSelectionAfter, opsemFragTargetOf, PILL_PAD,
     opsemEditPatchInserts, opsemEditPatchStep, opsemFragAddable, opsemFragRaisedExits,
     OPSEM_EDIT_NEW_EXIT, opsemEditUnwiredText, opsemFragUnwiredClasses,
-    doneEyeClass, eyeSize, fragDoneAsEye,
+    doneEyeClass, eyeSize, fragDoneAsEye, doneTerminateClass, EXIT_R, TERMINATE_DISC_R,
+    FINAL_DOT_R, FINAL_STROKE, TERMINATE_STROKE, place,
+    opsemArcHasHead, opsemArcHead, opsemArcHeadOfCubics, HEAD_LEN, HEAD_HALF,
+    opsemFragCreatePatch, OPSEM_EDIT_NO_START_TEXT,
 } from '../opsemFragLayout';
 import type { FragmentLayout, OpsemEditCtx, OpsemEditEvent, OpsemEditPatch, OpsemEditState } from '../opsemFragLayout';
 
@@ -80,7 +83,7 @@ describe('fragmentLayout on tiny2.frag.opsem', () => {
             'self → test:0 [] test',
             'test:0 → sub:body [③ true] rule',
             'test:0 → exit:final [④ false] rule',
-            'sub:body → self [final] attr',
+            'sub:body → self [] attr',
         ]);
         const pill = l.input.nodes.find(n => n.key === 'test:0')!;
         expect(pill.label).toBe('eval(w.cond)');
@@ -95,18 +98,71 @@ describe('fragmentLayout on tiny2.frag.opsem', () => {
         ]);
     });
 
+    it('the tooltip of a solid arc opens with its rule line: the test item once, with the branch (P-2026-12-14-1330)', () => {
+        const tips = (cls: string): string[] => byCls.get(cls)!.input.edges.filter(e => e.data.kind === 'rule').map(e => e.data.tip);
+        expect(tips('If')).toEqual([
+            'i -> test eval(i.cond) { true  -> i.then }\nrule 5 on i: true branch of eval(i.cond)',
+            'i -> test eval(i.cond) { false -> i.else }\nrule 6 on i: false branch of eval(i.cond)',
+        ]);
+        expect(tips('Assign')[0].split('\n')[0]).toBe(fragsOf(FRAG).find(f => f.cls === 'Assign')!.rules[0].text);
+        expect(tips('Program')[0].split('\n')[0]).toBe('initial -> p.body');
+    });
+
     it('the pill is sized by the measure the view passes', () => {
         const w = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!, () => 50);
         expect(w.input.nodes.find(n => n.key === 'test:0')!.width).toBe(50 + 2 * PILL_PAD);
     });
 
-    it('no pill where there is no test: Assign, Block, the frame', () => {
+    // P-2026-12-14-1805 (R-OPS-54): was Assign `self → exit:final [② | a.target.[value] := eval(a.value)] rule`, the
+    // effects a write line of the label; now the pill `effect:0`, the line into it of kind `test`.
+    it('no test pill where there is no test: Assign, Block, the frame; the effects of Assign are a pill on its arc', () => {
         for (const cls of ['Assign', 'Block', 'Program']) {
             const l = byCls.get(cls)!;
             expect([...l.kinds.values()]).not.toContain('test');
-            expect(l.input.edges.map(e => e.data.kind)).not.toContain('test');
+            expect(l.input.edges.filter(e => e.data.kind === 'test').every(e => e.key.startsWith('link:effect:'))).toBe(true);
         }
-        expect(edgesOf(byCls.get('Assign')!)).toEqual(['I → self [] start', 'self → exit:final [② | a.target.[value] := eval(a.value)] rule']);
+        const a = byCls.get('Assign')!;
+        expect(edgesOf(a)).toEqual(['I → self [] start', 'self → effect:0 [] test', 'effect:0 → exit:final [②] rule']);
+        expect(a.input.edges.map(e => e.key)).toEqual(['entry', 'link:effect:0', 'rule:0']);
+        expect(a.kinds.get('effect:0')).toBe('effect');
+        const pill = a.input.nodes.find(n => n.key === 'effect:0')!;
+        expect([pill.label, pill.width, pill.height]).toEqual(['a.target.[value] := eval(a.value)', 'a.target.[value] := eval(a.value)'.length * 7 + 2 * PILL_PAD, 22]);
+    });
+
+    it('the pill of the effects is sized in the writes\' font, the pill of a test in the plain one (P-2026-12-14-1805)', () => {
+        const width = (t: string, write?: boolean): number => (write ? 100 : 50);
+        const a = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'Assign')!, width);
+        expect(a.input.nodes.find(n => n.key === 'effect:0')!.width).toBe(100 + 2 * PILL_PAD);
+        const w = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!, width);
+        expect(w.input.nodes.find(n => n.key === 'test:0')!.width).toBe(50 + 2 * PILL_PAD);
+    });
+
+    it('a branch of a test with effects: the numbered branch into the pill, an unnumbered arc on to the target (P-2026-12-14-1805)', () => {
+        const f0 = fragsOf(FRAG).find(x => x.cls === 'If')!;
+        const f = { ...f0, edges: f0.edges.map((e, i) => (i === 0 ? { ...e, effects: ['x := 1', 'y := 2'] } : e)) };
+        const l = fragmentLayout(f);
+        expect(edgesOf(l).filter(e => !e.endsWith(' attr'))).toEqual([
+            'I → self [] start',
+            'self → test:0 [] test',
+            'test:0 → effect:0 [⑤ true] rule',
+            'effect:0 → sub:then [] rule',
+            'test:0 → sub:else [⑥ false] rule',
+        ]);
+        expect(l.input.edges.map(e => e.key).filter(k => /rule|effect/.test(k))).toEqual(['rule:0', 'link:effect:0', 'rule:1']);
+        expect(l.input.nodes.find(n => n.key === 'effect:0')!.label).toBe('x := 1, y := 2');
+        const [rule, link] = ['rule:0', 'link:effect:0'].map(k => l.input.edges.find(e => e.key === k)!);
+        expect([rule.data.to, link.data.to, link.data.hot, link.data.tip]).toEqual(['effect:0', 'sub:then', rule.data.hot, rule.data.tip]);
+    });
+
+    it('a pill of effects and its line carry the tooltip and the rule of their arc; the line is not selectable (P-2026-12-14-1805)', () => {
+        const f = fragsOf(FRAG).find(x => x.cls === 'Assign')!;
+        const a = fragmentLayout(f);
+        const [link, rule] = ['link:effect:0', 'rule:0'].map(k => a.input.edges.find(e => e.key === k)!);
+        expect([link.data.hot, link.data.tip, link.data.span]).toEqual([rule.data.hot, rule.data.tip, rule.data.span]);
+        expect(rule.data.hot).toBe('rule:2');
+        expect(rule.data.tip.split('\n').pop()).toBe('a.target.[value] := eval(a.value)');
+        expect(opsemFragSelectable(f).edges).toEqual(['rule:0']);
+        expect(opsemFragAddress(specOf(FRAG), f, 'link:effect:0')).toBeNull();
     });
 });
 
@@ -157,7 +213,7 @@ describe('fragmentLayout on tiny3.frag.opsem: exit points', () => {
             'self → test:0 [] test',
             'test:0 → sub:body [③ true] rule',
             'test:0 → exit:final [④ false] rule',
-            'sub:body → self [final] attr',
+            'sub:body → self [] attr',
             'sub:body → exit:final [break] attr',
             'sub:body → self [continue] attr',
         ]);
@@ -168,6 +224,16 @@ describe('fragmentLayout on tiny3.frag.opsem: exit points', () => {
         expect(l.input.edges.map(e => e.data.exit ?? null)).toEqual([null, null, null, null, null, 'break', 'continue']);
         // One bull's eye, the final; no exit point of the card.
         expect(l.input.nodes.filter(x => l.kinds.get(x.key) === 'exit').map(x => x.key)).toEqual(['exit:final']);
+    });
+
+    // P-2026-12-14-1805 (R-OPS-52): was "wirings into positions keep theirs" (R-OPS-51), While `[final]` into self and
+    // every arc of the Program frame `[final]`.
+    it('no wiring carries a label, into the unnamed final, a position or done; a catch keeps its exit (P-2026-12-14-1805)', () => {
+        const attrs = (cls: string): string[] => edgesOf(byCls.get(cls)!).filter(e => e.endsWith(' attr'));
+        expect(attrs('If')).toEqual(['sub:then → exit:final [] attr', 'sub:else → exit:final [] attr']);
+        expect(attrs('While')).toEqual(['sub:body → self [] attr', 'sub:body → exit:final [break] attr', 'sub:body → self [continue] attr']);
+        expect(attrs('Program').every(e => e.includes('[]'))).toBe(true);
+        expect(attrs('Program').length).toBeGreaterThan(0);
     });
 
     it('If, Block, Assign and the frame: no exit point', () => {
@@ -248,7 +314,8 @@ describe('opsemFragAddress: every arc and pill of a written card resolves to its
                 const keys = [...l.input.edges.map(e => e.key), ...[...l.tests.keys()]];
                 for (const key of keys) {
                     const at = opsemFragAddress(spec, f, key);
-                    if (key === 'entry') { expect(at).toBeNull(); continue; }
+                    // P-2026-12-14-1805: the line to or from a pill of effects is no item; its arc `rule:<i>` is.
+                    if (key === 'entry' || key.startsWith('link:effect:')) { expect(at).toBeNull(); continue; }
                     expect(at, `${f.cls} ${key}`).not.toBeNull();
                     const item = decl.items[at!.item];
                     const rule = /^rule:(\d+)$/.exec(key);
@@ -516,7 +583,8 @@ describe('the gate switched on (S8b-2): the function the view calls', () => {
         const w = ctx.fragments.find(f => f.cls === 'While')!;
         expect(w.unsupported).toBeUndefined();
         const mode = opsemFragCardMode(w, ctx.cards.get('While'));
-        expect(mode).toEqual({ kind: 'editable', error: expect.stringMatching(/w\.body of While has no wiring/) });
+        // P-2026-12-16-1318: changed by design, the card lists the line to write beside its error.
+        expect(mode).toEqual({ kind: 'editable', error: expect.stringMatching(/w\.body of While has no wiring/), todo: [{ text: 'final(w.body) -> ...', message: expect.stringMatching(/w\.body of While has no wiring/) }] });
         expect(edgesOf(fragmentLayout(w))).toEqual([
             'I → self [] start', 'self → test:0 [] test', 'test:0 → sub:body [③ true] rule', 'test:0 → exit:final [④ false] rule',
         ]);
@@ -827,8 +895,10 @@ describe('opsemEditReduce: menus (S8b-3)', () => {
         expect(out).toContain('fragment Break b {\n}');
         expect(specOf(out).decls.some(d => d.k === 'fragment' && d.cls === 'Break' && d.binder === 'b' && d.items.length === 0)).toBe(true);
         expect(opsemFragAddable(specOf(out), ctxOf(out, mm3).fragments)).toEqual([]);
+        // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment, disabled with it.
         expect(opsemEditBarView(OPSEM_EDIT_IDLE, ctx).ops).toEqual([
             { op: 'add-fragment', label: 'Add fragment', key: null, disabled: true, title: 'Every control class and frame has a fragment or rules already' },
+            { op: 'create-fragments', label: 'Create fragments', key: null, disabled: true, title: 'Every control class and frame has a fragment or rules already' },
         ]);
         expect(run(ctx, [act('add-fragment')]).state).toBe(OPSEM_EDIT_IDLE);
     });
@@ -857,13 +927,15 @@ describe('opsemEditBarView: a pick and a menu (S8b-3)', () => {
         expect(opsemEditBarView(run(ctx, [click('While', 'self'), key('a')]).state, ctx).message).toBe('Pick the target of a new step w -> ?');
     });
 
-    it('a card under construction: the slots it does not draw are the other slots of the pick', () => {
+    // P-2026-12-16-1112 changed this test: a written card draws every control slot (R-OPS-57), so they are targets of the
+    // pick and the Other slot row is empty.
+    it('a card under construction: every slot drawn, a target of the pick; no other slot', () => {
         const text = FRAG3.replace(/fragment If i \{\n[\s\S]*?\n\}\n/, 'fragment If i {\n  i -> final\n}\n');
         const c = ctxOf(text, mm3);
         const f = c.fragments.find(x => x.cls === 'If')!;
         expect(opsemFragCardMode(f, c.cards.get('If')).kind).toBe('editable');
         const s = run(c, [click('If', 'self'), key('a')]).state;
-        expect(opsemEditBarView(s, c).pick).toEqual({ targets: ['i', 'final', 'done'], other: ['i.then', 'i.else'] });
+        expect(opsemEditBarView(s, c).pick).toEqual({ targets: ['i', 'i.then', 'i.else', 'final', 'done'], other: [] });
         expect(run(c, [{ t: 'target', target: 'i.else' }], s).patch).toEqual({ op: 'add-step', cls: 'If', target: 'i.else' });
     });
 
@@ -877,7 +949,9 @@ describe('opsemEditBarView: a pick and a menu (S8b-3)', () => {
         const add = run(ctxOf(NO_BREAK, mm3), [act('add-fragment')]).state;
         expect(opsemEditBarView(add, ctxOf(NO_BREAK, mm3))).toEqual({
             tone: 'idle', quote: null, message: 'Add a fragment for which class? Arrows and Enter, Escape closes', actions: [],
-            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })], menu: { op: 'add-fragment', items: ['Break'], index: 0 },
+            // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment.
+            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false }), expect.objectContaining({ op: 'create-fragments', disabled: false })],
+            menu: { op: 'add-fragment', items: ['Break'], index: 0 },
             // P-2026-12-12-2255 changed this expectation: the binder box beside the menu.
             box: { op: 'binder', where: 'menu', card: 'Break', key: null, text: 'b', label: 'Binder', placeholder: 'binder', refusal: null },
         });
@@ -1119,7 +1193,11 @@ describe('owner-unwired: a class that still has to get its fragment (S8b-4)', ()
         expect(editable.every(([, k]) => k === 'editable')).toBe(true);
         expect(run(ctx, [click('Assign', 'rule:0')]).state.selected?.key).toBe('rule:0');
         const bar = opsemEditBarView(OPSEM_EDIT_IDLE, ctx);
-        expect(bar).toEqual({ tone: 'refusal', quote: null, message: 'While has no fragment yet: Add fragment', actions: [], ops: [expect.objectContaining({ op: 'add-fragment', disabled: false })] });
+        // P-2026-12-16-1112 changed this expectation: Create fragments beside Add fragment.
+        expect(bar).toEqual({
+            tone: 'refusal', quote: null, message: 'While has no fragment yet: Add fragment', actions: [],
+            ops: [expect.objectContaining({ op: 'add-fragment', disabled: false }), expect.objectContaining({ op: 'create-fragments', disabled: false })],
+        });
         expect(opsemEditUnwiredText(['While', 'If'])).toBe('While, If have no fragment yet: Add fragment');
         const menu = run(ctx, [act('add-fragment')]).state.menu;
         expect(menu?.items[0]).toBe('While');
@@ -1130,7 +1208,8 @@ describe('owner-unwired: a class that still has to get its fragment (S8b-4)', ()
         if ('error' in back) throw new Error(back.error);
         expect(back.unwired).toBeUndefined();
         const w = back.frags.fragments.find(f => f.cls === 'While')!;
-        expect(opsemFragCardMode(w, back.cards.get('While'))).toEqual({ kind: 'editable', error: expect.stringMatching(/has no wiring/) });
+        // P-2026-12-16-1318: changed by design, the card lists the line to write beside its error.
+        expect(opsemFragCardMode(w, back.cards.get('While'))).toMatchObject({ kind: 'editable', error: expect.stringMatching(/has no wiring/), todo: [{ text: 'w -> ...' }, { text: 'final(w.body) -> ...' }] });
     });
 
     it('with one more error outside every fragment the view is blank as today', () => {
@@ -1178,12 +1257,14 @@ describe("fragDoneAsEye and doneEyeClass: done on the card of a frame", () => {
         expect(fragNodeClass('done')).toBe('opsem-graph__node opsem-graph__node--done');
     });
 
-    it('a final is not affected: not a done eye, its class and size as before', () => {
+    it('a final is not affected: not a done eye, its class as before, sized as its ring with no caption (P-2026-12-14-1330: was 43x38 with the caption `final`)', () => {
         expect(fragDoneAsEye('exit', program)).toBe(false);
         expect(fragDoneAsEye('self', program)).toBe(false);
         expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
         const fin = fragmentLayout(fragsOf(FRAG).find(f => f.cls === 'While')!).input.nodes.find(x => x.key === 'exit:final')!;
-        expect([fin.width, fin.height]).toEqual([64, 38]);
+        expect([fin.width, fin.height]).toEqual([22, 22]);
+        expect(eyeSize('final', false)).toEqual({ width: 2 * EXIT_R + 2, height: 2 * EXIT_R + 2 });
+        expect(eyeSize('final')).toEqual({ width: 43, height: 38 });
     });
 
     it('the class of the eye: the current state exactly when done is the current position, never an exit point', () => {
@@ -1219,10 +1300,11 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
     };
     const PLACES = (b: string): string[] => [`block:${b} -x-`, ...['first', 'element', 'following', 'last'].map(p => `place:${b}:${p} -x-`)];
     const COMMON = {
-        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 64x38', 'test:0 104x22'],
-        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 64x38', 'test:0 104x22'],
-        Assign: ['I 12x12', 'self -x-', 'exit:final 64x38'],
-        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 64x38'],
+        While: ['I 12x12', 'self -x-', 'sub:body -x-', 'exit:final 22x22', 'test:0 104x22'],
+        If: ['I 12x12', 'self -x-', 'sub:then -x-', 'sub:else -x-', 'exit:final 22x22', 'test:0 104x22'],
+        // P-2026-12-14-1805 (R-OPS-54): the pill of Assign's effects.
+        Assign: ['I 12x12', 'self -x-', 'exit:final 22x22', 'effect:0 251x22'],
+        Block: ['I 12x12', 'self -x-', ...PLACES('stmts'), 'exit:final 22x22'],
     };
 
     it('tiny2.frag.opsem', () => {
@@ -1235,5 +1317,726 @@ describe('fragmentLayout: the node sizes of every card of tiny2 and tiny3', () =
             Break: ['I 12x12', 'self -x-', 'exit:break 43x38'],
             Continue: ['I 12x12', 'self -x-', 'exit:continue 64x38'],
         });
+    });
+});
+
+// ── `done` drawn as the BPMN terminate end event (P-2026-12-13-2245) ─────────
+//
+// `final` ends a construct and stays the UML final node; `done` ends the run and is the terminate, one thick circle
+// with a filled disc, on the card of a frame and in the Model view (both draw it from `doneTerminateClass`).
+
+describe('doneTerminateClass: done on a frame card and in the Model view is the terminate, the final never is', () => {
+    const TERMINATE = 'opsem-graph__terminate';
+    const frags3 = (): ReturnType<typeof fragsOf> => {
+        const b = opsemFragmentsOf(FRAG3, mm3);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments;
+    };
+
+    it('done takes the terminate class, with the current state exactly when done is the current position', () => {
+        expect(doneTerminateClass('done')).toBe(`${TERMINATE} opsem-graph__node--current`);
+        for (const at of [null, 'p.body', 'final']) expect(doneTerminateClass(at)).toBe(TERMINATE);
+    });
+
+    it('the terminate is not the bull\'s eye: no final class, no exit class, no exit point', () => {
+        for (const at of ['done', null]) {
+            for (const cls of ['opsem-graph__final', 'opsem-frag__exit', exitPointClass('card')]) {
+                expect(doneTerminateClass(at).split(' ')).not.toContain(cls);
+            }
+        }
+    });
+
+    it('the disc sits inside the circle of radius EXIT_R, the outer radius of the bull\'s eye', () => {
+        expect(EXIT_R).toBe(10);
+        expect(TERMINATE_DISC_R).toBe(7.5);
+        expect(TERMINATE_DISC_R).toBeLessThan(EXIT_R - TERMINATE_STROKE / 2);
+    });
+
+    // P-2026-12-14-0015: the gap between a ring's inner edge (the stroke is centred on the radius) and the disc inside.
+    const gap = (stroke: number, inner: number): number => EXIT_R - stroke / 2 - inner;
+
+    it('the terminate\'s disc almost fills its thick ring: a visible gap of at most 1 px', () => {
+        expect(TERMINATE_STROKE).toBe(3);
+        expect(gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeGreaterThan(0);
+        expect(gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeLessThanOrEqual(1);
+    });
+
+    it('the bull\'s eye keeps a clear gap of at least 3 px between its ring and its dot, the same outer radius EXIT_R', () => {
+        expect(FINAL_STROKE).toBe(1.5);
+        expect(FINAL_DOT_R).toBe(6);
+        expect(gap(FINAL_STROKE, FINAL_DOT_R)).toBeGreaterThanOrEqual(3);
+        expect(gap(FINAL_STROKE, FINAL_DOT_R) - gap(TERMINATE_STROKE, TERMINATE_DISC_R)).toBeGreaterThanOrEqual(2);
+    });
+
+    it('on every frame of tiny2 and tiny3 done is drawn as the terminate; inside a fragment with a binder it is the pill', () => {
+        const toDone = apply(FRAG, opsemPatchRetarget(FRAG, specOf(FRAG), { fragment: 'Assign', item: 0 }, 'done'));
+        for (const fs of [fragsOf(FRAG), frags3()]) {
+            const frames = fs.filter(f => f.frame && f.nodes.some(n => n.kind === 'done'));
+            expect(frames.map(f => f.cls)).toEqual(['Program']);
+            for (const f of frames) expect(fragDoneAsEye('done', f)).toBe(true);
+        }
+        const assign = fragsOf(toDone).find(f => f.cls === 'Assign')!;
+        expect(fragDoneAsEye('done', assign)).toBe(false);
+        expect(fragNodeClass('done').split(' ')).not.toContain(TERMINATE);
+    });
+
+    it('the final of a card never takes the terminate class, plain or named', () => {
+        for (const o of [{}, { named: true }]) expect(fragNodeClass('exit', o).split(' ')).not.toContain(TERMINATE);
+        expect(fragNodeClass('exit')).toBe('opsem-frag__exit opsem-graph__final');
+        for (const f of [...fragsOf(FRAG), ...frags3()]) {
+            for (const n of f.nodes) if (n.kind === 'exit') expect(fragDoneAsEye('exit', f)).toBe(false);
+        }
+    });
+});
+
+// ── the laid-out size of every card with a binder (P-2026-12-14-0015) ────────
+//
+// `place` moved here from the view so the bench lays the cards out as the view does, with label widths of CHAR_W a
+// character instead of the DOM font. Pinned before the frame's layout changed: a card with a binder must not move.
+
+describe('place: the size of every card with a binder of tiny2, tiny3 and tiny4', () => {
+    const cards = (text: string, m: typeof mm): Record<string, string> => {
+        const b = opsemFragmentsOf(text, m);
+        if ('error' in b) throw new Error(b.error);
+        return Object.fromEntries(b.frags.fragments.filter(f => !f.frame).map(f => {
+            const p = place(fragmentLayout(f).input);
+            return [f.cls, `${p.width}x${p.height}`];
+        }));
+    };
+    // P-2026-12-14-1330: the unnamed final lost its caption and its wirings their `final` label; was If 237x384,
+    // Assign 309x236, Block 585x268, While 282.75x290 (tiny2) and 361x384, For 363.25x478.
+    // P-2026-12-14-1805: the wirings into positions lost theirs too; was While 269x282 (tiny2) and 361x368, For 357x470.
+    // P-2026-12-14-1805 (R-OPS-54): the effects of Assign are a pill on its arc; was Assign 309x220.
+    const COMMON = { If: '237x350', Assign: '283x274', Block: '506x260' };
+    const EXITS = { Break: '88x222', Continue: '96x222' };
+
+    it('tiny2.frag.opsem', () => {
+        expect(cards(FRAG, mm)).toEqual({ While: '206.5x282', ...COMMON });
+    });
+
+    it('tiny3.frag.opsem', () => {
+        expect(cards(FRAG3, mm3)).toEqual({ While: '316x368', ...COMMON, ...EXITS });
+    });
+
+    it('tiny4.frag.opsem', () => {
+        expect(cards(FRAG4, mm4)).toEqual({ While: '316x368', ...COMMON, For: '320.5x452', ...EXITS });
+    });
+});
+
+// ── the card of a frame: done under the list, no crossings, labels on their arcs (P-2026-12-14-0015) ──
+//
+// Measured on `place` with labels of CHAR_W a character; the probe measures the same on the rendered SVG. The geometry
+// here is the bench's own (dense samples, orientation tests), not the module's, so it does not grade itself.
+
+describe('place: the card of a frame of tiny2, tiny3 and tiny4', () => {
+    type P = { x: number; y: number };
+    type B = { x: number; y: number; w: number; h: number };
+    const frames = (text: string, m: typeof mm) => {
+        const b = opsemFragmentsOf(text, m);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments.filter(f => f.frame).map(f => {
+            const lay = fragmentLayout(f);
+            return { f, lay, placed: place(lay.input) };
+        });
+    };
+    const ALL = [
+        { name: 'tiny2', cards: () => frames(FRAG, mm) },
+        { name: 'tiny3', cards: () => frames(FRAG3, mm3) },
+        { name: 'tiny4', cards: () => frames(FRAG4, mm4) },
+    ];
+    // Every point of a polyline, one pixel apart.
+    const dense = (pts: readonly P[]): P[] => {
+        const out: P[] = pts.length ? [pts[0]] : [];
+        for (let i = 0; i + 1 < pts.length; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+            for (let k = 1; k <= n; k++) out.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+        }
+        return out;
+    };
+    const inside = (q: P, b: B): boolean => Math.abs(q.x - b.x) < b.w / 2 && Math.abs(q.y - b.y) < b.h / 2;
+    const dist = (b: B, pts: readonly P[]): number =>
+        Math.min(...dense(pts).map(q => Math.hypot(Math.max(Math.abs(q.x - b.x) - b.w / 2, 0), Math.max(Math.abs(q.y - b.y) - b.h / 2, 0))));
+    const cross = (a: P, b: P, c: P, d: P): boolean => {
+        const o = (p: P, q: P, r: P) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+        return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    const blocksOf = (lay: FragmentLayout) => new Set(lay.input.nodes.flatMap(n => (n.parent !== undefined ? [n.parent] : [])));
+
+    for (const { name, cards } of ALL) {
+        it(`${name}: every frame card has done and a list block, done under the list frame`, () => {
+            const cs = cards();
+            expect(cs.map(c => c.f.cls)).toEqual(['Program']);
+            for (const { lay, placed } of cs) {
+                const done = placed.nodes.get('done')!;
+                const blocks = [...blocksOf(lay)].map(k => placed.nodes.get(k)!);
+                expect(blocks.length).toBe(1);
+                for (const b of blocks) expect(done.y - done.h / 2).toBeGreaterThan(b.y + b.h / 2);
+            }
+        });
+
+        it(`${name}: no wiring arc meets a node box other than its source and target`, () => {
+            for (const { lay, placed } of cards()) {
+                const blocks = blocksOf(lay);
+                const wirings = placed.edges.filter(e => e.data?.kind === 'attr');
+                expect(wirings.length).toBe(2);
+                for (const e of wirings) {
+                    const ends = new Set([lay.input.edges.find(x => x.key === e.key)!.from, lay.input.edges.find(x => x.key === e.key)!.to]);
+                    for (const [k, n] of placed.nodes) {
+                        if (blocks.has(k) || ends.has(k)) continue;
+                        expect(dense(e.points).some(q => inside(q, n)), `${e.key} meets ${k}`).toBe(false);
+                    }
+                }
+            }
+        });
+
+        it(`${name}: no wiring arc crosses another arc`, () => {
+            for (const { placed } of cards()) {
+                for (const e of placed.edges.filter(x => x.data?.kind === 'attr')) {
+                    for (const o of placed.edges) {
+                        if (o === e) continue;
+                        for (let i = 0; i + 1 < e.points.length; i++) {
+                            for (let j = 0; j + 1 < o.points.length; j++) {
+                                expect(cross(e.points[i], e.points[i + 1], o.points[j], o.points[j + 1]), `${e.key} crosses ${o.key}`).toBe(false);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        it(`${name}: no two labels overlap`, () => {
+            for (const { placed } of cards()) {
+                const ls = placed.edges.filter(e => e.label).map(e => ({ key: e.key, b: e.label! }));
+                // P-2026-12-14-1805: the two numerals; was 4, with the two `final` labels of the wirings (R-OPS-52).
+                expect(ls.length).toBe(2);
+                for (const a of ls) for (const b of ls) {
+                    if (a === b) continue;
+                    const meet = Math.abs(a.b.x - b.b.x) < (a.b.w + b.b.w) / 2 && Math.abs(a.b.y - b.b.y) < (a.b.h + b.b.h) / 2;
+                    expect(meet, `${a.key} over ${b.key}`).toBe(false);
+                }
+            }
+        });
+
+        it(`${name}: each label within 12 px of its own arc, nearer to it than to any other arc`, () => {
+            for (const { placed } of cards()) {
+                for (const e of placed.edges.filter(x => x.label)) {
+                    const own = dist(e.label!, e.points);
+                    expect(own, `${e.key} ${e.lines[0]?.text}`).toBeLessThanOrEqual(12);
+                    for (const o of placed.edges) if (o !== e) expect(dist(e.label!, o.points), `${e.key} nearer ${o.key}`).toBeGreaterThan(own);
+                }
+            }
+        });
+    }
+});
+
+// ── The open arrowhead along the visible approach of the edge (P-2026-12-14-0950) ───────────────────────────────────
+//
+// The geometry here is the bench's own: the Catmull-Rom curve sampled densely, its arc length walked back from the
+// tip, the head's axis read back from the head's `d`. It does not reuse the module's sampling, so it does not grade
+// itself.
+
+describe('opsemArcHead: an open head along the chord of the last HEAD_LEN', () => {
+    type P = { x: number; y: number };
+    const deg = (r: number): number => r * 180 / Math.PI;
+    const angleDiff = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+    const bez = (c: readonly P[], s: number): P => {
+        const u = 1 - s;
+        return { x: u * u * u * c[0].x + 3 * u * u * s * c[1].x + 3 * u * s * s * c[2].x + s * s * s * c[3].x, y: u * u * u * c[0].y + 3 * u * u * s * c[1].y + 3 * u * s * s * c[2].y + s * s * s * c[3].y };
+    };
+    const catmull = (pts: readonly P[]): P[][] => {
+        const p = (i: number) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+        return pts.slice(0, -1).map((_, i) => {
+            const a = p(i - 1), b = p(i), c = p(i + 1), e = p(i + 2);
+            return [b, { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 }, { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 }, c];
+        });
+    };
+    /** The chord angle of the last `h` of a curve, by 2000 samples a segment. */
+    const chordAngle = (cubics: readonly (readonly P[])[], h: number): number => {
+        const dense: P[] = [cubics[0][0]];
+        for (const c of cubics) for (let k = 1; k <= 2000; k++) dense.push(bez(c, k / 2000));
+        const tip = dense[dense.length - 1];
+        let left = h;
+        for (let i = dense.length - 1; i > 0; i--) {
+            const len = Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
+            if (len >= left) {
+                const f = left / len;
+                const q = { x: dense[i].x + (dense[i - 1].x - dense[i].x) * f, y: dense[i].y + (dense[i - 1].y - dense[i].y) * f };
+                return deg(Math.atan2(tip.y - q.y, tip.x - q.x));
+            }
+            left -= len;
+        }
+        return deg(Math.atan2(tip.y - dense[0].y, tip.x - dense[0].x));
+    };
+    /** The head read back from its `d`: two wings and the tip, M w1 L tip L w2. */
+    const headOf = (d: string) => {
+        const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+        expect(n).toHaveLength(6);
+        const w1 = { x: n[0], y: n[1] }, tip = { x: n[2], y: n[3] }, w2 = { x: n[4], y: n[5] };
+        const mid = { x: (w1.x + w2.x) / 2, y: (w1.y + w2.y) / 2 };
+        return {
+            tip, axis: deg(Math.atan2(tip.y - mid.y, tip.x - mid.x)),
+            len: Math.hypot(tip.x - mid.x, tip.y - mid.y), half: Math.hypot(w1.x - w2.x, w1.y - w2.y) / 2,
+            bbox: { x0: Math.min(w1.x, tip.x, w2.x), y0: Math.min(w1.y, tip.y, w2.y), x1: Math.max(w1.x, tip.x, w2.x), y1: Math.max(w1.y, tip.y, w2.y) },
+        };
+    };
+    const allEdges = () => FIXTURES.flatMap(fx => {
+        const b = opsemFragmentsOf(fx.text, fx.mm);
+        if ('error' in b) throw new Error(b.error);
+        return b.frags.fragments.flatMap(f => {
+            const lay = fragmentLayout(f);
+            if (!lay.input) return [];
+            return place(lay.input).edges.filter(e => e.points.length >= 2).map(e => ({ where: `${fx.name} ${f.cls} ${e.key}`, e }));
+        });
+    });
+
+    it('on a straight edge the angle is the edge direction, and the tip is its end', () => {
+        const a = opsemArcHead([{ x: 0, y: 0 }, { x: 30, y: 40 }], false);
+        expect(a.angle).toBeCloseTo(deg(Math.atan2(40, 30)), 6);
+        expect(headOf(a.head.d).axis).toBeCloseTo(deg(Math.atan2(40, 30)), 1);
+        expect(a.tip).toEqual({ x: 30, y: 40 });
+        expect(Math.hypot(a.tip.x - a.from.x, a.tip.y - a.from.y)).toBeCloseTo(HEAD_LEN, 2);
+    });
+
+    it('a cubic that ends tangent to the horizontal but comes in from 45 degrees below: the chord of the last HEAD_LEN, not 0', () => {
+        const c = [{ x: 0, y: 30 }, { x: 10, y: 20 }, { x: 18, y: 0 }, { x: 22, y: 0 }] as const;
+        const a = opsemArcHeadOfCubics([c], false);
+        const want = chordAngle([c], HEAD_LEN);
+        expect(Math.abs(want)).toBeGreaterThan(15);
+        expect(angleDiff(a.angle, want)).toBeLessThan(0.5);
+        expect(angleDiff(headOf(a.head.d).axis, want)).toBeLessThan(0.5);
+        // The line runs along the same chord under the head: it ends straight from `from` to the tip.
+        expect(a.line.endsWith(' L 22 0')).toBe(true);
+    });
+
+    it('every arc of every card of tiny2, tiny3, tiny4: the head\'s axis within 3 degrees of the chord of the last HEAD_LEN', () => {
+        const edges = allEdges();
+        expect(edges.length).toBeGreaterThan(40);
+        let worst = 0;
+        for (const { where, e } of edges) {
+            const a = opsemArcHead(e.points, false);
+            const want = chordAngle(catmull(e.points), HEAD_LEN);
+            const got = headOf(a.head.d);
+            const diff = angleDiff(got.axis, want);
+            worst = Math.max(worst, diff);
+            expect(diff, where).toBeLessThan(3);
+            expect(Math.hypot(got.tip.x - e.points[e.points.length - 1].x, got.tip.y - e.points[e.points.length - 1].y), where).toBeLessThan(0.01);
+        }
+        expect(worst).toBeLessThan(3);
+    });
+
+    it('the head is open, two strokes and no fill, and takes the line class of its edge', () => {
+        for (const on of [false, true]) {
+            const a = opsemArcHead([{ x: 0, y: 0 }, { x: 20, y: 30 }, { x: 60, y: 30 }], on);
+            expect(a.head.fill).toBe('none');
+            expect(a.head.d).toMatch(/^M [-\d.]+ [-\d.]+ L [-\d.]+ [-\d.]+ L [-\d.]+ [-\d.]+$/);
+            expect(a.head.className.split(' ')).toEqual(expect.arrayContaining(['opsem-graph__line', 'opsem-graph__head']));
+        }
+        expect(opsemArcHead([{ x: 0, y: 0 }, { x: 9, y: 9 }], true).head.className).toContain('opsem-graph__head--on');
+    });
+
+    it('a highlighted head has the size of the normal one: HEAD_LEN by twice HEAD_HALF, same box', () => {
+        for (const { where, e } of allEdges()) {
+            const off = headOf(opsemArcHead(e.points, false).head.d);
+            const on = headOf(opsemArcHead(e.points, true).head.d);
+            expect(on.bbox, where).toEqual(off.bbox);
+            expect(off.len, where).toBeCloseTo(HEAD_LEN, 1);
+            expect(on.len, where).toBeCloseTo(HEAD_LEN, 1);
+            expect(on.half, where).toBeCloseTo(HEAD_HALF, 1);
+        }
+    });
+
+    it('every arc has a head, the line to the pill of a test included (P-2026-12-14-1330)', () => {
+        for (const kind of ['start', 'rule', 'attr', 'test', undefined] as const) expect(opsemArcHasHead(kind)).toBe(true);
+    });
+
+    it('an arc shorter than the head: the chord is the whole arc', () => {
+        const a = opsemArcHead([{ x: 0, y: 0 }, { x: 4, y: 3 }], false);
+        expect(a.from).toEqual({ x: 0, y: 0 });
+        expect(a.angle).toBeCloseTo(deg(Math.atan2(3, 4)), 6);
+        expect(a.line).toBe('M 0 0 L 4 3');
+    });
+});
+
+// ── P-2026-12-16-1112: create the fragments of a language in one step ───────
+
+describe('P-2026-12-16-1112: Create fragments (R-OPS-55..60)', () => {
+    const SEVEN = ['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue'];
+    const viewOf = (text: string, m: typeof mm = mm3) => {
+        const g = opsemFragmentsForView(text, m);
+        if ('error' in g) throw new Error(g.error);
+        return g;
+    };
+    const slotsOf = (fs: readonly OpsemFragment[]) => Object.fromEntries(fs.map(f => [f.cls,
+        f.nodes.filter(n => n.kind === 'sub' || n.kind === 'block' || n.kind === 'place').map(n => n.key).sort()]));
+    const createOp = (c: OpsemEditCtx) => opsemEditBarView(OPSEM_EDIT_IDLE, c).ops?.find(o => o.op === 'create-fragments');
+
+    it('an empty semantics: the view offers the candidates, Stmt first; a text with control offers none', () => {
+        const g = opsemFragmentsForView('', mm3);
+        if (!('error' in g)) throw new Error('drawn');
+        expect(g.scaffold?.candidates[0]).toBe('Stmt');
+        expect(g.scaffold?.candidates).toContain('Decl');
+        const bad = opsemFragmentsForView('control Stmt\ncontrol Stmt\n', mm3);
+        expect('error' in bad && bad.scaffold).toBeFalsy();
+    });
+
+    it('acceptance 2 and 5: with Stmt, one replacement writes control, start Program p and the seven fragments; seven cards with the slots of tiny3.frag.opsem; undone in one step', () => {
+        const p = opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!;
+        expect(p.plan).toEqual({
+            control: 'Stmt', start: { cls: 'Program', binder: 'p' },
+            fragments: SEVEN.map(cls => ({ cls, binder: cls === 'Block' ? 'b' : cls.charAt(0).toLowerCase() })),
+        });
+        expect(p.cls).toBe('Program');
+        const reps = okReps(opsemEditPatchStep(p)('', specOf('')));
+        expect(reps).toHaveLength(1);
+        const out = apply('', { ok: true, replacements: reps });
+        expect(out.startsWith('control Stmt\nstart Program p\n\n')).toBe(true);
+        for (const c of SEVEN) expect(out.split(`fragment ${c} `).length - 1, c).toBe(1);
+        const g = viewOf(out);
+        expect(g.frags.fragments.map(f => f.cls)).toEqual(SEVEN);
+        expect(g.unwired).toBeUndefined();
+        expect(g.noStart).toBeUndefined();
+        expect(slotsOf(g.frags.fragments)).toEqual(slotsOf(viewOf(FRAG3).frags.fragments));
+        expect(g.frags.fragments.every(f => opsemFragCardMode(f, g.cards.get(f.cls)).kind === 'editable')).toBe(true);
+        expect(g.cards.get('Assign')?.map(d => d.code)).toEqual(['fragment-no-step']);
+        // Undo: the one replacement, reversed, gives back the text before it.
+        const r = reps[0];
+        expect(out.slice(0, r.start) + '' + out.slice(r.start + r.text.length)).toBe('');
+        // Idempotent: on the new text the command is disabled, with its reason.
+        expect(opsemFragCreatePatch(specOf(out), mm3)).toBeNull();
+        expect(createOp(ctxOf(out, mm3))).toMatchObject({ disabled: true, title: 'Every control class and frame has a fragment or rules already' });
+    });
+
+    it('with control present: the bar creates every missing fragment at once and asks no class; the start too, with the binder of the frame', () => {
+        const text = 'control Stmt\n\nfragment Program q {\n  initial -> q.body\n  final(q.body) -> done\n}\n';
+        const c = { ...ctxOf(text, mm3), noStart: true };
+        expect(opsemEditBarView(OPSEM_EDIT_IDLE, c).message).toContain(OPSEM_EDIT_NO_START_TEXT);
+        const step = run(c, [act('create-fragments')]);
+        expect(step.state).toBe(OPSEM_EDIT_IDLE);
+        expect(step.patch).toEqual({ op: 'create-fragments', cls: 'While', plan: {
+            start: { cls: 'Program', binder: 'q' }, fragments: SEVEN.slice(1).map(cls => ({ cls, binder: cls === 'Block' ? 'b' : cls.charAt(0).toLowerCase() })),
+        } });
+        const out = applyPatch(text, step.patch);
+        expect(out.startsWith('control Stmt\nstart Program q\n')).toBe(true);
+        expect(opsemEditPatchInserts(step.patch!)).toBe(false);
+    });
+
+    it('R-OPS-58: one control and no start keeps the view, the idle bar says so; a second control or start still blanks it', () => {
+        const noStart = FRAG3.replace('start Program p\n', '');
+        const g = viewOf(noStart);
+        expect(g.noStart).toBe(true);
+        const bar = opsemEditBarView(OPSEM_EDIT_IDLE, { ...ctxOf(noStart, mm3), noStart: g.noStart });
+        expect(bar).toMatchObject({ tone: 'refusal', message: OPSEM_EDIT_NO_START_TEXT });
+        expect('error' in opsemFragmentsForView(FRAG3.replace('start Program p\n', 'start Program p\nstart Program p\n'), mm3)).toBe(true);
+        expect('error' in opsemFragmentsForView(noStart.replace('control Stmt\n', 'control Stmt\ncontrol Stmt\n'), mm3)).toBe(true);
+        expect(viewOf(FRAG3).noStart).toBeUndefined();
+    });
+
+    it('acceptance 4 (R-OPS-60): a class Skip with no slot under Stmt is named in the idle bar; tiny2.opsem names nothing; a class covered by an ancestor is not named', () => {
+        const ebnf = readFileSync(join(DIR3, 'tiny3.ebnf'), 'utf8');
+        const withSkip = inverseEbnf(ebnf
+            .replace('Continue  ::= "continue" ; (* extends Stmt *)', 'Continue  ::= "continue" ; (* extends Stmt *)\nSkip      ::= "skip" ; (* extends Stmt *)')
+            .replace('| Break | Continue ;', '| Break | Continue | Skip ;')).metamodel;
+        const g = viewOf(FRAG3, withSkip);
+        expect(g.unwired).toEqual(['Skip']);
+        const c = { ...ctxOf(FRAG3, withSkip), unwired: g.unwired };
+        expect(opsemEditBarView(OPSEM_EDIT_IDLE, c).message).toBe('Skip has no fragment yet: Add fragment');
+        expect(createOp(c)).toMatchObject({ disabled: false });
+        expect(opsemFragCreatePatch(c.spec!, withSkip)?.plan).toEqual({ fragments: [{ cls: 'Skip', binder: 's' }] });
+        // A semantics written wholly in rules names nothing.
+        expect(viewOf(SEMANTICS, mm).unwired).toBeUndefined();
+        // Skip under Break: the fragment of Break covers it, its rules are Skip's.
+        const underBreak = inverseEbnf(ebnf
+            .replace('Continue  ::= "continue" ; (* extends Stmt *)', 'Continue  ::= "continue" ; (* extends Stmt *)\nSkip      ::= "skip" ; (* extends Break *)')
+            .replace('| Break | Continue ;', '| Break | Continue | Skip ;')).metamodel;
+        const covered = viewOf(FRAG3, underBreak);
+        expect(covered.frags.fragments.find(f => f.cls === 'Skip')?.rules.length).toBeGreaterThan(0);
+        expect(covered.unwired).toBeUndefined();
+    }, 60_000);
+});
+
+// ── P-2026-12-16-1318: a fragment card lists everything that is left to complete ──
+
+describe('P-2026-12-16-1318: the to-complete list of a card under construction', () => {
+    const viewOf = (text: string) => {
+        const g = opsemFragmentsForView(text, mm3);
+        if ('error' in g) throw new Error(g.error);
+        return g;
+    };
+    const todoOf = (text: string): Record<string, string[]> => {
+        const g = viewOf(text);
+        return Object.fromEntries(g.frags.fragments.flatMap(f => {
+            const mode = opsemFragCardMode(f, g.cards.get(f.cls));
+            return mode.kind === 'editable' && mode.todo ? [[f.cls, mode.todo.map(t => t.text)]] : [];
+        }));
+    };
+    const created = apply('', opsemEditPatchStep(opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!)('', specOf('')));
+    const step = (text: string, r: (t: string, s: OpsemSpec) => OpsemPatchResult): string => apply(text, r(text, specOf(text)));
+
+    it('acceptance 2: after Create fragments with Stmt, each card lists initial, step, then its slots in class order', () => {
+        expect(todoOf(created)).toEqual({
+            Program: ['initial -> ...', 'final(p.body) -> ...'],
+            While: ['w -> ...', 'final(w.body) -> ...'],
+            If: ['i -> ...', 'final(i.then) -> ...', 'final(i.else) -> ...'],
+            Assign: ['a -> ...'],
+            Block: ['b -> ...', 'final(b.stmts) -> ...'],
+            Break: ['b -> ...'],
+            Continue: ['c -> ...'],
+        });
+        // The full message of each entry goes with it, for its title and accessible name.
+        const g = viewOf(created);
+        const program = g.frags.fragments.find(f => f.cls === 'Program')!;
+        const mode = opsemFragCardMode(program, g.cards.get('Program'));
+        expect(mode.kind === 'editable' && mode.todo?.map(t => t.message)).toEqual([
+            "the frame p of Program has no initial arc: write 'initial -> ...'",
+            "the slot p.body of Program has no wiring: write 'final(p.body) -> ...'",
+        ]);
+        // The Problems panel keeps the full messages, fragment-no-initial among them.
+        expect(lintOpsem(created, mm3).diagnostics.some(d => d.code === 'fragment-no-initial')).toBe(true);
+    });
+
+    it('acceptance 3: each entry goes when its card operation is applied, the list with the last one', () => {
+        let t = step(created, (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'));
+        expect(todoOf(t).While).toEqual(['final(w.body) -> ...']);
+        t = step(t, (x, s) => opsemPatchAddWiring(x, s, 'While', 'w.body', 'w'));
+        expect(todoOf(t).While).toBeUndefined();
+        const g = viewOf(t);
+        expect(opsemFragCardMode(g.frags.fragments.find(f => f.cls === 'While')!, g.cards.get('While'))).toEqual({ kind: 'editable' });
+        // The wiring before the initial arc: `initial -> p.body` with p.body unwired is a pass-through not read yet.
+        t = step(t, (x, s) => opsemPatchAddWiring(x, s, 'Program', 'p.body', 'done'));
+        expect(todoOf(t).Program).toEqual(['initial -> ...']);
+        t = step(t, (x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body'));
+        expect(todoOf(t).Program).toBeUndefined();
+    });
+
+    it('a card in error keeps its one error line and lists nothing; a complete semantics lists nothing', () => {
+        const bad = created.replace(/fragment While w \{\n\}/, 'fragment While w {\n  w -> w.nope\n}');
+        const g = viewOf(bad);
+        const mode = opsemFragCardMode(g.frags.fragments.find(f => f.cls === 'While')!, g.cards.get('While'));
+        expect(mode.kind).toBe('error');
+        expect('todo' in mode).toBe(false);
+        expect(todoOf(FRAG3)).toEqual({});
+    });
+});
+
+// ── P-2026-12-16-1437: an arc into a list slot not wired yet keeps the card editable ──
+
+describe('P-2026-12-16-1437: an arc into a list slot not wired yet', () => {
+    const SEVEN = ['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue'];
+    const viewOf = (text: string) => {
+        const g = opsemFragmentsForView(text, mm3);
+        if ('error' in g) throw new Error(g.error);
+        return g;
+    };
+    const cardOf = (text: string, cls: string) => {
+        const g = viewOf(text);
+        const f = g.frags.fragments.find(x => x.cls === cls)!;
+        return { f, mode: opsemFragCardMode(f, g.cards.get(cls)) };
+    };
+    const created = apply('', opsemEditPatchStep(opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!)('', specOf('')));
+    const step = (text: string, r: (t: string, s: OpsemSpec) => OpsemPatchResult): string => apply(text, r(text, specOf(text)));
+    const arcsOf = (f: OpsemFragment) => edgesOf(fragmentLayout(f)).filter(e => !e.startsWith('I → self'));
+
+    it('acceptance 1: `initial -> p.body` on Program and `b -> b.stmts` on Block leave the card editable, the arc to first, the wiring alone in the list', () => {
+        const p = cardOf(step(created, (x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body')), 'Program');
+        expect(p.mode).toMatchObject({ kind: 'editable', todo: [{ text: 'final(p.body) -> ...' }] });
+        expect(p.f.edges.map(e => e.to)).toEqual([{ k: 'place', feature: 'body', place: 'first' }]);
+        expect(arcsOf(p.f)).toEqual(['I → place:body:first [«non-empty»] rule']);
+        const b = cardOf(step(created, (x, s) => opsemPatchAddStep(x, s, 'Block', 'b.stmts')), 'Block');
+        expect(b.mode).toMatchObject({ kind: 'editable', todo: [{ text: 'final(b.stmts) -> ...' }] });
+        expect(b.f.edges.map(e => e.to)).toEqual([{ k: 'place', feature: 'stmts', place: 'first' }]);
+    });
+
+    const gone0 = (t: string, spec: OpsemSpec, at: OpsemPatchAddress): string => apply(t, opsemPatchDelete(t, spec, at));
+
+    it('acceptance 2: the arc just written is selected, retargeted and deleted from the card', () => {
+        for (const [cls, write, to] of [
+            ['Program', (x: string, s: OpsemSpec) => opsemPatchAddInitial(x, s, 'Program', 'p.body'), 'done'],
+            ['Block', (x: string, s: OpsemSpec) => opsemPatchAddStep(x, s, 'Block', 'b.stmts'), 'b'],
+        ] as const) {
+            const t = step(created, write);
+            const spec = specOf(t);
+            const { f } = cardOf(t, cls);
+            const key = opsemFragKeyOf(spec, f, { fragment: cls, item: 0 });
+            expect(key, cls).not.toBeNull();
+            expect(opsemFragSelectable(f).edges).toContain(key);
+            const at = opsemFragAddress(spec, f, key!)!;
+            expect(at).toEqual({ fragment: cls, item: 0 });
+            const moved = apply(t, opsemPatchRetarget(t, spec, at, to));
+            expect(itemTexts(moved, cls)).toEqual([cls === 'Program' ? 'initial -> done' : 'b -> b']);
+            expect(cardOf(moved, cls).mode.kind, cls).toBe('editable');
+            expect(cardOf(gone0(t, spec, at), cls).mode.kind, cls).toBe('editable');
+            expect(itemTexts(gone0(t, spec, at), cls)).toEqual([]);
+        }
+    });
+
+    it('acceptance 3: tiny3 completed from its cards in the order of the To complete lists, no card read-only on the way, ends at tiny3.frag.opsem', () => {
+        const header = FRAG3.slice(FRAG3.indexOf('state Decl'), FRAG3.indexOf('fragment Program'));
+        let t = created.replace('start Program p\n', `start Program p\n\n${header}`);
+        const at = (cls: string, item: number, branch?: boolean): OpsemPatchAddress => ({ fragment: cls, item, ...(branch === undefined ? {} : { branch }) });
+        const ops: ((x: string, s: OpsemSpec) => OpsemPatchResult)[] = [
+            (x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body'),
+            (x, s) => opsemPatchAddWiring(x, s, 'Program', 'p.body', 'done'),
+            (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'),
+            (x, s) => opsemPatchStepToTest(x, s, at('While', 0), 'eval(w.cond)'),
+            (x, s) => opsemPatchRetarget(x, s, at('While', 0, false), 'final'),
+            (x, s) => opsemPatchAddWiring(x, s, 'While', 'w.body', 'w'),
+            (x, s) => opsemPatchAddStep(x, s, 'If', 'i.then'),
+            (x, s) => opsemPatchStepToTest(x, s, at('If', 0), 'eval(i.cond)'),
+            (x, s) => opsemPatchRetarget(x, s, at('If', 0, false), 'i.else'),
+            (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.then', 'final'),
+            (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.else', 'final'),
+            (x, s) => opsemPatchAddStep(x, s, 'Assign', 'final', undefined, 'a.target.[value] := eval(a.value)'),
+            (x, s) => opsemPatchAddStep(x, s, 'Block', 'b.stmts'),
+            (x, s) => opsemPatchAddWiring(x, s, 'Block', 'b.stmts', 'final'),
+            (x, s) => opsemPatchAddStep(x, s, 'Break', 'final'),
+            (x, s) => opsemPatchRaise(x, s, at('Break', 0), 'break'),
+            (x, s) => opsemPatchAddStep(x, s, 'Continue', 'final'),
+            (x, s) => opsemPatchRaise(x, s, at('Continue', 0), 'continue'),
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'break', 'w.body', 'final'),
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'continue', 'w.body', 'w'),
+        ];
+        ops.forEach((op, n) => {
+            t = step(t, op);
+            const g = viewOf(t);
+            const modes = g.frags.fragments.map(f => [f.cls, opsemFragCardMode(f, g.cards.get(f.cls)).kind]);
+            expect(modes, `after op ${n}`).toEqual(SEVEN.map(c => [c, 'editable']));
+        });
+        expect(lintOpsem(t, mm3).diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        // The fixture with its fragments in metamodel order and the binder of Block as Create fragments writes it.
+        const frag = (cls: string) => FRAG3.slice(FRAG3.indexOf(`fragment ${cls} `)).replace(/\n\}\n[\s\S]*$/, '\n}\n');
+        const expected = FRAG3.slice(0, FRAG3.indexOf('fragment Program')) + SEVEN.map(c => (c === 'Block' ? frag(c).replace(/\bk\b/g, 'b') : frag(c))).join('\n');
+        const strip = (f: OpsemFragment) => ({
+            cls: f.cls, binder: f.binder, nodes: f.nodes,
+            edges: f.edges.map(({ span: _s, ...e }) => e), links: f.links.map(({ span: _s, via: _v, ...l }) => l),
+            rules: f.rules.map(r => r.rule), unsupported: f.unsupported,
+        });
+        expect(viewOf(t).frags.fragments.map(strip)).toEqual(viewOf(expected).frags.fragments.map(strip));
+        expect(viewOf(t).cards.size).toBe(0);
+    });
+});
+
+// ── P-2026-12-16-1457: a step to final before any slot is wired ──
+
+describe('P-2026-12-16-1457: every first edit after Create fragments keeps every card editable', () => {
+    const created = apply('', opsemEditPatchStep(opsemFragCreatePatch(specOf(''), mm3, 'Stmt')!)('', specOf('')));
+    const modesOf = (text: string): [string, string][] => {
+        const g = opsemFragmentsForView(text, mm3);
+        if ('error' in g) throw new Error(g.error);
+        return g.frags.fragments.map(f => [f.cls, opsemFragCardMode(f, g.cards.get(f.cls)).kind]);
+    };
+    /** Every pick the edit bar offers on the fresh text: each selectable part of each card, each enabled op, each target. */
+    const firstEdits = (): { what: string; patch: OpsemEditPatch }[] => {
+        const ctx = ctxOf(created, mm3);
+        const out: { what: string; patch: OpsemEditPatch }[] = [];
+        for (const f of ctx.fragments) {
+            for (const k of opsemFragSelectable(f, ctx.spec!).nodes) {
+                const selected = run(ctx, [click(f.cls, k)]).state;
+                for (const o of opsemEditBarView(selected, ctx).ops ?? []) {
+                    if (o.disabled) continue;
+                    const picking = run(ctx, [act(o.op)], selected).state;
+                    const cands = opsemFragCandidates(ctx.frags!, f, mm3);
+                    for (const t of [...cands.targets.map(c => c.target), ...cands.other]) {
+                        const p = run(ctx, [{ t: 'target', target: t }], picking).patch;
+                        if (p) out.push({ what: `${f.cls} ${k} ${o.op} ${t}`, patch: p });
+                    }
+                }
+            }
+        }
+        return out;
+    };
+
+    it('acceptance 1: each single operation of the bar, alone on the fresh text, leaves no card in error or unsupported', () => {
+        const edits = firstEdits();
+        // The enumeration reaches the edits the prompt names.
+        for (const w of ['Assign self add-step final', 'Break self add-step final', 'If sub:then wire final', 'Program I start p.body', 'Block self add-step b.stmts']) {
+            expect(edits.map(e => e.what), w).toContain(w);
+        }
+        const bad = edits.flatMap(e => {
+            const ms = modesOf(applyPatch(created, e.patch)).filter(([, m]) => m !== 'editable');
+            return ms.length > 0 ? [`${e.what}: ${ms.map(([c, m]) => `${c} ${m}`).join(', ')}`] : [];
+        });
+        // The exceptions, each with its reason: a list slot wired to itself, `final(x.f) -> x.f`, leaves its empty list
+        // passing through to a list, the case R-OPS-63 keeps not read; the other cards stay editable.
+        expect(bad).toEqual([
+            'Program block:body wire p.body: Program error', 'Program place:body:first wire p.body: Program error',
+            'Block block:stmts wire b.stmts: Block error', 'Block place:stmts:first wire b.stmts: Block error',
+        ]);
+        for (const [cls, slot] of [['Program', 'p.body'], ['Block', 'b.stmts']] as const) {
+            const t = apply(created, opsemPatchAddWiring(created, specOf(created), cls, slot, slot));
+            const g = opsemFragmentsForView(t, mm3);
+            if ('error' in g) throw new Error(g.error);
+            expect(g.frags.fragments.find(f => f.cls === cls)?.unsupported?.[0], cls).toBe(
+                `the empty ${slot} passes through to a target that is itself a list or none: not read yet`);
+        }
+    }, 120_000);
+
+    it('the second edits of the same trap: Raise on `b -> final` and `c -> final`, a test with a branch to final; every card stays editable', () => {
+        const at = (cls: string, item: number, branch?: boolean): OpsemPatchAddress => ({ fragment: cls, item, ...(branch === undefined ? {} : { branch }) });
+        const seqs: [string, ((x: string, s: OpsemSpec) => OpsemPatchResult)[]][] = [
+            ['b -> break', [(x, s) => opsemPatchAddStep(x, s, 'Break', 'final'), (x, s) => opsemPatchRaise(x, s, at('Break', 0), 'break')]],
+            ['c -> continue', [(x, s) => opsemPatchAddStep(x, s, 'Continue', 'final'), (x, s) => opsemPatchRaise(x, s, at('Continue', 0), 'continue')]],
+            ['w -> test, false to final', [
+                (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'), (x, s) => opsemPatchStepToTest(x, s, at('While', 0), 'eval(w.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('While', 0, false), 'final')]],
+            ['i -> test, both to final', [(x, s) => opsemPatchAddStep(x, s, 'If', 'final'), (x, s) => opsemPatchStepToTest(x, s, at('If', 0), 'eval(i.cond)')]],
+        ];
+        for (const [what, ops] of seqs) {
+            let t = created;
+            for (const op of ops) {
+                t = apply(t, op(t, specOf(t)));
+                expect(modesOf(t).filter(([, m]) => m !== 'editable'), what).toEqual([]);
+            }
+        }
+    });
+
+    it('acceptance 4: tiny3 completed in three orders of the cards, never a read-only card, the same text at the end', () => {
+        const header = FRAG3.slice(FRAG3.indexOf('state Decl'), FRAG3.indexOf('fragment Program'));
+        const at = (cls: string, item: number, branch?: boolean): OpsemPatchAddress => ({ fragment: cls, item, ...(branch === undefined ? {} : { branch }) });
+        type Op = (x: string, s: OpsemSpec) => OpsemPatchResult;
+        const card: Record<string, Op[]> = {
+            Program: [(x, s) => opsemPatchAddInitial(x, s, 'Program', 'p.body'), (x, s) => opsemPatchAddWiring(x, s, 'Program', 'p.body', 'done')],
+            While: [
+                (x, s) => opsemPatchAddStep(x, s, 'While', 'w.body'), (x, s) => opsemPatchStepToTest(x, s, at('While', 0), 'eval(w.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('While', 0, false), 'final'), (x, s) => opsemPatchAddWiring(x, s, 'While', 'w.body', 'w'),
+            ],
+            If: [
+                (x, s) => opsemPatchAddStep(x, s, 'If', 'i.then'), (x, s) => opsemPatchStepToTest(x, s, at('If', 0), 'eval(i.cond)'),
+                (x, s) => opsemPatchRetarget(x, s, at('If', 0, false), 'i.else'),
+                (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.then', 'final'), (x, s) => opsemPatchAddWiring(x, s, 'If', 'i.else', 'final'),
+            ],
+            Assign: [(x, s) => opsemPatchAddStep(x, s, 'Assign', 'final', undefined, 'a.target.[value] := eval(a.value)')],
+            Block: [(x, s) => opsemPatchAddStep(x, s, 'Block', 'b.stmts'), (x, s) => opsemPatchAddWiring(x, s, 'Block', 'b.stmts', 'final')],
+            Break: [(x, s) => opsemPatchAddStep(x, s, 'Break', 'final'), (x, s) => opsemPatchRaise(x, s, at('Break', 0), 'break')],
+            Continue: [(x, s) => opsemPatchAddStep(x, s, 'Continue', 'final'), (x, s) => opsemPatchRaise(x, s, at('Continue', 0), 'continue')],
+        };
+        // The catches of While need the exits raised: they close every order.
+        const catches: Op[] = [
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'break', 'w.body', 'final'),
+            (x, s) => opsemPatchAddCatch(x, s, 'While', 'continue', 'w.body', 'w'),
+        ];
+        const SEVEN = ['Program', 'While', 'If', 'Assign', 'Block', 'Break', 'Continue'];
+        const orders = { listed: SEVEN, reversed: [...SEVEN].reverse(), leavesFirst: ['Assign', 'Break', 'Continue', 'Block', 'If', 'While', 'Program'] };
+        const ends = Object.entries(orders).map(([name, order]) => {
+            let t = created.replace('start Program p\n', `start Program p\n\n${header}`);
+            [...order.flatMap(c => card[c]), ...catches].forEach((op, n) => {
+                t = apply(t, op(t, specOf(t)));
+                expect(modesOf(t).filter(([, m]) => m !== 'editable'), `${name}, after op ${n}`).toEqual([]);
+            });
+            expect(lintOpsem(t, mm3).diagnostics.filter(d => d.severity === 'error'), name).toEqual([]);
+            return t;
+        });
+        expect(ends[1]).toBe(ends[0]);
+        expect(ends[2]).toBe(ends[0]);
+    }, 120_000);
+
+    it('acceptance 2: `a -> final` alone does not compile, and the diagnostics name the unwired slots', () => {
+        const t = apply(created, opsemPatchAddStep(created, specOf(created), 'Assign', 'final'));
+        expect(itemTexts(t, 'Assign')).toEqual(['a -> final']);
+        const ds = lintOpsem(t, mm3).diagnostics;
+        expect(ds.some(d => d.code === 'unknown-name')).toBe(false);
+        expect(ds.filter(d => d.code === 'fragment-unwired').map(d => d.todo)).toEqual([
+            'final(p.body) -> ...', 'final(w.body) -> ...', 'final(i.then) -> ...', 'final(i.else) -> ...', 'final(b.stmts) -> ...',
+        ]);
     });
 });

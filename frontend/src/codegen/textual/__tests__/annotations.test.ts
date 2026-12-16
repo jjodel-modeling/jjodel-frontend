@@ -298,13 +298,13 @@ describe('deriveConcreteGrammar with annotations', () => {
     it('gives the CoreSpec brief grammar', () => {
         const g = coreGrammar();
         expect(g.annotationIssues).toEqual([]);
-        expect(concreteGrammarEbnf(g)).toBe(CORE_EBNF);
+        expect(concreteGrammarEbnf(g, { explicit: true })).toBe(CORE_EBNF);
     });
 
     it('gives the ArbiterSpec brief grammar', () => {
         const g = arbiterGrammar();
         expect(g.annotationIssues).toEqual([]);
-        expect(concreteGrammarEbnf(g)).toBe(ARBITER_EBNF);
+        expect(concreteGrammarEbnf(g, { explicit: true })).toBe(ARBITER_EBNF);
     });
 
     it('both grammars pass the style check, LL(1) included', () => {

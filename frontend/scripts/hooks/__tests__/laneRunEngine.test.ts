@@ -75,6 +75,8 @@ function lab(nvmrc = DECLARED): Lab {
         LANE_RUN_NVMRC: join(root, '.nvmrc'),
         FAKE_STATE: state,
         FAKE_SESSION: SESSION,
+        // RC-57: start defers above a load of 20; the real load never defers a test lab.
+        LANE_RUN_LOADAVG: '0',
     };
     return { root, home, worktree, state, bin, nvm, brew, lane: join(home, '.jjodel-lanes', ID), env };
 }

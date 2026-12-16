@@ -132,7 +132,7 @@ export function lintOpsem(text: string, mm: TextMetamodel): { readonly spec: Ops
     // The fragment form becomes core before the check (P-2026-12-12-0200); a text without fragments passes as is.
     const sugar = desugarOpsem(parsed.spec, mm);
     if (sugar.diagnostics.length === 0) return { spec: parsed.spec, diagnostics: checkOpsem(sugar.spec, mm) };
-    return { spec: parsed.spec, diagnostics: sortDiagnostics([...sugar.diagnostics, ...checkOpsem(sugar.spec, mm)]) };
+    return { spec: parsed.spec, diagnostics: sortDiagnostics([...sugar.diagnostics, ...checkOpsem(sugar.spec, mm, sugar.pending)]) };
 }
 
 // ── printing ─────────────────────────────────────────────────────────────────
@@ -253,7 +253,7 @@ export function compileOpsem(source: string | OpsemSpec, mm: TextMetamodel, obje
     // The fragment form becomes core before the check (P-2026-12-12-0200); a spec without fragments passes as is.
     const sugar = desugarOpsem(spec, mm);
     spec = sugar.spec;
-    const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm)]);
+    const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm, sugar.pending)]);
     if (errorsIn(checked)) return { ok: false, free: [], diagnostics: checked };
     // Named exits left uncaught by this model (P-2026-12-12-1205): one error per instance, in place of the generic one.
     const uncaught = opsemUncaughtExits(sugar, mm, objects);

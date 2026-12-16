@@ -17,8 +17,18 @@ const FIXTURES = join(__dirname, '../../../model/opsem/__tests__/fixtures');
 const TINY2 = readFileSync(join(FIXTURES, 'tiny2', 'tiny2.ebnf'), 'utf8');
 const EXPR = readFileSync(join(FIXTURES, 'expr', 'expr.ebnf'), 'utf8');
 const EMPTY: TextMetamodel = { classes: [], enumerations: [] };
+/**
+ * The inverse of a text, computed once per file and copied on each call (P-2026-12-14-1858): its record search is the
+ * slow part of these tests, and they read the Tiny template and their edits many times over.
+ */
+const inverses = new Map<string, ReturnType<typeof inverseEbnf>>();
+const inverseOf = (text: string): ReturnType<typeof inverseEbnf> => {
+    let r = inverses.get(text);
+    if (!r) inverses.set(text, (r = inverseEbnf(text)));
+    return structuredClone(r);
+};
 const mm = (text: string): TextMetamodel => {
-    const inv = inverseEbnf(text);
+    const inv = inverseOf(text);
     expect(inv.issues.filter(i => i.code !== 'shape' && i.code !== 'roundtrip')).toEqual([]);
     return inv.metamodel;
 };
@@ -102,8 +112,7 @@ describe('ebnfDelta', () => {
 // P-2026-12-11-0030 (R-TXT-109, R-TXT-110, R-TXT-114): the lost and misassigned cases of
 // docs/discovery/discovery_2026-12-10_ebnf_delta_identity.md §2.2, with the evidence of the stored text.
 describe('ebnfDelta with rename anchors from the stored text', () => {
-    let tiny2Inv: ReturnType<typeof inverseEbnf> | undefined;
-    const inv = (text: string): ReturnType<typeof inverseEbnf> => (text === TINY2 ? (tiny2Inv ??= inverseEbnf(TINY2)) : inverseEbnf(text));
+    const inv = inverseOf;
     const anchored = (base: string, edited: string) => {
         const b = inv(base);
         const a = inv(edited);
@@ -182,6 +191,26 @@ describe('ebnfDelta with rename anchors from the stored text', () => {
         expect(d.renames).toEqual([{ element: 'class', from: 'Decl', to: 'Var' }]);
         expect(d.deleted.classes).toEqual([]);
         expect(d.sets.filter(s => s.prop === 'type').map(s => `${s.owner}.${s.feature}:${s.value}`)).toEqual(['Assign.target:Decl', 'VarRef.var:Decl']);
+    }, 60_000);
+
+    // R-TXT-126 (P-2026-12-15-1355): a defaulted feature stands at its non-terminal, so the rule's rename carries it.
+    const SHORT = TINY2.replace('{vars+=Decl}', '{Decl}');
+
+    it('a rule renamed in a text with {Decl} is two identity-preserving renames, the class and its defaulted feature', () => {
+        const d = anchored(SHORT, SHORT.replace(/\bDecl\b/g, 'Declaration'));
+        expect(sorted(d.renames.map(r => `${r.element} ${r.from}>${r.to}`))).toEqual(['class Decl>Declaration', 'feature Program.decls>declarations']);
+        expect(d.deleted).toEqual({ classes: [], enumerations: [], features: [] });
+        expect(d.lines).toEqual([]);
+        expect(d.sets).toEqual([]);
+    }, 60_000);
+
+    it('the defaulted feature keeps its identity where the structure alone ties (kills: no default occurrence)', () => {
+        const edited = SHORT.replace(/\bDecl\b/g, 'Declaration').replace('"program" name=NAME', '"program" name=NAME [main=Declaration]');
+        const d = anchored(SHORT, edited);
+        expect(d.renames).toContainEqual({ element: 'feature', from: 'Program.decls', to: 'declarations' });
+        expect(d.deleted.features).toEqual([]);
+        const plain = ebnfDelta(inv(SHORT).metamodel, inv(edited).metamodel);
+        expect(plain.deleted.features).toEqual(['Program.decls']);
     }, 60_000);
 
     it('a literal typed over is a rename of the literal; with no evidence it stays a deletion and an addition', () => {

@@ -21,7 +21,7 @@ import { PORT_CLIKE, PORT_IDS, PORT_MM, PORT_PASCAL, PORT_TEXT_CLIKE, PORT_TEXT_
 
 const errorsOf = (g: ConcreteGrammar): string[] => (g.annotationIssues ?? []).filter(i => i.level === 'error').map(i => `${i.where}: ${i.message}`);
 const checkErrors = (g: ConcreteGrammar): string[] => checkStyle(g).filter(f => f.level === 'error').map(f => `${f.rule} ${f.where}: ${f.message}`);
-const ebnfLine = (g: ConcreteGrammar, rule: string): string | undefined => concreteGrammarEbnf(g).split('\n').find(l => l.startsWith(`${rule} `))?.replace(/ +::=/, ' ::=');
+const ebnfLine = (g: ConcreteGrammar, rule: string): string | undefined => concreteGrammarEbnf(g, { explicit: true }).split('\n').find(l => l.startsWith(`${rule} `))?.replace(/ +::=/, ' ::=');
 
 describe('(1) the four shapes of the port line, and what they refuse', () => {
     it('C-like and Pascal/Ada: the record applies whole, and the style check holds', () => {

@@ -40,6 +40,8 @@ export interface DeltaEntry {
     readonly name: string;
     readonly from?: string;
     readonly detail?: string;
+    /** A feature renamed to the name the text gives it by default (R-TXT-127): the preview marks it `(derived)`. */
+    readonly derived?: boolean;
 }
 
 /** A rename that keeps identity: `from` is the element's name before the edit (`C`, `E`, `C.f`), `to` its new simple name. */

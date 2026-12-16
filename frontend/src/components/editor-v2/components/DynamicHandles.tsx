@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Handle, Position, useStore, useStoreApi, type Edge, type ReactFlowState } from '@xyflow/react';
 import { MAX_HANDLES_PER_SIDE, type Side } from '../utils/portDistribution';
-import { computeSideEndpoints, computeSidePositions } from '../utils/handlePosition';
+import { computeSideEndpoints, computeSidePositions, slotSwapsRevision } from '../utils/handlePosition';
 import { getShapeDescriptor } from '../viewpoint/ir/shapeRegistry';
 import type { ShapeForm } from '../viewpoint/ir/irTypes';
 
@@ -259,8 +259,9 @@ function DynamicHandles({ nodeId, shapeForm, barOrientation, barThickness }: Dyn
             map.set(side, computeSidePositions(computeSideEndpoints(edges, nodeId, side), nodePositions));
         }
         return map;
+        // slotSwapsRevision (P-2026-12-13-2327): a route-aware slot swap changes no handle id.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [edgeTopologyKey, nodeId]);
+    }, [edgeTopologyKey, nodeId, slotSwapsRevision()]);
 
     // --- Hover detection on parent .mm-node element ---
     useEffect(() => {

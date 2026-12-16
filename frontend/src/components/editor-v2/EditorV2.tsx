@@ -51,7 +51,8 @@ import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { useHistory } from './hooks/useHistory';
 import { useAlignment } from './hooks/useAlignment';
 import { useAutoAnchor, computeAnchorsWithHysteresis, getNodeRect, computeGeometricAnchorsForAllEdges } from './hooks/useAutoAnchor';
-import { computeLaneShifts, laneEdgesFromLayout, setLaneShifts } from './utils/edgeLanes';
+import { setLaneShifts } from './utils/edgeLanes';
+import { laneShiftsWithSlotSwaps } from './utils/routeSlotSwaps';
 import { reduceReLayout, countReferenceEdges, INITIAL_RELAYOUT_STATE, type ReLayoutState, type ReLayoutEvent } from './utils/reLayoutWatcher';
 import { shouldAutoLayoutOnOpen } from './utils/autoLayoutOnOpen';
 import { clientCentre } from './utils/canvasCentre';
@@ -127,7 +128,8 @@ import {
     setModelUri,
     reconcileJjomAfterUndoRedo,
 } from './sync/canvasToJjom';
-import { computeElkLayout, computeElkAutoLayout, setElkRoutes, measureOutsideLabels, labelPathSamples, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput, type ElkRoute } from './utils/elkLayout';
+import { computeElkLayout, computeElkAutoLayout, measureOutsideLabels, labelPathSamples, CLASS_VIEW_PROFILE, type ElkLayoutProfile, type ElkLabelInput } from './utils/elkLayout';
+import { planAutoLayoutEdges, applyAutoLayoutSides, isDerivedLayout } from './utils/autoLayoutEdges';
 import { computeContainedAutoLayout } from './utils/elkContainers';
 import { DERIVED_LAYOUT_KEY, DERIVED_ROLE_PREFIX } from './viewpoint/derive/notations';
 import { rafThrottle, cancelThrottle } from '../../utils/DragThrottle';
@@ -1520,8 +1522,10 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
     // Apply port distribution — assigns indexed handle IDs to edges.
     // All handles are pre-allocated in the DOM (pool pattern), so we can
     // assign the correct indexed handles immediately without waiting.
-    const applyDistribution = useCallback((edgeList: Edge[]): Edge[] => {
-        const currentNodes = getNodes();
+    // `nodeList` (optional): the nodes to distribute on, for a caller whose `setNodes` has not reached the store yet.
+    // Auto layout passes its placed nodes, so slots, swaps and lane shifts match the drawn positions (P-2026-12-14-0952).
+    const applyDistribution = useCallback((edgeList: Edge[], nodeList?: Node[]): Edge[] => {
+        const currentNodes = nodeList ?? getNodes();
         const nodeIds = currentNodes.map(n => n.id);
         const positions = buildNodePositions(currentNodes);
 
@@ -1592,7 +1596,11 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
         // 8px su 95 segmenti). Qui la geometria si ricostruisce con la stessa catena
         // che `UnifiedEdge` percorre — gli handle appena distribuiti, non quelli
         // dell'arco in ingresso — e i tratti d'approccio entrano come ostacoli fissi.
-        setLaneShifts(computeLaneShifts(laneEdgesFromLayout(
+        // A node the run hides keeps its box (P-2026-10-04-0935), so the lanes do not move with the events.
+        // The same boxes bound the lane shifts, so no shift moves a detour into a body (P-2026-12-11-1935).
+        const laneRects = currentNodes.filter(occupiesCanvas).map(n => getNodeRect(n)).filter(r => r.width > 0 && r.height > 0);
+        // Route-aware slot swaps (P-2026-12-13-2327) run between the lanes and the registry, at rest only.
+        setLaneShifts(laneShiftsWithSlotSwaps(
             edgeList.map(e => ({
                 id: e.id,
                 source: e.source,
@@ -1600,11 +1608,14 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 sourceHandle: edgeHandles.get(e.id)?.sourceHandle ?? e.sourceHandle,
                 targetHandle: edgeHandles.get(e.id)?.targetHandle ?? e.targetHandle,
                 type: e.type,
+                data: e.data,
             })),
             positions,
-            // A node the run hides keeps its box (P-2026-10-04-0935), so the lanes do not move with the events.
-            currentNodes.filter(occupiesCanvas).map(n => getNodeRect(n)).filter(r => r.width > 0 && r.height > 0),
-        )));
+            laneRects,
+            // The drawn inheritance trees are fixed lane occupants (P-2026-12-13-1345).
+            currentNodes.filter(occupiesCanvas).map(n => ({ id: n.id, type: n.type ?? '', rect: getNodeRect(n) })).filter(r => r.rect.width > 0 && r.rect.height > 0),
+            !currentNodes.some(n => n.dragging),
+        ));
 
         return edgeList.map(edge => {
             const distributed = edgeHandles.get(edge.id);
@@ -4601,40 +4612,11 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                 setTimeout(() => redraw(0), 0);
             }
 
-            // Routes for the edges the layout owns: not pinned (mirrors the recalc below), no manual waypoints.
-            const unpinned = currentEdges.filter(e => {
-                const d = e.data as { sourceAnchor?: AnchorConfig; targetAnchor?: AnchorConfig } | undefined;
-                return d?.sourceAnchor?.mode !== 'pinned' && d?.targetAnchor?.mode !== 'pinned';
-            });
-            const routed = new Map<string, ElkRoute>();
-            for (const e of unpinned) {
-                const r = result.routes.get(e.id);
-                const wps = (e.data as any)?.waypoints;
-                if (r && !(Array.isArray(wps) && wps.length > 0)) routed.set(e.id, r);
-            }
-            setElkRoutes(currentEdges.map(e => e.id), routed);
-            // Sides: from the route where there is one (Q5), else geometry on the final rects, as below.
+            // Edges (P-2026-12-13-2021, option A): ELK placed the nodes, the router draws every edge with sides from
+            // geometry on the final rects; a derived IR notation keeps ELK's routes and their sides (utils/autoLayoutEdges.ts).
             const placedRects = new Map(placed.map(n => [n.id, getNodeRect(n)]));
-            const geometric = computeGeometricAnchorsForAllEdges(unpinned.filter(e => !routed.has(e.id)), placedRects);
-            const unpinnedIds = new Set(unpinned.map(e => e.id));
-            setEdges(eds => applyDistribution(eds.map(edge => {
-                if (!unpinnedIds.has(edge.id)) return edge;
-                const route = routed.get(edge.id);
-                const a = route ? { sourceHandle: route.sourceSide, targetHandle: route.targetSide } : geometric.get(edge.id);
-                if (!a) return edge;
-                const sidesChanged = edge.sourceHandle?.split('-')[0] !== a.sourceHandle || edge.targetHandle?.split('-')[0] !== a.targetHandle;
-                return {
-                    ...edge,
-                    sourceHandle: `${a.sourceHandle}-0`,
-                    targetHandle: `${a.targetHandle}-0`,
-                    data: {
-                        ...edge.data,
-                        sourceAnchor: { mode: 'auto', side: a.sourceHandle } as AnchorConfig,
-                        targetAnchor: { mode: 'auto', side: a.targetHandle } as AnchorConfig,
-                        ...(sidesChanged ? { waypoints: [] } : {}),
-                    },
-                };
-            })));
+            const edgePlan = planAutoLayoutEdges(currentEdges, placedRects, result.routes, { derived: isDerivedLayout(stored) });
+            setEdges(eds => applyDistribution(applyAutoLayoutSides(eds, edgePlan), placed));
             requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
             return;
         }
@@ -4685,7 +4667,7 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     },
                 };
             });
-            return applyDistribution(recomputed);
+            return applyDistribution(recomputed, layoutedNodes);
         });
         requestAnimationFrame(() => fitView({ padding: paneFitPadding(), maxZoom: 1, duration: 300 }).then(() => ensureNodeInView(300)));
     }, [getNodes, getEdges, setNodes, setEdges, fitView, applyDistribution, modelid, ensureNodeInView]);

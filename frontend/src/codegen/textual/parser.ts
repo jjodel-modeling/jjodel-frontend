@@ -539,6 +539,22 @@ export function requiredPart(n: GrammarNode): boolean {
     return holds(n.item);
 }
 
+/**
+ * P-2026-12-13-1942 (R-TXT-119, slice 4): the lower bound a required part declares for its feature, read on the nodes
+ * `requiredPart` reads; 0 for any other node.
+ */
+function partLower(n: GrammarNode): number {
+    if (!requiredPart(n) || n.t !== 'opt') return 0;
+    const lower = (x: GrammarNode): number =>
+        x.t === 'seq' || x.t === 'block' ? Math.max(0, ...x.items.map(lower))
+            : x.t === 'star' ? (!x.where && x.feat === n.feat ? lower(x.item) : 0)
+            : (x.t === 'list' || x.t === 'assign') && x.feat === n.feat ? (x.bounds?.lower ?? 0) : 0;
+    return lower(n.item);
+}
+
+/** How many values a slot holds. */
+const valueCount = (v: unknown): number => (v === undefined ? 0 : Array.isArray(v) ? v.length : 1);
+
 /** The FIRST set and nullability of each node of `g`, memoised per node; a rule reached again while computing is taken as empty. */
 export function firstSetsOf(g: ConcreteGrammar): (n: GrammarNode) => First {
     const rules = new Map<string, ConcreteRule>(g.rules.map(r => [r.name, r]));
@@ -860,7 +876,23 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
     const classKeywords = new Set<GrammarNode>(g.rules.flatMap(r => (r.t === 'object' && r.body.t === 'seq' ? r.body.items.filter(x => x.t === 'kw' && x.src?.k === 'class') : [])));
 
     const record = (e: TextParseError): void => { errors.push(e); };
-    const owner = (): MutableObject | undefined => open[open.length - 1];
+    /**
+     * P-2026-12-13-1942 (R-TXT-119, slice 4): the required parts of each object already judged, read or reported missing.
+     * A part whose item may be empty (a repetition alone) is nullable for the LL(1) check and for the block, so a body that
+     * gives it no value never enters it; `unread` judges such parts once the body is read.
+     */
+    const judged = new Map<MutableObject, Set<GrammarNode>>();
+    const judge = (o: MutableObject, n: GrammarNode): void => { judged.set(o, (judged.get(o) ?? new Set()).add(n)); };
+    /** A required part whose feature received fewer values than its lower bound: the error of R-TXT-97, at the next token. */
+    const fewer = (n: GrammarNode, o: MutableObject): void => {
+        if (n.t !== 'opt' || valueCount(o.slots[n.feat]) >= partLower(n)) return;
+        record(errorAt(peek(), missingPart(n, o)));
+        recovered.add(o.id);
+    };
+    const unread = (items: readonly GrammarNode[], o: MutableObject): void => {
+        for (const x of items) if (first(x).nullable && !judged.get(o)?.has(x)) fewer(x, o);
+    };
+    const owner =(): MutableObject | undefined => open[open.length - 1];
 
     const store = (o: MutableObject, feat: string, op: string, v: unknown): void => {
         if (op === '+=') {
@@ -1201,7 +1233,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
             offer([...items.flatMap(x => itemsOf(x)), blockItem('close', n.empty.slice(opens))]);
         }
         if (n.empty.length && n.empty.every((s, k) => hit(peek(k), word(s)))) {
-            if (nullableAll) { for (const _ of n.empty) take('punctuation'); b.closed = true; return; }
+            if (nullableAll) { unread(items, o); for (const _ of n.empty) take('punctuation'); b.closed = true; return; }
             // P-2026-12-08-2216: an empty body where only required parts are mandatory misses them; it is read as empty.
             const mandatory = items.filter(x => !first(x).nullable);
             if (mandatory.every(requiredPart)) {
@@ -1321,7 +1353,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
             if (missing) {
                 record(errorAt(peek(), requiredPart(missing) ? missingPart(missing, o) : `expected ${either(describeMatchers(first(missing).set))}; found ${describeToken(peek())}`));
                 recovered.add(o.id);
-            }
+            } else unread(items, o);
             for (const _ of n.close) take('punctuation');
             b.closed = true;
         } finally {
@@ -1352,10 +1384,17 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
                     // P-2026-12-08-2216: a required part is read when it starts here; otherwise it is missing, an error
                     // that names the feature, and the rest of the object is read on.
                     if (here() && lineOk()) need(itemsOf(n.item), can(n.item));
-                    if (can(n.item) && lineOk()) { within('item', { feature: n.feat }, () => run(n.item, o)); return; }
+                    if (can(n.item) && lineOk()) {
+                        const before = errors.length;
+                        within('item', { feature: n.feat }, () => run(n.item, o));
+                        // P-2026-12-13-1942: a part whose item may be empty, read with fewer values than its lower bound
+                        // (one item of a 2..* repetition). Not a list: `vals []` of a 1..* list still reads clean.
+                        if (o) { judge(o, n); if (errors.length === before && first(n.item).nullable) fewer(n, o); }
+                        return;
+                    }
                     const message = missingPart(n, o);
                     record(errorAt(peek(), message));
-                    if (o) recovered.add(o.id);
+                    if (o) { recovered.add(o.id); judge(o, n); }
                     within('error', { message }, () => undefined);
                     return;
                 }
@@ -1418,7 +1457,7 @@ export function parseText(text: string, g: ConcreteGrammar, options: ParseOption
             case 'block':
                 if (!o) throw new Error('a block outside an object');
                 // C3b: an indented body left out is an empty one, and leaves no node, as the printer prints none.
-                if (indent && !hit(peek(), word(n.open[0])) && first(n).nullable) { if (here()) offer(itemsOf(n)); return; }
+                if (indent && !hit(peek(), word(n.open[0])) && first(n).nullable) { if (here()) offer(itemsOf(n)); unread(n.items, o); return; }
                 block(n, o);
                 return;
             case 'tok': case 'xref': case 'lit': throw new Error(`a ${n.t} node outside an assignment`);

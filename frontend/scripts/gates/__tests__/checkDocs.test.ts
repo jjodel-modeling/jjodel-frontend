@@ -47,7 +47,14 @@ interface Tree {
     prompts?: Record<string, string>;
     /** docs/harness/fronts.json; null: not written. */
     fronts?: string | null;
+    /** CLAUDE.md and docs/PROTOCOL.md; default: no block in CLAUDE.md, the block inside P9 (RC-69). */
+    claude?: string;
+    protocol?: string;
 }
+
+/** The two documents of Check A: the block lives in P9 alone. */
+const CLAUDE_MD_TEXT = '# claude\n\nThe entry format is in docs/PROTOCOL.md P9.\n';
+const PROTOCOL_P9 = (block = BLOCK): string => `# protocol\n\n## P8 — Smoke\n\nx\n\n## P9 — Prompt log\n\n\`\`\`\n${block}\`\`\`\n\n## P10 — Docs\n\ny\n`;
 
 const FRONTS_JSON = JSON.stringify({ v: 1, fronts: [{ slug: 'harness', title: 'Harness', exit: 'none', state: 'open', openedOn: '2026-10-10', milestone: 2 }] });
 
@@ -92,8 +99,8 @@ function run(tree: Tree, script: 'check-docs.ts' | 'rotate-log.ts', args: string
         }
         writeFileSync(join(gates, f), text);
     }
-    writeFileSync(join(dir, 'CLAUDE.md'), `# claude\n\n\`\`\`\n${BLOCK}\`\`\`\n`);
-    writeFileSync(join(dir, 'docs', 'PROTOCOL.md'), `# protocol\n\n\`\`\`\n${BLOCK}\`\`\`\n`);
+    writeFileSync(join(dir, 'CLAUDE.md'), tree.claude ?? CLAUDE_MD_TEXT);
+    writeFileSync(join(dir, 'docs', 'PROTOCOL.md'), tree.protocol ?? PROTOCOL_P9());
     writeFileSync(join(dir, 'docs', 'claude-code-log.md'), tree.active);
     writeFileSync(join(dir, 'docs', 'claude-code-log-archive.md'), tree.archive ?? '# Archive\n\n');
     for (const [lane, text] of Object.entries(tree.inboxes ?? {})) writeFileSync(join(dir, 'docs', 'log-inbox', `${lane}.md`), text);
@@ -116,7 +123,20 @@ const snapshot = (dir: string): string[] =>
 
 const GREEN_LOG = LOG_HEADER + task('2026-09-25') + task('2026-09-24');
 
+/** Check A holds when it passes on the default tree and fails, with exit 1, on `bad`. */
+const checkA = (bad: Partial<Tree>, m?: Mutation): boolean => {
+    const ok = run({ active: GREEN_LOG }, 'check-docs.ts', [], m);
+    const ko = run({ active: GREEN_LOG, ...bad }, 'check-docs.ts', [], m);
+    return ok.out.includes('PASS  Check A') && ko.status === 1 && ko.out.includes('FAIL  Check A');
+};
+
 const scenarios = {
+    /** RC-69: a copy of the block in CLAUDE.md that differs from P9 turns Check A red. */
+    blockCopyDiffersFails: (m?: Mutation) =>
+        checkA({ claude: `# claude\n\n\`\`\`\n${BLOCK.replace('summary', 'a summary')}\`\`\`\n` }, m),
+    /** RC-69: the block under another clause than P9 turns Check A red. */
+    blockOutsideP9Fails: (m?: Mutation) =>
+        checkA({ protocol: `# protocol\n\n## P8 — Smoke\n\n\`\`\`\n${BLOCK}\`\`\`\n\n## P9 — Prompt log\n\nx\n\n## P10 — Docs\n` }, m),
     /** Control 1: an inbox entry with Corregge absent and Causa with an annotation must turn Check B red. */
     inboxLintedByB: (m?: Mutation) => {
         const r = run(
@@ -223,6 +243,15 @@ describe('check-docs on a throwaway tree', { timeout: 60_000 }, () => {
         const r = run({ active: GREEN_LOG }, 'check-docs.ts');
         expect(r.status).toBe(0);
         expect(r.out).toContain('5/5 check(s) passed');
+    });
+
+    test('Check A: an identical copy in CLAUDE.md passes, a differing one fails; outside P9 fails; no block in PROTOCOL.md fails', () => {
+        const twin = run({ active: GREEN_LOG, claude: `# claude\n\n\`\`\`\n${BLOCK}\`\`\`\n` }, 'check-docs.ts');
+        expect(twin.out).toContain('PASS  Check A');
+        expect(twin.out).toContain('a byte-identical copy');
+        expect(scenarios.blockCopyDiffersFails()).toBe(true);
+        expect(scenarios.blockOutsideP9Fails()).toBe(true);
+        expect(checkA({ protocol: '# protocol\n\n## P9 — Prompt log\n\nno block\n' })).toBe(true);
     });
 
     test('control 1: an invalid inbox entry turns Check B red, naming the inbox file and the entry line', () => {
@@ -347,6 +376,21 @@ describe('rotate-log on a throwaway tree', { timeout: 60_000 }, () => {
 // scenario that proves nothing.
 
 const MUTANTS: Array<{ name: string; mutation: Mutation; scenario: keyof typeof scenarios }> = [
+    {
+        name: 'Check A ignores a copy in CLAUDE.md — killed by the differing-copy case',
+        mutation: { file: 'check-docs.ts', from: '    if (copies > 0) {', to: '    if (false) {' },
+        scenario: 'blockCopyDiffersFails',
+    },
+    {
+        name: 'Check A accepts any copy in CLAUDE.md — killed by the differing-copy case',
+        mutation: { file: 'check-docs.ts', from: '        if (a.error || !b.block || a.block !== b.block) {', to: '        if (a.error) {' },
+        scenario: 'blockCopyDiffersFails',
+    },
+    {
+        name: 'Check A does not bound the block to P9 — killed by the outside-P9 case',
+        mutation: { file: 'check-docs.ts', from: '        if (!inside) {', to: '        if (false) {' },
+        scenario: 'blockOutsideP9Fails',
+    },
     {
         name: 'check-docs reads no inbox — killed by control 1',
         mutation: { file: 'check-docs.ts', from: '    return listInboxes().map((i) => ({ ...i, text: read(i.path) }));', to: '    return [];' },

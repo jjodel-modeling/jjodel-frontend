@@ -2,12 +2,16 @@
  * lane-run.mjs: the chat's launcher for Claude Code lanes (P16, RC-20).
  *
  * Starts a lane from its committed prompt file, resumes it with a message, and
- * reports its state. It never pushes. What it keeps lives in
+ * reports its state. It pushes only from the worker of a green direct merge
+ * (RC-57, PUSH_POLICY), and, as RC-62 tried and RC-71 made permanent, from resolve
+ * of a direct merge whose one red gate was vitest, from the after-exit of a GO on a
+ * session merge and from the GO that closes a resolved merge (RC-70);
+ * never from inside a session and never --force. What it keeps lives in
  * ~/.jjodel-lanes/<Prompt-ID>/; it writes in a repo only where a command below
  * says so (merge, with --launch, moves the prompt it rendered into the tree and
  * commits it alone).
  *
- *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>]
+ *   start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>] [--wait <seconds>]
  *                runs `claude -p` in <worktree> with the prompt file on stdin
  *                (the path as given, absolute or relative to the caller's
  *                directory, then relative to the worktree; refused, naming both,
@@ -61,7 +65,58 @@
  *                IDs are the prompt's tokens the register has, and the
  *                `<SERIES>-<n>` tokens of its series. A CLI failure other than
  *                an ID not found refuses the start.
- *   resume <Prompt-ID> <message-file> | --text "<message>" | - [--effort <level>]
+ *                Load (RC-57): the command start, after its refusals and before
+ *                anything is written, defers with exit 4 and the one line
+ *                `deferred: load <x> above <limit>` on stderr when the 1-minute
+ *                load average is above 20 (--max-load <n> overrides; the env
+ *                LANE_RUN_LOADAVG stubs the reading); the same start can be
+ *                retried. Merges, chains and resumes are not gated by load.
+ *                Net of our own suite (RC-67): while a live suite of lane-run
+ *                holds the suite slot the limit is 90 (above one suite's ~63,
+ *                below two); otherwise it is the limit plus the share the last
+ *                suite still holds (its load at the end, at most 63, decayed
+ *                with the average's 60 s time constant, from
+ *                locks/suite.last.json). A deferral appends one line to
+ *                board/deferred-starts.jsonl (at, prompt, load, limit, reason,
+ *                slot, residual).
+ *                Go-ahead by default (RC-57): without --critical-zone-goahead,
+ *                a prompt whose DOVE names a CLAUDE.md 3.2 file and that
+ *                demands the Layer Impact Report gets its own Prompt-ID as the
+ *                RC-30 go-ahead, printed `goahead: <id> (...)` and written to
+ *                goahead.txt; DOVE naming one without the report prints
+ *                `goahead: none: ...`. Never for --auto (RC-36) or a merge
+ *                prompt; tier and effort read the explicit flag alone. resume
+ *                of a lane with no goahead.txt runs the same rule on its prompt.
+ *                Trunk lock (RC-62): when <worktree> has the trunk checked out
+ *                (alfonso-frontend-jjtl, the receiver of `merge --into`), start,
+ *                resume (GO included) and resume --fresh take the tree lock of
+ *                merge before they write anything, busy and --wait <seconds> as
+ *                merge; the launched run holds it and it reads released once
+ *                exit.txt is written (after-exit removes it). A lane in its own
+ *                worktree takes none. The start of a merge --launch does not
+ *                claim again: the merge hands it its lock. start (the CLI) and
+ *                merge print one `hooks: check failed (<state>)` line when `install-hooks
+ *                --check` fails; they do not refuse. launch sets
+ *                LANE_RUN_LOCK_HOLDER=<Prompt-ID> for every session and worker,
+ *                the identity the pre-commit hook reads.
+ *   install-hooks [--check]
+ *                installs, or with --check verifies (exit 1 unless ok), the RC-56
+ *                pre-commit hook in the hooks folder of the repository of the
+ *                current directory (`git rev-parse --git-path hooks`: the common
+ *                git dir, so every worktree; core.hooksPath honoured): a sh shim
+ *                `pre-commit` carrying the `jjodel-lane-lock pre-commit` marker,
+ *                and jjodel-pre-commit.mjs, a copy of hooks/git/pre-commit.mjs.
+ *                Idempotent; refused, naming the file, when a pre-commit hook
+ *                without the marker is there (it is never overwritten). The hook
+ *                refuses a commit in a tree whose lock is held by a live holder
+ *                unless LANE_RUN_LOCK_HOLDER (else the lane of JJODEL_LANE_LOG) is
+ *                the holder, with one line naming holder, since when and what to
+ *                do; `git commit --no-verify` is the human override. It fails
+ *                open (no node, a crash). Other hooks there are not touched.
+ *                Every lock wait and busy refusal, lane-run's and the hook's, is
+ *                one line of ~/.jjodel-lanes/board/lock-events.jsonl: at, tree,
+ *                holder, asker, kind (wait, refused, hook-refused), seconds.
+ *   resume <Prompt-ID> <message-file> | --text "<message>" | - [--effort <level>] [--wait <seconds>]
  *                `claude -p --resume <session id>` with the message on stdin, in
  *                the worktree recorded at start: a resume runs in the caller's
  *                directory otherwise (discovery report of P-2026-09-26-1640,
@@ -71,12 +126,43 @@
  *                session.txt or worktree.txt, and while a run is live. A lane
  *                started with --auto is resumed with the flags and environment
  *                of --auto (its auto.json), and without a go-ahead.
+ *                Phase 2 always fresh (RC-60, RC-52's option): when the latest run
+ *                exited 0 on `Outcome: hard-stop` and wrote a docs/discovery report
+ *                that is committed and clean at HEAD, resume starts a new session
+ *                (no --resume, the effective model of that run) whose input is the
+ *                prompt, the committed report and the message; runs.jsonl records a
+ *                `fresh` line. A GO (go) keeps the session.
  *   handoff <Prompt-ID>
- *                validates the six handoff sections after a context stop and seals
+ *                validates the seven handoff sections after a context stop and seals
  *                them against the session, prompt, authorization and working files.
- *   resume --fresh <Prompt-ID>
+ *                `## Read windows` (RC-60) holds one line per file the next session
+ *                needs, `- <path> lines <a>-<b>[, <c>-<d>] blob <git hash-object>`,
+ *                or one `none: <reason>`; a missing or malformed section, or a blob
+ *                that is not the file as it is, refuses the seal with the reason.
+ *   resume --fresh <Prompt-ID> [--wait <seconds>]
  *                starts a new session from the sealed handoff, retaining the old
- *                run, effective model, tier and effort. Refuses stale handoffs.
+ *                run, effective model, tier and effort. Refuses stale handoffs, and
+ *                a lane that already ran three fresh continuations (RC-60). Its
+ *                input tells the session to read the Read windows, not whole files.
+ *   after-exit <Prompt-ID>
+ *                run by the launch wrapper, not by hand (RC-60): when a run exits
+ *                and the lane folder holds ceiling-stop.json, the wrapper writes
+ *                after-exit.pending, then the exit code, then calls this. A run
+ *                stopped at its ceiling continues as resume --fresh would, sealing
+ *                an attributed handoff itself, trigger `after-exit` in runs.jsonl;
+ *                the fourth ceiling writes ceiling-blocked.json and status reads
+ *                `Outcome: blocked`; a refusal goes to continuation-refused.json and
+ *                the lane stays at its hard stop. Output in after-exit.log.
+ *                RC-67: a refused seal names each failed condition of six
+ *                (session, head, base, fresh, untracked, diff) with the values
+ *                compared, in the message and in `checks` of
+ *                continuation-refused.json. The lane's new files (untracked, not
+ *                ignored, regular, inside the worktree) do not refuse: path and
+ *                blob go to handoff-new.json, their content to handoff-new.diff,
+ *                the fresh input lists them; they are never staged. A symlink or
+ *                path leaving the tree, or an ignored file the Read windows
+ *                name, still fails `untracked` by name.
+ *                LANE_RUN_AFTER_EXIT=0 in the launching environment turns it off.
  *   objective link|accept|reopen|show <objective> ...
  *                explicit lineage and acceptance; see lane-objective.mjs for options.
  *                start also accepts --objective <ID> [--objective-kind discovery|implementation].
@@ -90,6 +176,43 @@
  *                the P9 entry, generated from git and result.json, to the one
  *                inbox the branch adds headings to (--front <name> when it
  *                writes several); refused on a blocked merge and on a second go.
+ *                A blocked merge whose commit stands and that holds resolved.txt
+ *                is closed all the same (P-2026-12-16-0100, amending RC-62): the
+ *                Status carries ` · resolved: <the line of resolved.txt>`, the
+ *                entry reads `Regressions: unknown.` and its Notes open with the
+ *                red gates and the resolution; after the closure commit go pushes
+ *                as resolve would (vitest the one red gate, never from a session,
+ *                no cap since RC-71), records the push as `go-resolved`, and
+ *                writes push.txt and result.json `push`; any other red prints
+ *                `push: none: ...`. Since RC-73 it pushes only when the closure
+ *                sits on the tip the merge left, the guard of go-direct below.
+ *                Without resolved.txt the refusal is unchanged.
+ *                After the closure of a direct merge whose gates were all green
+ *                (its own push went through, or failed and was resolved), go
+ *                pushes the receiving branch alone (RC-72): the plan of direct.json
+ *                (PUSH_POLICY refusals, --no-push), never from a session, and only
+ *                when the closure sits on the tip the worker left (the merge, or
+ *                its rotation commit), else `push: none: ...`; recorded as
+ *                `go-direct`, written to push.txt and result.json `closurePush`.
+ *                On a merge lane that ran as a session (merge.json of merge
+ *                --launch, else a prompt titled `# Prompt: merge X into Y` or `X
+ *                takes the trunk` with `Lane: full (merge`), go plans the push now
+ *                (pushPlan: the trunk and the merged branch, PUSH_POLICY refusals,
+ *                --no-push of the merge) into go-push.json and the wrapper hands
+ *                the exit to after-exit, which pushes once the run ended on
+ *                `Outcome: done`, after the closure commit, and writes push.txt
+ *                and push.json (RC-62). A refused GO plans nothing. Since RC-73
+ *                go plans it only when the tree still sits on the tip the session
+ *                left at its hard stop (exit-head.txt, the HEAD the launch wrapper
+ *                records at every exit), else one `push: none: ...` line names
+ *                the foreign tip and nothing is planned; a lane whose last run
+ *                predates RC-73 has no exit-head.txt and pushes as before, saying so.
+ *                Every push of go carries the merge's own commits and nothing else.
+ *                Push record (RC-62, permanent by RC-71): these paths and resolve's
+ *                append every push to ~/.jjodel-lanes/board/push-trial.json, a
+ *                log with no cap; an unreadable or unwritable record never blocks
+ *                the push, which adds a `record: not written` line. Inside a Claude
+ *                Code session they never push (RC-19).
  *   status <Prompt-ID> [--limit <minutes>]
  *                running, exited or blocked (running past the limit, 90 minutes
  *                by default); the exit code; the last `Outcome:` line of the
@@ -130,6 +253,13 @@
  *                file already exists: a resolution is written once. Then projects
  *                the lane's card (track, RC-44), which reads a resolved lane as a
  *                done one, and prints its `card:` line.
+ *                On a direct merge (direct.json) whose merge commit stands and
+ *                whose one red gate was vitest, it then pushes as the green path
+ *                would (pushAfterMerge on direct.json's plan: same refs, same
+ *                refusals for main, release and auto/ branches, the merge's
+ *                --no-push honoured), writes push.txt and result.json `push`, and
+ *                records the push (RC-62, RC-71); any other red gate pushes nothing and
+ *                prints `push: none: ...`.
  *   status <chain-id>
  *                a chain: state (running, done, stopped, lost when its
  *                supervisor died), position, lanes, the merge after, where it
@@ -143,8 +273,12 @@
  *                shell call ends near 180 s.
  *                --continue-on-ceiling, with one lane, opts into at most one fresh
  *                continuation. It requires a seal or an attributed current handoff
- *                with a matching binary diff and no untracked files. A generic stop
+ *                with a matching binary diff and no untracked file other than the
+ *                lane's new files (RC-67, as after-exit). A generic stop
  *                or an incomplete handoff never launches work. status is unchanged.
+ *                Since RC-60 the wrapper continues by itself (after-exit); a lane
+ *                whose after-exit.pending is younger than a fresh launch's wait
+ *                reads as running, so a wait returns after the continuation.
  *   probe <worktree> <probe.ts> --port <n> [--config <vite config>] [--id <Prompt-ID>]
  *                refused on port 3001 and on a port in use (lsof). Starts
  *                `npx vite --config <cfg> --port <n> --strictPort` in
@@ -157,6 +291,7 @@
  *                frontend/scripts/smoke/_tmp_lane_vite_<port>.config.ts, written
  *                when absent in the shape of the chat's _tmp_chat_vite configs.
  *   merge <branch> --into <trunk> [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
+ *                (--direct also takes [--rerun-max-load <n>] [--rerun-wait <minutes>], RC-61, and [--no-suite-cache], RC-63)
  *   merge --trunk-into <branch> [--from <trunk>] [--at <rev>] [--chat <id> [--chat-url <https url>]] [--launch [--governance-goahead]] [--effort <level>] [--wait <seconds>]
  *                run from the worktree of the side that receives the merge (the
  *                trunk; the branch for --trunk-into, RC-14).
@@ -178,8 +313,9 @@
  *                red gate too; a session's lock reads released once exit.txt is
  *                written. A lock whose owner pid is dead and whose lane, if any,
  *                is not running is stale: the next merge breaks it with a `lock:
- *                broke the stale lock` line naming whose it was. resolve, go, the
- *                read-only commands and start are never blocked by it. Measures the merge
+ *                broke the stale lock` line naming whose it was. resolve and the
+ *                read-only commands are never blocked by it; start, resume and go
+ *                are, in the trunk tree only (RC-62, see start). Measures the merge
  *                base, `git merge-tree` conflicts, the files changed on each side
  *                and on both, the governance files changed on the branch, the
  *                commits of each side, the prompt files the branch adds and their
@@ -202,14 +338,19 @@
  *                `by hand:` line: the cp, add, commit and start of that launch.
  *                --governance-goahead, Alfonso's yes (RC-26), lets --launch past a
  *                governance file changed on the branch and nothing else; the
- *                Findings and the commit body record it. Without --launch it
+ *                Findings and the commit body record it. Not needed (RC-57),
+ *                --launch and --direct alike, when every branch commit touching
+ *                a governance file names a Prompt-ID that a docs/decisions.md
+ *                row cites, the row's header reading `decided by Alfonso` or
+ *                `ratified by Alfonso` (rows read at both tips); printed
+ *                `governance: changed on the branch: ...; cited by <row> (RC-57)`. Without --launch it
  *                reaches only the commit of the `by hand:` line. With --chat the
  *                prompt's Request: starts with the chat's URL: --chat-url, else
  *                the newest docs/prompts/ file with that Chat: and an https://
  *                Request:, else the Claude-Session: trailer of the newest commit
  *                that added such a prompt; else `Request: none (…)` and a
  *                warning line. Never a reason to fail the merge.
- *   merge ... --direct [--launch]
+ *   merge ... --direct [--no-push] [--launch]
  *                the same measurement, and when every precondition holds (no
  *                conflict outside the union files, each union hunk a pure
  *                insertion, governance unchanged on the branch, no code file
@@ -240,6 +381,91 @@
  *                (launchctl kickstart -k, then up to 30 s for 4700/api to answer
  *                200) and records `board` in result.json: restarted, not-running-here,
  *                no-agent or failed; never a reason to fail the merge.
+ *                Against the receiving tip (RC-59): vitest passes when its red
+ *                files after the merge (a failed test or red at import) are
+ *                among the receiving tip's, measured before the merge and
+ *                before the incoming side's run replaces any entry; check:docs
+ *                when its `FAIL  Check <id>` ids are among the tip's (a red it
+ *                names no check for is red); result.json `reds` holds the
+ *                inherited and the new of both. Scope (RC-59): a merge whose
+ *                files (base..incoming tip) touch nothing under frontend/
+ *                outside frontend/scripts/ runs, before and after, only the
+ *                tracked frontend/scripts test files (no *.perf.test.ts):
+ *                result.json `scope: scripts`, else `full`; the other gates
+ *                are unchanged.
+ *                Rerun (RC-57): vitest the only red gate, its new red files run
+ *                alone once (same engine, same npm); each present, no failure,
+ *                not red at import, as many tests as expected turns the gate
+ *                green, the files in result.json `rerun`, the summary and the go
+ *                closure's Notes; otherwise the red stays.
+ *                Load-deferred rerun (RC-61): when the 1-minute load average at
+ *                the start or the end of the after-suite was above 20, the worker
+ *                first waits, still holding the RC-56 tree lock, for it to fall
+ *                to --rerun-max-load (8), reading it once a minute for at most
+ *                --rerun-wait minutes (20); a wait that runs out reruns nothing
+ *                and the merge stays blocked. RC-67: it waits holding the suite
+ *                slot and ends when the other load is gone: no lane gate (vitest,
+ *                tsc, vite build, by ps; LANE_RUN_GATE_COUNT stubs the count)
+ *                running, and the load minus the share the last suite still
+ *                holds at most --rerun-max-load. result.json `rerun` holds files,
+ *                deferred, maxLoad, waitMinutes, load (afterStart, afterEnd,
+ *                atRerun, last, residual), gates, waitedSeconds, lock, slot and
+ *                outcome (green, red, wait ran out); `load` the readings of the
+ *                before- and after-suite; `failures` each failing test of before,
+ *                after and rerun classed timeout or assertion, information only.
+ *                Suite slot (RC-67): one suite of lane-run at a time on this Mac.
+ *                The before-, incoming- and after-suites (either scope; the
+ *                scripts-scope suite measured at ~18 on its own), a fenced run
+ *                and a rerun of more than 5 files, or deferred by load, take
+ *                ~/.jjodel-lanes/locks/suite.slot (owner.json, the tree lock's
+ *                stale rule), after the RC-56 tree lock and never before it, and
+ *                its holder takes no tree lock: the two cannot deadlock. A taken
+ *                slot is polled every 15 s; the wait goes to result.json
+ *                `slot.waits` and board/lock-events.jsonl (kind suite-wait).
+ *                Suites a session runs through run-quiet do not take it.
+ *                Before-suite cache (RC-63): the key is a hash, from git objects
+ *                of the receiving tip, of every root entry and of docs/ minus
+ *                docs/prompts/, docs/claude-code-log.md, its archive and
+ *                docs/sessioni/, with the scope, the tree path and branch, the
+ *                day, node, vitest and the nuXmv binary, the vitest config blob
+ *                and the hash of the environment knobs tests read. A complete
+ *                record in ~/.jjodel-lanes/board/suite-cache/<key>.json replaces
+ *                the before-suite (copied as vitest-before.json); a miss runs it
+ *                and writes the record unless the load at its start or end was
+ *                above 20 (`not-written: load`). A tree that is not its commit
+ *                (or holds an ignored test file) runs live, `off: <reason>`. One
+ *                hit in 4 (in 10 after 20 agreeing checks; LANE_RUN_SUITE_CHECK_DRAW
+ *                =always|never fixes it) runs live anyway and appends to
+ *                checks.jsonl: agree, differ at load <= 20 (record deleted, one
+ *                warning line) or inconclusive; the live result is used. Records
+ *                older than 14 days go at write time. --no-suite-cache (with
+ *                --direct) forces a live run. result.json `before` holds cache,
+ *                key, written, load (start, end) and, on a hit, from, at, check.
+ *                RC-64: the after-suite of a direct merge, complete and at load
+ *                <= 20, writes a record under the merge commit's key whatever the
+ *                gate says (result.json `afterRecord`), with the rerun's files
+ *                green alone at load <= 20 folded in. docs/log-inbox is fenced:
+ *                keyed apart with its readers (SUITE_CACHE_FENCES), so a tip that
+ *                differs from a record only there is a partial hit that runs the
+ *                readers live (`before.cache: 'partial'`, `fenced`, `ran`; more
+ *                than 10 readers is a miss). Records are named by the base key.
+ *                Rotation (RC-57): every gate green, into the trunk, the merge
+ *                commit's docs/claude-code-log.md above 40 entries, the worker
+ *                runs `npm run log:rotate -- --fold --rotate --write` and commits
+ *                the log files alone (`docs: rotate the prompt log at merge`),
+ *                then check:addonly and check:docs on it; a refusal or a red
+ *                check undoes it, leaves the merge and is reported (result.json
+ *                `rotation`).
+ *                Push (RC-57): every gate green, the worker runs `git push origin
+ *                <b>` for the receiving branch and, into the trunk, the merged
+ *                branch, each through PUSH_POLICY (the trunk or a lane branch;
+ *                never main, master, release*, auto/*), decided in the foreground
+ *                (`push:` line) and written to push.txt: `pushed <b> <remote sha>`,
+ *                `skipped: --no-push`, `skipped: no remote origin`, `refused (exit
+ *                2): <reason>` (a branch outside the policy, or lane-run run inside
+ *                a Claude Code session: CLAUDECODE=1 or JJODEL_LANE_LOG), or
+ *                `failed (exit <n>): git push origin <b>: ...`, which turns the
+ *                outcome blocked, the merge left in place, never forced.
  *                A failed precondition falls back, saying why: the
  *                rendered prompt is launched with --launch, parked without.
  *   chain <worktree> <prompt-1> [<prompt-2> ...] [--merge-after [--into <trunk>]] [--limit <minutes>] [--chat <id>] [--tier heavy|light] [--no-draw "<reason>"] [--request <file>] [--effort <level>]
@@ -297,6 +523,31 @@
  *                FRONT_FROM whose `Front:` line is missing, unknown or closed
  *                (P13), before anything runs.
  *
+ *   cache-check <Prompt-ID> [--collect]
+ *                the sampling check of the discovery cache (P-2026-12-13-1856,
+ *                report docs/discovery/discovery_2026-12-13_discovery_cache.md
+ *                §6.5). start injects a third block, `## Findings in scope`,
+ *                when the worktree has docs/discovery/index/: the findings of
+ *                npm run findings, verified (reusable, every blob equal) or
+ *                stale, one of whose rests_on or depends_on paths the prompt's
+ *                DOVE or RIFERIMENTI names, as a path or as a directory that
+ *                contains it (P-2026-12-16-0100, amending RC-58): a sentence
+ *                that forbids (No, Not, Nothing, Never, Do not, without an
+ *                except) selects nothing, nor does a whole tree (a directory of
+ *                at most two segments, `docs/`, `frontend/src/`). The block is capped at
+ *                CACHE_CAP (4000) bytes, most recent reports first, what is left
+ *                out named in one line; start prints `findings: N injected, B
+ *                bytes[, M left out ...]` and runs.jsonl records `findings:
+ *                {injected, bytes, withheld}`. One start in
+ *                4 with verified findings is drawn (LANE_RUN_CACHE_DRAW=
+ *                always|never fixes it): the block is withheld and kept in
+ *                cache-check.json, pending; an undrawn start records it as
+ *                injected. cache-check sends the drawn lane the block with
+ *                the request of one `confirms|contradicts|unread: <id>` line
+ *                per finding; --collect, after its exit, records the answers
+ *                and appends one ticket per contradiction to
+ *                docs/log-inbox/harness.md of its worktree, not committed.
+ *                Phase 1 is never skipped (skip: never).
  *   ticket --front <slug> --priority high|medium|low --found <Prompt-ID> [--detail <path>] [--inbox <name>] --title "<one line>" --body-file <file>
  *                files a ticket (P-2026-10-11-1017): appends its block, in the
  *                P9 ticket format dated today, to docs/log-inbox/<inbox>.md of
@@ -329,8 +580,16 @@
  * tier from the prompt's header and DOVE and from the command, never from free
  * text (tierRule, below; heavy when in doubt), prints it, and writes it to
  * tier.txt; --tier heavy|light on start, merge --launch and chain overrides it,
- * light refused where the rule forces heavy. DOVE is the `## DOVE` section, or
+ * light refused where the rule forces heavy. A merge that falls back to a
+ * session runs heavy: RC-68 closed the RC-59 light-tier trial, not measured
+ * (0 draws, conflict merges start with `start`), and board/tier-trial.json is
+ * no longer written. DOVE is the `## DOVE` section, or
  * without one every paragraph that opens with `DOVE:` or `DOVE.` (bold or not).
+ * The tier rule reads the paths the DOVE writes, not those it mentions
+ * (doveWrites, P-2026-12-16-0100, amending RC-32): a sentence that opens on No,
+ * Not, Nothing, Never or Do not without an except/but/unless, or on Read without
+ * a write verb, writes nothing; any other sentence counts as a write (heavy when
+ * in doubt). The draw eligibility and the findings injection read doveTargets.
  * The draw (RC-45, P-2026-10-10-1757): a lane is eligible when the rule does not
  * force heavy, its Lane word is `fast`, its DOVE names a path outside docs/, and
  * the window is open (fewer than 40 lines in ~/.jjodel-lanes/rc45-draws.jsonl,
@@ -373,6 +632,20 @@
  * light model is otherwise env.JJODEL_LIGHT_MODEL of the worktree's
  * .claude/settings.json (AM-1), else LIGHT_MODEL, which a light start names in
  * one line; the requested model of a heavy run is that file's `model`.
+ * Compact profile (RC-65), off by default, one machine, not versioned:
+ * ~/.jjodel-lanes/compact.json holds `disableSynced` (synced plugin names,
+ * `lane` refused), passed as `--settings {"enabledPlugins":{"<name>@synced":
+ * false}}`, `batchReads` (boolean), one `--append-system-prompt` sentence, and
+ * `disableConnectors` (boolean, P-2026-12-16-0100), which adds
+ * `"disableClaudeAiConnectors": true` to the same --settings object (the only
+ * key there when disableSynced is empty); the lane's `compact` carries it only
+ * when true. Any other key makes the file invalid. All three apply
+ * on the four Claude launches. Sticky per lane: start (merge sessions
+ * included) takes the file's profile; resume, go, resume --fresh, after-exit
+ * and the fresh Phase 2 inherit the `compact` of the lane's last runs.jsonl
+ * line, none there meaning none now, so editing the file never changes a lane
+ * already started. Off always wins: a missing, unreadable or invalid file, or
+ * LANE_RUN_COMPACT=0, gives the original arguments, and that lane stays off.
  *
  * Plain ES module, nothing outside node:*, like the hooks beside it.
  * Exit codes: 0 done, 1 the launched session failed to start (a probe's
@@ -385,15 +658,16 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import {
-    accessSync, appendFileSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
+    accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
     readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { get as httpGet } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, loadavg, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRITICAL_FILES } from './hooks/critical-zone.mjs';
 import { measureFile, thresholds } from './hooks/context-ceiling.mjs';
+import { HOOK_MARK, REFUSED_EXIT, appendLockEvent, askerOf } from './hooks/git/pre-commit.mjs';
 import { laneObjective, linkLane, objectiveCommand, objectiveId, readObjective } from './lane-objective.mjs';
 import {
     FRONT_FROM, closeFrontMilestones, frontProblem, inFrontScope, isGoMessage, loadBoard, loadFronts, promptLink, promptWorktree, trackLane, trackingConfig, trackingDir,
@@ -427,6 +701,27 @@ const REPO = resolve(dirname(SELF), '..', '..');
 const TEMPLATES = join(dirname(SELF), 'lane-templates');
 const DEFAULT_TRUNK = 'alfonso-frontend-jjtl';
 const GOVERNANCE = ['CLAUDE.md', 'AGENTS.md', 'docs/PROTOCOL.md', '.claude/settings.json'];
+// RC-57: the branches a green direct merge pushes to origin, in one place. The trunk, or a lane
+// branch (one lowercase segment, no slash); never main, master, release*, auto/* (RC-37), whatever
+// the other two say. Anything else is refused with its reason in push.txt.
+const PUSH_POLICY = {
+    trunk: DEFAULT_TRUNK,
+    lane: /^[a-z0-9][a-z0-9._-]*$/,
+    never: [/^main$/, /^master$/, /^release/, /^auto\//],
+};
+// RC-57: start defers above this 1-minute load average (--max-load <n> overrides; LANE_RUN_LOADAVG stubs the reading).
+const MAX_LOAD = 20;
+// RC-61: a direct merge's vitest rerun deferred by load waits for the 1-minute load average to fall to
+// this (--rerun-max-load), for at most this many minutes (--rerun-wait), reading it once a poll
+// (LANE_RUN_RERUN_POLL_MS stubs the poll; LANE_RUN_LOADAVG the reading, `a,b,c` one value a reading).
+const LOAD_RERUN_MAX = 8;
+const LOAD_RERUN_WAIT = 20;
+const LOAD_RERUN_POLL_MS = 60000;
+// RC-61: vitest's own testTimeout when frontend/vitest.config.ts sets none.
+const VITEST_TIMEOUT_DEFAULT = 5000;
+// RC-57: a direct merge rotates the prompt log when the active log holds more entries than this (P9).
+const ROTATE_ABOVE = 40;
+const LOG_ENTRY = /^## (\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})? — /;
 const LISTED_MAX = 40;
 const SUBJECT_MAX = 72;
 const WAIT_MAX_S = 170;
@@ -452,12 +747,23 @@ function withCloseReminder(text) {
 
 // The detached run: claude with the input file on stdin, stdout appended to the
 // log, then its exit code written atomically, so status never reads half a file.
+// After the provider exits (RC-60): when the lane folder holds a ceiling record, the wrapper marks the
+// transition (after-exit.pending, read by wait), writes the exit code, and hands the lane to
+// `lane-run after-exit <id>`, which starts the sealed fresh continuation itself. No record, no node.
+// RC-73: before the exit code, the HEAD of the run's tree (its cwd) goes to exit-head.txt: the tip
+// a session left at its hard stop, which the GO of a session merge pushes over and nothing else.
 const WRAPPER =
-    'input="$1"; log="$2"; err="$3"; code="$4"; shift 4\n' +
+    'input="$1"; log="$2"; err="$3"; code="$4"; anode="$5"; aself="$6"; aid="$7"; shift 7\n' +
     'nohup "$@" < "$input" >> "$log" 2>> "$err"\n' +
-    'echo $? > "$code.tmp" && mv "$code.tmp" "$code"\n';
+    'rc=$?; dir=$(dirname "$code")\n' +
+    'if git rev-parse -q --verify HEAD > "$dir/exit-head.txt.tmp" 2>/dev/null; then mv "$dir/exit-head.txt.tmp" "$dir/exit-head.txt"; else rm -f "$dir/exit-head.txt.tmp"; fi\n' +
+    'after=; if [ -n "$aid" ] && { [ -f "$dir/ceiling-stop.json" ] || [ -f "$dir/go-push.json" ]; }; then after=1; : > "$dir/after-exit.pending"; fi\n' +
+    'echo $rc > "$code.tmp" && mv "$code.tmp" "$code"\n' +
+    'if [ -n "$after" ]; then "$anode" "$aself" after-exit "$aid" >> "$dir/after-exit.log" 2>&1; rm -f "$dir/after-exit.pending"; fi\n';
 
 class Refusal extends Error {}
+/** RC-57: a start deferred on load, exit 4, its one line printed bare; nothing was written, the same start can be retried. */
+class Deferred extends Refusal {}
 
 function refuse(message) {
     throw new Refusal(message);
@@ -471,7 +777,7 @@ const lanesRoot = () => process.env.JJODEL_LANES || join(homedir(), '.jjodel-lan
 // whose own node is not the engine re-execs under it once (LANE_RUN_ENGINE_HOP)
 // and hands it to every descendant in LANE_RUN_ENGINE, so a worker, a chain's
 // merge or a lane-run inside a session keeps it, override included.
-const ENGINE_COMMANDS = ['start', 'resume', 'handoff', 'go', 'merge', 'probe', 'direct-run', 'chain', 'chain-run'];
+const ENGINE_COMMANDS = ['start', 'resume', 'handoff', 'go', 'merge', 'probe', 'direct-run', 'chain', 'chain-run', 'after-exit'];
 // The workers print events only on stdout: no engine line.
 const ENGINE_WORKERS = ['direct-run', 'chain-run'];
 // What runs the children of this process: the running node until engineSetup settles it.
@@ -629,6 +935,7 @@ function laneFiles(id) {
         pid: join(dir, 'pid.txt'),
         started: join(dir, 'started.txt'),
         exit: join(dir, 'exit.txt'),
+        exitHead: join(dir, 'exit-head.txt'),
         goahead: join(dir, 'goahead.txt'),
         prompt: join(dir, 'prompt.txt'),
         tier: join(dir, 'tier.txt'),
@@ -734,6 +1041,7 @@ function closingInput(f, input, extra = '') {
 
 function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra = '') {
     if (existsSync(f.exit)) unlinkSync(f.exit);
+    if (existsSync(f.exitHead)) unlinkSync(f.exitHead);
     const stdin = closingInput(f, input, extra);
     keepInput(f, stdin);
     const env = { ...process.env, PATH: dirname(ENGINE.path) + delimiter + (process.env.PATH || '') };
@@ -741,6 +1049,8 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
     env.JJODEL_LANE_LOG = f.log;
     env.JJODEL_LANE_LOG_FROM = String(existsSync(f.log) ? statSync(f.log).size : 0);
     env.JJODEL_LANES_DIR = lanesRoot();
+    // RC-62: the Prompt-ID the pre-commit hook of the RC-56 lock knows the run by.
+    env.LANE_RUN_LOCK_HOLDER = basename(f.dir);
     if (goAhead) env.JJODEL_CRITICAL_ZONE_GOAHEAD = goAhead;
     else delete env.JJODEL_CRITICAL_ZONE_GOAHEAD;
     // An automatic lane (RC-36) runs without GitHub credentials: the variables go, and gh finds no hosts.yml.
@@ -749,7 +1059,9 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
         delete env.GITHUB_TOKEN;
         env.GH_CONFIG_DIR = auto.ghConfigDir;
     }
-    const child = spawn('/bin/sh', ['-c', WRAPPER, 'lane-run', stdin, f.log, f.err, f.exit, claude, ...args], {
+    // LANE_RUN_AFTER_EXIT=0 turns the automatic continuation off for this launch (RC-60).
+    const after = process.env.LANE_RUN_AFTER_EXIT === '0' ? ['', '', ''] : [ENGINE.path, SELF, basename(f.dir)];
+    const child = spawn('/bin/sh', ['-c', WRAPPER, 'lane-run', stdin, f.log, f.err, f.exit, ...after, claude, ...args], {
         cwd,
         env,
         detached: true,
@@ -758,6 +1070,7 @@ function launch(f, claude, cwd, input, args, goAhead = null, auto = null, extra 
     child.unref();
     writeFileSync(f.pid, String(child.pid) + '\n');
     writeFileSync(f.started, String(Date.now()) + '\n');
+    handSessionTree(basename(f.dir));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -793,6 +1106,50 @@ function goAheadOption(rest, id) {
     if (!v || !PROMPT_ID.test(v)) refuse('--critical-zone-goahead needs the Prompt-ID of this lane');
     if (id && v !== id) refuse('--critical-zone-goahead ' + v + ' is not the Prompt-ID of this lane (' + id + ')');
     return v;
+}
+
+/**
+ * RC-57: the go-ahead of RC-30 by default. A prompt whose DOVE names a file of CLAUDE.md 3.2 and
+ * that demands the Layer Impact Report gets its own Prompt-ID; null when DOVE names none. Never
+ * asked for an --auto lane (RC-36) or a merge prompt: the callers skip it.
+ */
+function defaultGoAhead(text, id) {
+    const { dove } = promptParts(text);
+    const named = SECTION_32_NAMES.find((n) => (dove || '').includes(n));
+    if (!named) return null;
+    if (!/Layer Impact Report/.test(text)) return { goAhead: null, line: 'goahead: none: DOVE names ' + named + ' but the prompt does not demand the Layer Impact Report' };
+    return { goAhead: id, line: 'goahead: ' + id + ' (DOVE names ' + named + ', the prompt demands the Layer Impact Report; RC-57)' };
+}
+
+/**
+ * RC-57, RC-67: the 1-minute load average start is admitted under; LANE_RUN_LOADAVG stubs the
+ * reading. Our own suite does not count against it: while a suite of lane-run holds the slot the
+ * limit is LOAD_CEILING, and after it the share the last suite left (suiteResidual) is added to
+ * --max-load (MAX_LOAD). A deferral is one line of board/deferred-starts.jsonl.
+ */
+function admitLoad(rest, id = null) {
+    const given = option(rest, '--max-load');
+    if (given !== null && !(Number(given) > 0)) refuse('--max-load takes a positive number: ' + given);
+    const base = given === null ? MAX_LOAD : Number(given);
+    const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
+    const load = stub !== '' ? Number(stub) : loadavg()[0];
+    if (!Number.isFinite(load)) return;
+    const holder = suiteSlotHolder();
+    const residual = holder ? 0 : suiteResidual();
+    const limit = holder ? Math.max(base, LOAD_CEILING) : Math.round((base + residual) * 100) / 100;
+    if (load <= limit) return;
+    const why = holder ? ' (the ceiling while the suite of ' + (holder.promptId || 'unknown') + ' holds the slot)' : residual > 0 ? ' (' + base + ' plus ' + residual + ' left by the last suite)' : '';
+    try {
+        mkdirSync(join(lanesRoot(), 'board'), { recursive: true });
+        appendFileSync(join(lanesRoot(), 'board', 'deferred-starts.jsonl'), JSON.stringify({
+            at: new Date().toISOString(), prompt: id, load: Math.round(load * 100) / 100, limit,
+            reason: holder ? 'ceiling, slot held' : residual > 0 ? 'above max-load plus residual' : 'above max-load',
+            slot: holder ? holder.promptId || 'unknown' : null, residual,
+        }) + '\n');
+    } catch {
+        // the record fails open: a deferral is never turned into another error
+    }
+    throw new Deferred('deferred: load ' + load.toFixed(2) + ' above ' + limit + why);
 }
 
 /** The auto.json of a lane started with --auto (RC-36), its gh-empty/ folder made sure of; null for any other lane. */
@@ -880,12 +1237,37 @@ function doveTargets(dove) {
         .filter((p) => !p.includes('_tmp_'));
 }
 
+// A sentence of DOVE that only forbids or only reads (P-2026-12-16-0100): it opens on «No» («No
+// edit to»), «Not», «Nothing», «Never» or «Do not», and carries no «except», «but» or
+// «unless» that could turn part of it into a write; or it opens on «Read» and names no write verb.
+const DOVE_FORBIDS = /^\W*(?:no|not|nothing|never|do not|don't)\b/i;
+const DOVE_EXCEPT = /\b(?:except|but|unless|apart from)\b/i;
+const DOVE_READS = /^\W*read(?:-only)?\b/i;
+const DOVE_WRITE_VERB = /\b(?:write|writes|edit|edits|change|changes|create|creates|add|adds|modify|modifies|update|updates|delete|deletes|move|moves|commit|commits)\b/i;
+
+/**
+ * The paths DOVE writes, not the ones it mentions (P-2026-12-16-0100): doveTargets minus a path
+ * named only in sentences that forbid or read it. A sentence the rule cannot tell counts as a
+ * write, so the reading stays heavy when in doubt.
+ */
+function doveWrites(dove) {
+    const sentences = dove.replace(/\s+/g, ' ').split(/(?<=[.;])\s+/);
+    const writes = new Set();
+    for (const s of sentences) {
+        const t = s.trim();
+        if ((DOVE_FORBIDS.test(t) && !DOVE_EXCEPT.test(t)) || (DOVE_READS.test(t) && !DOVE_WRITE_VERB.test(t))) continue;
+        for (const p of doveTargets(s)) writes.add(p);
+    }
+    return doveTargets(dove).filter((p) => writes.has(p));
+}
+
 /**
  * The rule of RC-32: the tier a prompt runs, whether the rule forces it, and
  * why, with the model and the effort of that tier (withRouting; chooseTier and
  * the draw may change the tier, and start computes the effort of the tier it
- * runs), from the header, DOVE and the command, never from free text. Forced
- * heavy: the critical-zone go-ahead, a merge session, the governance go-ahead,
+ * runs), from the header, DOVE and the command, never from free text. A merge
+ * session runs heavy (RC-68 closed the RC-59 light-tier trial). Forced
+ * heavy: the critical-zone go-ahead, the governance go-ahead,
  * a critical-zone name in the header or DOVE, a governance file in DOVE,
  * `Lane: full`, a discovery whose DOVE writes outside docs/. Light: `Lane: fast`
  * or `Lane: discovery` whose DOVE writes docs/ only. Heavy when in doubt.
@@ -893,11 +1275,12 @@ function doveTargets(dove) {
 function tierRule(text, ctx) {
     const { header, dove } = promptParts(text);
     const lane = (/^Lane:\s*([A-Za-z-]+)/m.exec(header) || [])[1] || '';
-    const targets = dove === null ? [] : doveTargets(dove);
+    const targets = dove === null ? [] : doveWrites(dove);
     const docsOnly = targets.length > 0 && targets.every((p) => p.startsWith('docs/'));
     const forced = (reason) => withRouting({ tier: 'heavy', forced: true, reason }, text, ctx);
     if (ctx.goahead) return forced('--critical-zone-goahead');
-    if (ctx.merge) return forced('a merge that falls back to a session');
+    // RC-68: the light-tier trial of RC-59 (3) is closed, not measured; a merge session runs heavy.
+    if (ctx.merge) return forced(MERGE_TIER_REASON);
     if (ctx.governanceGoahead) return forced('--governance-goahead');
     const cz = CRITICAL_NAMES.find((n) => header.includes(n) || (dove || '').includes(n));
     if (cz) return forced('names ' + cz);
@@ -1014,6 +1397,10 @@ function tierOption(rest) {
     if (v !== null && !TIERS.includes(v)) refuse('--tier takes heavy or light: ' + v);
     return v;
 }
+
+// RC-68 (amends RC-59 (3)): the light-tier trial of merge sessions is closed with 0 draws, conflict
+// merges start with `start`; a merge session runs heavy and board/tier-trial.json is never written.
+const MERGE_TIER_REASON = 'a merge session runs heavy (RC-68: the RC-59 light-tier trial closed, not measured)';
 
 // ── the tier draw (RC-45) ────────────────────────────────────────────────────
 
@@ -1258,7 +1645,79 @@ function completeRun(f) {
     return run;
 }
 
-function appendRun(f, run) {
+// Opt in per machine with <lanesRoot>/compact.json (RC-65). Only synced plugin
+// names and two booleans are accepted, never arbitrary settings or prompts.
+const COMPACT_KEYS = ['batchReads', 'disableConnectors', 'disableSynced'];
+
+/**
+ * A compact profile checked and normalised; throws on anything else. Null when it asks for nothing.
+ * `disableConnectors` (P-2026-12-16-0100) is recorded only when true, so a profile without it keeps
+ * the shape of before.
+ */
+function compactShape(profile) {
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('expected an object');
+    const { disableSynced = [], batchReads = false, disableConnectors = false } = profile;
+    if (typeof batchReads !== 'boolean' || typeof disableConnectors !== 'boolean' || !Array.isArray(disableSynced) || disableSynced.length > 64 ||
+        !disableSynced.every((x) => typeof x === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(x) && x !== 'lane') ||
+        Object.keys(profile).some((k) => !COMPACT_KEYS.includes(k))) {
+        throw new Error('expected disableSynced (plugin names excluding lane), batchReads (boolean) and/or disableConnectors (boolean)');
+    }
+    if (!disableSynced.length && !batchReads && !disableConnectors) return null;
+    return { disableSynced: [...new Set(disableSynced)], batchReads, ...(disableConnectors ? { disableConnectors: true } : {}) };
+}
+
+// The machine switch, read once per invocation: the profile of compact.json, or null when the
+// file is missing, unreadable or invalid, or LANE_RUN_COMPACT=0. Off always wins.
+let compactSwitch;
+function compactFile() {
+    if (compactSwitch !== undefined) return compactSwitch;
+    compactSwitch = null;
+    const file = join(lanesRoot(), 'compact.json');
+    if (process.env.LANE_RUN_COMPACT === '0' || !existsSync(file)) return null;
+    try {
+        compactSwitch = compactShape(JSON.parse(readFileSync(file, 'utf8')));
+    } catch (error) {
+        console.error('lane-run: ignoring ' + file + ': ' + error.message);
+    }
+    return compactSwitch;
+}
+
+/**
+ * The compact profile of one launch, resolved once and passed both to claudeFlags and to
+ * appendRun. Sticky per lane: `start` takes the file's profile; every other launch (resume,
+ * go, resume --fresh, after-exit, the fresh Phase 2) inherits the `compact` of the lane's
+ * last runs.jsonl line, none there meaning none now, and only while the switch is on.
+ */
+function laneCompact(f, how) {
+    const on = compactFile();
+    if (!on) return null;
+    if (how === 'start') return on;
+    const last = readRuns(f)?.last;
+    if (!last || last.compact === undefined || last.compact === null) return null;
+    try {
+        return compactShape(last.compact);
+    } catch (error) {
+        console.error('lane-run: ignoring the compact of the last run of ' + f.runs + ': ' + error.message);
+        return null;
+    }
+}
+
+function claudeFlags(profile) {
+    if (!profile) return FLAGS;
+    const flags = [...FLAGS];
+    const settings = {};
+    if (profile.disableSynced.length) settings.enabledPlugins = Object.fromEntries(profile.disableSynced.map((name) => [name + '@synced', false]));
+    // The claude.ai connectors block (report of P-2026-12-15-2345 §5): about 6.2k tokens re-sent by every call.
+    if (profile.disableConnectors) settings.disableClaudeAiConnectors = true;
+    if (Object.keys(settings).length) flags.push('--settings', JSON.stringify(settings));
+    if (profile.batchReads) {
+        flags.push('--append-system-prompt', 'Group independent searches and bounded reads in one turn. Reuse unchanged windows already in context. Keep dependent checks sequential and verify every required result.');
+    }
+    return flags;
+}
+
+function appendRun(f, run, profile = null) {
+    if (profile) run.compact = profile;
     appendFileSync(f.runs, JSON.stringify(run) + '\n');
 }
 
@@ -1407,20 +1866,246 @@ function logBlock(worktree, text) {
  * above INJECT_MAX characters the --full bodies of the log block are dropped.
  * Any CLI failure but an ID not found refuses the start.
  */
-async function injection(worktree, text) {
+async function injection(worktree, text, ctx = {}) {
     const d = await decisionsBlock(worktree, text);
     const l = logBlock(worktree, text);
-    let all = d.text + '\n' + l.head + l.full;
+    // The discovery cache (P-2026-12-13-1856): a third block, withheld from a lane drawn for the check.
+    const c = ctx.merge ? null : cacheBlock(worktree, text);
+    const drawn = Boolean(c && c.verified.length && cacheDraw());
+    let cacheText = c && !drawn ? c.text : '';
+    const tail = () => (cacheText ? '\n' + cacheText : '');
+    let all = d.text + '\n' + l.head + l.full + tail();
     let trimmed = false;
     if (all.length > INJECT_MAX && l.full) {
-        all = d.text + '\n' + l.head + '\n(the full text of the `Depends:` entries is dropped: the injection was above ' + INJECT_MAX + ' characters)\n';
+        all = d.text + '\n' + l.head + '\n(the full text of the `Depends:` entries is dropped: the injection was above ' + INJECT_MAX + ' characters)\n' + tail();
         trimmed = true;
     }
-    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed };
+    if (all.length > INJECT_MAX && cacheText && cacheText !== c.idsText) {
+        const head = all.slice(0, all.length - tail().length);
+        cacheText = c.idsText;
+        all = head + tail();
+        trimmed = true;
+    }
+    const cache = c ? { verified: c.verified, stale: c.stale, drawn, block: c.text } : null;
+    // P-2026-12-16-0100: what the findings block put in the input, and what its cap left out.
+    const findings = c ? { injected: cacheText ? c.injected : 0, bytes: Buffer.byteLength(cacheText), withheld: c.withheld.length } : null;
+    return { text: all, bytes: Buffer.byteLength(all), rows: d.rows, missing: d.missing, entries: l.entries, trimmed, cache, findings };
+}
+
+// ── the discovery cache (P-2026-12-13-1856) ──────────────────────────────────
+
+// Report docs/discovery/discovery_2026-12-13_discovery_cache.md §6: findings keyed by
+// blob sha in docs/discovery/index/, served as verified context, never a Phase 1 skip.
+const CACHE_HEADING = '## Findings in scope (injected by lane-run, discovery cache)';
+const CACHE_INDEX = join('docs', 'discovery', 'index');
+// One lane in CACHE_RATE with verified findings in scope runs blind, for the check (§6.5).
+const CACHE_RATE = 4;
+const CACHE_ID = /^P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+$/;
+const CACHE_CHECK_ASK = [
+    'Cache check (P-2026-12-13-1856, §6.5 of docs/discovery/discovery_2026-12-13_discovery_cache.md): your Phase 1',
+    'ran without the findings below, drawn one lane in ' + CACHE_RATE + '. For each finding, write one line, nothing',
+    'else on it: `confirms: <id>` when your Phase 1 read its window and agrees, `contradicts: <id> <one-line reason,',
+    'with the file:line of your report>` when it read the window and disagrees, `unread: <id>` when it did not read',
+    'the window. Change no file and commit nothing.',
+].join('\n');
+
+// P-2026-12-16-0100 (amends RC-58): the injected block's bytes, most recent reports first.
+const CACHE_CAP = 4000;
+const TREE_PATH = /(?:^|[\s`(\[])((?:frontend|docs|scripts|backend|\.claude)\/[A-Za-z0-9_./@-]*[A-Za-z0-9_/@-])/g;
+
+/** A section of a prompt by its `## ` heading, '' when it has none. */
+function promptSection(text, name) {
+    const lines = text.split('\n');
+    const s = lines.findIndex((l) => new RegExp('^## ' + name + '\\b').test(l));
+    if (s === -1) return '';
+    const e = lines.findIndex((l, i) => i > s && l.startsWith('## '));
+    return lines.slice(s + 1, e === -1 ? lines.length : e).join('\n');
+}
+
+/** A directory that names a whole tree, `docs/` or `frontend/src/`: two segments or fewer. */
+const wholeTree = (p) => p.endsWith('/') && p.split('/').filter(Boolean).length <= 2;
+
+/**
+ * The paths a prompt puts in scope of the findings (P-2026-12-16-0100, amends RC-58): the paths
+ * its DOVE and RIFERIMENTI name, as files or as directories that contain them; a path named only
+ * in a sentence that forbids (DOVE_FORBIDS) and a directory naming a whole tree do not select.
+ */
+function cachePaths(text) {
+    const dove = promptParts(text).dove || '';
+    const scope = dove + '\n' + promptSection(text, 'RIFERIMENTI');
+    const out = new Set();
+    for (const sentence of scope.replace(/\s+/g, ' ').split(/(?<=[.;])\s+/)) {
+        const t = sentence.trim();
+        if (DOVE_FORBIDS.test(t) && !DOVE_EXCEPT.test(t)) continue;
+        const named = [...doveTargets(t), ...[...t.matchAll(TREE_PATH)].map((m) => m[1])];
+        for (const p of named) if (!wholeTree(p)) out.add(p.replace(/[.,;:]+$/, ''));
+    }
+    return [...out];
+}
+
+const FINDING_ID = /^- (?:\*\*)?(P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+)/;
+
+/** The block with only the finding lines of `keep`, its section counts and `none` kept true. */
+function keepFindings(block, keep) {
+    const out = block.split('\n').filter((line) => {
+        const id = (FINDING_ID.exec(line) || [])[1];
+        return !id || keep.has(id);
+    });
+    // Recount each section and mark an emptied one.
+    for (let i = 0; i < out.length; i++) {
+        const m = /^### (Verified|Stale) \(\d+\)$/.exec(out[i]);
+        if (!m) continue;
+        let n = 0;
+        let j = i + 1;
+        while (j < out.length && !out[j].startsWith('### ') && !out[j].startsWith('not reusable')) {
+            if (FINDING_ID.test(out[j])) n++;
+            j++;
+        }
+        out[i] = '### ' + m[1] + ' (' + n + ')';
+        if (n === 0 && !out.slice(i + 1, j).some((l) => l === 'none')) out.splice(i + 2, 0, 'none');
+    }
+    return out.join('\n');
+}
+
+/**
+ * The cap of the block (P-2026-12-16-0100): the finding lines of the most recent reports first,
+ * while the block and the one line naming what was left out fit in CACHE_CAP bytes.
+ */
+function capFindings(block) {
+    const ids = block.split('\n').map((l) => (FINDING_ID.exec(l) || [])[1]).filter(Boolean);
+    if (Buffer.byteLength(block) <= CACHE_CAP) return { text: block, kept: ids, withheld: [], note: '' };
+    const order = [...ids].sort((a, b) => (a.split('#')[0] < b.split('#')[0] ? 1 : a.split('#')[0] > b.split('#')[0] ? -1 : ids.indexOf(a) - ids.indexOf(b)));
+    const render = (n) => {
+        const keep = new Set(order.slice(0, n));
+        const withheld = ids.filter((x) => !keep.has(x));
+        const note = withheld.length ? '\nleft out by the ' + CACHE_CAP + '-byte cap, older reports: ' + withheld.join(', ') + '\n' : '';
+        return { text: keepFindings(block, keep).replace(/\n*$/, '\n') + note, kept: ids.filter((x) => keep.has(x)), withheld, note };
+    };
+    let n = 0;
+    while (n < order.length && Buffer.byteLength(render(n + 1).text) <= CACHE_CAP) n++;
+    return render(n);
+}
+
+/** The findings block of a start: null when the worktree has no docs/discovery/index (the cache is not set up there). */
+function cacheBlock(worktree, text) {
+    if (!existsSync(join(worktree, CACHE_INDEX))) return null;
+    const paths = cachePaths(text);
+    if (!paths.length) {
+        const none = CACHE_HEADING + '\n\nnone: the prompt\'s DOVE and RIFERIMENTI name no path of the tree narrower than a whole tree\n';
+        return { text: none, idsText: none, verified: [], stale: [], injected: 0, withheld: [] };
+    }
+    const r = gateCli('findings-index.ts', ['--root', worktree, '--inject', '--json', '--paths', ...paths], worktree);
+    let j = null;
+    try {
+        j = r.status === 0 ? JSON.parse(r.out) : null;
+    } catch {
+        j = null;
+    }
+    if (!j || j.absent || typeof j.block !== 'string' || !Array.isArray(j.verified)) injectionFailed('npm run findings --inject exited ' + r.status, r.err || r.out);
+    const cap = capFindings(j.block);
+    const kept = new Set(cap.kept);
+    const idsText = cap.withheld.length ? keepFindings(j.idsBlock || j.block, kept).replace(/\n*$/, '\n') + cap.note : j.idsBlock || j.block;
+    return {
+        text: cap.text, idsText, verified: j.verified.filter((x) => kept.has(x)), stale: (j.stale || []).filter((x) => kept.has(x)),
+        injected: cap.kept.length, withheld: cap.withheld,
+    };
+}
+
+/** The draw of the check, one in CACHE_RATE; LANE_RUN_CACHE_DRAW=always|never fixes it (the tests). */
+function cacheDraw() {
+    const fixed = process.env.LANE_RUN_CACHE_DRAW;
+    if (fixed === 'always') return true;
+    if (fixed === 'never') return false;
+    return randomInt(CACHE_RATE) === 0;
+}
+
+const cacheCheckFile = (f) => join(f.dir, 'cache-check.json');
+
+/** The record of a start with verified findings in scope: drawn (the block withheld, pending) or injected. */
+function writeCacheCheck(f, id, cache) {
+    const record = {
+        promptId: id, at: ledgerTime(clock()), rate: '1/' + CACHE_RATE, drawn: cache.drawn, verified: cache.verified, stale: cache.stale,
+        status: cache.drawn ? 'pending' : 'injected', ...(cache.drawn ? { block: cache.block } : {}), results: [],
+    };
+    writeFileSync(cacheCheckFile(f), JSON.stringify(record, null, 2) + '\n');
+}
+
+function readCacheCheck(f, id) {
+    const file = cacheCheckFile(f);
+    if (!existsSync(file)) refuse(id + ' has no cache-check.json: it was not started with verified findings in scope');
+    try {
+        return JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+        refuse(file + ' does not parse: fix it by hand');
+    }
+    return null;
+}
+
+/** cache-check <Prompt-ID> [--collect]: send the withheld block to a drawn lane, or read its answers. */
+async function cacheCheck(idArg, rest) {
+    const id = checkId(idArg);
+    const f = laneFiles(id);
+    const c = readCacheCheck(f, id);
+    if (!c.drawn) refuse(id + ' was not drawn for the cache check: its findings were injected at start');
+    if (rest.includes('--collect')) return cacheCollect(id, f, c);
+    if (c.status !== 'pending') refuse(id + ': the cache check is ' + c.status + ', not pending');
+    const from = existsSync(f.log) ? statSync(f.log).size : 0;
+    const code = await resume(id, ['--text', CACHE_CHECK_ASK + '\n\n' + c.block]);
+    if (code !== 0) return code;
+    writeFileSync(cacheCheckFile(f), JSON.stringify({ ...c, status: 'sent', sentAt: ledgerTime(clock()), logFrom: from }, null, 2) + '\n');
+    console.log('cache check: sent; when the lane exits run `lane-run cache-check ' + id + ' --collect`');
+    return 0;
+}
+
+/** The answers of a drawn lane: confirms, contradicts, unread per verified id; a contradiction writes a ticket in docs/log-inbox/harness.md. */
+function cacheCollect(id, f, c) {
+    if (c.status !== 'sent') refuse(id + ': the cache check is ' + c.status + ', not sent');
+    if (isRunning(f)) refuse(id + ' is still running: collect after its exit');
+    const results = [];
+    for (const e of events(f.log, c.logFrom || 0)) {
+        if (!e || e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
+        for (const b of e.message.content) {
+            if (!b || b.type !== 'text' || typeof b.text !== 'string') continue;
+            for (const line of b.text.split('\n')) {
+                const m = /^\s*(?:[-*]\s*)?`?(confirms|contradicts|unread):\s*(P-\d{4}-\d{2}-\d{2}-\d{4}#F\d+)`?\s*(.*)$/.exec(line);
+                if (!m || !CACHE_ID.test(m[2]) || !c.verified.includes(m[2]) || results.some((r) => r.id === m[2])) continue;
+                results.push({ id: m[2], verdict: m[1], why: m[3].trim() });
+            }
+        }
+    }
+    const missing = c.verified.filter((x) => !results.some((r) => r.id === x));
+    const contradicts = results.filter((r) => r.verdict === 'contradicts');
+    const worktree = readTrim(f.worktree);
+    const tickets = contradicts.map((r) => cacheTicket(worktree, id, r));
+    writeFileSync(cacheCheckFile(f), JSON.stringify({ ...c, status: 'checked', checkedAt: ledgerTime(clock()), results, missing, tickets }, null, 2) + '\n');
+    const count = (v) => results.filter((r) => r.verdict === v).length;
+    console.log('cache check: ' + count('confirms') + ' confirms, ' + contradicts.length + ' contradicts, ' + count('unread') + ' unread, ' + missing.length + ' unanswered');
+    for (const t of tickets) console.log('ticket: ' + t);
+    return 0;
+}
+
+/** One ticket per contradiction, appended to docs/log-inbox/harness.md of the lane's worktree, not committed (as ticket does). */
+function cacheTicket(worktree, id, r) {
+    const rel = 'docs/log-inbox/harness.md';
+    const path = join(worktree, rel);
+    const fields = {
+        title: 'Discovery cache: ' + r.id + ' contradicted by ' + id,
+        ticket: 'The sampling check of the discovery cache found ' + r.id + ' contradicted by the blind Phase 1 of ' + id + ': ' + (r.why || 'no reason given') + '. The finding stays in docs/discovery/index/ until its report is corrected.',
+        priority: 'medium', found: id, detail: null,
+    };
+    const why = ticketProblem(fields);
+    if (why) refuse('the cache ticket for ' + r.id + ' is refused: ' + why);
+    const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    if (parseTicketBlocks(current).some((b) => b.title === fields.title)) return rel + ' already holds «' + fields.title + '»';
+    const text = current === '' ? inboxPreamble('harness') : current;
+    const sep = text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text + sep + ticketBlock({ ...fields, date: stamp(clock()).date }));
+    return rel + ' «' + fields.title + '», not committed';
 }
 
 async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
-    if (!worktreeArg || !promptArg) refuse('usage: lane-run start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>]');
+    if (!worktreeArg || !promptArg) refuse('usage: lane-run start <worktree> <prompt-file> [--critical-zone-goahead <Prompt-ID>] [--tier heavy|light] [--no-draw "<reason>"] [--auto] [--request <file>] [--effort <level>] [--max-load <n>]');
     const worktree = resolve(worktreeArg);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) refuse('not a directory: ' + worktree);
     settingsTree = worktree;
@@ -1435,9 +2120,12 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     const auto = rest.includes('--auto');
     if (auto && rest.includes('--critical-zone-goahead')) refuse('--auto refuses --critical-zone-goahead: an automatic lane never edits the critical zone (RC-36)');
     if (auto && headerStatus(text) !== 'da eseguire') refuse('--auto starts only a prompt that reads `Status: da eseguire`: ' + promptFile + ' reads `Status: ' + headerStatus(text) + '`');
-    const goAhead = goAheadOption(rest, id);
+    const explicitGoAhead = goAheadOption(rest, id);
+    // RC-57: without the flag, the go-ahead by default; the tier and the effort read the flag alone, as before.
+    const byDefault = explicitGoAhead || auto || ctx.merge ? null : defaultGoAhead(text, id);
+    const goAhead = explicitGoAhead || (byDefault && byDefault.goAhead) || null;
     // RC-45: every refusal of the draw here; the draw itself only once every other refusal has passed (settleTier).
-    const plan = planTier(text, { ...ctx, goahead: Boolean(goAhead) }, tierOption(rest), noDrawOption(rest));
+    const plan = planTier(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tierOption(rest), noDrawOption(rest));
     const request = requestOption(rest);
     // RC-43: a prompt names its request; the merge prompts lane-run renders are exempt (their Lane line, also on a launch by hand).
     const { header } = promptParts(text);
@@ -1470,11 +2158,16 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     const f = laneFiles(id);
     if (existsSync(f.session)) refuse(id + ' already has a session (' + readTrim(f.session) + '): use resume');
     if (isRunning(f)) refuse(id + ' is running');
+    // RC-57: the command start (not a merge, not a chain) is admitted on load, before anything is written.
+    if (ctx.cli) admitLoad(rest, id);
     // AM-5: the cited decisions and log entries, read before the draw and before anything is written (fail closed).
-    const injected = await injection(worktree, text);
+    const injected = await injection(worktree, text, ctx);
+    // RC-62: a session in the trunk tree takes the RC-56 lock before the draw; a merge's session has its merge's lock.
+    if (!ctx.merge) await claimSessionTree(id, worktree, (/^Chat: (\S+)/m.exec(header) || [])[1], 'lane-run start', waitOption(rest));
+    if (ctx.cli) hookWarning(worktree);
     const tier = settleTier(plan);
     // AM-7: the effort of the tier the lane runs, --effort over it.
-    const routed = laneEffort(text, { ...ctx, goahead: Boolean(goAhead) }, tier.tier);
+    const routed = laneEffort(text, { ...ctx, goahead: Boolean(explicitGoAhead) }, tier.tier);
     const effort = effortOverride || routed.effort;
     const effortWhy = effortOverride ? '--effort' : routed.why;
     const light = tier.tier === 'light' ? lightModelChoice() : null;
@@ -1497,19 +2190,32 @@ async function start(worktreeArg, promptArg, rest = [], ctx = {}) {
     }
     // A start after a failed one (no session) completes the earlier run's line before its exit.txt goes.
     completeRun(f);
-    const args = ['-p', ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
+    const compact = laneCompact(f, 'start');
+    const args = ['-p', ...claudeFlags(compact), ...(autoRun ? AUTO_FLAGS : []), '--effort', effort, ...(tier.model ? ['--model', tier.model] : [])];
     launch(f, claude, worktree, promptFile, args, goAhead, autoRun, injected.text);
     appendRun(f, {
         at: ledgerTime(clock()), kind: ctx.merge ? 'merge' : ctx.kind === 'chain' ? 'chain' : 'start', session: null, tier: tier.tier,
-        requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes, logFrom: from, errFrom,
-    });
+        requestedModel: tier.model || pinModel(), effort, reason: tier.reason + '; effort: ' + effortWhy, injectedBytes: injected.bytes,
+        ...(injected.findings ? { findings: injected.findings } : {}), logFrom: from, errFrom,
+    }, compact);
     console.log('prompt: ' + promptFile);
     console.log('tier: ' + tier.line);
     console.log('draw: ' + tier.draw);
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
+    if (byDefault) console.log(byDefault.line);
     if (light && light.source === 'constant') console.log('light model: constant (settings env not set, B7)');
     console.log('injected: ' + injected.bytes + ' bytes (' + injected.rows + ' decision rows' + (injected.missing.length ? ', not found: ' + injected.missing.join(', ') : '') + '; ' + injected.entries + ' log entries)');
     if (injected.trimmed) console.log('injected: trimmed to headers');
+    if (injected.cache) {
+        const c = injected.cache;
+        if (c.verified.length) writeCacheCheck(f, id, c);
+        const check = !c.verified.length ? '' : c.drawn
+            ? '; drawn for the check (1 in ' + CACHE_RATE + '): the block is withheld, run `lane-run cache-check ' + id + '` after the report commit'
+            : '; injected, not drawn (1 in ' + CACHE_RATE + ')';
+        console.log('cache: ' + c.verified.length + ' verified, ' + c.stale.length + ' stale' + check);
+        const fi = injected.findings;
+        console.log('findings: ' + fi.injected + ' injected, ' + fi.bytes + ' bytes' + (fi.withheld ? ', ' + fi.withheld + ' left out by the ' + CACHE_CAP + '-byte cap' : ''));
+    }
     if (request) console.log('request: ' + f.request);
     if (unnamed) console.log('warning: ' + promptFile + ': no `Request:` line in the header and no --request; the request is not recorded (P13, RC-43)');
     if (autoRun) console.log('auto: ' + AUTO_FLAGS.join(' ') + '; GH_TOKEN and GITHUB_TOKEN removed; GH_CONFIG_DIR ' + autoRun.ghConfigDir);
@@ -1554,13 +2260,13 @@ function writeMessage(f, text) {
     return path;
 }
 
-async function resume(idArg, rest) {
+async function resume(idArg, rest, opts = {}) {
     const id = checkId(idArg);
     if (!existsSync(laneFiles(id).session)) refuse(id + ' has no session.txt: start the lane first');
-    return withLaneLock(laneFiles(id), () => resumeLocked(id, rest));
+    return withLaneLock(laneFiles(id), () => resumeLocked(id, rest, opts));
 }
 
-function resumeLocked(idArg, rest) {
+async function resumeLocked(idArg, rest, opts = {}) {
     const id = checkId(idArg);
     const [messageArg] = rest;
     if (!messageArg) refuse('usage: lane-run resume <Prompt-ID> <message-file> | --text "<message>" | -');
@@ -1580,6 +2286,8 @@ function resumeLocked(idArg, rest) {
     if (text === null && !existsSync(resolve(messageArg))) refuse('no message file: ' + resolve(messageArg));
     const effortOverride = effortOption(rest.slice(text === null || messageArg === '-' ? 1 : 2));
     const claude = findClaude();
+    // RC-62: a resume (a GO included) in the trunk tree takes the RC-56 lock before it writes anything.
+    await claimSessionTree(id, worktree, laneChat(id), opts.go ? 'lane-run go' : 'lane-run resume', waitOption(rest.slice(text === null || messageArg === '-' ? 1 : 2)));
     // AM-7: --effort, else the effort of the lane's last run, else the rule on its prompt and tier.txt.
     const prior = completeRun(f);
     const tierName = readTrim(f.tier).split(' ')[0];
@@ -1605,14 +2313,27 @@ function resumeLocked(idArg, rest) {
 
     // An automatic lane keeps the flags and environment of --auto and never gets a go-ahead (RC-36).
     const autoRun = readAuto(f);
+    // RC-57: a lane started before the default go-ahead holds no goahead.txt: the rule runs on its prompt, once.
+    if (!autoRun && !existsSync(f.goahead)) {
+        const p = findLanePrompt(f, id);
+        const promptText = p ? readFileSync(p, 'utf8') : '';
+        const byDefault = p && !/^Lane:\s*full \(merge\b/m.test(promptParts(promptText).header) ? defaultGoAhead(promptText, id) : null;
+        if (byDefault && byDefault.goAhead) writeFileSync(f.goahead, byDefault.goAhead + '\n');
+        if (byDefault) console.log(byDefault.line);
+    }
     const goAhead = !autoRun && existsSync(f.goahead) ? readTrim(f.goahead) : null;
+    // RC-60 (RC-52's option): after a Phase 1 hard stop the Phase 2 message opens a fresh session; a GO keeps its session.
+    const reports = opts.go ? [] : phaseOneReports(f, worktree);
+    // RC-65: the profile the lane started with, resolved before the first appendRun of this invocation.
+    const compact = laneCompact(f, 'inherit');
+    if (reports.length) return phaseTwoFresh(f, id, { claude, worktree, message, effort, effortWhy, tierName, autoRun, goAhead, session, reports, compact });
     const from = existsSync(f.log) ? statSync(f.log).size : 0;
     const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
-    launch(f, claude, worktree, message, ['-p', '--resume', session, ...FLAGS, ...(autoRun ? AUTO_FLAGS : []), '--effort', effort], goAhead || null, autoRun);
+    launch(f, claude, worktree, message, ['-p', '--resume', session, ...claudeFlags(compact), ...(autoRun ? AUTO_FLAGS : []), '--effort', effort], goAhead || null, autoRun);
     appendRun(f, {
         at: ledgerTime(clock()), kind: 'resume', session, tier: TIERS.includes(tierName) ? tierName : null,
         requestedModel: null, effort, reason: 'resume passes no --model, the session keeps its own; effort: ' + effortWhy, logFrom: from, errFrom,
-    });
+    }, compact);
     console.log('effort: ' + effort + ' (' + effortWhy + ')');
     console.log('log: ' + f.log);
     console.log('session: ' + session);
@@ -1634,16 +2355,77 @@ async function withLaneLock(f, action) {
 }
 
 const hash = value => createHash('sha256').update(value).digest('hex');
-const HANDOFF_SECTIONS = ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks'];
+const HANDOFF_SECTIONS = ['Task', 'Scope', 'Decisions taken', 'Evidence', 'Current diff', 'Remaining checks', 'Read windows'];
+// RC-60: at most this many fresh continuations per lane; the next ceiling exits blocked.
+const MAX_CEILING_CONTINUATIONS = 3;
+const CEILING_REASON = 'context-ceiling continuation';
+// A `## Read windows` line (RC-60): `- <path> lines <a>-<b>[, <c>-<d>] blob <sha>`, or one `none: <reason>`.
+const READ_WINDOW = /^-\s+(\S+)\s+lines\s+(\d+-\d+(?:\s*,\s*\d+-\d+)*)\s+blob\s+([0-9a-f]{40}|[0-9a-f]{64})\s*$/;
+
+/** The section body of a handoff, or null. */
+function handoffSection(text, name) {
+    const part = new RegExp('^## ' + name + '\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm').exec(text);
+    return part ? part[1] : null;
+}
+
+/** The parsed `## Read windows` of a handoff: { none } or { windows: [{ path, ranges, blob }] }; refuses a malformed line with its reason. */
+function readWindows(text) {
+    const lines = (handoffSection(text, 'Read windows') || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 1 && /^none:\s*\S/.test(lines[0])) return { none: lines[0] };
+    const windows = [];
+    for (const line of lines) {
+        const m = READ_WINDOW.exec(line);
+        if (!m) refuse('handoff Read windows line is not `- <path> lines <a>-<b> blob <git hash-object sha>` (or one `none: <reason>`): ' + line);
+        const ranges = m[2].split(',').map((r) => r.trim().split('-').map(Number));
+        if (ranges.some(([a, b]) => a < 1 || b < a)) refuse('handoff Read windows range is not 1 <= a <= b: ' + line);
+        if (m[1].startsWith('/') || m[1].split('/').includes('..')) refuse('handoff Read windows path must be relative to the worktree: ' + line);
+        windows.push({ path: m[1], ranges, blob: m[3] });
+    }
+    return { windows };
+}
+
+/** Refuses a Read window whose blob is not the file as it is now in the worktree. */
+function checkWindowBlobs(tree, text) {
+    const parsed = readWindows(text);
+    for (const w of parsed.windows || []) {
+        const file = join(tree, w.path);
+        if (!existsSync(file) || !statSync(file).isFile()) refuse('handoff Read windows names a file that does not exist: ' + w.path);
+        const blob = git(tree, ['hash-object', '--', w.path]).out.trim();
+        if (blob !== w.blob) refuse('handoff Read windows blob is stale for ' + w.path + ': handoff ' + w.blob + ', file ' + blob + '; rerun git hash-object');
+    }
+}
+
+/** The session handoff-state.json was sealed for, or null. */
+function sealedSession(f) {
+    try { return JSON.parse(readFileSync(join(f.dir, 'handoff-state.json'), 'utf8')).session || null; } catch { return null; }
+}
+
+/** The fresh continuations a lane has run, counted on runs.jsonl. */
+function ceilingContinuations(f) {
+    const runs = readRuns(f);
+    if (!runs) return 0;
+    return runs.lines.filter((line) => { try { return JSON.parse(line).reason === CEILING_REASON; } catch { return false; } }).length;
+}
+
+/** ceiling-blocked.json when it belongs to the latest run of the current session, else null (RC-60). */
+function ceilingBlocked(f) {
+    try {
+        const b = JSON.parse(readFileSync(join(f.dir, 'ceiling-blocked.json'), 'utf8'));
+        return b.schema === 1 && b.session === readTrim(f.session) && b.logFrom === latestRunFrom(f).log ? b : null;
+    } catch { return null; }
+}
 
 function handoffBody(f) {
     const path = join(f.dir, 'handoff.md');
     const text = readTrim(path);
     if (!text || text.length > 32768 || /\bMECHANICAL-INCOMPLETE\b/.test(text)) refuse('handoff is missing, incomplete or above 32 KiB');
     for (const name of HANDOFF_SECTIONS) {
-        const part = new RegExp('^## ' + name + '\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm').exec(text);
-        if (!part || !part[1].trim()) refuse('handoff needs a nonempty section: ' + name);
+        const part = handoffSection(text, name);
+        if (part === null || !part.trim()) {
+            refuse('handoff needs a nonempty section: ' + name + (name === 'Read windows' ? ' (RC-60: one line per file the next session needs, `- <path> lines <a>-<b> blob <git hash-object sha>`, or `none: <reason>`)' : ''));
+        }
     }
+    readWindows(text);
     if (!existsSync(join(f.dir, 'handoff.diff'))) refuse('handoff.diff is missing');
     return text;
 }
@@ -1676,6 +2458,70 @@ function stoppedAtCeiling(f, session) {
         Number.isFinite(Date.parse(evidence.at)) && Date.parse(evidence.at) >= Number(readTrim(f.started));
 }
 
+/**
+ * The six conditions of an automatic seal (RC-60, named since P-2026-12-15-1630): session, head,
+ * base, fresh, untracked, diff. Each failure carries its name and the values compared. Untracked
+ * files that git does not ignore, regular and inside the worktree, are the lane's new files: they
+ * pass and are returned for the record; a symlink or a path leaving the tree, or an ignored file the
+ * Read windows name (the handoff diff cannot carry it), fails `untracked` by name.
+ */
+function automaticHandoffChecks(f, tree, text, session, state) {
+    const field = (name) => (new RegExp('^' + name + ': ([^\\n]+)$', 'm').exec(text) || [])[1];
+    const base = field('Base') || state.head;
+    const evidence = JSON.parse(readFileSync(join(f.dir, 'ceiling-stop.json'), 'utf8'));
+    const failed = [];
+    const fail = (name, detail) => failed.push({ name, detail });
+    if (field('Session') !== session) fail('session', 'handoff Session ' + (field('Session') || 'missing') + ', current session ' + session);
+    if (field('Head') !== state.head) fail('head', 'handoff Head ' + (field('Head') || 'missing') + ', worktree HEAD ' + state.head);
+    if (!/^[a-f0-9]{40,64}$/.test(base)) fail('base', 'handoff Base ' + base + ' is not a full commit sha');
+    const written = statSync(join(f.dir, 'handoff.md')).mtimeMs;
+    if (written < Date.parse(evidence.at)) fail('fresh', 'handoff.md written ' + new Date(written).toISOString() + ', before the ceiling stop at ' + evidence.at);
+    const root = realpathSync(tree);
+    const newFiles = [];
+    const others = [];
+    for (const path of git(tree, ['ls-files', '--others', '--exclude-standard', '-z']).out.split('\0').filter(Boolean)) {
+        const file = join(tree, path);
+        const st = lstatSync(file);
+        let real = null;
+        try { real = realpathSync(file); } catch { /* a dangling link */ }
+        const inside = real !== null && (real === root || real.startsWith(root + '/'));
+        if (st.isFile() && inside) newFiles.push(path);
+        else others.push(path + (st.isSymbolicLink() ? ' (symlink to ' + (real || readlinkSync(file)) + (inside ? ')' : ', outside the tree)') : ' (not a regular file)'));
+    }
+    for (const w of readWindows(text).windows || []) {
+        if (git(tree, ['check-ignore', '-q', '--', w.path], [0, 1]).status === 0) others.push(w.path + ' (ignored, named by the Read windows)');
+    }
+    if (others.length) fail('untracked', others.slice(0, 10).join(', '));
+    // With no valid Base the diff is not compared: `base` has already failed, by its own name.
+    if (/^[a-f0-9]{40,64}$/.test(base)) {
+        const want = git(tree, ['diff', '--binary', base], [0, 128]);
+        const have = readFileSync(join(f.dir, 'handoff.diff'), 'utf8');
+        if (want.status !== 0) fail('diff', 'git diff --binary ' + base + ' failed: Base is not a commit of the worktree');
+        else if (have !== want.out) fail('diff', 'handoff.diff ' + hash(have).slice(0, 12) + ' (' + have.length + ' bytes), git diff --binary ' + base.slice(0, 12) + ' ' + hash(want.out).slice(0, 12) + ' (' + want.out.length + ' bytes)');
+    }
+    return { failed, newFiles };
+}
+
+/**
+ * The lane's new files at an automatic seal: path and blob in handoff-new.json, their content as a
+ * binary diff against nothing in handoff-new.diff, beside handoff.diff; never staged or committed.
+ * Both go when there is none, so a later seal never carries an earlier one's record.
+ */
+function recordNewFiles(f, tree, paths) {
+    const json = join(f.dir, 'handoff-new.json');
+    const diff = join(f.dir, 'handoff-new.diff');
+    if (!paths.length) {
+        rmSync(json, { force: true });
+        rmSync(diff, { force: true });
+        return null;
+    }
+    const files = paths.map((path) => ({ path, blob: git(tree, ['hash-object', '--', path]).out.trim() }));
+    const text = paths.map((path) => git(tree, ['diff', '--no-index', '--binary', '--', '/dev/null', path], [0, 1]).out).join('');
+    writeFileSync(diff, text);
+    writeFileSync(json, JSON.stringify({ schema: 1, files }, null, 1) + '\n');
+    return { files, diff: hash(text) };
+}
+
 async function sealHandoff(idArg, automatic = false) {
     const id = checkId(idArg);
     const f = laneFiles(id);
@@ -1687,24 +2533,24 @@ async function sealHandoff(idArg, automatic = false) {
         const prompt = findLanePrompt(f, id);
         if (!prompt) refuse('original prompt is missing');
         if (!existsSync(join(f.dir, 'handoff.md'))) {
-            const sections = HANDOFF_SECTIONS.map(name => '## ' + name + '\n\n' + (name === 'Task' ? 'Original prompt: ' + prompt : name === 'Current diff' ? 'See handoff.diff; HEAD ' + state.head : 'Unknown: complete from verified evidence.'));
+            const sections = HANDOFF_SECTIONS.map(name => '## ' + name + '\n\n' + (name === 'Task' ? 'Original prompt: ' + prompt : name === 'Current diff' ? 'See handoff.diff; HEAD ' + state.head : name === 'Read windows' ? 'none: not recorded (mechanical handoff); replace with the windows the next session needs' : 'Unknown: complete from verified evidence.'));
             writeFileSync(join(f.dir, 'handoff.md'), '# MECHANICAL-INCOMPLETE\n\n' + sections.join('\n\n') + '\n');
             writeFileSync(join(f.dir, 'handoff.diff'), git(tree, ['diff', '--binary', 'HEAD']).out);
             refuse('mechanical handoff saved; complete its unknown sections, remove MECHANICAL-INCOMPLETE and run handoff again');
         }
         const text = handoffBody(f);
+        checkWindowBlobs(tree, text);
+        let newFiles = null;
         if (automatic) {
-            const field = name => (new RegExp('^' + name + ': ([^\\n]+)$', 'm').exec(text) || [])[1];
-            const base = field('Base') || state.head;
-            const evidence = JSON.parse(readFileSync(join(f.dir, 'ceiling-stop.json'), 'utf8'));
-            if (field('Session') !== session || field('Head') !== state.head || !/^[a-f0-9]{40,64}$/.test(base) ||
-                statSync(join(f.dir, 'handoff.md')).mtimeMs < Date.parse(evidence.at) ||
-                git(tree, ['ls-files', '--others', '--exclude-standard']).out.trim() ||
-                readFileSync(join(f.dir, 'handoff.diff'), 'utf8') !== git(tree, ['diff', '--binary', base]).out) {
-                refuse('automatic handoff needs current Session/Head, a matching binary diff and no untracked files; inspect and seal manually');
+            const checked = automaticHandoffChecks(f, tree, text, session, state);
+            if (checked.failed.length) {
+                const err = new Refusal('automatic handoff refused, failed: ' + checked.failed.map((c) => c.name + ' (' + c.detail + ')').join('; ') + '; inspect and seal manually');
+                err.checks = checked.failed;
+                throw err;
             }
+            newFiles = recordNewFiles(f, tree, checked.newFiles);
         }
-        const seal = { schema: 1, session, logFrom: latestRunFrom(f).log, worktree: realpathSync(tree), ...state,
+        const seal = { schema: 1, session, logFrom: latestRunFrom(f).log, worktree: realpathSync(tree), ...state, ...(newFiles ? { newFiles } : {}),
             handoff: hash(text), diff: hash(readFileSync(join(f.dir, 'handoff.diff'))), prompt: hash(readFileSync(prompt)),
             authorization: hash(readTrim(f.goahead) + '\n' + readTrim(f.auto)), at: new Date().toISOString() };
         const path = join(f.dir, 'handoff-state.json');
@@ -1717,7 +2563,7 @@ async function sealHandoff(idArg, automatic = false) {
     return automatic ? seal() : withLaneLock(f, seal);
 }
 
-async function freshResume(idArg, expected = null) {
+async function freshResume(idArg, expected = null, trigger = 'wait', waitSeconds = 0) {
     const id = checkId(idArg);
     const f = laneFiles(id);
     return withLaneLock(f, async () => {
@@ -1727,10 +2573,12 @@ async function freshResume(idArg, expected = null) {
         const pendingPath = join(f.dir, 'fresh-pending.json');
         const pending = existsSync(pendingPath) ? JSON.parse(readFileSync(pendingPath, 'utf8')) : null;
         if (expected !== null && pending) refuse('automatic continuation will not retry a failed fresh launch');
+        if (!pending && ceilingContinuations(f) >= MAX_CEILING_CONTINUATIONS) refuse('the lane already ran ' + MAX_CEILING_CONTINUATIONS + ' fresh continuations, the most RC-60 allows; this ceiling is blocked');
         if (!pending && !stoppedAtCeiling(f, session)) refuse('fresh continuation requires a context-ceiling hard stop, not a question or approval stop');
         if (pending && pending.previousSession !== session) refuse('pending fresh launch belongs to another session');
         const tree = readTrim(f.worktree);
-        if (expected !== null && !existsSync(join(f.dir, 'handoff-state.json'))) await sealHandoff(id, true);
+        // A chained continuation (RC-60) finds the seal of the previous session: the automatic path seals again.
+        if (expected !== null && !pending && sealedSession(f) !== session) await sealHandoff(id, true);
         const body = handoffBody(f);
         if (expected !== null && !/^Continuation: context-ceiling\s*$/m.test(body)) refuse('automatic continuation requires an explicit context-ceiling handoff, not an approval stop');
         if (expected !== null && /^Unknown: complete from verified evidence\.$/m.test(body)) refuse('mechanical handoff still has unknown sections; automatic continuation refused');
@@ -1755,13 +2603,21 @@ async function freshResume(idArg, expected = null) {
         const from = existsSync(f.log) ? statSync(f.log).size : 0;
         const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
         const input = writeMessage(f, '[' + id + '] Continue only the same task after its context ceiling.\n\n' +
-            readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n');
+            readFileSync(prompt, 'utf8') + '\n\n## Verified handoff\n\n' + body + '\n\nFull diff: ' + join(f.dir, 'handoff.diff') + '\n\n' +
+            'Read windows (RC-60): read the windows the handoff lists with Read offset and limit, not the whole files. ' +
+            'A file whose `git hash-object` differs from the listed blob has changed since the handoff: read it whole.\n' +
+            (seal.newFiles ? '\nNew files of the lane, untracked and not committed (in the worktree; content in ' + join(f.dir, 'handoff-new.diff') + '): ' +
+                seal.newFiles.files.map((x) => x.path + ' blob ' + x.blob).join(', ') + '.\n' : ''));
+        // RC-62: a continuation in the trunk tree takes the RC-56 lock, as start and resume do.
+        await claimSessionTree(id, tree, laneChat(id), 'lane-run resume --fresh', waitSeconds);
         // The pending record prevents a failed new launch from silently resuming the old exhausted session.
         writeFileSync(pendingPath, JSON.stringify({ previousSession: session, sourceLogFrom: seal.logFrom, effectiveModel: model, effort, tier }) + '\n');
         if (existsSync(f.exit)) unlinkSync(f.exit);
+        // RC-65: resolved before this invocation's appendRun, which precedes the launch here.
+        const compact = laneCompact(f, 'inherit');
         appendRun(f, { at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: session, tier,
-            requestedModel: model, effort, reason: 'context-ceiling continuation', objective: link?.objective || null, logFrom: from, errFrom });
-        launch(f, claude, tree, input, ['-p', ...FLAGS, ...(auto ? AUTO_FLAGS : []), '--model', model, '--effort', effort], goahead, auto);
+            requestedModel: model, effort, reason: CEILING_REASON, trigger: expected === null ? 'manual' : trigger, objective: link?.objective || null, logFrom: from, errFrom }, compact);
+        launch(f, claude, tree, input, ['-p', ...claudeFlags(compact), ...(auto ? AUTO_FLAGS : []), '--model', model, '--effort', effort], goahead, auto);
         const end = Date.now() + START_WAIT_MS;
         while (Date.now() < end) {
             const next = events(f.log, from).find(e => e.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string')?.session_id;
@@ -1783,6 +2639,108 @@ async function freshResume(idArg, expected = null) {
         console.error('fresh launch did not report a session in time; inspect the pending launch before retrying');
         return 1;
     });
+}
+
+// Above this many characters a committed Phase 1 report is named, not inlined, in the Phase 2 input.
+const REPORT_INLINE_MAX = 60000;
+const PHASE_TWO_REASON = 'phase 2 fresh after the Phase 1 hard stop (RC-52, RC-60)';
+
+/**
+ * The Phase 1 reports of a lane whose latest run exited 0 on `Outcome: hard-stop` (RC-60): the
+ * docs/discovery reports that run wrote (its part of the log) and that are committed, tracked and
+ * clean at HEAD. Paths relative to the worktree; empty when the stop is anything else.
+ */
+function phaseOneReports(f, tree) {
+    const state = laneState(f, DEFAULT_LIMIT_MINUTES);
+    if (!state.exited || readTrim(f.exit) !== '0' || !/^Outcome:\s*hard-stop\b/.test(state.outcome || '')) return [];
+    const out = new Set();
+    for (const e of events(f.log, latestRunFrom(f).log)) {
+        if (!e || e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
+        for (const b of e.message.content) {
+            const p = b && b.type === 'tool_use' && (b.name === 'Write' || b.name === 'Edit') && b.input ? b.input.file_path : null;
+            if (typeof p === 'string' && REPORT_FILE.test(p)) out.add(relative(tree, p.startsWith('/') ? p : join(tree, p)));
+        }
+    }
+    return [...out].filter((rel) => !rel.startsWith('..') &&
+        git(tree, ['ls-files', '--error-unmatch', '--', rel], [0, 1]).status === 0 &&
+        git(tree, ['diff', '--quiet', 'HEAD', '--', rel], [0, 1]).status === 0);
+}
+
+/** Phase 2 as a new session: the prompt, the committed Phase 1 report and the Phase 2 message; the Phase 1 session is not resumed. */
+async function phaseTwoFresh(f, id, o) {
+    const prior = completeRun(f);
+    const model = prior?.effectiveModel;
+    if (!model) refuse('Phase 2 starts fresh (RC-52, RC-60) and needs the effective model of the Phase 1 run; runs.jsonl records none');
+    const prompt = findLanePrompt(f, id);
+    if (!prompt) refuse('original prompt is missing');
+    const reports = o.reports.map((rel) => {
+        const text = git(o.worktree, ['show', 'HEAD:' + rel]).out;
+        return '### ' + rel + '\n\n' + (text.length > REPORT_INLINE_MAX ? '(' + text.length + ' characters, above ' + REPORT_INLINE_MAX + ': read it from the tree at HEAD)\n' : text);
+    });
+    const input = writeMessage(f, '[' + id + '] Phase 2 in a fresh session (RC-52, RC-60): the Phase 1 session stopped at its hard stop and is not resumed. ' +
+        'Its committed report is the discovery: do not redo it, read only what the Phase 2 work needs.\n\n' +
+        readFileSync(prompt, 'utf8') + '\n\n## Phase 1 report (committed)\n\n' + reports.join('\n\n') + '\n\n## Phase 2 message\n\n' + readFileSync(o.message, 'utf8'));
+    const from = existsSync(f.log) ? statSync(f.log).size : 0;
+    const errFrom = existsSync(f.err) ? statSync(f.err).size : 0;
+    launch(f, o.claude, o.worktree, input, ['-p', ...claudeFlags(o.compact), ...(o.autoRun ? AUTO_FLAGS : []), '--model', model, '--effort', o.effort], o.goAhead || null, o.autoRun);
+    appendRun(f, {
+        at: ledgerTime(clock()), kind: 'fresh', session: null, previousSession: o.session, tier: TIERS.includes(o.tierName) ? o.tierName : null,
+        requestedModel: model, effort: o.effort, reason: PHASE_TWO_REASON + '; effort: ' + o.effortWhy, logFrom: from, errFrom,
+    }, o.compact);
+    console.log('phase 2: fresh session from ' + o.reports.join(', ') + ' (previous ' + o.session + ')');
+    const end = Date.now() + START_WAIT_MS;
+    while (Date.now() < end) {
+        const next = events(f.log, from).find((e) => e.type === 'system' && e.subtype === 'init' && typeof e.session_id === 'string')?.session_id;
+        if (next) {
+            if (next === o.session) refuse('provider reused the Phase 1 session ID');
+            writeFileSync(f.session + '.tmp', next + '\n');
+            renameSync(f.session + '.tmp', f.session);
+            console.log('session: ' + next);
+            console.log('log: ' + f.log);
+            trackCard(id, { launched: true });
+            return 0;
+        }
+        if (existsSync(f.exit)) {
+            console.error('phase 2 launch exited before reporting a session; session.txt still names the Phase 1 session');
+            return 1;
+        }
+        await sleep(POLL_MS);
+    }
+    console.error('phase 2 launch did not report a session in time; session.txt still names the Phase 1 session');
+    return 1;
+}
+
+/**
+ * `after-exit <id>`, run by the launch wrapper once the provider has exited and the lane folder holds a
+ * ceiling record (RC-60). A run that did not stop at its ceiling: nothing. The fourth ceiling: writes
+ * ceiling-blocked.json, which status reads as `Outcome: blocked`. Otherwise the automatic fresh
+ * continuation of freshResume; a refusal is kept in continuation-refused.json and the lane stays at its
+ * hard stop for the chat.
+ */
+async function afterExit(idArg) {
+    const id = checkId(idArg);
+    const f = laneFiles(id);
+    // RC-62: the RC-56 lock a session run held in the trunk tree goes with its exit; then the push a GO planned.
+    releaseLaneTree(id);
+    goPushAfterExit(id, f);
+    const session = readTrim(f.session);
+    if (!session || !stoppedAtCeiling(f, session)) return 0;
+    const at = new Date().toISOString();
+    const n = ceilingContinuations(f);
+    if (n >= MAX_CEILING_CONTINUATIONS) {
+        writeFileSync(join(f.dir, 'ceiling-blocked.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, continuations: n, at }) + '\n');
+        console.log(at + ' ' + id + ': ceiling ' + (n + 1) + ' after ' + n + ' fresh continuations: blocked (RC-60)');
+        trackCard(id);
+        return 0;
+    }
+    try {
+        return await freshResume(id, session, 'after-exit');
+    } catch (err) {
+        if (!(err instanceof Refusal)) throw err;
+        writeFileSync(join(f.dir, 'continuation-refused.json'), JSON.stringify({ schema: 1, session, logFrom: latestRunFrom(f).log, reason: err.message, ...(err.checks ? { checks: err.checks } : {}), at }) + '\n');
+        console.log(at + ' ' + id + ': automatic continuation refused: ' + err.message);
+        return 2;
+    }
 }
 
 /** The last line of the assistant text that starts with `Outcome:`, parsed or not; from a byte offset of the log on. */
@@ -1888,7 +2846,9 @@ function laneState(f, limit) {
     const from = latestRunFrom(f);
     // An exited lane reads them through the cache; a lane that died without exit.txt has no key and reads the log.
     const cached = exited ? exitedOutcome(f, from) : null;
-    const outcome = running ? null : cached ? cached.outcome : lastOutcome(f.log, from.log);
+    let outcome = running ? null : cached ? cached.outcome : lastOutcome(f.log, from.log);
+    // RC-60: the fourth ceiling of a lane, recorded by after-exit, reads as blocked.
+    if (!running && ceilingBlocked(f)) outcome = 'Outcome: blocked (context ceiling after ' + MAX_CEILING_CONTINUATIONS + ' fresh continuations, RC-60)';
     // limit or died: an exited latest run with no Outcome line (issue #181).
     const fate = cached ? cached.fate : outcome === null && !running ? runFate(f, from) : null;
     // resolved (P-2026-10-05-1720): a lane that exited blocked and was resolved afterwards, resolved.txt in its folder.
@@ -2046,11 +3006,19 @@ function resolve_(idArg, rest) {
     const line = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' · ' + by + ' · ' + why;
     writeFileSync(f.resolved, line + '\n');
     console.log('resolved: ' + id + ': ' + line);
+    // RC-62: a direct merge whose one red gate was vitest pushes as the green path does.
+    if (existsSync(join(f.dir, 'direct.json'))) resolvePush(id, f);
     trackCard(id);
     return 0;
 }
 
 // ── wait ─────────────────────────────────────────────────────────────────────
+
+/** The wrapper is handing an exited lane to after-exit (RC-60); a marker older than a fresh launch's wait is stale. */
+function afterExitPending(f) {
+    const marker = join(f.dir, 'after-exit.pending');
+    try { return Date.now() - statSync(marker).mtimeMs < START_WAIT_MS + 60000; } catch { return false; }
+}
 
 async function waitLanes(rest) {
     const any = option(rest, '--any');
@@ -2064,7 +3032,7 @@ async function waitLanes(rest) {
     if (continueOnCeiling && (any !== null || ids.length !== 1 || CHAIN_ID.test(ids[0]))) refuse('--continue-on-ceiling takes one lane, not --any or a chain');
     const originalSession = continueOnCeiling ? readTrim(laneFiles(ids[0]).session) : null;
     let continued = false;
-    const live = (id) => (CHAIN_ID.test(id) ? chainRunning(readChain(id)) : isRunning(laneFiles(id)));
+    const live = (id) => (CHAIN_ID.test(id) ? chainRunning(readChain(id)) : isRunning(laneFiles(id)) || afterExitPending(laneFiles(id)));
     const maxArg = option(rest, '--max');
     const max = maxArg === null ? WAIT_MAX_S : Number(maxArg);
     if (!Number.isFinite(max) || max < 0) refuse('--max takes a number of seconds');
@@ -2315,7 +3283,12 @@ function go(idArg, rest) {
         if (step === null) refuse('no step ' + stepArg + ' in the COME of ' + promptFile);
         next = 'Now step ' + stepArg + ': ' + step;
     }
-    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n']);
+    // RC-62: the GO of a merge session plans the push its closure commit is followed by.
+    if (existsSync(laneFiles(id).dir)) planGoPush(id, laneFiles(id));
+    return resume(id, ['--text', '[' + id + '] GO.\n\n' + smoke.trim() + '\n\n' + next + '\n'], { go: true }).catch((err) => {
+        rmSync(join(laneFiles(id).dir, 'go-push.json'), { force: true }); // a refused GO plans nothing
+        throw err;
+    });
 }
 
 // ── merge ────────────────────────────────────────────────────────────────────
@@ -2490,6 +3463,36 @@ function measureMerge(cwd, o) {
     };
 }
 
+/**
+ * RC-57: a governance change needs no --governance-goahead when every commit of the branch that
+ * touches a governance file names a Prompt-ID that a row of docs/decisions.md cites, the row's
+ * header (between `**ID** (` and the first `):`) reading `decided by Alfonso` or `ratified by
+ * Alfonso`. The rows are read at both tips. The ids of the citing rows, or null when a commit is not covered.
+ */
+function governanceCited(cwd, m) {
+    if (!m.governance.length) return null;
+    const log = git(cwd, ['log', '--format=%H%x1f%B%x1e', m.base + '..' + m.branchTip, '--', ...GOVERNANCE]).out;
+    const bodies = log.split('\x1e').filter((x) => x.trim() !== '').map((x) => x.split('\x1f')[1] || '');
+    if (!bodies.length) return null;
+    const rows = [];
+    for (const tip of [m.branchTip, m.trunkTip]) {
+        const r = git(cwd, ['show', tip + ':docs/decisions.md'], [0, 128]);
+        if (r.status !== 0) continue;
+        for (const line of r.out.split('\n')) {
+            const h = /^\s*-\s+\*\*([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+)\*\*\s*\((.*?)\):/.exec(line);
+            if (h && /\b(decided|ratified) by Alfonso\b/.test(h[2])) rows.push({ id: h[1], text: line });
+        }
+    }
+    const citing = new Set();
+    for (const body of bodies) {
+        const ids = [...new Set(body.match(/P-\d{4}-\d{2}-\d{2}-\d{4}/g) || [])];
+        const row = rows.find((x) => ids.some((p) => x.text.includes(p)));
+        if (!row) return null;
+        citing.add(row.id);
+    }
+    return [...citing];
+}
+
 /** What refuses --launch, measured: stated in the prompt's COSA as well. A governance go-ahead lifts the governance finding only. */
 function mergeFindings(m, o, liftGovernance = false) {
     const out = [];
@@ -2605,14 +3608,19 @@ function mergeValues(m, o, id, when, findings, goahead = null) {
 }
 
 function parseMerge(rest) {
-    const o = { launch: false, governanceGoahead: false, direct: false };
+    const o = { launch: false, governanceGoahead: false, direct: false, noPush: false };
     const positional = [];
-    const valued = { '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait' };
-    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
+    const valued = {
+        '--into': 'into', '--trunk-into': 'trunkInto', '--from': 'from', '--at': 'at', '--chat': 'chat', '--chat-url': 'chatUrl', '--tier': 'tier', '--effort': 'effort', '--wait': 'wait',
+        '--rerun-max-load': 'rerunMaxLoad', '--rerun-wait': 'rerunWait',
+    };
+    const usage = 'usage: lane-run merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>], with [--at <rev>] [--chat <id> [--chat-url <https url>]] [--direct [--no-push] [--rerun-max-load <n>] [--rerun-wait <minutes>] [--no-suite-cache]] [--launch [--governance-goahead]] [--tier heavy] [--effort <level>] [--wait <seconds>]';
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--launch') o.launch = true;
         else if (a === '--direct') o.direct = true;
+        else if (a === '--no-push') o.noPush = true;
+        else if (a === '--no-suite-cache') o.noSuiteCache = true;
         else if (a === '--governance-goahead') o.governanceGoahead = true;
         else if (a.startsWith('--governance-goahead=')) refuse('--governance-goahead takes no value; ' + usage);
         else if (a in valued) {
@@ -2622,10 +3630,20 @@ function parseMerge(rest) {
         else positional.push(a);
     }
     if (o.chatUrl !== undefined && !/^https:\/\//.test(o.chatUrl)) refuse('--chat-url must start with https://: ' + o.chatUrl);
-    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs heavy (RC-32)');
+    if (o.tier !== undefined && o.tier !== 'heavy') refuse('--tier ' + o.tier + ': a merge session runs heavy (RC-68 closed the RC-59 light-tier trial); --tier heavy is the only value');
     if (o.effort !== undefined && !EFFORTS.includes(o.effort)) refuse('--effort takes ' + EFFORTS.join(', ') + ': ' + o.effort);
     if (o.wait !== undefined && !/^\d+$/.test(o.wait)) refuse('--wait takes a whole number of seconds: ' + o.wait);
     o.waitSeconds = o.wait === undefined ? 0 : Number(o.wait);
+    // RC-61: the load-deferred rerun belongs to the direct worker only.
+    if ((o.rerunMaxLoad !== undefined || o.rerunWait !== undefined) && !o.direct) refuse('--rerun-max-load and --rerun-wait take --direct: only the direct worker defers its rerun; ' + usage);
+    // RC-63: the before-suite cache belongs to the direct worker only.
+    if (o.noSuiteCache && !o.direct) refuse('--no-suite-cache takes --direct: only the direct worker caches its before-suite; ' + usage);
+    if (o.rerunMaxLoad !== undefined && !(Number(o.rerunMaxLoad) > 0)) refuse('--rerun-max-load takes a positive number: ' + o.rerunMaxLoad);
+    if (o.rerunWait !== undefined && !/^\d+$/.test(o.rerunWait)) refuse('--rerun-wait takes a whole number of minutes: ' + o.rerunWait);
+    o.rerunPolicy = {
+        maxLoad: o.rerunMaxLoad === undefined ? LOAD_RERUN_MAX : Number(o.rerunMaxLoad),
+        waitMinutes: o.rerunWait === undefined ? LOAD_RERUN_WAIT : Number(o.rerunWait),
+    };
     if (o.trunkInto) {
         if (positional.length || o.into) refuse(usage);
         return { ...o, mode: 'trunk-into', branch: o.trunkInto, trunk: o.from || DEFAULT_TRUNK };
@@ -2681,13 +3699,19 @@ async function mergeLocked(o, lock, owner, launched) {
     if (taken.length) refuse(id + ' is taken by ' + taken.join(', ') + ': run again in the next minute');
     if (existsSync(laneFiles(id).dir)) refuse(id + ' already has a lane folder in ' + lanesRoot());
     writeTreeLockOwner(lock, { ...owner, promptId: id });
+    // RC-62: the commits this merge makes under the lock are the holder's, for the pre-commit hook.
+    process.env.LANE_RUN_LOCK_HOLDER = id;
+    hookWarning(o.top);
 
     const m = measureMerge(o.top, o);
     const when = date + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     // Alfonso's yes on a governance change: lifted only by a launch; the by-hand commit records it all the same.
     const goahead = o.governanceGoahead && m.governance.length ? when : null;
-    const findings = mergeFindings(m, o, Boolean(o.launch && goahead));
-    const direct = o.direct ? directFindings(m, o) : null;
+    // RC-57: a governance change a decision of Alfonso's words cites is lifted without the flag, --launch and --direct alike.
+    const cited = governanceCited(o.top, m);
+    m.cited = cited;
+    const findings = mergeFindings(m, o, Boolean(cited) || Boolean(o.launch && goahead));
+    const direct = o.direct ? directFindings(m, o, Boolean(cited)) : null;
     const goDirect = direct !== null && direct.findings.length === 0;
     const slug = o.branch.replace(/[^A-Za-z0-9._-]+/g, '-');
     const file = join(dir, 'claude_' + date + '_' + hhmm + (o.mode === 'into' ? '_prompt_merge_' + slug : '_prompt_' + slug + '_take_trunk') + '.md');
@@ -2698,6 +3722,10 @@ async function mergeLocked(o, lock, owner, launched) {
         : 'none (rendered by lane-run, no chat URL known for ' + (o.chat || 'no --chat') + ')';
     if (!url) console.log('warning: no chat URL for ' + (o.chat ? 'chat ' + o.chat : '(no --chat)') + ': the merge prompt reads `Request: none` and the lane board shows it without a chat link (RC-43)');
     const values = mergeValues(m, o, id, when, findings, o.launch ? goahead : null);
+    if (cited && !goahead) {
+        values.findings = [values.findings, '**Findings.** governance files changed on the branch: ' + quote(m.governance) + '; no `--governance-goahead` needed: cited by ' +
+            cited.join(', ') + ', decided or ratified by Alfonso (RC-57)'].filter((x) => x !== '').join('\n\n');
+    }
     if (direct) {
         const note = goDirect
             ? '**Direct.** Merged by `lane-run merge --direct`, no session: the gates and the outcome are in `' + join(laneFiles(id).dir, 'result.json') + '`.'
@@ -2716,7 +3744,7 @@ async function mergeLocked(o, lock, owner, launched) {
     console.log('base: ' + m.short.base);
     console.log('conflicts: ' + (m.conflicts.length ? m.conflicts.length + ': ' + m.conflicts.join(', ') : 'none'));
     console.log('files: ' + m.branchFiles.length + ' on the branch side, ' + m.trunkFiles.length + ' on the trunk side; both sides: ' + plain(m.both));
-    console.log('governance: ' + (m.governance.length ? 'changed on the branch: ' + m.governance.join(', ') : 'unchanged on the branch'));
+    console.log('governance: ' + (m.governance.length ? 'changed on the branch: ' + m.governance.join(', ') + (cited ? '; cited by ' + cited.join(', ') + ' (RC-57)' : '') : 'unchanged on the branch'));
     console.log('branch commits: ' + m.branchCommits.length);
     console.log('trunk commits: ' + m.trunkCommits.length);
     console.log('branch prompts: ' + plain(m.prompts.map((p) => p.name + ' ' + (p.done ? 'eseguito' : p.status || 'no Status line'))).replace(/, /g, '; '));
@@ -2732,8 +3760,10 @@ async function mergeLocked(o, lock, owner, launched) {
     }
     const rel = relative(o.top, file);
     const subjectLine = 'docs: add prompt ' + id + ', merge ' + (o.mode === 'into' ? o.branch + ' into ' + o.trunk : o.trunk + ' into ' + o.branch);
-    const message = [subjectLine, modelTrailer() + '; lane tier heavy (a merge that falls back to a session)'];
+    const sessionTier = chooseTier(readFileSync(parked, 'utf8'), { merge: true }, o.tier === 'heavy' ? 'heavy' : null);
+    const message = [subjectLine, modelTrailer() + '; lane tier ' + sessionTier.tier + ' (' + sessionTier.reason + ')'];
     if (goahead) message.push("Governance go-ahead: Alfonso's yes, " + goahead + ' (--governance-goahead).');
+    else if (cited) message.push('Governance cited by ' + cited.join(', ') + ' (decided or ratified by Alfonso, RC-57).');
     const byHand = 'by hand: cp ' + shWord(parked) + ' ' + shWord(file) + ' && git -C ' + shWord(o.top) + ' add -- ' + shWord(rel) +
         ' && git -C ' + shWord(o.top) + ' commit ' + message.map((x) => '-m ' + shWord(x)).join(' ') + ' -- ' + shWord(rel) +
         ' && lane-run start ' + shWord(o.top) + ' ' + shWord(rel);
@@ -2758,7 +3788,10 @@ async function mergeLocked(o, lock, owner, launched) {
     git(o.top, ['commit', '-q', ...message.flatMap((x) => ['-m', x]), '--', rel]);
     console.log('launch: committed ' + shortSha(o.top, 'HEAD'));
     launched.id = id;
-    return start(o.top, file, o.effort ? ['--effort', o.effort] : [], { merge: true, governanceGoahead: Boolean(goahead) });
+    // RC-62: what a GO of this merge session pushes after its closure commit (go reads it; --no-push honoured).
+    mkdirSync(laneFiles(id).dir, { recursive: true });
+    writeFileSync(join(laneFiles(id).dir, 'merge.json'), JSON.stringify({ mode: o.mode, branch: o.branch, trunk: o.trunk, noPush: o.noPush }) + '\n');
+    return start(o.top, file, [...(o.effort ? ['--effort', o.effort] : []), ...(o.tier === 'heavy' ? ['--tier', 'heavy'] : [])], { merge: true, governanceGoahead: Boolean(goahead || cited) });
 }
 
 // ── merge --direct ───────────────────────────────────────────────────────────
@@ -2918,7 +3951,11 @@ function breakTreeLock(lock, s) {
 
 /** One mkdir: the lock folder when taken, else the owner of the lock that holds it. */
 function takeTreeLock(tree, owner) {
-    const lock = treeLockDir(tree);
+    return takeLock(treeLockDir(tree), owner, 'the tree lock');
+}
+
+/** takeTreeLock on any lock folder under locks/ (the tree lock, the suite slot). */
+function takeLock(lock, owner, what) {
     mkdirSync(treeLocksDir(), { recursive: true });
     for (let i = 0; i < 5; i++) {
         try {
@@ -2933,7 +3970,7 @@ function takeTreeLock(tree, owner) {
         writeTreeLockOwner(lock, owner);
         return { lock, holder: null };
     }
-    refuse('the tree lock ' + lock + ' changed hands five times in a row: run again');
+    refuse(what + ' ' + lock + ' changed hands five times in a row: run again');
 }
 
 /** Only the lock this owner took (its token) is removed; anything else is left to its owner. */
@@ -2971,25 +4008,196 @@ function laneChat(id) {
  * naming them; with --wait <s>, checked again every 15 s until the limit.
  */
 async function claimTree(tree, owner, waitSeconds = 0) {
-    const end = Date.now() + waitSeconds * 1000;
+    const begun = Date.now();
+    const end = begun + waitSeconds * 1000;
+    // RC-62: every wait and every busy refusal is one line of board/lock-events.jsonl.
+    const asker = owner.promptId || askerOf(process.env);
+    let holder = null;
+    let waited = false;
     for (;;) {
         const t = takeTreeLock(tree, owner);
         let busy;
-        if (t.lock === null) busy = ['the tree lock is held by ' + ownerWords(t.holder)];
-        else {
+        if (t.lock === null) {
+            busy = ['the tree lock is held by ' + ownerWords(t.holder)];
+            holder = t.holder ? t.holder.lane || t.holder.promptId || null : null;
+        } else {
             const running = runningIn(tree);
-            if (running.length === 0) return t.lock;
+            if (running.length === 0) {
+                if (waited) appendLockEvent(lanesRoot(), { tree, holder, asker, kind: 'wait', seconds: (Date.now() - begun) / 1000 });
+                return t.lock;
+            }
             releaseTreeLock(t.lock, owner.token);
             busy = running.map((id) => id + ' is running in ' + tree + ' (chat ' + laneChat(id) + ')');
+            holder = running.join(',');
         }
         const left = end - Date.now();
         if (left <= 0) {
+            appendLockEvent(lanesRoot(), { tree, holder, asker, kind: 'refused', seconds: (Date.now() - begun) / 1000 });
             throw new Busy(tree + ' is busy: ' + busy.join('; ') + '. Nothing was written; run again when it is free' + (waitSeconds ? ' (waited ' + waitSeconds + ' s)' : ', or pass --wait <seconds>'));
         }
         const pause = Math.min(treeLockPollMs(), left);
         console.log('busy: ' + busy.join('; ') + '; next check in ' + Math.ceil(pause / 1000) + ' s');
+        waited = true;
         await sleep(pause);
     }
+}
+
+// ── RC-62: a session in the trunk tree takes the tree lock for its run ───────
+
+/**
+ * The tree a session takes the RC-56 lock of, or null: its worktree's top when the branch
+ * checked out there is DEFAULT_TRUNK, the receiver of `merge --into` (the tree direct merges
+ * lock; a `--trunk-into` receiver is a lane branch in its own worktree, which takes none).
+ */
+function sessionTree(worktree) {
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: worktree, encoding: 'utf8' });
+    if (top.status !== 0) return null;
+    const branch = spawnSync('git', ['branch', '--show-current'], { cwd: worktree, encoding: 'utf8' });
+    return branch.status === 0 && branch.stdout.trim() === DEFAULT_TRUNK ? top.stdout.trim() : null;
+}
+
+// The lock a start, resume or resume --fresh took and has not yet handed to its launched run.
+let sessionClaim = null;
+
+/** `--wait <seconds>` of start and resume, 0 without it. */
+function waitOption(rest) {
+    const v = option(rest, '--wait');
+    if (v === null) return 0;
+    if (!/^\d+$/.test(v)) refuse('--wait takes a whole number of seconds: ' + v);
+    return Number(v);
+}
+
+/**
+ * RC-62: a run whose worktree is the trunk tree takes the RC-56 lock before it writes anything,
+ * refused with exit 3 while another holds it or a lane runs there, --wait as merge. The lock is
+ * handed to the lane when launch writes its pid (released once it exits: exit.txt, and after-exit
+ * removes it); a refusal before the launch gives it back at process exit.
+ */
+async function claimSessionTree(id, worktree, chat, command, waitSeconds) {
+    const tree = sessionTree(worktree);
+    if (!tree) return null;
+    const owner = { tree, pid: process.pid, promptId: id, chat: chat || null, command, started: Date.now(), token: process.pid + '-' + Date.now() + '-' + randomInt(1e9) };
+    const lock = await claimTree(tree, owner, waitSeconds);
+    const giveBack = () => releaseTreeLock(lock, owner.token);
+    process.once('exit', giveBack);
+    sessionClaim = { id, lock, token: owner.token, tree, giveBack };
+    console.log('lock: ' + tree + ' taken by ' + id + ' for this run (RC-62)');
+    return sessionClaim;
+}
+
+/** Called by launch: the claim of this lane passes to its run. */
+function handSessionTree(id) {
+    if (!sessionClaim || sessionClaim.id !== id) return;
+    process.removeListener('exit', sessionClaim.giveBack);
+    handTreeLock(sessionClaim.lock, sessionClaim.token, id);
+    sessionClaim = null;
+}
+
+/** after-exit: the lock a lane's run held goes with its exit. */
+function releaseLaneTree(id) {
+    const tree = readTrim(laneFiles(id).worktree);
+    const top = tree && existsSync(tree) ? spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: tree, encoding: 'utf8' }) : null;
+    if (!top || top.status !== 0) return;
+    const lock = treeLockDir(top.stdout.trim());
+    const owner = treeLockOwner(lock);
+    if (owner && owner.lane === id) releaseTreeLock(lock, owner.token);
+}
+
+// ── the suite slot: one full suite of lane-run at a time on this Mac (RC-67) ──
+
+// RC-67: one full vitest suite of ours drives the 1-minute load to about this on the 8-core Mac
+// (report of P-2026-12-15-1350 §2c); the share a finished suite leaves in the average is capped at it.
+const SUITE_LOAD = 63;
+// RC-67: while a suite of ours holds the slot, start is admitted up to this 1-minute load: well
+// above one suite (63), below two (126); a --max-load above it wins.
+const LOAD_CEILING = 90;
+// The 1-minute load average decays with a 60 s time constant (5 s samples damped by exp(-5/60)).
+const LOAD_TAU_S = 60;
+// A rerun of more files than this takes the slot; a rerun deferred by load always does.
+const SLOT_RERUN_FILES = 5;
+const suiteSlotDir = () => join(treeLocksDir(), 'suite.slot');
+const suiteLastFile = () => join(treeLocksDir(), 'suite.last.json');
+const suiteSlotPollMs = () => Number(process.env.LANE_RUN_SLOT_POLL_MS) || TREE_LOCK_POLL_MS;
+// RC-67: a lane gate running outside lane-run: vitest, tsc or vite build, by its command line.
+const GATE_PROCESS = /(?:^|[\s/])(?:vitest|tsc)(?:\.m?js)?(?:\s|$)|(?:^|[\s/])vite(?:\.m?js)? build(?:\s|$)/;
+
+/**
+ * RC-67: the suite slot, taken before a suite runs, waiting (one poll every 15 s) while a live holder
+ * has it; a stale slot (its holder's pid dead) is broken by the tree lock's rule. Taken after the
+ * RC-56 tree lock and never the other way round, and its holder takes no tree lock, so the two cannot
+ * deadlock. A wait is printed once, appended to board/lock-events.jsonl (kind suite-wait) and
+ * returned; release(load) gives the slot back and writes suite.last.json, the time and the 1-minute
+ * load at the end of the suite, which suiteResidual decays.
+ */
+function takeSuiteSlot(id, tree, suite) {
+    const owner = { slot: 'suite', tree, pid: process.pid, promptId: id, command: 'lane-run ' + suite + '-suite', started: Date.now(), token: process.pid + '-' + Date.now() + '-' + randomInt(1e9) };
+    const begun = Date.now();
+    let holder = null;
+    for (;;) {
+        const t = takeLock(suiteSlotDir(), owner, 'the suite slot');
+        if (t.lock) {
+            const wait = holder === null ? null : { suite, holder, seconds: Math.round((Date.now() - begun) / 1000) };
+            if (wait) appendLockEvent(lanesRoot(), { tree: suiteSlotDir(), holder, asker: id, kind: 'suite-wait', seconds: wait.seconds });
+            const giveBack = () => releaseTreeLock(t.lock, owner.token);
+            process.once('exit', giveBack);
+            return {
+                wait,
+                release(load) {
+                    process.removeListener('exit', giveBack);
+                    giveBack();
+                    try {
+                        writeJson(suiteLastFile(), { at: Date.now(), load, promptId: id, suite });
+                    } catch {
+                        // a record, never a reason for the merge to fail
+                    }
+                },
+            };
+        }
+        if (holder === null) console.log(JSON.stringify({ type: 'system', subtype: 'suite-wait', prompt_id: id, suite, holder: ownerWords(t.holder) }));
+        holder = t.holder ? t.holder.promptId || 'pid ' + t.holder.pid : 'unknown';
+        sleepSync(suiteSlotPollMs());
+    }
+}
+
+/** RC-67: the owner of the suite slot while a live holder has it, else null. */
+function suiteSlotHolder() {
+    const s = treeLockState(suiteSlotDir());
+    return s.state === 'held' ? s.owner || { promptId: 'unknown' } : null;
+}
+
+/** RC-67: the share of the 1-minute load the last finished suite still holds: its load at the end, at most SUITE_LOAD, decayed since. */
+function suiteResidual(now = Date.now()) {
+    let last;
+    try {
+        last = JSON.parse(readFileSync(suiteLastFile(), 'utf8'));
+    } catch {
+        return 0;
+    }
+    if (!last || !Number.isFinite(last.at) || !Number.isFinite(last.load)) return 0;
+    const share = Math.min(Math.max(last.load, 0), SUITE_LOAD);
+    return Math.round(share * Math.exp(-Math.max(0, now - last.at) / 1000 / LOAD_TAU_S) * 100) / 100;
+}
+
+/**
+ * RC-67: a reader of the lane gates running on this Mac outside this process (GATE_PROCESS, by ps).
+ * LANE_RUN_GATE_COUNT stubs it as LANE_RUN_LOADAVG stubs the load (`a,b,c`, one value a reading, the
+ * last repeated); with the load stubbed and no LANE_RUN_GATE_COUNT it reads 0, a lab measures nothing
+ * real. An unreadable ps reads 0.
+ */
+function gateReader() {
+    const stub = (process.env.LANE_RUN_GATE_COUNT || '').trim();
+    const seq = stub === '' ? null : stub.split(',').map((x) => Number(x.trim()) || 0);
+    let i = 0;
+    return () => {
+        if (seq) return seq[Math.min(i++, seq.length - 1)];
+        if ((process.env.LANE_RUN_LOADAVG || '').trim() !== '') return 0;
+        const r = spawnSync('ps', ['-A', '-o', 'pid=,command='], { encoding: 'utf8' });
+        if (r.status !== 0) return 0;
+        return r.stdout.split('\n').filter((l) => {
+            const m = /^\s*(\d+)\s+(.*)$/.exec(l);
+            return m && Number(m[1]) !== process.pid && GATE_PROCESS.test(m[2]);
+        }).length;
+    };
 }
 
 /** One line per held tree lock, for status --all. */
@@ -3012,9 +4220,9 @@ function treeLockLines() {
  * --launch (P16, question 3 of the report of P-2026-09-27-2330). Also the union
  * texts and the incoming side's test files, which the worker needs.
  */
-function directFindings(m, o) {
+function directFindings(m, o, liftGovernance = false) {
     const into = o.mode === 'into';
-    const out = mergeFindings(m, o, false);
+    const out = mergeFindings(m, o, liftGovernance);
     if (!into) {
         const code = m.both.filter(isCode);
         if (code.length) out.push('code files changed on both sides since the base; step 5 of the template is a reading no script does: ' + quote(code));
@@ -3084,7 +4292,8 @@ function directMessage(m, o, id, when, values, tag) {
         '',
         'Measured by lane-run merge at ' + when + ': git merge-tree --write-tree --name-only: ' + values.conflicts.replace(/`/g, '') + '. Files changed since the base: ' +
             values.branchFileCount + ' on the branch side, ' + values.trunkFileCount + ' on the trunk side; on both sides: ' + values.bothSides.replace(/`/g, '') +
-            '. Governance files changed on the branch: none. Branch prompts: ' + values.branchPrompts.replace(/`/g, '') + '.',
+            '. Governance files changed on the branch: ' +
+            (m.governance.length && m.cited ? m.governance.join(', ') + ', cited by ' + m.cited.join(', ') + ' (decided or ratified by Alfonso, RC-57)' : 'none') + '. Branch prompts: ' + values.branchPrompts.replace(/`/g, '') + '.',
         union.length ? 'Union resolutions, the trunk\'s block first, then the branch\'s: ' + union.join(', ') + '.' : 'No union resolution.',
         'Probes on the resolved merge, each once: ' + (m.probeList.rows.length + m.probeList.headings.length) + (m.probeList.control ? '; the control ' + m.probeList.control + ' absent' : '') + '.',
         'What the branch brings, by the titles of its prompts: ' + (m.prompts.length ? m.prompts.map((p) => p.title || p.name).join('; ') : 'none') + '.',
@@ -3093,6 +4302,31 @@ function directMessage(m, o, id, when, values, tag) {
     lines.push('The gates run on this commit in the same worker; the result is in ~/.jjodel-lanes/' + id + '/result.json.');
     lines.push('', 'Model: none (lane-run merge --direct; ' + (o.chat ? 'chat ' + o.chat + ', ' : '') + modelTrailer().replace(/^Model:\s*/, '') + ')');
     return values.mergeSubject + '\n\n' + lines.join('\n') + '\n';
+}
+
+/** RC-57: why PUSH_POLICY refuses a branch, or null when lane-run may push it. */
+function pushRefusal(b) {
+    if (PUSH_POLICY.never.some((x) => x.test(b))) return b + ' is never pushed by lane-run';
+    if (b === PUSH_POLICY.trunk || PUSH_POLICY.lane.test(b)) return null;
+    return b + ' is neither ' + PUSH_POLICY.trunk + ' nor a lane branch';
+}
+
+/**
+ * RC-57: what the worker of a direct merge pushes after green gates, decided in the foreground:
+ * the receiving branch, and into the trunk the merged lane branch too, each through PUSH_POLICY.
+ * Refused from inside a Claude Code session (RC-19: a session never pushes, not even through lane-run).
+ */
+function pushPlan(o) {
+    if (o.noPush) return { state: 'skipped', reason: '--no-push', branches: [] };
+    if (process.env.CLAUDECODE === '1' || process.env.JJODEL_LANE_LOG) {
+        return { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    }
+    const branches = o.mode === 'into' ? [o.trunk, o.branch] : [o.branch];
+    for (const b of branches) {
+        const why = pushRefusal(b);
+        if (why) return { state: 'refused', reason: why + ' (PUSH_POLICY, RC-57)', branches: [] };
+    }
+    return { state: 'planned', reason: null, branches };
 }
 
 /** The foreground of a direct merge: the prompt committed alone, the rollback tag, the worker started. */
@@ -3126,10 +4360,14 @@ function mergeDirect({ o, m, id, when, file, parked, rel, values, direct, messag
         incomingTip: direct.incoming.tip, incomingTree: direct.incoming.tree, incomingTests: direct.incoming.tests, deletedTests: direct.incoming.deleted,
         union: direct.union, probes: m.probeList, tag, prompt: file,
         message: directMessage({ ...m, union: direct.union }, o, id, when, values, tag),
+        push: pushPlan(o),
+        rerunPolicy: o.rerunPolicy,
+        suiteCache: !o.noSuiteCache,
     };
     writeFileSync(join(f.dir, 'direct.json'), JSON.stringify(plan, null, 1) + '\n');
     closeSync(openSync(f.log, 'a'));
     launch(f, ENGINE.path, o.top, '/dev/null', [SELF, 'direct-run', id]);
+    console.log('push: ' + (plan.push.state === 'planned' ? 'after green gates, origin ' + plan.push.branches.join(' ') : plan.push.state + ': ' + plan.push.reason));
     console.log('direct: worker started, lane folder ' + f.dir);
     console.log('log: ' + f.log);
     return 0;
@@ -3145,17 +4383,450 @@ function typeErrors(text) {
     return out.sort();
 }
 
-/** Per test file, relative to frontend/: its tests, the failed ones, and whether it failed at import. */
-function vitestFiles(report, frontend) {
+/**
+ * Per test file, relative to frontend/: its tests, the failed ones, whether it failed at import,
+ * and (RC-61) each failed test with its class, timeout or assertion, against `testTimeout` ms.
+ */
+function vitestFiles(report, frontend, testTimeout = VITEST_TIMEOUT_DEFAULT) {
     if (!existsSync(report)) throw new Error('vitest wrote no report at ' + report);
     const j = JSON.parse(readFileSync(report, 'utf8'));
     const root = realpathSync(frontend);
     const files = {};
     for (const t of j.testResults || []) {
         const a = t.assertionResults || [];
-        files[relative(root, t.name)] = { tests: a.length, failed: a.filter((x) => x.status === 'failed').length, importRed: t.status === 'failed' && a.length === 0 };
+        const failures = a.filter((x) => x.status === 'failed').map((x) => ({ test: x.fullName || x.title || '', class: failureClass(x, testTimeout) }));
+        files[relative(root, t.name)] = { tests: a.length, failed: failures.length, importRed: t.status === 'failed' && a.length === 0, failures };
     }
     return files;
+}
+
+/**
+ * RC-61, information only: `timeout` when a failed test's messages name vitest's test or hook
+ * timeout, or when they start with vitest 4's `Error: STACK_TRACE_ERROR` (what its JSON reporter
+ * writes for a test timeout, measured on 4.1.4) and the test ran at least testTimeout ms;
+ * `assertion` otherwise. Hook timeouts are not measured on 4.1.4.
+ */
+function failureClass(x, testTimeout) {
+    const messages = x.failureMessages || [];
+    const text = messages.join('\n');
+    if (/Test timed out in|Hook timed out in/.test(text)) return 'timeout';
+    if (/^\s*Error: STACK_TRACE_ERROR/.test(messages[0] || '') && Number(x.duration) >= testTimeout) return 'timeout';
+    return 'assertion';
+}
+
+/** RC-61: the failing tests of a run, per red file, with their class. */
+function failuresOf(files) {
+    const out = {};
+    for (const k of Object.keys(files).sort()) if (files[k].failures && files[k].failures.length) out[k] = files[k].failures;
+    return out;
+}
+
+/** RC-61: the testTimeout frontend/vitest.config.ts sets, else vitest's default. */
+function vitestTimeout(frontend) {
+    const p = join(frontend, 'vitest.config.ts');
+    const m = existsSync(p) ? /\btestTimeout\s*:\s*(\d+)/.exec(readFileSync(p, 'utf8')) : null;
+    return m ? Number(m[1]) : VITEST_TIMEOUT_DEFAULT;
+}
+
+/**
+ * RC-61: a reader of the 1-minute load average, rounded to the hundredth, null when unreadable.
+ * LANE_RUN_LOADAVG stubs it: `a,b,c` gives one value a reading, the last one repeated.
+ */
+function loadReader() {
+    const stub = (process.env.LANE_RUN_LOADAVG || '').trim();
+    const seq = stub === '' ? null : stub.split(',').map((x) => Number(x.trim()));
+    let i = 0;
+    const round = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+    const read = () => round(seq ? seq[Math.min(i++, seq.length - 1)] : loadavg()[0]);
+    // RC-63: the end of the before-suite reads the next value without taking it, so a stub keeps its RC-61 order.
+    read.peek = () => round(seq ? seq[Math.min(i, seq.length - 1)] : loadavg()[0]);
+    return read;
+}
+
+/** RC-57 rerun files that came back green, from a result.json `rerun` of either shape (the files before RC-61, an object after). */
+function rerunGreenFiles(r) {
+    if (Array.isArray(r)) return r;
+    return r && r.outcome === 'green' ? r.files : [];
+}
+
+/** RC-59: the test files that are red, a failed test or red at import, sorted. */
+function redFiles(files) {
+    return Object.keys(files).filter((k) => files[k].failed > 0 || files[k].importRed).sort();
+}
+
+// ── the before-suite cache (RC-63) ──────────────────────────────────────────
+// A direct merge's before-suite measures the receiving tip. Its result is kept under
+// ~/.jjodel-lanes/board/suite-cache/<key>.json, the key computed from git objects of the tip
+// (never the working tree), and a later before-suite on the same key reuses it. Everything at
+// the root of the tip is keyed except the docs paths below, which no test reads (the lane's
+// survey of P-2026-12-15-1530, docs/harness/gates.md); docs/log-inbox/ is keyed because
+// laneTracking.test.ts reads every live inbox. The clock is keyed at the day, the engine by
+// node, vitest and the nuXmv binary the oracle tests look for, the environment by the variables
+// tests read as knobs.
+const SUITE_CACHE_UNKEYED = ['docs/prompts', 'docs/claude-code-log.md', 'docs/claude-code-log-archive.md', 'docs/sessioni'];
+// One live check a hit in SUITE_CHECK_RATE, one in SUITE_CHECK_RATE_LATE after SUITE_CHECK_TRUST agreeing checks.
+const SUITE_CHECK_RATE = 4;
+const SUITE_CHECK_RATE_LATE = 10;
+const SUITE_CHECK_TRUST = 20;
+const SUITE_CACHE_DAYS = 14;
+const SUITE_CACHE_ENV = /^(JJODEL_|NUXMV$|OL_|OPSEM_|TLM_|NODE_|TZ$|LANG$|LC_|VITEST|CI$)/;
+// Set per lane by launch (the lane's log, its offset, the lock holder): not knobs, never keyed.
+const SUITE_CACHE_ENV_PER_LANE = ['JJODEL_LANE_LOG', 'JJODEL_LANE_LOG_FROM', 'LANE_RUN_LOCK_HOLDER'];
+const suiteCacheDir = () => join(lanesRoot(), 'board', 'suite-cache');
+// RC-64: a fenced path is keyed apart, its tree sha beside the base key, with the test files that
+// read it. A tip whose base key matches a record and whose fenced shas differ is a partial hit: only
+// the readers of the differing fences run live. One row a fence, the evidence line of each reader;
+// laneRunSuiteCache.test.ts greps the test tree for readers and fails on one not listed here. A fence
+// must be a root entry or a docs/ entry of the key, else its container still keys it (a miss, never wrong).
+const SUITE_CACHE_FENCES = [
+    { path: 'docs/log-inbox', readers: ['scripts/hooks/__tests__/laneTracking.test.ts'], evidence: ['laneTracking.test.ts:574 reads every live docs/log-inbox/*.md'] },
+];
+// Above this many fenced readers to run, a partial hit is a miss; LANE_RUN_SUITE_FENCE_MAX=<n> lowers it (the tests).
+const SUITE_FENCE_MAX = 10;
+const suiteFenceMax = () => (/^\d+$/.test(process.env.LANE_RUN_SUITE_FENCE_MAX || '') ? Number(process.env.LANE_RUN_SUITE_FENCE_MAX) : SUITE_FENCE_MAX);
+const SUITE_RECORD_VERSION = 2;
+
+const unkeyed = (p) => SUITE_CACHE_UNKEYED.some((x) => p === x || p.startsWith(x + '/'));
+
+/**
+ * The key of the before-suite of `top` at its HEAD, with its parts; null and the reason when
+ * the working tree is not the commit (a tracked change, an untracked file under a keyed path,
+ * an ignored test file vitest would pick up).
+ */
+function suiteCacheKey(top, scope) {
+    const status = nonEmpty(git(top, ['status', '--porcelain', '--untracked-files=all']).out).map((l) => l.slice(3).replace(/^.* -> /, ''));
+    const dirty = status.filter((p) => !unkeyed(p));
+    if (dirty.length) return { key: null, reason: 'the tree is not its commit: ' + dirty.slice(0, 3).join(', ') };
+    const ignoredTests = nonEmpty(git(top, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', 'frontend/src', 'frontend/scripts']).out).filter((p) => /\.test\.tsx?$/.test(p));
+    if (ignoredTests.length) return { key: null, reason: 'ignored test files on disk: ' + ignoredTests.slice(0, 3).join(', ') };
+    const tip = git(top, ['rev-parse', 'HEAD']).out.trim();
+    const entries = (rev, prefix) => nonEmpty(git(top, ['ls-tree', rev]).out).map((l) => {
+        const [meta, name] = l.split('\t');
+        return { path: prefix + name, sha: meta.split(' ')[2] };
+    });
+    let trees = entries(tip, '').filter((e) => e.path !== 'docs');
+    const hasDocs = git(top, ['cat-file', '-e', tip + ':docs'], [0, 1, 128]).status === 0;
+    if (hasDocs) trees.push(...entries(tip + ':docs', 'docs/').filter((e) => !unkeyed(e.path)));
+    // RC-64: each fence's tree sha (null when absent) leaves the base and is compared on its own.
+    const fenced = {};
+    for (const fence of SUITE_CACHE_FENCES) {
+        const r = git(top, ['rev-parse', '--verify', '--quiet', tip + ':' + fence.path], [0, 1, 128]);
+        fenced[fence.path] = r.status === 0 ? r.out.trim() : null;
+    }
+    trees = trees.filter((e) => !(e.path in fenced));
+    const config = git(top, ['rev-parse', '--verify', '--quiet', tip + ':frontend/vitest.config.ts'], [0, 1, 128]);
+    const vitestPkg = join(top, 'frontend', 'node_modules', 'vitest', 'package.json');
+    let vitestVersion = null;
+    try {
+        vitestVersion = JSON.parse(readFileSync(vitestPkg, 'utf8')).version || null;
+    } catch {
+        vitestVersion = null;
+    }
+    const nuxmv = process.env.NUXMV || join(homedir(), '.local', 'bin', 'nuXmv');
+    const nuxmvStat = existsSync(nuxmv) ? statSync(nuxmv) : null;
+    // The values are keyed by their hash only: result.json and the record carry the names, never a value.
+    const envNames = Object.keys(process.env).filter((k) => SUITE_CACHE_ENV.test(k) && !SUITE_CACHE_ENV_PER_LANE.includes(k)).sort();
+    const env = { names: envNames, sha: createHash('sha256').update(JSON.stringify(envNames.map((k) => [k, process.env[k]]))).digest('hex').slice(0, 16) };
+    const branch = git(top, ['symbolic-ref', '--quiet', '--short', 'HEAD'], [0, 1, 128]).out.trim() || null;
+    const parts = {
+        tree: top, branch, tip, scope, day: stamp(clock()).date,
+        trees: trees.sort((a, b) => (a.path < b.path ? -1 : 1)).map((e) => e.path + ' ' + e.sha),
+        config: config.status === 0 ? config.out.trim() : null,
+        engine: { node: process.version, vitest: vitestVersion, nuxmv: nuxmvStat ? nuxmvStat.size + ' ' + Math.round(nuxmvStat.mtimeMs) : null },
+        env,
+        // The fence table itself is in the base: a fence or a reader added or dropped misses.
+        fences: SUITE_CACHE_FENCES.map((x) => [x.path, [...x.readers].sort()]),
+        fenced,
+    };
+    // The tip itself is recorded, not keyed: a prompt commit changes it and nothing a test reads.
+    const { tip: _tip, fenced: _fenced, ...based } = parts;
+    const sha = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 40);
+    const base = sha(based);
+    return { key: sha({ base, fenced }), base, fenced, parts };
+}
+
+/**
+ * RC-64: the record of `base` against the tip's fenced shas: `hit` when every fence agrees, `partial`
+ * with the differing fences and the readers to run (those the scope expects), `miss` when there is no
+ * usable record, the record's fences cannot be told, or the readers are more than SUITE_FENCE_MAX.
+ */
+function suiteLookup(base, key, fenced, expectedFiles) {
+    const rec = readSuiteRecord(base, expectedFiles);
+    if (!rec) return { kind: 'miss' };
+    if (!rec.fenced || typeof rec.fenced !== 'object') return { kind: 'miss' };
+    const paths = Object.keys(fenced).sort();
+    if (Object.keys(rec.fenced).sort().join('\n') !== paths.join('\n')) return { kind: 'miss' };
+    const differ = paths.filter((p) => rec.fenced[p] !== fenced[p]);
+    if (differ.length === 0) return rec.key === key ? { kind: 'hit', rec } : { kind: 'miss' };
+    const readers = new Set();
+    for (const p of differ) {
+        const fence = SUITE_CACHE_FENCES.find((x) => x.path === p);
+        if (!fence) return { kind: 'miss' };
+        for (const r of fence.readers) if (expectedFiles.includes(r)) readers.add(r);
+    }
+    if (readers.size > suiteFenceMax()) return { kind: 'miss' };
+    return { kind: 'partial', rec, fenced: differ, ran: [...readers].sort() };
+}
+
+/** A vitest report with the entries of `files` taken from `overlay` instead of `base` (texts, relative to frontend/). */
+function spliceReport(baseText, overlayText, files, frontend) {
+    const root = realpathSync(frontend);
+    const rel = (t) => relative(root, t.name);
+    const b = JSON.parse(baseText);
+    const o = JSON.parse(overlayText);
+    b.testResults = [...(b.testResults || []).filter((t) => !files.includes(rel(t))), ...(o.testResults || []).filter((t) => files.includes(rel(t)))];
+    return JSON.stringify(b);
+}
+
+/** Writes a complete record whole, after pruning the old ones. `source` is the suite that measured it, `before` or `after`. */
+function writeSuiteRecord(k, id, scope, load, files, reportText, source, extra = {}) {
+    const now = clock();
+    pruneSuiteCache(now);
+    mkdirSync(suiteCacheDir(), { recursive: true });
+    writeJson(join(suiteCacheDir(), k.base + '.json'), {
+        version: SUITE_RECORD_VERSION, key: k.key, base: k.base, fenced: k.fenced, promptId: id, at: now.toISOString(), source, scope, parts: k.parts, load,
+        ...extra, complete: true, files, report: reportText,
+    });
+}
+
+/** The test files a complete before-suite must hold: the scripts scope's list, else the tracked files of vitest's include. */
+function suiteExpectedFiles(top, scope) {
+    if (scope === 'scripts') return scriptsTests(top);
+    return nonEmpty(git(top, ['ls-files', '--', 'frontend/src', 'frontend/scripts/gates', 'frontend/scripts/hooks']).out)
+        .filter((p) => /^frontend\/(src\/.*\/__tests__\/.*|scripts\/(gates|hooks)\/__tests__\/.*)\.test\.ts$/.test(p) && !/\.perf\.test\.ts$/.test(p))
+        .map((p) => p.slice('frontend/'.length))
+        .sort();
+}
+
+/** A cached record, or null when absent, unreadable or incomplete (written whole, the run ended, every expected file in it). */
+function readSuiteRecord(base, expectedFiles) {
+    const p = join(suiteCacheDir(), base + '.json');
+    if (!existsSync(p)) return null;
+    try {
+        const r = JSON.parse(readFileSync(p, 'utf8'));
+        if (r.version !== SUITE_RECORD_VERSION || r.base !== base || r.complete !== true || typeof r.report !== 'string' || !r.files || typeof r.files !== 'object') return null;
+        const report = JSON.parse(r.report);
+        if (!Array.isArray(report.testResults)) return null;
+        if (!expectedFiles.every((x) => r.files[x])) return null;
+        return r;
+    } catch {
+        return null;
+    }
+}
+
+/** Records older than SUITE_CACHE_DAYS (by their `at`, else unreadable) go, at write time. */
+function pruneSuiteCache(now) {
+    const dir = suiteCacheDir();
+    if (!existsSync(dir)) return;
+    for (const n of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+        const p = join(dir, n);
+        let at = NaN;
+        try {
+            at = Date.parse(JSON.parse(readFileSync(p, 'utf8')).at);
+        } catch {
+            at = NaN;
+        }
+        if (!Number.isFinite(at) || now.getTime() - at > SUITE_CACHE_DAYS * 86400000) rmSync(p, { force: true });
+    }
+}
+
+/** The draw of a live check on a hit: one in 4, one in 10 after 20 agreeing checks; LANE_RUN_SUITE_CHECK_DRAW=always|never fixes it (the tests). */
+function suiteCheckDraw() {
+    const fixed = process.env.LANE_RUN_SUITE_CHECK_DRAW;
+    if (fixed === 'always') return { drawn: true, rate: null };
+    if (fixed === 'never') return { drawn: false, rate: null };
+    const p = join(suiteCacheDir(), 'checks.jsonl');
+    const agreeing = existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter((l) => l.includes('"outcome":"agree"')).length : 0;
+    const rate = agreeing >= SUITE_CHECK_TRUST ? SUITE_CHECK_RATE_LATE : SUITE_CHECK_RATE;
+    return { drawn: randomInt(rate) === 0, rate };
+}
+
+/** The files whose red state or test count differ between two before-suites, sorted. */
+function suiteDifference(cached, live) {
+    const keys = [...new Set([...Object.keys(cached), ...Object.keys(live)])].sort();
+    const red = (x) => Boolean(x && (x.failed > 0 || x.importRed));
+    return keys.filter((k) => !cached[k] || !live[k] || cached[k].tests !== live[k].tests || red(cached[k]) !== red(live[k]));
+}
+
+/**
+ * RC-63: the before-suite of a direct merge, from the cache or live. `live` runs it and
+ * returns its files, `liveFiles` runs the named files alone (report vitest-fenced.json),
+ * `parse` reads a report; res.before records what happened: cache `hit`, `partial` (RC-64:
+ * the base key matched, the readers of the differing fences ran live and replaced their entries),
+ * `miss`, `not-written: load` (start or end above MAX_LOAD), `not-written: incomplete`, or
+ * `off: <reason>` (--no-suite-cache, a tree that is not its commit), with the key, the load
+ * and, on a drawn hit or partial hit, the live check. A live check that differs at load <= MAX_LOAD
+ * deletes the record; under load it is inconclusive; either way the live result is used.
+ */
+function beforeSuite(plan, res, f, readLoad, live, liveFiles, parse, id) {
+    const report = join(f.dir, 'vitest-before.json');
+    const b = { cache: null, key: null, written: false, load: { start: res.load.before, end: null } };
+    res.before = b;
+    let k = null;
+    if (plan.suiteCache === false) b.cache = 'off: --no-suite-cache';
+    else {
+        try {
+            k = suiteCacheKey(plan.top, res.scope);
+        } catch (err) {
+            k = { key: null, reason: 'no key: ' + (err && err.message ? err.message : String(err)) };
+        }
+        if (k.key) {
+            b.key = k.key;
+            b.base = k.base;
+            b.parts = k.parts;
+        } else {
+            b.cache = 'off: ' + k.reason;
+            k = null;
+        }
+    }
+    const expectedFiles = k ? suiteExpectedFiles(plan.top, res.scope) : [];
+    const recordPath = k ? join(suiteCacheDir(), k.base + '.json') : null;
+    let look = k ? suiteLookup(k.base, k.key, k.fenced, expectedFiles) : { kind: 'miss' };
+    let cachedText = null;
+    if (look.kind === 'partial') {
+        // RC-64: the readers of the differing fences run live; their entries replace the record's.
+        const ranFiles = look.ran.length ? liveFiles(look.ran) : {};
+        if (look.ran.every((x) => ranFiles[x])) {
+            cachedText = look.ran.length ? spliceReport(look.rec.report, readFileSync(join(f.dir, 'vitest-fenced.json'), 'utf8'), look.ran, join(plan.top, 'frontend')) : look.rec.report;
+        } else look = { kind: 'miss' };
+    } else if (look.kind === 'hit') cachedText = look.rec.report;
+    if (cachedText !== null) {
+        const rec = look.rec;
+        Object.assign(b, { cache: look.kind, from: rec.promptId, source: rec.source, at: rec.at, check: null });
+        if (look.kind === 'partial') Object.assign(b, { fenced: look.fenced, ran: look.ran });
+        writeFileSync(report, cachedText);
+        const cached = parse(report);
+        const draw = suiteCheckDraw();
+        if (!draw.drawn) return cached;
+        const files = live();
+        b.load.end = readLoad.peek();
+        const differ = suiteDifference(cached, files);
+        const low = [b.load.start, b.load.end].every((x) => x !== null && x <= MAX_LOAD);
+        const outcome = differ.length === 0 ? 'agree' : low ? 'differ' : 'inconclusive';
+        b.check = { outcome, rate: draw.rate, files: differ.slice(0, 20) };
+        mkdirSync(suiteCacheDir(), { recursive: true });
+        appendFileSync(join(suiteCacheDir(), 'checks.jsonl'), JSON.stringify({
+            at: clock().toISOString(), promptId: id, key: b.key, cache: b.cache, from: rec.promptId, outcome, files: differ.slice(0, 20), load: b.load,
+        }) + '\n');
+        if (outcome === 'differ') {
+            rmSync(recordPath, { force: true });
+            b.deleted = true;
+            const line = 'suite-cache: the live check differs from the record of ' + rec.promptId + ' on ' + differ.slice(0, 5).join(', ') + '; record ' + k.base + ' deleted, the live result used';
+            b.warning = line;
+            console.log(JSON.stringify({ type: 'system', subtype: 'suite-cache', prompt_id: id, warning: line }));
+        }
+        return files;
+    }
+    if (k) b.cache = 'miss';
+    const files = live();
+    b.load.end = readLoad.peek();
+    if (!k) return files;
+    if ([b.load.start, b.load.end].some((x) => x === null || x > MAX_LOAD)) {
+        b.cache = 'not-written: load';
+        return files;
+    }
+    if (!existsSync(report) || expectedFiles.some((x) => !files[x])) {
+        b.cache = 'not-written: incomplete';
+        return files;
+    }
+    writeSuiteRecord(k, id, res.scope, b.load, files, readFileSync(report, 'utf8'), 'before');
+    b.written = true;
+    return files;
+}
+
+/**
+ * RC-64: the after-suite of a direct merge measures the merge commit, which is the next merge's
+ * receiving tip but for its closure commit. `start` keys it before the run (null and the reason
+ * when the cache is off or the tree is not its commit); `finish` writes the record when the
+ * after-suite was complete and its load at start and end at most MAX_LOAD, whatever the gate
+ * says, folding in the rerun's files that came back green alone at a load at most MAX_LOAD.
+ */
+function afterSuiteRecord(plan, res) {
+    const a = { cache: null, key: null, base: null, written: false, folded: [] };
+    res.afterRecord = a;
+    let k = null;
+    let expectedFiles = [];
+    return {
+        start() {
+            if (plan.suiteCache === false) {
+                a.cache = 'off: --no-suite-cache';
+                return;
+            }
+            try {
+                k = suiteCacheKey(plan.top, res.scope);
+            } catch (err) {
+                k = { key: null, reason: 'no key: ' + (err && err.message ? err.message : String(err)) };
+            }
+            if (!k.key) {
+                a.cache = 'off: ' + k.reason;
+                k = null;
+                return;
+            }
+            Object.assign(a, { key: k.key, base: k.base });
+            expectedFiles = suiteExpectedFiles(plan.top, res.scope);
+        },
+        finish(id, report, after, rerun) {
+            if (!k || !after) return;
+            const load = { start: res.load.afterStart, end: res.load.afterEnd };
+            if ([load.start, load.end].some((x) => x === null || x > MAX_LOAD)) {
+                a.cache = 'not-written: load';
+                return;
+            }
+            if (!existsSync(report) || expectedFiles.some((x) => !after[x])) {
+                a.cache = 'not-written: incomplete';
+                return;
+            }
+            let files = after;
+            let text = readFileSync(report, 'utf8');
+            // RC-57/RC-61 corrections: a file the rerun ran green alone, at a load at most MAX_LOAD at its start and end, replaces the after-suite's entry.
+            if (rerun && rerun.alone && [rerun.loadStart, rerun.loadEnd].every((x) => x !== null && x <= MAX_LOAD)) {
+                // The RC-57 test of one file: no failure, not red at import, and the expected test count.
+                const green = Object.keys(rerun.alone).filter((x) => rerun.alone[x].failed === 0 && !rerun.alone[x].importRed && rerun.alone[x].tests > 0 &&
+                    (!rerun.expected[x] || rerun.expected[x].tests === rerun.alone[x].tests)).sort();
+                if (green.length) {
+                    text = spliceReport(text, readFileSync(rerun.report, 'utf8'), green, join(plan.top, 'frontend'));
+                    files = { ...after };
+                    for (const x of green) files[x] = rerun.alone[x];
+                    a.folded = green;
+                }
+            }
+            writeSuiteRecord(k, id, res.scope, load, files, text, 'after', { folded: a.folded });
+            a.cache = 'written';
+            a.written = true;
+        },
+    };
+}
+
+/**
+ * RC-59: `scripts` when no file the incoming side changed since the base sits
+ * under frontend/ outside frontend/scripts/ (no product code, no frontend
+ * config or package), `full` otherwise.
+ */
+function mergeScope(top, base, incomingTip) {
+    const files = nonEmpty(git(top, ['diff', '--name-only', base, incomingTip]).out);
+    return files.some((p) => p.startsWith('frontend/') && !p.startsWith('frontend/scripts/')) ? 'full' : 'scripts';
+}
+
+/** RC-59: the tracked test files under frontend/scripts/ of the tree as it is, relative to frontend/, without the wall-clock budgets. */
+function scriptsTests(top) {
+    return nonEmpty(git(top, ['ls-files', '--', 'frontend/scripts']).out)
+        .filter((p) => /\.test\.tsx?$/.test(p) && !/\.perf\.test\.tsx?$/.test(p))
+        .map((p) => p.slice('frontend/'.length))
+        .sort();
+}
+
+/**
+ * RC-59: the checks check:docs printed as failing (`FAIL  Check <id> — ...`), by
+ * their id, sorted; null when it exited non-zero and named none.
+ */
+function failingDocChecks(r) {
+    const ids = new Set();
+    for (const line of r.text.split('\n')) {
+        const m = /^FAIL {2}Check (.+)$/.exec(line);
+        if (m) ids.add(m[1].split(' — ')[0].trim());
+    }
+    if (r.code !== 0 && ids.size === 0) return null;
+    return [...ids].sort();
 }
 
 /** Atomic, like exit.txt: status never reads half a file. */
@@ -3307,6 +4978,284 @@ function boardLine(b) {
  * The detached worker of a direct merge: the template's steps 4 to 7 without a
  * session. Its stdout is the lane's log.jsonl, so it prints events only.
  */
+/**
+ * RC-57: inside the tree lock, after a green merge commit, a prompt log above ROTATE_ABOVE entries
+ * rotates in one docs-only commit (`log:rotate -- --fold --rotate --write`), then check:addonly and
+ * check:docs on it. A refusal or a red check undoes the rotation and leaves the merge as it is.
+ */
+function rotateAtMerge(plan, res, run, frontend) {
+    const LOG = 'docs/claude-code-log.md';
+    const shown = git(plan.top, ['show', 'HEAD:' + LOG], [0, 128]);
+    if (shown.status !== 0) return null;
+    const entries = shown.out.split('\n').filter((l) => LOG_ENTRY.test(l)).length;
+    if (entries <= ROTATE_ABOVE) return null;
+    const isLog = (p) => p === LOG || p === 'docs/claude-code-log-archive.md' || INBOX_FILE.test(p);
+    const changed = () => nonEmpty(git(plan.top, ['status', '--porcelain', '--untracked-files=all']).out).map((l) => l.slice(3)).filter(isLog);
+    const tail = (text) => nonEmpty(text).slice(-5).join(' | ');
+    const undo = () => {
+        for (const p of changed()) {
+            if (git(plan.top, ['cat-file', '-e', 'HEAD:' + p], [0, 128]).status === 0) git(plan.top, ['checkout', 'HEAD', '--', p]);
+            else rmSync(join(plan.top, p), { force: true });
+        }
+    };
+    const r = run('log-rotate', frontend, ['run', 'log:rotate', '--', '--fold', '--rotate', '--write']);
+    const files = changed();
+    if (r.code !== 0 || !files.length) {
+        undo();
+        return { state: 'refused', entries, reason: r.code !== 0 ? 'log:rotate exit ' + r.code + ': ' + tail(r.text) : 'log:rotate changed no log file' };
+    }
+    git(plan.top, ['add', '--', ...files]);
+    git(plan.top, ['commit', '-q', '-m', 'docs: rotate the prompt log at merge (' + plan.promptId + ')', '-m', 'Model: none (lane-run merge --direct)', '--', ...files]);
+    const commit = git(plan.top, ['rev-parse', 'HEAD']).out.trim();
+    for (const check of ['check:addonly', 'check:docs']) {
+        const c = run('rotation-' + check.replace(':', '-'), frontend, ['run', check]);
+        if (c.code !== 0) {
+            git(plan.top, ['reset', '-q', '--hard', res.merge]);
+            return { state: 'refused', entries, reason: check + ' exit ' + c.code + ' on the rotation commit, undone: ' + tail(c.text) };
+        }
+    }
+    return { state: 'rotated', entries, commit, files };
+}
+
+/**
+ * RC-57: the push of a green direct merge, from this process, never --force: `git push origin <b>`
+ * per branch of the plan decided in the foreground, then the remote head by ls-remote. push.txt
+ * holds one line per branch, or the one reason nothing was pushed.
+ */
+function pushAfterMerge(plan, f) {
+    const p = plan.push || { state: 'skipped', reason: 'direct.json holds no push plan', branches: [] };
+    const out = { state: p.state, lines: [], pushed: [] };
+    if (p.state === 'skipped') out.lines.push('skipped: ' + p.reason);
+    else if (p.state === 'refused') out.lines.push('refused (exit 2): ' + p.reason);
+    else if (git(plan.top, ['remote', 'get-url', 'origin'], [0, 2, 128]).status !== 0) {
+        out.state = 'skipped';
+        out.lines.push('skipped: no remote origin');
+    } else {
+        out.state = 'pushed';
+        const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+        for (const b of p.branches) {
+            const r = spawnSync('git', ['push', 'origin', b], { cwd: plan.top, env, encoding: 'utf8' });
+            if (r.error || r.status !== 0) {
+                out.state = 'failed';
+                out.lines.push('failed (exit ' + (r.status === null ? 1 : r.status) + '): git push origin ' + b + ': ' + nonEmpty(r.stderr || (r.error && r.error.message) || '').slice(0, 4).join(' | '));
+                break;
+            }
+            const sha = (git(plan.top, ['ls-remote', 'origin', 'refs/heads/' + b]).out.split(/\s/)[0] || '').trim();
+            out.pushed.push({ branch: b, sha });
+            out.lines.push('pushed ' + b + ' ' + sha);
+        }
+    }
+    writeFileSync(join(f.dir, 'push.txt'), out.lines.join('\n') + '\n');
+    return out;
+}
+
+// ── RC-62, RC-71: push after a resolve and after a closed session merge, each push recorded ──
+
+/** The size of RC-62's trial, kept as the `max` of a new record; since RC-71 it caps nothing. */
+const PUSH_TRIAL_MAX = 10;
+const pushTrialFile = () => join(lanesRoot(), 'board', 'push-trial.json');
+
+/** The record, or null when the file is unreadable (RC-71: then the push goes on and the record is not written). */
+function readPushTrial() {
+    const p = pushTrialFile();
+    if (!existsSync(p)) return { schema: 1, max: PUSH_TRIAL_MAX, pushes: [] };
+    try {
+        const j = JSON.parse(readFileSync(p, 'utf8'));
+        return Array.isArray(j.pushes) ? j : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Appends the push to the record, a log since RC-71 (no cap; the re-measure counts pushes by path).
+ * The record never blocks a push: unreadable or unwritable, it is left as it is and one line says so,
+ * in out.lines and in push.txt, before the caller writes the result.
+ */
+function recordPushTrial(id, path, out, f) {
+    const t = readPushTrial();
+    let why = t === null ? 'is unreadable' : null;
+    if (t !== null) {
+        try {
+            t.pushes.push({ promptId: id, at: ledgerTime(clock()), path, state: out.state, pushed: out.pushed, lines: out.lines });
+            mkdirSync(dirname(pushTrialFile()), { recursive: true });
+            writeJson(pushTrialFile(), t);
+        } catch (e) {
+            why = 'could not be written: ' + ((e && e.message) || e);
+        }
+    }
+    if (why === null) return;
+    const line = 'record: not written, ' + pushTrialFile() + ' ' + why + '; the push stands (RC-71)';
+    out.lines.push(line);
+    appendFileSync(join(f.dir, 'push.txt'), line + '\n');
+}
+
+/** RC-19 at the time of the command: a session never pushes, not even through lane-run. */
+const inSession = () => process.env.CLAUDECODE === '1' || Boolean(process.env.JJODEL_LANE_LOG);
+
+/**
+ * resolve on a direct merge: when its only red gate was vitest and the merge commit stands, the
+ * push the green path would have made (pushAfterMerge on the plan of direct.json, so the same refs,
+ * the same PUSH_POLICY refusals and the merge's --no-push); any other red gate pushes nothing and
+ * says so. push.txt and result.json `push` written; the record logs it (RC-71).
+ */
+function resolvePush(id, f) {
+    const resPath = join(f.dir, 'result.json');
+    let res;
+    try {
+        res = JSON.parse(readFileSync(resPath, 'utf8'));
+    } catch {
+        console.log('push: none: ' + id + ' has no readable result.json');
+        return null;
+    }
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    if (!res.merge || red.length !== 1 || red[0] !== 'vitest') {
+        console.log('push: none: resolve pushes only a direct merge whose one red gate was vitest; ' + (res.merge ? 'red gates: ' + (red.join(', ') || 'none') : 'no merge commit') + ' (RC-62)');
+        return null;
+    }
+    const plan = JSON.parse(readFileSync(join(f.dir, 'direct.json'), 'utf8'));
+    if (inSession()) plan.push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    const out = pushAfterMerge(plan, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'resolve', out, f);
+    res.push = out;
+    writeJson(resPath, res);
+    for (const line of out.lines) console.log('push: ' + line);
+    return out;
+}
+
+/** The merge a session lane ran: merge.json of merge --launch, else the title of the rendered prompt; null for any other lane. */
+function sessionMerge(f, id) {
+    try {
+        return JSON.parse(readFileSync(join(f.dir, 'merge.json'), 'utf8'));
+    } catch {
+        // a merge prompt started by hand
+    }
+    const p = findLanePrompt(f, id);
+    if (!p) return null;
+    const text = readFileSync(p, 'utf8');
+    if (!/^Lane:\s*full \(merge\b/m.test(promptParts(text).header)) return null;
+    const into = /^# Prompt: merge (\S+) into (\S+)\s*$/m.exec(text);
+    if (into) return { mode: 'into', branch: into[1], trunk: into[2], noPush: false };
+    const takes = /^# Prompt: (\S+) takes the trunk\b/m.exec(text);
+    return takes ? { mode: 'trunk-into', branch: takes[1], trunk: DEFAULT_TRUNK, noPush: false } : null;
+}
+
+/**
+ * go on a merge lane that ran as a session: the push, decided now in the foreground (pushPlan's
+ * refusals), written to go-push.json; the wrapper hands the exit to after-exit, which
+ * pushes once the GO's run ends on `Outcome: done`, after the closure commit.
+ * RC-73: it pushes only over the tip the session left at its hard stop (exit-head.txt, written by
+ * the wrapper): a commit that landed on the tree after it was seen by no gate of this merge, so
+ * nothing is planned and one line names it. No lane run is alive between the hard stop and go,
+ * and the GO's own run holds the RC-56 lock of a trunk tree (RC-62), so its commits are its own.
+ */
+function planGoPush(id, f) {
+    const m = sessionMerge(f, id);
+    if (!m) return;
+    const tree = readTrim(f.worktree);
+    const plan = pushPlan(m);
+    if (plan.state === 'planned') {
+        const tip = readTrim(f.exitHead);
+        const head = tree && existsSync(tree) ? git(tree, ['rev-parse', 'HEAD']).out.trim() : null;
+        if (!tip) {
+            console.log('push: tip guard: no exit-head.txt in the lane folder (a run launched before RC-73): the push goes as RC-62 planned it');
+        } else if (head !== tip) {
+            console.log('push: none: the GO of a session merge pushes only over the tip the session left at its hard stop, ' + tip.slice(0, 9) + '; ' + (tree || 'the tree') + ' is at ' + (head || 'none').slice(0, 9) + ', and no gate of this merge saw what came after it (RC-73)');
+            return;
+        }
+    }
+    writeFileSync(join(f.dir, 'go-push.json'), JSON.stringify({ top: tree, merge: m, push: plan, at: ledgerTime(clock()) }) + '\n');
+    console.log('push: ' + (plan.state === 'planned' ? 'after the closure commit (Outcome: done), origin ' + plan.branches.join(' ') : plan.state + ': ' + plan.reason) + ' (RC-62)');
+}
+
+/** after-exit: the push go-push.json plans, once the run ended on `Outcome: done`; push.txt and push.json written. */
+function goPushAfterExit(id, f) {
+    const p = join(f.dir, 'go-push.json');
+    if (!existsSync(p)) return;
+    let g;
+    try {
+        g = JSON.parse(readFileSync(p, 'utf8'));
+    } catch {
+        return;
+    }
+    const s = laneState(f, DEFAULT_LIMIT_MINUTES);
+    const m = s.outcome === null ? null : OUTCOME.exec(s.outcome);
+    if (!m || m[1] !== 'done') {
+        console.log(new Date().toISOString() + ' ' + id + ': push waits for Outcome: done (' + (s.outcome || s.fate || 'none') + ')');
+        return;
+    }
+    const out = pushAfterMerge({ top: g.top, push: g.push }, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, 'go', out, f);
+    writeJson(join(f.dir, 'push.json'), { ...g, pushedAt: new Date().toISOString(), push: out });
+    unlinkSync(p);
+    console.log(new Date().toISOString() + ' ' + id + ': ' + out.lines.map((x) => 'push: ' + x).join('; '));
+}
+
+// ── RC-62: install-hooks, the pre-commit hook of the RC-56 lock in the common git dir ──
+
+const HOOK_SOURCE = join(dirname(SELF), 'hooks', 'git', 'pre-commit.mjs');
+const HOOK_SCRIPT = 'jjodel-pre-commit.mjs';
+
+function hookShim() {
+    return '#!/bin/sh\n' +
+        '# ' + HOOK_MARK + ': written by `lane-run install-hooks` (RC-62), rewritten by it; do not edit.\n' +
+        '# Fails open: no node, or a crash of the script, lets the commit through; only a refusal stops it.\n' +
+        'node=$(command -v node 2>/dev/null) || exit 0\n' +
+        '"$node" "$(dirname "$0")/' + HOOK_SCRIPT + '"\n' +
+        '[ $? -eq ' + REFUSED_EXIT + ' ] && exit 1\n' +
+        'exit 0\n';
+}
+
+/** The hooks folder of the repository of `cwd` (core.hooksPath honoured; the common git dir for every worktree), and the state of the hook there. */
+function hookCheck(cwd) {
+    const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'hooks'], { cwd, encoding: 'utf8' });
+    if (r.status !== 0) return { state: 'no-repo', dir: null, shim: null, script: null };
+    const dir = r.stdout.trim();
+    const shim = join(dir, 'pre-commit');
+    const script = join(dir, HOOK_SCRIPT);
+    if (!existsSync(shim)) return { state: 'missing', dir, shim, script };
+    const text = readFileSync(shim, 'utf8');
+    if (!text.includes(HOOK_MARK)) return { state: 'foreign', dir, shim, script };
+    const fresh = text === hookShim() && existsSync(script) && readFileSync(script, 'utf8') === readFileSync(HOOK_SOURCE, 'utf8');
+    return { state: fresh ? 'ok' : 'outdated', dir, shim, script };
+}
+
+/** One warning line from merge and start when the hook is not installed as this script would install it; never refuses. */
+function hookWarning(cwd) {
+    try {
+        const c = hookCheck(cwd);
+        if (c.state === 'ok' || c.state === 'no-repo') return;
+        console.log('hooks: check failed (' + c.state + '): the RC-56 pre-commit hook in ' + c.dir + ' is not the one lane-run installs; the lock does not hold for other committers until `lane-run install-hooks` (RC-62)');
+    } catch {
+        // a warning never stops the command
+    }
+}
+
+/** install-hooks [--check]: installs or verifies the hook; never overwrites a pre-commit it did not write. */
+function installHooks(rest) {
+    const check = rest.includes('--check');
+    if (rest.some((a) => a !== '--check')) refuse('usage: lane-run install-hooks [--check]');
+    const c = hookCheck(process.cwd());
+    if (c.state === 'no-repo') refuse('not inside a git repository: ' + process.cwd());
+    if (check) {
+        console.log('hooks: ' + c.state + ' ' + c.shim);
+        return c.state === 'ok' ? 0 : 1;
+    }
+    if (c.state === 'foreign') refuse(c.shim + ' is a pre-commit hook lane-run did not write (no `' + HOOK_MARK + '` line): left as it is; merge it by hand or move it aside, then run install-hooks again');
+    if (c.state === 'ok') {
+        console.log('hooks: up to date ' + c.shim);
+        return 0;
+    }
+    mkdirSync(c.dir, { recursive: true });
+    writeFileSync(c.script + '.tmp', readFileSync(HOOK_SOURCE, 'utf8'));
+    renameSync(c.script + '.tmp', c.script);
+    writeFileSync(c.shim + '.tmp', hookShim(), { mode: 0o755 });
+    chmodSync(c.shim + '.tmp', 0o755);
+    renameSync(c.shim + '.tmp', c.shim);
+    console.log('hooks: ' + (c.state === 'missing' ? 'installed ' : 'updated ') + c.shim + ' and ' + c.script);
+    return 0;
+}
+
 async function directRun(idArg) {
     const id = checkId(idArg);
     const f = laneFiles(id);
@@ -3314,8 +5263,12 @@ async function directRun(idArg) {
     const res = {
         kind: 'direct', mode: plan.mode, promptId: id, branch: plan.branch, trunk: plan.trunk, tree: plan.top, tag: plan.tag,
         promptCommit: plan.promptCommit, merge: null, union: Object.keys(plan.union), gates: [], ok: false, outcome: 'blocked',
-        reason: null, port3001: null, closure: null, nodeModules: [], board: null,
+        reason: null, port3001: null, closure: null, nodeModules: [], board: null, rerun: null, rotation: null, push: null,
+        scope: null, reds: { vitest: null, checkDocs: null },
+        load: { before: null, afterStart: null, afterEnd: null }, failures: { before: null, after: null, rerun: null },
+        before: null, afterRecord: null, slot: { waits: [] },
     };
+    const readLoad = loadReader();
     console.log(JSON.stringify({ type: 'system', subtype: 'direct', prompt_id: id }));
     try {
         const npm = findNpm();
@@ -3331,17 +5284,43 @@ async function directRun(idArg) {
             closeSync(fd);
             return { code: r.error || r.status === null ? 1 : r.status, text: readFileSync(log, 'utf8') };
         };
+        const testTimeout = vitestTimeout(frontend);
+        // RC-67: a suite runs holding the machine-wide suite slot, taken after the RC-56 tree lock; a wait is recorded.
+        const slotted = (name, fn) => {
+            const slot = takeSuiteSlot(id, plan.top, name);
+            if (slot.wait) res.slot.waits.push(slot.wait);
+            try {
+                return fn();
+            } finally {
+                slot.release(readLoad.peek());
+            }
+        };
         const vitest = (name, cwd, files, extra = []) => {
             const report = join(f.dir, 'vitest-' + name + '.json');
             run('vitest-' + name, cwd, ['run', 'test', '--', ...files, '--reporter=json', '--outputFile=' + report, ...extra]);
-            return vitestFiles(report, cwd);
+            return vitestFiles(report, cwd, testTimeout);
+        };
+        // RC-59: a merge whose files touch nothing under frontend/ outside frontend/scripts/ runs the
+        // frontend/scripts test files of the tree, before and after; any other merge the full suite.
+        res.scope = mergeScope(plan.top, plan.base, plan.incomingTip);
+        const suite = (name) => {
+            if (res.scope === 'full') return slotted(name, () => vitest(name, frontend, []));
+            const files = scriptsTests(plan.top);
+            return files.length ? slotted(name, () => vitest(name, frontend, files, ['--passWithNoTests'])) : {};
         };
 
-        // Before the merge: the receiving tip's type errors and tests, and the incoming side's changed test files.
+        // Before the merge: the receiving tip's type errors, tests and check:docs, and the incoming side's changed test files.
         const typesBefore = typeErrors(run('typecheck-before', frontend, ['run', 'typecheck']).text);
-        const expected = vitest('before', frontend, []);
+        // RC-61: the load the tip's reds are measured under, recorded, not gated.
+        res.load.before = readLoad();
+        // RC-63: a complete record on the tip's key replaces the before-suite; one hit in 4 runs it live anyway.
+        const expected = beforeSuite(plan, res, f, readLoad, () => suite('before'), (files) => (files.length > SLOT_RERUN_FILES ? slotted('fenced', () => vitest('fenced', frontend, files)) : vitest('fenced', frontend, files)), (report) => vitestFiles(report, frontend, testTimeout), id);
+        // RC-59: the receiving tip's own red files, measured before the incoming side's run replaces any entry.
+        const tipRed = redFiles(expected);
+        res.failures.before = failuresOf(expected);
+        const docsBefore = failingDocChecks(run('check-docs-before', frontend, ['run', 'check:docs']));
         if (plan.incomingTests.length) {
-            const incoming = vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']);
+            const incoming = slotted('incoming', () => vitest('incoming', join(plan.incomingTree, 'frontend'), plan.incomingTests, ['--passWithNoTests']));
             for (const p of plan.incomingTests) {
                 if (incoming[p]) expected[p] = incoming[p];
                 else delete expected[p];
@@ -3375,6 +5354,11 @@ async function directRun(idArg) {
         res.merge = git(plan.top, ['rev-parse', 'HEAD']).out.trim();
 
         // The gates of the template on the merge commit, every one of them, no fail-fast.
+        let rerunCandidates = [];
+        // RC-64: the after-suite measures the next merge's receiving tip; keyed before it runs, written after the rerun.
+        const afterRecord = afterSuiteRecord(plan, res);
+        let afterFiles = null;
+        let rerunRun = null;
         for (const name of GATES) {
             if (name === 'typecheck') {
                 const after = typeErrors(run(name, frontend, ['run', 'typecheck']).text);
@@ -3383,24 +5367,128 @@ async function directRun(idArg) {
                 const ok = added.length === 0 && gone.length === 0;
                 res.gates.push({ name, ok, detail: after.length + ' errors' + (ok ? ', the receiving tip\'s set' : '; new: ' + (added.join(', ') || 'none') + '; gone: ' + (gone.join(', ') || 'none')) });
             } else if (name === 'vitest') {
-                const after = vitest('after', frontend, []);
+                afterRecord.start();
+                res.load.afterStart = readLoad();
+                const after = suite('after');
+                afterFiles = after;
+                res.load.afterEnd = readLoad();
+                res.failures.after = failuresOf(after);
                 const keys = [...new Set([...Object.keys(expected), ...Object.keys(after)])].sort();
                 const differ = keys.filter((k) => !expected[k] || !after[k] || expected[k].tests !== after[k].tests || expected[k].importRed !== after[k].importRed);
                 const tests = Object.values(after).reduce((s, x) => s + x.tests, 0);
                 const failedTests = Object.values(after).reduce((s, x) => s + x.failed, 0);
                 const red = Object.values(after).filter((x) => x.importRed).length;
                 const hooks = Object.entries(after).filter(([k]) => k.startsWith('scripts/hooks/')).reduce((s, [, x]) => s + x.tests, 0);
-                const ok = differ.length === 0 && failedTests === 0;
+                // RC-59: green when the red files after the merge are among the receiving tip's; a file red only after blocks.
+                const afterRed = redFiles(after);
+                const inherited = afterRed.filter((k) => tipRed.includes(k));
+                const fresh = afterRed.filter((k) => !tipRed.includes(k));
+                res.reds.vitest = { inherited, new: fresh };
+                const ok = differ.length === 0 && fresh.length === 0;
+                if (!ok) rerunCandidates = [...new Set([...differ, ...fresh])].sort();
                 res.gates.push({
                     name, ok,
-                    detail: tests + ' tests in ' + Object.keys(after).length + ' files, ' + red + ' red at import, hooks ' + hooks +
-                        (failedTests ? '; ' + failedTests + ' failed' : '') + (differ.length ? '; not as expected: ' + differ.slice(0, 5).join(', ') : ''),
+                    detail: tests + ' tests in ' + Object.keys(after).length + ' files, scope ' + res.scope + ', ' + red + ' red at import, hooks ' + hooks +
+                        (failedTests ? '; ' + failedTests + ' failed' : '') +
+                        (inherited.length ? '; inherited red: ' + inherited.slice(0, 8).join(', ') : '') +
+                        (fresh.length ? '; new red: ' + fresh.slice(0, 8).join(', ') : '') +
+                        (differ.length ? '; not as expected: ' + differ.slice(0, 5).join(', ') : ''),
                 });
+            } else if (name === 'check:docs') {
+                // RC-59: green when its failing checks are among the receiving tip's; a check it cannot name is red.
+                const r = run(name, frontend, ['run', name]);
+                const after = failingDocChecks(r);
+                if (after === null) {
+                    res.reds.checkDocs = { inherited: [], new: null };
+                    res.gates.push({ name, ok: false, detail: 'exit ' + r.code + ', no failing check named' });
+                } else {
+                    const inherited = docsBefore === null ? [] : after.filter((c) => docsBefore.includes(c));
+                    const fresh = after.filter((c) => !inherited.includes(c));
+                    res.reds.checkDocs = { inherited, new: fresh };
+                    res.gates.push({
+                        name, ok: fresh.length === 0,
+                        detail: 'exit ' + r.code + (inherited.length ? '; inherited: ' + inherited.join(', ') : '') + (fresh.length ? '; new: ' + fresh.join(', ') : '') +
+                            (docsBefore === null ? '; the receiving tip named no failing check (exit non-zero)' : ''),
+                    });
+                }
             } else {
                 const code = run(name, frontend, ['run', name]).code;
                 res.gates.push({ name, ok: code === 0, detail: 'exit ' + code });
             }
         }
+        // RC-57: vitest the only red gate, its red files run alone once, at the same engine and npm. Each
+        // must be present, with no failure, not red at import, and as many tests as expected; then the gate is green.
+        // RC-61: when the load at the start or the end of the after-suite was above MAX_LOAD, the rerun
+        // first waits, still holding the RC-56 tree lock, polling up to waitMinutes; a wait that runs out
+        // reruns nothing and the gate stays red. RC-67: it waits holding the suite slot, and ends when the
+        // other load is gone: no lane gate running (gateReader) and the load net of the share the last
+        // finished suite still holds (suiteResidual) at most the plan's maxLoad.
+        const vitestGate = res.gates.find((g) => g.name === 'vitest');
+        if (vitestGate && !vitestGate.ok && rerunCandidates.length && res.gates.every((g) => g.ok || g === vitestGate)) {
+            const policy = { maxLoad: LOAD_RERUN_MAX, waitMinutes: LOAD_RERUN_WAIT, ...(plan.rerunPolicy || {}) };
+            const sampled = [res.load.afterStart, res.load.afterEnd].filter((x) => x !== null);
+            const rr = {
+                files: rerunCandidates, deferred: sampled.some((x) => x > MAX_LOAD), maxLoad: policy.maxLoad, waitMinutes: policy.waitMinutes,
+                load: { afterStart: res.load.afterStart, afterEnd: res.load.afterEnd, atRerun: null, last: null, residual: null }, gates: null,
+                waitedSeconds: 0, lock: 'held', slot: null, outcome: null,
+            };
+            res.rerun = rr;
+            let slot = null;
+            try {
+                if (rr.deferred || rerunCandidates.length > SLOT_RERUN_FILES) {
+                    slot = takeSuiteSlot(id, plan.top, 'rerun');
+                    if (slot.wait) res.slot.waits.push(slot.wait);
+                    rr.slot = 'held';
+                }
+                if (rr.deferred) {
+                    console.log(JSON.stringify({ type: 'system', subtype: 'rerun-wait', prompt_id: id, files: rr.files, load: rr.load, max_load: rr.maxLoad, wait_minutes: rr.waitMinutes, lock: 'held', slot: 'held' }));
+                    const pollMs = Number(process.env.LANE_RUN_RERUN_POLL_MS) || LOAD_RERUN_POLL_MS;
+                    const gates = gateReader();
+                    const t0 = Date.now();
+                    const cap = policy.waitMinutes * 60000;
+                    for (;;) {
+                        const now = readLoad();
+                        const others = gates();
+                        const residual = suiteResidual();
+                        rr.load.last = now;
+                        rr.load.residual = residual;
+                        rr.gates = others;
+                        rr.waitedSeconds = Math.round((Date.now() - t0) / 1000);
+                        if (now !== null && others === 0 && now - residual <= policy.maxLoad) {
+                            rr.load.atRerun = now;
+                            break;
+                        }
+                        const left = cap - (Date.now() - t0);
+                        if (left <= 0) {
+                            rr.outcome = 'wait ran out';
+                            break;
+                        }
+                        await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
+                    }
+                } else {
+                    rr.load.atRerun = readLoad();
+                    rr.load.last = rr.load.atRerun;
+                }
+                const waited = rr.deferred ? ' after ' + rr.waitedSeconds + ' s waiting for the load, ' + rr.load.afterStart + '/' + rr.load.afterEnd + ' during the after-suite, under the tree lock and the suite slot' : '';
+                if (rr.outcome === 'wait ran out') {
+                    vitestGate.detail += '; rerun: ' + rerunCandidates.join(', ') + ' not run, the load still ' + rr.load.last + ' (' + rr.load.residual + ' of it the last suite\'s, ' + rr.gates + ' lane gates running) above ' + rr.maxLoad + waited + ' (cap ' + rr.waitMinutes + ' min)';
+                } else {
+                    const alone = vitest('rerun', frontend, rerunCandidates);
+                    rerunRun = { alone, expected, report: join(f.dir, 'vitest-rerun.json'), loadStart: rr.load.atRerun, loadEnd: readLoad.peek() };
+                    res.failures.rerun = failuresOf(alone);
+                    const green = rerunCandidates.every((k) => alone[k] && alone[k].failed === 0 && !alone[k].importRed && alone[k].tests > 0 &&
+                        (!expected[k] || expected[k].tests === alone[k].tests));
+                    rr.outcome = green ? 'green' : 'red';
+                    if (green) {
+                        vitestGate.ok = true;
+                        vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' green alone';
+                    } else vitestGate.detail += '; rerun' + (waited ? ' at load ' + rr.load.atRerun + waited : '') + ': ' + rerunCandidates.join(', ') + ' still red alone';
+                }
+            } finally {
+                if (slot) slot.release(readLoad.peek());
+            }
+        }
+        afterRecord.finish(id, join(f.dir, 'vitest-after.json'), afterFiles, rerunRun);
         // check:addonly, apart from GATES above: unlike a red typecheck/vitest/build/etc, which
         // leaves the merge commit for inspection, a merge commit that rewrites an add-only log
         // (docs/claude-code-log.md, its archive, a lane inbox) must never persist even for
@@ -3423,6 +5511,16 @@ async function directRun(idArg) {
             res.ok = res.gates.every((g) => g.ok);
             res.outcome = res.ok ? 'hard-stop' : 'blocked';
             if (!res.ok) res.reason = 'red gates: ' + res.gates.filter((g) => !g.ok).map((g) => g.name).join(', ') + '; the merge commit stays';
+            // RC-57: every gate green, the prompt log rotates above ROTATE_ABOVE entries (into the trunk only), then the push.
+            if (res.ok && plan.mode === 'into') res.rotation = rotateAtMerge(plan, res, run, frontend);
+            if (res.ok) {
+                res.push = pushAfterMerge(plan, f);
+                if (res.push.state === 'failed') {
+                    res.ok = false;
+                    res.outcome = 'blocked';
+                    res.reason = 'push failed: ' + res.push.lines[res.push.lines.length - 1] + '; the merge commit stays, nothing forced';
+                }
+            }
             // Every gate green: a merge that changes the board restarts it, never failing the merge (P-2026-10-18-1752).
             if (res.ok && nonEmpty(git(plan.top, ['diff', '--name-only', res.merge + '^1', res.merge, '--', BOARD_DIR]).out).length) {
                 res.board = await restartBoard(plan.top);
@@ -3448,8 +5546,20 @@ async function directRun(idArg) {
         '[' + id + '] direct merge of ' + (plan.mode === 'into' ? plan.branch + ' into ' + plan.trunk : plan.trunk + ' into ' + plan.branch) +
             (res.merge ? ': merge ' + res.merge.slice(0, 9) : ': no merge commit') + (res.tag ? ', rollback tag ' + res.tag : '') + '.',
         ...res.gates.map((g) => '- ' + g.name + ': ' + (g.ok ? 'ok' : 'RED') + ', ' + g.detail),
+        ...(res.before ? ['Before-suite: ' + (res.before.cache === 'hit' || res.before.cache === 'partial' ? 'cache ' + res.before.cache + ', the record of ' + res.before.from +
+            (res.before.source === 'after' ? ' (its after-suite)' : '') + (res.before.cache === 'partial' ? '; fences ' + res.before.fenced.join(', ') + ' differ, ran live: ' + (res.before.ran.join(', ') || 'none') : '') +
+            (res.before.check ? '; live check ' + res.before.check.outcome : '') : res.before.cache) + '.'] : []),
+        ...(res.afterRecord && res.afterRecord.cache ? ['After-suite record: ' + res.afterRecord.cache + (res.afterRecord.folded.length ? ', rerun folded: ' + res.afterRecord.folded.join(', ') : '') + '.'] : []),
+        ...(res.before && res.before.warning ? [res.before.warning + '.'] : []),
         ...res.nodeModules.filter((x) => x.state !== 'present').map(modulesLine),
         ...(res.board ? [boardLine(res.board)] : []),
+        ...(res.slot && res.slot.waits.length ? ['Suite slot (RC-67): waited ' + res.slot.waits.map((w) => w.seconds + ' s before the ' + w.suite + '-suite for ' + w.holder).join(', ') + '.'] : []),
+        ...(res.rerun && res.rerun.deferred ? ['Rerun deferred under the RC-56 tree lock and the suite slot: load ' + res.rerun.load.afterStart + '/' + res.rerun.load.afterEnd +
+            ' during the after-suite, above ' + MAX_LOAD + '; waited ' + res.rerun.waitedSeconds + ' s for no lane gate running and ' + res.rerun.maxLoad + ' or less net of the last suite\'s share (cap ' + res.rerun.waitMinutes + ' min); ' +
+            (res.rerun.outcome === 'wait ran out' ? 'the wait ran out at load ' + res.rerun.load.last + ', nothing rerun.' : 'rerun at load ' + res.rerun.load.atRerun + ', ' + res.rerun.outcome + '.')] : []),
+        ...(rerunGreenFiles(res.rerun).length ? ['Rerun alone, green: ' + rerunGreenFiles(res.rerun).join(', ') + '.'] : []),
+        ...(res.rotation ? ['Rotation: ' + (res.rotation.state === 'rotated' ? 'the prompt log rotated in ' + res.rotation.commit.slice(0, 9) : 'refused, the merge stays: ' + res.rotation.reason) + '.'] : []),
+        ...(res.push ? res.push.lines.map((x) => 'Push: ' + x) : []),
         res.reason ? 'Reason: ' + res.reason : 'Every gate green. 3001 is ' + res.port3001 + '; the chat runs the visual check, then `lane-run go ' + id + ' --smoke "..."`.',
         'Outcome: ' + res.outcome,
     ];
@@ -3712,7 +5822,7 @@ function promptDocumentName(file) {
 }
 
 /** The P9 entry of a direct merge, generated from git and result.json; Notes within the cap of CLAUDE.md 21.2. */
-function directEntry(plan, res, smoke, date) {
+function directEntry(plan, res, smoke, date, resolved = null) {
     const into = plan.mode === 'into';
     const cwd = plan.top;
     const s = (sha) => shortSha(cwd, sha);
@@ -3720,8 +5830,10 @@ function directEntry(plan, res, smoke, date) {
     const shown = files.slice(0, 8).map((p) => '`' + p + '`').join(', ') + (files.length > 8 ? ', and ' + (files.length - 8) + ' more' : '');
     const commits = nonEmpty(git(cwd, ['rev-list', plan.base + '..' + plan.incomingTip]).out).length;
     const incomingSide = into ? 'the branch side' : 'the trunk side';
-    let notes = (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
-        'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.';
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    let notes = (resolved ? 'Blocked (red: ' + (red.join(', ') || 'none') + '), resolved: ' + resolved + '. ' : '') + (res.tag ? 'Rollback tag `' + res.tag + '` on `' + s(plan.trunkTip) + '` (RC-31). ' : '') +
+        'Union: ' + (res.union.length ? res.union.map((p) => '`' + p + '`').join(', ') : 'none') + '. Worker and gates: `~/.jjodel-lanes/' + res.promptId + '/result.json`.' +
+        (rerunGreenFiles(res.rerun).length ? ' rerun: ' + rerunGreenFiles(res.rerun).map((p) => '`' + p + '`').join(', ') + ' (green alone, RC-57).' : '');
     if (notes.length > NOTES_MAX) notes = notes.slice(0, NOTES_MAX - 3) + '...';
     return [
         '## ' + date + ' — ' + (into ? 'merge: ' + plan.branch + ' into ' + plan.trunk : 'merge: ' + plan.branch + ' takes ' + plan.trunk) + ' (' + res.promptId + ')',
@@ -3731,7 +5843,7 @@ function directEntry(plan, res, smoke, date) {
         '**Outcome**: ✅ completed',
         '**Corregge**: —',
         '**Causa**: —',
-        '**Regressions**: no. Gates on `' + s(res.merge) + '` in the worker: ' + res.gates.map((g) => g.name + ' ' + g.detail).join('; ') + '.',
+        '**Regressions**: ' + (resolved ? 'unknown' : 'no') + '. Gates on `' + s(res.merge) + '` in the worker: ' + res.gates.map((g) => g.name + ' ' + g.detail).join('; ') + '.',
         '**Out-of-scope changes**: no',
         '**Layer Impact Report**: not-required',
         '**Smoke visivo**: passato — chat, unattended: ' + smoke,
@@ -3753,7 +5865,9 @@ function closeDirect(id, smoke, frontArg) {
     if (!existsSync(resultFile)) refuse(id + ' has no result.json: the worker ended without one; see ' + f.err);
     const res = JSON.parse(readFileSync(resultFile, 'utf8'));
     if (res.closure) refuse(id + ' is already closed at ' + res.closure.slice(0, 9));
-    if (!res.ok || !res.merge) refuse(id + ' is blocked (' + (res.reason || 'no merge') + '): no closure over it');
+    // P-2026-12-16-0100 (amends RC-62): a blocked merge whose commit stands is closed once resolve wrote resolved.txt.
+    const resolved = !res.ok && res.merge && existsSync(f.resolved) ? readTrim(f.resolved) : null;
+    if ((!res.ok && !resolved) || !res.merge) refuse(id + ' is blocked (' + (res.reason || 'no merge') + '): no closure over it');
     const top = plan.top;
     if (git(top, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], [0, 1]).status === 0) refuse('a merge is in progress in ' + top);
     if (git(top, ['merge-base', '--is-ancestor', res.merge, 'HEAD'], [0, 1]).status !== 0) refuse('the merge ' + res.merge.slice(0, 9) + ' is not in the history of HEAD in ' + top);
@@ -3778,15 +5892,16 @@ function closeDirect(id, smoke, frontArg) {
     const at = lines.findIndex((l, i) => (end === -1 || i < end) && /^Status:/.test(l));
     if (at === -1 || lines[at].trim() !== 'Status: da eseguire') refuse(promptRel + ': the header Status is not `da eseguire`');
     const lane = plan.mode === 'into' ? 'merge' : plan.branch;
-    lines[at] = 'Status: eseguito ' + date + ' · lane ' + lane + ' · ' + shortSha(top, res.merge) + ' · verifica visiva passata ' + date + ' (' + smoke + ')';
+    lines[at] = 'Status: eseguito ' + date + ' · lane ' + lane + ' · ' + shortSha(top, res.merge) + (resolved ? ' · resolved: ' + resolved : '') + ' · verifica visiva passata ' + date + ' (' + smoke + ')';
     writeFileSync(plan.prompt, lines.join('\n'));
     const current = readFileSync(join(top, inbox), 'utf8');
     const sep = current === '' || current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
-    writeFileSync(join(top, inbox), current + sep + directEntry(plan, res, smoke, date));
+    writeFileSync(join(top, inbox), current + sep + directEntry(plan, res, smoke, date, resolved));
 
     const long = 'docs: Status flip and log entry for the ' + plan.branch + ' merge';
     const subject = (long.length <= SUBJECT_MAX ? long : 'docs: Status flip and log entry for a direct merge') + ' (' + id + ')';
     const trailer = 'Model: none (lane-run go, direct merge; ' + modelTrailer().replace(/^Model:\s*/, '') + ')';
+    const before = git(top, ['rev-parse', 'HEAD']).out.trim();
     git(top, ['add', '--', promptRel, inbox]);
     git(top, ['commit', '-q', '-m', subject, '-m', trailer, '--', promptRel, inbox]);
     res.closure = git(top, ['rev-parse', 'HEAD']).out.trim();
@@ -3796,8 +5911,44 @@ function closeDirect(id, smoke, frontArg) {
     console.log('closure: committed ' + res.closure.slice(0, 9));
     console.log('status: ' + promptRel);
     console.log('entry: ' + inbox);
+    closurePush(id, f, plan, res, resultFile, before);
     if (plan.mode === 'into') trackMerged(plan);
     return 0;
+}
+
+/**
+ * The push after the closure commit of a direct merge, one path for both closures, never from a
+ * session (no cap since RC-71); the plan of direct.json gives the PUSH_POLICY refusals and --no-push.
+ * A resolved merge with a red gate (P-2026-12-16-0100, `go-resolved`) pushes as RC-62 allows a
+ * resolve: only when vitest was the one red gate, and since RC-73 under the same tip guard as
+ * `go-direct`; result.json `push`. A merge whose gates were all
+ * green (RC-72, `go-direct`: its own push went through, or failed and was resolved) pushes the
+ * receiving branch alone, and only when the closure sits on the tip the worker left (the merge, or
+ * its rotation commit): a commit landed after it was never pushed by RC-57 and stays Alfonso's;
+ * result.json `closurePush`, the merge's own `push` kept. push.txt written.
+ */
+function closurePush(id, f, plan, res, resultFile, before) {
+    const red = (res.gates || []).filter((g) => !g.ok).map((g) => g.name);
+    const direct = red.length === 0;
+    if (!direct && (red.length !== 1 || red[0] !== 'vitest')) {
+        console.log('push: none: the closure of a resolved merge pushes only when its one red gate was vitest; red gates: ' + red.join(', ') + ' (RC-62)');
+        return null;
+    }
+    // RC-72, RC-73: one guard for both closures; the rotation commit is the merge's own.
+    const tip = res.rotation && res.rotation.state === 'rotated' ? res.rotation.commit : res.merge;
+    if (before !== tip) {
+        console.log('push: none: the closure of a direct merge pushes only over the tip the merge left, ' + tip.slice(0, 9) + '; it sits on ' + before.slice(0, 9) + ', and no gate of this merge saw what came after it (' + (direct ? 'RC-72' : 'RC-73') + ')');
+        return null;
+    }
+    let push = plan.push;
+    if (direct && push && push.state === 'planned') push = { ...push, branches: [plan.mode === 'into' ? plan.trunk : plan.branch] };
+    if (inSession()) push = { state: 'refused', reason: 'lane-run runs inside a Claude Code session; a session never pushes (RC-19, RC-57)', branches: [] };
+    const out = pushAfterMerge({ ...plan, push }, f);
+    if (out.state === 'pushed' || out.state === 'failed') recordPushTrial(id, direct ? 'go-direct' : 'go-resolved', out, f);
+    res[direct ? 'closurePush' : 'push'] = out;
+    writeJson(resultFile, res);
+    for (const line of out.lines) console.log('push: ' + line);
+    return out;
 }
 
 // ── track: the lane's card on GitHub (RC-44) ─────────────────────────────────
@@ -4168,15 +6319,20 @@ async function main(argv) {
     if (setup.code !== undefined) return setup.code;
     const [command, ...rest] = setup.argv;
     if (command === 'monitor') return monitor(rest);
-    if (command === 'start') return start(rest[0], rest[1], rest.slice(2));
+    if (command === 'start') return start(rest[0], rest[1], rest.slice(2), { cli: true });
     if (command === 'resume' && rest[0] === '--fresh') {
-        if (rest.length !== 2) refuse('usage: lane-run resume --fresh <Prompt-ID>');
-        return freshResume(rest[1]);
+        if (rest.length !== 2 && !(rest.length === 4 && rest[2] === '--wait')) refuse('usage: lane-run resume --fresh <Prompt-ID> [--wait <seconds>]');
+        return freshResume(rest[1], null, 'wait', waitOption(rest.slice(2)));
     }
+    if (command === 'install-hooks') return installHooks(rest);
     if (command === 'resume') return resume(rest[0], rest.slice(1));
     if (command === 'handoff') {
         if (rest.length !== 1) refuse('usage: lane-run handoff <Prompt-ID>');
         return sealHandoff(rest[0]);
+    }
+    if (command === 'after-exit') {
+        if (rest.length !== 1) refuse('usage: lane-run after-exit <Prompt-ID>');
+        return afterExit(rest[0]);
     }
     if (command === 'objective') { console.log(JSON.stringify(objectiveCommand(lanesRoot(), rest), null, 2)); return 0; }
     if (command === 'go') return go(rest[0], rest.slice(1));
@@ -4190,6 +6346,7 @@ async function main(argv) {
     if (command === 'chain-run') return chainRun(rest[0]);
     if (command === 'track') return track(rest);
     if (command === 'ticket') return ticket(rest);
+    if (command === 'cache-check') return cacheCheck(rest[0], rest.slice(1));
     refuse('usage: lane-run start <worktree> <prompt-file> | resume <Prompt-ID> <message-file>|--text "<message>"|- | ' +
         'go <Prompt-ID> --smoke "<text>" [--step <n>] | status <Prompt-ID> [--limit <minutes>] | resolve <Prompt-ID> --why "<text>" | ' +
         'merge <branch> --into <trunk> | merge --trunk-into <branch> [--from <trunk>] | ' +
@@ -4200,7 +6357,7 @@ async function main(argv) {
 main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err) => {
-        console.error('lane-run: ' + (err && err.message ? err.message : String(err)));
-        process.exit(err instanceof Busy ? 3 : err instanceof Refusal ? 2 : 1);
+        console.error(err instanceof Deferred ? err.message : 'lane-run: ' + (err && err.message ? err.message : String(err)));
+        process.exit(err instanceof Deferred ? 4 : err instanceof Busy ? 3 : err instanceof Refusal ? 2 : 1);
     },
 );

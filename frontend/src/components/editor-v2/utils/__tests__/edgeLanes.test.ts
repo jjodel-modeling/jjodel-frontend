@@ -85,6 +85,8 @@ describe('il tratto d\'approccio non si tocca e non si occupa', () => {
         expect(movable[0].segmentIndex).toBe(1);
         // L'ostacolo copre al piu' la lunghezza protetta.
         for (const f of fixed) expect(f.to - f.from).toBeLessThanOrEqual(LANE_APPROACH_RUN);
+        // `reach` copre tutto il tratto d'approccio (P-2026-12-15-1032): i capi della Z sono lunghi 120.
+        for (const f of fixed) expect(f.reach && f.reach.to - f.reach.from).toBe(120);
     });
 
     it('una L contribuisce solo ostacoli: non ha segmenti interni', () => {
@@ -222,5 +224,68 @@ describe('la corsia non mangia il tratto d\'approccio', () => {
         // Il segmento 3, a x = 400, ha l'ancora d'uscita a x = 600: simmetrico.
         expect(byIndex.get(3)!.maxOffset).toBe(600 - MIN_APPROACH_RUN - 400);
         expect(byIndex.get(3)!.minOffset).toBe(-Infinity);
+    });
+});
+
+// P-2026-12-15-1032 (S1): the lanes see whole terminals and the tree ladder clears every fixed
+// occupant, trying both sides of the branch. The first fixture is gcd2 after Auto layout (If ->
+// Stmt, `then` SER_70 and `else` SER_69, the Stmt branch of If), positions before the lanes.
+describe('beside a tree the ladder clears every fixed occupant (P-2026-12-15-1032)', () => {
+    const p = (x: number, y: number) => ({ x, y });
+    const rect = (x0: number, x1: number, y0: number, y1: number) => ({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+    const branch: LaneEdge = { id: 'tree', tree: true, points: [p(507, 516), p(507, 483), p(556, 483), p(556, 353)] };
+    const thenEdge: LaneEdge = { id: 'then', points: [p(577, 516), p(577, 390.3), p(500, 390.3), p(500, 294)] };
+    const elseEdge: LaneEdge = { id: 'else', points: [p(542, 516), p(542, 499), p(556, 499), p(556, 335), p(472, 335), p(472, 294)] };
+    const rects = [rect(408, 548, 416, 450), rect(472, 612, 520, 554), rect(416, 556, 256, 290)]; // Break, If, Stmt
+
+    it('then/else on gcd2: else leaves the branch at least LANE_MIN_GAP from the whole then terminal', () => {
+        const shifts = computeLaneShifts([branch, thenEdge, elseEdge], rects);
+        const x = applyLaneShifts(elseEdge.points, shifts.get('else'))[2].x;
+        expect(Math.abs(x - 577)).toBeGreaterThanOrEqual(LANE_MIN_GAP);   // then's terminal, 390..516
+        expect(Math.abs(x - 556)).toBeGreaterThanOrEqual(LANE_MIN_GAP);   // the branch
+        expect(x).toBeGreaterThanOrEqual(548.5);                          // never into Break
+    });
+
+    it('a fixed occupant outside the group still repels a rung', () => {
+        // `f` is 21 px from the branch, outside the corridor group. The ladder used to start at
+        // 484, clear of the branch and 5 px from f; now it skips f and the branch both.
+        const segments: LaneSegment[] = [
+            { edgeId: 't', segmentIndex: -1, horizontal: false, at: 500, from: 100, to: 600, fixed: true, tree: true },
+            { edgeId: 'a', segmentIndex: 2, horizontal: false, at: 500, from: 200, to: 500, fixed: false,
+                minOffset: -40, maxOffset: 40, turnLo: -1, turnHi: -1 },
+            { edgeId: 'f', segmentIndex: -1, horizontal: false, at: 479, from: 150, to: 550, fixed: true },
+        ];
+        const y = 500 + (assignLanes(segments).get('a')?.[0]?.offset ?? 0);
+        expect(Math.abs(y - 479)).toBeGreaterThanOrEqual(LANE_MIN_GAP);
+        expect(Math.abs(y - 500)).toBeGreaterThanOrEqual(LANE_MIN_GAP);
+    });
+
+    it('the side whose stretched neighbours cross nothing wins over the climb', () => {
+        // Foreign terminals on both sides of the branch, both neighbours of `a` turning left.
+        // The climb (537) stretches both across f1; the descent (463) shortens both off f2.
+        const segments: LaneSegment[] = [
+            { edgeId: 't', segmentIndex: -1, horizontal: false, at: 500, from: 100, to: 600, fixed: true, tree: true },
+            { edgeId: 'a', segmentIndex: 2, horizontal: false, at: 500, from: 200, to: 500, fixed: false,
+                minOffset: -40, maxOffset: 40, turnLo: -1, turnHi: -1 },
+            { edgeId: 'f1', segmentIndex: -1, horizontal: false, at: 521, from: 150, to: 550, fixed: true },
+            { edgeId: 'f2', segmentIndex: -1, horizontal: false, at: 479, from: 150, to: 550, fixed: true },
+        ];
+        const y = 500 + (assignLanes(segments).get('a')?.[0]?.offset ?? 0);
+        expect(y).toBe(463);
+    });
+
+    it('with equal prices the climb is kept', () => {
+        // Foreign terminals on both sides of the branch, neighbours turning opposite ways: the
+        // climb (537) stretches one neighbour across f1 and shortens the other off it, the
+        // descent (463) does the same with f2. Equal prices, so the climb stays.
+        const segments: LaneSegment[] = [
+            { edgeId: 't', segmentIndex: -1, horizontal: false, at: 500, from: 100, to: 600, fixed: true, tree: true },
+            { edgeId: 'a', segmentIndex: 2, horizontal: false, at: 500, from: 200, to: 500, fixed: false,
+                minOffset: -40, maxOffset: 40, turnLo: -1, turnHi: 1 },
+            { edgeId: 'f1', segmentIndex: -1, horizontal: false, at: 521, from: 150, to: 550, fixed: true },
+            { edgeId: 'f2', segmentIndex: -1, horizontal: false, at: 479, from: 150, to: 550, fixed: true },
+        ];
+        const y = 500 + (assignLanes(segments).get('a')?.[0]?.offset ?? 0);
+        expect(y).toBe(537);
     });
 });

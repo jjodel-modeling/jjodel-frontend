@@ -128,11 +128,11 @@ describe('approach order and target-side switch (P-2026-12-10-1325)', () => {
         expect(total).toBe(expected);
     });
 
-    it('(3) synthetic grids: 10 nodes <= 73 crossings, 40 nodes == 1204', () => {
+    it('(3) synthetic grids: 10 nodes <= 73 crossings, 40 nodes == 1593 (detours above the cap, P-2026-12-11-1935)', () => {
         const g10 = grid(10, 4, 7);
         const g40 = grid(40, 8, 11);
         expect(render(g10.edges, g10.pos).total).toBeLessThanOrEqual(73);
-        expect(render(g40.edges, g40.pos).total).toBe(1170);
+        expect(render(g40.edges, g40.pos).total).toBe(1593);
     });
 
     it('a pinned target is never switched', () => {
