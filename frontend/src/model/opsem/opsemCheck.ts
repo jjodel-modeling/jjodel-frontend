@@ -45,7 +45,11 @@ export function exprKey(e: OpsemExpr): string {
     return JSON.stringify(e, (k, v) => (k === 'at' ? undefined : v));
 }
 
-export function checkOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDiagnostic[] {
+/**
+ * `pending` (P-2026-12-16-1457): the generated attributes that `desugarOpsem` gives as pending, called and with no
+ * equation while the slots that would give them one are reported unwired; a call to one is no `unknown-name`.
+ */
+export function checkOpsem(spec: OpsemSpec, mm: TextMetamodel, pending: readonly string[] = []): OpsemDiagnostic[] {
     const model = opsemModel(mm, []);
     const out: OpsemDiagnostic[] = [];
     const report = (code: string, at: OpsemLoc, message: string, severity: 'error' | 'warning' = 'error'): void => {
@@ -120,7 +124,7 @@ export function checkOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDiagnostic[
                 expr(e.arg, s);
                 if (e.name === 'eval') {
                     if (s.level === 'static') report('misplaced', e.at, "'eval' is called only in rules and eval");
-                } else if (!attrNames.has(e.name) && !s.domainFns?.has(e.name)) {
+                } else if (!attrNames.has(e.name) && !s.domainFns?.has(e.name) && !pending.includes(e.name)) {
                     report('unknown-name', e.at, `no attribute '${e.name}'`);
                 }
                 return ANY;
