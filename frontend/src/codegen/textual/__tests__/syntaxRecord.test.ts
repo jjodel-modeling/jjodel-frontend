@@ -56,7 +56,7 @@ vi.mock('../../../components/abstract/DockManager', () => ({ default: { closeTab
 const { VersionFixer } = await import('../../../redux/VersionFixer');
 const { default: first } = await import('../../../examples/first');
 const { decodeSyntax, elementIdsOf, encodeSyntax, readSyntax, styleBaseOf, syntaxPatch, textualNotation, TEXTUAL_SYNTAX_KEY, withStyleBase } = await import('../syntaxRecord');
-const { metamodelGrammar, storedNotation, textInputOf, textualView } = await import('../ui/TextualTab');
+const { metamodelGrammar, storedNotation, textInputOf, textualView, withBoundsOf } = await import('../ui/TextualTab');
 const { textualLanguageNameOf, textualOptionLabel } = await import('../../../components/editor-v2/dataManagerOption');
 const { concreteGrammarEbnf, deriveConcreteGrammar } = await import('../concreteGrammar');
 const { deriveBaseGrammar } = await import('../baseGrammar');
@@ -351,6 +351,28 @@ describe('the library acceptance', () => {
         expect(reading.objects).toBe(7);
         expect(reading.lines).not.toBeNull();
         expect(g.issues).toEqual([]);
+    });
+
+    it('P-2026-12-16-2202 (Q-3): the Semantics editor of the metamodel tab reads the bounds, and nothing else changes', () => {
+        evalContext.globals = libraryGlobals('Book', false);
+        const g = metamodelGrammar(libraryLookup('Book', encodeSyntax(LIBRARY_RECORD)), 'MM');
+        // No shell carries a lookup id here: no bounds to add, the Semantics editor reads the metamodel as it was.
+        expect(g.semantics).toEqual(g.metamodel);
+        const mm = g.metamodel!;
+        const bounded = { ...mm, classes: mm.classes.map(c => ({
+            ...c, ordered: true, doc: 'x',
+            references: c.references?.map(r => ({ ...r, lower: 0, upper: 1, ordered: false, doc: 'y' })),
+        })) };
+        const out = withBoundsOf(mm, bounded);
+        const lib = out.classes.find(c => c.name === 'Library')!;
+        // Bounds only: no ordered, no doc; the attributes, which have none in `bounded`, are unchanged.
+        expect(lib.references?.map(r => [r.name, r.lower, r.upper, 'ordered' in r, 'doc' in r])).toEqual([
+            ['books', 0, 1, false, false], ['members', 0, 1, false, false],
+        ]);
+        expect(lib.attributes).toEqual(mm.classes.find(c => c.name === 'Library')!.attributes);
+        expect('ordered' in lib || 'doc' in lib).toBe(false);
+        // The grammar is derived from the metamodel without bounds, as before.
+        expect(mm.classes.every(c => (c.references ?? []).every(r => r.lower === undefined && r.upper === undefined))).toBe(true);
     });
 
     it('the EBNF view shows the annotated grammar', () => {

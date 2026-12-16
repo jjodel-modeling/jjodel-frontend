@@ -2757,6 +2757,35 @@ interface NewModelGrammar {
     readonly grammar: ConcreteGrammar | null;
     readonly error: string | null;
     readonly issues?: readonly AnnotationIssue[];
+    /**
+     * P-2026-12-16-2202 (Q-3): `metamodel` with the bounds of its features, and nothing else, for the Semantics editor,
+     * which tells an optional slot (0..1) by them. The Syntax form and the grammar keep `metamodel`.
+     */
+    readonly semantics?: TextMetamodel;
+}
+
+/**
+ * P-2026-12-16-2202 (Q-3): `metamodel` with `lower` and `upper` of each feature copied from `bounded`, matched by class and
+ * feature name; no other field changes. Bounds only, so the Syntax form and the grammar of the metamodel tab stay as they were.
+ */
+export function withBoundsOf(metamodel: TextMetamodel, bounded: TextMetamodel): TextMetamodel {
+    const byClass = new Map(bounded.classes.map(c => [c.name, c]));
+    const bounds = <F extends { readonly name: string; readonly lower?: number; readonly upper?: number }>(f: F, from: readonly F[] | undefined): F => {
+        const b = from?.find(x => x.name === f.name);
+        return b && (b.lower !== undefined || b.upper !== undefined)
+            ? { ...f, ...(b.lower !== undefined ? { lower: b.lower } : {}), ...(b.upper !== undefined ? { upper: b.upper } : {}) } : f;
+    };
+    return {
+        ...metamodel,
+        classes: metamodel.classes.map(c => {
+            const b = byClass.get(c.name);
+            return b ? {
+                ...c,
+                ...(c.attributes ? { attributes: c.attributes.map(a => bounds(a, b.attributes)) } : {}),
+                ...(c.references ? { references: c.references.map(r => bounds(r, b.references)) } : {}),
+            } : c;
+        }),
+    };
 }
 
 /** An extent that matches no model: the metamodel alone is read (an empty extent selects every model, evalExtent.ts). */
@@ -2769,7 +2798,7 @@ export function metamodelGrammar(lookup: Readonly<Record<string, any>>, metamode
         const metamodel = textInputOf(globals).metamodel;
         const stored = storedNotation(lookup, metamodelId);
         const { grammar, issues } = textualNotation(metamodel, stored.decoded, stored.ids);
-        return { metamodel, grammar, error: null, issues };
+        return { metamodel, grammar, error: null, issues, semantics: withBoundsOf(metamodel, textInputOf(globals, lookup).metamodel) };
     } catch (e) {
         return { metamodel: null, grammar: null, error: messageOf(e) };
     }
@@ -3064,7 +3093,7 @@ export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, 
                         )}
                         {ui && (shown === 'semantics' || semanticsOpened) && (
                             <div className={'textual-tab__layer' + (shown === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
-                                <SemanticsEditor ui={ui} mm={mm} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
+                                <SemanticsEditor ui={ui} mm={input.semantics ?? mm} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
                                                  onSave={text => semantics.write(metamodelId, text)} tabId={tabId} />
                                 {/* S4 (Q5): the roles card at the bottom left of the Semantics layer (position absolute, inset 0). */}
                                 {rolesCard && <Suspense fallback={null}><SimulationPanel modelid={metamodelId} isModelMode={false} host="roles" /></Suspense>}
