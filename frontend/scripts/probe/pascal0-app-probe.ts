@@ -160,38 +160,79 @@ const PANEL = String.raw`(() => {
   return { status: t('.sim-panel__status-text')[0] || null, line: t('.sim-panel__status')[0] || null, halt: t('.sim-panel__hint--halt'), watch: t('.sim-panel__watch-row'), chips: t('.sim-panel__section ~ *').slice(0, 3), hints: t('.sim-panel__hint') };
 })()`;
 
-/** Opens the model's canvas tab, the Simulation pill, Run mode, presses Run; the run, the panel, and the time to the end. */
-async function runModel(page: Page, modelId: string, label: string): Promise<{ run: any; panel: any; ms: number } | null> {
+/** Closes the Tip card with its own «Turn off tips» button, so it covers neither the pill nor a crop (F5). */
+async function closeTip(page: Page): Promise<boolean> {
+    const off = page.locator('.tips-card__off:visible').first();
+    if (await off.count().catch(() => 0) === 0) return false;
+    return off.click({ timeout: 3000 }).then(() => true).catch(() => false);
+}
+
+/**
+ * Opens the model's canvas tab, the Simulation pill, Run mode, presses Run. `fill`: Choices stays Ask, and «Initial
+ * values» is answered row by row (the lowest value of each range, false for a boolean), then its Reset; `random`: the
+ * Choices select is clicked with the mouse and set to Random, so no dialog opens. The run, the panel, the time to the end.
+ */
+async function runModel(page: Page, modelId: string, label: string, how: 'fill' | 'random', again = false): Promise<{ run: any; panel: any; ms: number; dialog: any } | null> {
     await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); const D = await import('/src/components/abstract/DockManager.tsx'); const L = j.LPointerTargetable.fromPointer(${JSON.stringify(modelId)}); await D.default.open2(L); })()`).catch((e) => note(`${label} open canvas`, String(e)));
     await wait(page, 4000);
     await hideToasts(page);
+    note(`${label} tip closed`, await closeTip(page));
     const closed = await poll<boolean>(page, `!!document.querySelector('.sim-panel')`, 20000);
     check(`${label}: the Simulation pill shows on the model's canvas`, !!closed, '');
     if (!closed) return null;
-    // Every visible closed pill is opened; the model's panel is the one with the Run | Debug | Verify modes not yet ended.
     await page.evaluate(`window.__p0panel = null; [...document.querySelectorAll('.sim-panel--closed .sim-panel__chip')].filter((x) => x.getBoundingClientRect().width > 0).forEach((b) => b.click())`);
-    const pick = await poll<boolean>(page, `(() => { const ps = [...document.querySelectorAll('.sim-panel--open')].filter((x) => x.getBoundingClientRect().width > 0 && x.querySelector('.sim-panel__modes')); const free = ps.filter((x) => !/Terminated|Halted/.test((x.querySelector('.sim-panel__status-text') || {}).textContent || '')); const p = free[free.length - 1]; if (!p) return false; window.__p0panel = p; return true; })()`, 10000);
+    const pick = await poll<boolean>(page, `(() => { const ps = [...document.querySelectorAll('.sim-panel--open')].filter((x) => x.getBoundingClientRect().width > 0 && x.querySelector('.sim-panel__modes')); const free = ${again} ? ps : ps.filter((x) => !/Terminated|Halted/.test((x.querySelector('.sim-panel__status-text') || {}).textContent || '')); const p = free[free.length - 1]; if (!p) return false; window.__p0panel = p; p.setAttribute('data-p0', '1'); document.querySelectorAll('[data-p0]').forEach((x) => { if (x !== p) x.removeAttribute('data-p0'); }); return true; })()`, 10000);
     note(`${label} panel picked`, pick);
     await page.evaluate(`(() => { const p = window.__p0panel; if (!p) return; const b = [...p.querySelectorAll('.sim-panel__mode')].find((x) => x.textContent.trim() === 'Run'); if (b) b.click(); })()`);
     const runBtn = await poll<boolean>(page, `!!(window.__p0panel && window.__p0panel.querySelector('.sim-panel__btn--run'))`, 10000);
     check(`${label}: Run mode shows the Run button`, !!runBtn, '');
     if (!runBtn) return null;
-    // Choices: Random, not the default Ask: Ask opens «Initial values» for every variable before Reset (F4).
-    note(`${label} Random`, await page.evaluate(`(() => { const b = [...window.__p0panel.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Random'); if (!b) return false; b.click(); return true; })()`));
+    const ph = (await page.evaluateHandle('window.__p0panel')).asElement();
+    const choices = ph ? await ph.$('select[aria-label="Choices"]') : null;
+    if (choices && how === 'random') {
+        // A real mouse click on the control, then the option, as a user picks it from the open list.
+        const box = await choices.boundingBox();
+        if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await choices.selectOption('random', { timeout: 5000 }).catch((e) => note(`${label} select Random`, String(e).slice(0, 200)));
+        await page.keyboard.press('Escape').catch(() => {});
+    } else if (choices) await choices.selectOption('ask', { timeout: 5000 }).catch((e) => note(`${label} select Ask`, String(e).slice(0, 200)));
+    note(`${label} Choices`, choices ? await choices.inputValue().catch((e) => String(e).slice(0, 120)) : 'no select');
     await wait(page, 800);
-    const t0 = Date.now();
-    await page.evaluate(`window.__p0panel.querySelector('.sim-panel__btn--run').click()`);
-    await wait(page, 3000);
-    await page.screenshot({ path: `${SHOTS}/${label.replace(/\s+/g, '_')}_after_run.png` });
-    note(`${label} after Run`, await page.evaluate(`({ dialogs: [...document.querySelectorAll('[role="dialog"], .modal, .sim-panel__ask, [class*="dialog"]')].filter((d) => d.getBoundingClientRect().width > 0).map((d) => d.className + ': ' + d.textContent.trim().replace(/\\s+/g, ' ').slice(0, 300)).slice(0, 5), panel: window.__p0panel ? window.__p0panel.textContent.trim().replace(/\\s+/g, ' ').slice(0, 500) : null })`));
-    const panel = await poll<any>(page, String.raw`(() => { const p = ${PANEL}; return p && p.status && p.status !== 'Running' && p.status !== 'Not started' ? p : null; })()`, Number(process.env.P0_RUN_MS || 120000));
+    let t0 = Date.now();
+    const runH = ph ? await ph.$('.sim-panel__btn--run') : null;
+    await (runH ? runH.click({ timeout: 5000 }) : Promise.reject(new Error('no Run'))).catch(async () => { await page.evaluate(`window.__p0panel.querySelector('.sim-panel__btn--run').click()`); });
+    let dialog: any = null;
+    const DLG = '.sim-roles-modal.sim-input-dialog';
+    const opened = await poll<boolean>(page, `!!document.querySelector('${DLG}')`, how === 'fill' ? 15000 : 3000);
+    if (opened) {
+        dialog = await page.evaluate(`(() => { const d = document.querySelector('${DLG}'); return { title: d.querySelector('.sim-roles-modal__title').textContent, subtitle: d.querySelector('.sim-roles-modal__subtitle').textContent, rows: [...d.querySelectorAll('.sim-input-dialog__row')].map((r) => { const i = r.querySelector('input'); return { label: r.querySelector('.sim-input-dialog__label').textContent, range: i ? i.placeholder : null, kind: i ? 'range' : (r.querySelector('.sim-roles-modal__chip') ? 'boolean' : 'other') }; }) }; })()`);
+        note(`${label} Initial values`, dialog);
+        check(`${label}: «Initial values» opens only under Ask`, how === 'fill', dialog?.rows?.length);
+        const rows = page.locator(`${DLG} .sim-input-dialog__row`);
+        const n = await rows.count();
+        for (let i = 0; i < n; i++) {
+            const row = rows.nth(i);
+            const input = row.locator('input[type="number"]');
+            if (await input.count()) await input.fill(String(await input.getAttribute('min')));
+            else await row.locator('.sim-roles-modal__chip', { hasText: /^false$/ }).click();
+        }
+        await wait(page, 500);
+        if (label === 'A goldbach') {
+            await page.locator(`${DLG} .sim-roles-modal__body`).evaluate((b) => { b.scrollTop = 0; });
+            await crop(page, 'pascal0_app_initial_values.png', `document.querySelector('${DLG}')`, 12);
+        }
+        t0 = Date.now();
+        await page.locator(`${DLG} .sim-roles-modal__btn--primary`).click({ timeout: 5000 });
+    } else check(`${label}: no «Initial values» under ${how}`, how === 'random', '');
+    const panel = await poll<any>(page, String.raw`(() => { const p = ${PANEL}; return p && p.status && p.status !== 'Running' && p.status !== 'Not started' ? p : null; })()`, Number(process.env.P0_RUN_MS || 180000));
     const ms = Date.now() - t0;
     await wait(page, 800);
     const run = await page.evaluate(RUN(modelId));
     const shown = await page.evaluate(PANEL);
-    note(`${label} run`, { ms, run, panel: shown });
+    const text = await page.evaluate(`window.__p0panel ? window.__p0panel.innerText.trim() : null`);
+    note(`${label} run`, { ms, run, panel: shown, text });
     if (!run) note(`${label} compile diagnostics`, await page.evaluate(DIAG(modelId)).catch((e) => String(e).slice(0, 300)));
-    return { run, panel: shown ?? panel, ms };
+    return { run, panel: shown ?? panel, ms, dialog, text } as any;
 }
 
 /** The value of `v` among the run's attributes, whatever the object key: the VarDecl objects are named by their variable. */
@@ -258,9 +299,54 @@ async function profileA(): Promise<void> {
     await page.evaluate(String.raw`[...(${DIALOG}).querySelectorAll('.confirm-dialog-actions button')].find((b) => /Close|Cancel/.test(b.textContent))?.click()`);
     await wait(page, 1500);
 
-    // 3. The Simulation profile: Operational semantics.
-    await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); j.LPointerTargetable.fromPointer(${JSON.stringify(mmId)}).state = { simEnabled: true, simProfile: 'operationalSemantics' }; })()`);
-    path('simulation profile', "internal: metamodel state = { simEnabled: true, simProfile: 'operationalSemantics' } (what the Properties «Simulation» toggle and the roles dialog's Apply write)");
+    // 3. The Simulation profile through the UI: Properties › «Simulation», the metamodel's pill, Configure…, the
+    //    header's «Simulation profile» select on Operational semantics, Apply. The internal write only as a fallback.
+    await closeTip(page);
+    const HAS_OPSEM = String.raw`JSON.stringify((window.windoww.store.getState().idlookup[${JSON.stringify(mmId)}] || {})._state || {}).includes('operationalSemantics')`;
+    const steps: string[] = [];
+    const toggle = () => page.locator('.jj-toggle-row:visible', { has: page.locator('.jj-toggle-row__label', { hasText: /^\s*Simulation/ }) }).first();
+    if (await toggle().count() === 0) {
+        // The Properties show the metamodel once its row in the Megamodel tree is clicked.
+        await page.locator('text=metamodel_1').nth(1).click({ timeout: 3000 }).then(() => steps.push('tree row metamodel_1')).catch(() => {});
+        await wait(page, 1500);
+    }
+    if (await toggle().count() > 0) {
+        await toggle().scrollIntoViewIfNeeded().catch(() => {});
+        await toggle().click({ timeout: 3000 }).then(() => steps.push('Properties › Simulation toggle')).catch(() => {});
+        await wait(page, 1500);
+    }
+    await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); const D = await import('/src/components/abstract/DockManager.tsx'); await D.default.open2(j.LPointerTargetable.fromPointer(${JSON.stringify(mmId)})); })()`).catch(() => {});
+    await wait(page, 2500);
+    await closeTip(page);
+    await poll<boolean>(page, `[...document.querySelectorAll('.sim-panel')].some((x) => x.getBoundingClientRect().width > 0)`, 8000);
+    note('A: metamodel pills', await page.evaluate(`[...document.querySelectorAll('.sim-panel')].map((x) => x.className + ' ' + Math.round(x.getBoundingClientRect().width))`));
+    const mmPill = page.locator('.sim-panel--closed .sim-panel__chip:visible').first();
+    if (await mmPill.count() > 0) { await mmPill.click({ timeout: 3000 }).then(() => steps.push('metamodel pill')).catch(() => {}); await wait(page, 1000); }
+    const configure = page.locator('.sim-panel__configure:visible').first();
+    if (await configure.count() > 0) { await configure.click({ timeout: 3000 }).then(() => steps.push('Configure…')).catch(() => {}); await wait(page, 1500); }
+    const kind = page.locator('.sim-roles-modal__kind', { hasText: 'Operational semantics' }).locator('.sim-roles-modal__chip').first();
+    if (await kind.count() > 0) {
+        await kind.click({ timeout: 3000 }).then(() => steps.push('kind chip Operational semantics')).catch(() => {});
+        await page.locator('.sim-roles-modal__btn--primary', { hasText: 'Continue' }).click({ timeout: 3000 }).then(() => steps.push('Continue')).catch(() => {});
+        await wait(page, 1000);
+    }
+    const preset = page.locator('select.sim-roles-modal__preset:visible').first();
+    if (await preset.count() > 0 && await preset.inputValue().catch(() => '') !== 'operationalSemantics') {
+        await preset.selectOption('operationalSemantics').then(() => steps.push('header select Operational semantics')).catch(() => {});
+        await wait(page, 800);
+    }
+    await page.screenshot({ path: `${SHOTS}/profile_ui_before_apply.png` });
+    const apply = page.locator('.sim-roles-modal .sim-roles-modal__btn--primary', { hasText: /^\s*Apply\s*$/ }).first();
+    if (await apply.count() > 0) { await apply.click({ timeout: 3000 }).then(() => steps.push('Apply')).catch((e) => steps.push('Apply failed ' + String(e).slice(0, 80))); await wait(page, 1500); }
+    const viaUi = !!(await poll<boolean>(page, HAS_OPSEM, 4000));
+    note('A: profile UI steps', { steps, viaUi, state: await page.evaluate(String.raw`JSON.stringify((window.windoww.store.getState().idlookup[${JSON.stringify(mmId)}] || {})._state || {}).slice(0, 300)`) });
+    if (viaUi) path('simulation profile', `ui: ${steps.join(' › ')}`);
+    else {
+        await page.keyboard.press('Escape').catch(() => {});
+        await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); j.LPointerTargetable.fromPointer(${JSON.stringify(mmId)}).state = { simEnabled: true, simProfile: 'operationalSemantics' }; })()`);
+        path('simulation profile', `internal: metamodel state = { simEnabled: true, simProfile: 'operationalSemantics' } (UI got as far as: ${steps.join(' › ') || 'nothing'})`);
+    }
+    await page.keyboard.press('Escape').catch(() => {});
     await wait(page, 800);
 
     // 4. Semantics: the language chip › Semantics.
@@ -308,6 +394,15 @@ async function profileA(): Promise<void> {
     // 5. New model from text: goldbach, then divzero.
     for (const [name, text] of [['goldbach', GOLDBACH], ['divzero', DIVZERO]] as const) {
         await hideToasts(page);
+        // The previous New-model tab is closed first, by its tab's close button, so the paste goes into this one.
+        const prev = page.locator('.dock-tab', { hasText: 'New model ·' });
+        for (let i = await prev.count(); i > 0; i--) {
+            const t = prev.first();
+            await t.hover().catch(() => {});
+            await t.locator('.dock-tab-close-btn').click({ timeout: 3000, force: true }).catch((e) => note(`A: close New-model tab before ${name}`, String(e).slice(0, 160)));
+            await wait(page, 1000);
+        }
+        note(`A: New-model tabs open before ${name}`, await prev.count());
         const icon = await page.evaluate(`(() => { const b = [...document.querySelectorAll('[title="New model from text"]')].find((x) => x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; })()`);
         let tab = icon && await poll<boolean>(page, `!!document.querySelector('.textual-tab__create')`, 10000);
         if (tab) path(`new model ${name}`, 'ui: Megamodel row «New model from text», name, text pasted, Create model');
@@ -331,26 +426,50 @@ async function profileA(): Promise<void> {
         await page.evaluate(`[...document.querySelectorAll('.textual-tab__create')].find((x) => x.getBoundingClientRect().width > 0)?.click()`);
         const id = await poll<string>(page, String.raw`(() => { const m = ${MODELS(mmId)}; return m[${JSON.stringify(name)}] || null; })()`, 30000);
         check(`A: the model ${name} is created`, !!id, String(id));
-        await wait(page, 4000);
+        // The creation applies its lines over seconds after the model exists: wait until the lookup stops growing.
+        let last = -1, stable = 0;
+        const t0 = Date.now();
+        while (Date.now() - t0 < 90000 && stable < 6) {
+            const n = await page.evaluate(`Object.keys(window.windoww.store.getState().idlookup).length`) as number;
+            stable = n === last ? stable + 1 : 0;
+            last = n;
+            await wait(page, 1000);
+        }
+        const toast = await page.evaluate(`[...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /line\(s\) of the text did not run/.test(e.textContent)).map((e) => e.textContent.trim()).slice(0, 2)`);
+        note(`A: ${name} creation settled`, { ms: Date.now() - t0, lookup: last, toast });
+        check(`A: ${name} is created with every line of its text`, (toast as string[]).length === 0, toast);
     }
     const models = await page.evaluate(MODELS(mmId)) as Record<string, string>;
     result.models = models;
 
-    // 6. Run Goldbach, then divzero.
-    const g = models.goldbach ? await runModel(page, models.goldbach, 'A goldbach') : null;
-    if (g) {
-        result.goldbach = g;
+    // 6. Goldbach twice: run 1 answers «Initial values» (lowest values, false), run 2 sets Choices to Random; then divzero.
+    const runs: Record<string, any> = {};
+    for (const [how, tag] of [['fill', 'A goldbach'], ['random', 'A goldbach random']] as const) {
+        const g = models.goldbach ? await runModel(page, models.goldbach, tag, how, how === 'random') : null;
+        if (!g) continue;
+        runs[how] = g;
         const got = Object.fromEntries(Object.keys(EXPECTED).map((v) => [v, valueOf(g.run?.attrs ?? {}, v)]));
-        note('A goldbach values', got);
-        check('A: Goldbach ends (Terminated) with the nine values', g.panel?.status === 'Terminated' && Object.keys(EXPECTED).every((v) => got[v] === EXPECTED[v]), { status: g.panel?.status, got });
-        await shotPanel(page, 'pascal0_app_run_end.png');
-        await page.screenshot({ path: `${SHOTS}/pascal0_app_run_end_full.png` });
+        note(`${tag} values`, { got, steps: g.run?.steps, ms: g.ms });
+        check(`${tag}: Goldbach ends (Terminated) with the nine values`, g.panel?.status === 'Terminated' && Object.keys(EXPECTED).every((v) => got[v] === EXPECTED[v]), { status: g.panel?.status, got });
+        if (how === 'fill') {
+            await closeTip(page);
+            await shotPanel(page, 'pascal0_app_run_end.png');
+            await page.screenshot({ path: `${SHOTS}/pascal0_app_run_end_full.png` });
+        }
     }
-    const z = models.divzero ? await runModel(page, models.divzero, 'A divzero') : null;
+    result.goldbach = runs;
+    if (runs.fill && runs.random) {
+        const a = runs.fill.run?.attrs ?? {}, b = runs.random.run?.attrs ?? {};
+        const same = Object.keys(EXPECTED).every((v) => valueOf(a, v) === valueOf(b, v));
+        check('A: the values at the end do not depend on the initial ones (fill vs Random)', same, { fill: runs.fill.run?.steps, random: runs.random.run?.steps });
+    }
+    const z = models.divzero ? await runModel(page, models.divzero, 'A divzero', 'random') : null;
     if (z) {
         result.divzero = z;
         check('A: divzero halts on the zero divisor', z.panel?.status === 'Halted' && !!z.run?.halt, { status: z.panel?.status, halt: z.run?.halt, line: z.panel?.halt });
+        await closeTip(page);
         await shotPanel(page, 'pascal0_app_halt_zero.png');
+        await page.screenshot({ path: `${SHOTS}/pascal0_app_halt_zero_full.png` });
     }
 
     // 7. File › Download Project.
@@ -393,7 +512,7 @@ async function profileB(): Promise<void> {
     check('B: the file carries the semantics', sem === SEM, { length: (sem as string).length });
     const models = mm ? await page.evaluate(MODELS(mm)) as Record<string, string> : {};
     check('B: the file carries goldbach and divzero', !!models.goldbach && !!models.divzero, models);
-    const g = models.goldbach ? await runModel(page, models.goldbach, 'B goldbach') : null;
+    const g = models.goldbach ? await runModel(page, models.goldbach, 'B goldbach', 'fill') : null;
     if (g) {
         result.reload = g;
         const got = Object.fromEntries(Object.keys(EXPECTED).map((v) => [v, valueOf(g.run?.attrs ?? {}, v)]));
