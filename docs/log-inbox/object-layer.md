@@ -917,3 +917,40 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Priority**: low
 **Found in**: P-2026-12-16-2040
 **Detail**: report F5.
+
+## 2026-12-16 — test: Pascal-0 in the app, Phase 2: Goldbach to the end, file committed (P-2026-12-16-2040)
+**Prompt**: `claude_2026-12-16_2040_prompt_pascal0_app.md`, Phase 2 (GO from chat C-2026-12-16-1112): answer «Initial values», run Goldbach to the end in two runs, divzero halted, `Pascal-0.jjodel` with both models reloaded in a second profile and committed, the three missing crops, the report and the F4 ticket rewritten.
+**Files touched**: `frontend/scripts/probe/pascal0-app-probe.ts`, `frontend/scripts/probe/fixtures/Pascal-0.jjodel` (new), `docs/discovery/discovery_2026-12-16_pascal0_in_app.md`, `docs/discovery/crops/pascal0_app_{initial_values,run_end,halt_zero}.png` (new), `docs/prompts/claude_2026-12-16_2040_prompt_pascal0_app.md` (Status), this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. No product code changed; src/model/opsem 13 files 385/385, typecheck 0 errors, check:scripts PASS.
+**Out-of-scope changes**: yes: more than five files (8), all named by the Phase 2 message.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — Goldbach Terminated at step 825 with the nine values in profile A (dialog filled, and Random) and in profile B from the file; divzero Halted at step 5; crops looked at
+**Notes**: F4 cause: under Ask, Run waits on «Initial values». New F6 (high): a second model from text while the first is still applying loses lines of the first. F7: the halt line names an internal id. F8: no metamodel pill after the Simulation toggle; the profile was written internally. Run wall time under 1 s (673 ms). Report: `docs/discovery/discovery_2026-12-16_pascal0_in_app.md`.
+**Prompt document name**: 2026-12-16 20:40
+
+## 2026-12-16 — ticket: a second model from text while the first applies breaks the first
+**Ticket**: «New model from text» applies its lines for tens of seconds after the model exists (38.7 s for Goldbach, 112 objects). Creating divzero 4 s after goldbach appeared left goldbach with 111 objects, «missing» targets and a toast «5 line(s) of the text did not run». Its Run then refused: «The semantics has 35 errors». Proposed: keep Create model disabled, or queue it, while another creation is applying, and say so in the tab.
+**Priority**: high
+**Found in**: P-2026-12-16-2040
+**Detail**: creation through `applyAsOneStep` (`codegen/textual/ui/openTextualTab.tsx` ~372), interleaving line not located; report F6.
+
+## 2026-12-16 — ticket: the opsem halt line names an internal transition id
+**Ticket**: divzero's panel says «Halted: ol:main.z_Pointer1797456386810__USER__870 halts.» and «ε: z_Pointer…__USER__870 halted the run», nothing about division by zero. Proposed: name the position as the At chip does («assign #5»), and the cause when the rule carries one.
+**Priority**: medium
+**Found in**: P-2026-12-16-2040
+**Detail**: `components/editor-v2/sim/simBridge.ts:1289` writes `reason.transition` raw for `ol-halt`; report F7.
+
+## 2026-12-16 — ticket: no Simulation pill on the metamodel canvas after the Simulation toggle
+**Ticket**: After Properties › Semantic type class › «Simulation» turned on, the metamodel canvas showed no Simulation pill within 8 s, so the «Operational semantics» profile could not be chosen by clicks. A stale canvas is not ruled out: the probe did not reopen the tab.
+**Priority**: low
+**Found in**: P-2026-12-16-2040
+**Detail**: `simPillVisible` (`components/editor-v2/sim/simRoleStatus.ts:322`); report F8.
+
+## 2026-12-16 — ticket: Initial values asks for variables the program writes first
+**Ticket**: Supersedes «Run in Run mode leaves Not started on Pascal-0 Goldbach» above, whose cause is now found (add-only log, so that ticket stays as written). Under the default Choices «Ask», Run on a Pascal-0 model opens «Initial values» for every variable declared without `init`, ten rows for Goldbach, and waits on it. Every one is written before it is read, so the end state is the same whatever is given. One row is the For loop's hidden limit, shown as `v_limit_Pointer…__USER__…`. Proposed: skip the dialog, or offer «Random for all» in it, for variables written before they are read. Name an object-state variable after its object as the At chip does (`for #1 limit`).
+**Priority**: medium
+**Found in**: P-2026-12-16-2040
+**Detail**: `components/editor-v2/sim/SimulationPanel.tsx:781-789` (`olFreeInitials` under Ask), `:1767-1772` (Run goes on after Reset); `pascal0.frag.opsem:6` declares `For f .[limit]` without `init`; report F4.

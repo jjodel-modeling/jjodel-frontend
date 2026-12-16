@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-2040
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-16 · lane full · Phase 2 · Goldbach 825 steps in the app, Pascal-0.jjodel committed · log entry in docs/log-inbox/object-layer.md
 Lane: full (one phase: fixtures, then a probe in the app; the discovery part is the probe's report)
 Front: object-layer
 Depends: P-2026-12-16-1708 and P-2026-12-16-1709, both on the trunk
