@@ -757,3 +757,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: passato — chat, unattended: Chat read the two crops of P-2026-12-16-1318 from the branch, not from the merged tree: after Create fragments every card lists what it misses under To complete; While with one entry left after its first arc.
 **Notes**: Rollback tag `pre-jjsem-card-todo` on `20ebf98eb` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-16-1359/result.json`.
 **Prompt document name**: 2026-12-16 13:59
+
+## 2026-12-16 — fix: JjSem, an arc into a list slot not wired yet keeps its card editable (P-2026-12-16-1437)
+**Prompt**: `claude_2026-12-16_1437_prompt_jjsem_unwired_list_slot.md`, unattended: `initial -> p.body` and `b -> b.stmts` before the wiring left the card read-only; now the arc goes to `first` and the wiring stays in To complete
+**Files touched**: `4d105f758` opsemFragments.ts, opsemFragments.test.ts, opsemFragLayout.test.ts; docs commit: `docs/decisions.md` R-OPS-63, crops `jjsem_unwired_program.png`, `jjsem_unwired_block.png`, this inbox, Status of the prompt
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 13:18
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato
+**Notes**: One cause only: opsemDesugar already gave the step of Block one rule. Code subject shortened to 72 characters (hook): «an unwired list slot». 8 fixtures byte-identical before/after (fragments, layouts, lint). Mutation red 7 of 9, reverted. Gates: typecheck 0, build 0; opsem+textual red only requiredRepeats (5), cascade timeout green alone; register 101/101. Probe port 3437 ALL GREEN, 0 console errors. Closes the ticket of P-2026-12-16-1318.
+**Prompt document name**: 2026-12-16 14:37
