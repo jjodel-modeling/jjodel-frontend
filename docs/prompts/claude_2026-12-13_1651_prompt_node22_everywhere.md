@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-13-1651
 Chat: C-2026-12-13-0108
-Status: da eseguire
+Status: eseguito 2026-12-13 · lane node22-everywhere · f6f419cb5
 Lane: full (single phase)
 Front: harness
 Depends: P-2026-12-13-1301 (lane-run node engine, merged by P-2026-12-13-1640)

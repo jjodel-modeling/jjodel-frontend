@@ -70,6 +70,21 @@ No `lint` script: ESLint is not installed, so do not run it. No coverage script.
   whole log of a build, test or type-check in `.agent-logs/LABEL-YYYYMMDD-HHMMSS.log` at the
   repository root of the tree that holds the runner, and prints the exit code, the error lines
   and the tail.
+- A gate run outside a lane, by a chat or by hand (an isolated rerun before a `resolve`, a
+  `check:*`), runs on the engine of the tree's `.nvmrc`, as the lanes' gates do
+  (P-2026-12-13-1651): from `frontend/`,
+  `node scripts/run-quiet.mjs LABEL -- node scripts/lane-run.mjs exec -- npx vitest run <file>`
+  (or `-- npm run check:docs`, ...). `lane-run exec [--engine <path>] -- <command> [<arg>...]`
+  resolves the engine as `start` does, prints `engine: node vX.Y.Z (<path>)` on stderr (so in
+  the runner's log), puts the engine's directory first on the PATH (`node` is the engine
+  itself), and execs the command (same pid) on a node with `process.execve`, else spawns it,
+  forwards TERM, INT, HUP and QUIT, and exits with its code; exit 2 when refused before the
+  command starts. The same command runs the two long-lived servers on the engine:
+  - the dev server on 3001, started by hand from `~/jjodel-release/frontend`:
+    `nohup node scripts/lane-run.mjs exec -- npx vite --host 127.0.0.1 --port 3001 --strictPort > /tmp/vite3001.log 2>&1 &`;
+  - the lane board, the launchd agent `io.jjodel.lane-board`, whose `ProgramArguments` are
+    `<node> <tree>/frontend/scripts/lane-run.mjs exec -- node <tree>/frontend/scripts/lane-board/lane-board.mjs --refresh 30`
+    (`frontend/scripts/lane-board/README.md`).
 - The output-budget hook denies those commands outside the runner. The marker
   `# allow-large-output` in a command lets it through and is logged in
   `.agent-logs/guard-overrides.log`.
