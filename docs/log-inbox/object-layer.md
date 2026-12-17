@@ -986,3 +986,16 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Notes**: Probe ALL GREEN, 21 checks, 0 page errors. Mutants red then reverted: fallback ignored, run-time choice. nuXmv same verdicts. 5 known reds in requiredRepeats; 13 timeouts at load ~30 green alone. Ticket: the chain in the view; its board card skipped (missing project scope). Hand-drawn metamodels: every single slot is 0..1, see R-OPS-69.
 **Prompt document name**: 2026-12-16 22:02
 Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»): the choice labels only its exit to the fallback, `null`; the exit to `x.f` has none and still selects the arc (test and probe, 23 checks ALL GREEN); R-OPS-70 corrected in place. Code `4d83109bf`.
+
+## 2026-12-17 — merge: jjsem-optional-slot into alfonso-frontend-jjtl (P-2026-12-17-1421)
+**Prompt**: `claude_2026-12-17_1421_prompt_merge_jjsem-optional-slot.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-optional-slot` at `ccbdb086a` into `alfonso-frontend-jjtl`, merge base `5c6ee2dba`, 10 commits on the branch side.
+**Files touched**: merge `bb18c0c1c`: 26 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_optional_slot_bar.png`, `docs/discovery/crops/jjsem_optional_slot_choice.png`, `docs/discovery/crops/jjsem_optional_slot_error.png`, `docs/discovery/crops/jjsem_optional_slot_error_problems.png`, `docs/discovery/discovery_2026-12-16_jjsem_optional_slot.md`, `docs/discovery/index/discovery_2026-12-16_jjsem_optional_slot.jsonl`, `docs/log-inbox/object-layer.md`, and 18 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `bb18c0c1c` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19049 tests in 763 files, scope full, 0 red at import, hooks 1150; 11 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/ebnfDelta.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: passed, chat C-2026-12-16-1112, unattended: the chat read the diff and the crop jjsem_optional_slot_choice.png (one label, null); probe 23 checks green; no new red
+**Notes**: Rollback tag `pre-jjsem-optional-slot` on `e7d62ca87` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-17-1421/result.json`.
+**Prompt document name**: 2026-12-17 14:21
