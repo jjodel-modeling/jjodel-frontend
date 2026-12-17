@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-17-0100
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing labels; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-17, Phase 2 L1 6bc6a71dd (fix B parked)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-16 21:44 (screenshot of If/then/else on Stmt after the S1 merge fa65aa360) and 21:47 («do it around 1h00 in /lane auto and proceed until the end»).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 Worktree: `~/jjodel-w-edgelabels`, branch `edge-labels`, cut from `alfonso-frontend-jjtl` at the trunk tip of the launch plus the
