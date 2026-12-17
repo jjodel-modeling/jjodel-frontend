@@ -298,8 +298,24 @@ class Parser {
         return { k: 'binder', name, span: { start, end: tokenEnd(t) } };
     }
 
-    /** The binder, `x.f`, `final`, `done`, a named exit, or `{ e }`. */
+    /**
+     * The binder, `x.f`, `final`, `done`, a named exit, or `{ e }`; a slot may be followed by `?? T`, its fallback when
+     * absent, right-associative as the operator of the expressions (P-2026-12-16-2202). Only a slot can be absent.
+     */
     private fragTarget(binder: string): OpsemFragTarget {
+        const target = this.fragTargetOne(binder);
+        if (!this.is('??')) return target;
+        const q = this.t;
+        if (target.k !== 'slot') {
+            throw new OpsemSyntaxError("the left of '??' is a slot x.f: only a slot can be absent", q.at, { start: target.span.start, end: tokenEnd(q) });
+        }
+        this.next();
+        const fallback = this.fragTarget(binder);
+        const end = this.lastEnd();
+        return { ...target, span: { start: target.span.start, end }, fallback, fallbackSpan: { start: q.at.offset, end } };
+    }
+
+    private fragTargetOne(binder: string): OpsemFragTarget {
         const t = this.t;
         const start = t.at.offset;
         if (this.is('final')) { this.next(); return { k: 'final', span: { start, end: tokenEnd(t) } }; }

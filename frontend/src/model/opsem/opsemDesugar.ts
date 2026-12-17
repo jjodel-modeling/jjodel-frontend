@@ -39,6 +39,12 @@ type Fragment = Extract<OpsemDecl, { k: 'fragment' }>;
 type RuleDecl = Extract<OpsemDecl, { k: 'rule' }>;
 type AttrDecl = Extract<OpsemDecl, { k: 'attr' }>;
 
+/** A target and the fallbacks after it, `x.f ?? T ?? ...` in order (P-2026-12-16-2202). */
+const targetChain = (t: OpsemFragTarget): OpsemFragTarget[] => (t.k === 'slot' && t.fallback ? [t, ...targetChain(t.fallback)] : [t]);
+/** Every target an item writes, the fallbacks included. */
+const itemTargets = (i: OpsemFragItem): OpsemFragTarget[] =>
+    (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]).flatMap(targetChain);
+
 /**
  * The fragment item a generated declaration comes from: its fragment's class, its index among the items, its span. A
  * pass-through arm of a named exit is written by no item: its origin is the fragment head, `item` -1 (P-2026-12-12-1205).
@@ -201,6 +207,8 @@ class Desugarer {
     /** The origin of each generated rule, by the rule object before renumbering, and of each generated arm. */
     private readonly ruleOrigin = new Map<RuleDecl, OpsemFragOrigin>();
     private readonly armOrigin = new Map<string, OpsemFragOrigin>();
+    /** Whether the metamodel states bounds on any feature, computed on first use. */
+    private boundsStated: boolean | undefined;
 
     constructor(private readonly spec: OpsemSpec, private readonly fragments: readonly Fragment[], private readonly m: OpsemModel) {
         this.control = spec.decls.find(d => d.k === 'control')?.cls;
@@ -349,8 +357,7 @@ class Desugarer {
             .filter(x => x.kind === 'containment' && this.m.isA(d, x.type)).map(x => ({ cls: c, feature: x.name })));
         for (const f of this.generated.keys()) {
             // Only what an item raises: an unused `raises` has its own error.
-            const raised = new Set(f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]))
-                .flatMap(t => (t.k === 'exit' ? [t.name] : [])));
+            const raised = new Set(f.items.flatMap(itemTargets).flatMap(t => (t.k === 'exit' ? [t.name] : [])));
             for (const e of f.raises.filter(x => raised.has(x))) {
                 const arms = (this.exitArms.get(e) ?? []).map((a, i) => ({ ...a, i })).sort((p, q) => q.depth - p.depth || p.i - q.i);
                 const owners = this.exitOwners.get(e) ?? [];
@@ -464,8 +471,7 @@ class Desugarer {
             }
         }
         // A declared exit that no item of its fragment raises is a slip of the pen (report §5.2).
-        const raised = new Set(f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]))
-            .flatMap(t => (t.k === 'exit' ? [t.name] : [])));
+        const raised = new Set(f.items.flatMap(itemTargets).flatMap(t => (t.k === 'exit' ? [t.name] : [])));
         for (const e of f.raises) {
             if (!raised.has(e)) this.report('exit-unused', f.at, f.head, `the fragment ${f.cls} declares 'raises ${e}' and no item of it raises '${e}': write '${f.binder} -> ${e}'`);
         }
@@ -481,7 +487,7 @@ class Desugarer {
         // step out of it; with none the run stops there, so an empty fragment does not pass for a finished one.
         if (this.control && this.m.isA(f.cls, this.control)) {
             const step = f.items.some(i => i.k === 'test' || i.source.k === 'binder');
-            const targets = f.items.flatMap(i => (i.k === 'test' ? [i.branches.true.target, i.branches.false.target] : [i.target]));
+            const targets = f.items.flatMap(itemTargets);
             const entered = !f.items.some(i => i.k === 'arc' && i.source.k === 'initial') || targets.some(t => t.k === 'binder');
             if (!step && entered) {
                 this.report('fragment-no-step', f.at, f.head, `the position ${f.binder} of ${f.cls} has no step out of it: write '${f.binder} -> final' or a test`,
@@ -500,8 +506,7 @@ class Desugarer {
 
     /** The reason an item is outside this slice, or `undefined`. */
     private unsupported(item: OpsemFragItem): string | undefined {
-        const targets: OpsemFragTarget[] = item.k === 'test' ? [item.branches.true.target, item.branches.false.target] : [item.target];
-        for (const t of targets) {
+        for (const t of itemTargets(item)) {
             if (t.k === 'expr') return 'a computed target { e } is';
         }
         return undefined;
@@ -574,14 +579,58 @@ class Desugarer {
         return feat.many;
     }
 
+    /**
+     * The bounds of a slot when the metamodel states bounds (P-2026-12-16-2202): some feature of it has a `lower` or an
+     * `upper`, so a missing `lower` reads 0 (the EBNF import writes 1 on a required slot). `undefined` on a metamodel
+     * that states none, where no slot is taken for optional.
+     */
+    private boundsOf(cls: string, feature: string): { lower: number } | undefined {
+        if (this.boundsStated === undefined) {
+            this.boundsStated = this.m.mm.classes.some(c => this.m.features(c.name).some(x => x.lower !== undefined || x.upper !== undefined));
+        }
+        if (!this.boundsStated) return undefined;
+        const feat = this.m.features(cls).find(x => x.name === feature);
+        return feat ? { lower: feat.lower ?? 0 } : undefined;
+    }
+
     /** ⟦T⟧ of report §3.1, or `undefined` with a diagnostic. */
     private target(f: Fragment, t: OpsemFragTarget, at: OpsemLoc): OpsemExpr | undefined {
         const x: OpsemExpr = { k: 'name', name: f.binder, at };
         switch (t.k) {
             case 'binder': return x;
             case 'slot': {
-                if (this.slot(f, t.slot, at) === undefined) return undefined;
-                return { k: 'call', name: 'initial', arg: { k: 'feature', target: x, name: t.slot.feature, at }, at };
+                const many = this.slot(f, t.slot, at);
+                if (many === undefined) return undefined;
+                const enter: OpsemExpr = { k: 'call', name: 'initial', arg: { k: 'feature', target: x, name: t.slot.feature, at }, at };
+                const bounds = this.boundsOf(f.cls, t.slot.feature);
+                const name = `${t.slot.binder}.${t.slot.feature}`;
+                if (!t.fallback) {
+                    // P-2026-12-16-2202: a slot the metamodel says can be absent needs a place to go when it is.
+                    if (!many && bounds?.lower === 0) {
+                        this.report('fragment-optional', at, t.span,
+                            `${name} can be absent: say where to go, '${name} ?? final', or make the slot required (lower bound 1)`,
+                            'error', `${name} ?? ...`);
+                    }
+                    // The rule stays, so a card under construction keeps its numbers; the error stops the compile.
+                    return enter;
+                }
+                if (many) {
+                    this.report('fragment-fallback-list', at, t.fallbackSpan,
+                        `an empty list goes where final(${name}) goes: drop '?? ...' after ${name}`);
+                    return undefined;
+                }
+                if (bounds && bounds.lower >= 1) {
+                    this.report('fragment-fallback-required', at, t.fallbackSpan,
+                        `${t.slot.feature} is required (${bounds.lower}..1): the fallback never applies`, 'warning');
+                }
+                const otherwise = this.target(f, t.fallback, at);
+                if (!otherwise) return undefined;
+                // ⟦x.f ?? T⟧ = case x.f of K s: initial(s) ; else: ⟦T⟧, folded per object at compile time.
+                const s: OpsemExpr = { k: 'name', name: this.s, at };
+                return {
+                    k: 'case', subject: { k: 'feature', target: x, name: t.slot.feature, at },
+                    arms: [{ cls: this.control!, binder: this.s, body: { k: 'call', name: 'initial', arg: s, at }, at }], otherwise, at,
+                };
             }
             case 'final': return { k: 'call', name: 'final', arg: x, at };
             case 'done': return { k: 'done', at };

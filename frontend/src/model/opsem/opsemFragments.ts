@@ -70,8 +70,9 @@ export function opsemFragKey(e: OpsemFragEnd): string {
 
 export interface OpsemFragNode {
     readonly key: string;
-    readonly kind: 'entry' | 'self' | 'sub' | 'block' | 'place' | 'exit' | 'done' | 'ghost';
-    /** `w`, `w.body`, `k.stmts`, `first`, `next(w)`, the ghost's expression; `''` for I. */
+    /** `choice` (P-2026-12-16-2202): the choice of a target `x.f ?? T`, decided per object at compile time. */
+    readonly kind: 'entry' | 'self' | 'sub' | 'block' | 'place' | 'exit' | 'done' | 'ghost' | 'choice';
+    /** `w`, `w.body`, `k.stmts`, `first`, `next(w)`, the ghost's expression, `i.else ?` for a choice; `''` for I. */
     readonly label: string;
     /** A place's block node. */
     readonly parent?: string;
@@ -79,10 +80,15 @@ export interface OpsemFragNode {
     readonly named?: string;
 }
 
-/** Which alternative of `b.first ?? e` an edge is: the block `x.feature` non-empty, or empty. */
+/**
+ * Which alternative of `b.first ?? e` an edge is: the block `x.feature` non-empty, or empty. With `choice`
+ * (P-2026-12-16-2202), the alternative of a target `x.f ?? T` on a single slot, present or null (`empty`), and the key
+ * of the choice node a view draws it through.
+ */
 export interface OpsemFragAlt {
     readonly feature: string;
     readonly empty: boolean;
+    readonly choice?: string;
 }
 
 /** A solid edge: one rule, or the start declaration of a frame (`rule` null). */
@@ -622,8 +628,26 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         for (const item of fd.items) if (item.k === 'arc' && item.source.k === 'final' && !wiring.has(item.source.slot.feature)) wiring.set(item.source.slot.feature, item.target);
 
         type Ends = { readonly end: OpsemFragEnd; readonly alt?: OpsemFragAlt }[];
-        /** Where a target sends the run: ⟦T⟧ of report §3.1, a list slot entered at its first element or, empty, passed through. */
-        const targetEnds = (t: OpsemFragTarget, seen: ReadonlySet<string> = new Set()): Ends => {
+        /**
+         * Where a target sends the run: ⟦T⟧ of report §3.1, a list slot entered at its first element or, empty, passed through.
+         * P-2026-12-16-2202: `x.f ?? T` on a single slot is a choice node `choice`, the key of the edge or link it is drawn on,
+         * with the slot present and the ends of `T` when it is null.
+         */
+        const targetEnds = (t: OpsemFragTarget, seen: ReadonlySet<string> = new Set(), choice?: string): Ends => {
+            if (t.k === 'slot' && t.fallback) {
+                const feature = t.slot.feature;
+                const absent = targetEnds(t.fallback, seen);
+                if (mention(feature) || absent.some(e => e.alt)) {
+                    problems.push(`the fallback of ${binder}.${feature} is a chain or touches a list: not drawn yet`);
+                    return [];
+                }
+                const key = `choice:${choice ?? feature}`;
+                add({ key, kind: 'choice', label: `${binder}.${feature} ?` });
+                return [
+                    { end: { k: 'sub', feature }, alt: { feature, empty: false, choice: key } },
+                    ...absent.map(e => ({ end: e.end, alt: { feature, empty: true, choice: key } })),
+                ];
+            }
             switch (t.k) {
                 case 'done': return [{ end: { k: 'done' } }];
                 case 'binder': case 'final':
@@ -679,7 +703,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const yes = i === 0;
                     const guard = guardText(yes ? item.test : { k: 'unary', op: '!', arg: item.test, at: item.test.at });
                     const effects = effectsText(branch.effects);
-                    const to = branch.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(branch.target);
+                    const to = branch.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(branch.target, undefined, `rule:${edges.length}`);
                     for (const t of to) {
                         edges.push({ rule: rs[i], from: { k: 'self' }, to: noted(t.end), guard, ...(t.alt ? { alt: t.alt } : {}), effects, span: item.span, test: { key, branch: yes } });
                     }
@@ -689,7 +713,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             }
             switch (item.source.k) {
                 case 'initial': {
-                    for (const t of targetEnds(item.target)) {
+                    for (const t of targetEnds(item.target, undefined, `rule:${edges.length}`)) {
                         edges.push({ rule: null, from: { k: 'entry' }, to: noted(t.end), guard: '', ...(t.alt ? { alt: t.alt } : {}), effects: [], span: item.span });
                     }
                     lines.push({ rule: null, text: slice(item.span), span: item.span });
@@ -699,7 +723,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     if (rs.length !== 1) { problems.push(`the step at line ${item.at.line} has ${rs.length} rules, not one`); return; }
                     const guard = item.guard ? guardText(item.guard) : '';
                     const effects = effectsText(item.effects);
-                    const to = item.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(item.target);
+                    const to = item.target.k === 'binder' ? [{ end: { k: 'self' } as OpsemFragEnd }] : targetEnds(item.target, undefined, `rule:${edges.length}`);
                     for (const t of to) edges.push({ rule: rs[0], from: { k: 'self' }, to: noted(t.end), guard, ...(t.alt ? { alt: t.alt } : {}), effects, span: item.span });
                     lines.push({ rule: rs[0], text: slice(item.span), span: item.span });
                     return;
@@ -711,7 +735,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const via = slice(item.span);
                     const from: OpsemFragEnd = many ? { k: 'place', feature, place: 'last' } : { k: 'sub', feature };
                     if (many) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via, span: item.span });
-                    for (const t of targetEnds(item.target)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, span: item.span });
+                    for (const t of targetEnds(item.target, undefined, `attr:${links.length}`)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, span: item.span });
                     return;
                 }
                 case 'exit': {
@@ -724,7 +748,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const froms: OpsemFragEnd[] = many
                         ? [{ k: 'place', feature, place: 'element' }, { k: 'place', feature, place: 'last' }]
                         : [{ k: 'sub', feature }];
-                    const to = targetEnds(item.target);
+                    const to = targetEnds(item.target, undefined, `attr:${links.length}`);
                     for (const from of froms) for (const t of to) links.push({ attr: name, from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, caught: true, span: item.span });
                     return;
                 }
@@ -791,7 +815,12 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         const v = m.objects.get(owner)!.slots[feature];
         return (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && m.objects.has(x));
     };
-    const altHolds = (owner: string, alt: OpsemFragAlt | undefined): boolean => !alt || (blockIds(owner, alt.feature).length === 0) === alt.empty;
+    /** P-2026-12-16-2202: a single slot holds one id or none, where a list holds an array. */
+    const filled = (owner: string, feature: string): number => {
+        const v = m.objects.get(owner)!.slots[feature];
+        return Array.isArray(v) ? blockIds(owner, feature).length : typeof v === 'string' && m.objects.has(v) ? 1 : 0;
+    };
+    const altHolds = (owner: string, alt: OpsemFragAlt | undefined): boolean => !alt || (filled(owner, alt.feature) === 0) === alt.empty;
     /** The end `id` sits at in its owner's fragment: a sub-position, or a block's last place or another element. */
     const placeKey = (id: string): string => {
         const p = m.place.get(id)!;

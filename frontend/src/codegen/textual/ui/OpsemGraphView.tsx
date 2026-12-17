@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragArcOfLine, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
@@ -411,11 +411,11 @@ interface FragmentCardProps {
     readonly current?: string | null;
 }
 
-/** P-2026-12-14-1805: the arc `rule:<i>` of the line `link:effect:<i>` to or from the pill of its effects, else `null`. */
-const ruleOfLink = (key: string): string | null => {
-    const m = /^link:effect:(\d+)$/.exec(key);
-    return m ? `rule:${m[1]}` : null;
-};
+/**
+ * P-2026-12-14-1805: the arc `rule:<i>` of the line `link:effect:<i>` to or from the pill of its effects, else `null`.
+ * P-2026-12-16-2202: an exit `link:choice:<arc>:<j>` of the choice of `x.f ?? T` belongs to its arc `<arc>` (`rule:<i>`, `attr:<i>`).
+ */
+const ruleOfLink = (key: string): string | null => opsemFragArcOfLine(key);
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
 function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
@@ -559,14 +559,16 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                 {placed.edges.map(e => {
                     if (!e.label) return null;
                     const on = isOn(e);
-                    const can = selectable.edges.has(e.key);
+                    // P-2026-12-16-2202: the `null` of a choice's exit to the fallback selects the choice's arc.
+                    const pick = ruleOfLink(e.key) ?? e.key;
+                    const can = selectable.edges.has(pick);
                     const sel = selectedKey === e.key;
                     // The label selects its arc on a click; the arc is the tab stop (P-2026-12-12-2052).
                     return (
                         <g key={`label:${e.key}`} data-edge={e.key} className={`opsem-graph__tag opsem-graph__tag--${e.data?.kind ?? 'rule'}` + (on ? ' opsem-graph__tag--on' : '')
                                + (can ? ' opsem-frag__selectable' : '') + (sel ? ' opsem-graph__tag--selected' : '')}
                            onMouseEnter={() => enter(e)} onMouseLeave={leave}
-                           onClick={can ? (ev: ReactMouseEvent) => { ev.stopPropagation(); onPick?.(f.cls, e.key); } : undefined}>
+                           onClick={can ? (ev: ReactMouseEvent) => { ev.stopPropagation(); onPick?.(f.cls, pick); } : undefined}>
                             <title>{e.data?.tip ?? ''}</title>
                             {sel && <rect className="opsem-graph__tag-box" x={e.label.x - e.label.w / 2} y={e.label.y - e.label.h / 2} width={e.label.w} height={e.label.h} rx={4} />}
                             {/* Left-aligned: the numeral opens the label, the effects line starts under it. */}
@@ -609,6 +611,23 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                                 <title>{re?.data?.tip ?? n.label}</title>
                                 <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
                                 <text className={'opsem-graph__label-write' + (under ? ' opsem-frag__boxed' : '')} x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
+                            </g>
+                        );
+                    }
+                    // P-2026-12-16-2202: the choice of `x.f ?? T`, decided per object when the program is compiled: the test's pill
+                    // with a solid border, no step and no position; part of its arc (hover, selection), as the effects' pill is.
+                    if (kind === 'choice') {
+                        const rk = key.slice('choice:'.length);
+                        const re = placed.edges.find(x => x.key === rk);
+                        const can = selectable.edges.has(rk);
+                        return (
+                            <g key={key} data-node={key} data-rule={rk}
+                               className={fragNodeClass('choice') + nodeClass(key) + (re && isOn(re) ? ' opsem-graph__choice--on' : '') + (can ? ' opsem-frag__selectable' : '') + (selectedKey === rk ? ' opsem-frag__selected' : '')}
+                               onMouseEnter={() => { if (re) enter(re); }} onMouseLeave={leave}
+                               {...(can ? { ...pickProps(rk, `Select the arc: ${re?.data?.tip ?? rk}`), tabIndex: -1 } : {})}>
+                                <title>{`${n.label} chosen per object when the program is compiled: present or null, no step and no position`}</title>
+                                <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
+                                <text className="opsem-graph__choice-text" x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>
                         );
                     }
@@ -699,7 +718,7 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
     'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
     catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
     guard: 'bi-funnel', effects: 'bi-pencil', 'to-test': 'bi-signpost-2', 'edit-test': 'bi-input-cursor-text',
-    'create-fragments': 'bi-plus-square-dotted',
+    'create-fragments': 'bi-plus-square-dotted', fallback: 'bi-question-diamond',
 };
 
 /**

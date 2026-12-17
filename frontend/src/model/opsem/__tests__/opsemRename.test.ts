@@ -130,3 +130,16 @@ describe('renameOpsemFeatures', () => {
         expect(renameOpsemFeatures('', mmOf(TINY2), [WHILE_COND]).rewrites).toEqual([]);
     }, 60_000);
 });
+
+describe('renameOpsemFeatures: a fallback x.f ?? T (P-2026-12-16-2202)', () => {
+    it('If.else and If.then: the slot of the choice and a slot in its fallback are both rewritten', () => {
+        const P0 = file('pascal0', 'pascal0.ebnf');
+        const sem = file('pascal0', 'pascal0.frag.opsem').replace('false -> i.else ?? final', 'false -> i.else ?? i.then ?? final');
+        const r = renameOpsemFeatures(sem, mmOf(P0), [{ owner: 'If', from: 'else', to: 'otherwise' }, { owner: 'If', from: 'then', to: 'yes' }]);
+        expect(r.text).toContain('false -> i.otherwise ?? i.yes ?? final');
+        expect(r.text).toContain('final(i.otherwise) -> final');
+        expect(r.text).toContain('true  -> i.yes');
+        expect(r.skipped).toEqual([]);
+    }, 60_000);
+});
+

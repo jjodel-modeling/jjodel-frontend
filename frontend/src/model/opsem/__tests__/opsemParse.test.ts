@@ -422,3 +422,46 @@ describe('opsemParse, the fragment form (P-2026-12-12-0125)', () => {
         expect(show((r.spec.decls[1] as Extract<OpsemDecl, { k: 'attr' }>).body)).toBe('(initial(x.final) ?? final(x))');
     });
 });
+
+describe('opsemParse, a fallback on a slot target (P-2026-12-16-2202)', () => {
+    const frag = (body: string): OpsemFragItem[] => {
+        const r = parseOpsem(`control Stmt\nfragment If i {\n${body}\n}`);
+        expect(r.errors).toEqual([]);
+        return [...(r.spec.decls[1] as Extract<OpsemDecl, { k: 'fragment' }>).items];
+    };
+    const errorOf = (body: string): string => parseOpsem(`control Stmt\nfragment If i {\n${body}\n}`).errors.map(e => e.message).join('; ');
+
+    it('x.f ?? T in a test branch: span over the whole choice, fallbackSpan from ?? to the end', () => {
+        const text = 'i -> test eval(i.cond) { true -> i.then false -> i.else ?? final }';
+        const [item] = frag(text);
+        if (item.k !== 'test') throw new Error('test');
+        const t = item.branches.false.target as Extract<OpsemFragTarget, { k: 'slot' }>;
+        const src = `control Stmt\nfragment If i {\n${text}\n}`;
+        const at = src.indexOf('i.else');
+        expect(t.k).toBe('slot');
+        expect(t.slot.feature).toBe('else');
+        expect(t.slot.span).toEqual({ start: at, end: at + 6 });
+        expect(src.slice(t.span.start, t.span.end)).toBe('i.else ?? final');
+        expect(src.slice(t.fallbackSpan!.start, t.fallbackSpan!.end)).toBe('?? final');
+        expect(t.fallback).toMatchObject({ k: 'final' });
+    });
+
+    it('everywhere a target stands: initial, a step with guard and effects, a wiring, a catch; right-associative', () => {
+        const items = frag('initial -> i.else ?? i\ni -> i.else ?? i.then ?? done [true] / i.[n] := 1\nfinal(i.then) -> i.else ?? final\nE(i.then) -> i.else ?? E');
+        expect(items.map(i => (i.k === 'arc' && i.target.k === 'slot' ? i.target.fallback?.k : '-'))).toEqual(['binder', 'slot', 'final', 'exit']);
+        const step = items[1];
+        if (step.k !== 'arc' || step.target.k !== 'slot' || step.target.fallback?.k !== 'slot') throw new Error('chain');
+        expect(step.target.fallback.slot.feature).toBe('then');
+        expect(step.target.fallback.fallback).toMatchObject({ k: 'done' });
+        expect(step.guard).toBeDefined();
+        expect(step.effects).toHaveLength(1);
+    });
+
+    it('the left of ?? is a slot: final, done, the binder and an exit are never absent', () => {
+        for (const left of ['final', 'done', 'i', 'E']) {
+            expect([left, errorOf(`i -> ${left} ?? final`)]).toEqual([left, "the left of '??' is a slot x.f: only a slot can be absent"]);
+        }
+        expect(errorOf('i -> i.else ??')).toMatch(/a target/);
+    });
+});
+

@@ -34,11 +34,14 @@ fragment Compound c {
   final(c.stmts) -> final
 }
 
--- If is written as rules: a fragment has no target for an else that may be absent.
-rule If i: pc = i &  eval(i.cond) -> pc := initial(i.then)
-rule If i: pc = i & !eval(i.cond) -> pc := case i.else of Stmt s: initial(s) ; else: final(i)
-attr final(If i . then s) = final(i)
-attr final(If i . else s) = final(i)
+fragment If i {
+  i -> test eval(i.cond) {
+    true  -> i.then
+    false -> i.else ?? final
+  }
+  final(i.then) -> final
+  final(i.else) -> final
+}
 
 fragment While w {
   w -> test eval(w.cond) {

@@ -477,6 +477,23 @@
         stroke: var(--color-canvas-accent);
     }
 
+    // P-2026-12-16-2202: the choice of `x.f ?? T` is decided when the program is compiled, not at run time: the test's
+    // pill with a solid, doubled border (the test's is dashed), no position styling; it lights with its arc.
+    &__choice rect {
+        fill: var(--color-bg-primary);
+        stroke: var(--color-border-hover);
+        stroke-width: 2;
+    }
+
+    &__choice-text {
+        fill: var(--color-text-secondary);
+        font-style: italic;
+    }
+
+    &__choice--on rect {
+        stroke: var(--color-canvas-accent);
+    }
+
     &__unsupported {
         margin: 0;
         padding: var(--space-1) var(--space-2) var(--space-2);

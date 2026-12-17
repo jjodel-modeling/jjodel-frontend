@@ -27,12 +27,31 @@ import { olNucleus } from '../../objectLayer/olNucleus';
 import type { OlFreeVariable } from '../../objectLayer/olNucleus';
 import type { SimValue } from '../../simulation/netTypes';
 import { compileOpsem, lintOpsem, opsemDivZeroOperationName } from '../opsemCompile';
+import { desugarOpsem } from '../opsemDesugar';
+import { parseOpsem } from '../opsemParse';
 import type { OpsemCompileResult } from '../opsemCompile';
 import { opsemToSmv } from '../opsemSmv';
 
 const DIR = join(__dirname, 'fixtures', 'pascal0');
 const file = (name: string): string => readFileSync(join(DIR, name), 'utf8');
 const SEMANTICS = file('pascal0.frag.opsem');
+
+/** `If` as a fragment, with the explicit choice on `else` (P-2026-12-16-2202), and the rules form it replaced. */
+const IF_FRAGMENT = `fragment If i {
+  i -> test eval(i.cond) {
+    true  -> i.then
+    false -> i.else ?? final
+  }
+  final(i.then) -> final
+  final(i.else) -> final
+}
+`;
+const IF_RULES = `rule If i: pc = i &  eval(i.cond) -> pc := initial(i.then)
+rule If i: pc = i & !eval(i.cond) -> pc := case i.else of Stmt s: initial(s) ; else: final(i)
+attr final(If i . then s) = final(i)
+attr final(If i . else s) = final(i)
+`;
+const RULES_SEMANTICS = SEMANTICS.replace(IF_FRAGMENT, IF_RULES);
 
 const inv = inverseEbnf(file('pascal0.ebnf'));
 const resolved = resolveAnnotations(inv.record, namedIds(inv.metamodel), inv.metamodel);
@@ -418,3 +437,112 @@ describe('Pascal-0 with div and mod (P-2026-12-16-1709)', () => {
         expect(r.verdicts).toEqual([true, true, true, false]);
     }, 120_000);
 });
+
+// ── P-2026-12-16-2202: the explicit choice on an optional slot ─────────────────
+
+describe('Pascal-0: If as a fragment, the choice on else resolved at compile time (P-2026-12-16-2202)', () => {
+    const rulesOf = (text: string): OpsemCompileResult => {
+        const c = compileOpsem(RULES_SEMANTICS, inv.metamodel, parseText(text, grammar).objects);
+        if (!c.ok) throw new Error(JSON.stringify(c.diagnostics));
+        return c;
+    };
+    /** The guards and writes of every operation, the names left out: rule numbers move with the text order. */
+    const body = (c: OpsemCompileResult): string[] => [...c.dyn!.values()].map(d => JSON.stringify([d.guard, [...d.writes]])).sort();
+
+    it('the fixture writes If as the fragment of the prompt, and the rules form is the one it replaced', () => {
+        expect(SEMANTICS).toContain(IF_FRAGMENT);
+        expect(RULES_SEMANTICS).not.toBe(SEMANTICS);
+        expect(lintOpsem(RULES_SEMANTICS, inv.metamodel).diagnostics).toEqual([]);
+    });
+
+    it('the six programs: same end, values and steps as the rules form, on closures and on JjEL', () => {
+        for (const p of PROGRAMS) {
+            const frag = compiled(file(p));
+            const rules = rulesOf(file(p));
+            for (const closures of [true, false]) {
+                const a = run(frag, closures);
+                const b = run(rules, closures);
+                expect([p, closures, a.steps, a.end.kind, a.vars]).toEqual([p, closures, b.steps, b.end.kind, b.vars]);
+            }
+        }
+    });
+
+    it('static: no operation, no position and nothing in the .smv of its own; the operations are those of the rules form', () => {
+        for (const p of PROGRAMS) {
+            const frag = compiled(file(p));
+            const rules = rulesOf(file(p));
+            expect([p, frag.dyn!.size]).toEqual([p, rules.dyn!.size]);
+            expect([p, body(frag)]).toEqual([p, body(rules)]);
+            const s1 = opsemToSmv(frag);
+            const s2 = opsemToSmv(rules);
+            if (!s1.ok || !s2.ok) throw new Error('smv');
+            expect([p, s1.smv.length]).toEqual([p, s2.smv.length]);
+        }
+    });
+
+    it('static: on guarded.pas, which has no else, the false step of each If goes to the If\'s final, one constant', () => {
+        const objs = parseText(file('guarded.pas'), grammar).objects;
+        const ifs = objs.filter(o => o.cls === 'If');
+        expect(ifs.length).toBeGreaterThan(0);
+        expect(ifs.every(i => i.slots.else === undefined)).toBe(true);
+        const c = compiled(file('guarded.pas'));
+        const pcs = [...c.dyn!.values()].map(d => d.writes.get('pc')).filter(v => v !== undefined);
+        // Every write of pc is a constant position: no case, no choice left for the run.
+        expect(pcs.length).toBeGreaterThan(0);
+        for (const v of pcs) expect(v!.k).toBe('pos');
+    });
+
+    it('nuXmv gives the same verdicts on guarded with the rules form, where installed', () => {
+        const a = opsemToSmv(compiled(file('guarded.pas')));
+        const b = opsemToSmv(rulesOf(file('guarded.pas')));
+        if (!a.ok || !b.ok) throw new Error('smv');
+        const specs = [{ kind: 'invar', p: '!halted' }, { kind: 'ltl', p: 'F (main_pc = done & main_ok & main_d = 0)' }] as const;
+        const r1 = nuxmv(a.smv, specs, 'guarded-frag');
+        const r2 = nuxmv(b.smv, specs, 'guarded-rules');
+        if (!r1 || !r2) return;
+        expect(r1.verdicts).toEqual(r2.verdicts);
+    }, 120_000);
+
+    const ALONE = SEMANTICS.replace('false -> i.else ?? final', 'false -> i.else');
+
+    it('false -> i.else alone is an error at the target, before any program, with the fallback as its fix', () => {
+        const d = lintOpsem(ALONE, inv.metamodel).diagnostics;
+        expect(d.map(x => x.code)).toEqual(['fragment-optional']);
+        const at = ALONE.indexOf('i.else', ALONE.indexOf('false ->'));
+        expect(d[0]).toMatchObject({ severity: 'error', span: { start: at, end: at + 'i.else'.length }, todo: 'i.else ?? ...' });
+        expect(d[0].message).toBe("i.else can be absent: say where to go, 'i.else ?? final', or make the slot required (lower bound 1)");
+        // The fix, written after the target, gives the text of the prompt.
+        const fixed = ALONE.slice(0, d[0].span!.end) + ' ?? final' + ALONE.slice(d[0].span!.end);
+        expect(fixed).toBe(SEMANTICS);
+        // A wiring of an optional slot is not a target on it: final(i.else) -> final stays as it is.
+        expect(SEMANTICS).toContain('final(i.else) -> final');
+    });
+
+    it('a fallback on a mandatory slot is a warning, on a list an error; with no bounds stated, nothing', () => {
+        const req = lintOpsem(SEMANTICS.replace('true  -> i.then', 'true  -> i.then ?? final'), inv.metamodel).diagnostics;
+        expect(req.map(x => [x.code, x.severity])).toEqual([['fragment-fallback-required', 'warning']]);
+        expect(req[0].message).toBe('then is required (1..1): the fallback never applies');
+        const list = lintOpsem(SEMANTICS.replace('c -> c.stmts', 'c -> c.stmts ?? final'), inv.metamodel).diagnostics;
+        expect(list.map(x => [x.code, x.severity])).toEqual([['fragment-fallback-list', 'error']]);
+        // A metamodel with no bounds: no slot is taken for optional, and a fallback is not checked against them.
+        const strip = <T extends { lower?: number; upper?: number }>(f: T): T => { const { lower: _l, upper: _u, ...rest } = f; return rest as T; };
+        const bare = { ...inv.metamodel, classes: inv.metamodel.classes.map(c => ({ ...c, attributes: c.attributes?.map(strip), references: c.references?.map(strip) })) };
+        expect(lintOpsem(ALONE, bare).diagnostics).toEqual([]);
+        expect(lintOpsem(SEMANTICS.replace('true  -> i.then', 'true  -> i.then ?? final'), bare).diagnostics).toEqual([]);
+    });
+
+    it('a chain: i.else ?? i.then ?? final nests, and the else body is evaluated outside the arm', () => {
+        const text = SEMANTICS.replace('false -> i.else ?? final', 'false -> i.else ?? i.then ?? final');
+        const spec = parseOpsem(text);
+        expect(spec.errors).toEqual([]);
+        const sugar = desugarOpsem(spec.spec, inv.metamodel);
+        // i.then is required: the inner fallback never applies, and says so.
+        expect(sugar.diagnostics.map(x => x.code)).toEqual(['fragment-fallback-required']);
+        const rule = sugar.spec.decls.filter(d => d.k === 'rule' && d.cls === 'If')[1] as Extract<typeof sugar.spec.decls[number], { k: 'rule' }>;
+        const pc = rule.effects.find(e => e.k === 'pc')!;
+        expect(pc.k === 'pc' && pc.value.k).toBe('case');
+        const outer = (pc as { value: { k: 'case'; otherwise?: { k: string } } }).value;
+        expect(outer.otherwise?.k).toBe('case');
+    });
+});
+

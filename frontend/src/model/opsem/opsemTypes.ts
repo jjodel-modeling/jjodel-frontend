@@ -136,10 +136,17 @@ export type OpsemFragSource =
     | { readonly k: 'final'; readonly slot: OpsemFragSlot; readonly span: OpsemSpan }
     | { readonly k: 'exit'; readonly name: string; readonly slot: OpsemFragSlot; readonly span: OpsemSpan };
 
-/** Where an arc goes: the binder, a slot, `final`, `done`, a named exit, or a computed target `{ expr }`. */
+/**
+ * Where an arc goes: the binder, a slot, `final`, `done`, a named exit, or a computed target `{ expr }`. A slot may carry
+ * a fallback, `x.f ?? T` (P-2026-12-16-2202): `T` when the slot is absent, chosen per object at compile time; `span`
+ * then covers `x.f ?? T` whole and `fallbackSpan` runs from `??` to the end of `T`.
+ */
 export type OpsemFragTarget =
     | { readonly k: 'binder'; readonly name: string; readonly span: OpsemSpan }
-    | { readonly k: 'slot'; readonly slot: OpsemFragSlot; readonly span: OpsemSpan }
+    | {
+        readonly k: 'slot'; readonly slot: OpsemFragSlot; readonly span: OpsemSpan; readonly fallback?: OpsemFragTarget;
+        readonly fallbackSpan?: OpsemSpan;
+    }
     | { readonly k: 'final'; readonly span: OpsemSpan }
     | { readonly k: 'done'; readonly span: OpsemSpan }
     | { readonly k: 'exit'; readonly name: string; readonly span: OpsemSpan }
