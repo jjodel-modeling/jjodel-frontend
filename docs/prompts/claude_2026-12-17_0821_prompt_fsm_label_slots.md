@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-17-0821
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge labels; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session). Low priority.
-Status: da eseguire
+Status: eseguito 2026-12-17 · lane fsm-labels · e1e820d30 · verifica visiva passata 2026-12-17 (page probe s1..s3, screenshots read by the lane; Alfonso not yet)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-17 08:16 («ok alle raccomandazioni», questions 2 and 5 of the 03:48 summary).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 Worktree: `~/jjodel-w-fsmlabels`, branch `fsm-labels`, cut from `alfonso-frontend-jjtl` at `e7d62ca87` plus the commit that adds
