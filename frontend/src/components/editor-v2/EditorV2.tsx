@@ -1569,6 +1569,8 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
             if (ids.length < 2) continue; // single cardinality: no stagger
             ids.sort((a, b) =>
                 handleIdx(edgeHandles.get(a)?.targetHandle) - handleIdx(edgeHandles.get(b)?.targetHandle));
+            // TODO: cleanup -- a placed cardinality (UnifiedEdge, utils/edgeLabelPlacement.ts, P-2026-12-17-0100)
+            // ignores this stagger; it still serves the unplaced ones and Auto layout's attribution.
             ids.forEach((id, i) => cardShift.set(id, i * CARD_STAGGER_STEP));
         }
 
@@ -4547,7 +4549,13 @@ function EditorV2Inner({ modelid, onSwitchEditor, classicSlot, editorMode, hasVi
                     const ink = (el.querySelector('.edge-label__text') as HTMLElement | null) ?? el;
                     const check = (ink as any).checkVisibility;
                     if (typeof check === 'function' && !check.call(ink, { opacityProperty: true, visibilityProperty: true })) return;
+                    // A placed label (P-2026-12-17-0100) is read where it stood unplaced: its div carries that transform,
+                    // set back for the read and restored in the same task (no paint between). ELK's input stays the trunk's.
+                    const unplaced = el.dataset.unplacedTransform;
+                    const placedTransform = el.style.transform;
+                    if (unplaced) el.style.transform = unplaced;
                     const r = el.getBoundingClientRect();
+                    if (unplaced) el.style.transform = placedTransform;
                     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
                     let best: { id: string; d: number; atStart: boolean } | null = null;
                     const isCentre = el.classList.contains('edge-label');

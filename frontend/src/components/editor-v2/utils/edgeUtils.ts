@@ -1034,7 +1034,7 @@ export function computeLabelAnchor(
  *
  * Ritorna 0 quando il tracciato non dice nulla (retta perfettamente perpendicolare).
  */
-function approachDirection(points: { x: number; y: number }[], axis: 'x' | 'y'): number {
+export function approachDirection(points: { x: number; y: number }[], axis: 'x' | 'y'): number {
     if (points.length < 2) return 0;
     const end = points[points.length - 1][axis];
     for (let i = points.length - 2; i >= 0; i--) {
@@ -1978,6 +1978,11 @@ function scheduleEdgePathsFlush(): void {
 export function subscribeEdgePaths(listener: () => void): () => void {
     edgePathListeners.add(listener);
     return () => { edgePathListeners.delete(listener); };
+}
+
+/** Read-only view of the path registry, for the label placement (P-2026-12-17-0100, utils/edgeLabelPlacement.ts). */
+export function getEdgePathRegistry(): ReadonlyMap<string, EdgePathEntry> {
+    return edgePathRegistry;
 }
 
 /** Current version of the path registry: moves once after each burst that changed a registered path. */

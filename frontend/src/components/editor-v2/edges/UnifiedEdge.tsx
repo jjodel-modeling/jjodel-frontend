@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useSyncExternalStore } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
     EdgeLabelRenderer,
     useReactFlow,
@@ -32,6 +32,7 @@ import {
     unregisterEdgePath,
     getEdgeCrossings,
     subscribeEdgePaths,
+    getEdgePathRegistry,
     getEdgePathsVersion,
     buildFinalPath,
     avoidNodeRects,
@@ -49,6 +50,13 @@ import {
 import { MAX_HANDLES_PER_SIDE } from '../utils/portDistribution';
 import { applyBundleSpread } from './bundleSpread';
 import { applyLaneShifts, getLaneShifts, laneShiftsRevision } from '../utils/edgeLanes';
+import {
+    edgeLabelPlacementFor,
+    getEdgeLabelRequestsRevision,
+    registerEdgeLabelRequest,
+    subscribeEdgeLabelRequests,
+    type EdgeLabelRequest,
+} from '../utils/edgeLabelPlacement';
 import { useEditorContextSafe } from '../contexts/EditorContext';
 import { useEdgeHighlightClass } from '../contexts/HighlightContext';
 import { useTreeLayout } from '../hooks/useTreeLayout';
@@ -73,6 +81,29 @@ const LABEL_SPREAD_PX = 18;
 const ROLE_LINE_GAP = 10; // px, perpendicular nudge so the role text is off the line
 const ROLE_LINE_GAP_PX = 8; // px, perpendicular nudge so the role text is off the line
 const ROLE_LINE_GAP_PY = 8; // px, perpendicular nudge so the role text is off the line
+
+const noopSubscribe = () => () => {};
+
+/**
+ * The layout size (offsetWidth x offsetHeight, unaffected by the viewport zoom) of a label div,
+ * followed by a ResizeObserver; frozen while `paused`. Null with no element, or with no
+ * ResizeObserver (jsdom): such a label is not placed (P-2026-12-17-0100).
+ */
+function useMeasuredSize(el: HTMLElement | null, paused: boolean): { w: number; h: number } | null {
+    const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+    useEffect(() => {
+        if (!el || paused || typeof ResizeObserver === 'undefined') return;
+        const read = () => {
+            const w = el.offsetWidth, h = el.offsetHeight;
+            if (!w || !h) return;
+            setSize(prev => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+        };
+        const ro = new ResizeObserver(read);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [el, paused]);
+    return el ? size : null;
+}
 
 // Politica di arrotondamento dei reference edge: retta riservata accanto ai marker
 // (niente uncino sotto la freccia) e meta' di ogni segmento interno tenuta dritta
@@ -802,6 +833,57 @@ function UnifiedEdge(props: EdgeProps) {
     const showCardinality = notation === 'uml' && !isInheritance && !isM1Edge;
     const cardinality = ref ? formatCardinality(ref.lowerBound, ref.upperBound) : '';
 
+    // ─── Label placement (P-2026-12-17-0100, slice L1) ───
+    // The name and the cardinality of a plain reference edge go on the first candidate free of nodes,
+    // labels and foreign lines, nearest to their own line (utils/edgeLabelPlacement.ts), at the size
+    // measured on the page. Arcs, self loops, IR-routed or ELK-labelled edges and the IR end labels keep
+    // the position computed above, which also stays the one Auto layout reads (data-unplaced-transform).
+    const plainLabelGeom = !isSelfLoop && !arcGeom && !irRoutedGeom && !elkCenterLabel && !isNonOrthogonalIR;
+    const cardText = plainLabelGeom && showCardinality && cardinality ? cardinality : '';
+    const roleTextLive = plainLabelGeom && !isInheritance && !isM1Edge && !isIREdge && labelText && labelText !== 'newRef' ? labelText : '';
+    // While the name is being edited its request stays the one it had: the label does not jump under the caret.
+    const roleTextFrozen = useRef(roleTextLive);
+    if (!editing) roleTextFrozen.current = roleTextLive;
+    const roleText = editing ? roleTextFrozen.current : roleTextLive;
+    const [roleEl, setRoleEl] = useState<HTMLDivElement | null>(null);
+    const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null);
+    const roleSize = useMeasuredSize(roleText ? roleEl : null, editing);
+    const cardSize = useMeasuredSize(cardText ? cardEl : null, false);
+    useEffect(() => {
+        const req: EdgeLabelRequest = {};
+        if (cardText && cardSize) req.card = { side: targetSide, text: cardText, w: cardSize.w, h: cardSize.h };
+        if (roleText && roleSize) req.role = { text: roleText, w: roleSize.w, h: roleSize.h };
+        registerEdgeLabelRequest(id, req.card || req.role ? req : null);
+    }, [id, cardText, roleText, targetSide, cardSize, roleSize]);
+    useEffect(() => () => registerEdgeLabelRequest(id, null), [id]);
+    const wantsPlacement = !!((cardText && cardSize) || (roleText && roleSize));
+    const labelRequestsRev = useSyncExternalStore(
+        wantsPlacement ? subscribeEdgeLabelRequests : noopSubscribe,
+        getEdgeLabelRequestsRevision,
+        getEdgeLabelRequestsRevision,
+    );
+    const labelPlacement = useMemo(() => {
+        if (!wantsPlacement) return undefined;
+        // The canvas: its node ids (path and request filter) and the boxes the labels keep off.
+        const nodes = getNodes().map(n => getInternalNode(n.id) ?? n);
+        const rects = nodes
+            .filter(occupiesCanvas)
+            .map(n => getNodeRect(n))
+            .filter(r => r.width > 0 && r.height > 0)
+            .map(r => ({ x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height }));
+        return edgeLabelPlacementFor(id, edgePathsVersion, getEdgePathRegistry(), nodes.map(n => n.id), rects);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, wantsPlacement, drawnPoints, allEdges, edgePathsVersion, labelRequestsRev]);
+    const placedRole = roleText && roleSize ? labelPlacement?.role : undefined;
+    const placedCard = cardText && cardSize ? labelPlacement?.card : undefined;
+    // The unplaced transforms stay on the divs: Auto layout reads each label there, so ELK receives
+    // the labels attributed and sized as before the placement.
+    const unplacedRoleTransform = `translate(-50%, -50%) translate(${labelPos.x + labelOffset.x}px, ${labelPos.y + labelOffset.y}px)`;
+    const roleTransform = placedRole ? `translate(-50%, -50%) translate(${placedRole.x}px, ${placedRole.y}px)` : unplacedRoleTransform;
+    const placedCardTransform = placedCard
+        ? computeCardinalityAnchor(targetX, targetY, targetSide, CARD_BOX_GAP, placedCard.depth, drawnPoints, placedCard.mirror)
+        : null;
+
     // ─── Marker IDs (unique per edge) ───
     const markerFilledId = `diamond-filled-${id}`;
     const markerEmptyId = `diamond-empty-${id}`;
@@ -1323,10 +1405,12 @@ function UnifiedEdge(props: EdgeProps) {
                 {/* M1 edges: label hidden by default, shown on hover via CSS */}
                 {!isInheritance && (
                     <div
+                        ref={setRoleEl}
+                        data-unplaced-transform={placedRole ? unplacedRoleTransform : undefined}
                         className={`edge-label ${selected ? 'selected' : ''} ${isM1Edge ? `edge-label--m1-hover${hovered || selected || (isIREdge && irLabelAlwaysVisible) ? ' edge-label--m1-visible' : ''}` : ''} ${hlClass}`}
                         style={{
                             position: 'absolute',
-                            transform: `translate(-50%, -50%) translate(${labelPos.x + labelOffset.x}px, ${labelPos.y + labelOffset.y}px)`,
+                            transform: roleTransform,
                             pointerEvents: 'all',
                         }}
                         onDoubleClick={(e) => { e.stopPropagation(); if (!labelEditable) return; setEditing(true); }}
@@ -1353,10 +1437,12 @@ function UnifiedEdge(props: EdgeProps) {
                 {/* Cardinality badge — positioned near target */}
                 {showCardinality && cardinality && (
                     <div
+                        ref={setCardEl}
+                        data-unplaced-transform={placedCardTransform ? cardinalityTransform : undefined}
                         className={`edge-cardinality ${hlClass}`}
                         style={{
                             position: 'absolute',
-                            transform: cardinalityTransform,
+                            transform: placedCardTransform ?? cardinalityTransform,
                             pointerEvents: 'none',
                         }}
                     >
