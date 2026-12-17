@@ -180,7 +180,22 @@ export function useTreeLayout(
                 edge.sourceHandle,
             ) ?? treeBranchAnchor(box, sourceSide);
 
-            branches.push({ childX: anchor.x, childY: anchor.y, childBottom: box.y + box.height, edgeId: edge.id, childId: edge.source });
+            // The other edge ends on the child's branch side: the detour takes the column
+            // whose jog crosses fewer of them (P-2026-12-17-0820).
+            const ports: number[] = [];
+            for (const o of allEdges) {
+                if (o.id === edge.id) continue;
+                for (const role of ['source', 'target'] as const) {
+                    if ((role === 'source' ? o.source : o.target) !== edge.source) continue;
+                    const q = treeBranchHandleAnchor(
+                        internals?.internals?.positionAbsolute,
+                        internals?.internals?.handleBounds?.[role],
+                        role === 'source' ? o.sourceHandle : o.targetHandle,
+                    );
+                    if (q && Math.abs(q.y - anchor.y) < 1) ports.push(q.x);
+                }
+            }
+            branches.push({ childX: anchor.x, childY: anchor.y, childBottom: box.y + box.height, edgeId: edge.id, childId: edge.source, ports });
         }
 
         // Boxes a branch goes around. Only the detours read them: the bar search
@@ -197,9 +212,9 @@ export function useTreeLayout(
 
         return computeTreeConnectorPath(targetX, targetY, branches, [], treeExcludeIds, { detour: { rects, parentId: target } });
         // allNodes and handleKey are the reactivity sources (moves, measures, handle
-        // bounds), not values read here.
+        // bounds), not values read here; allEdges is read for the ports.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isGrouped, group, allNodes, handleKey, storeApi, targetX, targetY, sourceSide, treeExcludeIds, target]);
+    }, [isGrouped, group, allNodes, allEdges, handleKey, storeApi, targetX, targetY, sourceSide, treeExcludeIds, target]);
 
     // Register tree geometry paths for crossing detection.
     // All segments use treeGroupId = target (parent node ID) so that
