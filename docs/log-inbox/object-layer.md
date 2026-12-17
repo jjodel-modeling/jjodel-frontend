@@ -999,3 +999,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: passed, chat C-2026-12-16-1112, unattended: the chat read the diff and the crop jjsem_optional_slot_choice.png (one label, null); probe 23 checks green; no new red
 **Notes**: Rollback tag `pre-jjsem-optional-slot` on `e7d62ca87` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-17-1421/result.json`.
 **Prompt document name**: 2026-12-17 14:21
+
+## 2026-12-17 — discovery: JjSem fragments as extended state machines (P-2026-12-17-2347)
+**Prompt**: P-2026-12-17-2347, read-only discovery of R-OPS-73..80: the position after a part (Q1..Q3, with prototype), `[else]`, the drawing old to new, edit bar and rows to amend, layout, band, run overlay, slices.
+**Files touched**: `07f5c6616` `docs/discovery/discovery_2026-12-17_jjsem_fragments_esm.md` (new) and its findings sidecar `docs/discovery/index/discovery_2026-12-17_jjsem_fragments_esm.jsonl` (new); this inbox; the Status of the prompt file. No source file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Recommended option 1, a compiler-made pc literal per guarded part. Prototype in /tmp (removed; copy in ~/.jjodel-lanes/P-2026-12-17-2347/proto/): edge 23=23, goldbach 825=825, same nuXmv verdicts; with R-OPS-77 20=20, 710=710. Two sessions (context ceiling): 5d7fa655, 0f38f2b0. Six questions for Alfonso in report §12.
+**Prompt document name**: 2026-12-17 23:47
