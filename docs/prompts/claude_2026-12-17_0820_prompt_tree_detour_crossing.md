@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-17-0820
 Chat: C-2026-12-10-1316
 Front: maintenance
 Lane: full (edge routing; two-phase, Phase 1 hard stop, Phase 2 on GO in the same session)
-Status: da eseguire
+Status: eseguito 2026-12-17, Phase 2 P1+P2+P2N 79225980e (gcd2 then/else 0 crossings after Auto layout; If dogleg side moved, dogleg stays)
 Request: Alfonso, chat C-2026-12-10-1316, 2026-12-17 08:16 («ok alle raccomandazioni», question 3 of the 03:48 summary).
 Protocollo: docs/PROTOCOL.md: clausole P1..P16 applicabili (tutte salvo deroga esplicita nel prompt).
 Worktree: `~/jjodel-w-treedetour`, branch `tree-detour`, cut from `alfonso-frontend-jjtl` at `e7d62ca87` plus the commit that adds
