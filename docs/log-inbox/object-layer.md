@@ -935,3 +935,4 @@ Whoever closes the batch moves them into `docs/claude-code-log.md` **verbatim an
 **Smoke visivo**: non applicabile
 **Notes**: Probe ALL GREEN, 21 checks, 0 page errors. Mutants red then reverted: fallback ignored, run-time choice. nuXmv same verdicts. 5 known reds in requiredRepeats; 13 timeouts at load ~30 green alone. Ticket: the chain in the view; its board card skipped (missing project scope). Hand-drawn metamodels: every single slot is 0..1, see R-OPS-69.
 **Prompt document name**: 2026-12-16 22:02
+Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»): the choice labels only its exit to the fallback, `null`; the exit to `x.f` has none and still selects the arc (test and probe, 23 checks ALL GREEN); R-OPS-70 corrected in place. Code `4d83109bf`.

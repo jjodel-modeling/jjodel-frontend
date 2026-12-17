@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-16-2202
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-17 · lane object-layer · 4d83109bf
 Lane: full (two-phase: the language of the fragments, its views and Create fragments)
 Front: object-layer
 Depends: P-2026-12-16-2040 (finding F1, the Pascal-0 fixtures)
