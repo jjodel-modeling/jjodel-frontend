@@ -1373,6 +1373,10 @@ export interface TreeBranch {
     edgeId: string;
     /** Node ID of the child. Read only by the detour: a branch never avoids its own box. */
     childId?: string;
+    /** Xs of the other edge ends on the child's branch side, at `childY`. Read only by the
+     *  detour: with a column on each side it takes the one whose jog crosses fewer of them
+     *  (P-2026-12-17-0820). */
+    ports?: number[];
 }
 
 export interface TreeChildBox {
@@ -1472,7 +1476,17 @@ export function treeConnectorPolylines<E extends { id: string; source: string; t
         for (const e of group) {
             const a = anchorOf(e, 'source');
             if (!a) continue;
-            branches.push({ childX: a.x, childY: a.y, childBottom: childBottomOf(e.source), edgeId: e.id, childId: e.source });
+            // The other edge ends on the child's branch side, as useTreeLayout collects them.
+            const ports: number[] = [];
+            for (const o of edges) {
+                if (o.id === e.id) continue;
+                for (const role of ['source', 'target'] as const) {
+                    if ((role === 'source' ? o.source : o.target) !== e.source) continue;
+                    const q = anchorOf(o, role);
+                    if (q && Math.abs(q.y - a.y) < 1) ports.push(q.x);
+                }
+            }
+            branches.push({ childX: a.x, childY: a.y, childBottom: childBottomOf(e.source), edgeId: e.id, childId: e.source, ports });
         }
         const exclude = new Set<string>([parentId, ...group.map(e => e.source)]);
         const geo = computeTreeConnectorPath(parent.x, parent.y, branches, [], exclude, { detour: { rects, parentId } });
@@ -1531,7 +1545,10 @@ export interface TreeDetourOptions {
 /**
  * Column a branch reaches the bar on when a box sits on its vertical between the
  * bar and the child. The branch runs up to a jog halfway between the child and the
- * lowest such box, across to the nearer clear column beside it, and up to the bar.
+ * lowest such box, across to a clear column beside it, and up to the bar. With a
+ * column on each side it takes the one whose jog crosses fewer of the child's other
+ * edge ends (`ports`), and the nearer one on a tie (P-2026-12-17-0820: on gcd2 the
+ * nearer column put If's branch jog across `else`'s end and pushed `else` past `then`).
  * Undefined when the branch stays straight: nothing in the way, no room for the
  * jog, or no reachable column on either side.
  */
@@ -1586,8 +1603,10 @@ function treeDetourColumn(
     const right = sweep(1);
     const left = sweep(-1);
     if (right === undefined && left === undefined) return undefined;
-    const col = right === undefined ? left!
-        : left === undefined ? right
+    if (right === undefined || left === undefined) return { col: right ?? left!, jogY };
+    const crossed = (c: number) => (child.ports ?? []).filter(p => p > Math.min(cx, c) && p < Math.max(cx, c)).length;
+    const cl = crossed(left), cr = crossed(right);
+    const col = cl !== cr ? (cl < cr ? left : right)
         : Math.abs(left - cx) < Math.abs(right - cx) ? left : right;
     return { col, jogY };
 }

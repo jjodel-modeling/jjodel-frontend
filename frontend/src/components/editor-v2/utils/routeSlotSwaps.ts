@@ -170,13 +170,95 @@ export function laneShiftsWithSlotSwaps(
     enabled = true,
 ): Map<string, LaneOffset[]> {
     const shiftsOf = new WeakMap<Drawn[], Map<string, LaneOffset[]>>();
+    const laneOf = new WeakMap<Drawn[], Drawn[]>();
     const build = (): Drawn[] => {
         const lane = laneEdgesFromLayout(edges, positions, rects, treeRects);
         const shifts = computeLaneShifts(lane, rects);
         const drawn = lane.map(l => ({ id: l.id, points: l.tree ? l.points : applyLaneShifts(l.points, shifts.get(l.id)), tree: !!l.tree }));
         shiftsOf.set(drawn, shifts);
+        laneOf.set(drawn, lane);
         return drawn;
     };
     if (!enabled) { setSlotSwaps([]); return shiftsOf.get(build())!; }
-    return shiftsOf.get(routeSlotSwaps(edges, build).drawn)!;
+    const drawn = routeSlotSwaps(edges, build).drawn;
+    return levelSwaps(edges, laneOf.get(drawn)!, shiftsOf.get(drawn)!, rects);
+}
+
+/** Whether a segment of `pts` enters a body of `rects` by more than 2 px. */
+function hitsBody(pts: Pt[], rects: Array<{ x: number; y: number; width: number; height: number }>): boolean {
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (rects.some(r => Math.max(a.x, b.x) > r.x + 2 && Math.min(a.x, b.x) < r.x + r.width - 2
+            && Math.max(a.y, b.y) > r.y + 2 && Math.min(a.y, b.y) < r.y + r.height - 2)) return true;
+    }
+    return false;
+}
+
+/**
+ * Turn-level swap (P-2026-12-17-0820). Two edges with the same source and the same target that
+ * cross each other exactly twice, once on a horizontal of each, cross because their turn levels
+ * are in the wrong order: the slot swaps cannot see it when a crossing is more than SEGS segments
+ * from an end (gcd2: `then` and `else` of If). The pass trades the two horizontals' levels through
+ * lane offsets, and keeps the trade only when the pair stops crossing, the pair's crossings plus
+ * collinear overlaps with the whole scene strictly drop, its collinear overlaps and its
+ * near-parallels to other edges (trees not counted) do not rise, and neither edge enters a body
+ * it did not enter before. `lane` is the polylines the `shifts` apply to.
+ */
+export function levelSwaps(
+    edges: SlotEdge[],
+    lane: Drawn[],
+    shifts: Map<string, LaneOffset[]>,
+    rects: Array<{ x: number; y: number; width: number; height: number }>,
+): Map<string, LaneOffset[]> {
+    const byId = new Map(edges.map(e => [e.id, e]));
+    const out = new Map(shifts);
+    const pre = new Map(lane.filter(l => !l.tree && byId.has(l.id)).map(l => [l.id, l.points]));
+    const trees = lane.filter(l => l.tree);
+    const drawnOf = (id: string) => applyLaneShifts(pre.get(id)!, out.get(id));
+    const ids = [...pre.keys()].sort();
+    const isH = (a: Pt, b: Pt) => Math.abs(a.y - b.y) < 0.5;
+    const score = (a: Pt[], b: Pt[], rest: Drawn[]) => {
+        let x = crossings(a, b), col = overlaps(a, b), near = overlaps(a, b, 1.5, 16);
+        for (const o of rest) {
+            x += crossings(a, o.points) + crossings(b, o.points);
+            col += overlaps(a, o.points) + overlaps(b, o.points);
+            if (!o.tree) near += overlaps(a, o.points, 1.5, 16) + overlaps(b, o.points, 1.5, 16);
+        }
+        return { x, col, near };
+    };
+    const setLevel = (id: string, seg: number, y: number) => {
+        const list = (out.get(id) ?? []).filter(o => o.segmentIndex !== seg);
+        list.push({ segmentIndex: seg, offset: y - pre.get(id)![seg].y });
+        out.set(id, list);
+    };
+    const done = new Set<string>();
+    for (let u = 0; u < ids.length; u++) for (let v = u + 1; v < ids.length; v++) {
+        const A = ids[u], B = ids[v];
+        if (done.has(A) || done.has(B)) continue;
+        const ea = byId.get(A)!, eb = byId.get(B)!;
+        if (ea.source !== eb.source || ea.target !== eb.target) continue;
+        const da = drawnOf(A), db = drawnOf(B);
+        if (da.length !== pre.get(A)!.length || db.length !== pre.get(B)!.length) continue;
+        const hits: Array<[number, number]> = [];
+        if (crossings(da, db, (i, j) => hits.push([i - 1, j - 1])) !== 2) continue;
+        // One crossing on a horizontal of A, the other on a horizontal of B.
+        const ka = hits.findIndex(([i]) => isH(da[i], da[i + 1]));
+        const kb = hits.findIndex(([, j]) => isH(db[j], db[j + 1]));
+        if (ka < 0 || kb < 0 || ka === kb) continue;
+        const ia = hits[ka][0], ib = hits[kb][1];
+        const prevA = out.get(A), prevB = out.get(B);
+        const rest = [...ids.filter(i => i !== A && i !== B).map(i => ({ id: i, points: drawnOf(i) })), ...trees];
+        const before = score(da, db, rest);
+        setLevel(A, ia, db[ib].y);
+        setLevel(B, ib, da[ia].y);
+        const na = drawnOf(A), nb = drawnOf(B);
+        const after = score(na, nb, rest);
+        const ok = crossings(na, nb) === 0 && after.col <= before.col && after.near <= before.near
+            && after.x + after.col < before.x + before.col
+            && !(hitsBody(na, rects) && !hitsBody(da, rects)) && !(hitsBody(nb, rects) && !hitsBody(db, rects));
+        if (ok) { done.add(A); done.add(B); continue; }
+        if (prevA) out.set(A, prevA); else out.delete(A);
+        if (prevB) out.set(B, prevB); else out.delete(B);
+    }
+    return out;
 }
