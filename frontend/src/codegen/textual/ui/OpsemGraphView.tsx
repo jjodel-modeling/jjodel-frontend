@@ -23,7 +23,7 @@ import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsem
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
-import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
+import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, opsemArcHasHead, opsemArcHead, FINAL_DOT_R, fragDoneAsEye, fragmentLayout, fragNodeClass, hotOf, LABEL_PAD, LINE_H, MARK_R, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragArcOfLine, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, PILL_H, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
@@ -415,12 +415,7 @@ interface FragmentCardProps {
  * P-2026-12-14-1805: the arc `rule:<i>` of the line `link:effect:<i>` to or from the pill of its effects, else `null`.
  * P-2026-12-16-2202: an exit `link:choice:<arc>:<j>` of the choice of `x.f ?? T` belongs to its arc `<arc>` (`rule:<i>`, `attr:<i>`).
  */
-const ruleOfLink = (key: string): string | null => {
-    const m = /^link:effect:(\d+)$/.exec(key);
-    if (m) return `rule:${m[1]}`;
-    const c = /^link:choice:((?:rule|attr):\d+):\d+$/.exec(key);
-    return c ? c[1] : null;
-};
+const ruleOfLink = (key: string): string | null => opsemFragArcOfLine(key);
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
 function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
@@ -564,7 +559,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                 {placed.edges.map(e => {
                     if (!e.label) return null;
                     const on = isOn(e);
-                    // P-2026-12-16-2202: the «present» / «absent» of a choice's exit selects the choice's arc.
+                    // P-2026-12-16-2202: the `null` of a choice's exit to the fallback selects the choice's arc.
                     const pick = ruleOfLink(e.key) ?? e.key;
                     const can = selectable.edges.has(pick);
                     const sel = selectedKey === e.key;
@@ -630,7 +625,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                                className={fragNodeClass('choice') + nodeClass(key) + (re && isOn(re) ? ' opsem-graph__choice--on' : '') + (can ? ' opsem-frag__selectable' : '') + (selectedKey === rk ? ' opsem-frag__selected' : '')}
                                onMouseEnter={() => { if (re) enter(re); }} onMouseLeave={leave}
                                {...(can ? { ...pickProps(rk, `Select the arc: ${re?.data?.tip ?? rk}`), tabIndex: -1 } : {})}>
-                                <title>{`${n.label} chosen per object when the program is compiled: present or absent, no step and no position`}</title>
+                                <title>{`${n.label} chosen per object when the program is compiled: present or null, no step and no position`}</title>
                                 <rect x={n.x - n.w / 2} y={n.y - PILL_H / 2} width={n.w} height={PILL_H} rx={PILL_H / 2} />
                                 <text className="opsem-graph__choice-text" x={n.x} y={n.y + 4} textAnchor="middle">{n.label}</text>
                             </g>

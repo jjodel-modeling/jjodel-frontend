@@ -106,6 +106,18 @@ export interface FragExitPoint {
 }
 
 /**
+ * The arc a line of a card belongs to, or `null`: `rule:<i>` for the line `link:effect:<i>` to or from the pill of a
+ * step's effects (P-2026-12-14-1805); `<arc>` (`rule:<i>`, `attr:<i>`) for an exit `link:choice:<arc>:<j>` of the choice
+ * of `x.f ?? T` (P-2026-12-16-2202), with or without its label. A click on such a line selects that arc.
+ */
+export function opsemFragArcOfLine(key: string): string | null {
+    const m = /^link:effect:(\d+)$/.exec(key);
+    if (m) return `rule:${m[1]}`;
+    const c = /^link:choice:((?:rule|attr):\d+):\d+$/.exec(key);
+    return c ? c[1] : null;
+}
+
+/**
  * The class of a node of a card, by what it is drawn as (P-2026-12-12-1816, moved here from the view so it is tested).
  * A position is `opsem-graph__node`; an exit point is no position (never styled as one, never current), nor is a test.
  */
@@ -232,16 +244,17 @@ export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write
     const labels = new Map(f.nodes.map(n => [n.key, n.label]));
     /**
      * P-2026-12-16-2202: an alternative of a choice `x.f ?? T` is an unnumbered exit `link:<choice>:<i>` from the choice
-     * node, «present» or «absent», kind of its arc, once per target; the arc itself goes into the choice once per place
-     * it leaves from (a catch on a list leaves two). `true` when that arc is drawn already.
+     * node, kind of its arc, once per target; the arc itself goes into the choice once per place it leaves from (a catch on
+     * a list leaves two). `true` when that arc is drawn already. Alfonso 2026-12-17 13:49: one label only, `null`, plain,
+     * on the exit to the fallback; the exit to `x.f` has none (its edge and the choice still select the arc).
      */
     const drawn = new Set<string>();
     const viaChoice = (alt: OpsemFragAlt, i: number, from: string, to: string, kind: FragEdgeData['kind'], hot: string | null, span?: OpsemSpan): boolean => {
         const c = alt.choice!;
-        const what = alt.empty ? 'absent' : 'present';
+        const what = alt.empty ? 'null' : 'present';
         if (!drawn.has(`${c} ${what} ${to}`)) {
             drawn.add(`${c} ${what} ${to}`);
-            edges.push({ key: `link:${c}:${i}`, from: c, to, lines: [{ text: `«${what}»`, write: false }],
+            edges.push({ key: `link:${c}:${i}`, from: c, to, lines: alt.empty ? [{ text: 'null', write: false }] : [],
                 data: { kind, to, hot, tip: `${labels.get(c) ?? c} ${what}: decided per object when the program is compiled`, ...(span ? { span } : {}) } });
         }
         if (drawn.has(`${c} from ${from}`)) return true;

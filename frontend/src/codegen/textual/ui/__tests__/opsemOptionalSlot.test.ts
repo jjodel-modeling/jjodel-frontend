@@ -1,7 +1,7 @@
 /**
  * P-2026-12-16-2202: the explicit choice on an optional slot, `x.f ?? T`, in the views and the edit bar. On Pascal-0
- * (`If.else` is 0..1): the fragment draws the choice as a node of its own beside the test, two exits «present» and
- * «absent»; the Model view keeps one of them per object; the bar writes, replaces and removes the fallback in one patch;
+ * (`If.else` is 0..1): the fragment draws the choice as a node of its own beside the test, two exits, the one to the
+ * fallback labelled `null` and the one to `x.f` unlabelled (Alfonso 2026-12-17 13:49); the Model view keeps one of them per object; the bar writes, replaces and removes the fallback in one patch;
  * Create fragments then the bar give a card whose To complete names `i.else ?? ...` and that compiles once it is written.
  */
 
@@ -24,7 +24,7 @@ import {
 import type { OpsemPatchResult } from '../../../../model/opsem/opsemPatch';
 import {
     fragmentLayout, fragNodeClass, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchStep, opsemEditReduce, opsemFragCardMode,
-    opsemFragCreatePatch, opsemFragKeyOf, opsemFragmentsForView,
+    opsemFragArcOfLine, opsemFragCreatePatch, opsemFragKeyOf, opsemFragmentsForView, opsemFragSelectable,
 } from '../opsemFragLayout';
 import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
 
@@ -83,13 +83,13 @@ describe('the fragment view of x.f ?? T (P-2026-12-16-2202)', () => {
         const choices = f.nodes.filter(n => n.kind === 'choice');
         expect(choices).toHaveLength(1);
         expect(choices[0].label).toBe('i.else ?');
-        // The false branch: one edge to else present, one to the final absent, both through the choice.
+        // The false branch: one edge to else present, one to the final when else is null, both through the choice.
         const viaChoice = f.edges.filter(e => e.alt?.choice === choices[0].key);
         expect(viaChoice.map(e => [e.to.k, e.alt!.empty])).toEqual([['sub', false], ['exit', true]]);
         expect(viaChoice.every(e => e.test?.branch === false)).toBe(true);
     });
 
-    it('the layout: the false branch goes into the choice, which leaves «present» to else and «absent» to the final', () => {
+    it('the layout: the false branch goes into the choice, which leaves unlabelled to else and `null` to the final', () => {
         const l = fragmentLayout(f, t => t.length * 7);
         const key = f.nodes.find(n => n.kind === 'choice')!.key;
         expect(l.kinds.get(key)).toBe('choice');
@@ -98,12 +98,28 @@ describe('the fragment view of x.f ?? T (P-2026-12-16-2202)', () => {
         expect(into[0].from).toMatch(/^test:/);
         const out = l.input.edges.filter(e => e.from === key).map(e => [e.key, e.to, e.lines.map(x => x.text).join(' ')]);
         expect(out).toEqual([
-            [expect.stringMatching(new RegExp(`^link:${key}:\\d+$`)), 'sub:else', '«present»'],
-            [expect.stringMatching(new RegExp(`^link:${key}:\\d+$`)), expect.stringMatching(/^exit/), '«absent»'],
+            [expect.stringMatching(new RegExp(`^link:${key}:\\d+$`)), 'sub:else', ''],
+            [expect.stringMatching(new RegExp(`^link:${key}:\\d+$`)), expect.stringMatching(/^exit/), 'null'],
         ]);
+        // No label on the exit to else: dagre reserves no space for it.
+        expect(l.input.edges.find(e => e.from === key && e.to === 'sub:else')!.lines).toEqual([]);
         // The choice is no test: a class of its own (the test's border is dashed, the choice's solid).
         expect(fragNodeClass('choice')).toBe('opsem-graph__choice');
         expect(fragNodeClass('choice')).not.toContain('opsem-graph__test');
+    });
+
+    it('every exit of the choice, the unlabelled one too, selects the false-branch arc (mutant: no arc of the line)', () => {
+        const ctx = ctxOf(SEMANTICS);
+        const g = ifOf(ctx);
+        const arc = falseKey(ctx);
+        const exits = fragmentLayout(g, t => t.length * 7).input.edges.filter(e => e.key.startsWith('link:choice:'));
+        expect(exits).toHaveLength(2);
+        expect(exits.filter(e => e.lines.length === 0)).toHaveLength(1);
+        for (const e of exits) {
+            expect([e.key, opsemFragArcOfLine(e.key)]).toEqual([e.key, arc]);
+            expect(opsemFragSelectable(g, ctx.spec!).edges).toContain(opsemFragArcOfLine(e.key));
+        }
+        expect(run(ctx, [click('If', arc)]).state.selected).toMatchObject({ card: 'If', key: arc });
     });
 
     it('the Model view keeps, per If, the exit its else takes, as the compiled program does (mutant: both kept)', () => {

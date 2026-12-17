@@ -105,7 +105,8 @@ const CARD = `document.querySelector('article.opsem-frag[aria-label="Fragment of
 const CARD_STATE = String.raw`(() => { const c = ${CARD}; if (!c) return null; return {
   choice: [...c.querySelectorAll('g[data-node^="choice:"]')].map((g) => ({ node: g.getAttribute('data-node'), rule: g.getAttribute('data-rule'), text: (g.querySelector('text') || {}).textContent })),
   tests: [...c.querySelectorAll('g[data-node^="test:"]')].map((g) => (g.querySelector('text') || {}).textContent),
-  labels: [...c.querySelectorAll('text')].map((t) => t.textContent).filter((t) => /present|absent/.test(t)),
+  labels: [...c.querySelectorAll('g.opsem-graph__tag[data-edge^="link:choice:"] text')].map((t) => t.textContent),
+  exits: [...c.querySelectorAll('g.opsem-graph__edge[data-edge^="link:choice:"]')].map((g) => g.getAttribute('data-edge')),
   todo: [...c.querySelectorAll('.opsem-frag__todo-item')].map((li) => ({ text: li.textContent, message: li.getAttribute('aria-label') })),
   error: (c.querySelector('.opsem-frag__error') || {}).textContent || null,
 }; })()`;
@@ -206,8 +207,9 @@ async function run(): Promise<void> {
     path('fragments', 'ui: Semantics view › Fragments');
     const withFallback = await poll<any>(page, String.raw`(() => { const s = ${CARD_STATE}; return s && s.choice.length ? s : null; })()`, 20000);
     note('If card, with the fallback', withFallback);
-    check('the If card draws the choice on else beside the test, two exits, no To complete, no error',
-        !!withFallback && withFallback.choice.length === 1 && withFallback.tests.length === 1 && withFallback.labels.length >= 2
+    check('the If card draws the choice on else beside the test, two exits, one label `null`, no To complete, no error',
+        !!withFallback && withFallback.choice.length === 1 && withFallback.tests.length === 1 && withFallback.exits.length === 2
+        && withFallback.labels.length === 1 && withFallback.labels[0] === 'null'
         && withFallback.todo.length === 0 && withFallback.error === null, withFallback);
     const markersOk = await page.evaluate(MARKERS) as any[] | null;
     note('markers with the fallback', markersOk);
@@ -215,6 +217,17 @@ async function run(): Promise<void> {
     await page.evaluate(`${CARD}?.scrollIntoView({ block: 'center' })`);
     await wait(page, 500);
     await crop(page, 'jjsem_optional_slot_choice.png', CARD);
+    // Alfonso 2026-12-17 13:49: the exit to else has no label; a click on its edge still selects the arc.
+    const bare = await page.evaluate(String.raw`(() => { const c = ${CARD}; if (!c) return null; const g = [...c.querySelectorAll('g.opsem-graph__edge[data-edge^="link:choice:"]')].find((x) => !c.querySelector('g.opsem-graph__tag[data-edge="' + x.getAttribute('data-edge') + '"]')); return g ? g.getAttribute('data-edge') : null; })()`) as string | null;
+    note('the unlabelled exit of the choice', bare);
+    if (bare) await page.locator(`article.opsem-frag[aria-label="Fragment of If"] g.opsem-graph__edge[data-edge="${bare}"]`).dispatchEvent('click');
+    const bareSel = await poll<string[]>(page, String.raw`(() => { const s = [...(${CARD}?.querySelectorAll('g.opsem-graph__edge--selected') ?? [])].map((g) => g.getAttribute('data-edge')); return s.length ? s : null; })()`, 5000);
+    check('a click on the unlabelled exit selects the arc of the false branch (its exits drawn selected)',
+        !!bare && !!bareSel && bareSel.includes(bare) && bareSel.some((k) => /^rule:\d+$/.test(k)), bareSel);
+    // A second click on the selected arc takes the selection back (the reducer's toggle): the next steps start from none.
+    if (bare) await page.locator(`article.opsem-frag[aria-label="Fragment of If"] g.opsem-graph__edge[data-edge="${bare}"]`).dispatchEvent('click');
+    const deselected = await poll<boolean>(page, String.raw`(() => !${CARD}?.querySelector('g.opsem-graph__edge--selected'))()`, 5000);
+    check('a second click on it takes the selection back', !!deselected, '');
 
     // 5. The text without the fallback: the error at the target, To complete names the fix.
     const pasted = await setEditor(page, SEM_EDITOR, ALONE, true);

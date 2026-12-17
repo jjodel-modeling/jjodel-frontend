@@ -82,7 +82,7 @@ export interface OpsemFragNode {
 
 /**
  * Which alternative of `b.first ?? e` an edge is: the block `x.feature` non-empty, or empty. With `choice`
- * (P-2026-12-16-2202), the alternative of a target `x.f ?? T` on a single slot, present or absent (`empty`), and the key
+ * (P-2026-12-16-2202), the alternative of a target `x.f ?? T` on a single slot, present or null (`empty`), and the key
  * of the choice node a view draws it through.
  */
 export interface OpsemFragAlt {
@@ -631,7 +631,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         /**
          * Where a target sends the run: ⟦T⟧ of report §3.1, a list slot entered at its first element or, empty, passed through.
          * P-2026-12-16-2202: `x.f ?? T` on a single slot is a choice node `choice`, the key of the edge or link it is drawn on,
-         * with the slot present and the ends of `T` absent.
+         * with the slot present and the ends of `T` when it is null.
          */
         const targetEnds = (t: OpsemFragTarget, seen: ReadonlySet<string> = new Set(), choice?: string): Ends => {
             if (t.k === 'slot' && t.fallback) {
