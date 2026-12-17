@@ -8,6 +8,8 @@ import {
     cardinalityBox,
     placeEdgeLabels,
     roleCandidates,
+    turnedRoleCandidates,
+    TURNED_THICKNESS,
     type EdgeLabelItem,
     type LBox,
     type LP,
@@ -175,5 +177,99 @@ describe('placeEdgeLabels: determinism', () => {
         const a = placeEdgeLabels(items, ARROWS, [STMT]);
         const b = placeEdgeLabels([...items].reverse(), [...ARROWS].reverse(), [STMT]);
         expect([...b.entries()].sort()).toEqual([...a.entries()].sort());
+    });
+});
+
+// P-2026-12-17-0821: turned labels. Red on the trunk (no turned candidates there), green after.
+// Four references FSM -> State, vertical and 23 px apart (the fsm project, discovery F2): a horizontal
+// name of 80 px fits beside the outer two only; the inner two turn along their own line.
+describe('placeEdgeLabels: turned labels (gated)', () => {
+    const TOP: LBox = { x0: 250, y0: 40, x1: 420, y1: 100 };
+    const BOTTOM: LBox = { x0: 250, y0: 400, x1: 420, y1: 460 };
+    const XS = [300, 323, 346, 369];
+    const VERTS = XS.map((x, i) => ({ id: `v${i + 1}`, points: [{ x, y: 100 }, { x, y: 400 }] }));
+    const NAME_W = 80, NAME_H = 18;
+    const nameItems = (): EdgeLabelItem[] => VERTS.map(v => ({ id: v.id, points: v.points, role: { w: NAME_W, h: NAME_H } }));
+    const turnedBox = (c: LP): LBox => centreBox(c, TURNED_THICKNESS, NAME_W);
+    const crossesLine = (b: LBox, pts: LP[]) => pts.some((p, i) => i > 0 && overlaps(b, {
+        x0: Math.min(p.x, pts[i - 1].x) - 0.5, y0: Math.min(p.y, pts[i - 1].y) - 0.5,
+        x1: Math.max(p.x, pts[i - 1].x) + 0.5, y1: Math.max(p.y, pts[i - 1].y) + 0.5,
+    }));
+
+    it('turns the names with no free horizontal slot, and only those', () => {
+        const out = placeEdgeLabels(nameItems(), VERTS, [TOP, BOTTOM]);
+        expect(VERTS.map(v => !!out.get(v.id)!.roleRot)).toEqual([false, true, true, false]);
+    });
+
+    it('puts a turned name beside its own line: off every other line and node, nearest its own', () => {
+        const out = placeEdgeLabels(nameItems(), VERTS, [TOP, BOTTOM]);
+        const turned = VERTS.filter(q => out.get(q.id)!.roleRot);
+        expect(turned.map(q => q.id)).toEqual(['v2', 'v3']);
+        for (const v of turned) {
+            const b = turnedBox(out.get(v.id)!.role!);
+            const own = boxPathDistance(b, v.points);
+            expect(own).toBeCloseTo(3, 5);
+            for (const o of VERTS.filter(q => q.id !== v.id)) {
+                expect(crossesLine(b, o.points)).toBe(false);
+                expect(boxPathDistance(b, o.points)).toBeGreaterThan(own + 1);
+            }
+            expect(overlaps(b, TOP) || overlaps(b, BOTTOM)).toBe(false);
+        }
+    });
+
+    it('keeps a name over an inheritance-tree line where L1 puts it: a tree line alone does not open the gate', () => {
+        const own = { id: 'r', points: [{ x: 300, y: 100 }, { x: 300, y: 400 }] };
+        const trees = [278, 324].map((x, i) => ({ id: `t${i}`, points: [{ x, y: 60 }, { x, y: 440 }], tree: true }));
+        const item: EdgeLabelItem = { id: 'r', points: own.points, role: { w: NAME_W, h: NAME_H } };
+        // A turned slot is free there (6 px off the right tree line); the trees still keep it horizontal.
+        expect(turnedRoleCandidates(own.points, NAME_W).some(b => trees.every(t => boxPathDistance(b, t.points) > 5))).toBe(true);
+        const out = placeEdgeLabels([item], [own, ...trees], []).get('r')!;
+        expect(out.roleRot).toBeUndefined();
+        // The same lines, not tree lines: the gate opens and the name turns.
+        const plain = trees.map(t => ({ id: t.id, points: t.points }));
+        expect(placeEdgeLabels([item], [own, ...plain], []).get('r')!.roleRot).toBe(true);
+    });
+
+    it('turns a name whose L1 pick crosses nothing but sits nearer a foreign line than its own', () => {
+        // Two foreign verticals 1.6 px beyond each side slot: every horizontal slot is misattributed,
+        // none crosses a line; a turned slot beside the own line is free. The own path leaves TOP with a
+        // 4 px jog (a single straight segment has degenerate bounds, on which L1 counts no crossing).
+        const own = { id: 'r', points: [{ x: 296, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 400 }] };
+        const others = [215.4, 384.6].map((x, i) => ({ id: `f${i}`, points: [{ x, y: 100 }, { x, y: 400 }] }));
+        const item: EdgeLabelItem = { id: 'r', points: own.points, role: { w: NAME_W, h: NAME_H } };
+        const r = placeEdgeLabels([item], [own, ...others], [TOP, BOTTOM]).get('r')!;
+        expect(r.roleRot).toBe(true);
+        expect(boxPathDistance(turnedBox(r.role!), own.points)).toBeCloseTo(3, 5);
+    });
+
+    it('turns a cardinality squeezed between two arrows, beside its own arrow', () => {
+        // Three arrows 24 px apart entering the bottom of a node: the middle 24 px badge crosses a
+        // neighbour on both sides at every depth; turned, its 12 px fit.
+        const node: LBox = { x0: 400, y0: 200, x1: 560, y1: 300 };
+        const arrows = [456, 480, 504].map((x, i) => ({ id: `a${i + 1}`, points: [{ x, y: 500 }, { x, y: 300 }] }));
+        const items: EdgeLabelItem[] = arrows.map(a => ({ id: a.id, points: a.points, card: { side: 'bottom', w: CARD_W, h: CARD_H } }));
+        const out = placeEdgeLabels(items, arrows, [node]);
+        expect(arrows.map(a => !!out.get(a.id)!.card!.rot)).toEqual([false, true, false]);
+        const c = out.get('a2')!.card!;
+        const b = centreBox(c.centre!, CARD_H, CARD_W);
+        expect(c.centre).toBeDefined();
+        // The centre is that of the slot with width and height swapped, at the depth and side returned.
+        expect(b).toEqual(cardinalityBox({ x: 480, y: 300 }, arrows[1].points, 'bottom', c.depth, c.mirror, CARD_H, CARD_W));
+        expect(boxPathDistance(b, arrows[1].points)).toBe(4);
+        for (const o of [arrows[0], arrows[2]]) expect(boxPathDistance(b, o.points)).toBeGreaterThan(6);
+        expect(overlaps(b, node)).toBe(false);
+    });
+
+    it('offers turned name slots only along vertical segments at least as long as the name', () => {
+        const pts: LP[] = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 60 }, { x: 260, y: 60 }, { x: 260, y: 200 }];
+        const boxes = turnedRoleCandidates(pts, NAME_W);
+        expect(boxes.length).toBe(26);
+        for (const b of boxes) {
+            expect(b.x1 - b.x0).toBe(TURNED_THICKNESS);
+            expect(b.y1 - b.y0).toBe(NAME_W);
+            expect(b.y0).toBeGreaterThanOrEqual(60);
+            expect(b.y1).toBeLessThanOrEqual(200);
+            expect([263, 260 - 3 - TURNED_THICKNESS]).toContain(b.x0);
+        }
     });
 });

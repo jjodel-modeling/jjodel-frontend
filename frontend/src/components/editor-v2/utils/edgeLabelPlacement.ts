@@ -7,6 +7,11 @@
  * edge than to any other. When no candidate is free, the one with the lowest weighted conflict
  * count wins. Deterministic: edges are taken in id order, candidates in a fixed order.
  *
+ * Turned labels (P-2026-12-17-0821): when no candidate is free and the pick is still flagged (on a
+ * node, a label or a foreign non-tree line, or nearer a foreign non-tree line than its own), a name may turn
+ * along a vertical segment of its own path, and a cardinality at a top or bottom end may turn too,
+ * if a turned position is free. Nothing else changes: a label with a free slot is placed as before.
+ *
  * The placement moves the drawn labels only. What Auto layout hands to ELK (sizes, and the
  * attribution of each label to an edge) stays that of the unplaced position: the label div
  * carries the offset from it (see `UnifiedEdge` and `EditorV2.handleAutoLayout`).
@@ -30,9 +35,15 @@ export interface EdgeLabelItem {
 
 export interface PlacedEdgeLabels {
     /** Depth and side of the cardinality, as `computeCardinalityAnchor`'s `depthShift` and `mirror`. */
-    card?: { depth: number; mirror: boolean };
+    card?: {
+        depth: number; mirror: boolean;
+        /** Turned (rotate -90deg) along the end segment; then `centre` is the centre of the turned box. */
+        rot?: boolean; centre?: LP;
+    };
     /** Centre of the name label. */
     role?: LP;
+    /** The name label is turned (rotate -90deg) along a vertical segment of its path. */
+    roleRot?: boolean;
 }
 
 /** Step of the cardinality depth candidates: the staircase step of `applyDistribution`. */
@@ -53,6 +64,10 @@ const W_LABEL = 8;
 const W_FOREIGN_LINE = 3;
 const W_OWN_LINE = 2;
 const W_ATTRIBUTION = 1;
+/** Thickness of a turned name: the text span (10 px font, 1 px padding), not the div's 18 px. */
+export const TURNED_THICKNESS = 14;
+const TURNED_SLIDE = 12;
+const TURNED_SLIDES = 6;
 
 /**
  * The box `computeCardinalityAnchor(end.x, end.y, side, CARD_BOX_GAP, depth, points, mirror)` draws
@@ -177,13 +192,43 @@ export function roleCandidates(points: LP[], w: number, h: number): LBox[] {
 }
 
 /**
+ * The turned name-label candidates of a polyline: along each vertical segment at least as long as the
+ * label, 13 slides 12 px apart around its middle, right then left of the line. Width `w` is the
+ * label's length, which runs along the segment once turned.
+ */
+export function turnedRoleCandidates(points: LP[], w: number): LBox[] {
+    const segs: Array<{ i: number; len: number }> = [];
+    for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+        if (len > 0) segs.push({ i, len });
+    }
+    segs.sort((a, b) => b.len - a.len || a.i - b.i);
+    const out: LBox[] = [];
+    const t = TURNED_THICKNESS;
+    for (const { i, len } of segs) {
+        const a = points[i - 1], b = points[i];
+        if (Math.abs(b.y - a.y) < Math.abs(b.x - a.x) || len < w) continue;
+        for (let k = -TURNED_SLIDES; k <= TURNED_SLIDES; k++) {
+            const f = Math.max(w / 2 / len, Math.min(1 - w / 2 / len, 0.5 + (k * TURNED_SLIDE) / len));
+            const cx = a.x + (b.x - a.x) * f, cy = a.y + (b.y - a.y) * f;
+            for (const sgn of [-1, 1]) {
+                const x0 = sgn < 0 ? cx + ROLE_LINE_GAP : cx - ROLE_LINE_GAP - t;
+                out.push({ x0, y0: cy - w / 2, x1: x0 + t, y1: cy + w / 2 });
+            }
+        }
+    }
+    return out;
+}
+
+/**
  * Places the labels. `paths` are every drawn polyline of the canvas (trees included);
- * `rects` the node boxes. Returns, per edge id, the depth and side of its cardinality and
- * the centre of its name label.
+ * `rects` the node boxes; `tree` marks the paths of an inheritance tree. Returns, per edge id,
+ * the depth and side of its cardinality and the centre of its name label.
  */
 export function placeEdgeLabels(
     items: EdgeLabelItem[],
-    paths: Array<{ id: string; points: LP[] }>,
+    paths: Array<{ id: string; points: LP[]; tree?: boolean }>,
     rects: LBox[],
 ): Map<string, PlacedEdgeLabels> {
     const out = new Map<string, PlacedEdgeLabels>();
@@ -212,14 +257,35 @@ export function placeEdgeLabels(
         }
         return n;
     };
-    const choose = (id: string, own: LP[], cands: LBox[]): number => {
+    const firstFree = (id: string, own: LP[], cands: LBox[]): number => {
         for (let k = 0; k < cands.length; k++) if (weight(id, own, cands[k], true) === 0) return k;
+        return -1;
+    };
+    const choose = (id: string, own: LP[], cands: LBox[]): { k: number; free: boolean } => {
+        const f = firstFree(id, own, cands);
+        if (f >= 0) return { k: f, free: true };
         let best = 0, bestN = Infinity;
         for (let k = 0; k < cands.length; k++) {
             const n = weight(id, own, cands[k], false);
             if (n < bestN) { bestN = n; best = k; }
         }
-        return best;
+        return { k: best, free: false };
+    };
+    // The gate of the turned candidates: the pick with no free slot still sits on a node, a label or a
+    // foreign non-tree line (1 px inset), or a foreign non-tree line is nearer than its own by more than
+    // 1 px. A pick over an inheritance-tree line alone does not open the gate (gcd2 `left`, tiny2ebnf
+    // `left`, tinyStmt `then` stay where L1 puts them).
+    const flagged = (id: string, own: LP[], b: LBox): boolean => {
+        const inner = { x0: b.x0 + 1, y0: b.y0 + 1, x1: b.x1 - 1, y1: b.y1 - 1 };
+        for (const r of rects) if (boxesOverlap(inner, r)) return true;
+        for (const p of placed) if (boxesOverlap(inner, { x0: p.x0 + 1, y0: p.y0 + 1, x1: p.x1 - 1, y1: p.y1 - 1 })) return true;
+        const dOwn = boxPathDistance(b, own);
+        for (const p of indexed) {
+            if (p.id === id || p.tree) continue;
+            for (let i = 1; i < p.points.length; i++) if (segBox(p.points[i - 1], p.points[i], inner)) return true;
+            if (boxPathDistance(b, p.points) < dOwn - 1) return true;
+        }
+        return false;
     };
     // End labels first: they have the fewest positions.
     for (const it of sorted) {
@@ -228,7 +294,18 @@ export function placeEdgeLabels(
         const opts: Array<{ depth: number; mirror: boolean }> = [];
         for (const depth of CARD_DEPTHS) for (const mirror of [false, true]) opts.push({ depth, mirror });
         const boxes = opts.map(o => cardinalityBox(end, it.points, it.card!.side, o.depth, o.mirror, it.card!.w, it.card!.h));
-        const k = choose(it.id, it.points, boxes);
+        const { k, free } = choose(it.id, it.points, boxes);
+        if (!free && (it.card.side === 'top' || it.card.side === 'bottom') && flagged(it.id, it.points, boxes[k])) {
+            // Turned along the vertical end segment: the same slots with width and height swapped.
+            const turned = opts.map(o => cardinalityBox(end, it.points, it.card!.side, o.depth, o.mirror, it.card!.h, it.card!.w));
+            const t = firstFree(it.id, it.points, turned);
+            if (t >= 0) {
+                const b = turned[t];
+                placed.push(b);
+                out.set(it.id, { ...(out.get(it.id) ?? {}), card: { ...opts[t], rot: true, centre: { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } } });
+                continue;
+            }
+        }
         placed.push(boxes[k]);
         out.set(it.id, { ...(out.get(it.id) ?? {}), card: opts[k] });
     }
@@ -236,9 +313,15 @@ export function placeEdgeLabels(
         if (!it.role) continue;
         const boxes = roleCandidates(it.points, it.role.w, it.role.h);
         if (!boxes.length) continue;
-        const k = choose(it.id, it.points, boxes);
-        placed.push(boxes[k]);
-        out.set(it.id, { ...(out.get(it.id) ?? {}), role: { x: (boxes[k].x0 + boxes[k].x1) / 2, y: (boxes[k].y0 + boxes[k].y1) / 2 } });
+        const { k, free } = choose(it.id, it.points, boxes);
+        let box = boxes[k], rot = false;
+        if (!free && flagged(it.id, it.points, box)) {
+            const turned = turnedRoleCandidates(it.points, it.role.w);
+            const t = firstFree(it.id, it.points, turned);
+            if (t >= 0) { box = turned[t]; rot = true; }
+        }
+        placed.push(box);
+        out.set(it.id, { ...(out.get(it.id) ?? {}), role: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, ...(rot ? { roleRot: true } : {}) });
     }
     return out;
 }
@@ -301,7 +384,7 @@ const caches = new Map<string, { key: string; result: Map<string, PlacedEdgeLabe
 export function edgeLabelPlacementFor(
     id: string,
     pathsVersion: number,
-    allPaths: ReadonlyMap<string, { points: LP[]; sourceNode: string; targetNode: string }>,
+    allPaths: ReadonlyMap<string, { points: LP[]; sourceNode: string; targetNode: string; treeGroupId?: string }>,
     nodeIds: string[],
     rects: LBox[],
 ): PlacedEdgeLabels | undefined {
@@ -311,8 +394,8 @@ export function edgeLabelPlacementFor(
     let entry = caches.get(canvas);
     if (!entry || entry.key !== key) {
         const ids = new Set(nodeIds);
-        const paths: Array<{ id: string; points: LP[] }> = [];
-        for (const [pid, e] of allPaths) if (ids.has(e.sourceNode) && ids.has(e.targetNode) && e.points.length >= 2) paths.push({ id: pid, points: e.points });
+        const paths: Array<{ id: string; points: LP[]; tree?: boolean }> = [];
+        for (const [pid, e] of allPaths) if (ids.has(e.sourceNode) && ids.has(e.targetNode) && e.points.length >= 2) paths.push({ id: pid, points: e.points, ...(e.treeGroupId ? { tree: true } : {}) });
         const pathOf = new Map(paths.map(p => [p.id, p.points]));
         const items: EdgeLabelItem[] = [];
         for (const [rid, r] of requests) {
