@@ -1,0 +1,333 @@
+/**
+ * Collision-checked placement of edge labels (P-2026-12-17-0100, slice L1).
+ *
+ * Pure core: given every drawn polyline of a canvas, the node boxes and the labels each edge
+ * asks for (with their measured sizes), it places each label on the first candidate position
+ * that overlaps no node, no other label and no foreign line, and that sits nearer to its own
+ * edge than to any other. When no candidate is free, the one with the lowest weighted conflict
+ * count wins. Deterministic: edges are taken in id order, candidates in a fixed order.
+ *
+ * The placement moves the drawn labels only. What Auto layout hands to ELK (sizes, and the
+ * attribution of each label to an edge) stays that of the unplaced position: the label div
+ * carries the offset from it (see `UnifiedEdge` and `EditorV2.handleAutoLayout`).
+ */
+
+import { approachDirection, CARD_BOX_GAP, CARD_LINE_GAP } from './edgeUtils';
+
+export type LabelSide = 'top' | 'right' | 'bottom' | 'left';
+export interface LP { x: number; y: number }
+export interface LBox { x0: number; y0: number; x1: number; y1: number }
+
+export interface EdgeLabelItem {
+    id: string;
+    /** The drawn polyline, source to target. */
+    points: LP[];
+    /** The cardinality badge at the target end (measured size). */
+    card?: { side: LabelSide; w: number; h: number };
+    /** The name label (measured size). */
+    role?: { w: number; h: number };
+}
+
+export interface PlacedEdgeLabels {
+    /** Depth and side of the cardinality, as `computeCardinalityAnchor`'s `depthShift` and `mirror`. */
+    card?: { depth: number; mirror: boolean };
+    /** Centre of the name label. */
+    role?: LP;
+}
+
+/** Step of the cardinality depth candidates: the staircase step of `applyDistribution`. */
+export const CARD_DEPTH_STEP = 11;
+const CARD_DEPTHS = [0, 1, 2, 3, 4, 5, 6].map(i => i * CARD_DEPTH_STEP);
+const ROLE_LINE_GAP = 3;
+/** First pass: a few wide slides around the middle of each segment. */
+const ROLE_SLIDES_COARSE = [0, 1, -1, 2, -2, 3, -3].map(k => k * 20);
+/** Second pass (only reached when the first has no free slot): the whole segment, 10 px apart. */
+const ROLE_SLIDE_FINE = 10;
+const ROLE_SEGMENT_MARGIN = 12;
+const ATTRIBUTION_MARGIN = 2;
+const LABEL_CLEARANCE = 2;
+const LINE_CLEARANCE = 1.5;
+/** Fallback weights: a label on a node or on a label is worse than one on a line. */
+const W_NODE = 8;
+const W_LABEL = 8;
+const W_FOREIGN_LINE = 3;
+const W_OWN_LINE = 2;
+const W_ATTRIBUTION = 1;
+
+/**
+ * The box `computeCardinalityAnchor(end.x, end.y, side, CARD_BOX_GAP, depth, points, mirror)` draws
+ * for a w x h label (same side rule: the side the path does not come from).
+ */
+export function cardinalityBox(end: LP, points: LP[], side: LabelSide, depth: number, mirror: boolean, w: number, h: number): LBox {
+    const gap = CARD_BOX_GAP + depth;
+    const vertical = side === 'top' || side === 'bottom';
+    const fallback = side === 'top' || side === 'left' ? 1 : -1;
+    const from = approachDirection(points, vertical ? 'x' : 'y');
+    const s = from === 0 ? fallback : -from;
+    const lateral = mirror ? -s : s;
+    if (vertical) {
+        const y = side === 'top' ? end.y - gap : end.y + gap;
+        const y0 = side === 'top' ? y - h : y;
+        const x = end.x + lateral * CARD_LINE_GAP;
+        const x0 = lateral > 0 ? x : x - w;
+        return { x0, y0, x1: x0 + w, y1: y0 + h };
+    }
+    const x = side === 'left' ? end.x - gap : end.x + gap;
+    const x0 = side === 'left' ? x - w : x;
+    const y = end.y + lateral * CARD_LINE_GAP;
+    const y0 = lateral > 0 ? y : y - h;
+    return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+
+function segBox(a: LP, b: LP, r: LBox): boolean {
+    return Math.max(a.x, b.x) > r.x0 && Math.min(a.x, b.x) < r.x1 && Math.max(a.y, b.y) > r.y0 && Math.min(a.y, b.y) < r.y1;
+}
+function boxesOverlap(a: LBox, b: LBox, g = 0): boolean {
+    return Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > -g && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > -g;
+}
+function boxBoxDistance(a: LBox, b: LBox): number {
+    const dx = Math.max(a.x0 - b.x1, b.x0 - a.x1, 0);
+    const dy = Math.max(a.y0 - b.y1, b.y0 - a.y1, 0);
+    return Math.hypot(dx, dy);
+}
+function boundsOf(pts: LP[]): LBox {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) {
+        if (p.x < x0) x0 = p.x;
+        if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.y > y1) y1 = p.y;
+    }
+    return { x0, y0, x1, y1 };
+}
+
+/** Distance from a box to a polyline (0 when a segment touches or enters it). */
+export function boxPathDistance(r: LBox, pts: LP[]): number {
+    let d = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const dx = Math.max(r.x0 - Math.max(a.x, b.x), Math.min(a.x, b.x) - r.x1, 0);
+        const dy = Math.max(r.y0 - Math.max(a.y, b.y), Math.min(a.y, b.y) - r.y1, 0);
+        d = Math.min(d, Math.hypot(dx, dy));
+    }
+    return d;
+}
+
+/** The name-label candidates beside one segment, at the given distances from its start. */
+function roleBoxesAlong(a: LP, b: LP, len: number, ats: number[], w: number, h: number, out: LBox[]): void {
+    const horizontal = Math.abs(b.y - a.y) < Math.abs(b.x - a.x);
+    for (const at of ats) {
+        const t = at / len;
+        const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
+        // Beside the line, not centred on it: above / below a horizontal, right / left of a vertical.
+        for (const sgn of [-1, 1]) {
+            if (horizontal) {
+                const y0 = sgn < 0 ? py - ROLE_LINE_GAP - h : py + ROLE_LINE_GAP;
+                out.push({ x0: px - w / 2, y0, x1: px + w / 2, y1: y0 + h });
+            } else {
+                const x0 = sgn < 0 ? px + ROLE_LINE_GAP : px - ROLE_LINE_GAP - w;
+                out.push({ x0, y0: py - h / 2, x1: x0 + w, y1: py + h / 2 });
+            }
+        }
+    }
+}
+
+/** Every name-label candidate of a polyline: the coarse pass on every segment, then the fine one. */
+export function roleCandidates(points: LP[], w: number, h: number): LBox[] {
+    const segs: Array<{ i: number; len: number }> = [];
+    for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+        if (len > 0) segs.push({ i, len });
+    }
+    segs.sort((a, b) => b.len - a.len || a.i - b.i);
+    const out: LBox[] = [];
+    const clampTo = (len: number) => {
+        const margin = Math.min(ROLE_SEGMENT_MARGIN, len / 2);
+        return (v: number) => Math.max(margin, Math.min(len - margin, v));
+    };
+    for (const { i, len } of segs) {
+        const clamp = clampTo(len);
+        const ats = [...new Set(ROLE_SLIDES_COARSE.map(k => clamp(len / 2 + k)))];
+        roleBoxesAlong(points[i - 1], points[i], len, ats, w, h, out);
+    }
+    for (const { i, len } of segs) {
+        const clamp = clampTo(len);
+        const coarse = new Set(ROLE_SLIDES_COARSE.map(k => clamp(len / 2 + k)));
+        const ats: number[] = [];
+        for (let k = 1; k * ROLE_SLIDE_FINE <= len / 2; k++) {
+            for (const v of [clamp(len / 2 + k * ROLE_SLIDE_FINE), clamp(len / 2 - k * ROLE_SLIDE_FINE)]) {
+                if (!coarse.has(v) && !ats.includes(v)) ats.push(v);
+            }
+        }
+        roleBoxesAlong(points[i - 1], points[i], len, ats, w, h, out);
+    }
+    // Last resort (never free: it covers its own line): centred on the line, as the unplaced label
+    // stands; it keeps the label on its own edge where every side slot crosses a foreign one.
+    for (const { i, len } of segs) {
+        const clamp = clampTo(len);
+        const a = points[i - 1], b = points[i];
+        for (const at of [...new Set(ROLE_SLIDES_COARSE.map(k => clamp(len / 2 + k)))]) {
+            const t = at / len;
+            const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
+            out.push({ x0: px - w / 2, y0: py - h / 2, x1: px + w / 2, y1: py + h / 2 });
+        }
+    }
+    return out;
+}
+
+/**
+ * Places the labels. `paths` are every drawn polyline of the canvas (trees included);
+ * `rects` the node boxes. Returns, per edge id, the depth and side of its cardinality and
+ * the centre of its name label.
+ */
+export function placeEdgeLabels(
+    items: EdgeLabelItem[],
+    paths: Array<{ id: string; points: LP[] }>,
+    rects: LBox[],
+): Map<string, PlacedEdgeLabels> {
+    const out = new Map<string, PlacedEdgeLabels>();
+    const placed: LBox[] = [];
+    const sorted = [...items].filter(i => i.points.length >= 2).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const indexed = paths.filter(p => p.points.length >= 2).map(p => ({ ...p, bounds: boundsOf(p.points) }));
+    const weight = (id: string, own: LP[], b: LBox, stopAtFirst: boolean): number => {
+        const inner = { x0: b.x0 + 0.5, y0: b.y0 + 0.5, x1: b.x1 - 0.5, y1: b.y1 - 0.5 };
+        const lineBox = { x0: b.x0 - LINE_CLEARANCE, y0: b.y0 - LINE_CLEARANCE, x1: b.x1 + LINE_CLEARANCE, y1: b.y1 + LINE_CLEARANCE };
+        let n = 0;
+        for (const r of rects) if (boxesOverlap(inner, r)) { n += W_NODE; if (stopAtFirst) return n; }
+        for (const p of placed) if (boxesOverlap(inner, p, LABEL_CLEARANCE)) { n += W_LABEL; if (stopAtFirst) return n; }
+        // Attribution: its own line is the nearest to the box, by more than the margin.
+        const dOwn = boxPathDistance(b, own);
+        for (const p of indexed) {
+            const foreign = p.id !== id;
+            const box = foreign ? lineBox : inner;
+            if (boxesOverlap(p.bounds, box)) {
+                for (let i = 1; i < p.points.length; i++) {
+                    if (segBox(p.points[i - 1], p.points[i], box)) { n += foreign ? W_FOREIGN_LINE : W_OWN_LINE; break; }
+                }
+            }
+            if (foreign && boxBoxDistance(b, p.bounds) <= dOwn + ATTRIBUTION_MARGIN
+                && boxPathDistance(b, p.points) <= dOwn + ATTRIBUTION_MARGIN) n += W_ATTRIBUTION;
+            if (n && stopAtFirst) return n;
+        }
+        return n;
+    };
+    const choose = (id: string, own: LP[], cands: LBox[]): number => {
+        for (let k = 0; k < cands.length; k++) if (weight(id, own, cands[k], true) === 0) return k;
+        let best = 0, bestN = Infinity;
+        for (let k = 0; k < cands.length; k++) {
+            const n = weight(id, own, cands[k], false);
+            if (n < bestN) { bestN = n; best = k; }
+        }
+        return best;
+    };
+    // End labels first: they have the fewest positions.
+    for (const it of sorted) {
+        if (!it.card) continue;
+        const end = it.points[it.points.length - 1];
+        const opts: Array<{ depth: number; mirror: boolean }> = [];
+        for (const depth of CARD_DEPTHS) for (const mirror of [false, true]) opts.push({ depth, mirror });
+        const boxes = opts.map(o => cardinalityBox(end, it.points, it.card!.side, o.depth, o.mirror, it.card!.w, it.card!.h));
+        const k = choose(it.id, it.points, boxes);
+        placed.push(boxes[k]);
+        out.set(it.id, { ...(out.get(it.id) ?? {}), card: opts[k] });
+    }
+    for (const it of sorted) {
+        if (!it.role) continue;
+        const boxes = roleCandidates(it.points, it.role.w, it.role.h);
+        if (!boxes.length) continue;
+        const k = choose(it.id, it.points, boxes);
+        placed.push(boxes[k]);
+        out.set(it.id, { ...(out.get(it.id) ?? {}), role: { x: (boxes[k].x0 + boxes[k].x1) / 2, y: (boxes[k].y0 + boxes[k].y1) / 2 } });
+    }
+    return out;
+}
+
+// ── Registry: the label requests of the drawn edges, and the placement cache per canvas ──
+
+/** What an edge asks for: the text (its signature) and the size measured on the page. */
+export interface EdgeLabelRequest {
+    card?: { side: LabelSide; text: string; w: number; h: number };
+    role?: { text: string; w: number; h: number };
+}
+
+const requests = new Map<string, EdgeLabelRequest>();
+let requestsRev = 0;
+let notifyPending = false;
+const listeners = new Set<() => void>();
+
+function sameRequest(a: EdgeLabelRequest | undefined, b: EdgeLabelRequest | null): boolean {
+    if (!a || !b) return !a && !b;
+    const c = a.card, d = b.card, r = a.role, s = b.role;
+    const cardSame = (!c && !d) || (!!c && !!d && c.side === d.side && c.text === d.text && c.w === d.w && c.h === d.h);
+    const roleSame = (!r && !s) || (!!r && !!s && r.text === s.text && r.w === s.w && r.h === s.h);
+    return cardSame && roleSame;
+}
+
+/** Records (or with `null` drops) the labels an edge asks to place; listeners hear once per burst. */
+export function registerEdgeLabelRequest(id: string, req: EdgeLabelRequest | null): void {
+    if (sameRequest(requests.get(id), req)) return;
+    if (req) requests.set(id, req); else requests.delete(id);
+    requestsRev++;
+    if (notifyPending) return;
+    notifyPending = true;
+    queueMicrotask(() => {
+        notifyPending = false;
+        for (const l of Array.from(listeners)) l();
+    });
+}
+
+/** Subscribe to changes of the requests (for `useSyncExternalStore`). */
+export function subscribeEdgeLabelRequests(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+/** Moves once per change of any request: text, measured size or side. */
+export function getEdgeLabelRequestsRevision(): number {
+    return requestsRev;
+}
+
+const MAX_CANVASES = 8;
+/** One entry per canvas (its node-id set): two canvases never evict each other's placement. */
+const caches = new Map<string, { key: string; result: Map<string, PlacedEdgeLabels> }>();
+
+/**
+ * The placement of the edge `id`, computed once per canvas and key for every registered label
+ * of that canvas. The canvas is its node-id set: only paths and requests whose edge joins two
+ * of its nodes take part. The key is the path version, the request revision (texts and sizes)
+ * and the node boxes.
+ */
+export function edgeLabelPlacementFor(
+    id: string,
+    pathsVersion: number,
+    allPaths: ReadonlyMap<string, { points: LP[]; sourceNode: string; targetNode: string }>,
+    nodeIds: string[],
+    rects: LBox[],
+): PlacedEdgeLabels | undefined {
+    const canvas = nodeIds.join('|');
+    const sig = rects.map(r => `${r.x0},${r.y0},${r.x1},${r.y1}`).join('|');
+    const key = `${pathsVersion}|${requestsRev}|${sig}`;
+    let entry = caches.get(canvas);
+    if (!entry || entry.key !== key) {
+        const ids = new Set(nodeIds);
+        const paths: Array<{ id: string; points: LP[] }> = [];
+        for (const [pid, e] of allPaths) if (ids.has(e.sourceNode) && ids.has(e.targetNode) && e.points.length >= 2) paths.push({ id: pid, points: e.points });
+        const pathOf = new Map(paths.map(p => [p.id, p.points]));
+        const items: EdgeLabelItem[] = [];
+        for (const [rid, r] of requests) {
+            const pts = pathOf.get(rid);
+            if (!pts) continue;
+            items.push({
+                id: rid, points: pts,
+                ...(r.card ? { card: { side: r.card.side, w: r.card.w, h: r.card.h } } : {}),
+                ...(r.role ? { role: { w: r.role.w, h: r.role.h } } : {}),
+            });
+        }
+        entry = { key, result: placeEdgeLabels(items, paths, rects) };
+        caches.delete(canvas);
+        caches.set(canvas, entry);
+        while (caches.size > MAX_CANVASES) caches.delete(caches.keys().next().value as string);
+    }
+    return entry.result.get(id);
+}
