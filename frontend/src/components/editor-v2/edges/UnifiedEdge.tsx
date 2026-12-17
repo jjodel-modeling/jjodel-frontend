@@ -879,9 +879,14 @@ function UnifiedEdge(props: EdgeProps) {
     // The unplaced transforms stay on the divs: Auto layout reads each label there, so ELK receives
     // the labels attributed and sized as before the placement.
     const unplacedRoleTransform = `translate(-50%, -50%) translate(${labelPos.x + labelOffset.x}px, ${labelPos.y + labelOffset.y}px)`;
-    const roleTransform = placedRole ? `translate(-50%, -50%) translate(${placedRole.x}px, ${placedRole.y}px)` : unplacedRoleTransform;
+    // A turned label (P-2026-12-17-0821) reads bottom-to-top along its vertical segment; the name turns
+    // back while it is being edited. Auto layout swaps the whole transform, the rotate() included.
+    const roleTurned = !!placedRole && !!labelPlacement?.roleRot && !editing;
+    const roleTransform = placedRole ? `translate(-50%, -50%) translate(${placedRole.x}px, ${placedRole.y}px)${roleTurned ? ' rotate(-90deg)' : ''}` : unplacedRoleTransform;
     const placedCardTransform = placedCard
-        ? computeCardinalityAnchor(targetX, targetY, targetSide, CARD_BOX_GAP, placedCard.depth, drawnPoints, placedCard.mirror)
+        ? (placedCard.rot && placedCard.centre
+            ? `translate(-50%, -50%) translate(${placedCard.centre.x}px, ${placedCard.centre.y}px) rotate(-90deg)`
+            : computeCardinalityAnchor(targetX, targetY, targetSide, CARD_BOX_GAP, placedCard.depth, drawnPoints, placedCard.mirror))
         : null;
 
     // ─── Marker IDs (unique per edge) ───
