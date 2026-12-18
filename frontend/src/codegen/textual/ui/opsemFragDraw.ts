@@ -73,6 +73,11 @@ export interface FragDrawOptions {
     readonly text?: string;
     /** Width of a node's text box (default `fragDrawTextWidth`). */
     readonly nodeWidth?: (text: string) => number;
+    /**
+     * The normal end of the text (`opsemFragNormalExit`): on a derived card every other end is drawn as a named exit,
+     * with the mark of the Break card. Without it every end of a derived card is a final (P-2026-12-18-2335).
+     */
+    readonly normalExit?: string;
 }
 
 interface Raw {
@@ -131,6 +136,26 @@ function subsume(feat: string, raw: readonly Raw[]): Map<string, string> | null 
     }
     for (const a of raw) if (!drop.has(a.id) && places.has(a.to) && a.to !== P('first')) return null;
     return drop;
+}
+
+/**
+ * The normal end of a rules text: the exit the most rule steps reach, over all its cards (tiny4: `next`, reached by the
+ * steps of Assign, While and For; `break` and `continue` by one rule each). The names of the exits are free (R-OPS-30),
+ * so the end is told by the steps, never by a name. `undefined` when no step reaches an exit, or on a tie.
+ */
+export function opsemFragNormalExit(frags: readonly OpsemFragment[]): string | undefined {
+    const count = new Map<string, Set<string>>();
+    for (const f of frags) {
+        const named = new Set(f.nodes.filter(n => n.kind === 'exit' && n.named !== undefined).map(n => n.key));
+        for (const e of f.edges) {
+            if (e.rule === null || e.to.k !== 'exit' || named.has(opsemFragKey(e.to))) continue;
+            const s = count.get(e.to.attr) ?? new Set<string>();
+            s.add(`${f.cls}:${e.rule}`);
+            count.set(e.to.attr, s);
+        }
+    }
+    const ranked = [...count].map(([attr, s]) => [attr, s.size] as const).sort((a, b) => b[1] - a[1]);
+    return ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : undefined;
 }
 
 /** The multiplicity of the list slot `feat` of `cls`, `lower..upper`, from the metamodel; `undefined` without one. */
@@ -266,7 +291,10 @@ export function opsemFragDrawing(f: OpsemFragment, o: FragDrawOptions = {}): Fra
             case 'exit':
                 nodes.push(n.named !== undefined
                     ? round(n.key, 'final', 'exit', FRAG_DRAW_SIZE.final, `exit ${n.named}: raised here, caught by a fragment that contains ${f.binder}`, n.named)
-                    : round(n.key, 'final', 'final', FRAG_DRAW_SIZE.final, `final of ${f.binder}`));
+                    // P-2026-12-18-2335: on a derived card an end other than the normal one is a named exit.
+                    : !f.written && o.normalExit !== undefined && n.label !== o.normalExit
+                        ? round(n.key, 'final', 'exit', FRAG_DRAW_SIZE.final, `exit ${n.label}: wired by the fragment that contains ${f.binder}`, n.label)
+                        : round(n.key, 'final', 'final', FRAG_DRAW_SIZE.final, `final of ${f.binder}`));
                 break;
             case 'done': nodes.push(round(n.key, 'final', 'done', FRAG_DRAW_SIZE.final, 'done: the run ends', 'done')); break;
             case 'ghost': nodes.push(box(n.key, 'ghost', 'ghost', n.label, `${n.label}: decided per object`)); break;

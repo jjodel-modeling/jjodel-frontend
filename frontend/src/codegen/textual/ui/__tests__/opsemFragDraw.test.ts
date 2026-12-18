@@ -14,7 +14,7 @@ import type { OpsemEditPatch } from '../opsemFragLayout';
 import { opsemPatchApply } from '../../../../model/opsem/opsemPatch';
 import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
-import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute } from '../opsemFragDraw';
+import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute, opsemFragNormalExit } from '../opsemFragDraw';
 import type { FragDrawing } from '../opsemFragDraw';
 import type { FragRouteInput } from '../opsemFragRoute';
 import { labelMeasure, PASCAL0, TINY } from './opsemFragRoute.fixtures';
@@ -155,6 +155,31 @@ describe('opsemFragDrawing: the tiny family', () => {
         const f = frags.find(x => x.cls === 'Block')!;
         expect(d.arcs.filter(a => a.kind !== 'start' && a.id !== 'entry').length).toBe(f.edges.length + f.links.length);
         expect(d.nodes.filter(n => n.shape === 'place').map(n => n.text).sort()).toEqual(['k.stmts.element', 'k.stmts.last']);
+    });
+});
+
+describe('opsemFragDrawing: named exits on derived cards (P-2026-12-18-2335)', () => {
+    const exits = (dir: string, opsem: string, cls: string): string[] => {
+        const { mm, text, frags } = cards(dir, `${dir}.ebnf`, opsem);
+        const normalExit = opsemFragNormalExit(frags);
+        const d = opsemFragDrawing(frags.find(f => f.cls === cls)!, { mm, text, normalExit });
+        return d.nodes.filter(n => n.kind === 'final').map(n => `${n.shape}${n.note ? ` ${n.note}` : ''}`).sort();
+    };
+
+    it('the normal end of a rules text is the exit most rule steps reach: next in tiny and tiny4', () => {
+        expect(opsemFragNormalExit(cards('tiny4', 'tiny4.ebnf', 'tiny4.opsem').frags)).toBe('next');
+        expect(opsemFragNormalExit(cards('tiny', 'tiny.ebnf', 'tiny.opsem').frags)).toBe('next');
+    });
+
+    it('If of tiny4: one final, break and continue with the mark of the Break card and their name', () => {
+        expect(exits('tiny4', 'tiny4.opsem', 'If')).toEqual(['exit break', 'exit continue', 'final']);
+    });
+
+    it('If of tiny: one final; Break of tiny4 derived as the written one; the written cards keep their ends', () => {
+        expect(exits('tiny', 'tiny.opsem', 'If')).toEqual(['final']);
+        expect(exits('tiny4', 'tiny4.opsem', 'Break')).toEqual(['exit break']);
+        expect(exits('tiny4', 'tiny4.frag.opsem', 'Break')).toEqual(['exit break']);
+        expect(exits('tiny4', 'tiny4.frag.opsem', 'If')).toEqual(['final']);
     });
 });
 

@@ -28,7 +28,7 @@ import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode,
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import { opsemBandRules, opsemBandSupers, opsemBandVariables } from './opsemFragBand';
-import { opsemFragDrawing, opsemFragDrawRoute, opsemFragPolyline } from './opsemFragDraw';
+import { opsemFragDrawing, opsemFragDrawRoute, opsemFragNormalExit, opsemFragPolyline } from './opsemFragDraw';
 import type { FragDrawArc } from './opsemFragDraw';
 import type { OpsemBandRule, OpsemBandSource } from './opsemFragBand';
 import './OpsemGraphView.scss';
@@ -418,6 +418,8 @@ interface FragmentCardProps {
     /** P-2026-12-18-1351 (R-OPS-78): the EBNF rule of the card's class, `null` for none; the direct superclasses beside the title. */
     readonly band?: OpsemBandRule | null;
     readonly supers?: readonly string[];
+    /** P-2026-12-18-2335: the normal end of the text (`opsemFragNormalExit`); the other ends of a derived card are named exits. */
+    readonly normalExit?: string;
     /** P-2026-12-18-1555: the metamodel (the multiplicity of a list) and the text (the line of a rule, in the tooltips). */
     readonly mm?: TextMetamodel;
     readonly text?: string;
@@ -455,14 +457,14 @@ const ruleOfLink = (key: string): string | null => opsemFragArcOfLine(key);
  * `opsemFragRoute`, design `docs/design/jjsem-fragments-visual/main.html`). The rule lines left the card in
  * P-2026-12-14-1330: an arc's tooltip says its rule's number, line and text.
  */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null, band = null, supers = [], mm, text }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null, band = null, supers = [], mm, text, normalExit }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         const width = (t: string): number => Math.max(96, Math.ceil(measureLines([{ text: t, write: false }])[0]) + 32);
-        const d = opsemFragDrawing(f, { mm, text, nodeWidth: width });
+        const d = opsemFragDrawing(f, { mm, text, nodeWidth: width, normalExit });
         const r = opsemFragDrawRoute(d, { measure: t => measureLines([{ text: t, write: false }])[0] });
         return { d, r, byId: new Map(d.nodes.map(n => [n.id, n] as const)), arcOf: new Map(d.arcs.map(a => [a.id, a] as const)) };
-    }, [f, fontsLoaded, mm, text]);
+    }, [f, fontsLoaded, mm, text, normalExit]);
     const { d, r, byId, arcOf } = laid;
     // P-2026-12-12-2052 (slice S8b-2, report §4.2): what a click selects here, and the selection lit as hover lights.
     const selectable = useMemo(() => {
@@ -1142,6 +1144,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const onPick = (card: string, key: string | null): void => { run({ t: 'click', card, key }); };
     // A pending pick: the target each candidate node of its card stands for (`opsemFragCandidates`).
     const pickCard = edit.pick ? built.frags.fragments.find(f => f.cls === edit.pick!.card) : undefined;
+    const normalExit = opsemFragNormalExit(built.frags.fragments);
     const candidates = pickCard
         ? new Map(opsemFragCandidates(built.frags, pickCard, mm).targets.flatMap(t => t.nodes.map(n => [n, t.target] as const)))
         : null;
@@ -1163,7 +1166,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                                           pendingEdge={edit.pick?.op === 'retarget' && edit.selected?.card === f.cls ? edit.selected.key : null}
                                           boxed={labelBox?.card === f.cls && labelBox.key !== null
                                               ? { key: labelBox.key, line: labelBox.op === 'edit-test' ? 'pill' : labelBox.op === 'effects' ? 'effects' : 'head' } : null}
-                                          current={currentLit} band={bandOf(f.cls)} supers={opsemBandSupers(mm, f.cls)} mm={mm} text={text}
+                                          current={currentLit} band={bandOf(f.cls)} supers={opsemBandSupers(mm, f.cls)} mm={mm} text={text} normalExit={normalExit}
                                           cardRef={el => { if (el) cardEls.current.set(f.cls, el); else cardEls.current.delete(f.cls); }} />
                         );
                     })}
