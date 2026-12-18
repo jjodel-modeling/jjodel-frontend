@@ -241,8 +241,11 @@ type Sym =
     | { readonly k: 'exit'; readonly attr: string }
     | { readonly k: 'done' }
     | { readonly k: 'null' }
-    /** The two sides of `b.first ?? e`. */
-    | { readonly k: 'alts'; readonly alts: readonly { readonly alt: OpsemFragAlt; readonly v: Sym }[] }
+    /**
+     * The two sides of `b.first ?? e`; `single` (P-2026-12-18-0815), of a single slot the metamodel says is 0..1, present
+     * or null, where a null side that names no position is no way: the compiler stops there (`no-equation`, `not-a-position`).
+     */
+    | { readonly k: 'alts'; readonly alts: readonly { readonly alt: OpsemFragAlt; readonly v: Sym }[]; readonly single?: true }
     /** Undecidable from the classes: it may be a position. */
     | { readonly k: 'ghost'; readonly text: string }
     /** Certainly no position: a number, a boolean, a string, an `eval`, a state read, an attribute with no equation. */
@@ -268,6 +271,14 @@ class Evaluator {
         private readonly x: Obj,
         private readonly frame: boolean,
         private readonly isConcrete: (cls: string) => boolean,
+        /** P-2026-12-18-0815: a single slot of `cls` the metamodel says is 0..1 (R-OPS-69); never on a metamodel with no bounds. */
+        private readonly optional: (cls: string, feature: string) => boolean = () => false,
+        /**
+         * P-2026-12-18-0815: the desugarer wrote `initial` (a text with fragments): on a sub-position or a block place it is
+         * where the run enters that position, drawn as the position itself, as a written fragment draws its target `x.f`
+         * (`initial(x.f)` in the core) and as `opsemCompose` enters it through the `initial` edge of its fragment.
+         */
+        private readonly entered: boolean = false,
     ) {}
 
     /** The most specific of the declarations whose class `cls` conforms to; ties go to the first in the text (as the compiler). */
@@ -324,29 +335,59 @@ class Evaluator {
                     if (v.k === 'alts') return this.ghost(e, env);
                     alts.push({ alt: a.alt, v });
                 }
-                return { k: 'alts', alts };
+                return { k: 'alts', alts, ...(l.single ? { single: true as const } : {}) };
             }
             case 'case': {
                 const s = this.ev(e.subject, env);
-                if (s.k !== 'obj') return this.ghost(e, env);
-                // The first arm whose class the subject conforms to (opsemCompile `ev`, `case`), the same for every class it may have.
-                const arm = this.uniform(s, cls => e.arms.find(a => a.lit === undefined && this.m.isA(cls, a.cls)));
-                if (!arm) return this.ghost(e, env);
-                if (arm.v) {
-                    this.steps.push(`case ${opsemExprText(e.subject)} of ${arm.v.cls}${arm.v.binder ? ` ${arm.v.binder}` : ''}: ${opsemExprText(arm.v.body)}`);
-                    return this.ev(arm.v.body, new Map([...env, ...(arm.v.binder ? [[arm.v.binder, s] as [string, Sym]] : [])]));
+                // P-2026-12-18-0815: an optional slot is present or null; null takes the `else`, and with none it names no
+                // way (the compiler's `no-equation`). Each side is read as a subject of its own; a choice inside one is a ghost.
+                if (s.k === 'alts' && s.single) {
+                    const alts: { alt: OpsemFragAlt; v: Sym }[] = [];
+                    for (const a of s.alts) {
+                        const v = a.v.k !== 'null' ? this.caseOf(e, a.v, env) : e.otherwise ? this.otherwise(e, env) : NULL;
+                        if (v.k === 'alts') return this.ghost(e, env);
+                        alts.push({ alt: a.alt, v });
+                    }
+                    return { k: 'alts', alts, single: true };
                 }
-                if (!e.otherwise) return this.ghost(e, env);
-                this.steps.push(`case ${opsemExprText(e.subject)} of else: ${opsemExprText(e.otherwise)}`);
-                return this.ev(e.otherwise, env);
+                return this.caseOf(e, s, env);
             }
             default: return NONE;
         }
     }
 
+    /** `case` on the subject value `s`, an object; anything else is a ghost, as before. */
+    private caseOf(e: Extract<OpsemExpr, { k: 'case' }>, s: Sym, env: Env): Sym {
+        if (s.k !== 'obj') return this.ghost(e, env);
+        // The first arm whose class the subject conforms to (opsemCompile `ev`, `case`), the same for every class it may have.
+        const arm = this.uniform(s, cls => e.arms.find(a => a.lit === undefined && this.m.isA(cls, a.cls)));
+        if (!arm) return this.ghost(e, env);
+        if (arm.v) {
+            this.steps.push(`case ${opsemExprText(e.subject)} of ${arm.v.cls}${arm.v.binder ? ` ${arm.v.binder}` : ''}: ${opsemExprText(arm.v.body)}`);
+            return this.ev(arm.v.body, new Map([...env, ...(arm.v.binder ? [[arm.v.binder, s] as [string, Sym]] : [])]));
+        }
+        return this.otherwise(e, env);
+    }
+
+    /** The `else` of a `case`; a ghost when it has none. */
+    private otherwise(e: Extract<OpsemExpr, { k: 'case' }>, env: Env): Sym {
+        if (!e.otherwise) return this.ghost(e, env);
+        this.steps.push(`case ${opsemExprText(e.subject)} of else: ${opsemExprText(e.otherwise)}`);
+        return this.ev(e.otherwise, env);
+    }
+
     /** `t.name`; `undefined` when the classes do not decide it. */
     private feature(t: Sym, name: string): Sym | undefined {
         if (t.k === 'null') return NULL;
+        if (t.k === 'alts' && t.single) {
+            const alts: { alt: OpsemFragAlt; v: Sym }[] = [];
+            for (const a of t.alts) {
+                const v = this.feature(a.v, name);
+                if (!v || v.k === 'alts') return undefined;
+                alts.push({ alt: a.alt, v });
+            }
+            return { k: 'alts', alts, single: true };
+        }
         if (t.k === 'block') {
             if (name === 'first') {
                 const first: Sym = { k: 'obj', cls: t.cls, exact: false, end: { k: 'place', feature: t.feature, place: 'first' }, text: `${t.text}.first` };
@@ -362,7 +403,10 @@ class Evaluator {
             const f = this.m.features(t.cls).find(x => x.name === name);
             if (!f || f.kind !== 'containment' || !this.m.isA(f.type, this.control)) return undefined;
             if (f.many) return { k: 'block', feature: name, cls: f.type, text: `${t.text}.${name}` };
-            return { k: 'obj', cls: f.type, exact: false, end: { k: 'sub', feature: name }, text: `${t.text}.${name}` };
+            const sub: Sym = { k: 'obj', cls: f.type, exact: false, end: { k: 'sub', feature: name }, text: `${t.text}.${name}` };
+            // P-2026-12-18-0815: a slot the metamodel says is 0..1 is present or null (R-OPS-69); a required one is present.
+            if (!this.optional(t.cls, name)) return sub;
+            return { k: 'alts', alts: [{ alt: { feature: name, empty: false }, v: sub }, { alt: { feature: name, empty: true }, v: NULL }], single: true };
         }
         if (name === 'owner') return this.x;
         // A single-valued feature is no block: no `following` (opsemCompile `feature`, `if (!place?.many) return NULL`).
@@ -383,12 +427,14 @@ class Evaluator {
         if (arg.k === 'alts') {
             const alts: { alt: OpsemFragAlt; v: Sym }[] = [];
             for (const a of arg.alts) {
-                const v = this.call(name, a.v);
+                // P-2026-12-18-0815: an attribute of the null side of an optional slot has no equation: no way.
+                const v = arg.single && a.v.k === 'null' ? NULL : this.call(name, a.v);
                 if (!v || v.k === 'alts') return undefined;
                 alts.push({ alt: a.alt, v });
             }
-            return { k: 'alts', alts };
+            return { k: 'alts', alts, ...(arg.single ? { single: true as const } : {}) };
         }
+        if (this.entered && name === 'initial' && arg.k === 'obj' && arg.end.k !== 'self') return arg;
         let d: AttrDecl | undefined;
         let env: Env;
         if (arg.k === 'block') {
@@ -427,8 +473,12 @@ class Evaluator {
     }
 }
 
-/** The ends a value stands for, one per alternative; `null` when it is certainly no position. */
-function endsOf(v: Sym, frame: boolean): { readonly end: OpsemFragEnd; readonly alt?: OpsemFragAlt }[] | null {
+/**
+ * The ends a value stands for, one per alternative; `null` when it is certainly no position. P-2026-12-18-0815: the sides
+ * of an optional slot carry the choice `choice`, when its null side names a way; when it names none, the present side
+ * alone is the value, with no alternative, as on a required slot.
+ */
+function endsOf(v: Sym, frame: boolean, choice?: string): { readonly end: OpsemFragEnd; readonly alt?: OpsemFragAlt }[] | null {
     switch (v.k) {
         case 'obj': return [{ end: v.end.k === 'self' && frame ? { k: 'ghost', text: v.text } : v.end }];
         case 'exit': return [{ end: { k: 'exit', attr: v.attr } }];
@@ -436,7 +486,11 @@ function endsOf(v: Sym, frame: boolean): { readonly end: OpsemFragEnd; readonly 
         case 'block': case 'ghost': return [{ end: { k: 'ghost', text: v.text } }];
         case 'alts': {
             const out: { end: OpsemFragEnd; alt?: OpsemFragAlt }[] = [];
-            for (const a of v.alts) for (const i of endsOf(a.v, frame) ?? []) out.push({ end: i.end, alt: a.alt });
+            const single = v.single === true && choice !== undefined && v.alts.some(a => a.alt.empty && endsOf(a.v, frame));
+            for (const a of v.alts) {
+                const alt = !v.single ? a.alt : single ? { ...a.alt, choice } : undefined;
+                for (const i of endsOf(a.v, frame) ?? []) out.push({ end: i.end, ...(alt ? { alt } : {}) });
+            }
             return out.length ? out : null;
         }
         default: return null;
@@ -508,6 +562,13 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
     const abstract = new Set(mm.classes.filter(c => c.isAbstract).map(c => c.name));
     const isConcrete = (cls: string): boolean => m.hasClass(cls) && !abstract.has(cls);
     const controlTyped = (cls: string) => m.features(cls).filter(f => f.kind === 'containment' && m.isA(f.type, control));
+    // P-2026-12-18-0815: optional as R-OPS-69 reads it, the desugarer's `boundsOf`: on a metamodel that states bounds (some
+    // feature has a `lower` or an `upper`), a single slot whose `lower` is missing or 0; on one that states none, no slot.
+    const boundsStated = mm.classes.some(c => m.features(c.name).some(f => f.lower !== undefined || f.upper !== undefined));
+    const optional = (cls: string, feature: string): boolean => {
+        const f = boundsStated ? m.features(cls).find(x => x.name === feature) : undefined;
+        return f !== undefined && !f.many && (f.lower ?? 0) === 0;
+    };
     // The generated `initial` is where a position is entered, no exit: with fragments it is no dashed edge of a derived class.
     const linkAttrs = [...new Set(attrs.filter(a => !a.block && !(sugar && a.name === 'initial')).map(a => a.name))];
 
@@ -516,7 +577,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         const starts = frame && startDecl !== undefined && m.isA(cls, startDecl.cls);
         const binder = starts ? startDecl!.binder : (rules.find(r => r.cls === cls) ?? own[0])?.binder ?? cls.charAt(0).toLowerCase();
         const x: Obj = { k: 'obj', cls, exact: true, end: { k: 'self' }, text: binder };
-        const ev = new Evaluator(m, control, attrs, x, frame, isConcrete);
+        const ev = new Evaluator(m, control, attrs, x, frame, isConcrete, optional, sugar !== null);
 
         const nodes = new Map<string, OpsemFragNode>();
         const add = (n: OpsemFragNode): void => { if (!nodes.has(n.key)) nodes.set(n.key, n); };
@@ -545,13 +606,20 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             else if (end.k === 'ghost') add({ key: opsemFragKey(end), kind: 'ghost', label: end.text });
             return end;
         };
+        /** P-2026-12-18-0815: the choice node of an optional slot an arc goes through, keyed by the arc as in a written fragment. */
+        const chosen = <T extends { readonly alt?: OpsemFragAlt }>(ends: T[]): T[] => {
+            for (const e of ends) {
+                if (e.alt?.choice) add({ key: e.alt.choice, kind: 'choice', label: `${binder}.${e.alt.feature} ?` });
+            }
+            return ends;
+        };
 
         const edges: OpsemFragEdge[] = [];
         const lines: OpsemFragRule[] = [];
         if (starts) {
             const s = startDecl!;
             lines.push({ rule: null, text: `start ${s.cls} ${s.binder} = ${opsemExprText(s.value)}` });
-            const targets = endsOf(ev.ev(s.value, new Map([[s.binder, x]])), true) ?? [{ end: { k: 'ghost', text: opsemExprText(s.value) } as OpsemFragEnd }];
+            const targets = chosen(endsOf(ev.ev(s.value, new Map([[s.binder, x]])), true, `choice:rule:${edges.length}`) ?? [{ end: { k: 'ghost', text: opsemExprText(s.value) } as OpsemFragEnd }]);
             for (const t of targets) edges.push({ rule: null, from: { k: 'entry' }, to: noted(t.end), guard: '', ...(t.alt ? { alt: t.alt } : {}), effects: [] });
         }
         for (const r of own) {
@@ -571,7 +639,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
             for (const f of r.effects) if (f.k === 'state') effects.push(`${opsemExprText({ k: 'state', target: f.target, name: f.name, at: f.at })} := ${opsemExprText(f.value)}`);
             const pc = r.effects.find(f => f.k === 'pc');
             const targets = pc
-                ? endsOf(ev.ev(pc.value, env), false) ?? [{ end: { k: 'ghost', text: opsemExprText(pc.value) } as OpsemFragEnd }]
+                ? chosen(endsOf(ev.ev(pc.value, env), false, `choice:rule:${edges.length}`) ?? [{ end: { k: 'ghost', text: opsemExprText(pc.value) } as OpsemFragEnd }])
                 : [{ end: from }];
             noted(from);
             for (const t of targets) {
@@ -586,7 +654,7 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                 ev.steps = [];
                 const v = ev.call(attr, s) ?? { k: 'ghost', text: `${attr}(${s.text})` };
                 const via = ev.steps.join(' · ');
-                for (const t of endsOf(v, frame) ?? []) links.push({ attr, from: s.end, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via });
+                for (const t of chosen(endsOf(v, frame, `choice:attr:${links.length}`) ?? [])) links.push({ attr, from: s.end, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via });
             }
         }
         return { cls, binder, frame, nodes: [...nodes.values()], edges, links, rules: lines };

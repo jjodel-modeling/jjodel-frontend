@@ -233,3 +233,121 @@ describe('the new findings fire on no existing fixture (acceptance 2, P-2026-12-
         expect(seen).toHaveLength(9);
     }, 60_000);
 });
+
+// ── P-2026-12-18-0815: the rules form says where to go when else is empty, and the card draws it ─────────────
+
+describe('the rules form of If draws the else of its case (P-2026-12-18-0815)', () => {
+    const IF_RULES = `rule If i: pc = i &  eval(i.cond) -> pc := initial(i.then)
+rule If i: pc = i & !eval(i.cond) -> pc := case i.else of Stmt s: initial(s) ; else: final(i)
+attr final(If i . then s) = final(i)
+attr final(If i . else s) = final(i)
+`;
+    const rulesWith = (falseTarget: string): string => SEMANTICS.replace(IF_FRAGMENT, IF_RULES.replace('case i.else of Stmt s: initial(s) ; else: final(i)', falseTarget));
+    const RULES = rulesWith('case i.else of Stmt s: initial(s) ; else: final(i)');
+    const ifCard = (text: string, metamodel = mm) => opsemFragments(specOf(text), metamodel, text)!.fragments.find(x => x.cls === 'If')!;
+    const show = (e: { k: string; feature?: string; attr?: string; text?: string }): string =>
+        e.k === 'sub' ? `${e.feature}` : e.k === 'exit' ? `${e.attr}` : e.k === 'ghost' ? `ghost ${e.text}` : e.k;
+    /** The card up to the ids: the nodes by kind and label, each arc with its alternative and whether it goes through a choice. */
+    const card = (f: ReturnType<typeof ifCard>) => ({
+        nodes: f.nodes.map(n => `${n.kind} ${n.label}`),
+        edges: f.edges.map(e => `r${e.rule} ${show(e.from)} -> ${show(e.to)} [${e.guard}]${e.alt ? ` ${e.alt.feature} ${e.alt.empty ? 'null' : 'present'}${e.alt.choice ? ' via choice' : ''}` : ''}`),
+        links: f.links.map(l => `${l.attr} ${show(l.from)} -> ${show(l.to)}${l.alt ? ` ${l.alt.feature}` : ''}`),
+    });
+    const PROGRAMS = ['nearest.pas', 'guarded.pas', 'goldbach.pas', 'edge.pas', 'divzero.pas', 'overflow.pas'];
+    const set = (xs: readonly string[]) => [...new Set(xs)].sort();
+    /** The fragments of `text` composed on the program, and the Model view of the compiled program; `null` with no program. */
+    const views = (text: string, name: string) => {
+        const objects = objectsOf(name);
+        const compiled = compileOpsem(text, mm, objects);
+        if (!compiled.ok) return null;
+        const graph = opsemGraph(compiled, specOf(text), text)!;
+        const composed = opsemCompose(opsemFragments(specOf(text), mm, text)!, mm, objects);
+        if ('error' in composed) throw new Error(`${name}: ${composed.error}`);
+        const c = composed.composition;
+        return {
+            composed: { start: c.start, edges: set(c.edges.map(e => `r${e.rule} ${e.id} ${e.from} → ${e.to}`)), links: set(c.links.map(l => `${l.attr} ${l.from} → ${l.to}`)) },
+            graph: { start: graph.start, edges: set(graph.edges.map(e => `r${e.rule} ${e.id} ${e.from} → ${e.to}`)), links: set(graph.links.map(l => `${l.attr} ${l.from} → ${l.to}`)) },
+        };
+    };
+
+    it('the same card as the fragment form up to the ids: else present, and the final when it is null, through a choice', () => {
+        expect(lintOpsem(RULES, mm).diagnostics).toEqual([]);
+        const rules = ifCard(RULES);
+        expect(rules.written ?? false).toBe(false);
+        expect(card(rules)).toEqual(card(ifCard(SEMANTICS)));
+        expect(card(rules).edges).toEqual([
+            'r3 self -> then [eval(i.cond)]',
+            'r4 self -> else [!eval(i.cond)] else present via choice',
+            'r4 self -> final [!eval(i.cond)] else null via choice',
+        ]);
+        // One choice node, labelled as the fragment's, and the two arcs of rule 4 go through it.
+        const choice = rules.nodes.filter(n => n.kind === 'choice');
+        expect(choice.map(n => n.label)).toEqual(['i.else ?']);
+        expect(rules.edges.filter(e => e.alt?.choice === choice[0].key)).toHaveLength(2);
+        // The layout draws it as it draws the fragment's: the exit to the final labelled `null`, the one to else bare.
+        const out = fragmentLayout(rules, t => t.length * 7).input.edges.filter(e => e.from === choice[0].key);
+        expect(out.map(e => [e.to, e.lines.map(x => x.text).join(' ')])).toEqual([['sub:else', ''], ['exit:final', 'null']]);
+    });
+
+    it('a nested case: in the else of the outer one, and the optional slot under an outer case on i', () => {
+        const inElse = ifCard(rulesWith('case i.else of Stmt s: initial(s) ; else: case i.then of Stmt t: initial(t) ; else: final(i)'));
+        expect(card(inElse).edges.slice(1)).toEqual([
+            'r4 self -> else [!eval(i.cond)] else present via choice',
+            'r4 self -> then [!eval(i.cond)] else null via choice',
+        ]);
+        const under = ifCard(rulesWith('case i of If j: case j.else of Stmt s: initial(s) ; else: final(j)'));
+        expect(card(under).edges.slice(1)).toEqual(card(ifCard(RULES)).edges.slice(1));
+        // Two optional sides in one value are no single choice: a ghost, never a guess (R-OPS-23).
+        const two = ifCard(rulesWith('case i.else of Stmt s: case i.else of Stmt t: initial(t) ; else: final(i) ; else: final(i)'));
+        expect(card(two).edges.slice(1).every(e => e.includes('ghost'))).toBe(true);
+    });
+
+    it('a case with no else: the null side names no way (the compiler stops there), the arm is drawn as today', () => {
+        const text = rulesWith('case i.else of Stmt s: initial(s)');
+        const f = ifCard(text);
+        expect(f.nodes.some(n => n.kind === 'choice')).toBe(false);
+        expect(card(f).edges.slice(1)).toEqual(['r4 self -> else [!eval(i.cond)]']);
+        // On guarded.pas, which has no else, no program: the compiler stops at the case.
+        expect(views(text, 'guarded.pas')).toBeNull();
+    });
+
+    it('a required slot and a metamodel with no bounds stay as today: no choice, the arm alone', () => {
+        const req = ifCard(rulesWith('case i.then of Stmt s: initial(s) ; else: final(i)'));
+        expect(req.nodes.some(n => n.kind === 'choice')).toBe(false);
+        expect(card(req).edges.slice(1)).toEqual(['r4 self -> then [!eval(i.cond)]']);
+        const strip = <T extends { lower?: number; upper?: number }>(x: T): T => { const { lower: _l, upper: _u, ...rest } = x; return rest as T; };
+        const bare = { ...mm, classes: mm.classes.map(c => ({ ...c, attributes: c.attributes?.map(strip), references: c.references?.map(strip) })) };
+        const f = ifCard(RULES, bare);
+        expect(f.nodes.some(n => n.kind === 'choice')).toBe(false);
+        expect(card(f).edges.slice(1)).toEqual(['r4 self -> else [!eval(i.cond)]']);
+    });
+
+    it('R-OPS-22: on the six programs, with and without else, each form composes as its Model view, and as the fragment where it says the same', () => {
+        // The first two say what the fragment does; the third sends a null else to then, a semantics of its own.
+        const forms: [string, boolean][] = [
+            [RULES, true],
+            [rulesWith('case i of If j: case j.else of Stmt s: initial(s) ; else: final(j)'), true],
+            [rulesWith('case i.else of Stmt s: initial(s) ; else: case i.then of Stmt t: initial(t) ; else: final(i)'), false],
+        ];
+        const withElse = PROGRAMS.filter(p => objectsOf(p).some(o => o.cls === 'If' && o.slots.else !== undefined));
+        const without = PROGRAMS.filter(p => objectsOf(p).some(o => o.cls === 'If' && o.slots.else === undefined));
+        expect(withElse.length).toBeGreaterThan(0);
+        expect(without.length).toBeGreaterThan(0);
+        const agree: string[] = [];
+        for (const p of PROGRAMS) {
+            const frag = views(SEMANTICS, p)!;
+            // Where the fragment form composes as its Model view each rules form must too. Not on a program with a For,
+            // which differs before this change (goldbach.pas: rule 10 of the For leaves s_t23 composed, null in the graph).
+            const same = JSON.stringify(frag.composed) === JSON.stringify(frag.graph);
+            if (same) agree.push(p);
+            for (const [text, asFragment] of forms) {
+                const v = views(text, p)!;
+                if (asFragment) expect([p, v.composed]).toEqual([p, frag.composed]);
+                else if (withElse.includes(p)) expect([p, v.composed]).not.toEqual([p, frag.composed]);
+                if (same) expect([p, v.composed]).toEqual([p, v.graph]);
+            }
+        }
+        // edge.pas and goldbach.pas hold a For, whose composition differs from the graph before this change.
+        expect(agree).toEqual(['nearest.pas', 'guarded.pas', 'divzero.pas', 'overflow.pas']);
+    }, 120_000);
+});
