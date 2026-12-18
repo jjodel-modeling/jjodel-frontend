@@ -34,6 +34,9 @@
  *    kept only when its defects (crossings and overlaps, lines through nodes, label collisions, arcs over 4 bends)
  *    are fewer, or equal while the top-to-bottom card passes `maxWidth` and the other is narrower. The class of the
  *    fragment plays no part.
+ * 8. Budget (`FragRouteOptions.budget`, default `FRAG_ROUTE_BUDGET`): each orientation may take so many A* states.
+ *    Spent, the searches that only improve the drawing (other assignments, more fitting rounds, the second pass, other
+ *    side pairs) stop and the best drawing so far is kept. Counted, never timed, so the output stays deterministic.
  */
 
 export type FragRouteKind = 'initial' | 'action' | 'part' | 'connector' | 'final' | 'ghost';
@@ -75,6 +78,12 @@ export interface FragRouteOptions {
   readonly maxWidth?: number;
   /** `auto` (default) applies the orientation rule; the others force one. */
   readonly orientation?: 'auto' | FragRouteOrientation;
+  /**
+   * Work units an orientation may spend (default `FRAG_ROUTE_BUDGET`): one unit is one state the A* search takes. When
+   * it runs out the searches that only improve the drawing stop, and the best drawing found so far is kept. Counted,
+   * never timed: same input, same output.
+   */
+  readonly budget?: number;
 }
 
 export interface FragBox { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -693,7 +702,7 @@ function routeOrder(g: Graph): number[] {
   });
 }
 
-function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick): Routed[] {
+function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick, work: Work): Routed[] {
   const { X, Y, nx, ny, xi, yi } = grid;
   const routed: Seg[] = [];
   const box: number[] = []; // per routed segment: min x, max x, min y, max y
@@ -769,6 +778,7 @@ function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick): Routed[] {
       if (id < 0) return build(termFrom[-id - 2], goals[-id - 2].p);
       if (closed[id]) continue;
       closed[id] = 1;
+      work.left--;
       const d = (id % 4) as Dir; const pt = (id - d) / 4; const i = Math.floor(pt / ny); const j = pt % ny;
       const gc = gBest[id];
       const gl = goalAt.get(pt);
@@ -870,7 +880,7 @@ function conflicts(g: Graph, routes: Routed[], arcs?: Set<number>): number[] {
   return [bad, bends];
 }
 
-function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoint[][] {
+function route(g: Graph, orient: FragRouteOrientation, placed: Placed, work: Work): FragPoint[][] {
   const { boxes } = placed;
   const lanes = 2 + g.back.filter((b) => b).length;
   const mids = boxes.map((b, i) => SIDES.map((s) => makePort(i, b, s, 0, placed.stub[s])));
@@ -884,12 +894,13 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
       starts: mids[s].map((p) => ({ p, cost: cost(p, back ? 'back' : 'out', false, used, true) })),
       goals: mids[t].map((p) => ({ p, cost: cost(p, back ? 'back' : 'in', finalT, used, !mergesInto(g.nodes[t].kind)) })),
     };
-  });
+  }, work);
 
   let best = first; let bestScore = conflicts(g, first);
   const tried = new Set<string>();
   const spread = (base: Routed[]) => {
     for (const policy of [0, 1] as const) {
+      if (work.left <= 0) return; // out of budget: the best routes so far stand
       const fixed = sharePorts(g, placed, base, policy);
       const sig = fixed.map((f) => (f ? `${f.sp.key}>${f.gp.key}` : '-')).join('|');
       if (tried.has(sig)) continue;
@@ -898,7 +909,7 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
       const second = routePass(g, placed, grid2, (a) => {
         const f = fixed[a];
         return f ? { starts: [{ p: f.sp, cost: APPROACH }], goals: [{ p: f.gp, cost: APPROACH }] } : { starts: [], goals: [] };
-      });
+      }, work);
       // An arc the second pass cannot route keeps the first pass's way.
       second.forEach((r, a) => { if (!r.sp) second[a] = first[a]; });
       const sc = conflicts(g, second);
@@ -927,7 +938,7 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
         .filter(([ss, gs]) => !(ss === r.sp!.side && gs === r.gp!.side) && sc[ss] < 200 && gc[gs] < 200)
         .sort((p, q) => sc[p[0]] + gc[p[1]] - sc[q[0]] - gc[q[1]]);
       for (const [ss, gs] of pairs) {
-        if (bestScore[0] === 0 && best[a].pts.length - 2 <= 2) break;
+        if ((bestScore[0] === 0 && best[a].pts.length - 2 <= 2) || work.left <= 0) break;
         const sp = makePort(s0, boxes[s0], ss, 0, placed.stub[ss]); const gp = makePort(t0, boxes[t0], gs, 0, placed.stub[gs]);
         spread(first.map((x, k) => (k === a ? { pts: [], sp, gp } : x)));
       }
@@ -1032,14 +1043,24 @@ function placeLabels(g: Graph, orient: FragRouteOrientation, placed: Placed, rou
 // ---------------------------------------------------------------------------------------------------------------
 // Assembly
 
-interface Resolved { measure: (t: string) => number; lh: number; maxLabelWidth: number; maxWidth: number }
+interface Resolved { measure: (t: string) => number; lh: number; maxLabelWidth: number; maxWidth: number; budget: number; work: Work }
+
+/** The work left to an orientation: A* states it may still take. */
+interface Work { left: number }
+
+/**
+ * The default budget of an orientation, in A* states. Every written card of the repo (Pascal-0, the fragments forms of
+ * the tiny family) takes far less and is routed as with no budget; the derived cards of the rules form that took
+ * seconds stop their searches for a better drawing here (P-2026-12-18-2335).
+ */
+export const FRAG_ROUTE_BUDGET = 200_000;
 
 interface Once { result: FragRouteResult; failed: number; next: Gaps }
 
 function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], gaps: Gaps, o: Resolved,
   texts: Array<LabelText | null>): Once {
   const placed = place(g, orient, sides, gaps, o.measure, o.lh);
-  const routes = route(g, orient, placed);
+  const routes = route(g, orient, placed, o.work);
   const { labels, failed, colNeed } = placeLabels(g, orient, placed, routes, texts, o.measure, o.lh, gaps);
   const vertical = orient === 'vertical';
 
@@ -1117,6 +1138,7 @@ function fit(g: Graph, orient: FragRouteOrientation, sides: number[], o: Resolve
   let grow = 0;
   let r = layoutOnce(g, orient, sides, gaps, o, texts);
   for (let k = 0; k < FIT_STEPS + GROW_STEPS; k++) {
+    if (o.work.left <= 0) break; // out of budget: the last layout stands
     let next = r.next;
     if (r.failed && grow < GROW_STEPS) {
       grow++;
@@ -1160,7 +1182,9 @@ function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Arra
     assignments.push(Array.from({ length: k }, () => -1));
   }
   let best: { r: FragRouteResult; s: number[] } | null = null;
+  o.work.left = o.budget;
   for (const sides of assignments) {
+    if (best && o.work.left <= 0) break; // out of budget: the best assignment so far stands
     const r = fit(g, orient, sides, o, texts);
     const s = score(r, o.maxWidth);
     if (!best || lexLess(s, best.s)) best = { r, s };
@@ -1175,6 +1199,8 @@ export function opsemFragRoute(input: FragRouteInput, options: FragRouteOptions 
     lh: options.lineHeight ?? 16,
     maxLabelWidth: options.maxLabelWidth ?? 240,
     maxWidth: options.maxWidth ?? 900,
+    budget: options.budget ?? FRAG_ROUTE_BUDGET,
+    work: { left: 0 },
   };
   const { nodes, arcs } = canon(input);
   const g = analyse(nodes, arcs);

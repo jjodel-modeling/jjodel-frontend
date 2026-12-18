@@ -158,6 +158,27 @@ describe('opsemFragDrawing: the tiny family', () => {
     });
 });
 
+describe('opsemFragDrawRoute: the work budget (P-2026-12-18-2335)', () => {
+    // Every written card (Pascal-0 and the fragments forms of the tiny family) is routed as with no budget at all.
+    const WRITTEN: ReadonlyArray<[string, string, string]> = [['pascal0', 'pascal0.ebnf', 'pascal0.frag.opsem'], ...TEXTS.filter(t => t[2].includes('.frag.'))];
+    for (const [dir, ebnf, opsem] of WRITTEN) {
+        it(`${opsem}: every card keeps the routes it has with no budget`, () => {
+            const { mm, text, frags } = cards(dir, ebnf, opsem);
+            for (const f of frags) {
+                const d = opsemFragDrawing(f, { mm, text });
+                expect(route(d), `${opsem} ${f.cls}`).toEqual(opsemFragDrawRoute(d, { measure: labelMeasure, budget: Infinity }));
+            }
+        });
+    }
+
+    it('the cards the budget stops, the derived ones of the rules form, still have no node on a node', () => {
+        for (const [dir, ebnf, opsem] of TEXTS.filter(t => !t[2].includes('.frag.'))) {
+            const { mm, text, frags } = cards(dir, ebnf, opsem);
+            for (const f of frags) expect(opsemFragDrawQuality(route(opsemFragDrawing(f, { mm, text }))).nodeOverlaps, `${opsem} ${f.cls}`).toBe(0);
+        }
+    });
+});
+
 describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () => {
     const { mm, text } = cards('pascal0', 'pascal0.ebnf', 'pascal0.frag.opsem');
     const g = opsemFragmentsForView(text, mm);
