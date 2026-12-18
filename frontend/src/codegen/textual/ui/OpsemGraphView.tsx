@@ -27,7 +27,7 @@ import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, eyeSize, opsemArcHead, fra
 import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
-import { opsemBandRules, opsemBandSupers } from './opsemFragBand';
+import { opsemBandRules, opsemBandSupers, opsemBandVariables } from './opsemFragBand';
 import { opsemFragDrawing, opsemFragDrawRoute, opsemFragPolyline } from './opsemFragDraw';
 import type { FragDrawArc } from './opsemFragDraw';
 import type { OpsemBandRule, OpsemBandSource } from './opsemFragBand';
@@ -523,7 +523,14 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
             {!f.frame && supers.length > 0 && <span className="opsem-frag__extends">{`extends ${supers.join(', ')}`}</span>}
         </header>
     );
-    const bandLine = band ? <FragmentBand rule={band} /> : null;
+    // P-2026-12-18-1555: the semantic variables of the class on the right of the band, from its `state` declarations.
+    const vars = mm ? opsemBandVariables(spec, mm, f.cls, f.binder) : null;
+    const bandLine = band || vars ? (
+        <div className="opsem-frag__band-row">
+            {band ? <FragmentBand rule={band} /> : null}
+            {vars && <span className="opsem-frag__vars">{`${vars.word} `}<span className="opsem-frag__vars-names">{vars.names.join(', ')}</span></span>}
+        </div>
+    ) : null;
 
     // A written fragment this slice does not read (named exits, computed targets): its name and one line, no graph.
     if (f.unsupported?.length) {
