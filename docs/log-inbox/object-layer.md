@@ -999,3 +999,21 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: passed, chat C-2026-12-16-1112, unattended: the chat read the diff and the crop jjsem_optional_slot_choice.png (one label, null); probe 23 checks green; no new red
 **Notes**: Rollback tag `pre-jjsem-optional-slot` on `e7d62ca87` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-17-1421/result.json`.
 **Prompt document name**: 2026-12-17 14:21
+
+## 2026-12-18 — feat: the rules form draws the else of an optional slot (P-2026-12-18-0815)
+**Prompt**: `claude_2026-12-18_0815_prompt_jjsem_else_drawn.md`, single phase on discovery P-2026-12-17-2347 F8: `case i.else of Stmt s: initial(s) ; else: final(i)` drew the arm only; on a 0..1 slot (R-OPS-69) the evaluator of `opsemFragments.ts` now gives present and null, drawn through the choice of R-OPS-70.
+**Files touched**: `87a5fec05`: `opsemFragments.ts`, `opsemOptionalSlot.test.ts`, new `scripts/probe/jjsem-else-drawn-probe.ts`, crops `jjsem_else_drawn_before.png`, `jjsem_else_drawn_after.png`; docs commit: `docs/decisions.md` R-OPS-82, the prompt's `Status:`, this inbox.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-16 22:02
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: yes. Eight files with the docs (RC-11), listed above. The probe file was not named. In `opsemFragments.ts`, beyond 364-365, the generated `initial` of a sub-position read as that position, needed by acceptance 1 (R-OPS-82).
+**Layer Impact Report**: not-required
+**Smoke visivo**: non applicabile
+**Notes**: Cards: 63 of 64 byte-identical over the ten texts of tiny, tiny2..4 and Pascal-0; only the rules-form If changes (ghosts initial(i.then), initial(i.else) became then, else and final via the choice). Mutants red then reverted: null side dropped, optional on a required slot (3 red each). Probe ALL GREEN both runs. Gates: typecheck 0, build 0, check:scripts 0; 5 known reds of requiredRepeats; lowerBound timed out under load, 14/14 alone.
+**Prompt document name**: 2026-12-18 08:15
+
+## 2026-12-18 — ticket: For composes differently from the Model view on Pascal-0
+**Ticket**: on `edge.pas` and `goldbach.pas` the fragment form `pascal0.frag.opsem` composes For's rule 10 as `s_t23 → done` (goldbach) where `opsemGraph` gives `null → done`; R-OPS-22 holds on the other four programs. Measured on the trunk file, before P-2026-12-18-0815; pinned in `opsemOptionalSlot.test.ts` (R-OPS-22 test, list of the agreeing programs).
+**Priority**: medium
+**Found in**: P-2026-12-18-0815
