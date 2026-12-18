@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-0815
 Chat: C-2026-12-16-1112
-Status: eseguito 2026-12-18 · lane object-layer · 87a5fec05 · verifica visiva non applicabile (probe crops before and after, read by the lane; Alfonso not yet)
+Status: eseguito 2026-12-18 · lane object-layer · 74f0b9e34 · verifica visiva non applicabile (probe crops before and after, read by the lane; Alfonso not yet)
 Lane: full (single phase: the cause is known, discovery P-2026-12-17-2347 finding F8)
 Front: object-layer
 Depends: P-2026-12-17-2347 (slice B0)
