@@ -1043,3 +1043,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Ticket**: on `edge.pas` and `goldbach.pas` the fragment form `pascal0.frag.opsem` composes For's rule 10 as `s_t23 → done` (goldbach) where `opsemGraph` gives `null → done`; R-OPS-22 holds on the other four programs. Measured on the trunk file, before P-2026-12-18-0815; pinned in `opsemOptionalSlot.test.ts` (R-OPS-22 test, list of the agreeing programs).
 **Priority**: medium
 **Found in**: P-2026-12-18-0815
+
+## 2026-12-18 — merge: jjsem-else-drawn into alfonso-frontend-jjtl (P-2026-12-18-0839)
+**Prompt**: `claude_2026-12-18_0839_prompt_merge_jjsem-else-drawn.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-else-drawn` at `a7e8344bd` into `alfonso-frontend-jjtl`, merge base `2537bf4c9`, 5 commits on the branch side.
+**Files touched**: merge `c126665d8`: 8 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_else_drawn_after.png`, `docs/discovery/crops/jjsem_else_drawn_before.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-18_0815_prompt_jjsem_else_drawn.md`, `frontend/scripts/probe/jjsem-else-drawn-probe.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemOptionalSlot.test.ts`, `frontend/src/model/opsem/opsemFragments.ts`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `c126665d8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19069 tests in 764 files, scope full, 0 red at import, hooks 1150; 7 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crop jjsem_else_drawn_after.png read by the chat: If in rules form, connected, the null way reaches the final
+**Notes**: Rollback tag `pre-jjsem-else-drawn` on `fca5089f4` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-0839/result.json`.
+**Prompt document name**: 2026-12-18 08:39
