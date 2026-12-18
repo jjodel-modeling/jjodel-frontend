@@ -1188,3 +1188,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — crops read by the agent: If, While, Repeat in the shapes of main.html (final beside the test, way back W to W, guards centred over their line); For top to bottom with test, body, connector on the axis; stress clean, fan-out 8 with 4 crossings reported
 **Notes**: Mutations: shareOffsets all at the middle, 2 red; guard 4 px higher, 12 red; both reverted. Times, min of 5 runs at load average 50 to 116: repo fragments at most 33 ms (tiny4 For), fan-out 8 570 ms. tiny4 For now top to bottom (290x510) through a side-pair search on fragments up to 12 arcs. Measures in R-OPS-90/91.
 **Prompt document name**: 2026-12-18 13:52
+
+## 2026-12-18 — feat: JjSem Fragments view, the new drawing (P-2026-12-18-1555)
+**Prompt**: `claude_2026-12-18_1555_prompt_jjsem_fragment_drawing.md`: the cards of the Fragments view drawn as `main.html` / `notation.html` on the router, editable as today; `opsemPatch.ts` extended for guards and effects out of a part. Unattended, four sessions (discovery, then context ceilings, handoffs at `b62cd478d` and `f8c97ba3c`).
+**Files touched**: `b62cd478d`: `opsemFragDraw.ts` and its test; `7182c20af`: `OpsemGraphView.tsx`/`.scss`; `f482867f1`: `opsemFragLayout.ts` and its tests; `f8c97ba3c`: `src/model/opsem/opsemPatch.ts` and its test, `opsemFragLayout.ts`, `opsemPartExitViews.test.ts`; `cf2e5faad`: `opsemFragLayout.ts` (wire-guard box), `opsemFragDraw.test.ts`; `d79ed6741`: `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts`, crops `docs/discovery/crops/jjsem_fragment_drawing_{pascal0,if,for_connector,tiny4,rules}.png`; `1b0f0512d`: the view's dead imports; closing commit: `docs/decisions.md` (R-OPS-92..94), the prompt's Status, this inbox. All under `frontend/src/codegen/textual/ui/` unless named.
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-12-18 15:55
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual` + `src/model/opsem` 81 files, 2468 passed, 5 failed (the known `requiredRepeats` reds); typecheck exit 0; build exit 0; check:scripts exit 0. `opsemCompose` untouched. Old-shape tests rewritten, none dropped (list in the closing report).
+**Out-of-scope changes**: no. `opsemPatch.ts` is the one `src/model/opsem` file the prompt allows.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe ALL GREEN on port 3745 (Pascal-0 by clicks: edit test, guarded arc out of the For connector, guard edit, Fallback of If, undo each; tiny4 fragments; rules form read-only); crops read by the agent
+**Notes**: Partial: `fragmentLayout` is drawn by no view but stays, `// TODO: cleanup`, while 26 shape tests call it. Wire final from a connector now asks for the guard (an unguarded arc beside guarded ones is `fragment-unguarded`). The rules-form crop draws the same cards as the fragments crop: open. Mutations red then reverted: null arc of `??` (3), connector unselectable (1), guard on the wrong arc (10).
+**Prompt document name**: 2026-12-18 15:55

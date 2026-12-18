@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-1555
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · 1b0f0512d · verifica visiva non applicabile (probe ALL GREEN, crops jjsem_fragment_drawing_*.png read by the lane; Alfonso not yet) · open: fragmentLayout kept, TODO: cleanup (26 shape tests still call it); the rules-form crop draws the same cards as the fragments crop
 Lane: full (single phase: discovery P-2026-12-17-2347, slice B1)
 Front: object-layer
 Depends: R-OPS-73..78, P-2026-12-17-2347 (sections 6 to 8), P-2026-12-18-1351 (band), P-2026-12-18-1352 (router)
