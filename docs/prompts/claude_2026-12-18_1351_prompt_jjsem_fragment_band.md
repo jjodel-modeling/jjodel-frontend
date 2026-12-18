@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-1351
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · aa3b1662b · verifica visiva non applicabile (probe crops jjsem_fragment_band_view.png and _wrapped.png, read by the lane; Alfonso not yet)
 Lane: full (single phase: discovery P-2026-12-17-2347, slice B3)
 Front: object-layer
 Depends: R-OPS-78, P-2026-12-17-2347 (section 9)
