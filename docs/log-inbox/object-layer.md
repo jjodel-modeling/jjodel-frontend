@@ -1071,3 +1071,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Prompt document name**: 2026-12-17 23:46
 
 **Ticket** (open point, handed to slice B1 of P-2026-12-17-2347, R-OPS-73; Alfonso's GO option B): the Fragments view still draws the Compound's self node `c`, isolated, no arc touching it (`opsemFragments.ts:605` adds `self` to every non-frame fragment). The entry into the list is drawn right; crop `docs/discovery/crops/jjsem_compound_card.png`. The node goes with the new drawing.
+
+## 2026-12-18 — merge: jjsem-compound-list into alfonso-frontend-jjtl (P-2026-12-18-0902)
+**Prompt**: `claude_2026-12-18_0902_prompt_merge_jjsem-compound-list.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-compound-list` at `9e682e25a` into `alfonso-frontend-jjtl`, merge base `da1c80074`, 5 commits on the branch side.
+**Files touched**: merge `c4ff051d8`: 11 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_compound_card.png`, `docs/discovery/crops/jjsem_compound_fragments.png`, `docs/discovery/crops/jjsem_compound_run_end.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-17_2346_prompt_jjsem_compound_list.md`, `frontend/scripts/probe/fixtures/Pascal-0.jjodel`, `frontend/src/model/opsem/__tests__/fixtures/pascal0/pascal0.frag.opsem`, and 3 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: unknown. Gates on `c4ff051d8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19076 tests in 764 files, scope full, 0 red at import, hooks 1150; 11 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; new red: src/codegen/textual/ui/__tests__/opsemOptionalSlot.test.ts; rerun at load 7.1 after 481 s waiting for the load, 58.36/146.2 during the after-suite, under the tree lock and the suite slot: src/codegen/textual/ui/__tests__/opsemOptionalSlot.test.ts still red alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crops jjsem_compound_card and run_end read by the chat: Goldbach ends at step 710, no warnings; the isolated node c is a known point for the new drawing
+**Notes**: Blocked (red: vitest), resolved: 2026-12-18 09:29 · chat C-2026-12-16-1112 · the one new red, opsemOptionalSlot.test.ts (P-2026-12-18-0815), expected the rule numbers r3 and r4 of If; Compound has no rule after R-OPS-77, so they are r2 and r3. Test updated in the next commit, 42 of 42 green with pascal0.test.ts. Rollback tag `pre-jjsem-compound-list` on `d7c7dd41d` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-0902/resul...
+**Prompt document name**: 2026-12-18 09:02
