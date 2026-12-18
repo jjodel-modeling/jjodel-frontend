@@ -276,11 +276,11 @@ attr final(If i . else s) = final(i)
         expect(rules.written ?? false).toBe(false);
         expect(card(rules)).toEqual(card(ifCard(SEMANTICS)));
         expect(card(rules).edges).toEqual([
-            'r3 self -> then [eval(i.cond)]',
-            'r4 self -> else [!eval(i.cond)] else present via choice',
-            'r4 self -> final [!eval(i.cond)] else null via choice',
+            'r2 self -> then [eval(i.cond)]',
+            'r3 self -> else [!eval(i.cond)] else present via choice',
+            'r3 self -> final [!eval(i.cond)] else null via choice',
         ]);
-        // One choice node, labelled as the fragment's, and the two arcs of rule 4 go through it.
+        // One choice node, labelled as the fragment's, and the two arcs of rule 3 go through it.
         const choice = rules.nodes.filter(n => n.kind === 'choice');
         expect(choice.map(n => n.label)).toEqual(['i.else ?']);
         expect(rules.edges.filter(e => e.alt?.choice === choice[0].key)).toHaveLength(2);
@@ -292,8 +292,8 @@ attr final(If i . else s) = final(i)
     it('a nested case: in the else of the outer one, and the optional slot under an outer case on i', () => {
         const inElse = ifCard(rulesWith('case i.else of Stmt s: initial(s) ; else: case i.then of Stmt t: initial(t) ; else: final(i)'));
         expect(card(inElse).edges.slice(1)).toEqual([
-            'r4 self -> else [!eval(i.cond)] else present via choice',
-            'r4 self -> then [!eval(i.cond)] else null via choice',
+            'r3 self -> else [!eval(i.cond)] else present via choice',
+            'r3 self -> then [!eval(i.cond)] else null via choice',
         ]);
         const under = ifCard(rulesWith('case i of If j: case j.else of Stmt s: initial(s) ; else: final(j)'));
         expect(card(under).edges.slice(1)).toEqual(card(ifCard(RULES)).edges.slice(1));
@@ -306,7 +306,7 @@ attr final(If i . else s) = final(i)
         const text = rulesWith('case i.else of Stmt s: initial(s)');
         const f = ifCard(text);
         expect(f.nodes.some(n => n.kind === 'choice')).toBe(false);
-        expect(card(f).edges.slice(1)).toEqual(['r4 self -> else [!eval(i.cond)]']);
+        expect(card(f).edges.slice(1)).toEqual(['r3 self -> else [!eval(i.cond)]']);
         // On guarded.pas, which has no else, no program: the compiler stops at the case.
         expect(views(text, 'guarded.pas')).toBeNull();
     });
@@ -314,12 +314,12 @@ attr final(If i . else s) = final(i)
     it('a required slot and a metamodel with no bounds stay as today: no choice, the arm alone', () => {
         const req = ifCard(rulesWith('case i.then of Stmt s: initial(s) ; else: final(i)'));
         expect(req.nodes.some(n => n.kind === 'choice')).toBe(false);
-        expect(card(req).edges.slice(1)).toEqual(['r4 self -> then [!eval(i.cond)]']);
+        expect(card(req).edges.slice(1)).toEqual(['r3 self -> then [!eval(i.cond)]']);
         const strip = <T extends { lower?: number; upper?: number }>(x: T): T => { const { lower: _l, upper: _u, ...rest } = x; return rest as T; };
         const bare = { ...mm, classes: mm.classes.map(c => ({ ...c, attributes: c.attributes?.map(strip), references: c.references?.map(strip) })) };
         const f = ifCard(RULES, bare);
         expect(f.nodes.some(n => n.kind === 'choice')).toBe(false);
-        expect(card(f).edges.slice(1)).toEqual(['r4 self -> else [!eval(i.cond)]']);
+        expect(card(f).edges.slice(1)).toEqual(['r3 self -> else [!eval(i.cond)]']);
     });
 
     it('R-OPS-22: on the six programs, with and without else, each form composes as its Model view, and as the fragment where it says the same', () => {
