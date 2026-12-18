@@ -123,6 +123,8 @@ const DRAWN = (cls: string) => String.raw`(() => { const c = ${CARD(cls)}; if (!
 }; })()`;
 const BAR = `document.querySelector('.opsem-frags__bar')`;
 const VIEW = `document.querySelector('.opsem-frags')`;
+/** P-2026-12-18-2335: the view cut at the bottom of its lowest card (at most its own bottom), so a crop has no empty lower half. */
+const VIEW_CARDS = String.raw`(() => { const v = ${VIEW}; if (!v) return null; const r = v.getBoundingClientRect(); const bottom = Math.min(r.bottom, Math.max(r.top + 1, ...[...v.querySelectorAll('article.opsem-frag')].map((c) => c.getBoundingClientRect().bottom))); return { getBoundingClientRect: () => ({ x: r.x, y: r.y, width: r.width, height: bottom - r.y }) }; })()`;
 const sameAs = (t: string) => `(async () => (${JSON.stringify(t)}) === (${SEM_ED})?.getModel().getValue())()`;
 
 async function setup(name: string, ebnf: string, sem: string): Promise<boolean> {
@@ -251,7 +253,7 @@ async function pascal(): Promise<void> {
     check('Compound: no white node', !JSON.stringify(drawn.Compound).includes('"self='), drawn.Compound);
     check('no pill, no first/element/following/last place on Pascal-0', !/test:\d|place:/.test(JSON.stringify(drawn)), '');
     await page.evaluate(`window.scrollTo(0, 0)`);
-    await crop(page, 'jjsem_fragment_drawing_pascal0.png', VIEW);
+    await crop(page, 'jjsem_fragment_drawing_pascal0.png', VIEW_CARDS);
     await page.evaluate(`${CARD('If')}?.scrollIntoView({ block: 'center' })`);
     await wait(page, 400);
     await crop(page, 'jjsem_fragment_drawing_if.png', CARD('If'));
@@ -323,7 +325,7 @@ async function tiny4(): Promise<void> {
     const ok = await poll<boolean>(page, `document.querySelectorAll('article.opsem-frag svg').length > 3`, 30000);
     check('tiny4: the fragment cards are drawn', !!ok, '');
     await page.evaluate(`window.scrollTo(0, 0)`);
-    await crop(page, 'jjsem_fragment_drawing_tiny4.png', VIEW);
+    await crop(page, 'jjsem_fragment_drawing_tiny4.png', VIEW_CARDS);
     // The rules form: the cards derived from the rules.
     path('rules form', 'ui: the editor text replaced (as a paste) by tiny4.opsem');
     const pasted = await setEditor(page, SEM_EDITOR, RULES4, true);
@@ -341,8 +343,14 @@ async function tiny4(): Promise<void> {
     const ro = await poll<string>(page, `document.querySelector('.opsem-frags__bar-text--readonly')?.textContent || null`, 5000);
     check('the rules form draws its cards, read-only', !!derived && !!ro, { svgs: derived, bar: ro });
     await clear();
+    // P-2026-12-18-2335 (the derived cards carry the label `Fragment of`): the derived If ends in one final; break and continue are named exits with their name.
+    const ends = await poll<any>(page, String.raw`(() => { const c = document.querySelector('${cardSel('If')}'); if (!c) return null; const named = [...c.querySelectorAll('g[data-exit]')].map((g) => g.getAttribute('data-exit')).sort(); const finals = c.querySelectorAll('g[data-node^="exit:"]:not([data-exit])').length; return named.length ? { named, finals } : null; })()`, 15000);
+    check('the derived If: one final, break and continue named', JSON.stringify(ends) === JSON.stringify({ named: ['break', 'continue'], finals: 1 }), ends);
     await page.evaluate(`window.scrollTo(0, 0)`);
-    await crop(page, 'jjsem_fragment_drawing_rules.png', VIEW);
+    await crop(page, 'jjsem_fragment_drawing_rules.png', VIEW_CARDS);
+    await page.evaluate(`document.querySelector('${cardSel('If')}')?.scrollIntoView({ block: 'center' })`);
+    await wait(page, 400);
+    await crop(page, 'jjsem_fragment_drawing_rules_if.png', `document.querySelector('${cardSel('If')}')`);
 }
 
 try {
