@@ -167,7 +167,8 @@ export interface OpsemFragBranch {
 /**
  * An item of a fragment. An arc: `guardSpan` covers the brackets, `effectsSpan` runs from `/` to the last effect, `span`
  * from the source to the last token before an optional `;`. A test: `x -> test e { true -> ... false -> ... }`, `span`
- * to its `}`.
+ * to its `}`. An arc from `final(x.f)` may carry a guard and effects (P-2026-12-18-0816, R-OPS-75); the guard `[else]`
+ * is the name `OPSEM_ELSE` (`opsemIsElse`), on an arc from the binder or from `final(x.f)`.
  */
 export type OpsemFragItem =
     | {
@@ -198,3 +199,12 @@ export const OPSEM_KEYWORDS: readonly string[] = [
  * both, and since the Monaco slice S7 (P-2026-12-12-1410) the editor colours both (`opsemMonaco.ts` reads the two lists).
  */
 export const OPSEM_FRAGMENT_KEYWORDS: readonly string[] = ['fragment', 'raises', 'test', 'initial', 'final'];
+
+/**
+ * The guard `[else]` of a fragment arc (P-2026-12-18-0816, R-OPS-75): the parser reads it as a name that no expression
+ * can be, since `else` is a keyword; the desugarer expands it to the negation of the other guards of the same source.
+ */
+export const OPSEM_ELSE = 'else';
+
+/** Whether `e` is the guard `[else]` of a fragment arc. */
+export const opsemIsElse = (e: OpsemExpr): boolean => e.k === 'name' && e.name === OPSEM_ELSE;

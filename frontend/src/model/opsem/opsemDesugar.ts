@@ -29,7 +29,7 @@ import { exprKey } from './opsemCheck';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
-import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS } from './opsemTypes';
+import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS, opsemIsElse } from './opsemTypes';
 import type {
     OpsemArm, OpsemDecl, OpsemDiagnostic, OpsemEffect, OpsemExpr, OpsemFragItem, OpsemFragSlot, OpsemFragTarget, OpsemLoc,
     OpsemSpan, OpsemSpec,
@@ -95,6 +95,14 @@ export const opsemArmKey = (attr: string, block: boolean, cls: string, slot?: st
 
 /** The attribute names the desugarer generates (report §3.1); a hand-written equation of one of them collides. */
 export const OPSEM_GENERATED_ATTRS: readonly string[] = ['initial', 'final'];
+
+/**
+ * P-2026-12-18-0816 (R-OPS-75): the name the core calls, `after:f(x)`, for the position after the part `x.f` that an arc
+ * with a guard or effects leaves. No equation gives it: the compiler makes one `pc` value per object and slot. The colon
+ * keeps it out of reach of the author, as no name of the text has one.
+ */
+export const OPSEM_AFTER_PREFIX = 'after:';
+export const opsemAfterName = (feature: string): string => `${OPSEM_AFTER_PREFIX}${feature}`;
 
 /** Rewrite the fragments of `spec` into core declarations against the metamodel `mm`. */
 export function desugarOpsem(spec: OpsemSpec, mm: TextMetamodel): OpsemDesugarResult {
@@ -209,6 +217,8 @@ class Desugarer {
     private readonly armOrigin = new Map<string, OpsemFragOrigin>();
     /** Whether the metamodel states bounds on any feature, computed on first use. */
     private boundsStated: boolean | undefined;
+    /** The names `opsemAfterName(f)` the generated rules call, in the order met (P-2026-12-18-0816). */
+    private readonly after = new Set<string>();
 
     constructor(private readonly spec: OpsemSpec, private readonly fragments: readonly Fragment[], private readonly m: OpsemModel) {
         this.control = spec.decls.find(d => d.k === 'control')?.cls;
@@ -256,7 +266,8 @@ class Desugarer {
         // P-2026-12-16-1457: `x -> final` before any wiring calls a `final` that nobody declares yet. The missing
         // equation is the unwired slots' to say; with no such diagnostic the check keeps its `unknown-name`.
         const gap = this.out.some(d => d.code === 'fragment-unwired' || d.code === 'owner-unwired');
-        const pending = gap && !decls.some(d => d.k === 'attr' && d.name === 'final') ? ['final'] : [];
+        // P-2026-12-18-0816: the positions after a part are made by the compiler, so their names have no equation either.
+        const pending = [...(gap && !decls.some(d => d.k === 'attr' && d.name === 'final') ? ['final'] : []), ...this.after];
         return {
             spec: { decls }, diagnostics: this.out, origin: { rules, arms: this.armOrigin }, exits: this.exits,
             ...(pending.length > 0 ? { pending } : {}),
@@ -404,6 +415,11 @@ class Desugarer {
     private fragment(f: Fragment): OpsemDecl[] {
         const decls: OpsemDecl[] = [];
         const wired = new Set<string>();
+        // P-2026-12-18-0816 (R-OPS-75): the slots left by an arc with a guard or effects get the position after the part,
+        // made by the compiler; `[else]` is expanded against the other guards of its source.
+        const exitsPart = (i: OpsemFragItem): i is Extract<OpsemFragItem, { k: 'arc' }> & { source: { k: 'final' } } => i.k === 'arc' && i.source.k === 'final';
+        const afterSlots = new Set(f.items.filter(exitsPart).filter(i => i.guard || i.effects.length > 0).map(i => i.source.slot.feature));
+        const guards = this.elseGuards(f);
         /** Per exit name, the catches of this fragment: the slot, the target's core, the item. */
         const catches = new Map<string, { feature: string; body: OpsemExpr; item: OpsemFragItem; origin: OpsemFragOrigin }[]>();
         /** The wirings `final(x.f) -> T` of this fragment, in text order: generated once all are known (P-2026-12-12-1328). */
@@ -438,12 +454,36 @@ class Desugarer {
                     break;
                 }
                 case 'binder': {
-                    const r = this.step(f, item, item.target, item.guard, item.effects, item.guardSpan ?? item.source.span);
+                    if (guards.dropped.has(item)) break;
+                    const r = this.step(f, item, item.target, guards.of(item), item.effects, item.guardSpan ?? item.source.span);
                     if (r) { this.ruleOrigin.set(r, origin); decls.push(r); }
                     break;
                 }
                 case 'final': {
                     const slot = item.source.slot;
+                    if (afterSlots.has(slot.feature)) {
+                        // P-2026-12-18-0816: the slot's final is the position after it; each arc a rule out of that position.
+                        if (guards.dropped.has(item)) break;
+                        const many = this.slot(f, slot, item.at);
+                        if (many === undefined) break;
+                        // An arc dropped after an `[else]` error is no sibling: its error is the one to read.
+                        const sources = f.items.filter(exitsPart).filter(i => i.source.slot.feature === slot.feature && !guards.dropped.has(i));
+                        if (!item.guard && sources.length > 1) {
+                            this.report('fragment-unguarded', item.at, item.span,
+                                `final(${slot.binder}.${slot.feature}) has ${sources.length} arcs: each carries a guard, or '[else]'`);
+                            break;
+                        }
+                        const at = item.at;
+                        const after: OpsemExpr = { k: 'call', name: opsemAfterName(slot.feature), arg: { k: 'name', name: f.binder, at }, at };
+                        if (!wired.has(slot.feature)) {
+                            wired.add(slot.feature);
+                            this.after.add(opsemAfterName(slot.feature));
+                            wirings.push({ feature: slot.feature, many, body: after, item, origin });
+                        }
+                        const r = this.step(f, item, item.target, guards.of(item), item.effects, item.guardSpan ?? item.source.span, after);
+                        if (r) { this.ruleOrigin.set(r, origin); decls.push(r); }
+                        break;
+                    }
                     const many = this.slot(f, slot, item.at);
                     if (many === undefined) break;
                     if (wired.has(slot.feature)) { this.report('fragment-duplicate', item.at, item.span, `a second wiring of final(${slot.binder}.${slot.feature})`); break; }
@@ -645,19 +685,66 @@ class Desugarer {
         }
     }
 
-    /** `x -> T [g] / E`: `rule C x: pc = x & g -> pc := ⟦T⟧, E`, no `pc :=` when `T` is the binder. */
+    /**
+     * `x -> T [g] / E`: `rule C x: pc = x & g -> pc := ⟦T⟧, E`, no `pc :=` when `T` is the binder. With `from`
+     * (P-2026-12-18-0816), an arc `final(x.f) -> T [g] / E` out of the position after the part: `pc = from & g`, and
+     * `pc := ⟦T⟧` always, the binder included.
+     */
     private step(
         f: Fragment, item: OpsemFragItem, t: OpsemFragTarget, g: OpsemExpr | undefined,
-        effects: readonly OpsemEffect[], guardSpan: OpsemSpan,
+        effects: readonly OpsemEffect[], guardSpan: OpsemSpan, from?: OpsemExpr,
     ): RuleDecl | undefined {
         const at = item.at;
         const value = this.target(f, t, at);
         if (!value) return undefined;
-        const atPc: OpsemExpr = { k: 'binary', op: '=', left: { k: 'pc', at }, right: { k: 'name', name: f.binder, at }, at };
+        const atPc: OpsemExpr = { k: 'binary', op: '=', left: { k: 'pc', at }, right: from ?? { k: 'name', name: f.binder, at }, at };
         const guard: OpsemExpr = g ? { k: 'binary', op: '&', left: atPc, right: g, at } : atPc;
         const core: OpsemEffect[] = effects.map(e => (e.k === 'state' ? { k: 'state', target: e.target, name: e.name, value: e.value, at: e.at } : e));
-        const all: OpsemEffect[] = t.k === 'binder' ? core : [{ k: 'pc', value, at }, ...core];
+        const all: OpsemEffect[] = t.k === 'binder' && !from ? core : [{ k: 'pc', value, at }, ...core];
         return { k: 'rule', index: 0, cls: f.cls, binder: f.binder, guard, effects: all, at, span: item.span, guardSpan };
+    }
+
+    /**
+     * `[else]` of a fragment (P-2026-12-18-0816, R-OPS-75): per source, the binder or a `final(x.f)`, at most one, and
+     * only beside a guarded arc; it becomes `!(g1) & !(g2) & ...` of the other guards of its source. A source whose
+     * arcs are all guarded and that has no `[else]` gets the warning `fragment-no-else`: where no guard holds, the run
+     * stops there. `of` gives the guard of an arc, `[else]` expanded; `dropped` the arcs left out after an error.
+     */
+    private elseGuards(f: Fragment): { of: (i: OpsemFragItem) => OpsemExpr | undefined; dropped: ReadonlySet<OpsemFragItem> } {
+        type Arc = Extract<OpsemFragItem, { k: 'arc' }>;
+        const expanded = new Map<OpsemFragItem, OpsemExpr>();
+        const dropped = new Set<OpsemFragItem>();
+        const groups = new Map<string, Arc[]>();
+        for (const i of f.items) {
+            if (i.k !== 'arc') continue;
+            const key = i.source.k === 'binder' && i.source.name === f.binder ? f.binder
+                : i.source.k === 'final' && i.source.slot.binder === f.binder ? `final(${f.binder}.${i.source.slot.feature})` : undefined;
+            if (key !== undefined) groups.set(key, [...(groups.get(key) ?? []), i]);
+        }
+        const tested = f.items.some(i => i.k === 'test');
+        for (const [src, arcs] of groups) {
+            const elses = arcs.filter(a => a.guard && opsemIsElse(a.guard));
+            const guarded = arcs.filter(a => a.guard && !opsemIsElse(a.guard));
+            for (const a of elses.slice(1)) {
+                this.report('fragment-else-duplicate', a.at, a.guardSpan, `a second '[else]' from ${src}: at most one per source`);
+                dropped.add(a);
+            }
+            const e = elses[0];
+            if (e && guarded.length === 0) {
+                this.report('fragment-else-alone', e.at, e.guardSpan,
+                    `'[else]' from ${src} has no guarded arc beside it: it holds where no other guard of ${src} does, and there is none`);
+                dropped.add(e);
+            } else if (e) {
+                const at = e.guard!.at;
+                const not = (g: OpsemExpr): OpsemExpr => ({ k: 'unary', op: '!', arg: g, at });
+                expanded.set(e, guarded.map(a => not(a.guard!)).reduce((l, r) => ({ k: 'binary', op: '&', left: l, right: r, at })));
+            } else if (guarded.length > 0 && guarded.length === arcs.length && !(src === f.binder && tested)) {
+                const a = guarded[0];
+                this.report('fragment-no-else', a.at, a.span, `${src} has guarded arcs and no '[else]': where no guard holds, the run stops there`,
+                    'warning', `${src} -> ... [else]`);
+            }
+        }
+        return { of: i => (i.k === 'arc' ? expanded.get(i) ?? i.guard : undefined), dropped };
     }
 
     /** `x -> test e { true -> T1 / E1 ; false -> T2 / E2 }`: the `true` rule, then the `false` one on `!e`. */
