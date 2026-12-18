@@ -210,6 +210,8 @@ export interface FragmentLayout {
  * with the numeral and the branch from the test's pill into the effects' pill, then an unnumbered `link:effect:<i>` (kind
  * `rule`) to the target. `rule:<i>` stays the arc that is selected, addressed and edited.
  */
+// TODO: cleanup (P-2026-12-18-1555): no view draws this any more (opsemFragDraw + opsemFragRoute do); only the shape
+// tests of opsemFragLayout, opsemOptionalSlot and opsemPartExitViews call it (26 sites), to be rewritten on the drawing.
 export function fragmentLayout(f: OpsemFragment, textWidth: (text: string, write?: boolean) => number = t => t.length * CHAR_W): FragmentLayout {
     const kinds = new Map<string, FragDrawKind>(f.nodes.map(n => [n.key, n.kind]));
     const nodes: LayoutNode[] = f.nodes.map(n => {
