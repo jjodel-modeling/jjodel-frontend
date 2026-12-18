@@ -1123,3 +1123,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — crops read by the agent: the seven Pascal-0 cards clean beside main.html; For keeps top to bottom, its `true / ...` label left of a short segment; fan-out 8 turns left to right, its merges loop over the final
 **Notes**: Mutations: label collision check dropped, 11 red; obstacle avoidance dropped, 2 red; both reverted. Survivors: `endsInside` dropped and CROSS = 0 stay green, as the side search and the merge of arcs into one node already avoid crossings on every input. While's back arc enters `w` from below: going round on the left would cross w to final (R-OPS-90). Measures in R-OPS-90/87.
 **Prompt document name**: 2026-12-18 13:52
+
+## 2026-12-18 — feat: JjSem fragment router, the look of main.html (P-2026-12-18-1352, second round)
+**Prompt**: second round of `claude_2026-12-18_1352_prompt_jjsem_fragment_router.md`, asked by the chat after it read the crops: ports in the middle of a side or shared evenly, loop nodes on the axis with the exit beside, rank gaps no larger than the labels need, guards centred 8 px over their segment, the app's arrow heads in the script. Unattended, two sessions (context ceiling, handoff at `5fe299742`).
+**Files touched**: `ef8289b17`: `frontend/src/codegen/textual/ui/opsemFragRoute.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemFragRoute.test.ts`, `frontend/scripts/jjsem-fragment-router-render.ts`; `5c8723417`: `docs/decisions.md` (R-OPS-90, R-OPS-91 bodies), `docs/discovery/crops/jjsem_fragment_router_{if,while,block,compound,assign,repeat,for,stress}.png`, the prompt's Status; this inbox.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-18 13:52
+**Causa**: —
+**Regressions**: no. The view is untouched. Gates: `src/codegen/textual/ui` 5 files, 269 tests green; typecheck exit 0; build exit 0; check:scripts exit 0. One stress test rewritten to the stated rule: the ghost now continues the axis, its sibling final beside the test.
+**Out-of-scope changes**: yes: 14 files across three commits, all declared by the prompt's scope (3 code, 8 crops, decisions, prompt Status, inbox).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crops read by the agent: If, While, Repeat in the shapes of main.html (final beside the test, way back W to W, guards centred over their line); For top to bottom with test, body, connector on the axis; stress clean, fan-out 8 with 4 crossings reported
+**Notes**: Mutations: shareOffsets all at the middle, 2 red; guard 4 px higher, 12 red; both reverted. Times, min of 5 runs at load average 50 to 116: repo fragments at most 33 ms (tiny4 For), fan-out 8 570 ms. tiny4 For now top to bottom (290x510) through a side-pair search on fragments up to 12 arcs. Measures in R-OPS-90/91.
+**Prompt document name**: 2026-12-18 13:52
