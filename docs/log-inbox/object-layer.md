@@ -1110,3 +1110,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crop jjsem_part_exit_full.png read by the chat: the panel rests on for #1 after body, the For line marked, values shown
 **Notes**: Rollback tag `pre-jjsem-guarded-part-exit` on `c80034945` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-1106/result.json`.
 **Prompt document name**: 2026-12-18 11:06
+
+## 2026-12-18 — feat: JjSem fragments, orthogonal layout as a pure module (P-2026-12-18-1352)
+**Prompt**: `claude_2026-12-18_1352_prompt_jjsem_fragment_router.md`, slice B2 of P-2026-12-17-2347: the layout of the new fragment drawing as a pure module with tests, not wired to the view, a dev render script and crops beside `main.html`. Unattended, two sessions (context ceiling, handoff at `d2221aefa`).
+**Files touched**: `f3d75ea84`: `frontend/src/codegen/textual/ui/opsemFragRoute.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemFragRoute.fixtures.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemFragRoute.test.ts`, `frontend/scripts/jjsem-fragment-router-render.ts`; docs commit: `docs/decisions.md` (R-OPS-86, R-OPS-87), `docs/discovery/crops/jjsem_fragment_router_{if,while,block,compound,assign,repeat,for,stress}.png`, the prompt's Status, this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. The view is untouched (no import of the module in `src`). Gates: `src/codegen/textual/ui` 5 files, 263 tests green (69 new); typecheck exit 0; build exit 0; check:scripts PASS 204 files.
+**Out-of-scope changes**: yes: 13 files across two commits, all declared by the prompt (4 code, 8 crops, decisions; prompt Status and inbox apart).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crops read by the agent: the seven Pascal-0 cards clean beside main.html; For keeps top to bottom, its `true / ...` label left of a short segment; fan-out 8 turns left to right, its merges loop over the final
+**Notes**: Mutations: label collision check dropped, 11 red; obstacle avoidance dropped, 2 red; both reverted. Survivors: `endsInside` dropped and CROSS = 0 stay green, as the side search and the merge of arcs into one node already avoid crossings on every input. While's back arc enters `w` from below: going round on the left would cross w to final (R-OPS-86). Measures in R-OPS-86/87.
+**Prompt document name**: 2026-12-18 13:52
