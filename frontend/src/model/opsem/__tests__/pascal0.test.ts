@@ -32,6 +32,7 @@ import { desugarOpsem } from '../opsemDesugar';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemCompileResult } from '../opsemCompile';
 import { opsemToSmv } from '../opsemSmv';
+import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
 
 const DIR = join(__dirname, 'fixtures', 'pascal0');
 const file = (name: string): string => readFileSync(join(DIR, name), 'utf8');
@@ -801,6 +802,9 @@ describe('Pascal-0: For leaves its body with guards, the position after the body
         expect(r3.verdicts).toEqual([false]);
         const pcsOf = [...r3.out.matchAll(/^\s*main_pc = (\S+)$/gm)].map(m => m[1]);
         expect(pcsOf[pcsOf.length - 1]).toBe(after);
+        // The counterexample dialog names the value of pc as the panel does: the For and its slot.
+        const classOf = new Map(parseText(text, grammar).objects.map(o => [o.id, o.cls]));
+        expect(olPositionLabel({ trace: now.trace!, classOf }, pcsOf[pcsOf.length - 1])).toBe('for #1 · after body');
         expect(now.trace!.connectors!.get(after)).toEqual({ id: parseText(text, grammar).objects.find(o => o.cls === 'For')!.id, slot: 'body' });
     }, 120_000);
 });

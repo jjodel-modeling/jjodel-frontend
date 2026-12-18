@@ -80,6 +80,10 @@ function pcOf(text: OlRunText, state: SimState): string | null {
  * class in preorder (`while #1`); `done` at the end; the literal itself when the trace does not know it.
  */
 export function olPositionLabel(text: Pick<OlRunText, 'trace' | 'classOf'>, literal: string): string {
+    // P-2026-12-18-0816 (R-OPS-75): the position after a part, made by the compiler, reads as its construct's label and
+    // the slot, `for #1 · after body`; never its literal.
+    const after = text.trace.connectors?.get(literal);
+    if (after) return `${olObjectLabel(text, after.id)} · after ${after.slot}`;
     if (!text.trace.positions.has(literal)) return literal;
     const id = text.trace.positions.get(literal);
     if (id === null || id === undefined) return 'done';
@@ -120,9 +124,19 @@ export function olReachText(label: string, condition: string | null): string {
 
 /** The label of the position of M1 object `id`, as `olPositionLabel`. */
 function labelOfId(text: OlRunText, id: string): string {
+    return olObjectLabel(text, id);
+}
+
+/** `labelOfId` on the trace alone: the label of the position of `id`, its class lower case when it has none. */
+function olObjectLabel(text: Pick<OlRunText, 'trace' | 'classOf'>, id: string): string {
     for (const [literal, pos] of text.trace.positions) if (pos === id) return olPositionLabel(text, literal);
     const cls = text.classOf.get(id);
     return cls ? cls.toLowerCase() : id;
+}
+
+/** The M1 object a pc literal stands for: a position's own, or the construct of a position after one of its parts. */
+function olObjectOf(text: Pick<OlRunText, 'trace'>, literal: string): string | null {
+    return text.trace.connectors?.get(literal)?.id ?? text.trace.positions.get(literal) ?? null;
 }
 
 /** A transition of an OL run as the choice list and «Last step» name it: its position, then its rule (`while #1: rule 2`). */
@@ -139,7 +153,7 @@ export function olAtChips(text: OlRunText, state: SimState): SimMarkingChip[] {
     const pc = pcOf(text, state);
     if (pc === null) return [];
     const label = olPositionLabel(text, pc);
-    const id = text.trace.positions.get(pc);
+    const id = olObjectOf(text, pc);
     return [{ place: id ?? pc, name: label, tokens: 1, text: label }];
 }
 
@@ -169,7 +183,8 @@ export interface OlTextMarks {
 /** The marks of an OL run on `state`, after the step from `prev` (`null` at step 0): every variable, never `pc`. */
 export function olTextMarks(text: OlRunText, state: SimState, prev: SimState | null): OlTextMarks {
     const pc = pcOf(text, state);
-    const current = pc === null ? null : text.trace.positions.get(pc) ?? null;
+    // After a part, the Text tab marks the line of the construct (P-2026-12-18-0816).
+    const current = pc === null ? null : olObjectOf(text, pc);
     const object = text.trace.object.name;
     const values: OlTextValue[] = [];
     for (const [attr, v] of text.trace.vars) {
