@@ -124,7 +124,7 @@ import type { SimOrigin, SimPolicy, SimRun } from './simRunState';
 import { nucleusOf, petriNucleus } from './simNucleus';
 import { dcnRunOf, registerDcnRun } from './simDcnRuns';
 import type { DcnCoherenceAt, DcnRunCoherence, DcnRunText } from './simDcnRuns';
-import { drawInitial, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
+import { drawInitial, olBreakpointCondition, olCandidateLabel, olRunOf, registerOlRun, TEXTUAL_SEMANTICS_KEY } from './simOlRuns';
 import type { OlRunText } from './simOlRuns';
 import { hasUnsavedSemantics } from './semanticsDrafts';
 import type { OlFreeVariable, OlNucleusOptions, OlNucleusResult } from '../../../model/objectLayer/olNucleus';
@@ -989,7 +989,7 @@ function startOlRun(
     const net = nucleus.net;
     registerOlRun(net, { nucleus, trace: c.result.trace!, classOf: c.classOf, initial });
     const check = ol.deps.check;
-    if (check) olChecks.set(net, { object: c.result.trace!.object.name, ctx: check.context(c.result.trace!), watch: check.watch });
+    if (check) olChecks.set(net, { object: c.result.trace!.object.name, trace: c.result.trace!, ctx: check.context(c.result.trace!), watch: check.watch });
     return {
         kind: 'started',
         run: {
@@ -2276,6 +2276,8 @@ function press(
 /** What an OL run reads its watches with: the program's object, the property context, `evalOpsemWatch`. Per net. */
 interface OlWatchReader {
     readonly object: string;
+    /** Where a breakpoint on a statement reads the positions after its parts (P-2026-12-18-1350). */
+    readonly trace: OpsemTrace;
     readonly ctx: OpsemPropContext;
     readonly watch: OlCheckDeps['watch'];
 }
@@ -2302,7 +2304,9 @@ function olWatchesOf(run: SimRun, lookup: Lookup): readonly CompiledWatch[] {
 function olReadWatches(ol: OlWatchReader, watches: readonly CompiledWatch[], state: SimState, halted: boolean): WatchResult[] {
     const attrs = state.attrs.get(ol.object);
     return watches.map(w => {
-        const v = ol.watch(w.text, ol.ctx, { read: attr => attrs?.get(attr) as any, halted });
+        // A breakpoint on a statement also holds after its parts (P-2026-12-18-1350); an invariant reads its text as is.
+        const text = w.kind === 'breakpoint' ? olBreakpointCondition(ol.trace, w.text) : w.text;
+        const v = ol.watch(text, ol.ctx, { read: attr => attrs?.get(attr) as any, halted });
         const reading: WatchReading = v.ok ? { kind: 'value', value: v.value } : { kind: 'defect', short: v.message, detail: v.message };
         return { watch: w, reading, hit: isWatchHit(w.kind, reading) };
     });
