@@ -61,6 +61,13 @@ describe('the band of a fragment card (P-2026-12-18-1351)', () => {
         expect(items).toEqual(['Stmt_ ::= Compound', '| If', '| While', '| Repeat', '| For', '| Assign ;']);
     });
 
+    it('a rule over several lines, or with runs of spaces, reads as one line with single spaces', () => {
+        const text = 'Pair  ::=  "("   left=INT\n      [","  \n   right=INT]   ")" ; (* extends T *)\nT ::= Pair ;\n';
+        const band = opsemBandRules({ stored: text })('Pair')!;
+        expect(opsemBandText(band)).toBe('Pair ::= "(" left=INT ["," right=INT] ")" ;');
+        expect(band.items.map(i => i.map(r => r.text).join(''))).toEqual(['Pair ::= "("', 'left=INT', '["," right=INT]', '")" ;']);
+    });
+
     it('a class with no rule, an unknown class: none', () => {
         const band = opsemBandRules({ stored: PASCAL0 });
         expect(band('Stmt')).toBeNull();
