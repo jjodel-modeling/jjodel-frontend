@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-17-2347
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-17 · lane object-layer · 07f5c6616
 Lane: discovery (read-only: no source file changes)
 Front: object-layer
 Depends: R-OPS-73..80
