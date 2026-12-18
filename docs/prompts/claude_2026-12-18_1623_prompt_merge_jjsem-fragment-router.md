@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-18-1623
 Chat: C-2026-12-16-1112
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-16-1112)
 Lane: full (merge; 2 conflicts: `docs/decisions.md`, `docs/log-inbox/object-layer.md` measured)
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane merge · e71a64973 · verifica visiva passata 2026-12-18 (crops for/if/while/repeat read by the chat, shapes as in main.html; the 18 red files labelled inherited rerun alone at low load: 17 green, only the 5 known of requiredRepeats red)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-18-1623 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 
