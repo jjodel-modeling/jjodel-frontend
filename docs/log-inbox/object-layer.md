@@ -1113,12 +1113,12 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 
 ## 2026-12-18 — feat: JjSem Fragments view, each card opens with the band of its EBNF rule (P-2026-12-18-1351)
 **Prompt**: `claude_2026-12-18_1351_prompt_jjsem_fragment_band.md`, single phase on discovery P-2026-12-17-2347 §9 (slice B3, R-OPS-78): title, `extends X` or `frame` on the right, the rule of the class under them, read from the current grammar.
-**Files touched**: `73d58f184` new `ui/opsemFragBand.ts` and its test (+1 case in `6039b1bc8`); `aa3b1662b` `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `TextualTab.tsx`; `c1a7d45d3` new `scripts/probe/jjsem-fragment-band-probe.ts`; `3ad87803b` crops `jjsem_fragment_band_view.png`, `_wrapped.png`, `docs/decisions.md` R-OPS-86, R-OPS-87, the prompt's `Status:`; this inbox.
+**Files touched**: `73d58f184` new `ui/opsemFragBand.ts` and its test (+1 case in `6039b1bc8`); `aa3b1662b` `OpsemGraphView.tsx`, `OpsemGraphView.scss`, `TextualTab.tsx`; `c1a7d45d3` new `scripts/probe/jjsem-fragment-band-probe.ts`; `3ad87803b` crops `jjsem_fragment_band_view.png`, `_wrapped.png`, `docs/decisions.md` R-OPS-88, R-OPS-89, the prompt's `Status:`; this inbox.
 **Outcome**: ✅ completed
 **Corregge**: —
 **Causa**: —
 **Regressions**: no
-**Out-of-scope changes**: yes. Eleven files with the docs (RC-11), listed above. The probe file was not named; it is the acceptance's probe. `opsemFragLayout.ts` and `opsemFragments.ts` not touched: `contain: inline-size` keeps the band out of the card width (R-OPS-87).
+**Out-of-scope changes**: yes. Eleven files with the docs (RC-11), listed above. The probe file was not named; it is the acceptance's probe. `opsemFragLayout.ts` and `opsemFragments.ts` not touched: `contain: inline-size` keeps the band out of the card width (R-OPS-89).
 **Layer Impact Report**: not-required
 **Smoke visivo**: non applicabile
 **Notes**: Probe ALL GREEN: seven bands equal pascal0.ebnf up to the comment, marks, no widening, wraps only between items (If, While, For, Assign on 2 lines), click selects nothing, stored EBNF edited live. Mutants (feature ranges, white-space squeeze) red then reverted. Gates: typecheck 0, build 0, check:scripts 0; textual+opsem: 5 known reds of requiredRepeats, cascade timeout; 5 files timed out under load, 184/184 alone.
