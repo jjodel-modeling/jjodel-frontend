@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-1350
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · 9eace72b8 · a breakpoint on a For line stops at its entry and after every turn (R-OPS-86, R-OPS-87)
 Lane: full (single phase)
 Front: object-layer
 Depends: R-OPS-85, P-2026-12-18-0816
