@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-0816
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · 6eccc79e9 · open point for Alfonso: a breakpoint on a For line stops at its entry only (at(id) unchanged, R-OPS-85)
 Lane: full (single phase: the discovery is P-2026-12-17-2347, slices A1 and A2)
 Front: object-layer
 Depends: R-OPS-74, R-OPS-75, R-OPS-77, P-2026-12-17-2347, P-2026-12-17-2346
