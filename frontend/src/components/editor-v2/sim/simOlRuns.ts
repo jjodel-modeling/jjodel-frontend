@@ -116,6 +116,30 @@ export function olStatementOptions(text: Pick<OlRunText, 'trace' | 'classOf'>): 
     return out;
 }
 
+/** A line breakpoint's text, `at("<M1 id>")` alone: the twin of `LINE_BREAKPOINT` in codegen/textual/ui/textDebug.ts. */
+const LINE_BREAKPOINT = /^\s*at\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*$/;
+
+/**
+ * The condition Debug reads a breakpoint `text` with (P-2026-12-18-1350): a breakpoint on a statement, `at("<id>")`
+ * alone, holds at its own position or at one of the positions after its parts (`for #1 · after body`), so a breakpoint
+ * on a For stops at its entry and after every turn of the body, as before R-OPS-85. Any other text, and a statement
+ * with no position after a part, is returned as it is, byte for byte. Reach queries and Verify keep `at(id)` alone.
+ */
+export function olBreakpointCondition(trace: Pick<OpsemTrace, 'connectors'>, text: string): string {
+    if (!trace.connectors || trace.connectors.size === 0) return text;
+    const m = LINE_BREAKPOINT.exec(text);
+    if (!m) return text;
+    let id: string;
+    try {
+        id = JSON.parse(`"${m[1]}"`) as string;
+    } catch {
+        return text;
+    }
+    const after: string[] = [];
+    for (const [literal, a] of trace.connectors) if (a.id === id) after.push(literal);
+    return after.length === 0 ? text : [text.trim(), ...after.map(l => `pc == ${JSON.stringify(l)}`)].join(' or ');
+}
+
 /** A reach query as the panel says it: the statement's label, then `when` and the condition when there is one. */
 export function olReachText(label: string, condition: string | null): string {
     const c = condition?.trim() ?? '';
