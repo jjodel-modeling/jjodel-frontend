@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-1352
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · f3d75ea84, ef8289b17 (second round: the look of main.html; the open point on While answered, R-OPS-90)
 Lane: full (single phase: discovery P-2026-12-17-2347, slice B2)
 Front: object-layer
 Depends: R-OPS-73..76, P-2026-12-17-2347 (sections 6 and 8)
