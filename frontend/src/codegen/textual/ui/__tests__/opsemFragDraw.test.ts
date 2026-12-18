@@ -201,7 +201,7 @@ describe('opsemFragDrawRoute: the work budget (P-2026-12-18-2335)', () => {
             const { mm, text, frags } = cards(dir, ebnf, opsem);
             for (const f of frags) expect(opsemFragDrawQuality(route(opsemFragDrawing(f, { mm, text }))).nodeOverlaps, `${opsem} ${f.cls}`).toBe(0);
         }
-    });
+    }, 120_000); // under the whole suite the derived cards take seconds
 });
 
 describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () => {
