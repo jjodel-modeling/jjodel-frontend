@@ -1227,3 +1227,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — probe ALL GREEN on port 3745, 0 page errors; derived If of tiny4: one final, break and continue named; crops read by the agent
 **Notes**: Budget FRAG_ROUTE_BUDGET 200k A* states per orientation; mutation budget 1 kills the 4 identical-route tests. Derived cards fastest of 3: tiny4 If 4503 to 205 ms, Program 1197 to 238, Block 1103 to 268, tiny3 Program 1348 to 258. Cost: tiny4 Program vertical 5285 px wide, 4 defects; If 4. Normal end = exit most rule steps reach (names free, R-OPS-30). Rules crop: it always drew derived cards; the open point compared the wrong files.
 **Prompt document name**: 2026-12-18 23:35
+
+## 2026-12-19 — merge: jjsem-fragment-drawing into alfonso-frontend-jjtl (P-2026-12-19-0011)
+**Prompt**: `claude_2026-12-19_0011_prompt_merge_jjsem-fragment-drawing.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-drawing` at `664ae05e4` into `alfonso-frontend-jjtl`, merge base `e71a64973`, 18 commits on the branch side.
+**Files touched**: merge `a3420b2a8`: 23 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_fragment_drawing_for_connector.png`, `docs/discovery/crops/jjsem_fragment_drawing_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_pascal0.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_tiny4.png`, `docs/log-inbox/object-layer.md`, and 15 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `a3420b2a8` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19231 tests in 771 files, scope full, 0 red at import, hooks 1150; 7 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crops pascal0, tiny4 and rules read by the chat: nodes, arcs, labels and bands as main.html; arc tint per R-OPS-53
+**Notes**: Rollback tag `pre-jjsem-fragment-drawing` on `c8e05b715` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-0011/result.json`.
+**Prompt document name**: 2026-12-19 00:11
