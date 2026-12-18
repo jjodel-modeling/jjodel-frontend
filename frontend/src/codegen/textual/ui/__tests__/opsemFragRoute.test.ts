@@ -5,6 +5,11 @@
  * through nodes, zero labels on lines, nodes or labels, at most 4 bends an arc, no card wider than 900; the tiny family
  * with zero defects; stress inputs with no overlap and their crossings reported; a property test on random small
  * graphs (determinism under shuffled input arrays, orthogonality, no line through a node).
+ *
+ * Second round (the look of main.html): an arc alone on a side meets it in the middle, several share it evenly; the
+ * nodes of a cycle keep the axis and a final with one arc in stands beside its source; rank gaps no larger than the
+ * labels need; the guard of a horizontal segment centred over it at 8 px. Measured by portsOffCentre, rankGapExcess and
+ * labelsAstray of the quality function.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -62,6 +67,7 @@ describe('opsemFragRoute: Pascal-0 fragments (acceptance)', () => {
       expect(q.orthogonal).toBe(true);
       expect(r.orientation).toBe('vertical');
       expect(endsOnBorders(r)).toBe(true);
+      expect([q.portsOffCentre, q.rankGapExcess, q.labelsAstray]).toEqual([0, 0, 0]);
       // Every arc with a guard or effects carries its label, and only those.
       for (const a of input.arcs) {
         const ra = r.arcs.find((x) => x.id === a.id)!;
@@ -70,31 +76,66 @@ describe('opsemFragRoute: Pascal-0 fragments (acceptance)', () => {
     });
   }
 
-  it('the main flow stands on one vertical axis from the initial to the final', () => {
+  it('the main flow stands on one vertical axis; a final off it stands beside its source', () => {
     for (const input of PASCAL0) {
       const r = opsemFragRoute(input, OPTS);
-      const cx = (id: string) => { const n = r.nodes.find((x) => x.id === id)!; return n.x + n.w / 2; };
-      expect(cx('final')).toBe(cx('init'));
+      const cx = (n: FragRouteResult['nodes'][number]) => n.x + n.w / 2;
+      const init = r.nodes.find((x) => x.id === 'init')!;
+      for (const n of r.nodes.filter((x) => x.axis)) expect(cx(n)).toBe(cx(init));
+      const fin = r.nodes.find((x) => x.id === 'final')!;
+      if (!fin.axis) {
+        const src = r.nodes.find((x) => x.id === r.arcs.find((a) => a.to === 'final')!.from)!;
+        expect(fin.rank).toBe(src.rank);
+        expect(fin.y + fin.h / 2).toBe(src.y + src.h / 2);
+      }
     }
   });
 
-  it('an arc back on the axis leaves and enters on the left, round outside the nodes (Repeat: r -> r.stmts)', () => {
-    const input = PASCAL0.find((x) => x.name === 'Repeat')!;
-    const r = opsemFragRoute(input, OPTS);
-    const back = r.arcs.find((a) => a.id === 'a3')!;
+  // The loops: the nodes of the cycle on the axis, the exit to the side, the way back round on the left.
+  for (const [name, test, body, exit, backId] of [['While', 'w', 'w.body', 'a2', 'a3'], ['Repeat', 'r', 'r.stmts', 'a2', 'a3']] as const) {
+    it(`${name}: ${test} and ${body} on the axis, the final on the right of ${test}, the way back W to W`, () => {
+      const r = opsemFragRoute(PASCAL0.find((x) => x.name === name)!, OPTS);
+      const node = (id: string) => r.nodes.find((n) => n.id === id)!;
+      expect([node('init').axis, node(test).axis, node(body).axis, node('final').axis]).toEqual([true, true, true, false]);
+      const t = node(test); const fin = node('final');
+      expect(fin.rank).toBe(t.rank);
+      expect(fin.x).toBeGreaterThan(t.x + t.w);
+      const ex = r.arcs.find((a) => a.id === exit)!;
+      expect(ex.points.length).toBe(2); // straight, from the middle of the E side
+      expect(ex.points[0]).toEqual({ x: t.x + t.w, y: t.y + t.h / 2 });
+      const back = r.arcs.find((a) => a.id === backId)!;
+      expect(back.back).toBe(true);
+      const src = node(back.from); const tgt = node(back.to);
+      expect(back.points[0]).toEqual({ x: src.x, y: src.y + src.h / 2 });
+      expect(back.points[back.points.length - 1]).toEqual({ x: tgt.x, y: tgt.y + tgt.h / 2 });
+      expect(Math.min(...back.points.map((p) => p.x))).toBeLessThan(Math.min(src.x, tgt.x));
+    });
+  }
+
+  it('For: f, f.body and the connector on the axis, the way back round them, both exits short', () => {
+    const r = opsemFragRoute(PASCAL0.find((x) => x.name === 'For')!, OPTS);
+    const node = (id: string) => r.nodes.find((n) => n.id === id)!;
+    for (const id of ['f', 'f.body', 'conn', 'final']) expect(node(id).axis).toBe(true);
+    const back = r.arcs.find((a) => a.id === 'a4')!;
     expect(back.back).toBe(true);
-    const src = r.nodes.find((n) => n.id === 'r')!; const tgt = r.nodes.find((n) => n.id === 'r.stmts')!;
-    expect(back.points[0].x).toBe(src.x);
-    expect(back.points[back.points.length - 1].x).toBe(tgt.x);
-    expect(Math.min(...back.points.map((p) => p.x))).toBeLessThan(Math.min(src.x, tgt.x));
+    expect(Math.min(...back.points.map((p) => p.x))).toBeLessThan(Math.min(node('conn').x, node('f.body').x));
+    for (const id of ['a2', 'a5']) expect(r.arcs.find((a) => a.id === id)!.points.length - 2).toBeLessThanOrEqual(2);
   });
 
-  it('an arc back from a side column leaves on the left of its source (While: w.body -> w)', () => {
-    const r = opsemFragRoute(PASCAL0.find((x) => x.name === 'While')!, OPTS);
-    const back = r.arcs.find((a) => a.id === 'a3')!;
-    const body = r.nodes.find((n) => n.id === 'w.body')!;
-    expect(back.back).toBe(true);
-    expect(back.points[0].x).toBe(body.x);
+  it('If: i.then and i.else met in the middle of their N side, the rank gap 40 px, guards centred 8 px over the line', () => {
+    const r = opsemFragRoute(PASCAL0.find((x) => x.name === 'If')!, OPTS);
+    const node = (id: string) => r.nodes.find((n) => n.id === id)!;
+    const i = node('i');
+    for (const [id, part] of [['a1', 'i.then'], ['a2', 'i.else']] as const) {
+      const a = r.arcs.find((x) => x.id === id)!; const b = node(part);
+      expect(a.points[a.points.length - 1]).toEqual({ x: b.x + b.w / 2, y: b.y });
+      expect(b.y - (i.y + i.h)).toBeLessThanOrEqual(56);
+      const h = a.points.findIndex((p, k) => k > 0 && p.y === a.points[k - 1].y);
+      const y = a.points[h].y; const mid = (a.points[h].x + a.points[h - 1].x) / 2;
+      const g = a.label!.lines.find((l) => l.role === 'guard')!;
+      expect(Math.abs(g.x + g.w / 2 - mid)).toBeLessThanOrEqual(1);
+      expect(g.y + g.h).toBe(y - 8);
+    }
   });
 
   it('is deterministic: shuffled input arrays give the same output', () => {
@@ -117,8 +158,41 @@ describe('opsemFragRoute: tiny family', () => {
       expect(q.maxBends).toBeLessThanOrEqual(4);
       expect(r.width).toBeLessThanOrEqual(900);
       expect(q.orthogonal).toBe(true);
+      expect([q.portsOffCentre, q.rankGapExcess, q.labelsAstray]).toEqual([0, 0, 0]);
     });
   }
+});
+
+describe('opsemFragRouteQuality: the measures of the look', () => {
+  const nodes = (): FragRouteResult['nodes'] => [
+    { id: 'a', kind: 'action', x: 0, y: 0, w: 100, h: 40, rank: 0, axis: true, note: null },
+    { id: 'b', kind: 'action', x: 0, y: 80, w: 100, h: 40, rank: 1, axis: true, note: null },
+  ];
+  const res = (arcs: FragRouteResult['arcs'], ns = nodes()): FragRouteResult => ({ width: 200, height: 200, orientation: 'vertical', nodes: ns, arcs });
+  const straight = (x1: number, x2 = x1): FragRouteResult['arcs'][number] =>
+    ({ id: 'p', from: 'a', to: 'b', back: false, points: [{ x: x1, y: 40 }, { x: x1, y: 60 }, { x: x2, y: 60 }, { x: x2, y: 80 }], label: null });
+
+  it('portsOffCentre: an arc alone on a side off its middle counts once per end', () => {
+    expect(opsemFragRouteQuality(res([straight(50)])).portsOffCentre).toBe(0);
+    expect(opsemFragRouteQuality(res([straight(30, 50)])).portsOffCentre).toBe(1);
+    expect(opsemFragRouteQuality(res([straight(30)])).portsOffCentre).toBe(2);
+  });
+
+  it('rankGapExcess: a gap past RANK_GAP with no label in it', () => {
+    expect(opsemFragRouteQuality(res([straight(50)])).rankGapExcess).toBe(0);
+    const far = nodes().map((n) => (n.id === 'b' ? { ...n, y: 140 } : n));
+    expect(opsemFragRouteQuality(res([], far)).rankGapExcess).toBe(60);
+  });
+
+  it('labelsAstray: a guard not centred 8 px over its horizontal segment, nor beside a vertical one', () => {
+    const lab = (x: number, y: number): FragRouteResult['arcs'][number]['label'] =>
+      ({ box: { x, y, w: 20, h: 16 }, lines: [{ text: 'g', role: 'guard', x, y, w: 20, h: 16 }] });
+    const arc = (label: FragRouteResult['arcs'][number]['label']): FragRouteResult['arcs'][number] =>
+      ({ id: 'p', from: 'a', to: 'b', back: false, points: [{ x: 10, y: 40 }, { x: 10, y: 60 }, { x: 90, y: 60 }, { x: 90, y: 80 }], label });
+    expect(opsemFragRouteQuality(res([arc(lab(40, 36))])).labelsAstray).toBe(0);
+    expect(opsemFragRouteQuality(res([arc(lab(40, 30))])).labelsAstray).toBe(1);
+    expect(opsemFragRouteQuality(res([arc(lab(60, 36))])).labelsAstray).toBe(1);
+  });
 });
 
 describe('opsemFragRoute: stress inputs', () => {
@@ -147,12 +221,18 @@ describe('opsemFragRoute: stress inputs', () => {
     expect(guard.slice(0, -1).every((l) => l.text.endsWith('&'))).toBe(true);
   });
 
-  it('the isolated node and the ghost are placed off the axis', () => {
-    for (const [name, id] of [['isolated node', 'lone'], ['ghost', 'ghost']] as const) {
-      const r = opsemFragRoute(STRESS.find((x) => x.name === name)!, OPTS);
-      const init = r.nodes.find((n) => n.id === 'init')!; const n = r.nodes.find((x) => x.id === id)!;
-      expect(n.x + n.w / 2).not.toBe(init.x + init.w / 2);
-    }
+  it('the isolated node is placed off the axis', () => {
+    const r = opsemFragRoute(STRESS.find((x) => x.name === 'isolated node')!, OPTS);
+    const init = r.nodes.find((n) => n.id === 'init')!; const n = r.nodes.find((x) => x.id === 'lone')!;
+    expect(n.x + n.w / 2).not.toBe(init.x + init.w / 2);
+    expect(n.axis).toBe(false);
+  });
+
+  it('the ghost: the final with one arc in stands beside c, by the rule, so the ghost continues the axis', () => {
+    const r = opsemFragRoute(STRESS.find((x) => x.name === 'ghost')!, OPTS);
+    const node = (id: string) => r.nodes.find((n) => n.id === id)!;
+    expect([node('c').axis, node('ghost').axis, node('final').axis]).toEqual([true, true, false]);
+    expect(node('final').rank).toBe(node('c').rank);
   });
 });
 

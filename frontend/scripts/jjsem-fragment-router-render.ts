@@ -34,15 +34,30 @@ const DESIGN_CARDS: Record<string, [number, number, number, number]> = {
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const MONO = "font-family=\"'IBM Plex Mono', Monaco, Consolas, monospace\"";
 
+// The head of the app, in its size: an open chevron HEAD_LEN long and 2 * HEAD_HALF wide at the tip, fill none, the
+// line drawn to the tip (opsemFragLayout.ts HEAD_LEN, HEAD_HALF, opsemArcHeadOfCubics). Copied, not imported: that
+// module pulls dagre and extensionless imports, which this node script cannot load.
+const HEAD_LEN = 9;
+const HEAD_HALF = 4.5;
+
+function headOf(points: ReadonlyArray<{ x: number; y: number }>): string {
+  if (points.length < 2) return '';
+  const tip = points[points.length - 1]; const from = points[points.length - 2];
+  const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
+  const ux = (tip.x - from.x) / len; const uy = (tip.y - from.y) / len;
+  const wing = (side: number) => `${tip.x - HEAD_LEN * ux - side * HEAD_HALF * uy} ${tip.y - HEAD_LEN * uy + side * HEAD_HALF * ux}`;
+  return `M${wing(1)} L${tip.x} ${tip.y} L${wing(-1)}`;
+}
+
 function svgOf(input: NamedInput, r: FragRouteResult): string {
   const text = new Map(input.nodes.map((n) => [n.id, n.text]));
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${r.width}" height="${r.height}" viewBox="0 0 ${r.width} ${r.height}">`);
-  out.push('<defs><marker id="ah" orient="auto" markerWidth="8" markerHeight="8" refX="7" refY="4"><path d="M0 0 L8 4 L0 8 Z" fill="#475569"/></marker></defs>');
   out.push(`<rect x="0.5" y="0.5" width="${r.width - 1}" height="${r.height - 1}" rx="8" fill="#ffffff" stroke="#d1d9e3"/>`);
   for (const a of r.arcs) {
     const d = a.points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
-    out.push(`<path d="${d}" fill="none" stroke="#475569" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ah)"/>`);
+    out.push(`<path d="${d}" fill="none" stroke="#475569" stroke-width="1.5" stroke-linejoin="round"/>`);
+    out.push(`<path d="${headOf(a.points)}" fill="none" stroke="#475569" stroke-width="1.5" stroke-linejoin="round"/>`);
   }
   for (const n of r.nodes) {
     const cx = n.x + n.w / 2; const cy = n.y + n.h / 2;

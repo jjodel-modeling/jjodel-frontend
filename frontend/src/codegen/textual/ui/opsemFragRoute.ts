@@ -2,28 +2,35 @@
  * opsemFragRoute: the orthogonal layout of a JjSem fragment drawn as an extended state machine (R-OPS-73..76,
  * design `docs/design/jjsem-fragments-visual/`), P-2026-12-18-1352.
  *
- * Pure: no React, no DOM, no store, no dependency. Not wired to the view: the next lane wires it.
+ * Pure: no React, no DOM, no store, no dependency. Not wired to the view: the next lane wires it. Arrow heads are the
+ * drawer's: a polyline ends on the target's border, after a straight stub of APPROACH px.
  *
  * Input: nodes with a size and a kind, arcs with a guard and effects, a text measure. Output: node boxes, orthogonal
  * polylines (from a point on the source's border to a point on the target's border), label boxes line by line, the
  * size of the card. `opsemFragRouteQuality` measures any result: crossings, bends, lines through nodes, labels on
- * lines, nodes or labels, size.
+ * lines, nodes or labels, ports off their place, gaps wider than their labels need, labels off their place, size.
  *
  * How:
  * 1. Canonical order: nodes and arcs sorted by id, so the order of the input arrays does not matter.
- * 2. A depth-first walk from the initial marks the arcs back; the others give ranks by longest path; a final with no
- *    arc out is put on the last rank.
- * 3. The spine, the shortest path from the initial to the first final reached, stands on one axis (column 0). The
- *    other nodes, grouped by connected component, stand on one side or the other, one column per node of a rank.
- *    Every assignment of sides (at most 2^4, else three fixed ones) is laid out and the best by quality is kept.
- * 4. Arcs are routed one by one on the grid made by the borders of the nodes, their ports and lanes around the card,
- *    by A* with costs for length, bends, crossings and overlaps with the arcs already routed; no move enters a node.
- *    Forward arcs leave downwards and enter from above or the sides; an arc back leaves and enters on the left (on the
- *    top when the flow runs left to right).
- * 5. Labels go beside a segment of their arc: on a horizontal segment the guard over the line and the effects under
- *    it, on a vertical one the label beside it; the first position touching no line, node or label wins. When a label
- *    finds none, the gaps grow and the whole is laid out again (at most GROW_STEPS times).
- * 6. Orientation (`opsemFragPreferHorizontal`): both top to bottom and left to right are laid out; left to right is
+ * 2. A depth-first walk from the initial marks the arcs back; the others give ranks by longest path. A final with one
+ *    arc in, whose source has another arc out, stands beside its source (same rank); another final with no arc out
+ *    goes on the last rank.
+ * 3. The axis: from the initial, each step takes the successor in the source's own cycle, else one in a cycle, else
+ *    the one nearest to a final; the final on the last rank closes it. The axis stands on one line (column 0), so
+ *    the nodes of a cycle keep it and its exit goes to the side. The other nodes, grouped by connected component,
+ *    stand on one side or the other, one column per node of a rank. Every assignment of sides (at most 2^4, else
+ *    three fixed ones) is laid out and the best by quality is kept.
+ * 4. Arcs are routed twice by A* on the grid made by the borders of the nodes, their ports and lanes round the card,
+ *    with costs for length, bends, crossings and overlaps with the arcs already routed; no move enters a node. The
+ *    first pass, with one port in the middle of each side, chooses the sides: forward arcs leave downwards and enter
+ *    from above or the sides, an arc back leaves and enters on the left. The second pass puts an arc alone on a side
+ *    at its middle and spreads several evenly (on a round node they merge in the middle) and routes again.
+ * 5. Labels: on a horizontal segment, guard centred over the line and effects under it, LABEL_CLEAR px clear; on a
+ *    vertical one, beside it at LABEL_CLEAR px. The first place touching no line, node or label wins.
+ * 6. Gaps: a gap between ranks is RANK_GAP plus the extent along the flow of the largest label inside it; a gap
+ *    between columns grows until a label centred on the segment across it fits. Placement, routing and labels are
+ *    redone until the gaps hold; a label with no free place makes every gap grow (at most GROW_STEPS times).
+ * 7. Orientation (`opsemFragPreferHorizontal`): both top to bottom and left to right are laid out; left to right is
  *    kept only when its defects (crossings and overlaps, lines through nodes, label collisions, arcs over 4 bends)
  *    are fewer, or equal while the top-to-bottom card passes `maxWidth` and the other is narrower. The class of the
  *    fragment plays no part.
@@ -76,6 +83,10 @@ export interface FragPoint { readonly x: number; readonly y: number }
 export interface FragRouteNodeBox extends FragBox {
   readonly id: string;
   readonly kind: FragRouteKind;
+  /** The node's layer along the flow, 0 for the initial's. */
+  readonly rank: number;
+  /** Whether the node stands on the main axis. */
+  readonly axis: boolean;
   readonly note: (FragBox & { readonly text: string }) | null;
 }
 
@@ -105,7 +116,7 @@ export interface FragRouteResult {
 export interface FragRouteQuality {
   /** Pairs of segments crossing at a point inside both. */
   readonly crossings: number;
-  /** Pairs of collinear segments of different arcs sharing a stretch; arcs into one node merge and are not counted. */
+  /** Pairs of collinear segments of different arcs sharing a stretch; arcs into one final or connector merge and are not counted. */
   readonly overlaps: number;
   readonly bends: number;
   readonly maxBends: number;
@@ -118,6 +129,15 @@ export interface FragRouteQuality {
   /** Pairs of label lines or notes of different owners that touch. */
   readonly labelsOnLabels: number;
   readonly nodeOverlaps: number;
+  /**
+   * Arc ends away from their place on a side of a node: alone, the middle of the side; k on a side of a box, the
+   * points at 1/(k+1) .. k/(k+1) of it; on a round node (initial, final, connector), the middle always.
+   */
+  readonly portsOffCentre: number;
+  /** Sum over the gaps between ranks of the px a gap passes RANK_GAP plus the extent along the flow of its largest label. */
+  readonly rankGapExcess: number;
+  /** Labels off their place: centred on a horizontal segment of their arc, guard over and effects under, or beside a vertical one; LABEL_CLEAR px clear. */
+  readonly labelsAstray: number;
   /** Every segment horizontal or vertical. */
   readonly orthogonal: boolean;
   readonly width: number;
@@ -130,17 +150,21 @@ export interface FragRouteQuality {
 const PAD = 16;          // card margin around the content
 const APPROACH = 12;     // length of the stub out of a port; lanes keep this far from nodes
 const CLEAR = 8;         // no route passes nearer than this to a node it does not leave or enter
-const LABEL_GAP = 4;     // label to line, node or label
+const LABEL_GAP = 4;     // label to node or label
+const LABEL_CLEAR = 8;   // label to its own line (main.html)
 const NOTE_GAP = 8;      // node to its note
-const RANK_GAP = 40;
+/** The gap between two ranks with no label in it. */
+export const RANK_GAP = 40;
 const COL_GAP = 48;
-const GROW_STEPS = 8;
+const GROW_STEPS = 6;
+const FIT_STEPS = 6;
 const BEND = 40;
 const CROSS = 600;
 const OVERLAP = 4000;
 const NEAR = 120;        // a route running beside another nearer than NEAR_DIST
 const NEAR_DIST = 6;
 const PORT_REUSE = 500;
+const SWAP_ARCS = 12;     // fragments up to this many arcs search other sides for the ends of a crossing
 const EPS = 0.01;
 
 type Dir = 0 | 1 | 2 | 3; // E, S, W, N
@@ -148,8 +172,12 @@ const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
 type Side = 'E' | 'S' | 'W' | 'N';
 const SIDE_DIR: Record<Side, Dir> = { E: 0, S: 1, W: 2, N: 3 };
+const SIDES: Side[] = ['E', 'S', 'W', 'N'];
 
 const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Round nodes: their arc ends meet in the middle of a side, and arcs into them may merge. */
+const isRound = (k: FragRouteKind): boolean => k === 'initial' || k === 'final' || k === 'connector';
+const mergesInto = (k: FragRouteKind): boolean => k === 'final' || k === 'connector';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Labels
@@ -199,8 +227,9 @@ interface Graph {
   to: number[];
   back: boolean[];
   rank: number[];
-  spine: boolean[];
-  comp: number[];       // component of an off-spine node, -1 on the spine
+  spine: boolean[];     // on the main axis
+  beside: boolean[];    // a final standing beside its source
+  comp: number[];       // component of an off-axis node, -1 on the axis
   compCount: number;
   order: number[];      // breadth-first order from the initial; unreached after
 }
@@ -223,13 +252,13 @@ function analyse(nodes: FragRouteNode[], arcs: FragRouteArc[]): Graph {
   const from = arcs.map((a) => idx.get(a.from)!);
   const to = arcs.map((a) => idx.get(a.to)!);
   const outs: number[][] = nodes.map(() => []);
-  const indeg = new Array<number>(n).fill(0);
-  arcs.forEach((_, i) => { outs[from[i]].push(i); if (from[i] !== to[i]) indeg[to[i]]++; });
+  const ins: number[][] = nodes.map(() => []);
+  arcs.forEach((_, i) => { outs[from[i]].push(i); if (from[i] !== to[i]) ins[to[i]].push(i); });
 
   // Roots: the initials, then the nodes nothing enters, then the rest.
   const roots: number[] = [];
   nodes.forEach((x, i) => { if (x.kind === 'initial') roots.push(i); });
-  nodes.forEach((x, i) => { if (x.kind !== 'initial' && indeg[i] === 0) roots.push(i); });
+  nodes.forEach((x, i) => { if (x.kind !== 'initial' && ins[i].length === 0) roots.push(i); });
   for (let i = 0; i < n; i++) roots.push(i);
 
   const back = new Array<boolean>(arcs.length).fill(false);
@@ -251,6 +280,23 @@ function analyse(nodes: FragRouteNode[], arcs: FragRouteArc[]): Graph {
     }
   }
 
+  // Cycles: two nodes share one when each reaches the other.
+  const reach: boolean[][] = nodes.map((_, s) => {
+    const seen = new Array<boolean>(n).fill(false);
+    const q = [s];
+    for (let k = 0; k < q.length; k++) for (const a of outs[q[k]]) if (!seen[to[a]]) { seen[to[a]] = true; q.push(to[a]); }
+    return seen;
+  });
+  const sameCycle = (u: number, v: number): boolean => reach[u][v] && reach[v][u];
+  const inCycle = (v: number): boolean => reach[v][v];
+
+  // A final with one arc in, whose source has another arc out, stands beside its source.
+  const beside = nodes.map((x, i) => {
+    if (x.kind !== 'final' || outs[i].length || ins[i].length !== 1) return false;
+    const s = from[ins[i][0]];
+    return outs[s].filter((a) => to[a] !== s).length >= 2;
+  });
+
   // Ranks: longest path over forward arcs.
   const rank = new Array<number>(n).fill(0);
   const fin = new Array<number>(n).fill(0);
@@ -264,36 +310,58 @@ function analyse(nodes: FragRouteNode[], arcs: FragRouteArc[]): Graph {
     done[v] = true;
     for (const a of fwdOut[v]) { rank[to[a]] = Math.max(rank[to[a]], rank[v] + 1); fin[to[a]]--; }
   }
-  const forced = nodes.map((x, i) => x.kind === 'final' && fwdOut[i].length === 0);
+  const forced = nodes.map((x, i) => x.kind === 'final' && fwdOut[i].length === 0 && !beside[i]);
   let maxOther = -1;
-  rank.forEach((r, i) => { if (!forced[i]) maxOther = Math.max(maxOther, r); });
+  rank.forEach((r, i) => { if (!forced[i] && !beside[i]) maxOther = Math.max(maxOther, r); });
   if (maxOther >= 0) rank.forEach((r, i) => { if (forced[i]) rank[i] = Math.max(r, maxOther + 1); });
+  nodes.forEach((_, i) => { if (beside[i]) rank[i] = rank[from[ins[i][0]]]; });
   const used = [...new Set(rank)].sort((a, b) => a - b);
   const dense = new Map(used.map((r, i) => [r, i] as const));
   for (let i = 0; i < n; i++) rank[i] = dense.get(rank[i])!;
 
-  // Spine: breadth-first from the initial to the first final reached (else the deepest node reached).
+  // Breadth-first order from the initial over forward arcs.
   const order = new Array<number>(n).fill(-1);
-  const parent = new Array<number>(n).fill(-1);
   const start = n ? roots[0] : -1;
   const queue: number[] = [];
   if (start >= 0) { order[start] = 0; queue.push(start); }
   for (let q = 0; q < queue.length; q++) {
-    const v = queue[q];
-    for (const a of fwdOut[v]) {
-      const t = to[a];
-      if (order[t] < 0) { order[t] = queue.length; parent[t] = v; queue.push(t); }
-    }
+    for (const a of fwdOut[queue[q]]) { const t = to[a]; if (order[t] < 0) { order[t] = queue.length; queue.push(t); } }
   }
-  let target = -1;
-  for (const v of queue) if (nodes[v].kind === 'final') { target = v; break; }
-  if (target < 0) for (const v of queue) if (target < 0 || rank[v] > rank[target]) target = v;
-  const spine = new Array<boolean>(n).fill(false);
-  for (let v = target; v >= 0; v = parent[v]) spine[v] = true;
   let next = queue.length;
   for (let i = 0; i < n; i++) if (order[i] < 0) order[i] = next++;
 
-  // Components of the off-spine nodes, numbered by their first node in breadth-first order.
+  // Distance over forward arcs to a final that ends the axis.
+  const dist = new Array<number>(n).fill(Infinity);
+  const dq: number[] = [];
+  nodes.forEach((x, i) => { if (x.kind === 'final' && !beside[i]) { dist[i] = 0; dq.push(i); } });
+  const fwdIn: number[][] = nodes.map(() => []);
+  arcs.forEach((_, i) => { if (!back[i]) fwdIn[to[i]].push(i); });
+  for (let k = 0; k < dq.length; k++) for (const a of fwdIn[dq[k]]) {
+    const s = from[a];
+    if (dist[s] === Infinity) { dist[s] = dist[dq[k]] + 1; dq.push(s); }
+  }
+
+  // The axis: the successor in the same cycle, else one in a cycle, else the nearest to a final.
+  const spine = new Array<boolean>(n).fill(false);
+  if (start >= 0) {
+    let v = start;
+    spine[v] = true;
+    for (;;) {
+      const cands = fwdOut[v].map((a) => to[a]).filter((t) => !beside[t] && !spine[t]);
+      if (!cands.length) break;
+      const key = (t: number): number[] => [sameCycle(v, t) ? 0 : 1, inCycle(t) ? 0 : 1, dist[t], order[t]];
+      cands.sort((a, b) => { const ka = key(a); const kb = key(b); for (let i = 0; i < 4; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]; return 0; });
+      v = cands[0];
+      spine[v] = true;
+    }
+    if (!spine.some((s, i) => s && nodes[i].kind === 'final')) {
+      const last = Math.max(...rank.filter((_, i) => spine[i]));
+      const fin2 = queue.find((i) => nodes[i].kind === 'final' && !beside[i] && rank[i] > last);
+      if (fin2 !== undefined) spine[fin2] = true;
+    }
+  }
+
+  // Components of the off-axis nodes, numbered by their first node in breadth-first order.
   const uf = nodes.map((_, i) => i);
   const find = (x: number): number => (uf[x] === x ? x : (uf[x] = find(uf[x])));
   arcs.forEach((_, i) => {
@@ -311,7 +379,7 @@ function analyse(nodes: FragRouteNode[], arcs: FragRouteArc[]): Graph {
     if (!compOf.has(r)) compOf.set(r, compOf.size);
     comp[v] = compOf.get(r)!;
   }
-  return { nodes, arcs, from, to, back, rank, spine, comp, compCount: compOf.size, order };
+  return { nodes, arcs, from, to, back, rank, spine, beside, comp, compCount: compOf.size, order };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -321,6 +389,7 @@ interface Seg { x1: number; y1: number; x2: number; y2: number; arc: number }
 type Line = { x1: number; y1: number; x2: number; y2: number };
 
 const horiz = (s: { y1: number; y2: number }) => Math.abs(s.y1 - s.y2) < EPS;
+const segLen = (s: Line) => Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
 
 function segHitsBox(s: Line, b: FragBox, infl = 0): boolean {
   const bx1 = b.x - infl; const bx2 = b.x + b.w + infl; const by1 = b.y - infl; const by2 = b.y + b.h + infl;
@@ -394,12 +463,39 @@ function simplify(points: FragPoint[]): FragPoint[] {
   return out;
 }
 
+/** The side of `b` a border point `p` lies on, null at a corner or off the border. */
+function sideAt(p: FragPoint, b: FragBox): Side | null {
+  const e = 0.5;
+  const onW = Math.abs(p.x - b.x) < e; const onE = Math.abs(p.x - b.x - b.w) < e;
+  const onN = Math.abs(p.y - b.y) < e; const onS = Math.abs(p.y - b.y - b.h) < e;
+  const inX = p.x > b.x + e && p.x < b.x + b.w - e; const inY = p.y > b.y + e && p.y < b.y + b.h - e;
+  if ((onN || onS) && inX) return onN ? 'N' : 'S';
+  if ((onW || onE) && inY) return onW ? 'W' : 'E';
+  return null;
+}
+
+/** Offsets from the middle of a side of length `len` for `k` arc ends: 1/(k+1) .. k/(k+1) of it, the middle when one. */
+function shareOffsets(len: number, k: number): number[] {
+  return Array.from({ length: k }, (_, i) => Math.round((len * (i + 1)) / (k + 1) - len / 2));
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Placement
 
-interface Placed { boxes: FragBox[]; notes: Array<(FragBox & { text: string }) | null> }
+interface Gaps { rank: number[]; col: Map<number, number>; /** Extra stub length on the sides across the flow. */ side: number }
 
-function place(g: Graph, orient: FragRouteOrientation, sides: number[], rankGap: number, colGap: number,
+interface Placed {
+  boxes: FragBox[];
+  notes: Array<(FragBox & { text: string }) | null>;
+  /** Per rank, its band along the flow. */
+  rankSpan: Array<[number, number]>;
+  /** Per column, its band across the flow. */
+  colSpan: Map<number, [number, number]>;
+  /** Per side, how much longer than APPROACH its stubs are: room beside a node for the label of an arc that leaves it. */
+  stub: Record<Side, number>;
+}
+
+function place(g: Graph, orient: FragRouteOrientation, sides: number[], gaps: Gaps,
   measure: (t: string) => number, lh: number): Placed {
   const n = g.nodes.length;
   const col = new Array<number>(n).fill(0);
@@ -418,28 +514,34 @@ function place(g: Graph, orient: FragRouteOrientation, sides: number[], rankGap:
   const crossSize = vertical ? occW : occH;
 
   const rankSize = new Array<number>(ranks).fill(0);
-  g.rank.forEach((r, i) => { rankSize[r] = Math.max(rankSize[r], mainSize[i]); });
-  const rankCenter: number[] = [];
+  g.rank.forEach((r, i) => { rankSize[r] = Math.max(rankSize[r], Math.ceil(mainSize[i])); });
+  const rankCenter: number[] = []; const rankSpan: Placed['rankSpan'] = [];
   let at = 0;
-  for (let r = 0; r < ranks; r++) { rankCenter.push(at + rankSize[r] / 2); at += rankSize[r] + rankGap; }
+  for (let r = 0; r < ranks; r++) {
+    rankCenter.push(Math.round(at + rankSize[r] / 2)); rankSpan.push([at, at + rankSize[r]]);
+    at += rankSize[r] + (gaps.rank[r] ?? RANK_GAP);
+  }
 
   const cols = new Map<number, number>();
-  col.forEach((c, i) => cols.set(c, Math.max(cols.get(c) ?? 0, crossSize[i])));
+  col.forEach((c, i) => cols.set(c, Math.max(cols.get(c) ?? 0, Math.ceil(crossSize[i]))));
   const colCenter = new Map<number, number>([[0, 0]]);
   const maxC = Math.max(0, ...cols.keys()); const minC = Math.min(0, ...cols.keys());
-  for (let c = 1; c <= maxC; c++) colCenter.set(c, colCenter.get(c - 1)! + (cols.get(c - 1) ?? 0) / 2 + colGap + (cols.get(c) ?? 0) / 2);
-  for (let c = -1; c >= minC; c--) colCenter.set(c, colCenter.get(c + 1)! - (cols.get(c + 1) ?? 0) / 2 - colGap - (cols.get(c) ?? 0) / 2);
+  const gapOf = (c: number) => gaps.col.get(c) ?? COL_GAP;
+  for (let c = 1; c <= maxC; c++) colCenter.set(c, Math.round(colCenter.get(c - 1)! + (cols.get(c - 1) ?? 0) / 2 + gapOf(c) + (cols.get(c) ?? 0) / 2));
+  for (let c = -1; c >= minC; c--) colCenter.set(c, Math.round(colCenter.get(c + 1)! - (cols.get(c + 1) ?? 0) / 2 - gapOf(c) - (cols.get(c) ?? 0) / 2));
+  const colSpan: Placed['colSpan'] = new Map();
+  for (const [c, cc] of colCenter) colSpan.set(c, [cc - (cols.get(c) ?? 0) / 2, cc + (cols.get(c) ?? 0) / 2]);
 
   const boxes: FragBox[] = []; const notes: Placed['notes'] = [];
   g.nodes.forEach((x, i) => {
     const m = rankCenter[g.rank[i]]; const c = colCenter.get(col[i])!;
     const cx = vertical ? c : m; const cy = vertical ? m : c;
-    // Integer centres, so that nodes on one axis share it exactly (an odd width gives a half-pixel corner).
-    const b = { x: Math.round(cx) - x.width / 2, y: Math.round(cy) - x.height / 2, w: x.width, h: x.height };
+    const b = { x: cx - x.width / 2, y: cy - x.height / 2, w: x.width, h: x.height };
     boxes.push(b);
     notes.push(x.note ? { text: x.note, x: b.x + b.w + NOTE_GAP, y: Math.round(b.y + b.h / 2 - lh / 2), w: noteW[i], h: lh } : null);
   });
-  return { boxes, notes };
+  const stub: Record<Side, number> = vertical ? { N: 0, S: 0, W: gaps.side, E: gaps.side } : { W: 0, E: 0, N: gaps.side, S: gaps.side };
+  return { boxes, notes, rankSpan, colSpan, stub };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -447,20 +549,13 @@ function place(g: Graph, orient: FragRouteOrientation, sides: number[], rankGap:
 
 interface Port { node: number; side: Side; px: number; py: number; ax: number; ay: number; key: string }
 
-function portsOf(i: number, b: FragBox, side: Side): Port[] {
-  const vert = side === 'N' || side === 'S';
-  const cand = vert ? [0, -16, 16, -32, 32] : [0, -8, 8, -16, 16];
-  const half = vert ? b.w / 2 - 8 : b.h / 2 - 6;
+function makePort(i: number, b: FragBox, side: Side, off: number, extra = 0): Port {
+  const len = APPROACH + extra;
   const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
-  const out: Port[] = [];
-  for (const off of cand) {
-    if (off !== 0 && Math.abs(off) > half) continue;
-    const px = side === 'E' ? b.x + b.w : side === 'W' ? b.x : cx + off;
-    const py = side === 'S' ? b.y + b.h : side === 'N' ? b.y : cy + off;
-    const d = SIDE_DIR[side];
-    out.push({ node: i, side, px, py, ax: px + DX[d] * APPROACH, ay: py + DY[d] * APPROACH, key: `${i}:${side}:${off}` });
-  }
-  return out;
+  const px = side === 'E' ? b.x + b.w : side === 'W' ? b.x : cx + off;
+  const py = side === 'S' ? b.y + b.h : side === 'N' ? b.y : cy + off;
+  const d = SIDE_DIR[side];
+  return { node: i, side, px, py, ax: px + DX[d] * len, ay: py + DY[d] * len, key: `${i}:${side}:${off}` };
 }
 
 type SideCosts = Record<Side, number>;
@@ -507,14 +602,18 @@ class Heap {
   }
 }
 
-function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoint[][] {
+interface Grid {
+  X: number[]; Y: number[]; nx: number; ny: number;
+  xi: Map<number, number>; yi: Map<number, number>;
+  moveFree(i: number, j: number, d: Dir): boolean;
+  portFree(p: Port): boolean;
+}
+
+function makeGrid(placed: Placed, ports: Port[], lanes: number): Grid {
   const { boxes, notes } = placed;
   const obstacles: Array<{ b: FragBox; node: number; infl: number }> = [];
   boxes.forEach((b, i) => obstacles.push({ b, node: i, infl: CLEAR }));
   notes.forEach((nb, i) => { if (nb) obstacles.push({ b: nb, node: -1 - i, infl: LABEL_GAP }); });
-
-  const sidesAll: Side[] = ['E', 'S', 'W', 'N'];
-  const ports = boxes.map((b, i) => sidesAll.flatMap((s) => portsOf(i, b, s)));
 
   // Grid lines: the borders of the obstacles at APPROACH, the ports and their stubs, lanes round the card, and the
   // middle of every wide gap.
@@ -524,8 +623,7 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
     xs.add(o.b.x - APPROACH); xs.add(o.b.x + o.b.w + APPROACH); ys.add(o.b.y - APPROACH); ys.add(o.b.y + o.b.h + APPROACH);
     minX = Math.min(minX, o.b.x); maxX = Math.max(maxX, o.b.x + o.b.w); minY = Math.min(minY, o.b.y); maxY = Math.max(maxY, o.b.y + o.b.h);
   }
-  for (const ps of ports) for (const p of ps) { xs.add(p.px); ys.add(p.py); xs.add(p.ax); ys.add(p.ay); }
-  const lanes = 2 + g.back.filter((b) => b).length;
+  for (const p of ports) { xs.add(p.px); ys.add(p.py); xs.add(p.ax); ys.add(p.ay); }
   for (let k = 1; k <= lanes; k++) {
     xs.add(minX - APPROACH - 16 * k); xs.add(maxX + APPROACH + 16 * k);
     ys.add(minY - APPROACH - 16 * k); ys.add(maxY + APPROACH + 16 * k);
@@ -571,53 +669,74 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
     for (const o of obstacles) if (o.node !== p.node && segHitsBox(s, o.b, o.infl)) return false;
     return true;
   };
+  return { X, Y, nx, ny, xi, yi, moveFree, portFree };
+}
 
-  const routed: Seg[] = [];
-  const usedPorts = new Map<string, number>();
-  const result: FragPoint[][] = g.arcs.map(() => []);
+interface Routed { pts: FragPoint[]; sp: Port | null; gp: Port | null }
+type Pick = (a: number, used: Map<string, number>) => { starts: Array<{ p: Port; cost: number }>; goals: Array<{ p: Port; cost: number }> };
 
-  // Spine arcs first, then the other forward arcs by rank, then the arcs back.
-  const kindOf = (a: number) => (g.back[a] ? 2 : g.spine[g.from[a]] && g.spine[g.to[a]] ? 0 : 1);
-  const orderArcs = g.arcs.map((_, i) => i).sort((a, b) => {
+/**
+ * The steps of the axis first (spine to spine, one rank on, the first arc of a pair), then the arcs back, then the other
+ * forward arcs, by rank.
+ */
+function routeOrder(g: Graph): number[] {
+  const firstOfPair = new Map<string, number>();
+  g.arcs.forEach((_, a) => { const k = `${g.from[a]}>${g.to[a]}`; if (!firstOfPair.has(k)) firstOfPair.set(k, a); });
+  const step = (a: number) => g.spine[g.from[a]] && g.spine[g.to[a]] && g.rank[g.to[a]] === g.rank[g.from[a]] + 1
+    && firstOfPair.get(`${g.from[a]}>${g.to[a]}`) === a;
+  const kindOf = (a: number) => (g.back[a] ? 1 : step(a) ? 0 : 2);
+  return g.arcs.map((_, i) => i).sort((a, b) => {
     const ka = kindOf(a); const kb = kindOf(b);
     if (ka !== kb) return ka - kb;
     const ra = Math.min(g.rank[g.from[a]], g.rank[g.to[a]]); const rb = Math.min(g.rank[g.from[b]], g.rank[g.to[b]]);
     return ra - rb || a - b;
   });
+}
 
-  for (const a of orderArcs) {
-    const s = g.from[a]; const t = g.to[a];
-    const back = g.back[a];
-    const cs = sideCosts(orient, back ? 'back' : 'out', false);
-    const ct = sideCosts(orient, back ? 'back' : 'in', g.nodes[t].kind === 'final');
-    const starts = ports[s].filter(portFree).map((p) => ({ p, cost: cs[p.side] + (usedPorts.get(p.key) ?? 0) * PORT_REUSE + APPROACH }));
-    const goals = ports[t].filter(portFree).map((p) => ({ p, cost: ct[p.side] + (usedPorts.get(p.key) ?? 0) * PORT_REUSE + APPROACH }));
-    let pts = astar(a, starts, goals);
-    if (!pts) {
+function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick): Routed[] {
+  const { X, Y, nx, ny, xi, yi } = grid;
+  const routed: Seg[] = [];
+  const box: number[] = []; // per routed segment: min x, max x, min y, max y
+  const usedPorts = new Map<string, number>();
+  const result: Routed[] = g.arcs.map(() => ({ pts: [], sp: null, gp: null }));
+  const merge = g.nodes.map((x) => mergesInto(x.kind));
+
+  for (const a of routeOrder(g)) {
+    const { starts, goals } = pick(a, usedPorts);
+    let r = astar(a, starts.filter((s) => grid.portFree(s.p)), goals.filter((s) => grid.portFree(s.p)));
+    if (!r) {
       // No way on the grid (not met on the inputs measured): an elbow, which the quality reports.
-      const b1 = boxes[s]; const b2 = boxes[t];
+      const b1 = placed.boxes[g.from[a]]; const b2 = placed.boxes[g.to[a]];
       const p1 = { x: b1.x + b1.w / 2, y: b1.y + b1.h }; const p2 = { x: b2.x + b2.w / 2, y: b2.y };
-      pts = [p1, { x: p1.x, y: (p1.y + p2.y) / 2 }, { x: p2.x, y: (p1.y + p2.y) / 2 }, p2];
+      r = { pts: [p1, { x: p1.x, y: (p1.y + p2.y) / 2 }, { x: p2.x, y: (p1.y + p2.y) / 2 }, p2], sp: null, gp: null };
     }
-    pts = simplify(pts);
-    result[a] = pts;
-    routed.push(...segmentsOf(pts, a));
+    r.pts = simplify(r.pts);
+    result[a] = r;
+    for (const sg of segmentsOf(r.pts, a)) {
+      routed.push(sg);
+      box.push(Math.min(sg.x1, sg.x2), Math.max(sg.x1, sg.x2), Math.min(sg.y1, sg.y2), Math.max(sg.y1, sg.y2));
+    }
   }
   return result;
 
   function stepCost(arc: number, s: Line): number {
     let c = 0;
-    for (const r of routed) {
+    const sx1 = Math.min(s.x1, s.x2) - NEAR_DIST - EPS; const sx2 = Math.max(s.x1, s.x2) + NEAR_DIST + EPS;
+    const sy1 = Math.min(s.y1, s.y2) - NEAR_DIST - EPS; const sy2 = Math.max(s.y1, s.y2) + NEAR_DIST + EPS;
+    for (let k = 0; k < routed.length; k++) {
+      // Farther than NEAR_DIST in either direction: neither a crossing nor a share.
+      if (box[4 * k] > sx2 || box[4 * k + 1] < sx1 || box[4 * k + 2] > sy2 || box[4 * k + 3] < sy1) continue;
+      const r = routed[k];
       // A crossing on a grid point is a move that ends inside a perpendicular segment: counted there.
       if (crosses(s, r) || endsInside(s, r)) c += CROSS;
-      else if (r.arc !== arc && g.to[r.arc] === g.to[arc]) continue; // arcs into one node may merge
+      else if (r.arc !== arc && g.to[r.arc] === g.to[arc] && merge[g.to[arc]]) continue; // arcs into a final merge
       else if (parallelShare(s, r, 0) > EPS) c += OVERLAP;
       else if (r.arc !== arc && parallelShare(s, r, NEAR_DIST) > EPS) c += NEAR;
     }
     return c;
   }
 
-  function astar(arc: number, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>): FragPoint[] | null {
+  function astar(arc: number, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>): Routed | null {
     if (!starts.length || !goals.length) return null;
     const N = nx * ny * 4;
     const gBest = new Float64Array(N).fill(Infinity);
@@ -638,6 +757,8 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
     // A goal k is a pseudo-state numbered -(k + 2), reached from state termFrom[k].
     const termCost = new Float64Array(goals.length).fill(Infinity);
     const termFrom = new Int32Array(goals.length).fill(-1);
+    // The cost of a move depends on the point and the direction only, not on the way in: computed once per search.
+    const moveCost = new Float64Array(nx * ny * 4).fill(-1);
     starts.forEach((st, k) => {
       const i = xi.get(st.p.ax)!; const j = yi.get(st.p.ay)!;
       const id = (i * ny + j) * 4 + SIDE_DIR[st.p.side];
@@ -664,10 +785,11 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
       for (let q = 0; q < 4; q++) {
         const nd = q as Dir;
         if (nd === (d + 2) % 4) continue;
-        if (!moveFree(i, j, nd)) continue;
+        if (!grid.moveFree(i, j, nd)) continue;
         const i2 = i + DX[nd]; const j2 = j + DY[nd];
-        const c = gc + Math.abs(X[i2] - X[i]) + Math.abs(Y[j2] - Y[j]) + (nd === d ? 0 : BEND)
-          + stepCost(arc, { x1: X[i], y1: Y[j], x2: X[i2], y2: Y[j2] });
+        const mk = pt * 4 + nd;
+        if (moveCost[mk] < 0) moveCost[mk] = Math.abs(X[i2] - X[i]) + Math.abs(Y[j2] - Y[j]) + stepCost(arc, { x1: X[i], y1: Y[j], x2: X[i2], y2: Y[j2] });
+        const c = gc + moveCost[mk] + (nd === d ? 0 : BEND);
         const id2 = (i2 * ny + j2) * 4 + nd;
         if (c < gBest[id2] - EPS) {
           gBest[id2] = c; prev[id2] = id; startOf[id2] = startOf[id];
@@ -677,7 +799,7 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
     }
     return null;
 
-    function build(last: number, gp: Port): FragPoint[] {
+    function build(last: number, gp: Port): Routed {
       const pts: FragPoint[] = [{ x: gp.px, y: gp.py }];
       let id = last; let first = last;
       while (id >= 0) {
@@ -690,54 +812,191 @@ function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoin
       pts.reverse();
       usedPorts.set(sp.key, (usedPorts.get(sp.key) ?? 0) + 1);
       usedPorts.set(gp.key, (usedPorts.get(gp.key) ?? 0) + 1);
-      return pts;
+      return { pts, sp, gp };
     }
   }
+}
+
+/**
+ * The ports of the second pass: on each side the first pass chose, an arc alone at the middle, several at even shares
+ * ordered by the position of their other node (toward the lower coordinate first; within a group by `policy`), all in
+ * the middle of a round node.
+ */
+function sharePorts(g: Graph, placed: Placed, first: Routed[], policy: 0 | 1): Array<{ sp: Port; gp: Port } | null> {
+  const { boxes } = placed;
+  const centre = (i: number, side: Side) => (side === 'N' || side === 'S' ? boxes[i].x + boxes[i].w / 2 : boxes[i].y + boxes[i].h / 2);
+  // depth: how far from the side the first pass's route turns; of two ends toward the same other node, the one that
+  // turns farther out takes the place farther from that node, so nested routes do not cross.
+  interface End { arc: number; node: number; side: Side; out: boolean; other: number; depth: number }
+  const far = (p: FragPoint, q: FragPoint) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+  const groups = new Map<string, End[]>();
+  const add = (e: End) => { const k = `${e.node}:${e.side}`; const l = groups.get(k); if (l) l.push(e); else groups.set(k, [e]); };
+  first.forEach((r, a) => {
+    if (!r.sp || !r.gp) return;
+    const n = r.pts.length;
+    add({ arc: a, node: g.from[a], side: r.sp.side, out: true, other: centre(g.to[a], r.sp.side), depth: n > 1 ? far(r.pts[0], r.pts[1]) : 0 });
+    add({ arc: a, node: g.to[a], side: r.gp.side, out: false, other: centre(g.from[a], r.gp.side), depth: n > 1 ? far(r.pts[n - 1], r.pts[n - 2]) : 0 });
+  });
+  const res: Array<{ sp: Port | null; gp: Port | null }> = g.arcs.map(() => ({ sp: null, gp: null }));
+  for (const ends of [...groups.values()]) {
+    const { node, side } = ends[0];
+    const b = boxes[node];
+    const len = side === 'N' || side === 'S' ? b.w : b.h;
+    const mid = centre(node, side);
+    const grp = (e: End) => (e.other < mid - 0.5 ? 0 : e.other > mid + 0.5 ? 2 : 1);
+    const nest = (p: End, q: End) => (grp(p) === 0 ? p.depth - q.depth : grp(p) === 2 ? q.depth - p.depth : 0);
+    ends.sort((p, q) => grp(p) - grp(q) || (policy ? q.other - p.other : p.other - q.other) || nest(p, q) || p.arc - q.arc || Number(q.out) - Number(p.out));
+    const offs = isRound(g.nodes[node].kind) ? ends.map(() => 0) : shareOffsets(len, ends.length);
+    ends.forEach((e, k) => {
+      const p = makePort(node, b, side, offs[k], placed.stub[side]);
+      if (e.out) res[e.arc].sp = p; else res[e.arc].gp = p;
+    });
+  }
+  return res.map((r) => (r.sp && r.gp ? { sp: r.sp, gp: r.gp } : null));
+}
+
+/** Crossings and overlaps, then bends; `arcs` collects the arcs met in a crossing or an overlap. */
+function conflicts(g: Graph, routes: Routed[], arcs?: Set<number>): number[] {
+  const segs = routes.flatMap((r, i) => segmentsOf(r.pts, i));
+  let bad = 0;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i]; const b = segs[j];
+    if (crosses(a, b) || (a.arc !== b.arc && !(g.to[a.arc] === g.to[b.arc] && mergesInto(g.nodes[g.to[a.arc]].kind)) && parallelShare(a, b, 0) > EPS)) {
+      bad++;
+      arcs?.add(a.arc); arcs?.add(b.arc);
+    }
+  }
+  const bends = routes.reduce((s, r) => s + Math.max(0, r.pts.length - 2), 0);
+  return [bad, bends];
+}
+
+function route(g: Graph, orient: FragRouteOrientation, placed: Placed): FragPoint[][] {
+  const { boxes } = placed;
+  const lanes = 2 + g.back.filter((b) => b).length;
+  const mids = boxes.map((b, i) => SIDES.map((s) => makePort(i, b, s, 0, placed.stub[s])));
+  const grid1 = makeGrid(placed, mids.flat(), lanes);
+  const cost = (p: Port, role: 'out' | 'in' | 'back', finalT: boolean, used: Map<string, number>, reuse: boolean) =>
+    sideCosts(orient, role, finalT)[p.side] + (reuse ? (used.get(p.key) ?? 0) * PORT_REUSE : 0) + APPROACH;
+  const first = routePass(g, placed, grid1, (a, used) => {
+    const s = g.from[a]; const t = g.to[a]; const back = g.back[a];
+    const finalT = g.nodes[t].kind === 'final';
+    return {
+      starts: mids[s].map((p) => ({ p, cost: cost(p, back ? 'back' : 'out', false, used, true) })),
+      goals: mids[t].map((p) => ({ p, cost: cost(p, back ? 'back' : 'in', finalT, used, !mergesInto(g.nodes[t].kind)) })),
+    };
+  });
+
+  let best = first; let bestScore = conflicts(g, first);
+  const tried = new Set<string>();
+  const spread = (base: Routed[]) => {
+    for (const policy of [0, 1] as const) {
+      const fixed = sharePorts(g, placed, base, policy);
+      const sig = fixed.map((f) => (f ? `${f.sp.key}>${f.gp.key}` : '-')).join('|');
+      if (tried.has(sig)) continue;
+      tried.add(sig);
+      const grid2 = makeGrid(placed, fixed.flatMap((f) => (f ? [f.sp, f.gp] : [])), lanes);
+      const second = routePass(g, placed, grid2, (a) => {
+        const f = fixed[a];
+        return f ? { starts: [{ p: f.sp, cost: APPROACH }], goals: [{ p: f.gp, cost: APPROACH }] } : { starts: [], goals: [] };
+      });
+      // An arc the second pass cannot route keeps the first pass's way.
+      second.forEach((r, a) => { if (!r.sp) second[a] = first[a]; });
+      const sc = conflicts(g, second);
+      if (sc[0] < bestScore[0] || (sc[0] === bestScore[0] && (best === first || sc[1] < bestScore[1]))) { best = second; bestScore = sc; }
+    }
+  };
+  spread(first);
+
+  // Still a crossing or an overlap, or an arc with more than two bends, on a small fragment: such an arc tries every
+  // other pair of sides its role allows (cost under 200) for its two ends; the variant with fewest conflicts, then
+  // bends, is kept.
+  const bad = new Set<number>();
+  if (g.arcs.length <= SWAP_ARCS) {
+    conflicts(g, best, bad);
+    best.forEach((r, a) => { if (r.pts.length - 2 > 2) bad.add(a); });
+  }
+  if (bad.size) {
+    for (const a of [...bad].sort((p, q) => p - q)) {
+      const r = first[a];
+      if (!r.sp || !r.gp) continue;
+      const s0 = g.from[a]; const t0 = g.to[a];
+      const sc = sideCosts(orient, g.back[a] ? 'back' : 'out', false);
+      const gc = sideCosts(orient, g.back[a] ? 'back' : 'in', g.nodes[t0].kind === 'final');
+      // Cheapest pairs first; the arc stops searching once nothing conflicts and it bends twice at most.
+      const pairs = SIDES.flatMap((ss) => SIDES.map((gs) => [ss, gs] as const))
+        .filter(([ss, gs]) => !(ss === r.sp!.side && gs === r.gp!.side) && sc[ss] < 200 && gc[gs] < 200)
+        .sort((p, q) => sc[p[0]] + gc[p[1]] - sc[q[0]] - gc[q[1]]);
+      for (const [ss, gs] of pairs) {
+        if (bestScore[0] === 0 && best[a].pts.length - 2 <= 2) break;
+        const sp = makePort(s0, boxes[s0], ss, 0, placed.stub[ss]); const gp = makePort(t0, boxes[t0], gs, 0, placed.stub[gs]);
+        spread(first.map((x, k) => (k === a ? { pts: [], sp, gp } : x)));
+      }
+    }
+  }
+  return best.map((r) => r.pts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Label placement
 
-function placeLabels(g: Graph, placed: Placed, routes: FragPoint[][], texts: Array<LabelText | null>,
-  measure: (t: string) => number, lh: number): { labels: Array<FragLabelLine[] | null>; failed: number } {
+interface LabelOut { labels: Array<FragLabelLine[] | null>; failed: number; colNeed: Map<number, number> }
+
+function placeLabels(g: Graph, orient: FragRouteOrientation, placed: Placed, routes: FragPoint[][], texts: Array<LabelText | null>,
+  measure: (t: string) => number, lh: number, gaps: Gaps): LabelOut {
   const segs = routes.flatMap((p, i) => segmentsOf(p, i));
   const fixed: FragBox[] = [...placed.boxes];
   placed.notes.forEach((x) => { if (x) fixed.push(x); });
   const taken: FragBox[] = [];
   const labels: Array<FragLabelLine[] | null> = g.arcs.map(() => null);
+  const colNeed = new Map<number, number>();
+  const vertical = orient === 'vertical';
   let failed = 0;
+  // The gaps between column bands, keyed by the outer column.
+  const colGaps: Array<{ c: number; lo: number; hi: number }> = [];
+  for (const [c, [lo, hi]] of placed.colSpan) {
+    if (c === 0) continue;
+    const inner = placed.colSpan.get(c - Math.sign(c))!;
+    colGaps.push(c > 0 ? { c, lo: inner[1], hi: lo } : { c, lo: hi, hi: inner[0] });
+  }
+  colGaps.sort((a, b) => a.c - b.c);
+  // The gaps between rank bands, along the flow.
+  const rankGaps: Array<[number, number]> = [];
+  for (let r = 0; r + 1 < placed.rankSpan.length; r++) rankGaps.push([placed.rankSpan[r][1], placed.rankSpan[r + 1][0]]);
+
   g.arcs.forEach((_, a) => {
     const t = texts[a];
     if (!t) return;
     const gw = Math.max(0, ...t.guard.map((l) => Math.ceil(measure(l))));
     const ew = Math.max(0, ...t.effects.map((l) => Math.ceil(measure(l))));
-    const W = Math.max(gw, ew); const gh = t.guard.length * lh; const eh = t.effects.length * lh;
+    const W = Math.max(gw, ew); const gh = t.guard.length * lh; const eh = t.effects.length * lh; const H = gh + eh;
     const mine = segmentsOf(routes[a], a);
-    const make = (x0: number, gy: number, ey: number): FragLabelLine[] => [
-      ...t.guard.map((text, k) => ({ text, role: 'guard' as const, x: x0, y: gy + k * lh, w: Math.ceil(measure(text)), h: lh })),
-      ...t.effects.map((text, k) => ({ text, role: 'effect' as const, x: x0, y: ey + k * lh, w: Math.ceil(measure(text)), h: lh })),
+    const lines = (gx: number, gy: number, ex: number, ey: number): FragLabelLine[] => [
+      ...t.guard.map((text, k) => ({ text, role: 'guard' as const, x: gx, y: gy + k * lh, w: Math.ceil(measure(text)), h: lh })),
+      ...t.effects.map((text, k) => ({ text, role: 'effect' as const, x: ex, y: ey + k * lh, w: Math.ceil(measure(text)), h: lh })),
     ];
-    // Candidates along the arc from its source: segments at least 24 long first, the stubs after.
+    // On a horizontal segment: guard centred over it, effects centred under it.
+    const onH = (s: Seg, mid: number) => lines(Math.round(mid - gw / 2), s.y1 - LABEL_CLEAR - gh, Math.round(mid - ew / 2), s.y1 + LABEL_CLEAR);
+    // Beside a vertical segment, guard then effects, on the right or the left.
+    const onV = (s: Seg, y0: number, right: boolean) => {
+      const x0 = right ? s.x1 + LABEL_CLEAR : s.x1 - LABEL_CLEAR - W;
+      return lines(x0, Math.round(y0), x0, Math.round(y0) + gh);
+    };
     const cands: FragLabelLine[][] = [];
-    for (const pass of [0, 1]) {
-      for (const s of mine) {
-        const len = Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
-        if ((pass === 0) !== (len >= 24)) continue;
-        if (horiz(s)) {
-          const xa = Math.min(s.x1, s.x2); const xb = Math.max(s.x1, s.x2);
-          const xsC = [xa + 8, (xa + xb) / 2 - W / 2, xb - 8 - W];
-          if (s.x1 > s.x2) xsC.reverse();
-          for (const x0 of xsC) cands.push(make(Math.round(x0), Math.round(s.y1 - LABEL_GAP - gh), Math.round(s.y1 + LABEL_GAP)));
-        } else {
-          const ya = Math.min(s.y1, s.y2); const yb = Math.max(s.y1, s.y2);
-          const ysC = [ya + 8, (ya + yb) / 2 - (gh + eh) / 2, yb - 8 - gh - eh];
-          if (s.y1 > s.y2) ysC.reverse();
-          for (const x0 of [s.x1 + LABEL_GAP + 2, s.x1 - LABEL_GAP - 2 - W]) {
-            for (const y0 of ysC) cands.push(make(Math.round(x0), Math.round(y0), Math.round(y0 + gh)));
-          }
-        }
-      }
+    const hs = mine.filter((s) => horiz(s)); const vs = mine.filter((s) => !horiz(s));
+    for (const s of hs) if (segLen(s) >= W + 2 * LABEL_CLEAR) cands.push(onH(s, (s.x1 + s.x2) / 2));
+    for (const right of [true, false]) for (const s of vs) {
+      const ya = Math.min(s.y1, s.y2); const yb = Math.max(s.y1, s.y2);
+      const ys = [(ya + yb) / 2 - H / 2];
+      if (vertical) for (const [lo, hi] of rankGaps) if (hi > ya && lo < yb) ys.push((Math.max(lo, ya) + Math.min(hi, yb)) / 2 - H / 2);
+      ys.push(ya + LABEL_CLEAR, yb - LABEL_CLEAR - H);
+      for (const y0 of ys) cands.push(onV(s, y0, right));
     }
+    for (const s of hs) if (segLen(s) < W + 2 * LABEL_CLEAR) cands.push(onH(s, (s.x1 + s.x2) / 2));
+    for (const s of hs) {
+      const xa = Math.min(s.x1, s.x2); const xb = Math.max(s.x1, s.x2);
+      for (const x0 of [xa + LABEL_CLEAR, xb - LABEL_CLEAR - W]) cands.push(lines(Math.round(x0), s.y1 - LABEL_CLEAR - gh, Math.round(x0), s.y1 + LABEL_CLEAR));
+    }
+
     let best: { lines: FragLabelLine[]; hits: number } | null = null;
     for (const c of cands) {
       let hits = 0;
@@ -753,8 +1012,21 @@ function placeLabels(g: Graph, placed: Placed, routes: FragPoint[][], texts: Arr
     if (best.hits) failed++;
     labels[a] = best.lines;
     taken.push(...best.lines);
+
+    // The first segment across the flow that spans a gap between columns: its label wants room centred on it.
+    const across = vertical ? hs : vs;
+    const want = vertical ? W + 2 * LABEL_CLEAR : H + 2 * LABEL_CLEAR;
+    for (const s of across) {
+      const lo = vertical ? Math.min(s.x1, s.x2) : Math.min(s.y1, s.y2);
+      const hi = vertical ? Math.max(s.x1, s.x2) : Math.max(s.y1, s.y2);
+      const gap = colGaps.find((cg) => lo <= cg.lo + EPS && hi >= cg.hi - EPS);
+      if (!gap) continue;
+      const deficit = Math.ceil(want - (hi - lo));
+      if (deficit > 0) colNeed.set(gap.c, Math.max(colNeed.get(gap.c) ?? 0, (gaps.col.get(gap.c) ?? COL_GAP) + deficit));
+      break;
+    }
   });
-  return { labels, failed };
+  return { labels, failed, colNeed };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -762,13 +1034,28 @@ function placeLabels(g: Graph, placed: Placed, routes: FragPoint[][], texts: Arr
 
 interface Resolved { measure: (t: string) => number; lh: number; maxLabelWidth: number; maxWidth: number }
 
-function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], grow: number, o: Resolved,
-  texts: Array<LabelText | null>): { result: FragRouteResult; failed: number } {
-  const rankGap = RANK_GAP + 24 * grow;
-  const colGap = COL_GAP + 16 * Math.ceil(grow / 2);
-  const placed = place(g, orient, sides, rankGap, colGap, o.measure, o.lh);
+interface Once { result: FragRouteResult; failed: number; next: Gaps }
+
+function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], gaps: Gaps, o: Resolved,
+  texts: Array<LabelText | null>): Once {
+  const placed = place(g, orient, sides, gaps, o.measure, o.lh);
   const routes = route(g, orient, placed);
-  const { labels, failed } = placeLabels(g, placed, routes, texts, o.measure, o.lh);
+  const { labels, failed, colNeed } = placeLabels(g, orient, placed, routes, texts, o.measure, o.lh, gaps);
+  const vertical = orient === 'vertical';
+
+  // The gaps the labels need: a rank gap RANK_GAP plus the extent along the flow of the largest label inside it.
+  const rank = placed.rankSpan.slice(1).map(() => RANK_GAP);
+  for (const ls of labels) {
+    if (!ls || !ls.length) continue;
+    const x1 = Math.min(...ls.map((l) => l.x)); const x2 = Math.max(...ls.map((l) => l.x + l.w));
+    const y1 = Math.min(...ls.map((l) => l.y)); const y2 = Math.max(...ls.map((l) => l.y + l.h));
+    const c = vertical ? (y1 + y2) / 2 : (x1 + x2) / 2; const ext = Math.ceil(vertical ? y2 - y1 : x2 - x1);
+    for (let r = 0; r < rank.length; r++) {
+      if (c > placed.rankSpan[r][1] && c < placed.rankSpan[r + 1][0]) rank[r] = Math.max(rank[r], RANK_GAP + ext);
+    }
+  }
+  const col = new Map(gaps.col);
+  for (const [c, v] of colNeed) col.set(c, Math.max(col.get(c) ?? COL_GAP, v));
 
   let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
   const take = (b: FragBox) => { minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h); };
@@ -777,12 +1064,12 @@ function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], gro
   routes.forEach((p) => p.forEach((q) => take({ x: q.x, y: q.y, w: 0, h: 0 })));
   labels.forEach((l) => l?.forEach(take));
   if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 0; maxY = 0; }
-  const dx = PAD - minX; const dy = PAD - minY;
+  const dx = PAD - Math.floor(minX); const dy = PAD - Math.floor(minY);
   const mv = <T extends FragBox>(b: T): T => ({ ...b, x: b.x + dx, y: b.y + dy });
 
   const nodes: FragRouteNodeBox[] = g.nodes.map((x, i) => {
     const nb = placed.notes[i];
-    return { id: x.id, kind: x.kind, ...mv(placed.boxes[i]), note: nb ? mv(nb) : null };
+    return { id: x.id, kind: x.kind, ...mv(placed.boxes[i]), rank: g.rank[i], axis: g.spine[i], note: nb ? mv(nb) : null };
   });
   const arcs: FragRoutedArc[] = g.arcs.map((a, i) => {
     const lines = labels[i]?.map(mv) ?? null;
@@ -795,8 +1082,9 @@ function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], gro
     return { id: a.id, from: a.from, to: a.to, back: g.back[i], points: routes[i].map((p) => ({ x: p.x + dx, y: p.y + dy })), label };
   });
   return {
-    result: { width: Math.ceil(maxX - minX + 2 * PAD), height: Math.ceil(maxY - minY + 2 * PAD), orientation: orient, nodes, arcs },
+    result: { width: Math.ceil(maxX + dx + PAD), height: Math.ceil(maxY + dy + PAD), orientation: orient, nodes, arcs },
     failed,
+    next: { rank, col, side: gaps.side },
   };
 }
 
@@ -815,7 +1103,50 @@ function lexLess(a: number[], b: number[]): boolean {
 }
 
 function score(r: FragRouteResult, maxWidth: number): number[] {
-  return [...defects(r), r.width > maxWidth ? 1 : 0, opsemFragRouteQuality(r).bends, r.width * r.height];
+  const q = opsemFragRouteQuality(r);
+  return [...defects(r), q.portsOffCentre + q.labelsAstray, r.width > maxWidth ? 1 : 0, q.bends, r.width * r.height];
+}
+
+const sameGaps = (a: Gaps, b: Gaps): boolean => a.side === b.side && a.rank.length === b.rank.length && a.rank.every((v, i) => v === b.rank[i])
+  && a.col.size === b.col.size && [...a.col].every(([k, v]) => b.col.get(k) === v);
+
+/** One assignment of sides: lays out until the gaps hold what the labels need, growing them when a label finds no place. */
+function fit(g: Graph, orient: FragRouteOrientation, sides: number[], o: Resolved, texts: Array<LabelText | null>): FragRouteResult {
+  const ranks = g.nodes.length ? Math.max(...g.rank) + 1 : 0;
+  let gaps: Gaps = { rank: new Array<number>(Math.max(0, ranks - 1)).fill(RANK_GAP), col: new Map(), side: 0 };
+  let grow = 0;
+  let r = layoutOnce(g, orient, sides, gaps, o, texts);
+  for (let k = 0; k < FIT_STEPS + GROW_STEPS; k++) {
+    let next = r.next;
+    if (r.failed && grow < GROW_STEPS) {
+      grow++;
+      const cols = new Map(next.col);
+      for (const c of placedCols(g, sides)) cols.set(c, (cols.get(c) ?? COL_GAP) + 16);
+      next = { rank: next.rank.map((v) => v + 16 * grow), col: cols, side: next.side + 16 };
+    } else if (grow) {
+      // Grown and placed: the rank gaps go back to what the labels need when every label still finds its place.
+      if (!sameGaps(next, gaps)) {
+        const t = layoutOnce(g, orient, sides, next, o, texts);
+        if (!t.failed) { gaps = next; r = t; continue; }
+      }
+      next = { rank: next.rank.map((v, i) => Math.max(v, gaps.rank[i])), col: next.col, side: next.side };
+    }
+    if (sameGaps(next, gaps)) break;
+    gaps = next;
+    r = layoutOnce(g, orient, sides, gaps, o, texts);
+  }
+  return r.result;
+}
+
+/** The columns other than the axis that an assignment of sides fills. */
+function placedCols(g: Graph, sides: number[]): number[] {
+  const ranks = g.nodes.length ? Math.max(...g.rank) + 1 : 0;
+  const out = new Set<number>();
+  for (let r = 0; r < ranks; r++) {
+    let left = 0; let right = 0;
+    g.nodes.forEach((_, i) => { if (g.rank[i] === r && !g.spine[i]) { if (sides[g.comp[i]] < 0) out.add(-(++left)); else out.add(++right); } });
+  }
+  return [...out].sort((a, b) => a - b);
 }
 
 function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Array<LabelText | null>): FragRouteResult {
@@ -830,10 +1161,9 @@ function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Arra
   }
   let best: { r: FragRouteResult; s: number[] } | null = null;
   for (const sides of assignments) {
-    let r = layoutOnce(g, orient, sides, 0, o, texts);
-    for (let grow = 1; grow <= GROW_STEPS && r.failed; grow++) r = layoutOnce(g, orient, sides, grow, o, texts);
-    const s = score(r.result, o.maxWidth);
-    if (!best || lexLess(s, best.s)) best = { r: r.result, s };
+    const r = fit(g, orient, sides, o, texts);
+    const s = score(r, o.maxWidth);
+    if (!best || lexLess(s, best.s)) best = { r, s };
   }
   return best!.r;
 }
@@ -851,6 +1181,7 @@ export function opsemFragRoute(input: FragRouteInput, options: FragRouteOptions 
   const texts = g.arcs.map((a) => labelText(a, o.maxLabelWidth, o.measure));
   const want = options.orientation ?? 'auto';
   const v = want === 'horizontal' ? null : bestOf(g, 'vertical', o, texts);
+  if (v && want === 'auto' && defects(v).every((d) => d === 0) && v.width <= o.maxWidth) return v; // the rule cannot turn it
   const h = want === 'vertical' ? null : bestOf(g, 'horizontal', o, texts);
   if (!h) return v!;
   if (!v) return h;
@@ -873,14 +1204,92 @@ export function opsemFragPreferHorizontal(v: FragRouteResult, h: FragRouteResult
 // ---------------------------------------------------------------------------------------------------------------
 // Quality
 
+function portsOff(r: FragRouteResult): number {
+  const ends = new Map<string, number[]>();
+  const box = new Map(r.nodes.map((n) => [n.id, n] as const));
+  const add = (id: string, p: FragPoint) => {
+    const b = box.get(id); if (!b) return;
+    const s = sideAt(p, b);
+    if (!s) { ends.set(`${id}:corner:${ends.size}`, [NaN]); return; }
+    const k = `${id}:${s}`; const pos = s === 'N' || s === 'S' ? p.x - (b.x + b.w / 2) : p.y - (b.y + b.h / 2);
+    const l = ends.get(k); if (l) l.push(pos); else ends.set(k, [pos]);
+  };
+  for (const a of r.arcs) {
+    if (a.points.length < 2) continue;
+    add(a.from, a.points[0]); add(a.to, a.points[a.points.length - 1]);
+  }
+  let off = 0;
+  for (const [k, list] of ends) {
+    const [id, side] = k.split(':');
+    const b = box.get(id)!;
+    if (side === 'corner') { off++; continue; }
+    const len = side === 'N' || side === 'S' ? b.w : b.h;
+    const want = isRound(b.kind) ? list.map(() => 0) : shareOffsets(len, list.length);
+    const got = [...list].sort((p, q) => p - q);
+    if (isRound(b.kind)) { off += got.filter((v) => Math.abs(v) > 0.5).length; continue; }
+    // Two ends at one point of a box are one port used twice: off for each but the first.
+    got.forEach((v, i) => { if (Math.abs(v - want[i]) > 0.5) off++; });
+  }
+  return off;
+}
+
+function gapExcess(r: FragRouteResult): number {
+  const vertical = r.orientation === 'vertical';
+  const bands = new Map<number, [number, number]>();
+  for (const n of r.nodes) {
+    const lo = vertical ? n.y : n.x; const hi = vertical ? n.y + n.h : n.x + n.w;
+    const b = bands.get(n.rank);
+    bands.set(n.rank, b ? [Math.min(b[0], lo), Math.max(b[1], hi)] : [lo, hi]);
+  }
+  const ranks = [...bands.keys()].sort((a, b) => a - b);
+  let excess = 0;
+  for (let i = 0; i + 1 < ranks.length; i++) {
+    const lo = bands.get(ranks[i])![1]; const hi = bands.get(ranks[i + 1])![0];
+    let need = RANK_GAP;
+    for (const a of r.arcs) {
+      if (!a.label) continue;
+      const b = a.label.box;
+      const c = vertical ? b.y + b.h / 2 : b.x + b.w / 2;
+      if (c > lo && c < hi) need = Math.max(need, RANK_GAP + Math.ceil(vertical ? b.h : b.w));
+    }
+    excess += Math.max(0, Math.round(hi - lo - need));
+  }
+  return excess;
+}
+
+function astray(r: FragRouteResult): number {
+  let n = 0;
+  for (const a of r.arcs) {
+    if (!a.label) continue;
+    const gl = a.label.lines.filter((l) => l.role === 'guard'); const el = a.label.lines.filter((l) => l.role === 'effect');
+    const span = (ls: readonly FragLabelLine[]) => ({ x1: Math.min(...ls.map((l) => l.x)), x2: Math.max(...ls.map((l) => l.x + l.w)), y1: Math.min(...ls.map((l) => l.y)), y2: Math.max(...ls.map((l) => l.y + l.h)) });
+    const b = a.label.box;
+    const ok = segmentsOf(a.points, 0).some((s) => {
+      if (horiz(s)) {
+        const mid = (s.x1 + s.x2) / 2;
+        const gOk = !gl.length || (() => { const g = span(gl); return Math.abs((g.x1 + g.x2) / 2 - mid) <= 1 && Math.abs(g.y2 - (s.y1 - LABEL_CLEAR)) <= 1; })();
+        const eOk = !el.length || (() => { const e = span(el); return Math.abs((e.x1 + e.x2) / 2 - mid) <= 1 && Math.abs(e.y1 - (s.y1 + LABEL_CLEAR)) <= 1; })();
+        return gOk && eOk;
+      }
+      const side = Math.abs(b.x - (s.x1 + LABEL_CLEAR)) <= 1 || Math.abs(b.x + b.w - (s.x1 - LABEL_CLEAR)) <= 1;
+      const c = b.y + b.h / 2;
+      return side && c >= Math.min(s.y1, s.y2) - 1 && c <= Math.max(s.y1, s.y2) + 1;
+    });
+    if (!ok) n++;
+  }
+  return n;
+}
+
 export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   const segs = r.arcs.flatMap((a, i) => segmentsOf(a.points, i));
+  const kind = new Map(r.nodes.map((n) => [n.id, n.kind] as const));
   let orthogonal = true;
   for (const s of segs) if (Math.abs(s.x1 - s.x2) > EPS && Math.abs(s.y1 - s.y2) > EPS) orthogonal = false;
   let crossings = 0; let overlaps = 0;
   for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const ai = r.arcs[segs[i].arc]; const aj = r.arcs[segs[j].arc];
     if (crosses(segs[i], segs[j])) crossings++;
-    else if (segs[i].arc !== segs[j].arc && r.arcs[segs[i].arc].to !== r.arcs[segs[j].arc].to
+    else if (segs[i].arc !== segs[j].arc && !(ai.to === aj.to && mergesInto(kind.get(ai.to) ?? 'action'))
       && parallelShare(segs[i], segs[j], 0) > EPS) overlaps++;
   }
   let bends = 0; let maxBends = 0;
@@ -900,5 +1309,9 @@ export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   }
   let nodeOverlaps = 0;
   for (let i = 0; i < r.nodes.length; i++) for (let j = i + 1; j < r.nodes.length; j++) if (boxesHit(r.nodes[i], r.nodes[j])) nodeOverlaps++;
-  return { crossings, overlaps, bends, maxBends, linesThroughNodes, labelsOnLines, labelsOnNodes, labelsOnLabels, nodeOverlaps, orthogonal, width: r.width, height: r.height };
+  return {
+    crossings, overlaps, bends, maxBends, linesThroughNodes, labelsOnLines, labelsOnNodes, labelsOnLabels, nodeOverlaps,
+    portsOffCentre: portsOff(r), rankGapExcess: gapExcess(r), labelsAstray: astray(r),
+    orthogonal, width: r.width, height: r.height,
+  };
 }
