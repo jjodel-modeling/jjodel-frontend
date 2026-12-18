@@ -30,7 +30,7 @@ fragment Assign a {
 }
 
 fragment Compound c {
-  c -> c.stmts
+  initial -> c.stmts
   final(c.stmts) -> final
 }
 

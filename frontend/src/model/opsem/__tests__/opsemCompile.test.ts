@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inverseEbnf, namedIds } from '../../../codegen/textual/ebnfInverse';
@@ -235,6 +236,33 @@ describe('opsemCompile: model checks (memo §5)', () => {
 
     it('stuck: a position that no rule applies to, a warning', () => {
         const r = compile('program p { skip }', SEM.replace(/^rule Skip.*$/m, ''));
+        expect(r.ok).toBe(true);
+        expect(codes(r)).toEqual([`w:stuck[${ids(r.objects, 'Skip')[0]}]`]);
+    });
+
+    // R-OPS-81 (P-2026-12-17-2346): a position no write of pc reaches and that is not the start cannot stop a run.
+    const UNREACHED = 'program e { var n : 0..3 = 0 if { { n < 1 } then { set n := 1 } else { skip } } }';
+    const NO_SKIP = SEM.replace(/^rule Skip.*$/m, '');
+    /** Everything the compiler gives but the diagnostics: program, trace, guards and writes, and the .smv. */
+    const fingerprint = (r: OpsemCompileResult): string => {
+        const smv = opsemToSmv(r);
+        const plain = (_k: string, v: unknown): unknown => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v);
+        return createHash('sha256').update(JSON.stringify([r.program, r.trace, r.dyn, smv.ok ? smv.smv : smv], plain)).digest('hex').slice(0, 16);
+    };
+
+    it('stuck: a position that no rule applies to and nothing reaches is no warning; positions, trace and .smv unchanged (R-OPS-81)', () => {
+        const r = compile(UNREACHED, NO_SKIP.replace('pc = i & !eval(i.cond)  -> pc := entry(i.else)', 'pc = i & !eval(i.cond)  -> pc := next(i)'));
+        expect(r.ok).toBe(true);
+        // Measured on the compiler of da1c80074, before R-OPS-81, which gave w:stuck on the skip.
+        expect(fingerprint(r)).toBe('814e7529087bf5f5');
+        expect(codes(r)).toEqual([]);
+        // The skip keeps its literal in pc's enum: only the warning went.
+        const skip = ids(r.objects, 'Skip')[0];
+        expect(r.trace!.positions.get(opsemPositionName(skip))).toBe(skip);
+    });
+
+    it('stuck: a position that no rule applies to and a write of pc reaches keeps its warning, even if the run never gets there', () => {
+        const r = compile(UNREACHED, NO_SKIP);
         expect(r.ok).toBe(true);
         expect(codes(r)).toEqual([`w:stuck[${ids(r.objects, 'Skip')[0]}]`]);
     });
