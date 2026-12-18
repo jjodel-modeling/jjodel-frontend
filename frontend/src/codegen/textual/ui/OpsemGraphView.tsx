@@ -27,6 +27,8 @@ import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, exitPointClass, eyeSize, o
 import type { Box, FragEdgeData, FragExitPoint, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
+import { opsemBandRules, opsemBandSupers } from './opsemFragBand';
+import type { OpsemBandRule, OpsemBandSource } from './opsemFragBand';
 import './OpsemGraphView.scss';
 
 export interface OpsemGraphViewProps {
@@ -378,6 +380,8 @@ export interface OpsemFragmentsViewProps {
     readonly onSelectSpan?: (span: OpsemSpan | null) => void;
     /** P-2026-12-13-0015: the model whose run the view follows, in a model's tab; without it no node is current. */
     readonly modelId?: string;
+    /** P-2026-12-18-1351 (R-OPS-78): the current grammar's EBNF texts the band of each card reads; omitted, no band. */
+    readonly ebnf?: OpsemBandSource | null;
 }
 
 // ruleNumeral, hotOf, FragEdgeData and fragmentLayout live in opsemFragLayout.ts, tested there (P-2026-12-12-1110).
@@ -409,6 +413,30 @@ interface FragmentCardProps {
     readonly boxed?: { readonly key: string; readonly line: 'head' | 'effects' | 'pill' } | null;
     /** P-2026-12-13-0015: the current position of the run of the model shown, `done` at its end; `null` without a run. */
     readonly current?: string | null;
+    /** P-2026-12-18-1351 (R-OPS-78): the EBNF rule of the card's class, `null` for none; the direct superclasses beside the title. */
+    readonly band?: OpsemBandRule | null;
+    readonly supers?: readonly string[];
+}
+
+/**
+ * P-2026-12-18-1351 (R-OPS-78): the band, the rule of the class read from the grammar. Read-only: no selection, no
+ * focus; a click that ends a text selection stays in the band, so copying it does not deselect the card. It wraps at the
+ * card's width between the rule's top-level items (inline blocks), never widening the card.
+ */
+function FragmentBand({ rule }: { readonly rule: OpsemBandRule }) {
+    const onClick = (ev: ReactMouseEvent): void => {
+        const sel = typeof window === 'undefined' ? null : window.getSelection();
+        if (sel && !sel.isCollapsed) ev.stopPropagation();
+    };
+    return (
+        <p className="opsem-frag__band" aria-label={`Rule of ${rule.name}`} onClick={onClick}>
+            {rule.items.map((item, i) => (
+                <span key={i} className="opsem-frag__band-item">
+                    {item.map((r, j) => (r.feat ? <span key={j} className="opsem-frag__band-feat">{r.text}</span> : r.text))}
+                </span>
+            )).flatMap((el, i) => (i === 0 ? [el] : [' ', el]))}
+        </p>
+    );
 }
 
 /**
@@ -418,7 +446,7 @@ interface FragmentCardProps {
 const ruleOfLink = (key: string): string | null => opsemFragArcOfLine(key);
 
 /** One fragment: its head, its graph at natural size, the rule lines it comes from (R-OPS-24). */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null, band = null, supers = [] }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
     const laid = useMemo(() => {
         // The pill of a test is sized in the font its text is drawn in, as the labels are.
@@ -505,14 +533,17 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
             <span className="opsem-frag__cls">{f.cls}</span>
             <span className="opsem-frag__binder">{f.binder}</span>
             {f.frame && <span className="opsem-frag__kind">frame</span>}
+            {!f.frame && supers.length > 0 && <span className="opsem-frag__extends">{`extends ${supers.join(', ')}`}</span>}
         </header>
     );
+    const bandLine = band ? <FragmentBand rule={band} /> : null;
 
     // A written fragment this slice does not read (named exits, computed targets): its name and one line, no graph.
     if (f.unsupported?.length) {
         return (
             <article ref={cardRef} className={'opsem-frag' + (f.frame ? ' opsem-frag--frame' : '')} aria-label={title} onClick={onCard}>
                 {head}
+                {bandLine}
                 {/* A card in error (P-2026-12-12-2052) says so in the error colour, not as a fragment not drawn yet. */}
                 {mode?.kind === 'error' ? errorLine : (
                     <p className="opsem-graph__unsupported" title={f.unsupported.join('\n')}>
@@ -526,6 +557,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
     return (
         <article ref={cardRef} className={'opsem-frag' + (f.frame ? ' opsem-frag--frame' : '')} aria-label={title} onClick={onCard}>
             {head}
+            {bandLine}
             {errorLine}
             <svg className="opsem-graph__svg opsem-frag__svg" width={placed.width} height={placed.height}
                  viewBox={`0 0 ${placed.width} ${placed.height}`} role="img" aria-label={`Control-flow fragment of ${f.cls}`}>
@@ -728,7 +760,7 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
 /** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
 const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
 
-export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId }: OpsemFragmentsViewProps) {
+export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null }: OpsemFragmentsViewProps) {
     useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
     const simRun = modelId ? getSimOlText(modelId) : null;
@@ -737,6 +769,8 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     // The check runs on the desugared core, so a text written in fragments draws (P-2026-12-12-1110, opsemFragLayout.ts);
     // since P-2026-12-12-2052 an error inside a written fragment goes with its card, not to the whole view.
     const built = useMemo(() => opsemFragmentsForView(text, mm), [text, mm]);
+    // P-2026-12-18-1351 (R-OPS-78): the band of each card, from the grammar of now; a change of either text redraws it.
+    const bandOf = useMemo(() => opsemBandRules(ebnf), [ebnf?.stored, ebnf?.printed]);
 
     // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
     const [fontsLoaded, setFontsLoaded] = useState(0);
@@ -1190,7 +1224,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
                                           pendingEdge={edit.pick?.op === 'retarget' && edit.selected?.card === f.cls ? edit.selected.key : null}
                                           boxed={labelBox?.card === f.cls && labelBox.key !== null
                                               ? { key: labelBox.key, line: labelBox.op === 'edit-test' ? 'pill' : labelBox.op === 'effects' ? 'effects' : 'head' } : null}
-                                          current={currentLit}
+                                          current={currentLit} band={bandOf(f.cls)} supers={opsemBandSupers(mm, f.cls)}
                                           cardRef={el => { if (el) cardEls.current.set(f.cls, el); else cardEls.current.delete(f.cls); }} />
                         );
                     })}

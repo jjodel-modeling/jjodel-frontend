@@ -89,6 +89,8 @@ import { useSyntaxDraft } from './useSyntaxDraft';
 import { OPSEM_LANGUAGE_ID, OPSEM_LINT_DELAY_MS, OPSEM_MARKER_OWNER, opsemEditOperations, opsemMarkers, opsemProblemCounts, opsemProblems, registerOpsemMonaco } from './opsemMonaco';
 import type { OpsemProblem } from './opsemMonaco';
 import type { OpsemCardPatched } from './opsemFragLayout';
+import type { OpsemBandSource } from './opsemFragBand';
+import { storedEbnf } from '../ebnfDelta';
 import { parseOpsem } from '../../../model/opsem/opsemParse';
 import { opsemPatchApply } from '../../../model/opsem/opsemPatch';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
@@ -2518,7 +2520,8 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                             <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={read.input.metamodel} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
                                                  onSave={text => semantics.write(metamodelId, text)} tabId={tabId} modelId={modelId}
-                                                 objects={read.input.objects} />
+                                                 objects={read.input.objects}
+                                                 ebnf={{ stored: decoded.record?.primary === 'ebnf' ? storedEbnf(lookup ?? {}, metamodelId) : null, printed: view.ebnf || null }} />
                             </div>
                         )}
                         {mode === 'text' && imported && imported.rows.length > 0 && (
@@ -3032,6 +3035,14 @@ export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, 
     const stored = useMemo(() => storedNotation(lookup ?? {}, metamodelId), [lookup, metamodelId]);
     const storedRaw = metamodel ? storedSyntax(lookup, metamodelId) : undefined;
     const ebnfPrimary = stored.decoded.record?.primary === 'ebnf';
+    // P-2026-12-18-1351 (R-OPS-78): the printed EBNF the band of a fragment reads when the language is not EBNF-primary.
+    const printedEbnf = useMemo(() => {
+        try {
+            return input.grammar ? concreteGrammarEbnf(input.grammar) || null : null;
+        } catch {
+            return null;
+        }
+    }, [input]);
     const [mode, setMode] = useState<LanguageTextMode>(initialMode);
     useEffect(() => modeRequests?.subscribe(tabId, setMode), [modeRequests, tabId]);
     const shown: LanguageTextMode = ebnfPrimary ? 'semantics' : mode;
@@ -3094,7 +3105,8 @@ export function LanguageTextTab({ metamodelId, tabId, initialMode, writeSyntax, 
                         {ui && (shown === 'semantics' || semanticsOpened) && (
                             <div className={'textual-tab__layer' + (shown === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={input.semantics ?? mm} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
-                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId} />
+                                                 onSave={text => semantics.write(metamodelId, text)} tabId={tabId}
+                                                 ebnf={{ stored: ebnfPrimary ? storedEbnf(lookup ?? {}, metamodelId) : null, printed: printedEbnf }} />
                                 {/* S4 (Q5): the roles card at the bottom left of the Semantics layer (position absolute, inset 0). */}
                                 {rolesCard && <Suspense fallback={null}><SimulationPanel modelid={metamodelId} isModelMode={false} host="roles" /></Suspense>}
                             </div>
@@ -3121,6 +3133,8 @@ interface SemanticsEditorProps {
     readonly modelId?: string;
     /** The tab's model as plain data, for the Model view (P-2026-12-10-2045); absent in the language tab, where Model is disabled. */
     readonly objects?: readonly TextObject[];
+    /** P-2026-12-18-1351 (R-OPS-78): the grammar's EBNF texts, for the band of each fragment card. */
+    readonly ebnf?: OpsemBandSource | null;
 }
 
 /** What the Semantics editor shows beside its text (R-OPS-18, P-2026-12-10-2045). */
@@ -3137,7 +3151,7 @@ const loadJoiner = (): Promise<LazyJoiner> => import('../../../joiner') as Promi
  * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
  * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
  */
-function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, objects }: SemanticsEditorProps) {
+function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, objects, ebnf = null }: SemanticsEditorProps) {
     const store = useStore();
     // P-2026-12-10-2045: the Model view, its module (and dagre) loaded on first use, behind the codegen flag (R-OPS-17).
     const [view, setView] = useState<SemanticsView>('text');
@@ -3388,7 +3402,7 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                         {graphUi ? (
                             <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan}
                                                         locked={cardLock} onPatch={applyCardPatch} onUndo={() => history('undo')}
-                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} modelId={modelId} />
+                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} modelId={modelId} ebnf={ebnf} />
                         ) : 'Loading the Fragments view'}
                     </div>
                 )}

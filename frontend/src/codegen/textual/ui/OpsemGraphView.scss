@@ -346,6 +346,43 @@
         color: var(--color-text-disabled);
     }
 
+    // P-2026-12-18-1351 (R-OPS-78): the superclasses on the right of the title, as the frame mark sits.
+    &__extends {
+        margin-left: auto;
+        font-weight: var(--font-normal);
+        color: var(--color-text-tertiary);
+        white-space: nowrap;
+    }
+
+    // The band: the rule of the class under the title. `contain: inline-size` keeps it out of the card's width, so it
+    // wraps at the width the graph and the title give; each item is an inline block, so a line breaks between items
+    // first, and inside one only when it alone is wider than the card. Continuation lines hang by two characters.
+    &__band {
+        contain: inline-size;
+        margin: 0;
+        padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) + 2ch);
+        text-indent: -2ch;
+        border-bottom: 1px solid var(--color-border-secondary);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: var(--leading-normal);
+        color: var(--color-text-secondary);
+        user-select: text;
+        cursor: text;
+    }
+
+    &__band-item {
+        display: inline-block;
+        max-width: 100%;
+        text-indent: 0;
+        overflow-wrap: anywhere;
+    }
+
+    &__band-feat {
+        font-weight: var(--font-medium);
+        color: var(--color-edge-label-text-selected);
+    }
+
     &__svg {
         align-self: center;
         flex: 0 0 auto;
