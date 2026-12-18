@@ -1097,3 +1097,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — probe on 3748: pascal0-app regenerated the file (Goldbach 710, nine values, A and B; known run_end screenshot timeout), jjsem-part-exit ALL GREEN, rests at step 16 on `for #1 · after body`
 **Notes**: Byte identity on 28 fingerprints vs 6f9f39384; nuXmv same verdicts. Mutants 1 and 2 emulated by a compiler fusion (no if-then-else on pc in the core). Open for Alfonso: at(id) unchanged, so a breakpoint on a For line stops at entry only. Gates: typecheck 0, build 0; suites red only on the 5 known requiredRepeats, timeouts under load green alone. fragment-no-else on no fixture (only the old For, inline).
 **Prompt document name**: 2026-12-18 08:16
+
+## 2026-12-18 — merge: jjsem-guarded-part-exit into alfonso-frontend-jjtl (P-2026-12-18-1106)
+**Prompt**: `claude_2026-12-18_1106_prompt_merge_jjsem-guarded-part-exit.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-guarded-part-exit` at `68953f742` into `alfonso-frontend-jjtl`, merge base `c80034945`, 7 commits on the branch side.
+**Files touched**: merge `db0d315d5`: 20 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_part_exit_full.png`, `docs/discovery/crops/jjsem_part_exit_panel.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-18_0816_prompt_jjsem_guarded_part_exit.md`, `frontend/scripts/probe/fixtures/Pascal-0.jjodel`, `frontend/scripts/probe/jjsem-part-exit-probe.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemPartExitViews.test.ts`, and 12 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `db0d315d5` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19103 tests in 767 files, scope full, 0 red at import, hooks 1150; 8 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crop jjsem_part_exit_full.png read by the chat: the panel rests on for #1 after body, the For line marked, values shown
+**Notes**: Rollback tag `pre-jjsem-guarded-part-exit` on `c80034945` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-1106/result.json`.
+**Prompt document name**: 2026-12-18 11:06
