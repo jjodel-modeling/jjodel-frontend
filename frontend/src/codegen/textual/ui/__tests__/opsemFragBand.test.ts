@@ -12,7 +12,9 @@ import { deriveBaseGrammar } from '../../baseGrammar';
 import { concreteGrammarEbnf, deriveConcreteGrammar } from '../../concreteGrammar';
 import { CLIKE_STYLE, styleOf } from '../../style';
 import type { TextMetamodel } from '../../metamodel';
-import { opsemBandRules, opsemBandSupers, opsemBandText } from '../opsemFragBand';
+import { opsemBandRules, opsemBandSupers, opsemBandText, opsemBandVariables } from '../opsemFragBand';
+import { parseOpsem } from '../../../../model/opsem/opsemParse';
+import type { OpsemSpec } from '../../../../model/opsem/opsemTypes';
 
 const FIX = join(__dirname, '..', '..', '..', '..', 'model', 'opsem', '__tests__', 'fixtures');
 const file = (dir: string, name: string): string => readFileSync(join(FIX, dir, name), 'utf8');
@@ -123,5 +125,30 @@ describe('the band of a fragment card (P-2026-12-18-1351)', () => {
         expect(opsemBandSupers(mm, 'Loop')).toEqual(['Stmt', 'Expr']);
         expect(opsemBandSupers(mm, 'Skip')).toEqual(['Stmt']);
         expect(opsemBandSupers(mm, 'Stmt')).toEqual([]);
+    });
+});
+
+describe('opsemBandVariables (P-2026-12-18-1555): the semantic variables on the right of the band', () => {
+    const mm = inverseEbnf(PASCAL0).metamodel;
+    const sem = file('pascal0', 'pascal0.frag.opsem');
+    const spec = parseOpsem(sem).spec!;
+
+    it('Pascal-0: For has variable f.[limit], VarDecl v.[value], While none', () => {
+        expect(opsemBandVariables(spec, mm, 'For', 'f')).toEqual({ word: 'variable', names: ['f.[limit]'] });
+        expect(opsemBandVariables(spec, mm, 'VarDecl', 'v')).toEqual({ word: 'variable', names: ['v.[value]'] });
+        expect(opsemBandVariables(spec, mm, 'While', 'w')).toBeNull();
+        expect(opsemBandVariables(null, mm, 'For', 'f')).toBeNull();
+    });
+
+    it('two declarations: variables a, b, in declaration order, written on the card binder', () => {
+        const two = sem.replace('state For f .[limit]', 'state For f .[count] : domain(f.var.type)\n  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi\nstate For f .[limit]');
+        const s2 = parseOpsem(two).spec!;
+        expect(opsemBandVariables(s2, mm, 'For', 'x')).toEqual({ word: 'variables', names: ['x.[count]', 'x.[limit]'] });
+    });
+
+    it('a declaration on a superclass reaches the card of a subclass; the text comes from the declarations only', () => {
+        const onStmt = { decls: [{ k: 'state', cls: 'Stmt', binder: 's', name: 'visits' }] } as unknown as OpsemSpec;
+        expect(opsemBandVariables(onStmt, mm, 'For', 'f')).toEqual({ word: 'variable', names: ['f.[visits]'] });
+        expect(opsemBandVariables(onStmt, mm, 'IntLit', 'i')).toBeNull();
     });
 });

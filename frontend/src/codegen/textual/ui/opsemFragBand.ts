@@ -7,6 +7,7 @@
 import { isEbnfRule, parseEbnf } from '../ebnfParse';
 import type { EbnfNode, EbnfRule } from '../ebnfParse';
 import type { TextMetamodel } from '../metamodel';
+import type { OpsemSpec } from '../../../model/opsem/opsemTypes';
 
 /** A piece of the rule's text; `feat` when it is the name of a feature (`cond` of `cond=Expr_`). */
 export interface OpsemBandRun {
@@ -166,4 +167,27 @@ export function opsemBandRules(source: OpsemBandSource | null | undefined): (cls
 /** The direct superclasses of `cls` in the metamodel, in declaration order; none for an unknown class. */
 export function opsemBandSupers(mm: TextMetamodel, cls: string): readonly string[] {
     return mm.classes.find(c => c.name === cls)?.supers ?? [];
+}
+
+/** P-2026-12-18-1555: the semantic variables on the right of the band: `variable f.[limit]`, `variables a, b`. */
+export interface OpsemBandVariables {
+    readonly word: 'variable' | 'variables';
+    readonly names: readonly string[];
+}
+
+/**
+ * The `state` declarations of the semantics on `cls` or on one of its superclasses, written on the card's binder
+ * (`f.[limit]`), in declaration order; `null` when there is none. Read from the declarations, never from a list of names.
+ */
+export function opsemBandVariables(spec: OpsemSpec | null, mm: TextMetamodel, cls: string, binder: string): OpsemBandVariables | null {
+    if (!spec) return null;
+    const classes = new Set<string>();
+    const visit = (c: string): void => {
+        if (classes.has(c)) return;
+        classes.add(c);
+        for (const s of opsemBandSupers(mm, c)) visit(s);
+    };
+    visit(cls);
+    const names = [...new Set(spec.decls.flatMap(d => (d.k === 'state' && classes.has(d.cls) ? [`${binder}.[${d.name}]`] : [])))];
+    return names.length === 0 ? null : { word: names.length === 1 ? 'variable' : 'variables', names };
 }

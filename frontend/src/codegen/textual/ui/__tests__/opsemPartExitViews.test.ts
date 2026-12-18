@@ -21,7 +21,7 @@ import { opsemGraph } from '../../../../model/opsem/opsemGraph';
 import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import { olPositionLabel } from '../../../../components/editor-v2/sim/simOlRuns';
 import {
-    fragmentLayout, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditReduce, opsemFragCardMode, opsemFragKeyOf, opsemFragmentsForView,
+    fragmentLayout, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchStep, opsemEditReduce, opsemFragCardMode, opsemFragKeyOf, opsemFragmentsForView,
 } from '../opsemFragLayout';
 import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
 
@@ -129,7 +129,9 @@ describe('the Fragments view of a For left by guards (P-2026-12-18-0816)', () =>
         expect(label(other)).toContain('else');
     });
 
-    it('the edit bar offers Retarget only on those steps: nothing the patch refuses', () => {
+    // P-2026-12-18-1555 rewrote it: opsemPatch takes a guard and effects on an arc out of a part, so the bar offers them
+    // (was Retarget only); still nothing the patch refuses.
+    it('the edit bar offers Retarget, Guard and Effects on those steps: nothing the patch refuses', () => {
         const ctx = ctxOf(SEMANTICS);
         const card = ctx.fragments.find(x => x.cls === 'For')!;
         expect(opsemFragCardMode(card, ctx.cards.get('For')).kind).toBe('editable');
@@ -137,7 +139,11 @@ describe('the Fragments view of a For left by guards (P-2026-12-18-0816)', () =>
             const key = opsemFragKeyOf(ctx.spec!, card, { fragment: 'For', item });
             expect(key).not.toBeNull();
             const ops = opsemEditBarView(run(ctx, [click('For', key!)]).state, ctx).ops?.map(o => o.op);
-            expect([item, ops]).toEqual([item, ['retarget']]);
+            expect([item, ops]).toEqual([item, ['retarget', 'guard', 'effects']]);
+            const at = { fragment: 'For', item };
+            for (const p of [{ op: 'guard', at, guard: 'true' }, { op: 'effects', at, effects: 'f.[limit] := 1' }] as const) {
+                expect(opsemEditPatchStep(p)(SEMANTICS, ctx.spec!).ok, `${item} ${p.op}`).toBe(true);
+            }
         }
     });
 

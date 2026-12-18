@@ -302,7 +302,7 @@ describe('operation 5: the guard of a step', () => {
     it('refuses a guard on a structural arc, on a test, an empty or unbalanced guard, and a removal with none', () => {
         const s = spec(T2);
         expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'Program', item: 0 }, 'true'))).toBe("a guard on a structural arc: the item 0 of Program starts from 'initial'");
-        expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'While', item: 1 }, 'true'))).toBe("a guard on a structural arc: the item 1 of While starts from 'final(...)'");
+        // P-2026-12-18-1555: an arc out of a part takes a guard (was refused: "starts from 'final(...)'"), see below.
         expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'While', item: 0 }, 'true'))).toBe('the item 0 of While is a test, which takes no guard');
         expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'Assign', item: 0 }, ''))).toBe('an empty guard: to remove the guard pass no guard');
         expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'Assign', item: 0 }, 'a < (b'))).toMatch(/does not read as a guard/);
@@ -343,7 +343,7 @@ describe('operation 6: the effects of a step or a branch', () => {
 
     it('refuses an effect on a structural arc, on a test without its branch, a pc effect, a removal with none', () => {
         const s = spec(T2);
-        expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Block', item: 1 }, 'k.[n] := 1'))).toBe("an effect on a structural arc: the item 1 of Block starts from 'final(...)'");
+        // P-2026-12-18-1555: an arc out of a part takes effects (was refused: "starts from 'final(...)'"), see below.
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'While', item: 0 }, 'w.[n] := 1'))).toBe('the item 0 of While is a test: its effects sit on its branches, name a branch');
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Block', item: 0 }, 'pc := k'))).toMatch(/does not read as an effect list/);
         expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Block', item: 0 }, undefined))).toBe('the step has no effects to remove');
@@ -521,9 +521,10 @@ describe('opsemPatchCompose and the conversion of a step into a test (R-OPS-39)'
     it('a sequence whose second step refuses is refused with its reason, and changes nothing', () => {
         const r = opsemPatchCompose(T2, [
             (t, s) => opsemPatchRetarget(t, s, at, 'done'),
-            (t, s) => opsemPatchSetGuard(t, s, { fragment: 'Block', item: 1 }, 'true'),
+            // P-2026-12-18-1555: the refused step is a guard on `initial` (was on `final(k.stmts) -> final`, now taken).
+            (t, s) => opsemPatchSetGuard(t, s, { fragment: 'Program', item: 0 }, 'true'),
         ]);
-        expect(r).toEqual({ ok: false, reason: "a guard on a structural arc: the item 1 of Block starts from 'final(...)'" });
+        expect(r).toEqual({ ok: false, reason: "a guard on a structural arc: the item 0 of Program starts from 'initial'" });
     });
 
     it('the steps see the text the previous ones left; no step, or no change, is no replacement', () => {
@@ -598,5 +599,44 @@ describe('operation 13 (P-2026-12-16-1112): create fragments', () => {
         expect(opsemPatchFragmentBinder('Break', ['break', 'b'])).toBe('x');
         expect(opsemPatchFragmentBinder('Xor', ['x'])).toBe('x1');
         expect(opsemPatchFragmentBinder('_Skip')).toBe('_');
+    });
+});
+
+describe('P-2026-12-18-1555: guards and effects on an arc out of a part, a guarded wiring', () => {
+    const lintsClean = (t: string): void => { expect(lintOpsem(t, MM2).diagnostics.filter(d => d.code === 'syntax')).toEqual([]); };
+
+    it('a guard on final(w.body) -> w: set, replaced, removed back to the original', () => {
+        const at = { fragment: 'While', item: 1 };
+        const out = applied(T2, ok(opsemPatchSetGuard(T2, spec(T2), at, 'w.[n] < 3')));
+        expect(out).toContain('  final(w.body) -> w [w.[n] < 3]');
+        lintsClean(out);
+        const again = applied(out, ok(opsemPatchSetGuard(out, spec(out), at, 'true')));
+        expect(again).toContain('  final(w.body) -> w [true]');
+        expect(applied(again, ok(opsemPatchSetGuard(again, spec(again), at, undefined)))).toBe(T2);
+    });
+
+    it('effects on final(k.stmts) -> final: set after the guard when there is one, removed back to the original', () => {
+        const at = { fragment: 'Block', item: 1 };
+        const out = applied(T2, ok(opsemPatchSetEffects(T2, spec(T2), at, 'k.[n] := 1')));
+        expect(out).toContain('  final(k.stmts) -> final / k.[n] := 1');
+        lintsClean(out);
+        expect(applied(out, ok(opsemPatchSetEffects(out, spec(out), at, undefined)))).toBe(T2);
+        const guarded = applied(T2, ok(opsemPatchSetGuard(T2, spec(T2), at, 'true')));
+        expect(applied(guarded, ok(opsemPatchSetEffects(guarded, spec(guarded), at, 'k.[n] := 1')))).toContain('  final(k.stmts) -> final [true] / k.[n] := 1');
+    });
+
+    it('a wiring with a guard, else included; a bad guard is refused', () => {
+        const out = applied(T2, ok(opsemPatchAddWiring(T2, spec(T2), 'While', 'w.body', 'final', 'else')));
+        expect(out).toContain('final(w.body) -> final [else]');
+        lintsClean(out);
+        expect(applied(T2, ok(opsemPatchAddWiring(T2, spec(T2), 'While', 'w.body', 'final', 'w.[n] > 1')))).toContain('final(w.body) -> final [w.[n] > 1]');
+        expect(refused(opsemPatchAddWiring(T2, spec(T2), 'While', 'w.body', 'final', 'a < (b'))).toMatch(/does not read as a guard/);
+    });
+
+    it('still refused: a guard or effects on initial, a guard on a branch', () => {
+        const s = spec(T2);
+        expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'Program', item: 0 }, 'true'))).toBe("a guard on a structural arc: the item 0 of Program starts from 'initial'");
+        expect(refused(opsemPatchSetEffects(T2, s, { fragment: 'Program', item: 0 }, 'p.[n] := 1'))).toBe("an effect on a structural arc: the item 0 of Program starts from 'initial'");
+        expect(refused(opsemPatchSetGuard(T2, s, { fragment: 'While', item: 0, branch: true }, 'true'))).toBe('a branch of a test takes no guard');
     });
 });

@@ -1201,3 +1201,29 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crops for/if/while/repeat read by the chat, shapes as in main.html; the 18 red files labelled inherited rerun alone at low load: 17 green, only the 5 known of requiredRepeats red
 **Notes**: Rollback tag `pre-jjsem-fragment-router` on `5bf382d4d` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-1623/result.json`. rerun: `scripts/hooks/__tests__/laneObjective.test.ts`, `scripts/hooks/__tests__/laneRun.test.ts`, `scripts/hooks/__tests__/laneRunDirect.test.ts`, `scripts/hooks/__tests__/laneRunSuiteCache.test.ts`, `scripts/hooks/__tests__/laneRunVerifiedGates.test.ts`, `src/codegen/textual/__tests__/ebnfDelta.test....
 **Prompt document name**: 2026-12-18 16:23
+
+## 2026-12-18 — feat: JjSem Fragments view, the new drawing (P-2026-12-18-1555)
+**Prompt**: `claude_2026-12-18_1555_prompt_jjsem_fragment_drawing.md`: the cards of the Fragments view drawn as `main.html` / `notation.html` on the router, editable as today; `opsemPatch.ts` extended for guards and effects out of a part. Unattended, four sessions (discovery, then context ceilings, handoffs at `b62cd478d` and `f8c97ba3c`).
+**Files touched**: `b62cd478d`: `opsemFragDraw.ts` and its test; `7182c20af`: `OpsemGraphView.tsx`/`.scss`; `f482867f1`: `opsemFragLayout.ts` and its tests; `f8c97ba3c`: `src/model/opsem/opsemPatch.ts` and its test, `opsemFragLayout.ts`, `opsemPartExitViews.test.ts`; `cf2e5faad`: `opsemFragLayout.ts` (wire-guard box), `opsemFragDraw.test.ts`; `d79ed6741`: `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts`, crops `docs/discovery/crops/jjsem_fragment_drawing_{pascal0,if,for_connector,tiny4,rules}.png`; `1b0f0512d`: the view's dead imports; closing commit: `docs/decisions.md` (R-OPS-92..94), the prompt's Status, this inbox. All under `frontend/src/codegen/textual/ui/` unless named.
+**Outcome**: ⚠️ partial
+**Corregge**: 2026-12-18 15:55
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual` + `src/model/opsem` 81 files, 2468 passed, 5 failed (the known `requiredRepeats` reds); typecheck exit 0; build exit 0; check:scripts exit 0. `opsemCompose` untouched. Old-shape tests rewritten, none dropped (list in the closing report).
+**Out-of-scope changes**: no. `opsemPatch.ts` is the one `src/model/opsem` file the prompt allows.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe ALL GREEN on port 3745 (Pascal-0 by clicks: edit test, guarded arc out of the For connector, guard edit, Fallback of If, undo each; tiny4 fragments; rules form read-only); crops read by the agent
+**Notes**: Partial: `fragmentLayout` is drawn by no view but stays, `// TODO: cleanup`, while 26 shape tests call it. Wire final from a connector now asks for the guard (an unguarded arc beside guarded ones is `fragment-unguarded`). The rules-form crop draws the same cards as the fragments crop: open. Mutations red then reverted: null arc of `??` (3), connector unselectable (1), guard on the wrong arc (10).
+**Prompt document name**: 2026-12-18 15:55
+
+## 2026-12-19 — feat: JjSem fragment drawing, routing budget and named exits (P-2026-12-18-2335)
+**Prompt**: `claude_2026-12-18_2335_prompt_jjsem_fragment_drawing_refinements.md`: a deterministic work budget per card (no card above 300 ms, written cards unchanged), named exits on derived cards, the rules crop question, crops without the empty lower half. Unattended, one session.
+**Files touched**: `ccd829cbe`: `opsemFragRoute.ts`, `__tests__/opsemFragDraw.test.ts`; `826cdfbdf`: `opsemFragDraw.ts`, `OpsemGraphView.tsx`, the test; `c97a852f8`: `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts`, crops `docs/discovery/crops/jjsem_fragment_drawing_{pascal0,if,for_connector,tiny4,rules,rules_if}.png`; `6b324c884`: the test (timeout); docs commit: `docs/decisions.md` (R-OPS-92), Status of P-2026-12-18-1555 and P-2026-12-18-2335; this inbox. Code under `frontend/src/codegen/textual/ui/`.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-18 15:55
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual` + `src/model/opsem` 81 files, 2478 passed, 5 failed (the known `requiredRepeats`) plus one 15 s timeout of the new test, fixed in `6b324c884`; a rerun at load 46 timed out 3 tests (one in `cascade.test.ts`), green alone; typecheck exit 0; build exit 0; check:scripts exit 0.
+**Out-of-scope changes**: no. More than five files, all in the prompt's DOVE (listed above).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe ALL GREEN on port 3745, 0 page errors; derived If of tiny4: one final, break and continue named; crops read by the agent
+**Notes**: Budget FRAG_ROUTE_BUDGET 200k A* states per orientation; mutation budget 1 kills the 4 identical-route tests. Derived cards fastest of 3: tiny4 If 4503 to 205 ms, Program 1197 to 238, Block 1103 to 268, tiny3 Program 1348 to 258. Cost: tiny4 Program vertical 5285 px wide, 4 defects; If 4. Normal end = exit most rule steps reach (names free, R-OPS-30). Rules crop: it always drew derived cards; the open point compared the wrong files.
+**Prompt document name**: 2026-12-18 23:35
