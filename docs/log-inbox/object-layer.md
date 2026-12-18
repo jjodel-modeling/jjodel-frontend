@@ -1012,3 +1012,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: non applicabile
 **Notes**: Recommended option 1, a compiler-made pc literal per guarded part. Prototype in /tmp (removed; copy in ~/.jjodel-lanes/P-2026-12-17-2347/proto/): edge 23=23, goldbach 825=825, same nuXmv verdicts; with R-OPS-77 20=20, 710=710. Two sessions (context ceiling): 5d7fa655, 0f38f2b0. Six questions for Alfonso in report §12.
 **Prompt document name**: 2026-12-17 23:47
+
+## 2026-12-18 — merge: jjsem-fragments-esm into alfonso-frontend-jjtl (P-2026-12-18-0811)
+**Prompt**: `claude_2026-12-18_0811_prompt_merge_jjsem-fragments-esm.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragments-esm` at `1b56b4bfe` into `alfonso-frontend-jjtl`, merge base `da1c80074`, 3 commits on the branch side.
+**Files touched**: merge `79ce20e22`: 4 files from the branch side (`docs/discovery/discovery_2026-12-17_jjsem_fragments_esm.md`, `docs/discovery/index/discovery_2026-12-17_jjsem_fragments_esm.jsonl`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-17_2347_prompt_jjsem_fragments_esm_discovery.md`); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `79ce20e22` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 1556 tests in 44 files, scope scripts, 0 red at import, hooks 1150; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: docs only: discovery report, findings, log entry; no code changed, nothing to see in the app
+**Notes**: Rollback tag `pre-jjsem-fragments-esm` on `2537bf4c9` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-0811/result.json`.
+**Prompt document name**: 2026-12-18 08:11
