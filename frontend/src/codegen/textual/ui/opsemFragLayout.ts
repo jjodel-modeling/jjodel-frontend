@@ -1086,7 +1086,7 @@ export type OpsemEditBoxOp = 'guard' | 'effects' | 'to-test' | 'edit-test' | 'fa
 export type OpsemEditDirectOp = 'create-fragments';
 export type OpsemEditOp = OpsemEditPickOp | OpsemEditMenuOp | OpsemEditBoxOp | OpsemEditDirectOp;
 /** What a text box edits: an operation on a label or a pill, or a box of the bar (a computed target, a new exit, a binder). */
-export type OpsemEditBoxKind = OpsemEditBoxOp | 'computed' | 'new-exit' | 'binder';
+export type OpsemEditBoxKind = OpsemEditBoxOp | 'computed' | 'new-exit' | 'binder' | 'wire-guard';
 
 /**
  * An open text box (P-2026-12-12-2255): what it edits, the card and the key of the layout it lies over (`null` for a box of
@@ -1098,6 +1098,8 @@ export interface OpsemEditBox {
     readonly key: string | null;
     readonly text: string;
     readonly refusal?: string;
+    /** P-2026-12-18-1555: the target picked for `wire-guard`, the arc out of a connector that waits for its guard. */
+    readonly target?: string;
 }
 
 /** A target pick pending on the card `card`, for the selection; a catch carries the exit chosen in its menu. */
@@ -1430,7 +1432,10 @@ function confirm(state: OpsemEditState, ctx: OpsemEditCtx, target: string): Opse
         case 'add-step': return { state: kept, patch: { op: 'add-step', cls: pick.card, target } };
         case 'start': return { state: kept, patch: { op: 'start', cls: pick.card, target } };
         case 'retarget': return sel.at ? { state: kept, patch: { op: 'retarget', at: sel.at, target } } : { state: kept };
-        case 'wire': return slot ? { state: kept, patch: { op: 'wire', cls: pick.card, slot, target } } : { state: kept };
+        // P-2026-12-18-1555: the arcs out of a connector carry a guard each (or `[else]`): Wire final from it asks for the guard.
+        case 'wire': return !slot ? { state: kept }
+            : sel.key.startsWith('conn:') ? { state: { ...kept, box: { op: 'wire-guard', card: pick.card, key: null, text: '', target } } }
+            : { state: kept, patch: { op: 'wire', cls: pick.card, slot, target } };
         case 'wire-else': return slot ? { state: kept, patch: { op: 'wire', cls: pick.card, slot, target, guard: 'else' } } : { state: kept };
         case 'catch': return slot && pick.exit ? { state: kept, patch: { op: 'catch', cls: pick.card, exit: pick.exit, slot, target } } : { state: kept };
     }
@@ -1481,12 +1486,18 @@ function applyBox(state: OpsemEditState, text: string, ctx: OpsemEditCtx): Opsem
         }
         case 'computed': {
             const r = confirm(state, ctx, `{ ${t} }`);
-            return r.patch ? { state: keep, patch: r.patch } : { state };
+            return r.patch ? { state: keep, patch: r.patch } : r.state.box ? r : { state };
         }
         case 'new-exit':
             return sel?.at ? { state: keep, patch: { op: 'raise', at: sel.at, exit: t } } : { state };
         case 'binder':
             return { state: keep, patch: { op: 'add-fragment', cls: b.card, binder: t } };
+        case 'wire-guard': {
+            const slot = sel ? slotOf(ctx, sel) : null;
+            if (!slot || b.target === undefined) return { state };
+            if (t === '') return { state: { ...keep, box: { ...open, refusal: `the arcs out of final(${slot}) carry a guard each: write one, or else` } } };
+            return { state: keep, patch: { op: 'wire', cls: b.card, slot, target: b.target, guard: t } };
+        }
     }
 }
 
@@ -1685,6 +1696,7 @@ const BOX_TEXT: Readonly<Record<Exclude<OpsemEditBoxKind, 'binder'>, string>> = 
     'edit-test': 'Expression of the test: Enter applies, Escape cancels',
     computed: 'Expression of the computed target: Enter applies, Escape cancels',
     'new-exit': 'Name of the new exit: Enter raises it, Escape cancels',
+    'wire-guard': 'Guard of the new arc out of the connector: Enter adds it, else for [else], Escape cancels',
     fallback: 'Where to go when the slot is absent (final, done, another slot): Enter applies, empty removes it, Escape cancels',
 };
 
@@ -1693,11 +1705,12 @@ const BOX_NAME: Readonly<Record<OpsemEditBoxKind, readonly [label: string, place
     'to-test': ['Test expression', 'expression'], 'edit-test': ['Test expression', 'expression'],
     computed: ['Computed target', 'expression'], 'new-exit': ['New exit name', 'exit name'], binder: ['Binder', 'binder'],
     fallback: ['Fallback', 'target when absent, empty removes it'],
+    'wire-guard': ['Guard of the new arc', 'guard, or else'],
 };
 
 const BOX_WHERE: Readonly<Record<OpsemEditBoxKind, OpsemEditBarBox['where']>> = {
     guard: 'label', effects: 'label', 'to-test': 'label', 'edit-test': 'pill', computed: 'bar', 'new-exit': 'bar', binder: 'menu',
-    fallback: 'bar',
+    fallback: 'bar', 'wire-guard': 'bar',
 };
 
 /** The bar's view of an open box. */

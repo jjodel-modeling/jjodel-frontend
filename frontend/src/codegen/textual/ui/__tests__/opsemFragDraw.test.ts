@@ -198,11 +198,28 @@ describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () 
         expect(s.selected).toEqual({ card: 'For', key: 'conn:body', at: null });
         expect(ops(s)).toEqual(['wire', 'wire-else']);
         expect(opsemEditBarView(s, ctx).quote).toBe('final(f.body)');
-        const step = run([{ t: 'action', op: 'wire' }, { t: 'target', target: 'done' }], s);
-        expect(step.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done' });
+        // The arcs out of a connector carry a guard each: Wire final picks the target, then asks for the guard.
+        const picked = run([{ t: 'action', op: 'wire' }, { t: 'target', target: 'done' }], s);
+        expect(picked.patch).toBeUndefined();
+        expect(opsemEditBarView(picked.state, ctx).box).toMatchObject({ op: 'wire-guard', where: 'bar', text: '' });
+        expect(run([{ t: 'box-apply', text: '' }], picked.state).state.box?.refusal).toMatch(/carry a guard each/);
+        const step = run([{ t: 'box-apply', text: 'f.[limit] > 0' }], picked.state);
+        expect(step.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done', guard: 'f.[limit] > 0' });
         const other = run([{ t: 'action', op: 'wire-else' }, { t: 'target', target: 'done' }], s);
         expect(other.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done', guard: 'else' });
         expect(applyTo(text, other.patch)).toContain('final(f.body) -> done [else]');
+        // After the patch the card stays sound, the new arc is selected and takes a guard (the probe's path).
+        const out = applyTo(text, step.patch);
+        expect(out).toContain('final(f.body) -> done [f.[limit] > 0]');
+        const g2 = opsemFragmentsForView(out, mm);
+        if ('error' in g2) throw new Error(g2.error);
+        expect(g2.cards.get('For') ?? []).toEqual([]);
+        const ctx2: OpsemEditCtx = { text: out, spec: g2.spec ?? null, fragments: g2.frags.fragments, cards: g2.cards, locked: null, frags: g2.frags, mm };
+        const r = opsemEditPatchStep(step.patch!)(text, parseOpsem(text).spec);
+        if (!r.ok) throw new Error(r.reason);
+        const after = opsemEditReduce(step.state, { t: 'parsed', patch: { before: parseOpsem(text).spec, replacements: r.replacements, insert: true } }, ctx2).state;
+        expect(after.selected).not.toBeNull();
+        expect((opsemEditBarView(after, ctx2).ops ?? []).map(o => o.op)).toContain('guard');
     });
 
     it('an arc out of the connector of For: Retarget, Guard, Effects; the guard edited on that arc and on no other', () => {
