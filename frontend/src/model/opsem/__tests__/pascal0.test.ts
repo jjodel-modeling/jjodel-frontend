@@ -11,6 +11,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -229,9 +230,11 @@ function nuxmv(smv: string, specs: readonly { readonly kind: 'invar' | 'ltl'; re
 
 /**
  * Steps of goldbach on the nucleus, Block steps included (measured). 864 under P-2026-12-16-1709; 825 under P-2026-12-16-2040,
- * where `else d := d + 1` skips the increment on a divisor and `found := prime` replaces an `if`.
+ * where `else d := d + 1` skips the increment on a divisor and `found := prime` replaces an `if`. 710 under
+ * P-2026-12-17-2346 (R-OPS-77), where Compound is its list, `initial -> c.stmts`, and no longer takes a step of its own
+ * on entry; edge goes from 23 to 20 by the same change.
  */
-const GOLDBACH_STEPS = 825;
+const GOLDBACH_STEPS = 710;
 /** Steps of divzero up to its halt, the halting step included (measured). */
 const DIVZERO_STEPS = 5;
 
@@ -326,7 +329,7 @@ describe('Pascal-0 with div and mod (P-2026-12-16-1709)', () => {
 
     it('edge and overflow run as before', () => {
         const edge = run(compiled(file('edge.pas')), true);
-        expect(edge.steps).toBe(23);
+        expect(edge.steps).toBe(20);
         expect(edge.vars).toMatchObject({ i: 2, j: 2, n: 4, m: 9, b: true });
         const overflow = run(compiled(file('overflow.pas')), true);
         expect(overflow.steps).toBe(2);
@@ -522,7 +525,7 @@ describe('Pascal-0: If as a fragment, the choice on else resolved at compile tim
         const req = lintOpsem(SEMANTICS.replace('true  -> i.then', 'true  -> i.then ?? final'), inv.metamodel).diagnostics;
         expect(req.map(x => [x.code, x.severity])).toEqual([['fragment-fallback-required', 'warning']]);
         expect(req[0].message).toBe('then is required (1..1): the fallback never applies');
-        const list = lintOpsem(SEMANTICS.replace('c -> c.stmts', 'c -> c.stmts ?? final'), inv.metamodel).diagnostics;
+        const list = lintOpsem(SEMANTICS.replace('initial -> c.stmts', 'initial -> c.stmts ?? final'), inv.metamodel).diagnostics;
         expect(list.map(x => [x.code, x.severity])).toEqual([['fragment-fallback-list', 'error']]);
         // A metamodel with no bounds: no slot is taken for optional, and a fallback is not checked against them.
         const strip = <T extends { lower?: number; upper?: number }>(f: T): T => { const { lower: _l, upper: _u, ...rest } = f; return rest as T; };
@@ -546,3 +549,113 @@ describe('Pascal-0: If as a fragment, the choice on else resolved at compile tim
     });
 });
 
+
+// ── P-2026-12-17-2346: Compound is its list (R-OPS-77) ─────────────────────────
+
+describe('Pascal-0: Compound is its list, with no position of its own (P-2026-12-17-2346, R-OPS-77)', () => {
+    const COMPOUND_LIST = `fragment Compound c {
+  initial -> c.stmts
+  final(c.stmts) -> final
+}
+`;
+    /** The form R-OPS-77 replaced: the compound takes a step of its own on entry. */
+    const COMPOUND_SELF = `fragment Compound c {
+  c -> c.stmts
+  final(c.stmts) -> final
+}
+`;
+    const SELF_SEMANTICS = SEMANTICS.replace(COMPOUND_LIST, COMPOUND_SELF);
+    const compileWith = (semantics: string, text: string): OpsemCompileResult => {
+        const r = parseText(text, grammar);
+        if (r.errors.length) throw new Error(`parse: ${JSON.stringify(r.errors.slice(0, 3))}`);
+        const c = compileOpsem(semantics, inv.metamodel, r.objects);
+        if (!c.ok || !c.program) throw new Error(`compile: ${JSON.stringify(c.diagnostics)}`);
+        return c;
+    };
+
+    /** The empty and nested compounds, each with the steps on the list form and on the self form (measured). */
+    const CASES: readonly { readonly name: string; readonly text: string; readonly steps: readonly [number, number] }[] = [
+        { name: 'alone', text: 'program t; var x: 0..3; begin begin end end.', steps: [0, 1] },
+        { name: 'last', text: 'program t; var x: 0..3; begin x := 1; begin end end.', steps: [1, 2] },
+        { name: 'first', text: 'program t; var x: 0..3; begin begin end; x := 1 end.', steps: [1, 2] },
+        { name: 'nested', text: 'program t; var x: 0..3; begin x := 0; begin begin end; begin x := 1; begin end end end; x := x + 1 end.', steps: [3, 7] },
+        { name: 'then', text: 'program t; var x: 0..3; begin x := 0; if x = 0 then begin end else x := 2; x := x + 1 end.', steps: [3, 4] },
+        { name: 'else', text: 'program t; var x: 0..3; begin x := 0; if x = 1 then x := 2 else begin end; x := x + 1 end.', steps: [3, 4] },
+        { name: 'while', text: 'program t; var x: 0..3; begin x := 0; while x > 0 do begin end; while x < 2 do begin begin end; x := x + 1 end end.', steps: [7, 11] },
+        { name: 'for', text: 'program t; var i: 0..3; x: 0..3; begin x := 0; for i := 1 to 3 do begin end; x := i end.', steps: [6, 9] },
+        { name: 'repeat', text: 'program t; var x: 0..3; begin x := 0; repeat begin end until true; repeat begin end; x := x + 1 until x = 2 end.', steps: [6, 9] },
+    ];
+
+    it('the fixture writes Compound as its list, and the self form is the one it replaced', () => {
+        expect(SEMANTICS).toContain(COMPOUND_LIST);
+        expect(SELF_SEMANTICS).not.toBe(SEMANTICS);
+        expect(lintOpsem(SELF_SEMANTICS, inv.metamodel).diagnostics).toEqual([]);
+    });
+
+    it('the empty and nested compounds: same end and values as the self form and the interpreter, closures and JjEL alike', () => {
+        for (const k of CASES) {
+            const list = compileWith(SEMANTICS, k.text);
+            const self = compileWith(SELF_SEMANTICS, k.text);
+            const ref = interpret(k.text);
+            for (const closures of [true, false]) {
+                const a = run(list, closures);
+                const b = run(self, closures);
+                expect([k.name, closures, a.end, a.vars]).toEqual([k.name, closures, b.end, b.vars]);
+                expect([k.name, closures, a.end]).toEqual([k.name, closures, { kind: 'done' }]);
+                for (const v of Object.keys(ref)) expect([k.name, v, a.vars[v]]).toEqual([k.name, v, ref[v]]);
+                expect([k.name, closures, a.steps, b.steps]).toEqual([k.name, closures, ...k.steps]);
+            }
+            // Closures and JjEL agree at every step on the list form.
+            expect(run(list, true).trail).toEqual(run(list, false).trail);
+        }
+    });
+
+    it('the six programs: same end and values as the self form, closures and JjEL alike; goldbach and edge lose the compound steps', () => {
+        const fewer: Record<string, [number, number]> = {};
+        for (const p of PROGRAMS) {
+            const list = compileWith(SEMANTICS, file(p));
+            const self = compileWith(SELF_SEMANTICS, file(p));
+            for (const closures of [true, false]) {
+                const a = run(list, closures);
+                const b = run(self, closures);
+                expect([p, closures, a.end, a.vars]).toEqual([p, closures, b.end, b.vars]);
+                if (closures) fewer[p] = [a.steps, b.steps];
+            }
+        }
+        expect(fewer).toEqual({
+            'goldbach.pas': [GOLDBACH_STEPS, 825], 'edge.pas': [20, 23], 'overflow.pas': [2, 2],
+            'divzero.pas': [DIVZERO_STEPS, DIVZERO_STEPS], 'guarded.pas': [12, 12], 'nearest.pas': [11, 11],
+        });
+    });
+
+    it('no warning: a Compound no write of pc reaches is not stuck (R-OPS-81); positions, trace and .smv as before', () => {
+        const plain = (_k: string, v: unknown): unknown => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v);
+        const fingerprint = (c: OpsemCompileResult): string => {
+            const smv = opsemToSmv(c);
+            return createHash('sha256').update(JSON.stringify([c.program, c.trace, c.dyn, smv.ok ? smv.smv : smv], plain)).digest('hex').slice(0, 16);
+        };
+        const c = compileWith(SEMANTICS, file('goldbach.pas'));
+        // Measured on the compiler of da1c80074, before R-OPS-81, which gave four w:stuck, one per Compound.
+        expect(fingerprint(c)).toBe('0c1ca1284039967e');
+        expect(c.diagnostics).toEqual([]);
+        // Every Compound keeps its literal in pc's enum.
+        const compounds = parseText(file('goldbach.pas'), grammar).objects.filter(o => o.cls === 'Compound').map(o => o.id);
+        expect(compounds).toHaveLength(4);
+        const positioned = new Set(c.trace!.positions.values());
+        for (const id of compounds) expect(positioned.has(id)).toBe(true);
+        for (const k of CASES) expect([k.name, compileWith(SEMANTICS, k.text).diagnostics]).toEqual([k.name, []]);
+    });
+
+    it('static: the list form gives no Compound a position of its own, the self form one per compound', () => {
+        const text = CASES.find(k => k.name === 'nested')!.text;
+        const compounds = parseText(text, grammar).objects.filter(o => o.cls === 'Compound').map(o => o.id);
+        expect(compounds).toHaveLength(4);
+        /** How many writes of pc go to a compound: the position names map back to their objects through the trace. */
+        const targets = (c: OpsemCompileResult): number => [...c.dyn!.values()].filter(d => {
+            const v = d.writes.get('pc');
+            return v !== undefined && v.k === 'pos' && compounds.includes(c.trace!.positions.get(v.lit) ?? '');
+        }).length;
+        expect(targets(compileWith(SEMANTICS, text))).toBe(0);
+        expect(targets(compileWith(SELF_SEMANTICS, text))).toBeGreaterThan(0);
+    });
+});

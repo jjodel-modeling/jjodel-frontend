@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-17-2346
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · d418cd34f · Fragments view: isolated self node of Compound handed to slice B1 of P-2026-12-17-2347 (GO option B)
 Lane: full (single phase: the discovery was done by the chat, R-OPS-77)
 Front: object-layer
 Depends: R-OPS-77

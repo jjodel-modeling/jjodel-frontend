@@ -754,9 +754,13 @@ class Compiler {
             divisionByZero.set(zname, { id, rule: first.rule, line: first.line, col: first.col });
         }
 
-        // Stuck positions: a control instance that no rule applies to.
-        for (const id of this.positions.keys()) {
-            if (!this.rules.some(r => m.isA(this.cls(id), r.cls))) {
+        // Stuck positions: a control instance that no rule applies to and that a run can reach, the start or the target
+        // of a write of pc (R-OPS-81). A position nothing reaches cannot stop a run: a Compound written as its list,
+        // `initial -> c.stmts` (R-OPS-77). Its literal stays in pc's enum, so positions, .smv and trace do not change.
+        const reached = new Set<string>(startPc !== undefined ? [startPc] : []);
+        for (const d of dyn.values()) { const pc = d.writes.get(OPSEM_PC); if (pc?.k === 'pos') reached.add(pc.lit); }
+        for (const [id, lit] of this.positions) {
+            if (reached.has(lit) && !this.rules.some(r => m.isA(this.cls(id), r.cls))) {
                 this.report('stuck', this.controlAt, `${id} (${this.cls(id)}) is a position that no rule applies to: a run stops there`, id, 'warning');
             }
         }

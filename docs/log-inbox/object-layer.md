@@ -1056,3 +1056,18 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crop jjsem_else_drawn_after.png read by the chat: If in rules form, connected, the null way reaches the final
 **Notes**: Rollback tag `pre-jjsem-else-drawn` on `fca5089f4` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-0839/result.json`.
 **Prompt document name**: 2026-12-18 08:39
+
+## 2026-12-18 — feat: JjSem, Compound of Pascal-0 is its list; no stuck warning on an unreached position (P-2026-12-17-2346)
+**Prompt**: P-2026-12-17-2346: R-OPS-77 in the Pascal-0 fixture, `fragment Compound c { initial -> c.stmts ... }`, step counts measured, empty and nested compounds against the self form, probe, crops, project file regenerated; GO 08:10 (option A) for R-OPS-81 in `opsemCompile.ts`, GO option B for the Fragments view
+**Files touched**: `d418cd34f` `pascal0.frag.opsem`, `pascal0.test.ts`, `opsemCompile.ts`, `opsemCompile.test.ts`; `17dd6d97d` `frontend/scripts/probe/fixtures/Pascal-0.jjodel`; `80abaaac4` `docs/decisions.md` (R-OPS-81); docs commit: crops `jjsem_compound_{card,fragments,run_end}.png`, Status line of the prompt; this entry
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes. `opsemCompile.ts` and `opsemCompile.test.ts` added by Alfonso's GO 2026-12-18 08:10 after the lane's question; above five files in all (RC-11): the four of `d418cd34f`, the project file, `decisions.md`, three crops, the prompt's Status line, this inbox.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe on port 3746 run twice after the fix: Goldbach 710 steps with the nine values (A fill, A Random, B from the file), divzero halts at 5, no stuck hint, 0 page errors; the one FAIL of both is the known pascal0_app_run_end.png screenshot timeout (GO: go on)
+**Notes**: goldbach 825 to 710, edge 23 to 20, begin end alone 1 to 0, as R-OPS-77; 15 programs end as with c -> c.stmts, closures and JjEL. R-OPS-81: program, trace, dyn, .smv hash as on da1c80074 (tiny, goldbach). Mutants red, reverted: no final(c.stmts), wrong steps, trunk compiler, never warn. opsem 404/404, consumers 255/255, typecheck 0, build 0, nuXmv same; Check B known red. R-OPS-77 table not on trunk: programs by the lane.
+**Prompt document name**: 2026-12-17 23:46
+
+**Ticket** (open point, handed to slice B1 of P-2026-12-17-2347, R-OPS-73; Alfonso's GO option B): the Fragments view still draws the Compound's self node `c`, isolated, no arc touching it (`opsemFragments.ts:605` adds `self` to every non-frame fragment). The entry into the list is drawn right; crop `docs/discovery/crops/jjsem_compound_card.png`. The node goes with the new drawing.
