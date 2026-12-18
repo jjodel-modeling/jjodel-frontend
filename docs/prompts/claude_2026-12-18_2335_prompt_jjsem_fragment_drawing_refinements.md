@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-2335
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-19 · lane object-layer · 6b324c884 · verifica visiva non applicabile (probe ALL GREEN, crops jjsem_fragment_drawing_*.png read by the lane; Alfonso not yet) · open: tiny4.opsem Program drawn vertical 5285 px wide with 4 defects under the budget
 Lane: full (single phase: what is left of P-2026-12-18-1555)
 Front: object-layer
 Depends: P-2026-12-18-1555 (its handoff `~/.jjodel-lanes/P-2026-12-18-1555/handoff.md`), R-OPS-73..78, R-OPS-90..94
