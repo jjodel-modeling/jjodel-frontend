@@ -1070,9 +1070,9 @@ describe('opsemEditReduce: the box (S8b-4)', () => {
             .toEqual({ op: 'to-test', label: 'To test', key: 'x', disabled: true, title: 'Remove the guard first: a test takes none' });
         expect(run(c, [key('x')], sel).state).toBe(sel);
         expect(run(c, [act('to-test')], sel).state).toBe(sel);
-        // Not on a branch, nor on a wiring.
+        // Not on a branch, nor on a wiring. P-2026-12-18-1555: a wiring takes Guard and Effects (was Retarget only).
         expect(opsemEditBarView(run(ctx, [click('While', 'rule:0')]).state, ctx).ops?.map(o => o.op)).toEqual(['retarget', 'effects', 'raise']);
-        expect(opsemEditBarView(run(ctx, [click('While', 'attr:0')]).state, ctx).ops?.map(o => o.op)).toEqual(['retarget']);
+        expect(opsemEditBarView(run(ctx, [click('While', 'attr:0')]).state, ctx).ops?.map(o => o.op)).toEqual(['retarget', 'guard', 'effects']);
     });
 
     it('a refusal keeps the box open with its reason; the next apply clears it', () => {

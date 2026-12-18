@@ -214,14 +214,18 @@ export function opsemPatchAddStep(text: string, spec: OpsemSpec, cls: string, ta
     return done(insertItem(text, frag, `${frag.binder} -> ${t}${g}${e}`));
 }
 
-/** Operation 2: adds a wiring arc `final(x.f) -> T` at the end of the fragment of `cls`. */
-export function opsemPatchAddWiring(text: string, spec: OpsemSpec, cls: string, slot: string, target: string): OpsemPatchResult {
+/**
+ * Operation 2: adds a wiring arc `final(x.f) -> T` at the end of the fragment of `cls`; with `guard`, `final(x.f) -> T [g]`
+ * (P-2026-12-18-1555: an arc more out of the connector of `x.f`, `else` included).
+ */
+export function opsemPatchAddWiring(text: string, spec: OpsemSpec, cls: string, slot: string, target: string, guard?: string): OpsemPatchResult {
     const frag = fragmentOf(spec, cls);
     if (typeof frag === 'string') return refuse(frag);
     const s = slot.trim(), t = target.trim();
-    const bad = checkSlot(s) ?? checkTarget(t);
+    const bad = checkSlot(s) ?? checkTarget(t) ?? (guard !== undefined ? checkGuard(guard.trim()) : undefined);
     if (bad) return refuse(bad);
-    return done(insertItem(text, frag, `final(${s}) -> ${t}`));
+    const g = guard !== undefined ? ` [${guard.trim()}]` : '';
+    return done(insertItem(text, frag, `final(${s}) -> ${t}${g}`));
 }
 
 /** Operation 3: replaces the target of an arc, or of a test's branch, with `target`. */
@@ -266,7 +270,10 @@ export function opsemPatchDelete(text: string, spec: OpsemSpec, at: OpsemPatchAd
     return done({ start, end, text: '' });
 }
 
-/** The step an address names for a guard or its effects, or the reason the item takes none. */
+/**
+ * The step an address names for a guard or its effects, or the reason the item takes none. P-2026-12-18-1555: an arc out
+ * of a part, `final(x.f) -> T`, takes them as a step does.
+ */
 function stepOf(spec: OpsemSpec, at: OpsemPatchAddress, what: 'a guard' | 'an effect'): Arc | string {
     if (at.branch !== undefined && what === 'a guard') return 'a branch of a test takes no guard';
     const found = itemOf(spec, at);
@@ -277,7 +284,7 @@ function stepOf(spec: OpsemSpec, at: OpsemPatchAddress, what: 'a guard' | 'an ef
             ? `the item ${at.item} of ${at.fragment} is a test, which takes no guard`
             : `the item ${at.item} of ${at.fragment} is a test: its effects sit on its branches, name a branch`;
     }
-    if (item.source.k !== 'binder') return `${what} on a structural arc: the item ${at.item} of ${at.fragment} starts from ${item.source.k === 'initial' ? "'initial'" : item.source.k === 'final' ? "'final(...)'" : 'a named exit'}`;
+    if (item.source.k !== 'binder' && item.source.k !== 'final') return `${what} on a structural arc: the item ${at.item} of ${at.fragment} starts from ${item.source.k === 'initial' ? "'initial'" : 'a named exit'}`;
     return item;
 }
 

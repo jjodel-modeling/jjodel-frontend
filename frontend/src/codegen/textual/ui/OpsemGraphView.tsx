@@ -679,7 +679,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
 
 /** The Bootstrap icon of each operation of the edit bar (P-2026-12-12-2148), beside its text label. */
 const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
-    'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', retarget: 'bi-signpost-split', start: 'bi-record-circle',
+    'add-step': 'bi-arrow-down-right', wire: 'bi-box-arrow-down', 'wire-else': 'bi-box-arrow-down-left', retarget: 'bi-signpost-split', start: 'bi-record-circle',
     catch: 'bi-box-arrow-in-down-right', raise: 'bi-box-arrow-up-right', 'add-fragment': 'bi-plus-square',
     guard: 'bi-funnel', effects: 'bi-pencil', 'to-test': 'bi-signpost-2', 'edit-test': 'bi-input-cursor-text',
     'create-fragments': 'bi-plus-square-dotted', fallback: 'bi-question-diamond',

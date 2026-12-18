@@ -9,7 +9,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inverseEbnf } from '../../ebnfInverse';
 import type { TextMetamodel } from '../../metamodel';
-import { OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditReduce, opsemFragmentsForView, opsemFragmentsOf, opsemFragSelectable } from '../opsemFragLayout';
+import { OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchStep, opsemEditReduce, opsemFragmentsForView, opsemFragmentsOf, opsemFragSelectable } from '../opsemFragLayout';
+import type { OpsemEditPatch } from '../opsemFragLayout';
+import { opsemPatchApply } from '../../../../model/opsem/opsemPatch';
+import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
 import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute } from '../opsemFragDraw';
 import type { FragDrawing } from '../opsemFragDraw';
@@ -180,14 +183,41 @@ describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () 
         expect(run([{ t: 'key', key: 'e', inBox: false }], s).state.box).toEqual({ op: 'effects', card: 'Assign', key: arc, text: 'a.target.[value] := eval(a.value)' });
     });
 
-    it('the connector of For is final(f.body): selectable, Wire final, a pick writes final(f.body) -> T', () => {
+    const applyTo = (t: string, p: OpsemEditPatch | undefined): string => {
+        const r = opsemEditPatchStep(p!)(t, parseOpsem(t).spec);
+        if (!r.ok) throw new Error(r.reason);
+        const a = opsemPatchApply(t, r.replacements);
+        if (!a.ok) throw new Error(a.reason);
+        return a.text;
+    };
+
+    it('the connector of For is final(f.body): selectable, Wire final and Add else, a pick writes final(f.body) -> T', () => {
         expect(opsemFragSelectable(frag('For'), ctx.spec!).nodes).toContain('conn:body');
         expect(opsemFragSelectable(frag('For'), ctx.spec!).edges).not.toContain('conn:body:in');
         const s = run([click('For', 'conn:body')]).state;
         expect(s.selected).toEqual({ card: 'For', key: 'conn:body', at: null });
-        expect(ops(s)).toEqual(['wire']);
+        expect(ops(s)).toEqual(['wire', 'wire-else']);
+        expect(opsemEditBarView(s, ctx).quote).toBe('final(f.body)');
         const step = run([{ t: 'action', op: 'wire' }, { t: 'target', target: 'done' }], s);
         expect(step.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done' });
+        const other = run([{ t: 'action', op: 'wire-else' }, { t: 'target', target: 'done' }], s);
+        expect(other.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done', guard: 'else' });
+        expect(applyTo(text, other.patch)).toContain('final(f.body) -> done [else]');
+    });
+
+    it('an arc out of the connector of For: Retarget, Guard, Effects; the guard edited on that arc and on no other', () => {
+        const d = opsemFragDrawing(frag('For'));
+        const arc = d.arcs.find(a => a.from === 'conn:body' && a.guard === '[f.var.[value] < f.[limit]]')!;
+        const s = run([click('For', arc.id)]).state;
+        expect(ops(s)).toEqual(['retarget', 'guard', 'effects']);
+        const box = run([{ t: 'key', key: 'g', inBox: false }], s).state;
+        expect(box.box).toMatchObject({ op: 'guard', key: arc.id, text: 'f.var.[value] < f.[limit]' });
+        const p = run([{ t: 'box-apply', text: 'f.var.[value] <= f.[limit]' }], box).patch;
+        expect(p).toEqual({ op: 'guard', at: s.selected!.at, guard: 'f.var.[value] <= f.[limit]' });
+        const out = applyTo(text, p);
+        expect(out).toContain('final(f.body) -> f.body [f.var.[value] <= f.[limit]] / f.var.[value] := f.var.[value] + 1');
+        expect(out).toContain('final(f.body) -> final [else]');
+        expect(out.length - text.length).toBe(1);
     });
 
     it('If: the two arcs of i.else ?? final select the one item, and offer Fallback', () => {

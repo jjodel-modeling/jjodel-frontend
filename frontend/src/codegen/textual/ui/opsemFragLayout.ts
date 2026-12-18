@@ -1074,7 +1074,8 @@ export interface OpsemEditSelection {
 }
 
 /** The operations of slice S8b-3 (report §4.3 rows 1, 2, 3, 9, 10, 11, §4.4): those that end in a pick, and the menus. */
-export type OpsemEditPickOp = 'add-step' | 'wire' | 'retarget' | 'start' | 'catch';
+/** P-2026-12-18-1555: `wire-else`, an arc `final(x.f) -> T [else]` out of the connector of `x.f`. */
+export type OpsemEditPickOp = 'add-step' | 'wire' | 'wire-else' | 'retarget' | 'start' | 'catch';
 export type OpsemEditMenuOp = 'catch' | 'raise' | 'add-fragment';
 /**
  * P-2026-12-12-2255 (slice S8b-4, report §4.3 rows 5 to 8): the operations that open a text box over a label or a pill.
@@ -1132,7 +1133,8 @@ export const OPSEM_EDIT_IDLE: OpsemEditState = { selected: null, notice: null };
 /** An operation of a pick or a menu, as data: `opsemEditPatchStep` turns it into the call of `opsemPatch`. */
 export type OpsemEditPatch =
     | { readonly op: 'add-step'; readonly cls: string; readonly target: string }
-    | { readonly op: 'wire'; readonly cls: string; readonly slot: string; readonly target: string }
+    /** P-2026-12-18-1555: `guard` without brackets, `else` included. */
+    | { readonly op: 'wire'; readonly cls: string; readonly slot: string; readonly target: string; readonly guard?: string }
     | { readonly op: 'retarget'; readonly at: OpsemPatchAddress; readonly target: string }
     | { readonly op: 'start'; readonly cls: string; readonly target: string }
     | { readonly op: 'catch'; readonly cls: string; readonly exit: string; readonly slot: string; readonly target: string }
@@ -1151,7 +1153,7 @@ export type OpsemEditPatch =
 export function opsemEditPatchStep(p: OpsemEditPatch): OpsemPatchStep {
     switch (p.op) {
         case 'add-step': return (t, s) => opsemPatchAddStep(t, s, p.cls, p.target);
-        case 'wire': return (t, s) => opsemPatchAddWiring(t, s, p.cls, p.slot, p.target);
+        case 'wire': return (t, s) => opsemPatchAddWiring(t, s, p.cls, p.slot, p.target, p.guard);
         case 'retarget': return (t, s) => opsemPatchRetarget(t, s, p.at, p.target);
         case 'start': return (t, s) => opsemPatchAddInitial(t, s, p.cls, p.target);
         case 'catch': return (t, s) => opsemPatchAddCatch(t, s, p.cls, p.exit, p.slot, p.target);
@@ -1324,7 +1326,7 @@ export interface OpsemEditBarOp {
 }
 
 const OP_LABEL: Readonly<Record<OpsemEditOp, string>> = {
-    'add-step': 'Add step', wire: 'Wire final', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
+    'add-step': 'Add step', wire: 'Wire final', 'wire-else': 'Add else', retarget: 'Retarget', start: 'Start at', catch: 'Catch', raise: 'Raise', 'add-fragment': 'Add fragment',
     guard: 'Guard', effects: 'Effects', 'to-test': 'To test', 'edit-test': 'Edit test', 'create-fragments': 'Create fragments',
     fallback: 'Fallback',
 };
@@ -1370,7 +1372,12 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     if (sel.key === 'I') return [op('start', `Start ${c.f.cls} at a target you pick: writes initial -> T`)];
     const slot = slotOf(ctx, sel);
     // P-2026-12-18-1555: the connector is `final(x.f)`: an arc more out of it.
-    if (slot !== null && sel.key.startsWith('conn:')) return [op('wire', `Add an arc out of the final of ${slot} to a target you pick`)];
+    if (slot !== null && sel.key.startsWith('conn:')) {
+        return [
+            op('wire', `Add an arc out of the final of ${slot} to a target you pick`),
+            op('wire-else', `Add the arc [else] out of the final of ${slot} to a target you pick`),
+        ];
+    }
     if (slot !== null) {
         return [
             op('wire', `Wire the final of ${slot} to a target you pick`),
@@ -1385,6 +1392,8 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     const plain = item?.k === 'arc' && item.source.k === 'binder' && sel.at.branch === undefined;
     const branch = item?.k === 'test' && sel.at.branch !== undefined;
     const guarded = item?.k === 'arc' && item.guardSpan !== undefined;
+    // P-2026-12-18-1555: an arc out of a part, `final(x.f) -> T`, takes a guard and effects as a step does.
+    const fromPart = item?.k === 'arc' && item.source.k === 'final';
     // P-2026-12-16-2202: an arc or a branch to a slot `x.f` the desugarer says can be absent (`fragment-optional` at the
     // target) says where to go when it is, `x.f ?? T`; a fallback already written is edited or removed. Not on a required
     // slot, where it would never apply, nor on a list.
@@ -1397,8 +1406,8 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
         ...(target ? [op('fallback', target.fallbackSpan
             ? `Edit where to go when ${named} is absent; empty removes it`
             : `Say where to go when ${named} is absent: writes ${named} ?? T`)] : []),
-        ...(plain ? [op('guard', guarded ? 'Edit the guard of the step; empty removes it' : 'Add a guard to the step')] : []),
-        ...(plain || branch ? [op('effects', 'Edit the effects, as one text; empty removes them')] : []),
+        ...(plain || fromPart ? [op('guard', guarded ? 'Edit the guard of the step; empty removes it' : 'Add a guard to the step')] : []),
+        ...(plain || branch || fromPart ? [op('effects', 'Edit the effects, as one text; empty removes them')] : []),
         ...(plain ? [op('to-test', 'Turn the step into a test: both branches go to its target with its effects', guarded ? 'Remove the guard first: a test takes none' : undefined)] : []),
         ...(step ? [op('raise', exits ? 'Leave through a named exit raised by some fragment, or a new one' : 'Leave through a new named exit')] : []),
     ];
@@ -1422,6 +1431,7 @@ function confirm(state: OpsemEditState, ctx: OpsemEditCtx, target: string): Opse
         case 'start': return { state: kept, patch: { op: 'start', cls: pick.card, target } };
         case 'retarget': return sel.at ? { state: kept, patch: { op: 'retarget', at: sel.at, target } } : { state: kept };
         case 'wire': return slot ? { state: kept, patch: { op: 'wire', cls: pick.card, slot, target } } : { state: kept };
+        case 'wire-else': return slot ? { state: kept, patch: { op: 'wire', cls: pick.card, slot, target, guard: 'else' } } : { state: kept };
         case 'catch': return slot && pick.exit ? { state: kept, patch: { op: 'catch', cls: pick.card, exit: pick.exit, slot, target } } : { state: kept };
     }
 }
@@ -1710,7 +1720,8 @@ function quoteOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string {
     const f = ctx.fragments.find(x => x.cls === sel.card);
     const item = sel.at && ctx.spec ? declOf(ctx.spec, sel.at.fragment)?.items[sel.at.item] : undefined;
     const text = item ? ctx.text.slice(item.span.start, item.span.end).replace(/\s+/g, ' ').trim()
-        : sel.key === 'I' ? `initial of ${sel.card}` : (f ? opsemFragTargetOf(f, sel.key) : null) ?? sel.key;
+        : sel.key === 'I' ? `initial of ${sel.card}` : sel.key.startsWith('conn:') ? `final(${slotOf(ctx, sel) ?? '?'})`
+        : (f ? opsemFragTargetOf(f, sel.key) : null) ?? sel.key;
     return sel.at?.branch !== undefined ? `${sel.at.branch} branch of ${text}` : text;
 }
 
@@ -1721,6 +1732,7 @@ function pickWhat(ctx: OpsemEditCtx, sel: OpsemEditSelection, pick: OpsemEditPic
     switch (pick.op) {
         case 'add-step': return `a new step ${f?.binder ?? '?'} -> ?`;
         case 'wire': return `final(${slot})`;
+        case 'wire-else': return `final(${slot}) [else]`;
         case 'retarget': return 'the selected arc';
         case 'start': return `initial of ${pick.card}`;
         case 'catch': return `${pick.exit ?? '?'}(${slot})`;
