@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inverseEbnf } from '../../ebnfInverse';
 import type { TextMetamodel } from '../../metamodel';
-import { opsemFragmentsOf } from '../opsemFragLayout';
+import { OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditReduce, opsemFragmentsForView, opsemFragmentsOf, opsemFragSelectable } from '../opsemFragLayout';
+import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
 import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute } from '../opsemFragDraw';
 import type { FragDrawing } from '../opsemFragDraw';
 import type { FragRouteInput } from '../opsemFragRoute';
@@ -151,5 +152,50 @@ describe('opsemFragDrawing: the tiny family', () => {
         const f = frags.find(x => x.cls === 'Block')!;
         expect(d.arcs.filter(a => a.kind !== 'start' && a.id !== 'entry').length).toBe(f.edges.length + f.links.length);
         expect(d.nodes.filter(n => n.shape === 'place').map(n => n.text).sort()).toEqual(['k.stmts.element', 'k.stmts.last']);
+    });
+});
+
+describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () => {
+    const { mm, text } = cards('pascal0', 'pascal0.ebnf', 'pascal0.frag.opsem');
+    const g = opsemFragmentsForView(text, mm);
+    if ('error' in g) throw new Error(g.error);
+    const ctx: OpsemEditCtx = { text, spec: g.spec ?? null, fragments: g.frags.fragments, cards: g.cards, locked: null, frags: g.frags, mm };
+    const run = (evs: readonly OpsemEditEvent[], from: OpsemEditState = OPSEM_EDIT_IDLE) =>
+        evs.reduce((acc, ev) => opsemEditReduce(acc.state, ev, ctx), { state: from } as ReturnType<typeof opsemEditReduce>);
+    const click = (card: string, key: string): OpsemEditEvent => ({ t: 'click', card, key });
+    const ops = (s: OpsemEditState): string[] => (opsemEditBarView(s, ctx).ops ?? []).map(o => o.op);
+    const frag = (cls: string) => g.frags.fragments.find(f => f.cls === cls)!;
+
+    it('the white node of While is the position and its test: Add step, Edit test; Enter opens the box over it', () => {
+        const s = run([click('While', 'self')]).state;
+        expect(s.selected).toEqual({ card: 'While', key: 'self', at: { fragment: 'While', item: expect.any(Number) } });
+        expect(ops(s)).toEqual(['add-step', 'edit-test']);
+        expect(run([{ t: 'key', key: 'Enter', inBox: false }], s).state.box).toEqual({ op: 'edit-test', card: 'While', key: 'self', text: 'eval(w.cond)' });
+    });
+
+    it('the white node of Assign is the position and its step: Add step, Effects; the box lies over the effects of its arc', () => {
+        const s = run([click('Assign', 'self')]).state;
+        expect(ops(s)).toEqual(['add-step', 'effects']);
+        const arc = opsemFragDrawing(frag('Assign')).arcs.find(a => a.from === 'self' && a.kind === 'rule')!.id;
+        expect(run([{ t: 'key', key: 'e', inBox: false }], s).state.box).toEqual({ op: 'effects', card: 'Assign', key: arc, text: 'a.target.[value] := eval(a.value)' });
+    });
+
+    it('the connector of For is final(f.body): selectable, Wire final, a pick writes final(f.body) -> T', () => {
+        expect(opsemFragSelectable(frag('For'), ctx.spec!).nodes).toContain('conn:body');
+        expect(opsemFragSelectable(frag('For'), ctx.spec!).edges).not.toContain('conn:body:in');
+        const s = run([click('For', 'conn:body')]).state;
+        expect(s.selected).toEqual({ card: 'For', key: 'conn:body', at: null });
+        expect(ops(s)).toEqual(['wire']);
+        const step = run([{ t: 'action', op: 'wire' }, { t: 'target', target: 'done' }], s);
+        expect(step.patch).toEqual({ op: 'wire', cls: 'For', slot: 'f.body', target: 'done' });
+    });
+
+    it('If: the two arcs of i.else ?? final select the one item, and offer Fallback', () => {
+        const two = opsemFragDrawing(frag('If')).arcs.filter(a => / i\.else (!=|=) null$/.test(a.guard ?? ''));
+        expect(two).toHaveLength(2);
+        const [a, b] = two.map(x => run([click('If', x.id)]).state);
+        expect(a.selected?.at).toEqual(b.selected?.at);
+        expect(a.selected?.at).not.toBeNull();
+        expect(ops(a)).toContain('fallback');
     });
 });

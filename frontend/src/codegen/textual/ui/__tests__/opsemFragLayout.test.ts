@@ -420,11 +420,15 @@ describe('opsemFragCandidates: the targets of a pick', () => {
 });
 
 describe('opsemFragSelectable: what a click may select', () => {
-    it('on a written card: the item arcs and the line to a pill, the position, the slots, the block and its first, the pill', () => {
+    // P-2026-12-18-1555 rewrote this test on the new drawing: no pill and no line to it (the white node shows the test),
+    // a list is one node (no `first` place), the arcs a list node says are not drawn.
+    it('on a written card: the item arcs, the position, the slots, the list node', () => {
         const byCls2 = new Map(fragsOf(FRAG).map(f => [f.cls, f]));
-        expect(opsemFragSelectable(byCls2.get('While')!)).toEqual({ edges: ['probe:test:0', 'rule:0', 'rule:1', 'attr:0'], nodes: ['self', 'sub:body', 'test:0'] });
-        expect(opsemFragSelectable(byCls2.get('Block')!)).toEqual({ edges: ['rule:0', 'rule:1', 'attr:0', 'attr:1'], nodes: ['self', 'block:stmts', 'place:stmts:first'] });
-        expect(opsemFragSelectable(byCls2.get('Program')!)).toEqual({ edges: ['rule:0', 'rule:1', 'attr:0', 'attr:1'], nodes: ['block:body', 'place:body:first'] });
+        expect(opsemFragSelectable(byCls2.get('While')!)).toEqual({ edges: ['rule:0', 'rule:1', 'attr:0'], nodes: ['self', 'sub:body'] });
+        // The empty twin of the arc into the list (rule:1) and the element's copy of the last's wiring (attr:0) are said
+        // by rule:0 and attr:1, of the same items (`merged`).
+        expect(opsemFragSelectable(byCls2.get('Block')!)).toEqual({ edges: ['rule:0', 'attr:1'], nodes: ['self', 'block:stmts'] });
+        expect(opsemFragSelectable(byCls2.get('Program')!)).toEqual({ edges: ['rule:0', 'attr:1'], nodes: ['block:body'] });
     });
 
     it('nothing on a derived card or a card not read', () => {
@@ -607,9 +611,11 @@ describe('opsemEditReduce: the edit bar (S8b-2)', () => {
     const ctx = ctxOf(FRAG);
     const yes = { card: 'While', key: 'rule:0', at: { fragment: 'While', item: 0, branch: true } };
 
-    it('a click selects an arc, a pill, a node; a second click, Escape, the empty area of a card or of the view clear', () => {
+    // P-2026-12-18-1555: the pill `test:0` is gone; the white node that shows the test selects it with the position.
+    it('a click selects an arc, the white node with its test, a node; a second click, Escape, the empty area of a card or of the view clear', () => {
         expect(run(ctx, [click('While', 'rule:0')]).state).toEqual({ selected: yes, notice: null });
-        expect(run(ctx, [click('While', 'test:0')]).state.selected).toEqual({ card: 'While', key: 'test:0', at: { fragment: 'While', item: 0 } });
+        expect(run(ctx, [click('While', 'test:0')]).state.selected).toBeNull();
+        expect(run(ctx, [click('While', 'self')]).state.selected).toEqual({ card: 'While', key: 'self', at: { fragment: 'While', item: 0 } });
         expect(run(ctx, [click('While', 'sub:body')]).state.selected).toEqual({ card: 'While', key: 'sub:body', at: null });
         expect(run(ctx, [click('While', 'rule:0'), click('While', 'rule:0')]).state).toEqual(OPSEM_EDIT_IDLE);
         expect(run(ctx, [click('While', 'rule:0'), { t: 'escape' }]).state).toEqual(OPSEM_EDIT_IDLE);
@@ -620,9 +626,11 @@ describe('opsemEditReduce: the edit bar (S8b-2)', () => {
 
     it('Delete with a selection asks for the delete of its address; without one it does nothing', () => {
         expect(run(ctx, [click('Assign', 'rule:0'), { t: 'delete', inBox: false }]).request).toEqual({ op: 'delete', at: { fragment: 'Assign', item: 0 } });
-        expect(run(ctx, [click('While', 'test:0'), { t: 'delete', inBox: false }]).request).toEqual({ op: 'delete', at: { fragment: 'While', item: 0 } });
+        // P-2026-12-18-1555: the white node of While is its test (was the pill `test:0`); a white node that shows only
+        // the binder (Block) is the position, which Delete does not take.
+        expect(run(ctx, [click('While', 'self'), { t: 'delete', inBox: false }]).request).toEqual({ op: 'delete', at: { fragment: 'While', item: 0 } });
         expect(run(ctx, [{ t: 'delete', inBox: false }]).request).toBeUndefined();
-        expect(run(ctx, [click('While', 'self'), { t: 'delete', inBox: false }]).request).toBeUndefined();
+        expect(run(ctx, [click('Block', 'self'), { t: 'delete', inBox: false }]).request).toBeUndefined();
     });
 
     it('Delete in a text box does nothing (mutant: Delete acts while the focus is in a box)', () => {
@@ -652,7 +660,9 @@ describe('opsemEditReduce: the edit bar (S8b-2)', () => {
         expect(step.state.selected).toEqual({ card: 'Assign', key: 'rule:0', at: expected });
         const del = okReps(opsemPatchDelete(FRAG, s2, { fragment: 'While', item: 0 }));
         const gone = ctxOf(apply(FRAG, opsemPatchDelete(FRAG, s2, { fragment: 'While', item: 0 })));
-        const pill = run(ctx, [click('While', 'test:0')]).state;
+        // P-2026-12-18-1555: the white node of While stands for its test (was the pill `test:0`).
+        const pill = run(ctx, [click('While', 'self')]).state;
+        expect(pill.selected?.at).toEqual({ fragment: 'While', item: 0 });
         expect(opsemEditReduce(pill, { t: 'parsed', patch: { before: s2, replacements: del } }, gone).state).toEqual(OPSEM_EDIT_IDLE);
         const add = okReps(opsemPatchAddStep(FRAG, s2, 'Block', 'done'));
         const added = ctxOf(apply(FRAG, opsemPatchAddStep(FRAG, s2, 'Block', 'done')));
@@ -712,7 +722,8 @@ describe('opsemEditReduce: picks (S8b-3)', () => {
 
     it('Add step on the position: A opens the pick, a candidate node confirms with opsemPatchAddStep; the text holds w -> final', () => {
         const picking = run(ctx, [click('While', 'self'), key('a')]).state;
-        expect(picking).toEqual({ selected: { card: 'While', key: 'self', at: null }, notice: null, pick: { op: 'add-step', card: 'While' } });
+        // P-2026-12-18-1555: the white node of While shows its test, so its selection carries the test's address.
+        expect(picking).toEqual({ selected: { card: 'While', key: 'self', at: { fragment: 'While', item: 0 } }, notice: null, pick: { op: 'add-step', card: 'While' } });
         const step = run(ctx, [click('While', 'exit:final')], picking);
         expect(step.patch).toEqual({ op: 'add-step', cls: 'While', target: 'final' });
         expect(step.state).toEqual({ selected: picking.selected, notice: null });
@@ -1019,14 +1030,19 @@ describe('opsemEditReduce: the box (S8b-4)', () => {
         expect(patchOf(ctx, [boxApply('w.[n] := 1')], branch)).toEqual({ op: 'effects', at: { fragment: 'While', item: 0, branch: false }, effects: 'w.[n] := 1' });
     });
 
-    it('the test of While replaced from its pill, by the button and by Enter on the selected pill', () => {
-        const s = run(ctx, [click('While', 'test:0'), key('Enter')]).state;
-        expect(s.box).toEqual({ op: 'edit-test', card: 'While', key: 'test:0', text: 'eval(w.cond)' });
-        expect(run(ctx, [click('While', 'test:0'), act('edit-test')]).state).toEqual(s);
-        expect(run(ctx, [click('While', 'probe:test:0'), act('edit-test')]).state.box?.key).toBe('test:0');
+    // P-2026-12-18-1555 rewrote it: the test is the text of the white node `self` (was the pill `test:0` and its line).
+    it('the test of While replaced from its white node, by the button and by Enter on the selected node', () => {
+        const s = run(ctx, [click('While', 'self'), key('Enter')]).state;
+        expect(s.box).toEqual({ op: 'edit-test', card: 'While', key: 'self', text: 'eval(w.cond)' });
+        expect(run(ctx, [click('While', 'self'), act('edit-test')]).state).toEqual(s);
         const p = patchOf(ctx, [boxApply(' true ')], s);
         expect(p).toEqual({ op: 'edit-test', at: { fragment: 'While', item: 0 }, test: 'true' });
         expect(applyPatch(FRAG, p)).toBe(FRAG.replace('w -> test eval(w.cond) {', 'w -> test true {'));
+        // After the edit the white node stays selected, with its test (mutant: the selection moves to a branch).
+        const s2 = specOf(FRAG);
+        const r = okReps(opsemEditPatchStep(p)(FRAG, s2));
+        const kept = opsemEditReduce({ selected: s.selected, notice: null }, { t: 'parsed', patch: { before: s2, replacements: r } }, ctxOf(applyPatch(FRAG, p)));
+        expect(kept.state.selected).toEqual({ card: 'While', key: 'self', at: { fragment: 'While', item: 0 } });
         // Enter on a selection that is not a pill opens nothing.
         const arc = run(ctx, [click('Assign', 'rule:0')]).state;
         expect(run(ctx, [key('Enter')], arc).state).toBe(arc);
@@ -1172,7 +1188,8 @@ describe('opsemEditReduce: the boxes of the bar (S8b-4)', () => {
         };
         const c2 = ctxOf(FRAG);
         expect(reasonOf(c2, FRAG, [click('Block', 'rule:0'), key('g'), boxApply('(')])).toMatch(/./);
-        expect(reasonOf(c2, FRAG, [click('While', 'test:0'), key('Enter'), boxApply('  ')])).toBe('an empty test expression');
+        // P-2026-12-18-1555: from the white node (was the pill `test:0`).
+        expect(reasonOf(c2, FRAG, [click('While', 'self'), key('Enter'), boxApply('  ')])).toBe('an empty test expression');
         expect(reasonOf(c2, FRAG, [click('Assign', 'rule:0'), key('x'), boxApply('')])).toBe('an empty test expression');
         expect(reasonOf(c2, FRAG, [click('Assign', 'rule:0'), key('e'), boxApply('pc := a')])).toMatch(/pc/);
         expect(reasonOf(ctx, FRAG3, [click('Assign', 'rule:0'), key('r'), { t: 'menu-choose', index: 2 }, boxApply('fragment')])).toBe("'fragment' does not read as an exit name");
@@ -1228,7 +1245,8 @@ describe('opsemEditBarView: a box open (S8b-4)', () => {
             tone: 'selected', quote: 'k -> k.stmts', message: 'Guard of the step: Enter applies, empty removes it, Escape cancels', actions: [],
             box: { op: 'guard', where: 'label', card: 'Block', key: 'rule:0', text: '', label: 'Guard', placeholder: 'guard, empty removes it', refusal: null },
         });
-        expect(opsemEditBarView(run(ctx, [click('While', 'test:0'), key('Enter')]).state, ctx).box?.where).toBe('pill');
+        // P-2026-12-18-1555: the box of the test lies over the white node (was the pill `test:0`); `where` keeps its name.
+        expect(opsemEditBarView(run(ctx, [click('While', 'self'), key('Enter')]).state, ctx).box?.where).toBe('pill');
     });
 });
 
@@ -1958,10 +1976,8 @@ describe('P-2026-12-16-1457: every first edit after Create fragments keeps every
         });
         // The exceptions, each with its reason: a list slot wired to itself, `final(x.f) -> x.f`, leaves its empty list
         // passing through to a list, the case R-OPS-63 keeps not read; the other cards stay editable.
-        expect(bad).toEqual([
-            'Program block:body wire p.body: Program error', 'Program place:body:first wire p.body: Program error',
-            'Block block:stmts wire b.stmts: Block error', 'Block place:stmts:first wire b.stmts: Block error',
-        ]);
+        // P-2026-12-18-1555: a list is one node, no `first` place: one exception per list (was two, block and first).
+        expect(bad).toEqual(['Program block:body wire p.body: Program error', 'Block block:stmts wire b.stmts: Block error']);
         for (const [cls, slot] of [['Program', 'p.body'], ['Block', 'b.stmts']] as const) {
             const t = apply(created, opsemPatchAddWiring(created, specOf(created), cls, slot, slot));
             const g = opsemFragmentsForView(t, mm3);

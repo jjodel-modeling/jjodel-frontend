@@ -24,6 +24,7 @@ import { opsemModel } from '../../../model/opsem/opsemModel';
 import { opsemPatchAddCatch, opsemPatchAddFragment, opsemPatchAddInitial, opsemPatchAddStep, opsemPatchAddWiring, opsemPatchCreateFragments, opsemPatchFragmentBinder, opsemPatchRaise, opsemPatchRetarget, opsemPatchSetEffects, opsemPatchSetFallback, opsemPatchSetGuard, opsemPatchSetTest, opsemPatchStepToTest } from '../../../model/opsem/opsemPatch';
 import type { OpsemPatchAddress, OpsemPatchCreatePlan, OpsemPatchReplacement, OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import type { OpsemDecl, OpsemDiagnostic, OpsemFragTarget, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
+import { opsemFragDrawing } from './opsemFragDraw';
 
 /** The width of a character where the label's font cannot be measured (no DOM); node boxes keep it as their size. */
 export const CHAR_W = 7;
@@ -794,16 +795,31 @@ export interface OpsemFragSelectable {
  */
 export function opsemFragSelectable(f: OpsemFragment, spec?: OpsemSpec): OpsemFragSelectable {
     if (!editable(f)) return { edges: [], nodes: [] };
-    const l = fragmentLayout(f);
-    // P-2026-12-14-1805: the line of a step to or from the pill of its effects is no item; it selects its arc `rule:<i>`.
-    const edges = l.input.edges.map(e => e.key).filter(k => k !== 'entry' && !k.startsWith('link:'));
-    const nodes = l.input.nodes.map(n => n.key).filter(k => {
-        const kind = l.kinds.get(k);
-        return kind === 'self' || kind === 'sub' || kind === 'block' || kind === 'test' || (kind === 'place' && k.endsWith(':first'))
+    // P-2026-12-18-1555: the parts of the drawing (`opsemFragDraw`). The white node is the position and its test or
+    // its step; a connector is `final(x.f)`; the arc into a connector selects the connector, so it is no edge here.
+    const d = opsemFragDrawing(f);
+    const edges = d.arcs.filter(a => a.id !== 'entry' && a.kind !== 'conn').map(a => a.id);
+    const nodes = d.nodes.filter(n => {
+        const k = n.id;
+        return k === 'self' || n.shape === 'slot' || n.shape === 'list' || n.shape === 'connector' || (n.shape === 'place' && k.endsWith(':first'))
             // P-2026-12-12-2148 (slice S8b-3, report §4.4): the initial dot of a fragment with no `initial` item, for Start at.
-            || (kind === 'entry' && spec !== undefined && !(declOf(spec, f.cls)?.items.some(i => i.k === 'arc' && i.source.k === 'initial') ?? true));
-    });
+            || (n.shape === 'initial' && spec !== undefined && !(declOf(spec, f.cls)?.items.some(i => i.k === 'arc' && i.source.k === 'initial') ?? true));
+    }).map(n => n.id);
     return { edges, nodes };
+}
+
+/**
+ * P-2026-12-18-1555: the item the white node `self` of a written card stands for besides the position: its test (the
+ * whole test, no branch) when it shows one, its step when it shows the effects of its one step (Assign); else `null`.
+ */
+export function opsemFragSelfAddress(spec: OpsemSpec, f: OpsemFragment): OpsemPatchAddress | null {
+    if (!editable(f)) return null;
+    const d = opsemFragDrawing(f);
+    const shows = d.nodes.find(n => n.id === 'self')?.shows;
+    if (shows !== 'test' && shows !== 'effects') return null;
+    const arc = d.arcs.find(a => a.kind === 'rule' && a.from === 'self' && (shows === 'effects' || f.edges[Number(a.id.slice('rule:'.length))]?.test !== undefined));
+    const at = arc ? opsemFragAddress(spec, f, arc.id) : null;
+    return at && shows === 'test' ? { fragment: at.fragment, item: at.item } : at;
 }
 
 /**
@@ -1028,7 +1044,8 @@ const sameAddress = (a: OpsemPatchAddress | null, b: OpsemPatchAddress | null): 
  */
 export function opsemFragKeyOf(spec: OpsemSpec, f: OpsemFragment, at: OpsemPatchAddress): string | null {
     if (at.fragment !== f.cls) return null;
-    if (at.branch === undefined && declOf(spec, f.cls)?.items[at.item]?.k === 'test') return `test:${at.item}`;
+    // P-2026-12-18-1555: a whole test is the white node that shows it.
+    if (at.branch === undefined && declOf(spec, f.cls)?.items[at.item]?.k === 'test') return sameAddress(opsemFragSelfAddress(spec, f), at) ? 'self' : null;
     return opsemFragSelectable(f).edges.find(k => sameAddress(opsemFragAddress(spec, f, k), at)) ?? null;
 }
 
@@ -1215,8 +1232,8 @@ function selectionOf(ctx: OpsemEditCtx, cls: string, key: string): OpsemEditSele
         return at ? { card: cls, key, at } : null;
     }
     if (!s.nodes.includes(key)) return null;
-    // A pill is the whole test, an item; the other nodes are targets, with no address.
-    return { card: cls, key, at: key.startsWith('test:') ? opsemFragAddress(ctx.spec, c.f, key) : null };
+    // P-2026-12-18-1555: the white node is also its test or its step; the other nodes are targets, with no address.
+    return { card: cls, key, at: key === 'self' ? opsemFragSelfAddress(ctx.spec, c.f) : null };
 }
 
 /** The named exits some fragment of `spec` raises, in the order of the text, each once: the menus of Catch and Raise (R-OPS-39). */
@@ -1290,6 +1307,8 @@ function candidatesOf(ctx: OpsemEditCtx, cls: string): OpsemFragCandidates | nul
 /** The slot a selected node stands for (`x.f`), or `null` when the node is no slot. */
 function slotOf(ctx: OpsemEditCtx, sel: OpsemEditSelection): string | null {
     const f = cardOf(ctx, sel.card)?.f;
+    // P-2026-12-18-1555: a connector `conn:f` is `final(x.f)`.
+    if (f?.written && sel.key.startsWith('conn:')) return `${f.binder}.${sel.key.slice('conn:'.length)}`;
     const kind = f?.nodes.find(n => n.key === sel.key)?.kind;
     const slot = kind === 'sub' || kind === 'block' || (kind === 'place' && sel.key.endsWith(':first'));
     return f && slot ? opsemFragTargetOf(f, sel.key) : null;
@@ -1339,9 +1358,19 @@ function opsOf(state: OpsemEditState, ctx: OpsemEditCtx): OpsemEditBarOp[] {
     const c = cardOf(ctx, sel.card);
     if (!c || c.mode.kind !== 'editable') return [];
     const exits = opsemFragRaisedExits(spec).length > 0;
-    if (sel.key === 'self') return [op('add-step', `Add a step from ${c.f.binder} to a target you pick`)];
+    if (sel.key === 'self') {
+        // P-2026-12-18-1555: the white node answers for the position and for the test or the step it shows.
+        const shown = sel.at ? declOf(spec, sel.at.fragment)?.items[sel.at.item] : undefined;
+        return [
+            op('add-step', `Add a step from ${c.f.binder} to a target you pick`),
+            ...(shown?.k === 'test' ? [op('edit-test', 'Edit the expression of the test')] : []),
+            ...(shown?.k === 'arc' ? [op('effects', 'Edit the effects of the step, as one text; empty removes them')] : []),
+        ];
+    }
     if (sel.key === 'I') return [op('start', `Start ${c.f.cls} at a target you pick: writes initial -> T`)];
     const slot = slotOf(ctx, sel);
+    // P-2026-12-18-1555: the connector is `final(x.f)`: an arc more out of it.
+    if (slot !== null && sel.key.startsWith('conn:')) return [op('wire', `Add an arc out of the final of ${slot} to a target you pick`)];
     if (slot !== null) {
         return [
             op('wire', `Wire the final of ${slot} to a target you pick`),
@@ -1481,7 +1510,10 @@ function act(state: OpsemEditState, op: OpsemEditOp, ctx: OpsemEditCtx): OpsemEd
         }
         case 'guard': case 'effects': case 'to-test': case 'edit-test': case 'fallback': {
             if (!sel?.at) return { state };
-            const key = op === 'edit-test' ? `test:${sel.at.item}` : op === 'fallback' ? null : sel.key;
+            // P-2026-12-18-1555: the box of the white node lies over its text: the test, or the effects of its arc.
+            const c = cardOf(ctx, sel.card);
+            const key = op === 'edit-test' ? (sel.key === 'self' ? 'self' : `test:${sel.at.item}`) : op === 'fallback' ? null
+                : sel.key === 'self' && c ? opsemFragKeyOf(ctx.spec, c.f, sel.at) : sel.key;
             return { state: { selected: sel, notice: null, box: { op, card: sel.card, key, text: boxTextOf(ctx, op, sel.at) } } };
         }
         default:
@@ -1539,6 +1571,11 @@ export function opsemEditReduce(state: OpsemEditState, ev: OpsemEditEvent, ctx: 
                 if (sel && sel.at === null && !insert) return { state: { selected: selectionOf(ctx, sel.card, sel.key), notice: null } };
                 const at = opsemFragSelectionAfter(ev.patch.before, ev.patch.replacements, ctx.spec, insert ? undefined : sel?.at ?? undefined);
                 const c = at ? cardOf(ctx, at.fragment) : null;
+                // P-2026-12-18-1555: an edit of the test or the step of the white node keeps the white node selected.
+                if (sel?.key === 'self' && !insert && at && at.fragment === sel.card) {
+                    const self = selectionOf(ctx, sel.card, 'self');
+                    if (self && sameAddress(self.at, at)) return { state: { selected: self, notice: null } };
+                }
                 const key = at && c ? opsemFragKeyOf(ctx.spec, c.f, at) : null;
                 return { state: { selected: key && at ? selectionOf(ctx, at.fragment, key) : null, notice: null } };
             }
