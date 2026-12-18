@@ -1110,3 +1110,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crop jjsem_part_exit_full.png read by the chat: the panel rests on for #1 after body, the For line marked, values shown
 **Notes**: Rollback tag `pre-jjsem-guarded-part-exit` on `c80034945` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-1106/result.json`.
 **Prompt document name**: 2026-12-18 11:06
+
+## 2026-12-18 — feat: JjSem, a breakpoint on a For stops at every turn (P-2026-12-18-1350)
+**Prompt**: `claude_2026-12-18_1350_prompt_jjsem_breakpoint_each_turn.md`: a breakpoint on a statement also holds at the positions after its parts, so on Pascal-0's For it stops at the entry and after every turn, as before R-OPS-85; Verify and reach keep at(id). Unattended, single phase.
+**Files touched**: `9eace72b8` simOlRuns.ts (olBreakpointCondition), simBridge.ts (olReadWatches, OlWatchReader.trace), simOlBreakpointTurn.test.ts; `f1245cbca` scripts/probe/jjsem-breakpoint-turn-probe.ts; `9273702af` decisions.md (R-OPS-86, R-OPS-87), crop jjsem_breakpoint_turn.png, the prompt's Status; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes: 7 files, above five: the three code files of the DOVE, the new probe jjsem-breakpoint-turn-probe.ts (acceptance), decisions.md, the crop, the prompt's Status, this inbox. textDebug.ts unchanged: its regex has a twin in simOlRuns.ts (R-GEN-2, no runtime import of codegen from the bridge).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe on 3749, ALL GREEN: gutter click on the For line stores at("<For id>"), Debug Play stops at steps 1 (for #1), 16 and 45 (for #1 · after body), each a breakpoint hit
+**Notes**: Goldbach: 15 stops at the same steps as the old For inline; While, Repeat, If byte-identical and same stops; mutant (connectors ignored) 3 red, reverted. Nested For: inner and outer rests one step apart, two stops. Gates: typecheck 0, build 0, sim+opsem+textual ui 1673/1673; objectLayer 6 red under load, 4 files green alone. Probe uses Debug Play: Run ignores breakpoints by design.
+**Prompt document name**: 2026-12-18 13:50
