@@ -1002,7 +1002,7 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 
 ## 2026-12-18 — feat: the rules form draws the else of an optional slot (P-2026-12-18-0815)
 **Prompt**: `claude_2026-12-18_0815_prompt_jjsem_else_drawn.md`, single phase on discovery P-2026-12-17-2347 F8: `case i.else of Stmt s: initial(s) ; else: final(i)` drew the arm only; on a 0..1 slot (R-OPS-69) the evaluator of `opsemFragments.ts` now gives present and null, drawn through the choice of R-OPS-70.
-**Files touched**: `87a5fec05`: `opsemFragments.ts`, `opsemOptionalSlot.test.ts`, new `scripts/probe/jjsem-else-drawn-probe.ts`, crops `jjsem_else_drawn_before.png`, `jjsem_else_drawn_after.png`; docs commit: `docs/decisions.md` R-OPS-82, the prompt's `Status:`, this inbox.
+**Files touched**: `74f0b9e34`: `opsemFragments.ts`, `opsemOptionalSlot.test.ts`, new `scripts/probe/jjsem-else-drawn-probe.ts`, crops `jjsem_else_drawn_before.png`, `jjsem_else_drawn_after.png`; docs commit: `docs/decisions.md` R-OPS-82, the prompt's `Status:`, this inbox.
 **Outcome**: ✅ completed
 **Corregge**: 2026-12-16 22:02
 **Causa**: (c)
