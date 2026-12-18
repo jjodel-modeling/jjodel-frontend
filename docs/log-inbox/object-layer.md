@@ -1084,3 +1084,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crops jjsem_compound_card and run_end read by the chat: Goldbach ends at step 710, no warnings; the isolated node c is a known point for the new drawing
 **Notes**: Blocked (red: vitest), resolved: 2026-12-18 09:29 · chat C-2026-12-16-1112 · the one new red, opsemOptionalSlot.test.ts (P-2026-12-18-0815), expected the rule numbers r3 and r4 of If; Compound has no rule after R-OPS-77, so they are r2 and r3. Test updated in the next commit, 42 of 42 green with pascal0.test.ts. Rollback tag `pre-jjsem-compound-list` on `d7c7dd41d` (RC-31). Union: `docs/decisions.md`, `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-18-0902/resul...
 **Prompt document name**: 2026-12-18 09:02
+
+## 2026-12-18 — feat: JjSem guards, effects and [else] on the arcs that leave a part (P-2026-12-18-0816)
+**Prompt**: `claude_2026-12-18_0816_prompt_jjsem_guarded_part_exit.md`: the position after a part made by the compiler, several guarded arcs out of a part, `[else]`, the name `for #1 · after body`; Pascal-0's For without `f.[active]`. Five steps of the GO of 10:07, two sessions (context ceiling).
+**Files touched**: `678341378` opsemTypes, opsemParse, opsemDesugar, opsemCompile, pascal0.frag.opsem, pascal0/opsemParse/opsemPartExit tests; `7e7b2bd7c` simOlRuns.ts, simOlPartExit.test.ts; `7db248413` opsemGraph.ts, opsemFragments.ts, opsemPartExitViews.test.ts; `6eccc79e9` Pascal-0.jjodel, jjsem-part-exit-probe.ts, crops jjsem_part_exit_{panel,full}.png; `1790f082e` decisions.md (R-OPS-83..85), the prompt's Status; this entry.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no
+**Out-of-scope changes**: yes: 19 files, above five. Beyond the DOVE: opsemGraph.ts and opsemFragments.ts (GO 10:07: Model view node, Fragments label, and opsemCompose resolving the part's final to the position after it), the new tests opsemPartExit, simOlPartExit, opsemPartExitViews, the new probe jjsem-part-exit-probe.ts, one opsemParse test rewritten.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe on 3748: pascal0-app regenerated the file (Goldbach 710, nine values, A and B; known run_end screenshot timeout), jjsem-part-exit ALL GREEN, rests at step 16 on `for #1 · after body`
+**Notes**: Byte identity on 28 fingerprints vs 6f9f39384; nuXmv same verdicts. Mutants 1 and 2 emulated by a compiler fusion (no if-then-else on pc in the core). Open for Alfonso: at(id) unchanged, so a breakpoint on a For line stops at entry only. Gates: typecheck 0, build 0; suites red only on the 5 known requiredRepeats, timeouts under load green alone. fragment-no-else on no fixture (only the old For, inline).
+**Prompt document name**: 2026-12-18 08:16
