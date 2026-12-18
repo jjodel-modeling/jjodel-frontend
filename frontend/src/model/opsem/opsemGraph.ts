@@ -173,6 +173,14 @@ export function opsemGraph(result: OpsemCompileResult, spec: OpsemSpec, text?: s
     const trace = result.trace;
     if (!result.ok || !trace || !result.dyn) return null;
     const nodes: OpsemGraphNode[] = [...trace.positions].map(([lit, id]) => ({ lit, id }));
+    // P-2026-12-18-0816 (R-OPS-75): a position after a part is a node of its own, right after its construct's, with the
+    // construct's id; the view names it by `olPositionLabel` (`for #1 · after body`). None, and the nodes are as before.
+    for (const [lit, a] of trace.connectors ?? []) {
+        const at = nodes.findIndex(n => n.id === a.id);
+        let k = at < 0 ? nodes.length : at + 1;
+        while (k < nodes.length && nodes[k].id === a.id) k++;
+        nodes.splice(k, 0, { lit, id: a.id });
+    }
     const sourceOf = ruleSources(spec, text, sugar?.origin?.rules ?? new Map());
 
     const edges: OpsemGraphEdge[] = [];

@@ -15,7 +15,7 @@ import type { JjelExpression } from '../../jjel/types/ast';
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
 import type { OlAttribute, OlOperation, OlProgram, OlType, OlValue } from '../objectLayer/olTypes';
 import { checkOpsem } from './opsemCheck';
-import { desugarOpsem, opsemUncaughtExits } from './opsemDesugar';
+import { desugarOpsem, OPSEM_AFTER_PREFIX, opsemUncaughtExits } from './opsemDesugar';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
 import { parseOpsem } from './opsemParse';
@@ -44,7 +44,9 @@ type Val =
     | { readonly k: 'int'; readonly v: number }
     | { readonly k: 'bool'; readonly v: boolean }
     | { readonly k: 'str'; readonly v: string }
-    | { readonly k: 'dyn'; readonly e: OpsemDyn };
+    | { readonly k: 'dyn'; readonly e: OpsemDyn }
+    /** P-2026-12-18-0816 (R-OPS-75): the position after the part `feature` of `owner`, made by the compiler. */
+    | { readonly k: 'after'; readonly owner: string; readonly feature: string };
 
 const NULL: Val = { k: 'null' };
 const DONE: Val = { k: 'done' };
@@ -55,6 +57,7 @@ const valKey = (v: Val): string => {
         case 'block': return `block:${v.owner}/${v.feature}`;
         case 'int': case 'bool': case 'str': return `${v.k}:${String(v.v)}`;
         case 'dyn': return `dyn:${JSON.stringify(v.e)}`;
+        case 'after': return `after:${v.owner}/${v.feature}`;
         default: return v.k;
     }
 };
@@ -83,6 +86,11 @@ export function opsemIdName(id: string): string {
 
 /** The enum literal of the position of M1 object `id`. */
 export const opsemPositionName = (id: string): string => `s_${opsemIdName(id)}`;
+/**
+ * P-2026-12-18-0816 (R-OPS-75): the enum literal of the position after the part `feature` of M1 object `id`. Never a
+ * position's literal, nor another one's: in `opsemIdName` a `_` is followed by `_` or `x`, here by `a`.
+ */
+export const opsemAfterPositionName = (id: string, feature: string): string => `${opsemPositionName(id)}_after_${opsemIdName(feature)}`;
 /** The operation of rule `rule` (1-based, text order) on M1 object `id`. */
 export const opsemOperationName = (rule: number, id: string): string => `r${rule}_${opsemIdName(id)}`;
 export const OPSEM_DONE = 'done';
@@ -107,6 +115,12 @@ export interface OpsemTrace {
      * `operations`: it is no rule, and the Model view and the run's labels do not take it for one.
      */
     readonly divisionByZero?: ReadonlyMap<string, { readonly id: string; readonly rule: number; readonly line: number; readonly col: number }>;
+    /**
+     * P-2026-12-18-0816 (R-OPS-75): the pc literals of the positions after a part, made by the compiler where an arc
+     * `final(x.f) -> T [g] / e` leaves the part, to the M1 object `x` and the slot `f`. Not in `positions`, which keeps
+     * one literal per M1 object. Absent when the semantics leaves no part that way.
+     */
+    readonly connectors?: ReadonlyMap<string, { readonly id: string; readonly slot: string }>;
 }
 
 export interface OpsemCompileResult {
@@ -137,7 +151,7 @@ export function lintOpsem(text: string, mm: TextMetamodel): { readonly spec: Ops
     if (parsed.errors.length > 0) return { spec: parsed.spec, diagnostics: parsed.errors };
     // The fragment form becomes core before the check (P-2026-12-12-0200); a text without fragments passes as is.
     const sugar = desugarOpsem(parsed.spec, mm);
-    if (sugar.diagnostics.length === 0) return { spec: parsed.spec, diagnostics: checkOpsem(sugar.spec, mm) };
+    if (sugar.diagnostics.length === 0) return { spec: parsed.spec, diagnostics: checkOpsem(sugar.spec, mm, sugar.pending) };
     return { spec: parsed.spec, diagnostics: sortDiagnostics([...sugar.diagnostics, ...checkOpsem(sugar.spec, mm, sugar.pending)]) };
 }
 
@@ -316,7 +330,8 @@ export function compileOpsem(source: string | OpsemSpec, mm: TextMetamodel, obje
     // The fragment form becomes core before the check (P-2026-12-12-0200); a spec without fragments passes as is.
     const sugar = desugarOpsem(spec, mm);
     spec = sugar.spec;
-    const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm, sugar.pending)]);
+    // `pending` also names the positions after a part (P-2026-12-18-0816), which no equation gives.
+    const checked = sugar.diagnostics.length === 0 ? checkOpsem(spec, mm, sugar.pending) : sortDiagnostics([...sugar.diagnostics, ...checkOpsem(spec, mm, sugar.pending)]);
     if (errorsIn(checked)) return { ok: false, free: [], diagnostics: checked };
     // Named exits left uncaught by this model (P-2026-12-12-1205): one error per instance, in place of the generic one.
     const uncaught = opsemUncaughtExits(sugar, mm, objects);
@@ -335,6 +350,8 @@ class Compiler {
     private readonly states: readonly StateDecl[];
     private readonly rules: readonly RuleDecl[];
     private readonly positions = new Map<string, string>();
+    /** P-2026-12-18-0816: the positions after a part, by literal, as the rules name them. */
+    private readonly afters = new Map<string, { readonly id: string; readonly slot: string }>();
     /** (M1 id, state name) to the OL attribute. */
     private readonly varOf = new Map<string, { attr: string; type: OlType }>();
     private readonly attrMemo = new Map<string, Val>();
@@ -383,6 +400,11 @@ class Compiler {
 
     private position(v: Val, at: OpsemLoc): string {
         if (v.k === 'done') return OPSEM_DONE;
+        if (v.k === 'after') {
+            const lit = opsemAfterPositionName(v.owner, v.feature);
+            if (!this.afters.has(lit)) this.afters.set(lit, { id: v.owner, slot: v.feature });
+            return lit;
+        }
         if (v.k === 'obj') {
             const lit = this.positions.get(v.id);
             if (lit) return lit;
@@ -396,7 +418,7 @@ class Compiler {
             case 'int': return { k: 'int', v: v.v };
             case 'bool': return { k: 'bool', v: v.v };
             case 'dyn': return v.e;
-            case 'obj': case 'done': return { k: 'pos', lit: this.position(v, at) };
+            case 'obj': case 'done': case 'after': return { k: 'pos', lit: this.position(v, at) };
             default: throw new CompileError('type', `a ${v.k} value has no place in a step`, at);
         }
     }
@@ -462,6 +484,11 @@ class Compiler {
     }
 
     private call(name: string, arg: Val, at: OpsemLoc): Val {
+        // P-2026-12-18-0816: `after:f(x)`, the position after the part x.f; no equation, a value of pc of its own.
+        if (name.startsWith(OPSEM_AFTER_PREFIX)) {
+            if (arg.k !== 'obj') throw new CompileError('no-equation', `the position after a part of a ${arg.k} value`, at);
+            return { k: 'after', owner: arg.id, feature: name.slice(OPSEM_AFTER_PREFIX.length) };
+        }
         if (name === 'eval') {
             if (arg.k !== 'obj') throw new CompileError('no-equation', `eval of a ${arg.k} value`, at);
             const cls = this.cls(arg.id);
@@ -765,7 +792,17 @@ class Compiler {
             }
         }
 
-        const literals = [...this.positions.values(), OPSEM_DONE];
+        // P-2026-12-18-0816: each position after a part right after its object's own literal, or where the object would
+        // stand in preorder when it is no position; none, and the literals are as before.
+        const afterOf = new Map<string, string[]>();
+        for (const [lit, a] of this.afters) afterOf.set(a.id, [...(afterOf.get(a.id) ?? []), lit]);
+        const ordered: string[] = [];
+        for (const id of m.preorder) {
+            const own = this.positions.get(id);
+            if (own) ordered.push(own);
+            ordered.push(...(afterOf.get(id) ?? []).sort((p, q) => this.slotIndex(this.afters.get(p)!) - this.slotIndex(this.afters.get(q)!)));
+        }
+        const literals = [...ordered, OPSEM_DONE];
         if (!errorsIn(this.out)) this.nondeterminism(byObject, dyn, literals, features, opTrace);
 
         if (errorsIn(this.out) || startPc === undefined) return this.fail(free);
@@ -791,7 +828,10 @@ class Compiler {
         const positions = new Map<string, string | null>([...[...this.positions].map(([id, lit]) => [lit, id] as [string, string | null]), [OPSEM_DONE, null]]);
         return {
             ok: true, program, free,
-            trace: { object: { name: objectName, id: startId }, positions, vars, operations: opTrace, ...(divisionByZero.size > 0 ? { divisionByZero } : {}) },
+            trace: {
+                object: { name: objectName, id: startId }, positions, vars, operations: opTrace, ...(divisionByZero.size > 0 ? { divisionByZero } : {}),
+                ...(this.afters.size > 0 ? { connectors: new Map(literals.filter(l => this.afters.has(l)).map(l => [l, this.afters.get(l)!] as const)) } : {}),
+            },
             diagnostics: sortDiagnostics(this.out),
             dyn,
             statics: this.statics(),
@@ -817,11 +857,17 @@ class Compiler {
                     throw e;
                 }
                 if (v.k === 'done') byId.set(id, OPSEM_DONE);
+                else if (v.k === 'after' && this.afters.has(opsemAfterPositionName(v.owner, v.feature))) byId.set(id, opsemAfterPositionName(v.owner, v.feature));
                 else if (v.k === 'obj' && this.positions.has(v.id)) byId.set(id, this.positions.get(v.id)!);
             }
             if (byId.size > 0) out.set(name, byId);
         }
         return out;
+    }
+
+    /** The place of a slot among the features of its object's class, to order the positions after its parts. */
+    private slotIndex(a: { readonly id: string; readonly slot: string }): number {
+        return this.m.features(this.cls(a.id)).findIndex(f => f.name === a.slot);
     }
 
     private fail(free: string[] = []): OpsemCompileResult {

@@ -9,7 +9,7 @@ import type {
     OpsemFragBranch, OpsemFragEffect, OpsemFragItem, OpsemFragSlot, OpsemFragSource, OpsemFragTarget, OpsemLoc, OpsemSpan,
     OpsemSpec,
 } from './opsemTypes';
-import { OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS } from './opsemTypes';
+import { OPSEM_ELSE, OPSEM_FRAGMENT_KEYWORDS, OPSEM_KEYWORDS, opsemIsElse } from './opsemTypes';
 
 type TokenKind = 'word' | 'int' | 'p' | 'eof' | 'str';
 interface Token {
@@ -257,16 +257,20 @@ class Parser {
         let guardAt: OpsemLoc | undefined;
         if (this.is('[')) {
             guardAt = this.next().at;
-            guard = this.expr();
+            // P-2026-12-18-0816 (R-OPS-75): `[else]`, no other guard of the same source holds; read as the name `else`,
+            // which no expression can be (`else` is a keyword), and expanded by the desugarer.
+            if (this.is('else') && this.peek().text === ']') { const e = this.next(); guard = { k: 'name', name: OPSEM_ELSE, at: e.at }; }
+            else guard = this.expr();
             this.expect(']');
             guardSpan = { start: guardAt.offset, end: this.lastEnd() };
         }
         const { effects, effectsSpan, effectsAt } = this.fragEffects();
-        // Structural arcs are static, as attributes are (report §2.2): no guard, no effect.
-        if (source.k !== 'binder' && (guardSpan || effectsSpan)) {
-            const what = guardSpan ? 'a guard' : 'an effect';
+        // Structural arcs are static, as attributes are (report §2.2): no guard, no effect. An arc that leaves a part,
+        // `final(x.f)`, may carry both since P-2026-12-18-0816 (R-OPS-75): the run rests after the part, then chooses.
+        if (source.k !== 'binder' && source.k !== 'final' && (guardSpan || effectsSpan)) {
+            const what = guard && opsemIsElse(guard) ? "'[else]'" : guardSpan ? 'a guard' : 'an effect';
             throw new OpsemSyntaxError(
-                `${what} on a structural arc: an arc from ${source.k === 'initial' ? "'initial'" : source.k === 'final' ? "'final(...)'" : 'a named exit'} carries no guard and no effect`,
+                `${what} on a structural arc: an arc from ${source.k === 'initial' ? "'initial'" : 'a named exit'} carries no guard and no effect`,
                 (guardAt ?? effectsAt)!, (guardSpan ?? effectsSpan)!,
             );
         }

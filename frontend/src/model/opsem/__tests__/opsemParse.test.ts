@@ -321,9 +321,23 @@ describe('opsemParse, the fragment form (P-2026-12-12-0125)', () => {
             });
         });
 
-        it('an effect on an arc from final(slot)', () => {
-            expect(one('fragment A a {\n  final(a.body) -> final / a.[n] := 1\n}\ncontrol Stmt')).toEqual({
-                message: "an effect on a structural arc: an arc from 'final(...)' carries no guard and no effect", span: '/ a.[n] := 1', decls: ['control'],
+        // P-2026-12-18-0816 (R-OPS-75): an arc from final(slot) leaves a part, and may carry a guard, `[else]` and effects;
+        // until then it was a structural arc, and an effect on it the error "an effect on a structural arc".
+        it('a guard, [else] and an effect on arcs from final(slot) are read', () => {
+            const text = 'fragment A a {\n  final(a.body) -> final [a.[n] < 3] / a.[n] := 1\n  final(a.body) -> a.body [else]\n}\ncontrol Stmt';
+            const r = parseOpsem(text);
+            expect(r.errors).toEqual([]);
+            const f = r.spec.decls[0];
+            if (f.k !== 'fragment') throw new Error('fragment');
+            const [g, e] = f.items;
+            if (g.k !== 'arc' || e.k !== 'arc') throw new Error('arcs');
+            expect([cut(text, g.guardSpan), cut(text, g.effectsSpan), cut(text, e.guardSpan)]).toEqual(['[a.[n] < 3]', '/ a.[n] := 1', '[else]']);
+            expect(e.guard).toMatchObject({ k: 'name', name: 'else' });
+        });
+
+        it('[else] on a catch E(slot)', () => {
+            expect(one('fragment A a raises e {\n  e(a.body) -> final [else]\n}\ncontrol Stmt')).toEqual({
+                message: "'[else]' on a structural arc: an arc from a named exit carries no guard and no effect", span: '[else]', decls: ['control'],
             });
         });
 

@@ -28,7 +28,7 @@
  */
 
 import type { TextMetamodel, TextObject } from '../../codegen/textual/metamodel';
-import { OPSEM_DONE, opsemPositionName } from './opsemCompile';
+import { OPSEM_DONE, opsemAfterPositionName, opsemPositionName } from './opsemCompile';
 import { desugarOpsem } from './opsemDesugar';
 import { opsemModel } from './opsemModel';
 import type { OpsemModel } from './opsemModel';
@@ -694,6 +694,9 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
         };
         const wiring = new Map<string, OpsemFragTarget>();
         for (const item of fd.items) if (item.k === 'arc' && item.source.k === 'final' && !wiring.has(item.source.slot.feature)) wiring.set(item.source.slot.feature, item.target);
+        // P-2026-12-18-0816 (R-OPS-75): the slots left by an arc with a guard or effects. The run rests after the part, then
+        // takes a step; each such arc is drawn as a step from the slot, with today's shapes. An empty list goes to its last place.
+        const leftByStep = new Set(fd.items.flatMap(i => (i.k === 'arc' && i.source.k === 'final' && (i.guard || i.effects.length > 0) ? [i.source.slot.feature] : [])));
 
         type Ends = { readonly end: OpsemFragEnd; readonly alt?: OpsemFragAlt }[];
         /**
@@ -732,7 +735,8 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     // P-2026-12-16-1437: a list not wired yet is entered at its first element alone; where the empty list
                     // goes is what the missing wiring will say (`fragment-unwired`, tolerated only under construction).
                     if (!w) return [{ end: { k: 'place', feature, place: 'first' }, alt: { feature, empty: false } }];
-                    const empty = !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
+                    const empty: Ends = leftByStep.has(feature) ? [{ end: { k: 'place', feature, place: 'last' } }]
+                        : !seen.has(feature) ? targetEnds(w, new Set([...seen, feature])) : [];
                     if (empty.length === 0 || empty.some(e => e.alt)) {
                         problems.push(`the empty ${binder}.${feature} passes through to a target that is itself a list or none: not read yet`);
                         return [];
@@ -802,7 +806,20 @@ export function opsemFragments(spec: OpsemSpec, mm: TextMetamodel, text?: string
                     const many = mention(feature);
                     const via = slice(item.span);
                     const from: OpsemFragEnd = many ? { k: 'place', feature, place: 'last' } : { k: 'sub', feature };
-                    if (many) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via, span: item.span });
+                    // The element-to-element flow is drawn once per list, by its first arc.
+                    const firstOfSlot = fd.items.findIndex(i => i.k === 'arc' && i.source.k === 'final' && i.source.slot.feature === feature) === index;
+                    if (many && firstOfSlot) links.push({ attr: 'final', from: { k: 'place', feature, place: 'element' }, to: { k: 'place', feature, place: 'following' }, via, span: item.span });
+                    if (leftByStep.has(feature)) {
+                        // P-2026-12-18-0816: a step out of the position after the part, `[g] / e`, one rule.
+                        if (rs.length !== 1) { problems.push(`the arc at line ${item.at.line} has ${rs.length} rules, not one`); return; }
+                        const guard = item.guard ? guardText(item.guard) : '';
+                        const effects = effectsText(item.effects);
+                        for (const t of targetEnds(item.target, undefined, `rule:${edges.length}`)) {
+                            edges.push({ rule: rs[0], from, to: noted(t.end), guard, ...(t.alt ? { alt: t.alt } : {}), effects, span: item.span });
+                        }
+                        lines.push({ rule: rs[0], text: slice(item.span), span: item.span });
+                        return;
+                    }
                     for (const t of targetEnds(item.target, undefined, `attr:${links.length}`)) links.push({ attr: 'final', from, to: noted(t.end), ...(t.alt ? { alt: t.alt } : {}), via, span: item.span });
                     return;
                 }
@@ -909,6 +926,18 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         return resolve(init[0].to, id, null, depth + 1);
     };
 
+    /**
+     * P-2026-12-18-0816 (R-OPS-75): a step of a written fragment that leaves a slot, `sub:f` or the list's last place,
+     * starts at the position after the part, which the compiler names `opsemAfterPositionName`; the final of the part,
+     * and an empty list of it, end there.
+     */
+    const stepFrom = (e: OpsemFragEdge): string | null =>
+        e.rule !== null && (e.from.k === 'sub' || (e.from.k === 'place' && e.from.place === 'last')) ? e.from.feature : null;
+    const leftByStep = (owner: string, feature: string): boolean => {
+        const f = byCls.get(cls(owner));
+        return !!f?.written && f.edges.some(e => stepFrom(e) === feature);
+    };
+
     const named = new Set(frags.exits ?? []);
     /**
      * The exit `attr` of `obj`, raised by `raiser`: the link of `attr` that leaves obj's place in its owner's fragment.
@@ -925,6 +954,9 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         const owner = fragOf(p.owner);
         const link = owner.links.find(l => l.attr === attr && opsemFragKey(l.from) === key && altHolds(p.owner, l.alt));
         if (link) return resolve(link.to, p.owner, obj, depth + 1);
+        if (attr === 'final' && (!p.many || key === opsemFragKey({ k: 'place', feature: p.feature, place: 'last' })) && leftByStep(p.owner, p.feature)) {
+            return opsemAfterPositionName(p.owner, p.feature);
+        }
         if (named.has(attr) && owner.frame) {
             throw new ComposeError(`uncaught '${attr}' from ${raiser}: it reaches the frame of ${cls(p.owner)} (${p.owner}) and no fragment catches it`);
         }
@@ -947,6 +979,7 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
             case 'place': {
                 const ids = blockIds(obj, end.feature);
                 if (end.place === 'first' && ids.length > 0) return enter(ids[0], depth);
+                if (end.place === 'last' && ids.length === 0 && leftByStep(obj, end.feature)) return opsemAfterPositionName(obj, end.feature);
                 const i = elem === null ? -1 : ids.indexOf(elem);
                 if (end.place === 'following' && i >= 0 && i + 1 < ids.length) return enter(ids[i + 1], depth);
                 throw new ComposeError(`the place ${end.place} of ${obj}.${end.feature} names no element`);
@@ -962,7 +995,9 @@ export function opsemCompose(frags: OpsemFragments, mm: TextMetamodel, objects: 
         for (const id of positions) {
             for (const e of fragOf(id).edges) {
                 if (e.rule === null || !altHolds(id, e.alt)) continue;
-                edges.push({ rule: e.rule, id, from: resolve(e.from, id, null), to: resolve(e.to, id, null) });
+                const after = stepFrom(e);
+                const from = after !== null && fragOf(id).written ? opsemAfterPositionName(id, after) : resolve(e.from, id, null);
+                edges.push({ rule: e.rule, id, from, to: resolve(e.to, id, null) });
             }
         }
         const links: { attr: string; from: string; to: string }[] = [];

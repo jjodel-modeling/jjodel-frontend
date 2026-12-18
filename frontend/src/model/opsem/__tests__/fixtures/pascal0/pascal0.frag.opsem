@@ -5,7 +5,6 @@ state VarDecl v .[value] : domain(v.type)
   where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
 state For f .[limit] : domain(f.var.type)
   where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
-state For f .[active] : bool init false
 
 eval BinaryExpr = case op of
   "+": eval(left) + eval(right) ; "-": eval(left) - eval(right) ; "*": eval(left) * eval(right) ;
@@ -61,9 +60,10 @@ fragment Repeat r {
 }
 
 fragment For f {
-  f -> f.body [!f.[active] & eval(f.from) <= eval(f.to)] / f.var.[value] := eval(f.from), f.[limit] := eval(f.to), f.[active] := true
-  f -> final  [!f.[active] & eval(f.from) > eval(f.to)]
-  f -> f.body [f.[active] & f.var.[value] < f.[limit]] / f.var.[value] := f.var.[value] + 1
-  f -> final  [f.[active] & f.var.[value] >= f.[limit]] / f.[active] := false
-  final(f.body) -> f
+  f -> test eval(f.from) <= eval(f.to) {
+    true  -> f.body / f.var.[value] := eval(f.from), f.[limit] := eval(f.to)
+    false -> final
+  }
+  final(f.body) -> f.body [f.var.[value] < f.[limit]] / f.var.[value] := f.var.[value] + 1
+  final(f.body) -> final [else]
 }

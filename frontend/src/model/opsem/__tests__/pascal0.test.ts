@@ -32,6 +32,7 @@ import { desugarOpsem } from '../opsemDesugar';
 import { parseOpsem } from '../opsemParse';
 import type { OpsemCompileResult } from '../opsemCompile';
 import { opsemToSmv } from '../opsemSmv';
+import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
 
 const DIR = join(__dirname, 'fixtures', 'pascal0');
 const file = (name: string): string => readFileSync(join(DIR, name), 'utf8');
@@ -53,6 +54,32 @@ attr final(If i . then s) = final(i)
 attr final(If i . else s) = final(i)
 `;
 const RULES_SEMANTICS = SEMANTICS.replace(IF_FRAGMENT, IF_RULES);
+
+/**
+ * P-2026-12-18-0816 (R-OPS-75): For as the fixture writes it, guards on the arcs that leave the body, and the form with
+ * `f.[active]` it replaced, kept here as the reference. `OLD_SEMANTICS` is the fixture before this prompt, byte for byte.
+ */
+const NEW_FOR = `fragment For f {
+  f -> test eval(f.from) <= eval(f.to) {
+    true  -> f.body / f.var.[value] := eval(f.from), f.[limit] := eval(f.to)
+    false -> final
+  }
+  final(f.body) -> f.body [f.var.[value] < f.[limit]] / f.var.[value] := f.var.[value] + 1
+  final(f.body) -> final [else]
+}
+`;
+const OLD_FOR = `fragment For f {
+  f -> f.body [!f.[active] & eval(f.from) <= eval(f.to)] / f.var.[value] := eval(f.from), f.[limit] := eval(f.to), f.[active] := true
+  f -> final  [!f.[active] & eval(f.from) > eval(f.to)]
+  f -> f.body [f.[active] & f.var.[value] < f.[limit]] / f.var.[value] := f.var.[value] + 1
+  f -> final  [f.[active] & f.var.[value] >= f.[limit]] / f.[active] := false
+  final(f.body) -> f
+}
+`;
+const LIMIT_DECL = `state For f .[limit] : domain(f.var.type)
+  where domain(BoolType) = bool ; domain(RangeType r) = r.lo .. r.hi
+`;
+const OLD_SEMANTICS = SEMANTICS.replace(NEW_FOR, OLD_FOR).replace(LIMIT_DECL, `${LIMIT_DECL}state For f .[active] : bool init false\n`);
 
 const inv = inverseEbnf(file('pascal0.ebnf'));
 const resolved = resolveAnnotations(inv.record, namedIds(inv.metamodel), inv.metamodel);
@@ -634,9 +661,13 @@ describe('Pascal-0: Compound is its list, with no position of its own (P-2026-12
             const smv = opsemToSmv(c);
             return createHash('sha256').update(JSON.stringify([c.program, c.trace, c.dyn, smv.ok ? smv.smv : smv], plain)).digest('hex').slice(0, 16);
         };
-        const c = compileWith(SEMANTICS, file('goldbach.pas'));
+        // P-2026-12-18-0816: the fixture's For now leaves its body with guards; the For it replaced, compiled inline, keeps
+        // the fingerprint byte for byte, and gets only the new warning fragment-no-else, on its binder.
+        const old = compileWith(OLD_SEMANTICS, file('goldbach.pas'));
         // Measured on the compiler of da1c80074, before R-OPS-81, which gave four w:stuck, one per Compound.
-        expect(fingerprint(c)).toBe('0c1ca1284039967e');
+        expect(fingerprint(old)).toBe('0c1ca1284039967e');
+        expect(old.diagnostics.map(d => [d.code, d.severity])).toEqual([['fragment-no-else', 'warning']]);
+        const c = compileWith(SEMANTICS, file('goldbach.pas'));
         expect(c.diagnostics).toEqual([]);
         // Every Compound keeps its literal in pc's enum.
         const compounds = parseText(file('goldbach.pas'), grammar).objects.filter(o => o.cls === 'Compound').map(o => o.id);
@@ -657,5 +688,236 @@ describe('Pascal-0: Compound is its list, with no position of its own (P-2026-12
         }).length;
         expect(targets(compileWith(SEMANTICS, text))).toBe(0);
         expect(targets(compileWith(SELF_SEMANTICS, text))).toBeGreaterThan(0);
+    });
+});
+
+// ── P-2026-12-18-0816: guards and effects on the arcs that leave a part, with [else] (R-OPS-75) ─────────────────────
+
+describe('Pascal-0: For leaves its body with guards, the position after the body made by the compiler (P-2026-12-18-0816)', () => {
+    const compileWith = (semantics: string, text: string): OpsemCompileResult => {
+        const r = parseText(text, grammar);
+        if (r.errors.length) throw new Error(`parse: ${JSON.stringify(r.errors.slice(0, 3))}`);
+        const c = compileOpsem(semantics, inv.metamodel, r.objects);
+        if (!c.ok || !c.program) throw new Error(`compile: ${JSON.stringify(c.diagnostics)}`);
+        return c;
+    };
+    /** The values of a run but pc, whose literals differ, and the old For's `f.[active]` attributes, which the new one has not. */
+    const own = (v: Vars): Vars => Object.fromEntries(Object.entries(v).filter(([n]) => n !== 'pc' && !/^v_active_/.test(n)));
+    /** The pc of every step of a run's trail, in order. */
+    const pcs = (r: Run): string[] => r.trail.map(t => String(JSON.parse(t.slice(t.indexOf(' ') + 1)).pc));
+
+    /** For cases, each with whether the interpreter is a reference: a body that writes the loop variable is not, there. */
+    const FOR_CASES: readonly { readonly name: string; readonly text: string; readonly interpreter: boolean }[] = [
+        { name: 'empty body', text: 'program t; var i: 0..3; x: 0..3; begin x := 0; for i := 1 to 3 do begin end; x := i end.', interpreter: true },
+        { name: 'empty range', text: 'program t; var i: 0..3; x: 0..3; begin x := 2; for i := 3 to 1 do x := 0; x := x + 1 end.', interpreter: true },
+        { name: 'one turn', text: 'program t; var i: 0..3; x: 0..3; begin x := 0; for i := 2 to 2 do x := x + 1 end.', interpreter: true },
+        { name: 'writes the loop variable', text: 'program t; var i: 0..9; x: 0..9; begin x := 0; for i := 1 to 6 do begin x := x + 1; i := i + 1 end end.', interpreter: false },
+        { name: 'nested', text: 'program t; var i: 0..3; j: 0..3; x: 0..9; begin x := 0; for i := 1 to 3 do for j := i to 3 do x := x + 1 end.', interpreter: true },
+        { name: 'last of a For', text: 'program t; var i: 0..3; j: 0..3; x: 0..9; begin x := 0; for i := 1 to 2 do begin x := x + 1; for j := 1 to 2 do x := x + 1 end end.', interpreter: true },
+        { name: 'empty last of a For', text: 'program t; var i: 0..3; j: 0..3; x: 0..9; begin x := 0; for i := 1 to 2 do begin x := x + 1; for j := 2 to 1 do x := 0 end end.', interpreter: true },
+    ];
+
+    it('the fixture writes For as the prompt, with no f.[active]; the old For lints with the new warning only', () => {
+        expect(SEMANTICS).toContain(NEW_FOR);
+        expect(SEMANTICS).not.toContain('[active]');
+        expect(lintOpsem(SEMANTICS, inv.metamodel).diagnostics).toEqual([]);
+        const old = lintOpsem(OLD_SEMANTICS, inv.metamodel).diagnostics;
+        expect(old.map(d => [d.code, d.severity, d.todo])).toEqual([['fragment-no-else', 'warning', 'f -> ... [else]']]);
+        const at = OLD_SEMANTICS.indexOf('f -> f.body [!f.[active]');
+        expect(old[0].span?.start).toBe(at);
+        expect(old[0].message).toBe("f has guarded arcs and no '[else]': where no guard holds, the run stops there");
+    });
+
+    it('the six programs: same end, values and steps as the old For, closures and JjEL alike', () => {
+        const steps: Record<string, number> = {};
+        for (const p of PROGRAMS) {
+            const now = compileWith(SEMANTICS, file(p));
+            const old = compileWith(OLD_SEMANTICS, file(p));
+            for (const closures of [true, false]) {
+                const a = run(now, closures);
+                const b = run(old, closures);
+                expect([p, closures, a.steps, a.end, own(a.vars)]).toEqual([p, closures, b.steps, b.end, own(b.vars)]);
+                if (closures) steps[p] = a.steps;
+            }
+            expect(run(now, true).trail).toEqual(run(now, false).trail);
+        }
+        expect(steps['goldbach.pas']).toBe(GOLDBACH_STEPS);
+        expect(steps['edge.pas']).toBe(20);
+    });
+
+    it('empty body, empty range, a body that writes the loop variable, nested and last For: as the old For and the interpreter', () => {
+        for (const k of FOR_CASES) {
+            const now = compileWith(SEMANTICS, k.text);
+            const old = compileWith(OLD_SEMANTICS, k.text);
+            const ref = k.interpreter ? interpret(k.text) : undefined;
+            for (const closures of [true, false]) {
+                const a = run(now, closures);
+                const b = run(old, closures);
+                expect([k.name, closures, a.steps, a.end, own(a.vars)]).toEqual([k.name, closures, b.steps, b.end, own(b.vars)]);
+                if (ref) for (const v of Object.keys(ref)) expect([k.name, v, a.vars[v]]).toEqual([k.name, v, ref[v]]);
+            }
+            expect(run(now, true).trail).toEqual(run(now, false).trail);
+        }
+        // The guard reads the state after the body's last effect: i := i + 1 in the body makes three turns of six.
+        const w = run(compileWith(SEMANTICS, FOR_CASES[3].text), true);
+        expect(w.vars).toMatchObject({ x: 3, i: 6 });
+    });
+
+    it('a step rests after the body, one pc value per For, named in the trace and in no position; an empty body goes straight there', () => {
+        const text = FOR_CASES.find(k => k.name === 'nested')!.text;
+        const objs = parseText(text, grammar).objects;
+        const fors = objs.filter(o => o.cls === 'For').map(o => o.id);
+        expect(fors).toHaveLength(2);
+        const c = compileWith(SEMANTICS, text);
+        const connectors = c.trace!.connectors!;
+        expect([...connectors.values()]).toEqual(fors.map(id => ({ id, slot: 'body' })));
+        for (const lit of connectors.keys()) expect(c.trace!.positions.has(lit)).toBe(false);
+        // The old For has none, and its trace has no field for them.
+        expect(compileWith(OLD_SEMANTICS, text).trace!.connectors).toBeUndefined();
+        const seen = pcs(run(c, true));
+        for (const lit of connectors.keys()) expect(seen).toContain(lit);
+        // Empty body: the step that enters the body writes the position after it.
+        const empty = compileWith(SEMANTICS, FOR_CASES[0].text);
+        const [after] = [...empty.trace!.connectors!.keys()];
+        const trail = pcs(run(empty, true));
+        // x := 0, then For's test enters the empty body: pc is already the position after it.
+        expect(trail[1]).toBe(after);
+    });
+
+    it('nuXmv: the verdicts of the old For, and a counterexample that rests after a body, where installed', () => {
+        const text = FOR_CASES.find(k => k.name === 'last of a For')!.text;
+        const now = compileWith(SEMANTICS, text);
+        const old = compileWith(OLD_SEMANTICS, text);
+        const a = opsemToSmv(now);
+        const b = opsemToSmv(old);
+        if (!a.ok || !b.ok) throw new Error('smv');
+        const specs = [{ kind: 'invar', p: '!halted' }, { kind: 'ltl', p: 'F (main_pc = done & main_x = 6)' }, { kind: 'invar', p: 'main_pc = done -> main_x < 6' }] as const;
+        const r1 = nuxmv(a.smv, specs, 'for-new');
+        const r2 = nuxmv(b.smv, specs, 'for-old');
+        const [after] = [...now.trace!.connectors!.keys()];
+        const r3 = nuxmv(a.smv, [{ kind: 'invar', p: `main_pc != ${after}` }], 'for-after');
+        if (!r1 || !r2 || !r3) return;
+        expect(r1.verdicts).toEqual([true, true, false]);
+        expect(r1.verdicts).toEqual(r2.verdicts);
+        expect(r3.verdicts).toEqual([false]);
+        const pcsOf = [...r3.out.matchAll(/^\s*main_pc = (\S+)$/gm)].map(m => m[1]);
+        expect(pcsOf[pcsOf.length - 1]).toBe(after);
+        // The counterexample dialog names the value of pc as the panel does: the For and its slot.
+        const classOf = new Map(parseText(text, grammar).objects.map(o => [o.id, o.cls]));
+        expect(olPositionLabel({ trace: now.trace!, classOf }, pcsOf[pcsOf.length - 1])).toBe('for #1 · after body');
+        expect(now.trace!.connectors!.get(after)).toEqual({ id: parseText(text, grammar).objects.find(o => o.cls === 'For')!.id, slot: 'body' });
+    }, 120_000);
+});
+
+describe('Pascal-0: Repeat leaves its list with a guard and [else], inline (P-2026-12-18-0816)', () => {
+    const REPEAT = `fragment Repeat r {
+  initial -> r.stmts
+  final(r.stmts) -> r
+  r -> test eval(r.cond) {
+    true  -> final
+    false -> r.stmts
+  }
+}
+`;
+    const GUARDED = `fragment Repeat r {
+  initial -> r.stmts
+  final(r.stmts) -> final [eval(r.cond)]
+  final(r.stmts) -> r.stmts [else]
+}
+`;
+    const GUARDED_SEMANTICS = SEMANTICS.replace(REPEAT, GUARDED);
+    const REPEATS = [
+        'program t; var x: 0..3; begin x := 0; repeat begin end until true; repeat begin end; x := x + 1 until x = 2 end.',
+        'program t; var x: 0..9; y: 0..9; begin x := 0; y := 0; repeat repeat y := y + 1 until y >= x; x := x + 2 until x > 6 end.',
+    ];
+    const compileWith = (semantics: string, text: string): OpsemCompileResult => {
+        const c = compileOpsem(semantics, inv.metamodel, parseText(text, grammar).objects);
+        if (!c.ok || !c.program) throw new Error(`compile: ${JSON.stringify(c.diagnostics)}`);
+        return c;
+    };
+
+    it('lints clean, and every program ends with the values and steps of the fixture, closures and JjEL alike', () => {
+        expect(SEMANTICS).toContain(REPEAT);
+        expect(lintOpsem(GUARDED_SEMANTICS, inv.metamodel).diagnostics).toEqual([]);
+        for (const text of [...PROGRAMS.map(file), ...REPEATS]) {
+            const a0 = compileWith(GUARDED_SEMANTICS, text);
+            const b0 = compileWith(SEMANTICS, text);
+            for (const closures of [true, false]) {
+                const a = run(a0, closures);
+                const b = run(b0, closures);
+                const own = (v: Vars): Vars => Object.fromEntries(Object.entries(v).filter(([n]) => n !== 'pc'));
+                expect([text.slice(0, 60), closures, a.steps, a.end, own(a.vars)]).toEqual([text.slice(0, 60), closures, b.steps, b.end, own(b.vars)]);
+            }
+        }
+        // The position after the list is the repeat's; an empty list goes straight there.
+        const c = compileWith(GUARDED_SEMANTICS, REPEATS[0]);
+        expect([...c.trace!.connectors!.values()].map(v => v.slot)).toEqual(['stmts', 'stmts']);
+        expect(run(c, true).vars).toMatchObject({ x: 2 });
+    });
+});
+
+describe('[else] and the arcs that leave a part: errors and the warning, before any program (P-2026-12-18-0816)', () => {
+    const lint = (text: string) => lintOpsem(text, inv.metamodel).diagnostics;
+    const ELSE = 'final(f.body) -> final [else]';
+
+    it('a second [else] from the same source is an error on its guard', () => {
+        const text = SEMANTICS.replace(ELSE, `${ELSE}\n  final(f.body) -> f [else]`);
+        const d = lint(text);
+        expect(d.map(x => [x.code, x.severity])).toEqual([['fragment-else-duplicate', 'error']]);
+        const at = text.indexOf('[else]', text.indexOf('final(f.body) -> f [else]'));
+        expect(d[0].span).toEqual({ start: at, end: at + '[else]'.length });
+        expect(d[0].message).toBe("a second '[else]' from final(f.body): at most one per source");
+    });
+
+    it('[else] with no guarded arc beside it is an error on its guard', () => {
+        const text = SEMANTICS.replace('final(f.body) -> f.body [f.var.[value] < f.[limit]] /', 'final(f.body) -> f.body /');
+        const d = lint(text);
+        expect(d.map(x => [x.code, x.severity])).toEqual([['fragment-else-alone', 'error']]);
+        const at = text.indexOf('[else]');
+        expect(d[0].span).toEqual({ start: at, end: at + '[else]'.length });
+        expect(d[0].message).toBe("'[else]' from final(f.body) has no guarded arc beside it: it holds where no other guard of final(f.body) does, and there is none");
+    });
+
+    it('[else] on initial and on a named exit is a syntax error', () => {
+        const d = lint(SEMANTICS.replace('initial -> c.stmts', 'initial -> c.stmts [else]'));
+        expect(d.map(x => x.code)).toHaveLength(1);
+        expect(d[0].severity).toBe('error');
+        expect(d[0].message).toBe("'[else]' on a structural arc: an arc from 'initial' carries no guard and no effect");
+        const at = SEMANTICS.indexOf('initial -> c.stmts') + 'initial -> c.stmts '.length;
+        expect(d[0].span).toEqual({ start: at, end: at + '[else]'.length });
+        const exit = parseOpsem('control S\nstart W w\nfragment W w {\n  w -> w.body\n  final(w.body) -> final\n  break(w.body) -> final [else]\n}\n');
+        expect(exit.errors.map(e => e.message)).toEqual(["'[else]' on a structural arc: an arc from a named exit carries no guard and no effect"]);
+    });
+
+    it('several arcs out of a part, one with no guard: an error on that arc', () => {
+        const text = SEMANTICS.replace(ELSE, 'final(f.body) -> final');
+        const d = lint(text);
+        expect(d.map(x => [x.code, x.severity])).toEqual([['fragment-unguarded', 'error']]);
+        const at = text.indexOf('final(f.body) -> final\n');
+        expect(d[0].span).toEqual({ start: at, end: at + 'final(f.body) -> final'.length });
+        expect(d[0].message).toBe("final(f.body) has 2 arcs: each carries a guard, or '[else]'");
+    });
+
+    it('a part left only by guarded arcs, no [else]: the warning fragment-no-else, not an error', () => {
+        const text = SEMANTICS.replace(ELSE, 'final(f.body) -> final [f.var.[value] >= f.[limit]]');
+        const d = lint(text);
+        expect(d.map(x => [x.code, x.severity, x.todo])).toEqual([['fragment-no-else', 'warning', 'final(f.body) -> ... [else]']]);
+        const at = text.indexOf('final(f.body) -> f.body [');
+        expect(d[0].span?.start).toBe(at);
+        expect(d[0].message).toBe("final(f.body) has guarded arcs and no '[else]': where no guard holds, the run stops there");
+        // It compiles, and runs as the fixture.
+        const c = compileOpsem(text, inv.metamodel, parseText(file('goldbach.pas'), grammar).objects);
+        expect(c.ok).toBe(true);
+        expect(run(c, true).steps).toBe(GOLDBACH_STEPS);
+    });
+
+    it('the text form of the position after a part never reaches a message', () => {
+        const texts = [
+            SEMANTICS.replace(ELSE, `${ELSE}\n  final(f.body) -> f [else]`),
+            SEMANTICS.replace(ELSE, 'final(f.body) -> final'),
+            SEMANTICS.replace(ELSE, 'final(f.body) -> final [f.var.[value] >= f.[limit]]'),
+            SEMANTICS.replace('final(f.body) -> f.body [f.var.[value] < f.[limit]] /', 'final(f.body) -> f.body /'),
+        ];
+        for (const t of texts) for (const d of lint(t)) expect(`${d.message} ${d.todo ?? ''}`).not.toMatch(/after:/);
     });
 });
