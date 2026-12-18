@@ -316,3 +316,26 @@ export function opsemFragDrawQuality(r: FragRouteResult): FragRouteQuality {
 export function opsemFragDrawDefects(q: FragRouteQuality): number {
     return q.crossings + q.overlaps + q.linesThroughNodes + q.labelsOnLines + q.labelsOnNodes + q.labelsOnLabels + q.nodeOverlaps;
 }
+
+// ── drawing an arc ───────────────────────────────────────────────────────────
+
+/** The length of an arrowhead along its arc and its half-width (as `HEAD_LEN`, `HEAD_HALF` of the old layout). */
+const HEAD = 9;
+const HALF = 4.5;
+const num = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * An orthogonal polyline of the router as SVG: the line up to the base of its head, and the open head on the last
+ * segment (two strokes meeting at the tip, never filled). Pure.
+ */
+export function opsemFragPolyline(points: readonly { readonly x: number; readonly y: number }[]): { readonly line: string; readonly head: string } {
+    if (points.length < 2) return { line: '', head: '' };
+    const tip = points[points.length - 1];
+    const prev = points[points.length - 2];
+    const len = Math.hypot(tip.x - prev.x, tip.y - prev.y) || 1;
+    const ux = (tip.x - prev.x) / len, uy = (tip.y - prev.y) / len;
+    const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${num(p.x)} ${num(p.y)}`).join(' ');
+    const bx = tip.x - HEAD * ux, by = tip.y - HEAD * uy;
+    const head = `M ${num(bx - HALF * uy)} ${num(by + HALF * ux)} L ${num(tip.x)} ${num(tip.y)} L ${num(bx + HALF * uy)} ${num(by - HALF * ux)}`;
+    return { line, head };
+}

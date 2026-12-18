@@ -406,6 +406,38 @@
         fill: var(--color-bg-primary);
     }
 
+    // Shapes of the fragment drawing (P-2026-12-18-1555): white node, grey slot, connector.
+    &__action rect {
+        fill: var(--color-bg-primary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 1.25;
+    }
+
+    &__slot rect {
+        fill: var(--color-bg-tertiary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 1.25;
+    }
+
+    &__submachine {
+        circle,
+        line {
+            fill: none;
+            stroke: var(--color-text-secondary);
+            stroke-width: 1;
+        }
+    }
+
+    &__connector circle {
+        fill: var(--color-bg-primary);
+        stroke: var(--color-text-secondary);
+        stroke-width: 1.25;
+    }
+
+    &__note {
+        fill: var(--color-text-secondary);
+    }
+
     &__block {
         rect {
             fill: transparent;
