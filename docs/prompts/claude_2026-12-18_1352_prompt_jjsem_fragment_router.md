@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-18-1352
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-18 · lane object-layer · f3d75ea84 · open point for Alfonso: an arc back from a side column (While) enters its target from below, not round on the left, where going round would cross (R-OPS-86)
 Lane: full (single phase: discovery P-2026-12-17-2347, slice B2)
 Front: object-layer
 Depends: R-OPS-73..76, P-2026-12-17-2347 (sections 6 and 8)
