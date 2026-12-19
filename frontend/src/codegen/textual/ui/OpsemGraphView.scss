@@ -1074,3 +1074,131 @@
         }
     }
 }
+
+// P-2026-12-19-1342 (R-OPS-79, docs/design/jjsem-fragments-visual/run.html): the Fragments view during a run. The path
+// of the open constructs in one line of the bar's height, so the cards never move; the cards side by side, outermost
+// first, read-only. One node filled where the program is, the part that runs with an accent border, the arcs of this
+// activation in the accent colour. Existing tokens only.
+.opsem-frags__run-bar {
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 30px;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    border-bottom: 1px solid var(--color-border-secondary);
+    background: var(--color-bg-secondary);
+    box-sizing: border-box;
+    font-size: var(--text-xs);
+    overflow: hidden;
+}
+
+.opsem-frags__run-path {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.opsem-frags__run-sep {
+    flex: 0 0 auto;
+    color: var(--color-text-tertiary);
+}
+
+.opsem-frags__run-step {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 var(--space-1);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--color-text-primary);
+        background: var(--color-bg-tertiary);
+    }
+
+    &--shown {
+        color: var(--color-text-primary);
+    }
+
+    &--last {
+        font-weight: var(--font-semibold);
+        color: var(--color-edge-label-text-selected);
+    }
+}
+
+.opsem-frags__run-toggle {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.opsem-frags--run {
+    flex-wrap: nowrap;
+}
+
+.opsem-frag {
+    &__run-place {
+        margin-left: auto;
+        font-weight: var(--font-normal);
+        color: var(--color-text-secondary);
+        white-space: nowrap;
+    }
+
+    &__band--run {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        padding-left: var(--space-2);
+        text-indent: 0;
+        cursor: default;
+    }
+
+    &__run-current rect,
+    &__run-current circle {
+        fill: var(--color-canvas-accent-subtle);
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2;
+    }
+
+    &__run-current text {
+        font-weight: var(--font-medium);
+    }
+
+    &__run-open rect,
+    &__run-open circle {
+        stroke: var(--color-canvas-accent);
+        stroke-width: 2;
+    }
+
+    &__run-open &__submachine {
+        circle,
+        line {
+            stroke: var(--color-canvas-accent);
+        }
+    }
+
+    // P-2026-12-19-1415: above `.opsem-graph__node text`, which held the run's `2 of 2` in the text colour.
+    & &__note--run {
+        fill: var(--color-edge-label-text-selected);
+    }
+}
+
+.opsem-frag .opsem-graph__edge--taken:not(.opsem-graph__edge--on) .opsem-graph__line {
+    stroke: var(--color-canvas-accent);
+    stroke-width: 1.5;
+}
+
+.opsem-frag .opsem-graph__tag--taken:not(.opsem-graph__tag--on) .opsem-graph__label {
+    fill: var(--color-edge-label-text-selected);
+}

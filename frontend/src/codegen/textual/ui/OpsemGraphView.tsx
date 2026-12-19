@@ -21,15 +21,19 @@ import { parseOpsem } from '../../../model/opsem/opsemParse';
 import type { OpsemFragment } from '../../../model/opsem/opsemFragments';
 import type { OpsemDecl, OpsemSpan, OpsemSpec } from '../../../model/opsem/opsemTypes';
 import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
-import { getSimOlText, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
-import { olPositionLabel } from '../../../components/editor-v2/sim/simOlRuns';
+import { configAt, getSimOlText, getSimRun, getSimView, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
+import { olPositionLabel, olRunOf } from '../../../components/editor-v2/sim/simOlRuns';
 import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, eyeSize, opsemArcHead, fragNodeClass, hotOf, LINE_H, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragArcOfLine, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
 import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import { opsemBandRules, opsemBandSupers, opsemBandVariables } from './opsemFragBand';
 import { opsemFragDrawing, opsemFragDrawRoute, opsemFragNormalExit, opsemFragPolyline } from './opsemFragDraw';
-import type { FragDrawArc } from './opsemFragDraw';
+import type { FragDrawArc, FragDrawing } from './opsemFragDraw';
+import type { FragRouteResult } from './opsemFragRoute';
+import { opsemFragRun, opsemFragRunClip, opsemFragRunPathText, opsemFragRunWindow } from './opsemFragRun';
+import type { FragRun, FragRunCard } from './opsemFragRun';
+import type { ObjectSpan } from '../printer';
 import type { OpsemBandRule, OpsemBandSource } from './opsemFragBand';
 import './OpsemGraphView.scss';
 
@@ -384,6 +388,13 @@ export interface OpsemFragmentsViewProps {
     readonly modelId?: string;
     /** P-2026-12-18-1351 (R-OPS-78): the current grammar's EBNF texts the band of each card reads; omitted, no band. */
     readonly ebnf?: OpsemBandSource | null;
+    /**
+     * P-2026-12-19-1342 (R-OPS-79): the model's objects, its text and the spans of its objects, as the Text tab has them:
+     * with a run of `modelId` the view shows the open constructs (`opsemFragRun`); without the objects, the cards of today.
+     */
+    readonly objects?: readonly TextObject[];
+    readonly modelText?: string | null;
+    readonly modelSpans?: readonly ObjectSpan[] | null;
 }
 
 // ruleNumeral, hotOf, FragEdgeData and fragmentLayout live in opsemFragLayout.ts, tested there (P-2026-12-12-1110).
@@ -423,6 +434,83 @@ interface FragmentCardProps {
     /** P-2026-12-18-1555: the metamodel (the multiplicity of a list) and the text (the line of a rule, in the tooltips). */
     readonly mm?: TextMetamodel;
     readonly text?: string;
+    /** P-2026-12-19-1342 (R-OPS-79): the card during a run, read-only: its current or open node, the arcs taken, its band. */
+    readonly run?: FragRunCard | null;
+}
+
+/** A card's drawing and its routing, the keys of the view's draw. */
+interface FragLaid {
+    readonly d: FragDrawing;
+    readonly r: FragRouteResult;
+    readonly byId: ReadonlyMap<string, FragDrawing['nodes'][number]>;
+    readonly arcOf: ReadonlyMap<string, FragDrawArc>;
+}
+
+interface FragLaidOptions {
+    readonly fontsLoaded: number;
+    readonly mm?: TextMetamodel;
+    readonly text?: string;
+    readonly normalExit?: string;
+}
+
+/**
+ * P-2026-12-19-1342: the drawing and the routing of each fragment, computed once for the options they were made with,
+ * so a step of a run, which changes the cards shown and not the fragments, never routes a card again.
+ */
+const fragLaidCache = new WeakMap<OpsemFragment, { readonly o: FragLaidOptions; d: FragDrawing; laid?: FragLaid }>();
+
+const sameLaidOptions = (a: FragLaidOptions, b: FragLaidOptions): boolean =>
+    a.fontsLoaded === b.fontsLoaded && a.mm === b.mm && a.text === b.text && a.normalExit === b.normalExit;
+
+const fragNodeWidth = (t: string): number => Math.max(96, Math.ceil(measureLines([{ text: t, write: false }])[0]) + 32);
+
+function fragEntry(f: OpsemFragment, o: FragLaidOptions): { readonly o: FragLaidOptions; d: FragDrawing; laid?: FragLaid } {
+    const known = fragLaidCache.get(f);
+    if (known && sameLaidOptions(known.o, o)) return known;
+    const entry = { o, d: opsemFragDrawing(f, { mm: o.mm, text: o.text, nodeWidth: fragNodeWidth, normalExit: o.normalExit }) };
+    fragLaidCache.set(f, entry);
+    return entry;
+}
+
+/** The drawing of a fragment, from the cache. */
+const fragDrawingOf = (f: OpsemFragment, o: FragLaidOptions): FragDrawing => fragEntry(f, o).d;
+
+/** The drawing of a fragment routed, from the cache. */
+function fragLaidOf(f: OpsemFragment, o: FragLaidOptions): FragLaid {
+    const entry = fragEntry(f, o);
+    if (!entry.laid) {
+        const d = entry.d;
+        const r = opsemFragDrawRoute(d, { measure: t => measureLines([{ text: t, write: false }])[0] });
+        entry.laid = { d, r, byId: new Map(d.nodes.map(n => [n.id, n] as const)), arcOf: new Map(d.arcs.map(a => [a.id, a] as const)) };
+    }
+    return entry.laid;
+}
+
+/** The pc of each step of a run, by the trace entry that made it (step 0 by the net): read once per step. */
+const fragRunPcCache = new WeakMap<object, string | null>();
+
+/**
+ * P-2026-12-19-1342: the pc of every step of the OL run of `modelId`, from 0 to the step it shows (R-SIM-106), with the
+ * run's trace; `null` without an OL run.
+ */
+function fragRunPcs(modelId: string): { readonly pcs: (string | null)[]; readonly trace: NonNullable<ReturnType<typeof olRunOf>>['trace']; readonly step: number } | null {
+    const live = getSimRun(modelId);
+    const ol = live ? olRunOf(live.net) : undefined;
+    if (!live || !ol) return null;
+    const steps = live.trace ?? [];
+    const n = getSimView(modelId) ?? steps.length;
+    const pcs: (string | null)[] = [];
+    for (let k = 0; k <= n; k++) {
+        const key: object = k === 0 ? live.net : steps[k - 1];
+        let pc = fragRunPcCache.get(key);
+        if (pc === undefined) {
+            const v = configAt(live, k)?.state.attrs.get(ol.trace.object.name)?.get('pc');
+            pc = typeof v === 'string' ? v : null;
+            fragRunPcCache.set(key, pc);
+        }
+        pcs.push(pc);
+    }
+    return { pcs, trace: ol.trace, step: n };
 }
 
 /**
@@ -457,14 +545,9 @@ const ruleOfLink = (key: string): string | null => opsemFragArcOfLine(key);
  * `opsemFragRoute`, design `docs/design/jjsem-fragments-visual/main.html`). The rule lines left the card in
  * P-2026-12-14-1330: an arc's tooltip says its rule's number, line and text.
  */
-function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null, band = null, supers = [], mm, text, normalExit }: FragmentCardProps) {
+function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selectedKey = null, takes = false, onPick, cardRef, spec = null, candidates = null, pendingEdge = null, boxed = null, current = null, band = null, supers = [], mm, text, normalExit, run = null }: FragmentCardProps) {
     const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
-    const laid = useMemo(() => {
-        const width = (t: string): number => Math.max(96, Math.ceil(measureLines([{ text: t, write: false }])[0]) + 32);
-        const d = opsemFragDrawing(f, { mm, text, nodeWidth: width, normalExit });
-        const r = opsemFragDrawRoute(d, { measure: t => measureLines([{ text: t, write: false }])[0] });
-        return { d, r, byId: new Map(d.nodes.map(n => [n.id, n] as const)), arcOf: new Map(d.arcs.map(a => [a.id, a] as const)) };
-    }, [f, fontsLoaded, mm, text, normalExit]);
+    const laid = useMemo(() => fragLaidOf(f, { fontsLoaded, mm, text, normalExit }), [f, fontsLoaded, mm, text, normalExit]);
     const { d, r, byId, arcOf } = laid;
     // P-2026-12-12-2052 (slice S8b-2, report §4.2): what a click selects here, and the selection lit as hover lights.
     const selectable = useMemo(() => {
@@ -495,7 +578,10 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
     };
     const nodeClass = (key: string): string =>
         (selectable.nodes.has(key) || candidates?.has(key) ? ' opsem-frag__selectable' : '') + (selectedKey === key ? ' opsem-frag__selected' : '')
-        + (candidates ? (candidates.has(key) ? ' opsem-frag__candidate' : ' opsem-frag__dimmed') : '');
+        + (candidates ? (candidates.has(key) ? ' opsem-frag__candidate' : ' opsem-frag__dimmed') : '')
+        // P-2026-12-19-1342 (R-OPS-79): where the program is, filled; the part that runs, its border in the accent.
+        + (run?.currentNodeId === key ? ' opsem-frag__run-current' : '') + (run?.openNodeId === key ? ' opsem-frag__run-open' : '');
+    const taken = useMemo(() => new Set(run?.takenArcIds ?? []), [run]);
     const onCard = (ev: ReactMouseEvent): void => { ev.stopPropagation(); onPick?.(f.cls, null); };
     const errorText = mode && (mode.kind === 'error' || mode.kind === 'editable') ? mode.error : undefined;
     // P-2026-12-16-1318: a card under construction lists everything it misses, each the line to write; a card in error
@@ -521,13 +607,20 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
         <header className="opsem-frag__head" title={title}>
             <span className="opsem-frag__cls">{f.cls}</span>
             <span className="opsem-frag__binder">{f.binder}</span>
-            {f.frame && <span className="opsem-frag__kind">frame</span>}
-            {!f.frame && supers.length > 0 && <span className="opsem-frag__extends">{`extends ${supers.join(', ')}`}</span>}
+            {run ? <span className="opsem-frag__run-place">{run.place}</span> : <>
+                {f.frame && <span className="opsem-frag__kind">frame</span>}
+                {!f.frame && supers.length > 0 && <span className="opsem-frag__extends">{`extends ${supers.join(', ')}`}</span>}
+            </>}
         </header>
     );
     // P-2026-12-18-1555: the semantic variables of the class on the right of the band, from its `state` declarations.
     const vars = mm ? opsemBandVariables(spec, mm, f.cls, f.binder) : null;
-    const bandLine = band || vars ? (
+    // P-2026-12-19-1342 (R-OPS-79): during a run the band is the piece of program of the object, cut in the middle to
+    // the two lines the card's width holds.
+    const runBand = run?.bandText ? opsemFragRunClip(run.bandText, 2 * Math.max(16, Math.floor((Math.max(r.width, 280) - 24) / CHAR_W))) : null;
+    const bandLine = runBand !== null ? (
+        <p className="opsem-frag__band opsem-frag__band--run" title={run!.bandText!}>{runBand}</p>
+    ) : band || vars ? (
         <div className="opsem-frag__band-row">
             {band ? <FragmentBand rule={band} /> : null}
             {vars && <span className="opsem-frag__vars">{`${vars.word} `}<span className="opsem-frag__vars-names">{vars.names.join(', ')}</span></span>}
@@ -568,7 +661,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     const { line, head: tip } = opsemFragPolyline(ra.points);
                     const kind = a.kind === 'conn' ? 'rule' : a.kind;
                     return (
-                        <g key={a.id} data-edge={a.id} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '')
+                        <g key={a.id} data-edge={a.id} className={`opsem-graph__edge opsem-graph__edge--${kind}` + (on ? ' opsem-graph__edge--on' : '') + (taken.has(a.id) ? ' opsem-graph__edge--taken' : '')
                                + (can ? ' opsem-frag__selectable' : '') + (selectedKey === a.select ? ' opsem-graph__edge--selected' : '') + (pendingEdge === a.id ? ' opsem-graph__edge--pending' : '')}
                            onMouseEnter={() => enter(a)} onMouseLeave={leave} {...(can ? { ...pickProps(a.select, `Select the arc: ${a.tip}`), ...(a.select !== a.id ? { tabIndex: -1 } : {}) } : {})}>
                             <title>{a.tip}</title>
@@ -587,7 +680,7 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     const b = ra.label.box;
                     // The label selects its arc on a click; the arc is the tab stop (P-2026-12-12-2052).
                     return (
-                        <g key={`label:${a.id}`} data-edge={a.id} className={`opsem-graph__tag opsem-graph__tag--${a.kind === 'conn' ? 'rule' : a.kind}` + (on ? ' opsem-graph__tag--on' : '')
+                        <g key={`label:${a.id}`} data-edge={a.id} className={`opsem-graph__tag opsem-graph__tag--${a.kind === 'conn' ? 'rule' : a.kind}` + (on ? ' opsem-graph__tag--on' : '') + (taken.has(a.id) ? ' opsem-graph__tag--taken' : '')
                                + (can ? ' opsem-frag__selectable' : '') + (sel ? ' opsem-graph__tag--selected' : '')}
                            onMouseEnter={() => enter(a)} onMouseLeave={leave}
                            onClick={can ? (ev: ReactMouseEvent) => { ev.stopPropagation(); onPick?.(f.cls, a.select); } : undefined}>
@@ -606,7 +699,13 @@ function FragmentCard({ fragment: f, fontsLoaded, hot: hotIn, onHot, mode, selec
                     const n = byId.get(rn.id)!;
                     const key = n.id;
                     const cx = rn.x + rn.w / 2, cy = rn.y + rn.h / 2;
-                    const note = rn.note ? <text className="opsem-frag__note" x={rn.note.x} y={rn.note.y + rn.note.h / 2 + 4}>{rn.note.text}</text> : null;
+                    // P-2026-12-19-1342 (R-OPS-79): a list that runs says the element and the length in place of its multiplicity.
+                    const ofList = run?.openNodeId === key ? run.ofList : null;
+                    const note = rn.note ? (
+                        <text className={'opsem-frag__note' + (ofList ? ' opsem-frag__note--run' : '')} x={rn.note.x} y={rn.note.y + rn.note.h / 2 + 4}>
+                            {ofList ? `${ofList.index} of ${ofList.length}` : rn.note.text}
+                        </text>
+                    ) : null;
                     switch (n.shape) {
                         // UML state-machine notation (premise F8): the initial a filled dot, the final a bull's eye.
                         case 'initial':
@@ -701,8 +800,8 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
 /** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
 const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
 
-export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null }: OpsemFragmentsViewProps) {
-    useSimVersion();
+export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null, objects, modelText = null, modelSpans = null }: OpsemFragmentsViewProps) {
+    const simVersion = useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
     const simRun = modelId ? getSimOlText(modelId) : null;
     const currentLit = simRun ? (simRun.current === null ? OPSEM_DONE : opsemPositionName(simRun.current)) : null;
@@ -720,6 +819,31 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
         return () => { live = false; };
     }, []);
+
+    // P-2026-12-19-1342 (R-OPS-79): during a run of the model, the open constructs on the step the run shows; `null` with
+    // no run, without the model's objects, or where the position maps on no written fragment (the cards of today).
+    const runShown = useMemo<{ readonly run: FragRun; readonly step: number } | null>(() => {
+        if (!modelId || !objects || 'error' in built) return null;
+        const read = fragRunPcs(modelId);
+        if (!read) return null;
+        const o = { fontsLoaded, mm, text, normalExit: opsemFragNormalExit(built.frags.fragments) };
+        const run = opsemFragRun({
+            mm, objects, trace: read.trace, pcs: read.pcs, fragments: built.frags.fragments, drawingOf: f => fragDrawingOf(f, o),
+            modelText, spans: modelSpans,
+        });
+        return run ? { run, step: read.step } : null;
+    }, [simVersion, modelId, objects, built, mm, text, fontsLoaded, modelText, modelSpans]);
+    // «All fragments» shows the cards of today during the run, «Run» goes back; a click on the path shows the three cards
+    // that end with the construct clicked, until the run moves to another step.
+    const [runMode, setRunMode] = useState<'run' | 'all'>('run');
+    const [pathPin, setPathPin] = useState<{ readonly step: number; readonly end: number } | null>(null);
+    // P-2026-12-19-1415: in a pane narrower than the row the innermost card, where the program is, would be the one out of
+    // sight; the row scrolls to its end on every step, so the outer cards are the ones that slide out on the left.
+    const runRowRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const row = runRowRef.current;
+        if (row) row.scrollLeft = row.scrollWidth;
+    }, [runShown, runMode, pathPin]);
 
     // ── the edit bar (P-2026-12-12-2052, slice S8b-2): its state is `opsemEditReduce`'s, the view carries out its requests.
     const lock = onPatch ? locked : 'The cards are read-only here';
@@ -1149,8 +1273,52 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
         ? new Map(opsemFragCandidates(built.frags, pickCard, mm).targets.flatMap(t => t.nodes.map(n => [n, t.target] as const)))
         : null;
 
+    // P-2026-12-19-1342 (R-OPS-79): the path of the open constructs over the cards, one line, and the switch to the
+    // cards of today; no run controls (the run pill has them, R-LN-7, R-LN-8).
+    const rs = runShown;
+    const win = rs ? opsemFragRunWindow(rs.run.cards.length, pathPin && pathPin.step === rs.step ? pathPin.end : null) : null;
+    const runBar = rs && win ? (
+        <div className="opsem-frags__run-bar">
+            <nav className="opsem-frags__run-path" aria-label="Open constructs of the run" title={opsemFragRunPathText(rs.run.path)}>
+                {rs.run.path.flatMap((st, i) => [
+                    i > 0 ? <span key={`sep:${i}`} className="opsem-frags__run-sep" aria-hidden="true">›</span> : null,
+                    <button key={st.objectId} type="button"
+                            className={'opsem-frags__run-step' + (i === rs.run.path.length - 1 ? ' opsem-frags__run-step--last' : '')
+                                + (runMode === 'run' && i >= win.from && i < win.to ? ' opsem-frags__run-step--shown' : '')}
+                            title={`Show the cards that end with ${st.cls} ${st.binder}`}
+                            onClick={() => { setRunMode('run'); setPathPin({ step: rs.step, end: i }); }}>
+                        {`${st.cls} ${st.binder}${st.part ? `, ${st.part}` : ''}`}
+                    </button>,
+                ])}
+            </nav>
+            <button type="button" className="opsem-frags__bar-button opsem-frags__run-toggle"
+                    title={runMode === 'run' ? 'Show every fragment, as with no run' : 'Show the open constructs of the run'}
+                    onClick={() => setRunMode(m => (m === 'run' ? 'all' : 'run'))}>
+                {runMode === 'run' ? 'All fragments' : 'Run'}
+            </button>
+        </div>
+    ) : null;
+    if (rs && win && runMode === 'run') {
+        // The run cards are read-only: no selection, no edit bar.
+        return (
+            <div ref={rootRef} className="opsem-frags__view opsem-frags__view--run" tabIndex={-1} {...OWN_UNDO_MARK}>
+                {runBar}
+                <div className="opsem-frags__body">
+                    <div ref={runRowRef} className="opsem-frags opsem-frags--run" aria-label="Fragments view during a run: the open constructs, outermost first">
+                        {rs.run.cards.slice(win.from, win.to).map(c => (
+                            <FragmentCard key={c.objectId} fragment={c.fragment} fontsLoaded={fontsLoaded} hot={hot} onHot={onHot}
+                                          mode={opsemFragCardMode(c.fragment, built.cards.get(c.fragment.cls))} spec={built.spec ?? null}
+                                          current={currentLit} band={bandOf(c.fragment.cls)} mm={mm} text={text} normalExit={normalExit} run={c} />
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div ref={rootRef} className="opsem-frags__view" tabIndex={-1} onKeyDown={onKeyDown} {...OWN_UNDO_MARK}>
+            {runBar}
             {editBar}
             {menuAnchor}
             {boxAnchor}

@@ -1266,3 +1266,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crop pascal0 read by the chat: every arc the same colour
 **Notes**: Rollback tag `pre-jjsem-fragment-arc-colour` on `001c4ca63` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-0722/result.json`. rerun: `src/model/dcn/__tests__/dcnToEsm.test.ts` (green alone, RC-57).
 **Prompt document name**: 2026-12-19 07:22
+
+## 2026-12-19 — feat: JjSem the run inside the fragments, wiring and close (P-2026-12-19-1415)
+**Prompt**: `claude_2026-12-19_1415_prompt_jjsem_fragment_run_close.md`: the model text, spans and objects passed to the Fragments view of the model tab; a probe on Pascal-0 in the real app; four crops read against `run.html` and fixed; close of P-2026-12-19-1342.
+**Files touched**: `19987b92e`: `frontend/src/codegen/textual/ui/TextualTab.tsx`; `f25f1c186`: `OpsemGraphView.tsx`, `OpsemGraphView.scss`; `71f4655fd`: `frontend/scripts/probe/jjsem-fragment-run-probe.ts` (new), crops `docs/discovery/crops/jjsem_fragment_run_{demo_step3,goldbach_for,deep,end}.png`; `dd4f89345`: `docs/decisions.md` (R-OPS-95..100), the Status of the prompts 1342 and 1415.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: typecheck 0; build 0; check:scripts PASS; vitest textual, opsem, sim 3547 passed, red only the 5 known of requiredRepeats and 4 timeouts at 15 s under load (cascade, opsemFragDraw), 35/35 alone.
+**Out-of-scope changes**: no. More than five files (four crops, two prompts), all in the prompt's DOVE or its close (listed above).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe ALL GREEN on port 3761, 0 page errors; crops read by the agent beside run.html
+**Notes**: Fixed from the crops: in a 715 px pane the row hid the innermost card (now scrolls to its end, R-OPS-100); `2 of 5` was in the text colour, `.opsem-graph__node text` outranked the run note. Left: no program and Variables column (R-OPS-98), no run controls in the view (the pill's). Step in the browser, click to frame: median about 140 ms, max 250.
+**Prompt document name**: 2026-12-19 14:15

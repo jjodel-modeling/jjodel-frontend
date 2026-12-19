@@ -2520,7 +2520,7 @@ export default function TextualTab({ modelId, label, tabId, writeSyntax, semanti
                             <div className={'textual-tab__layer' + (mode === 'semantics' ? '' : ' textual-tab__layer--hidden')}>
                                 <SemanticsEditor ui={ui} mm={read.input.metamodel} metamodelId={metamodelId} stored={semantics.read(lookup ?? {}, metamodelId)}
                                                  onSave={text => semantics.write(metamodelId, text)} tabId={tabId} modelId={modelId}
-                                                 objects={read.input.objects}
+                                                 objects={read.input.objects} modelText={view.text} modelSpans={read.base?.spans ?? null}
                                                  ebnf={{ stored: decoded.record?.primary === 'ebnf' ? storedEbnf(lookup ?? {}, metamodelId) : null, printed: view.ebnf || null }} />
                             </div>
                         )}
@@ -3135,6 +3135,9 @@ interface SemanticsEditorProps {
     readonly objects?: readonly TextObject[];
     /** P-2026-12-18-1351 (R-OPS-78): the grammar's EBNF texts, for the band of each fragment card. */
     readonly ebnf?: OpsemBandSource | null;
+    /** P-2026-12-19-1415 (R-OPS-79): the model's text and the spans of its objects, to place the run inside the fragments. */
+    readonly modelText?: string | null;
+    readonly modelSpans?: readonly ObjectSpan[] | null;
 }
 
 /** What the Semantics editor shows beside its text (R-OPS-18, P-2026-12-10-2045). */
@@ -3151,7 +3154,7 @@ const loadJoiner = (): Promise<LazyJoiner> => import('../../../joiner') as Promi
  * a jump to its range. The text is a draft until Save (Cmd/Ctrl+S too) writes it to the metamodel as one undo step; a
  * change of the stored text from elsewhere (an undo) replaces a draft with no unsaved change, never one with.
  */
-function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, objects, ebnf = null }: SemanticsEditorProps) {
+function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, objects, ebnf = null, modelText = null, modelSpans = null }: SemanticsEditorProps) {
     const store = useStore();
     // P-2026-12-10-2045: the Model view, its module (and dagre) loaded on first use, behind the codegen flag (R-OPS-17).
     const [view, setView] = useState<SemanticsView>('text');
@@ -3402,7 +3405,8 @@ function SemanticsEditor({ ui, mm, metamodelId, stored, onSave, tabId, modelId, 
                         {graphUi ? (
                             <graphUi.OpsemFragmentsView text={graphText} mm={mm} focusOffset={linked ? focusOffset : null} onHoverSpan={markSpan}
                                                         locked={cardLock} onPatch={applyCardPatch} onUndo={() => history('undo')}
-                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} modelId={modelId} ebnf={ebnf} />
+                                                        onRedo={() => history('redo')} onSelectSpan={selectSpan} modelId={modelId} ebnf={ebnf}
+                                                        objects={objects} modelText={modelText} modelSpans={modelSpans} />
                         ) : 'Loading the Fragments view'}
                     </div>
                 )}
