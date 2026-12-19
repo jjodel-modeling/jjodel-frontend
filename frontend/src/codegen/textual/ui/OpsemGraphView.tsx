@@ -75,6 +75,48 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
  */
 function measureLines(lines: readonly LabelLine[]): number[] {
     if (typeof document === 'undefined' || !document.body || lines.length === 0) return lines.map(l => l.text.length * CHAR_W);
+    // P-2026-12-20-0055: each text is measured once per font class; the DOM is touched only for the texts not yet known.
+    const keys = lines.map(measureKey);
+    const missing = lines.filter((_, i) => !measured.has(keys[i]));
+    if (missing.length > 0) {
+        const widths = measureInDom(missing);
+        missing.forEach((l, i) => measured.set(measureKey(l), widths[i]));
+        if (document.fonts && document.fonts.status !== 'loaded') measuredLoading = true;
+    }
+    return keys.map(k => measured.get(k) as number);
+}
+
+/** P-2026-12-20-0055: the widths measured, by font class and text; emptied only when the fonts finish loading after a measure. */
+const measured = new Map<string, number>();
+/** Whether a width was measured while the fonts were still loading (its value may be the fallback font's). */
+let measuredLoading = false;
+/** The generation of `measured`: one more at every emptying, the key of the layouts made on its widths. */
+let measureGen = 0;
+const measureKey = (l: LabelLine): string => `${l.write ? 'w' : 'r'}\u0000${l.text}`;
+
+/**
+ * P-2026-12-20-0055: the generation the layouts of a view key on. When the fonts finish loading and a width was taken
+ * before, the widths are emptied and the generation moves, so the view lays out again in the label's font; a view
+ * mounted with the fonts ready keeps the generation it read, and its first layout is the only one.
+ */
+function useMeasureGen(): number {
+    const [gen, setGen] = useState(measureGen);
+    useEffect(() => {
+        let live = true;
+        document.fonts?.ready.then(() => {
+            if (measuredLoading) {
+                measured.clear();
+                measuredLoading = false;
+                measureGen += 1;
+            }
+            if (live) setGen(measureGen);
+        }).catch(() => {});
+        return () => { live = false; };
+    }, []);
+    return gen;
+}
+
+function measureInDom(lines: readonly LabelLine[]): number[] {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'opsem-graph__svg');
@@ -175,13 +217,9 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
         return { graph, label: (lit: string) => olPositionLabel({ trace, classOf }, lit) };
     }, [text, mm, objects]);
 
-    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
-    const [fontsLoaded, setFontsLoaded] = useState(0);
-    useEffect(() => {
-        let live = true;
-        document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
-        return () => { live = false; };
-    }, []);
+    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded, if a width was taken
+    // before (P-2026-12-20-0055, `useMeasureGen`).
+    const fontsLoaded = useMeasureGen();
     const placed = useMemo(() => {
         if (!('graph' in built)) return null;
         const p = place(modelLayout(built.graph, built.label), measureLines);
@@ -812,13 +850,9 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     // P-2026-12-18-1351 (R-OPS-78): the band of each card, from the grammar of now; a change of either text redraws it.
     const bandOf = useMemo(() => opsemBandRules(ebnf), [ebnf?.stored, ebnf?.printed]);
 
-    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
-    const [fontsLoaded, setFontsLoaded] = useState(0);
-    useEffect(() => {
-        let live = true;
-        document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
-        return () => { live = false; };
-    }, []);
+    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded, if a width was taken
+    // before (P-2026-12-20-0055, `useMeasureGen`).
+    const fontsLoaded = useMeasureGen();
 
     // P-2026-12-19-1342 (R-OPS-79): during a run of the model, the open constructs on the step the run shows; `null` with
     // no run, without the model's objects, or where the position maps on no written fragment (the cards of today).
