@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-19-1342
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-19 · lane object-layer · 0611d8354, 7b302040c · verifica visiva in attesa (closed by P-2026-12-19-1415: wiring, probe ALL GREEN, crops read by the agent)
 Lane: full (single phase: discovery P-2026-12-17-2347, slice C1)
 Front: object-layer
 Depends: R-OPS-79 (ratified), R-OPS-73..78, R-OPS-88..94, P-2026-12-17-2347 (section 10), P-2026-12-18-1555

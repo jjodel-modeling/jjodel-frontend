@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-19-1415
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-19 · lane object-layer · 19987b92e, f25f1c186, 71f4655fd · verifica visiva in attesa (probe ALL GREEN, crops jjsem_fragment_run_*.png read by the agent; Alfonso not yet)
 Lane: full (single phase: what is left of P-2026-12-19-1342)
 Front: object-layer
 Depends: P-2026-12-19-1342 (prompt `docs/prompts/claude_2026-12-19_1342_prompt_jjsem_fragment_run.md`, commits `0611d8354` and `7b302040c`), R-OPS-79
