@@ -1279,3 +1279,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — probe ALL GREEN on port 3761, 0 page errors; crops read by the agent beside run.html
 **Notes**: Fixed from the crops: in a 715 px pane the row hid the innermost card (now scrolls to its end, R-OPS-100); `2 of 5` was in the text colour, `.opsem-graph__node text` outranked the run note. Left: no program and Variables column (R-OPS-98), no run controls in the view (the pill's). Step in the browser, click to frame: median about 140 ms, max 250.
 **Prompt document name**: 2026-12-19 14:15
+
+## 2026-12-19 — merge: jjsem-fragment-run into alfonso-frontend-jjtl (P-2026-12-19-1547)
+**Prompt**: `claude_2026-12-19_1547_prompt_merge_jjsem-fragment-run.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-run` at `0c6786254` into `alfonso-frontend-jjtl`, merge base `6981b2fca`, 9 commits on the branch side.
+**Files touched**: merge `b396fe056`: 14 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_fragment_run_deep.png`, `docs/discovery/crops/jjsem_fragment_run_demo_step3.png`, `docs/discovery/crops/jjsem_fragment_run_end.png`, `docs/discovery/crops/jjsem_fragment_run_goldbach_for.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-19_1342_prompt_jjsem_fragment_run.md`, `docs/prompts/claude_2026-12-19_1415_prompt_jjsem_fragment_run_close.md`, and 6 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `b396fe056` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19243 tests in 772 files, scope full, 0 red at import, hooks 1150; 13 failed; inherited red: src/codegen/textual/__tests__/cascade.test.ts, src/codegen/textual/__tests__/lowerBound.test.ts, src/codegen/textual/__tests__/requiredRepeats.test.ts, src/codegen/textual/ui/__tests__/opsemFragDraw.test.ts, src/model/dcn/__tests__/dcnToEsm.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: four run crops read by the chat against run.html; cascade, lowerBound, opsemFragDraw and dcnToEsm rerun alone at low load, 75 of 75 green
+**Notes**: Rollback tag `pre-jjsem-fragment-run` on `6981b2fca` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-1547/result.json`.
+**Prompt document name**: 2026-12-19 15:47
