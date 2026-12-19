@@ -24,7 +24,7 @@ import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { configAt, getSimOlText, getSimRun, getSimView, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel, olRunOf } from '../../../components/editor-v2/sim/simOlRuns';
 import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, eyeSize, opsemArcHead, fragNodeClass, hotOf, LINE_H, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragArcOfLine, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
-import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
+import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemFragGated, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import { opsemBandRules, opsemBandSupers, opsemBandVariables } from './opsemFragBand';
@@ -835,10 +835,23 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
+/**
+ * P-2026-12-20-0055: the last fragments built, by the semantics text and the content of the metamodel (`mmKey`, its
+ * JSON). The Text tab passes a new metamodel object at every change of the store (`metamodelGrammar`): with the same
+ * content it gets back the same fragments and the same metamodel object, so the drawings and routes of
+ * `fragLaidCache` serve it, also when the view mounts again.
+ */
+let lastFragments: { readonly text: string; readonly mmKey: string; readonly mm: TextMetamodel; readonly built: OpsemFragGated } | null = null;
+
+function fragmentsOfContent(text: string, mm: TextMetamodel, mmKey: string): { readonly mm: TextMetamodel; readonly built: OpsemFragGated } {
+    if (!lastFragments || lastFragments.text !== text || lastFragments.mmKey !== mmKey) lastFragments = { text, mmKey, mm, built: opsemFragmentsForView(text, mm) };
+    return lastFragments;
+}
+
 /** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
 const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
 
-export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null, objects, modelText = null, modelSpans = null }: OpsemFragmentsViewProps) {
+export function OpsemFragmentsView({ text, mm: mmIn, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null, objects, modelText = null, modelSpans = null }: OpsemFragmentsViewProps) {
     const simVersion = useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
     const simRun = modelId ? getSimOlText(modelId) : null;
@@ -846,7 +859,12 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const [hovered, setHovered] = useState<string | null>(null);
     // The check runs on the desugared core, so a text written in fragments draws (P-2026-12-12-1110, opsemFragLayout.ts);
     // since P-2026-12-12-2052 an error inside a written fragment goes with its card, not to the whole view.
-    const built = useMemo(() => opsemFragmentsForView(text, mm), [text, mm]);
+    // P-2026-12-20-0055: the fragments, and the metamodel the view reads, by content; a change of the store that leaves
+    // the text and the metamodel as they were keeps the fragments, so every card keeps its routing.
+    const mmKey = useMemo(() => JSON.stringify(mmIn), [mmIn]);
+    const content = useMemo(() => fragmentsOfContent(text, mmIn, mmKey), [text, mmKey]);
+    const mm = content.mm;
+    const built = content.built;
     // P-2026-12-18-1351 (R-OPS-78): the band of each card, from the grammar of now; a change of either text redraws it.
     const bandOf = useMemo(() => opsemBandRules(ebnf), [ebnf?.stored, ebnf?.printed]);
 
