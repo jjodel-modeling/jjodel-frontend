@@ -837,6 +837,13 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     // that end with the construct clicked, until the run moves to another step.
     const [runMode, setRunMode] = useState<'run' | 'all'>('run');
     const [pathPin, setPathPin] = useState<{ readonly step: number; readonly end: number } | null>(null);
+    // P-2026-12-19-1415: in a pane narrower than the row the innermost card, where the program is, would be the one out of
+    // sight; the row scrolls to its end on every step, so the outer cards are the ones that slide out on the left.
+    const runRowRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const row = runRowRef.current;
+        if (row) row.scrollLeft = row.scrollWidth;
+    }, [runShown, runMode, pathPin]);
 
     // ── the edit bar (P-2026-12-12-2052, slice S8b-2): its state is `opsemEditReduce`'s, the view carries out its requests.
     const lock = onPatch ? locked : 'The cards are read-only here';
@@ -1297,7 +1304,7 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
             <div ref={rootRef} className="opsem-frags__view opsem-frags__view--run" tabIndex={-1} {...OWN_UNDO_MARK}>
                 {runBar}
                 <div className="opsem-frags__body">
-                    <div className="opsem-frags opsem-frags--run" aria-label="Fragments view during a run: the open constructs, outermost first">
+                    <div ref={runRowRef} className="opsem-frags opsem-frags--run" aria-label="Fragments view during a run: the open constructs, outermost first">
                         {rs.run.cards.slice(win.from, win.to).map(c => (
                             <FragmentCard key={c.objectId} fragment={c.fragment} fontsLoaded={fontsLoaded} hot={hot} onHot={onHot}
                                           mode={opsemFragCardMode(c.fragment, built.cards.get(c.fragment.cls))} spec={built.spec ?? null}

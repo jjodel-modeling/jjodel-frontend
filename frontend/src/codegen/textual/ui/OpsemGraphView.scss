@@ -1188,7 +1188,8 @@
         }
     }
 
-    &__note--run {
+    // P-2026-12-19-1415: above `.opsem-graph__node text`, which held the run's `2 of 2` in the text colour.
+    & &__note--run {
         fill: var(--color-edge-label-text-selected);
     }
 }
