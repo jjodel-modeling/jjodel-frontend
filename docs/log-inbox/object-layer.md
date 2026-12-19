@@ -1240,3 +1240,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crops pascal0, tiny4 and rules read by the chat: nodes, arcs, labels and bands as main.html; arc tint per R-OPS-53
 **Notes**: Rollback tag `pre-jjsem-fragment-drawing` on `c8e05b715` (RC-31). Union: `docs/log-inbox/object-layer.md`. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-0011/result.json`.
 **Prompt document name**: 2026-12-19 00:11
+
+## 2026-12-19 — feat: JjSem fragment cards, one colour for every arc (P-2026-12-19-0705)
+**Prompt**: `claude_2026-12-19_0705_prompt_jjsem_fragment_arc_colour.md`: on a fragment card the attr arcs (`i.then -> final`, `w.body -> eval(w.cond)`) drawn, line and head, in the stroke of every other arc; width, labels, nodes and the Model view unchanged; R-OPS-53 amended. Unattended, one session.
+**Files touched**: `7b0d32e2a`: `frontend/src/codegen/textual/ui/OpsemGraphView.scss`, `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts` (one check); `c1bb9ed4b`: `docs/decisions.md` (R-OPS-53), crops `docs/discovery/crops/jjsem_fragment_drawing_{pascal0,if,for_connector,tiny4,rules,rules_if}.png`, Status of the prompt; this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual/ui` 7 files, 311 passed; typecheck exit 0; build exit 0; check:scripts exit 0.
+**Out-of-scope changes**: no. More than five files (six crops), all in the prompt's DOVE (listed above).
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — probe ALL GREEN on port 3745, 44 checks, 0 page errors; crops read by the agent (If: the then/else arcs in the plain stroke)
+**Notes**: Token `--color-text-tertiary`, the computed stroke of the plain arcs. Before: 40 rule/start arcs rgb(71, 85, 105), 12 attr arcs rgb(148, 163, 184), the new check red; after: 52 arcs one stroke rgb(71, 85, 105). Selected attr and plain arc both rgb(6, 182, 212) 3px. Model attr links rgb(148, 163, 184), dash 5px, 4px, measured on a node with the Model view's DOM, not in the view itself (it needs a program open).
+**Prompt document name**: 2026-12-19 07:05

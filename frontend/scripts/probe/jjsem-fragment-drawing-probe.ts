@@ -258,6 +258,33 @@ async function pascal(): Promise<void> {
     await wait(page, 400);
     await crop(page, 'jjsem_fragment_drawing_if.png', CARD('If'));
 
+    // P-2026-12-19-0705 (R-OPS-53 amended): every arc of every card, line and head, takes one stroke; a selected attr arc
+    // takes the accent stroke and width of a selected plain arc; the Model view's attr links keep their stroke and dash,
+    // measured on a node with the DOM of that view (the Model view needs a program of the language open).
+    const STROKES = String.raw`(() => { const m = new Map(); for (const p of document.querySelectorAll('article.opsem-frag g.opsem-graph__edge path.opsem-graph__line')) { const g = p.closest('g.opsem-graph__edge'); const kind = ([...g.classList].find((c) => /--(attr|rule|start)$/.test(c)) || '?--?').split('--')[1]; const s = getComputedStyle(p).stroke; m.set(s, [...(m.get(s) || []), kind]); } return [...m].map(([stroke, ks]) => ({ stroke, n: ks.length, kinds: [...new Set(ks)].sort() })); })()`;
+    const strokes = await page.evaluate(STROKES) as { stroke: string; n: number; kinds: string[] }[];
+    const SEL = (kind: string) => String.raw`(() => { const p = document.querySelector('article.opsem-frag g.opsem-graph__edge--${kind}.opsem-graph__edge--selected path.opsem-graph__line:not(.opsem-graph__head)'); if (!p) return null; const s = getComputedStyle(p); return { stroke: s.stroke, width: s.strokeWidth }; })()`;
+    const selectedOf = async (kind: string): Promise<{ stroke: string; width: string } | null> => {
+        const arcs = page.locator(`article.opsem-frag g.opsem-graph__edge--${kind}.opsem-frag__selectable`);
+        const n = Math.min(await arcs.count(), 6);
+        for (let i = 0; i < n; i++) {
+            await arcs.nth(i).dispatchEvent('click').catch(() => {});
+            const s = await poll<{ stroke: string; width: string }>(page, SEL(kind), 2000);
+            await clear();
+            if (s) return s;
+        }
+        return null;
+    };
+    const selAttr = await selectedOf('attr');
+    const selRule = await selectedOf('rule');
+    const MODEL_ATTR = String.raw`(() => { const d = document.createElement('div'); d.className = 'opsem-graph'; d.innerHTML = '<svg class="opsem-graph__svg"><g class="opsem-graph__edge opsem-graph__edge--attr"><path class="opsem-graph__line" d="M0 0 L10 10"/><path class="opsem-graph__line" style="stroke: var(--color-border-hover)" d="M0 0 L10 10"/></g></svg>'; document.body.appendChild(d); const [a, ref] = d.querySelectorAll('path'); const r = { stroke: getComputedStyle(a).stroke, dash: getComputedStyle(a).strokeDasharray, borderHover: getComputedStyle(ref).stroke }; d.remove(); return r; })()`;
+    const modelAttr = await page.evaluate(MODEL_ATTR) as { stroke: string; dash: string; borderHover: string };
+    note('arc strokes', { cards: strokes, selAttr, selRule, modelAttr });
+    check('every arc of every card has one stroke; a selected attr arc is drawn as a selected plain arc; the Model view keeps its attr links',
+        strokes.length === 1 && !!selAttr && !!selRule && selAttr.stroke === selRule.stroke && selAttr.width === selRule.width
+        && modelAttr.stroke === modelAttr.borderHover && modelAttr.dash === '5px, 4px',
+        { cards: strokes, selAttr, selRule, modelAttr });
+
     // a. the white node of While: Edit test.
     path('edit test', 'ui: click on the white node of While, the bar button Edit test, `true`, Enter');
     await clickIn('While', 'g[data-node="self"]');
