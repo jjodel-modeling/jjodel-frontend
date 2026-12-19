@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-19-0705
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-19 · lane fast · 7b0d32e2a · verifica visiva in attesa (probe ALL GREEN, crops read by the agent)
 Lane: fast
 Front: object-layer
 Depends: R-OPS-53, R-OPS-92, P-2026-12-18-1555
