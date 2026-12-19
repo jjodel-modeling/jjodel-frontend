@@ -4,7 +4,7 @@ Prompt-ID: P-2026-12-19-0722
 Chat: C-2026-12-16-1112
 Request: none (rendered by lane-run, no chat URL known for C-2026-12-16-1112)
 Lane: full (merge; zero conflicts measured)
-Status: da eseguire
+Status: eseguito 2026-12-19 · lane merge · 5ed04527f · verifica visiva passata 2026-12-19 (crop pascal0 read by the chat: every arc the same colour)
 
 Worktree: `/Users/alfonso/jjodel-release`, branch `alfonso-frontend-jjtl`, a fresh session started by `lane-run`. Before anything else run `pwd` and `git branch --show-current`: if the answer is not `/Users/alfonso/jjodel-release` on `alfonso-frontend-jjtl`, stop with `Outcome: blocked`. Every reply opens with `[P-2026-12-19-0722 · session <id>]` and ends with an `Outcome:` line (P16). Run gates in the foreground, never as a background task.
 

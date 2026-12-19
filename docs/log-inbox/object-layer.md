@@ -1253,3 +1253,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — probe ALL GREEN on port 3745, 44 checks, 0 page errors; crops read by the agent (If: the then/else arcs in the plain stroke)
 **Notes**: Token `--color-text-tertiary`, the computed stroke of the plain arcs. Before: 40 rule/start arcs rgb(71, 85, 105), 12 attr arcs rgb(148, 163, 184), the new check red; after: 52 arcs one stroke rgb(71, 85, 105). Selected attr and plain arc both rgb(6, 182, 212) 3px. Model attr links rgb(148, 163, 184), dash 5px, 4px, measured on a node with the Model view's DOM, not in the view itself (it needs a program open).
 **Prompt document name**: 2026-12-19 07:05
+
+## 2026-12-19 — merge: jjsem-fragment-arc-colour into alfonso-frontend-jjtl (P-2026-12-19-0722)
+**Prompt**: `claude_2026-12-19_0722_prompt_merge_jjsem-fragment-arc-colour.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-arc-colour` at `bd07954f8` into `alfonso-frontend-jjtl`, merge base `001c4ca63`, 4 commits on the branch side.
+**Files touched**: merge `5ed04527f`: 11 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_fragment_drawing_for_connector.png`, `docs/discovery/crops/jjsem_fragment_drawing_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_pascal0.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_tiny4.png`, `docs/log-inbox/object-layer.md`, and 3 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `5ed04527f` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19231 tests in 771 files, scope full, 0 red at import, hooks 1150; 6 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts; new red: src/model/dcn/__tests__/dcnToEsm.test.ts; rerun at load 13.4 after 0 s waiting for the load, 15.44/20.05 during the after-suite, under the tree lock and the suite slot: src/model/dcn/__tests__/dcnToEsm.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crop pascal0 read by the chat: every arc the same colour
+**Notes**: Rollback tag `pre-jjsem-fragment-arc-colour` on `001c4ca63` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-0722/result.json`. rerun: `src/model/dcn/__tests__/dcnToEsm.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-19 07:22
