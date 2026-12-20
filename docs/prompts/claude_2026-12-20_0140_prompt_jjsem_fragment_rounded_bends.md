@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-20-0140
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-20 · lane object-layer · 75cff50ed, 889459356 · verifica visiva in attesa (drawing and run probes ALL GREEN, crops read by the agent; Alfonso not yet)
 Lane: fast
 Front: object-layer
 Depends: P-2026-12-20-0055, P-2026-12-18-1555, R-OPS-90..94, R-OPS-101
