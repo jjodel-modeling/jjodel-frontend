@@ -14,7 +14,7 @@ import type { OpsemEditPatch } from '../opsemFragLayout';
 import { opsemPatchApply } from '../../../../model/opsem/opsemPatch';
 import { parseOpsem } from '../../../../model/opsem/opsemParse';
 import type { OpsemEditCtx, OpsemEditEvent, OpsemEditState } from '../opsemFragLayout';
-import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute, opsemFragNormalExit } from '../opsemFragDraw';
+import { opsemFragDrawing, opsemFragDrawQuality, opsemFragDrawRoute, opsemFragNormalExit, opsemFragPolyline } from '../opsemFragDraw';
 import type { FragDrawing } from '../opsemFragDraw';
 import type { FragRouteInput } from '../opsemFragRoute';
 import { labelMeasure, PASCAL0, TINY } from './opsemFragRoute.fixtures';
@@ -290,5 +290,64 @@ describe('opsemFragDrawing: selection and edit bar on the drawing (step 3)', () 
         expect(a.selected?.at).toEqual(b.selected?.at);
         expect(a.selected?.at).not.toBeNull();
         expect(ops(a)).toContain('fallback');
+    });
+});
+
+describe('opsemFragPolyline: rounded bends (P-2026-12-20-0140)', () => {
+    const P = (...xy: number[]) => Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[2 * i], y: xy[2 * i + 1] }));
+    const curves = (d: string) => (d.match(/[AQ]/g) ?? []).length;
+
+    it('a two-point line and a straight line keep the d they had', () => {
+        expect(opsemFragPolyline(P(0, 0, 0, 50))).toEqual({ line: 'M 0 0 L 0 50', head: 'M -4.5 41 L 0 50 L 4.5 41' });
+        expect(opsemFragPolyline(P(10, 5, 40, 5, 90, 5)).line).toBe('M 10 5 L 40 5 L 90 5');
+        expect(opsemFragPolyline(P(0, 0))).toEqual({ line: '', head: '' });
+    });
+
+    it('a bend is an arc of radius 6 that starts and ends 6 px from the corner', () => {
+        expect(opsemFragPolyline(P(0, 0, 50, 0, 50, 50)).line).toBe('M 0 0 L 44 0 A 6 6 0 0 1 50 6 L 50 50');
+        // A left turn sweeps the other way.
+        expect(opsemFragPolyline(P(0, 50, 50, 50, 50, 0)).line).toBe('M 0 50 L 44 50 A 6 6 0 0 0 50 44 L 50 0');
+    });
+
+    it('two bends 8 px apart take radius 4 each and do not overlap', () => {
+        const { line } = opsemFragPolyline(P(0, 0, 50, 0, 50, 8, 100, 8));
+        expect(line).toBe('M 0 0 L 46 0 A 4 4 0 0 1 50 4 A 4 4 0 0 0 54 8 L 100 8');
+        // A shorter side than the other: half of the shorter one.
+        expect(opsemFragPolyline(P(0, 0, 5, 0, 5, 50)).line).toBe('M 0 0 L 2.5 0 A 2.5 2.5 0 0 1 5 2.5 L 5 50');
+    });
+
+    it('the last segment keeps its straight part under the head', () => {
+        const pts = P(0, 0, 50, 0, 50, 12);
+        const { line, head } = opsemFragPolyline(pts);
+        // 12 px last segment, a 9 px head: the bend may take 3 px.
+        expect(line).toBe('M 0 0 L 47 0 A 3 3 0 0 1 50 3 L 50 12');
+        expect(head).toBe('M 45.5 3 L 50 12 L 54.5 3');
+        // No room left: a sharp corner.
+        expect(curves(opsemFragPolyline(P(0, 0, 50, 0, 50, 9)).line)).toBe(0);
+        // A long last segment: the full radius.
+        expect(opsemFragPolyline(P(0, 0, 50, 0, 50, 40)).line).toBe('M 0 0 L 44 0 A 6 6 0 0 1 50 6 L 50 40');
+    });
+
+    it('the head is the head of the sharp line', () => {
+        for (const pts of [P(0, 0, 50, 0, 50, 50), P(3, 7, 3, 60, 80, 60, 80, 20)]) {
+            const tip = pts[pts.length - 1], prev = pts[pts.length - 2];
+            const len = Math.hypot(tip.x - prev.x, tip.y - prev.y);
+            const ux = (tip.x - prev.x) / len, uy = (tip.y - prev.y) / len;
+            const r = (n: number) => String(Math.round(n * 100) / 100);
+            const bx = tip.x - 9 * ux, by = tip.y - 9 * uy;
+            expect(opsemFragPolyline(pts).head).toBe(`M ${r(bx - 4.5 * uy)} ${r(by + 4.5 * ux)} L ${r(tip.x)} ${r(tip.y)} L ${r(bx + 4.5 * uy)} ${r(by - 4.5 * ux)}`);
+        }
+    });
+
+    it('repeated or collinear points make no curve', () => {
+        expect(opsemFragPolyline(P(0, 0, 0, 20, 0, 20, 0, 50)).line).toBe('M 0 0 L 0 20 L 0 20 L 0 50');
+        expect(curves(opsemFragPolyline(P(0, 0, 30, 0, 30, 0, 30, 40)).line)).toBe(0);
+        expect(curves(opsemFragPolyline(P(0, 0, 30, 0, 60, 0, 60, 40)).line)).toBe(1);
+        // A turn back on itself is no bend either.
+        expect(curves(opsemFragPolyline(P(0, 0, 30, 0, 10, 0)).line)).toBe(0);
+    });
+
+    it('a bend that is not square is a quadratic curve with its control on the corner', () => {
+        expect(opsemFragPolyline(P(0, 0, 30, 0, 60, 40)).line).toBe('M 0 0 L 24 0 Q 30 0 33.6 4.8 L 60 40');
     });
 });

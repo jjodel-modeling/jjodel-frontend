@@ -351,10 +351,17 @@ export function opsemFragDrawDefects(q: FragRouteQuality): number {
 const HEAD = 9;
 const HALF = 4.5;
 const num = (n: number): string => String(Math.round(n * 100) / 100);
+/** The radius of a bend (P-2026-12-20-0140); never more than half of the shorter of its two segments. */
+const BEND = 6;
 
 /**
  * An orthogonal polyline of the router as SVG: the line up to the base of its head, and the open head on the last
  * segment (two strokes meeting at the tip, never filled). Pure.
+ *
+ * Each bend is rounded (P-2026-12-20-0140): an arc of radius `BEND` when square, else a quadratic curve with its
+ * control on the corner, starting and ending r px from the corner, r at most half of either segment, so two bends
+ * never overlap, and on the last segment at most what leaves `HEAD` straight under the head. A repeated point, or a
+ * point in line with its neighbours, is drawn as before (`L`). The points, and so the head, do not change.
  */
 export function opsemFragPolyline(points: readonly { readonly x: number; readonly y: number }[]): { readonly line: string; readonly head: string } {
     if (points.length < 2) return { line: '', head: '' };
@@ -362,7 +369,23 @@ export function opsemFragPolyline(points: readonly { readonly x: number; readonl
     const prev = points[points.length - 2];
     const len = Math.hypot(tip.x - prev.x, tip.y - prev.y) || 1;
     const ux = (tip.x - prev.x) / len, uy = (tip.y - prev.y) / len;
-    const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${num(p.x)} ${num(p.y)}`).join(' ');
+    const parts = [`M ${num(points[0].x)} ${num(points[0].y)}`];
+    let at = `${num(points[0].x)} ${num(points[0].y)}`;
+    const to = (cmd: string, x: number, y: number) => { const xy = `${num(x)} ${num(y)}`; parts.push(`${cmd} ${xy}`); at = xy; };
+    for (let i = 1; i < points.length - 1; i++) {
+        const a = points[i - 1], p = points[i], b = points[i + 1];
+        const l1 = Math.hypot(p.x - a.x, p.y - a.y), l2 = Math.hypot(b.x - p.x, b.y - p.y);
+        const r = Math.min(BEND, l1 / 2, l2 / 2, i === points.length - 2 ? l2 - HEAD : Infinity);
+        const ix = (p.x - a.x) / l1, iy = (p.y - a.y) / l1, ox = (b.x - p.x) / l2, oy = (b.y - p.y) / l2;
+        const cross = ix * oy - iy * ox, dot = ix * ox + iy * oy;
+        if (!(r > 0.01) || Math.abs(cross) < 1e-9) { to('L', p.x, p.y); continue; }
+        const sx = p.x - r * ix, sy = p.y - r * iy, ex = p.x + r * ox, ey = p.y + r * oy;
+        if (`${num(sx)} ${num(sy)}` !== at) to('L', sx, sy);
+        if (Math.abs(dot) < 1e-9) to(`A ${num(r)} ${num(r)} 0 0 ${cross > 0 ? 1 : 0}`, ex, ey);
+        else to(`Q ${num(p.x)} ${num(p.y)}`, ex, ey);
+    }
+    to('L', tip.x, tip.y);
+    const line = parts.join(' ');
     const bx = tip.x - HEAD * ux, by = tip.y - HEAD * uy;
     const head = `M ${num(bx - HALF * uy)} ${num(by + HALF * ux)} L ${num(tip.x)} ${num(tip.y)} L ${num(bx + HALF * uy)} ${num(by - HALF * ux)}`;
     return { line, head };
