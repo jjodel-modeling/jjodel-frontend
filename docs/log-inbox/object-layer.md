@@ -1305,3 +1305,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — drawing probe ALL GREEN (timing, a class renamed and back, edits and Undo); crops: if, rules, rules_if byte-identical, pascal0 and tiny4 the same drawing 2 px shorter at the view edge, for_connector antialiasing; read by the agent
 **Notes**: Pascal-0 first 8.0 s to 0.58 s (long tasks 355 ms, longest 296), again 18.4 s to 66 ms, store change 8.5 s to none, tiny4 rules 54 s to 1.5 s. Content key: text + JSON of the metamodel. The Model view takes the same font generation (needed for the flush). Router and draw untouched. Click to cards of the first opening is noted, not checked: it holds the dev fetch of the lazy module.
 **Prompt document name**: 2026-12-20 00:55
+
+## 2026-12-20 — feat: JjSem fragment cards, rounded bends (P-2026-12-20-0140)
+**Prompt**: `claude_2026-12-20_0140_prompt_jjsem_fragment_rounded_bends.md`: the bends of the arcs on the Fragments cards, definition and run, drawn as arcs of radius 6, at most half of the shorter segment; drawing only. Unattended, one session.
+**Files touched**: `75cff50ed`: `frontend/src/codegen/textual/ui/opsemFragDraw.ts`, `__tests__/opsemFragDraw.test.ts`; `889459356`: crops `docs/discovery/crops/jjsem_fragment_drawing_{pascal0,if,for_connector,tiny4,rules,rules_if}.png`, `jjsem_fragment_run_{deep,demo_step3,goldbach_for}.png`; docs commit: `docs/decisions.md` (R-OPS-102), the prompt's Status; this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual/ui` 8 files, 330 passed; typecheck exit 0; build exit 0; check:scripts exit 0. Drawing probe (port 3781) and run probe (port 3782) ALL GREEN, 0 page errors, timing checks included.
+**Out-of-scope changes**: no. More than five files, all in the prompt's DOVE (listed above); no probe reads a `d`, so neither probe changed.
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crops read by the agent: every bend rounded; on tiny4 the nested arcs of While (continue, false) and For (break, false) stay apart; run states unchanged; `jjsem_fragment_run_end.png` byte-identical
+**Notes**: Arc (A) when square, Q otherwise; on the last segment r <= length - 9 (the head), a last segment of 9 px or less stays sharp. Repeated, collinear and reversed points draw `L` as before (the router already removes them). Mutations: no head limit kills 1 test, no half rule kills 2. Timing: Pascal-0 first 580 ms (long 376, longest 318), again 68 ms, tiny4 rules 1.48 s. Alfonso's look not yet.
+**Prompt document name**: 2026-12-20 01:40
