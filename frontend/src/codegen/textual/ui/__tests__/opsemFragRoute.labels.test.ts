@@ -23,6 +23,24 @@ const ROUTES: Record<string, string> = JSON.parse(readFileSync(join(__dirname, '
 const broken = (r: FragRouteResult, q = opsemFragRouteQuality(r)): { labels: number; shared: number } =>
     ({ labels: q.labelsOnLines + q.labelsOnNodes + q.labelsOnLabels, shared: q.sharedLines ?? 0 });
 
+/** Stretches where an arc runs over itself or beside itself (6 px or nearer): a hairpin reads as two lines. */
+const selfRuns = (r: FragRouteResult): number => {
+    let n = 0;
+    for (const a of r.arcs) {
+        const P = a.points;
+        for (let i = 0; i + 1 < P.length; i++) for (let j = i + 2; j + 1 < P.length; j++) {
+            const hA = P[i].y === P[i + 1].y; const hB = P[j].y === P[j + 1].y;
+            if (hA !== hB) continue;
+            const c = hA ? 'y' : 'x'; const along = hA ? 'x' : 'y';
+            if (Math.abs(P[i][c] - P[j][c]) > 6) continue;
+            const lo = Math.max(Math.min(P[i][along], P[i + 1][along]), Math.min(P[j][along], P[j + 1][along]));
+            const hi = Math.min(Math.max(P[i][along], P[i + 1][along]), Math.max(P[j][along], P[j + 1][along]));
+            if (hi - lo > 0.01) n++;
+        }
+    }
+    return n;
+};
+
 /** IBM Plex Mono 11 px of the label class, measured in the page (P-2026-12-10-2350). */
 const browserMeasure = (t: string): number => t.length * 6.6;
 
@@ -74,11 +92,12 @@ const HARD = process.env.FRAG_HARD_ALL ? 200 : 40;
 describe(`${HARD} generated hard cards (seed 1058)`, () => {
     const cards = hardCards(HARD, 1058);
 
-    it('no label over a label, a node or a line, no shared line', () => {
+    it('no label over a label, a node or a line, no shared line, no arc beside itself', () => {
         const bad: string[] = [];
         for (const c of cards) {
-            const b = broken(opsemFragRoute(c, { measure: labelMeasure }));
-            if (b.labels || b.shared) bad.push(`${c.name}: labels ${b.labels}, shared ${b.shared}`);
+            const r = opsemFragRoute(c, { measure: labelMeasure });
+            const b = broken(r); const self = selfRuns(r);
+            if (b.labels || b.shared || self) bad.push(`${c.name}: labels ${b.labels}, shared ${b.shared}, self ${self}`);
         }
         expect(bad).toEqual([]);
     }, 300_000);

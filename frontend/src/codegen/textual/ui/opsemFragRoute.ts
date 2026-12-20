@@ -1128,7 +1128,7 @@ const SLOT_TRIES = 6;
 /** Steps of the search for a slot: across the carrier, along it. */
 const SLOT_ACROSS = 8;
 const SLOT_ALONG = 16;
-/** Layouts of one assignment in the labelled routing: the gaps sized for the labels, then at most two refits. */
+/** Layouts of one assignment in the labelled routing: the gaps sized for the labels, then two refits, more while broken. */
 const FIT_LABELLED = 3;
 
 function dimsOf(t: LabelText | null, measure: (t: string) => number, lh: number): Dims | null {
@@ -1209,16 +1209,17 @@ function strictCost(g: Graph, dr: Drawn, own: readonly Seg[]): (arc: number, s: 
       else if (parallelShare(s, r, 0) > EPS) c += OVERLAP;
       else if (r.arc !== arc && parallelShare(s, r, NEAR_DIST) > EPS) c += NEAR;
     }
+    // The arc beside its own carrier or first leg reads as two arcs on one line: an overlap, not a near run.
     for (const r of own) {
       if (crosses(s, r) || endsInside(s, r)) c += CROSS;
-      else if (parallelShare(s, r, 0) > EPS) c += OVERLAP;
+      else if (parallelShare(s, r, NEAR_DIST) > EPS) c += OVERLAP;
     }
     return c;
   };
 }
 
 function labelledPass(g: Graph, placed: Placed, dims: Array<Dims | null>, o: Resolved, pick: Pick,
-  carry: Array<Slot | null> | null): Pass {
+  carry: Array<Slot | null> | null, order: readonly number[] = routeOrder(g)): Pass {
   const { measure, lh, work } = o;
   const lanes = 2 + g.back.filter((b) => b).length;
   const fixed: FragBox[] = [...placed.boxes];
@@ -1240,7 +1241,7 @@ function labelledPass(g: Graph, placed: Placed, dims: Array<Dims | null>, o: Res
     return n;
   };
 
-  for (const a of routeOrder(g)) {
+  for (const a of order) {
     const d = dims[a];
     const { starts, goals } = pick(a, used);
     const ports = [...mids, ...starts.map((x) => x.p), ...goals.map((x) => x.p)];
@@ -1303,7 +1304,10 @@ function labelledPass(g: Graph, placed: Placed, dims: Array<Dims | null>, o: Res
     const leg2 = astarOn(grid, a, [{ p: pout, cost: 0 }], goals.filter((s) => grid.portFree(s.p)), strictCost(g, dr, own), work, new Map());
     if (!leg2) return null;
     const pts = simplify([...leg1.pts, ...leg2.pts]);
-    if (hits(slot.lines, segmentsOf(pts, a)) > 0) return null;
+    const mine = segmentsOf(pts, a);
+    if (hits(slot.lines, mine) > 0) return null;
+    // A route that runs back over itself, or a hairpin beside itself, reads as two lines: the next slot.
+    for (let i = 0; i < mine.length; i++) for (let j = i + 2; j < mine.length; j++) if (parallelShare(mine[i], mine[j], NEAR_DIST) > EPS) return null;
     return { r: { pts, sp: leg1.sp, gp: leg2.gp }, lines: slot.lines, slot };
   }
 
@@ -1427,16 +1431,27 @@ function layoutLabelled(g: Graph, orient: FragRouteOrientation, sides: number[],
       goals: mids[t].map((p) => ({ p, cost: cost(p, back ? 'back' : 'in', g.nodes[t].kind === 'final', used) })),
     };
   };
-  const p1 = labelledPass(g, placed, dims, o, pick1, null);
-  let best = p1;
-  if (o.work.left > 0) {
+  const twice = (order: readonly number[]): Pass => {
+    const p1 = labelledPass(g, placed, dims, o, pick1, null, order);
+    if (o.work.left <= 0) return p1;
     const fixed = sharePorts(g, placed, p1.routed, 0);
     const pick2: Pick = (a, used) => {
       const f = fixed[a];
       return f ? { starts: [{ p: f.sp, cost: APPROACH }], goals: [{ p: f.gp, cost: APPROACH }] } : pick1(a, used);
     };
-    const p2 = labelledPass(g, placed, dims, o, pick2, p1.slots);
-    if (!lexLess(passKey(g, p1), passKey(g, p2))) best = p2;
+    const p2 = labelledPass(g, placed, dims, o, pick2, p1.slots, order);
+    return lexLess(passKey(g, p1), passKey(g, p2)) ? p1 : p2;
+  };
+  const first = routeOrder(g);
+  let best = twice(first);
+  // Rip up: two arcs left on one line, the one routed later goes first, once.
+  const pairs: Array<[number, number]> = [];
+  sharedOf(best.routed.map((r) => r.pts), g.to.map(String), (id) => mergesInto(g.nodes[Number(id)].kind), pairs);
+  if (pairs.length && o.work.left > 0) {
+    const at = new Map(first.map((a, k) => [a, k] as const));
+    const late = new Set(pairs.map(([a, b]) => (at.get(a)! > at.get(b)! ? a : b)));
+    const again = twice([...first.filter((a) => late.has(a)), ...first.filter((a) => !late.has(a))]);
+    if (lexLess(passKey(g, again), passKey(g, best))) best = again;
   }
   return assemble(g, orient, placed, best.routed.map((r) => r.pts), best.labels, best.failed, new Map(), gaps);
 }
@@ -1465,7 +1480,8 @@ function fitLabelled(g: Graph, orient: FragRouteOrientation, sides: number[], o:
   let gaps: Gaps = { rank: need, col: new Map(), side: 0 };
   let cur = layoutLabelled(g, orient, sides, gaps, o, dims);
   let best = cur.result; let bestKey = rescueKey(best, o.maxWidth);
-  for (let k = 1; k < FIT_LABELLED && o.work.left > 0; k++) {
+  for (let k = 1; k <= FIT_STEPS + GROW_STEPS && o.work.left > 0; k++) {
+    if (k >= FIT_LABELLED && bestKey[0] === 0) break; // more layouts only while the conditions are broken
     // A label with no place: every gap grows; else the rank gaps go to what the labels need.
     const next: Gaps = cur.failed
       ? { rank: gaps.rank.map((v) => v + 16 * k), col: gaps.col, side: gaps.side + 16 }
@@ -1788,7 +1804,8 @@ function astray(r: FragRouteResult): number {
  * Pairs of collinear segments of different arcs sharing a stretch. Two arcs into one final or connector may share their
  * last segments only (they meet at its port); any other shared stretch, merges included, counts (P-2026-12-20-1058).
  */
-function sharedOf(routes: ReadonlyArray<readonly FragPoint[]>, to: readonly string[], merges: (id: string) => boolean): number {
+function sharedOf(routes: ReadonlyArray<readonly FragPoint[]>, to: readonly string[], merges: (id: string) => boolean,
+  pairs?: Array<[number, number]>): number {
   const per = routes.map((p, i) => segmentsOf(p, i));
   const segs = per.flat();
   const last = per.map((s) => s[s.length - 1]);
@@ -1798,6 +1815,7 @@ function sharedOf(routes: ReadonlyArray<readonly FragPoint[]>, to: readonly stri
     if (a.arc === b.arc || parallelShare(a, b, 0) <= EPS) continue;
     if (to[a.arc] === to[b.arc] && merges(to[a.arc]) && last[a.arc] === a && last[b.arc] === b) continue;
     n++;
+    if (pairs) pairs.push([a.arc, b.arc]);
   }
   return n;
 }
