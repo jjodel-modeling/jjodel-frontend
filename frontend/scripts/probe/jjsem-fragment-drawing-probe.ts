@@ -404,6 +404,17 @@ async function pascal(): Promise<void> {
     check('the drawing agrees: the null arc goes to done', !!ifAfter, ifAfter);
     await undoTo(SEM, 'fallback');
     await clear();
+    // P-2026-12-20-0055 (acceptance 4): a class of the metamodel renamed is a change of the language, the cards follow it;
+    // renamed back, they are the cards of before.
+    const CARDS = `[...document.querySelectorAll('article.opsem-frag')].map((c) => c.getAttribute('aria-label')).join(',') + '|' + (document.querySelector('.opsem-frags')?.textContent || '').length`;
+    const RENAME = (from: string, to: string) => String.raw`(async () => { const j = await import('/src/joiner/index.ts'); const L = window.windoww.store.getState().idlookup; const c = Object.values(L).find((d) => d && d.className === 'DClass' && d.name === ${JSON.stringify(from)}); if (!c) return false; j.LPointerTargetable.fromPointer(c.id).name = ${JSON.stringify(to)}; return true; })()`;
+    const cardsBefore = await page.evaluate(CARDS) as string;
+    const renamed = await page.evaluate(RENAME('Assign', 'AssignR')) as boolean;
+    const cardsRenamed = await poll<string>(page, `(() => { const v = ${CARDS}; return v !== ${JSON.stringify(cardsBefore)} ? v : null; })()`, 15000);
+    check('a class renamed in the metamodel redraws the view', renamed && !!cardsRenamed, { renamed, cardsBefore, cardsRenamed });
+    await page.evaluate(RENAME('AssignR', 'Assign'));
+    const cardsBack = await poll<string>(page, `(() => { const v = ${CARDS}; return v === ${JSON.stringify(cardsBefore)} ? v : null; })()`, 15000);
+    check('renamed back, the view draws the cards of before', !!cardsBack, { cardsBefore, now: await page.evaluate(CARDS) });
 }
 
 /** P-2026-12-20-0055 (acceptance 3): every font class and text measured at most once in the page. */
