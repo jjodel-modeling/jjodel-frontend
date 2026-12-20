@@ -1344,3 +1344,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — crop old For read: both f -> f.body labels on opposite sides, the two arcs into final arrive on different sides, every arc followed; rules If crop labels free; drawing probe 61 PASS, run probe 50 PASS, 0 page errors
 **Notes**: The old checks counted label collisions as the third score key and accepted the least-bad card (same with no budget); shared runs into a final were exempt from `overlaps`. Now conditions via labelled routing and `rescueKey`. 54 of 57 repo cards identical; tiny4 rules If, Block, For trade a broken condition for one crossing. Hard cards p90 271 ms; old-For project first opening long task 531 ms and width > 900 px on hard cards accepted by the chat.
 **Prompt document name**: 2026-12-20 10:58
+
+## 2026-12-20 — merge: jjsem-fragment-labels into alfonso-frontend-jjtl (P-2026-12-20-1240)
+**Prompt**: `claude_2026-12-20_1240_prompt_merge_jjsem-fragment-labels.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragment-labels` at `7458a0b10` into `alfonso-frontend-jjtl`, merge base `11fdefcf4`, 9 commits on the branch side.
+**Files touched**: merge `747db42b3`: 12 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_fragment_drawing_old_for.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules_if.png`, `docs/log-inbox/object-layer.md`, `docs/prompts/claude_2026-12-20_1058_prompt_jjsem_fragment_labels.md`, `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts`, `frontend/src/codegen/textual/ui/__tests__/opsemFragRoute.fixtures.ts`, and 4 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `747db42b3` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19266 tests in 773 files, scope full, 0 red at import, hooks 1150; 7 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts; new red: src/model/dcn/__tests__/dcnToEsm.test.ts; rerun at load 6.78 after 300 s waiting for the load, 4.48/22.5 during the after-suite, under the tree lock and the suite slot: src/model/dcn/__tests__/dcnToEsm.test.ts green alone; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: old For crop read by the chat: labels apart, every arc followed by eye
+**Notes**: Rollback tag `pre-jjsem-fragment-labels` on `11fdefcf4` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-20-1240/result.json`. rerun: `src/model/dcn/__tests__/dcnToEsm.test.ts` (green alone, RC-57).
+**Prompt document name**: 2026-12-20 12:40
