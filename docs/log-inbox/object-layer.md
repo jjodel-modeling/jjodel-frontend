@@ -1331,3 +1331,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: crops pascal0 and tiny4 read by the chat; browser timings in R-OPS-101
 **Notes**: Rollback tag `pre-jjsem-fragments-open-slow` on `8b2ba17e7` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-20-0159/result.json`.
 **Prompt document name**: 2026-12-20 01:59
+
+## 2026-12-20 — fix: JjSem fragment cards, labels never over labels (P-2026-12-20-1058)
+**Prompt**: `claude_2026-12-20_1058_prompt_jjsem_fragment_labels.md`: on a fragment card no label over a label, node or line, and no two arcs on one line, as conditions; the old For of Pascal-0 readable; 200 generated hard cards clean; clean repo cards keep their routes.
+**Files touched**: `opsemFragRoute.ts`, its tests `opsemFragRoute.labels.test.ts`, `opsemFragRoute.labels.perf.test.ts`, `opsemFragRoute.fixtures.ts`, `opsemFragRoute.routes.json` (`7bbbbdffd`, `98a929d74`, `51a7a60da`, `85b9a4a99`); `jjsem-fragment-drawing-probe.ts`, crops `jjsem_fragment_drawing_old_for.png`, `_rules.png`, `_rules_if.png` (`9dd499e96`); `docs/decisions.md` (R-OPS-103), this entry. Status of the prompt not flipped: `/status-flip` is user-only.
+**Outcome**: ✅ completed
+**Corregge**: 2026-12-18 13:52 claude_2026-12-18_1352_prompt_jjsem_fragment_router.md
+**Causa**: (c)
+**Regressions**: no
+**Out-of-scope changes**: no — 12 files, all named in the prompt's DOVE (listed above)
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — crop old For read: both f -> f.body labels on opposite sides, the two arcs into final arrive on different sides, every arc followed; rules If crop labels free; drawing probe 61 PASS, run probe 50 PASS, 0 page errors
+**Notes**: The old checks counted label collisions as the third score key and accepted the least-bad card (same with no budget); shared runs into a final were exempt from `overlaps`. Now conditions via labelled routing and `rescueKey`. 54 of 57 repo cards identical; tiny4 rules If, Block, For trade a broken condition for one crossing. Hard cards p90 271 ms; old-For project first opening long task 531 ms and width > 900 px on hard cards accepted by the chat.
+**Prompt document name**: 2026-12-20 10:58

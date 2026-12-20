@@ -159,3 +159,72 @@ export const STRESS: NamedInput[] = [
     arcs: [arc('a0', 'init', 'c'), arc('a1', 'c', 'ghost', 'true'), arc('a2', 'c', 'final', 'false')],
   },
 ];
+
+/**
+ * The For of Pascal-0 written until 2026-12-18 (`git show 6ad2dc0f4:.../pascal0.frag.opsem`), as `opsemFragDrawing`
+ * gives it, nodes and arcs in the drawing's order (P-2026-12-20-1058): two arcs `f -> f.body` with labels of 5 and 3
+ * lines, two arcs `f -> final`.
+ */
+export const OLD_FOR: NamedInput = {
+  name: 'old For',
+  nodes: [nd('I', 'initial'), nd('self', 'action', 'f'), nd('sub:body', 'part', 'f.body'), nd('exit:final', 'final')],
+  arcs: [
+    arc('entry', 'I', 'self'),
+    arc('rule:0', 'self', 'sub:body', '[!f.[active] & eval(f.from) <= eval(f.to)]', ['f.var.[value] := eval(f.from)', 'f.[limit] := eval(f.to)', 'f.[active] := true']),
+    arc('rule:1', 'self', 'exit:final', '[!f.[active] & eval(f.from) > eval(f.to)]'),
+    arc('rule:2', 'self', 'sub:body', '[f.[active] & f.var.[value] < f.[limit]]', ['f.var.[value] := f.var.[value] + 1']),
+    arc('rule:3', 'self', 'exit:final', '[f.[active] & f.var.[value] >= f.[limit]]', ['f.[active] := false']),
+    arc('attr:0', 'sub:body', 'self'),
+  ],
+};
+
+/** A deterministic generator (mulberry32). */
+function rng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Hard cards (P-2026-12-20-1058): an action `t` and a part `p`, 2 to 4 arcs t -> p, one or two arcs back, two or three
+ * arcs into one final; every label 1 to 6 lines of pieces up to 40 characters (a piece longer than the wrap width
+ * stays one line). Same seed, same cards.
+ */
+export function hardCards(count: number, seed: number): NamedInput[] {
+  const r = rng(seed);
+  const int = (lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
+  const ALPHA = 'abcdefghijklmnopqrstuvwxyz.[]()<=+ ';
+  const piece = (): string => {
+    const n = int(4, 40);
+    let s = 'x';
+    while (s.length < n) s += ALPHA[int(0, ALPHA.length - 1)];
+    return s.trim();
+  };
+  /** A label of `lines` pieces, split between the guard and the effects. */
+  const label = (lines: number): { guard?: string; effects?: string[] } => {
+    const g = int(0, lines);
+    const guard = Array.from({ length: g }, piece);
+    const effects = Array.from({ length: lines - g }, piece);
+    return { ...(guard.length ? { guard: `[${guard.join(' & ')}]` } : {}), ...(effects.length ? { effects } : {}) };
+  };
+  const out: NamedInput[] = [];
+  for (let c = 0; c < count; c++) {
+    const nodes = [nd('I', 'initial'), nd('t', 'action', piece().slice(0, int(1, 24))), nd('p', 'part', `p.${piece().slice(0, int(1, 12))}`), nd('F', 'final')];
+    const arcs: FragRouteArc[] = [arc('a00', 'I', 't')];
+    let k = 1;
+    const add = (from: string, to: string, labelled: boolean) => {
+      const l = labelled ? label(int(1, 6)) : {};
+      arcs.push(arc(`a${String(k++).padStart(2, '0')}`, from, to, l.guard, l.effects));
+    };
+    for (let i = int(2, 4); i > 0; i--) add('t', 'p', true);
+    for (let i = int(1, 2); i > 0; i--) add('p', 't', r() < 0.5);
+    for (let i = int(2, 3); i > 0; i--) add(r() < 0.5 ? 't' : 'p', 'F', true);
+    out.push({ name: `hard ${seed}:${c}`, nodes, arcs });
+  }
+  return out;
+}

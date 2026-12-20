@@ -17,6 +17,7 @@
  * Env:  OS_SHOTS  the folder of the crops and the JSON (default ~/.jjodel-lanes/P-2026-12-18-1555/shots)
  */
 import { chromium, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -37,6 +38,9 @@ const SEM = read('pascal0', 'pascal0.frag.opsem');
 const EBNF4 = read('tiny4', 'tiny4.ebnf');
 const SEM4 = read('tiny4', 'tiny4.frag.opsem');
 const RULES4 = read('tiny4', 'tiny4.opsem');
+/** P-2026-12-20-1058: the Pascal-0 semantics with the For written until 2026-12-18, as saved projects still hold it. */
+const OLD_SEM = execFileSync('git', ['show', '6ad2dc0f4:frontend/src/model/opsem/__tests__/fixtures/pascal0/pascal0.frag.opsem'],
+    { cwd: FIX, encoding: 'utf8' });
 
 const note = (label: string, d: unknown) => console.log(`MEAS  ${label}  ${typeof d === 'string' ? d : JSON.stringify(d)}`);
 let failures = 0;
@@ -465,9 +469,37 @@ async function tiny4(): Promise<void> {
     await measuredOnce('tiny4');
 }
 
+/**
+ * P-2026-12-20-1058: the old For of Pascal-0 (two arcs f -> f.body with labels of 5 and 3 lines, two arcs f -> final).
+ * In the page: no label line over another label line or a node, the card at most 900 px wide. Crop for the eye.
+ */
+async function oldFor(): Promise<void> {
+    await page.context().close();
+    page = await freshPage();
+    if (!(await setup('Pascal-0 old For', EBNF, OLD_SEM))) return;
+    const ok = await poll<boolean>(page, `!!document.querySelector('${cardSel('For')} svg')`, 30000);
+    check('old For: the card is drawn', !!ok, '');
+    const FREE = String.raw`(() => { const c = ${CARD('For')}; if (!c) return null; const svg = c.querySelector('svg');
+        const box = (e) => { const b = e.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+        const hit = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+        const labels = [...c.querySelectorAll('text.opsem-graph__label')].map(box);
+        const nodes = [...c.querySelectorAll('g[data-node]')].map((g) => g.querySelector('rect, circle')).filter(Boolean).map(box);
+        let onLabels = 0; let onNodes = 0;
+        for (let i = 0; i < labels.length; i++) { for (let j = i + 1; j < labels.length; j++) if (hit(labels[i], labels[j])) onLabels++; for (const n of nodes) if (hit(labels[i], n)) onNodes++; }
+        return { labels: labels.length, nodes: nodes.length, onLabels, onNodes, width: Math.round(svg.getBoundingClientRect().width), height: Math.round(svg.getBoundingClientRect().height) }; })()`;
+    const free = await page.evaluate(FREE) as { labels: number; nodes: number; onLabels: number; onNodes: number; width: number } | null;
+    note('old For labels', free);
+    check('old For: no label line over another or over a node, at most 900 px wide',
+        !!free && free.labels >= 8 && free.onLabels === 0 && free.onNodes === 0 && free.width <= 900, free);
+    await page.evaluate(`${CARD('For')}?.scrollIntoView({ block: 'center' })`);
+    await wait(page, 400);
+    await crop(page, 'jjsem_fragment_drawing_old_for.png', CARD('For'));
+}
+
 try {
     await pascal();
     await tiny4();
+    await oldFor();
 } catch (e) {
     check('the probe ran to its end', false, String((e as Error).stack ?? e).slice(0, 600));
     await page.screenshot({ path: `${SHOTS}/failure.png` }).catch(() => {});

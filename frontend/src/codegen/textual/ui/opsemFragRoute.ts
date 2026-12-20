@@ -147,6 +147,11 @@ export interface FragRouteQuality {
   readonly rankGapExcess: number;
   /** Labels off their place: centred on a horizontal segment of their arc, guard over and effects under, or beside a vertical one; LABEL_CLEAR px clear. */
   readonly labelsAstray: number;
+  /**
+   * Pairs of collinear segments of different arcs sharing a stretch, merges included: two arcs into one final or
+   * connector may share only their last segments (P-2026-12-20-1058). A condition, as the label collisions are.
+   */
+  readonly sharedLines?: number;
   /** Every segment horizontal or vertical. */
   readonly orthogonal: boolean;
   readonly width: number;
@@ -579,37 +584,53 @@ function sideCosts(orient: FragRouteOrientation, role: 'out' | 'in' | 'back', fi
   return { E: c.S, W: c.N, N: c.W, S: c.E };
 }
 
+/** A binary heap of (priority, state), ties in the order of insertion; its buffers kept between searches. */
 class Heap {
-  private f: number[] = [];
-  private s: number[] = [];
-  private seq: number[] = [];
+  private f = new Float64Array(1024);
+  private s = new Int32Array(1024);
+  private seq = new Float64Array(1024);
+  private len = 0;
   private n = 0;
-  get size(): number { return this.f.length; }
+  get size(): number { return this.len; }
+  reset(): void { this.len = 0; this.n = 0; }
   push(f: number, s: number): void {
-    this.f.push(f); this.s.push(s); this.seq.push(this.n++);
-    let i = this.f.length - 1;
-    while (i > 0) { const p = (i - 1) >> 1; if (this.less(i, p)) { this.swap(i, p); i = p; } else break; }
+    if (this.len === this.f.length) {
+      const grow = <T extends Float64Array | Int32Array>(a: T, b: T): T => { b.set(a); return b; };
+      this.f = grow(this.f, new Float64Array(2 * this.len));
+      this.s = grow(this.s, new Int32Array(2 * this.len));
+      this.seq = grow(this.seq, new Float64Array(2 * this.len));
+    }
+    const F = this.f; const S = this.s; const Q = this.seq;
+    const q = this.n++;
+    let i = this.len++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (f < F[p] || (f === F[p] && q < Q[p])) { F[i] = F[p]; S[i] = S[p]; Q[i] = Q[p]; i = p; } else break;
+    }
+    F[i] = f; S[i] = s; Q[i] = q;
   }
   pop(): number {
-    const top = this.s[0]; const last = this.f.length - 1;
-    this.swap(0, last); this.f.pop(); this.s.pop(); this.seq.pop();
+    const F = this.f; const S = this.s; const Q = this.seq;
+    const top = S[0];
+    const n = --this.len;
+    if (n === 0) return top;
+    const f = F[n]; const s = S[n]; const q = Q[n];
     let i = 0;
     for (;;) {
-      const l = 2 * i + 1; const r = l + 1; let m = i;
-      if (l < this.f.length && this.less(l, m)) m = l;
-      if (r < this.f.length && this.less(r, m)) m = r;
-      if (m === i) break;
-      this.swap(i, m); i = m;
+      const l = 2 * i + 1;
+      if (l >= n) break;
+      const r = l + 1;
+      let m = l;
+      if (r < n && (F[r] < F[l] || (F[r] === F[l] && Q[r] < Q[l]))) m = r;
+      if (F[m] < f || (F[m] === f && Q[m] < q)) { F[i] = F[m]; S[i] = S[m]; Q[i] = Q[m]; i = m; } else break;
     }
+    F[i] = f; S[i] = s; Q[i] = q;
     return top;
   }
-  private less(a: number, b: number): boolean { return this.f[a] < this.f[b] || (this.f[a] === this.f[b] && this.seq[a] < this.seq[b]); }
-  private swap(a: number, b: number): void {
-    [this.f[a], this.f[b]] = [this.f[b], this.f[a]];
-    [this.s[a], this.s[b]] = [this.s[b], this.s[a]];
-    [this.seq[a], this.seq[b]] = [this.seq[b], this.seq[a]];
-  }
 }
+
+/** The one heap of A*, which is never nested. */
+const HEAP = new Heap();
 
 interface Grid {
   X: number[]; Y: number[]; nx: number; ny: number;
@@ -618,11 +639,13 @@ interface Grid {
   portFree(p: Port): boolean;
 }
 
-function makeGrid(placed: Placed, ports: Port[], lanes: number): Grid {
+function makeGrid(placed: Placed, ports: Port[], lanes: number, labels: readonly FragBox[] = []): Grid {
   const { boxes, notes } = placed;
   const obstacles: Array<{ b: FragBox; node: number; infl: number }> = [];
   boxes.forEach((b, i) => obstacles.push({ b, node: i, infl: CLEAR }));
   notes.forEach((nb, i) => { if (nb) obstacles.push({ b: nb, node: -1 - i, infl: LABEL_GAP }); });
+  // P-2026-12-20-1058: the labels already placed, in the labelled routing; none in the usual one.
+  labels.forEach((lb) => obstacles.push({ b: lb, node: -1 - notes.length, infl: LABEL_GAP }));
 
   // Grid lines: the borders of the obstacles at APPROACH, the ports and their stubs, lanes round the card, and the
   // middle of every wide gap.
@@ -650,13 +673,22 @@ function makeGrid(placed: Placed, ports: Port[], lanes: number): Grid {
   const nx = X.length; const ny = Y.length;
   const xi = new Map(X.map((v, i) => [v, i] as const)); const yi = new Map(Y.map((v, i) => [v, i] as const));
 
+  // A point strictly inside an inflated obstacle; X and Y ascend, so each obstacle marks one range of each.
   const blockedPoint = new Int8Array(nx * ny);
-  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-    for (const o of obstacles) {
-      const b = o.b; const f = o.infl;
-      if (X[i] > b.x - f + EPS && X[i] < b.x + b.w + f - EPS && Y[j] > b.y - f + EPS && Y[j] < b.y + b.h + f - EPS) { blockedPoint[i * ny + j] = 1; break; }
-    }
+  const firstAbove = (v: number[], t: number): number => { let lo = 0; let hi = v.length; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] > t) hi = m; else lo = m + 1; } return lo; };
+  for (const o of obstacles) {
+    const b = o.b; const f = o.infl;
+    const xl = b.x - f + EPS; const xh = b.x + b.w + f - EPS; const yl = b.y - f + EPS; const yh = b.y + b.h + f - EPS;
+    for (let i = firstAbove(X, xl); i < nx && X[i] < xh; i++) for (let j = firstAbove(Y, yl); j < ny && Y[j] < yh; j++) blockedPoint[i * ny + j] = 1;
   }
+  // The obstacles a move along row j (column i) can hit: those whose inflated box holds Y[j] (X[i]) strictly, the first
+  // test of `segHitsBox` for a horizontal (vertical) segment.
+  const inRow: number[][] = Y.map(() => []); const inCol: number[][] = X.map(() => []);
+  obstacles.forEach((o, k) => {
+    const b = o.b; const f = o.infl;
+    for (let j = firstAbove(Y, b.y - f + EPS); j < ny && Y[j] < b.y + b.h + f - EPS; j++) inRow[j].push(k);
+    for (let i = firstAbove(X, b.x - f + EPS); i < nx && X[i] < b.x + b.w + f - EPS; i++) inCol[i].push(k);
+  });
   // Move from (i,j) one step in dir d: 0 unknown, 1 free, 2 blocked.
   const moveCache = new Int8Array(nx * ny * 4);
   const moveFree = (i: number, j: number, d: Dir): boolean => {
@@ -666,7 +698,7 @@ function makeGrid(placed: Placed, ports: Port[], lanes: number): Grid {
     let free = i2 >= 0 && i2 < nx && j2 >= 0 && j2 < ny && !blockedPoint[i2 * ny + j2];
     if (free) {
       const s = { x1: X[i], y1: Y[j], x2: X[i2], y2: Y[j2] };
-      for (const o of obstacles) if (segHitsBox(s, o.b, o.infl)) { free = false; break; }
+      for (const k of d === 0 || d === 2 ? inRow[j] : inCol[i]) if (segHitsBox(s, obstacles[k].b, obstacles[k].infl)) { free = false; break; }
     }
     moveCache[k] = free ? 1 : 2;
     return free;
@@ -703,7 +735,6 @@ function routeOrder(g: Graph): number[] {
 }
 
 function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick, work: Work): Routed[] {
-  const { X, Y, nx, ny, xi, yi } = grid;
   const routed: Seg[] = [];
   const box: number[] = []; // per routed segment: min x, max x, min y, max y
   const usedPorts = new Map<string, number>();
@@ -712,7 +743,7 @@ function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick, work: Work)
 
   for (const a of routeOrder(g)) {
     const { starts, goals } = pick(a, usedPorts);
-    let r = astar(a, starts.filter((s) => grid.portFree(s.p)), goals.filter((s) => grid.portFree(s.p)));
+    let r = astarOn(grid, a, starts.filter((s) => grid.portFree(s.p)), goals.filter((s) => grid.portFree(s.p)), stepCost, work, usedPorts);
     if (!r) {
       // No way on the grid (not met on the inputs measured): an elbow, which the quality reports.
       const b1 = placed.boxes[g.from[a]]; const b2 = placed.boxes[g.to[a]];
@@ -744,86 +775,119 @@ function routePass(g: Graph, placed: Placed, grid: Grid, pick: Pick, work: Work)
     }
     return c;
   }
+}
 
-  function astar(arc: number, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>): Routed | null {
-    if (!starts.length || !goals.length) return null;
-    const N = nx * ny * 4;
-    const gBest = new Float64Array(N).fill(Infinity);
-    const closed = new Uint8Array(N);
-    const prev = new Int32Array(N).fill(-1);
-    const startOf = new Int32Array(N).fill(-1);
-    const goalAt = new Map<number, number[]>();
-    goals.forEach((gl, k) => {
-      const id = xi.get(gl.p.ax)! * ny + yi.get(gl.p.ay)!;
-      const l = goalAt.get(id); if (l) l.push(k); else goalAt.set(id, [k]);
-    });
-    const h = (i: number, j: number): number => {
-      let m = Infinity;
-      for (const gl of goals) m = Math.min(m, Math.abs(X[i] - gl.p.ax) + Math.abs(Y[j] - gl.p.ay));
-      return m;
-    };
-    const heap = new Heap();
-    // A goal k is a pseudo-state numbered -(k + 2), reached from state termFrom[k].
-    const termCost = new Float64Array(goals.length).fill(Infinity);
-    const termFrom = new Int32Array(goals.length).fill(-1);
-    // The cost of a move depends on the point and the direction only, not on the way in: computed once per search.
-    const moveCost = new Float64Array(nx * ny * 4).fill(-1);
-    starts.forEach((st, k) => {
-      const i = xi.get(st.p.ax)!; const j = yi.get(st.p.ay)!;
-      const id = (i * ny + j) * 4 + SIDE_DIR[st.p.side];
-      if (st.cost < gBest[id]) { gBest[id] = st.cost; startOf[id] = k; heap.push(st.cost + h(i, j), id); }
-    });
-    while (heap.size) {
-      const id = heap.pop();
-      if (id < 0) return build(termFrom[-id - 2], goals[-id - 2].p);
-      if (closed[id]) continue;
-      closed[id] = 1;
-      work.left--;
-      const d = (id % 4) as Dir; const pt = (id - d) / 4; const i = Math.floor(pt / ny); const j = pt % ny;
-      const gc = gBest[id];
-      const gl = goalAt.get(pt);
-      if (gl) {
-        for (const k of gl) {
-          const p = goals[k].p;
-          if (starts[startOf[id]].p.key === p.key) continue; // a loop on a node leaves and enters by different ports
-          const inward = (SIDE_DIR[p.side] + 2) % 4;
-          const turn = d === inward ? 0 : d === SIDE_DIR[p.side] ? 2 * BEND : BEND;
-          const c = gc + goals[k].cost + turn + stepCost(arc, { x1: p.ax, y1: p.ay, x2: p.px, y2: p.py });
-          if (c < termCost[k]) { termCost[k] = c; termFrom[k] = id; heap.push(c, -k - 2); }
-        }
-      }
-      for (let q = 0; q < 4; q++) {
-        const nd = q as Dir;
-        if (nd === (d + 2) % 4) continue;
-        if (!grid.moveFree(i, j, nd)) continue;
-        const i2 = i + DX[nd]; const j2 = j + DY[nd];
-        const mk = pt * 4 + nd;
-        if (moveCost[mk] < 0) moveCost[mk] = Math.abs(X[i2] - X[i]) + Math.abs(Y[j2] - Y[j]) + stepCost(arc, { x1: X[i], y1: Y[j], x2: X[i2], y2: Y[j2] });
-        const c = gc + moveCost[mk] + (nd === d ? 0 : BEND);
-        const id2 = (i2 * ny + j2) * 4 + nd;
-        if (c < gBest[id2] - EPS) {
-          gBest[id2] = c; prev[id2] = id; startOf[id2] = startOf[id];
-          heap.push(c + h(i2, j2), id2);
-        }
+/**
+ * The state arrays of A*, kept between searches and grown when a grid needs more: a state, or the cost of a move, holds
+ * a value only when its stamp is the number of the current search, so no search fills them (the order of the expansions
+ * is the one of fresh arrays). A* is never nested.
+ */
+const AS = {
+  search: 0, size: 0,
+  stamp: new Uint32Array(0), closed: new Uint32Array(0), moveStamp: new Uint32Array(0),
+  gBest: new Float64Array(0), prev: new Int32Array(0), startOf: new Int32Array(0), moveCost: new Float64Array(0),
+  hStamp: new Uint32Array(0), hVal: new Float64Array(0),
+};
+
+function asReserve(N: number): void {
+  if (N > AS.size) {
+    AS.size = Math.max(N, 2 * AS.size);
+    AS.stamp = new Uint32Array(AS.size); AS.closed = new Uint32Array(AS.size); AS.moveStamp = new Uint32Array(AS.size);
+    AS.gBest = new Float64Array(AS.size); AS.prev = new Int32Array(AS.size); AS.startOf = new Int32Array(AS.size);
+    AS.moveCost = new Float64Array(AS.size); AS.hStamp = new Uint32Array(AS.size); AS.hVal = new Float64Array(AS.size);
+    AS.search = 0;
+  }
+  if (AS.search === 0xffffffff) { AS.stamp.fill(0); AS.closed.fill(0); AS.moveStamp.fill(0); AS.hStamp.fill(0); AS.search = 0; }
+  AS.search++;
+}
+
+/** A* on `grid` from one of `starts` to one of `goals`; `stepCost` prices a move against the routes already drawn. */
+function astarOn(grid: Grid, arc: number, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>,
+  stepCost: (arc: number, s: Line, stub: boolean) => number, work: Work, usedPorts: Map<string, number>): Routed | null {
+  const { X, Y, nx, ny, xi, yi } = grid;
+  if (!starts.length || !goals.length) return null;
+  asReserve(nx * ny * 4);
+  const { stamp, closed, moveStamp, gBest, prev, startOf, moveCost, hStamp, hVal } = AS; const run = AS.search;
+  /** The best cost known of a state; Infinity when the search has not met it. */
+  const gOf = (id: number): number => (stamp[id] === run ? gBest[id] : Infinity);
+  const meet = (id: number): void => { if (stamp[id] !== run) { stamp[id] = run; prev[id] = -1; startOf[id] = -1; } };
+  // The grid point of each goal, and the goals' coordinates for the estimate.
+  const nG = goals.length;
+  const goalPt = new Int32Array(nG); const gx = new Float64Array(nG); const gy = new Float64Array(nG);
+  goals.forEach((gl, k) => { goalPt[k] = xi.get(gl.p.ax)! * ny + yi.get(gl.p.ay)!; gx[k] = gl.p.ax; gy[k] = gl.p.ay; });
+  const h = (i: number, j: number): number => {
+    const pt = i * ny + j;
+    if (hStamp[pt] === run) return hVal[pt];
+    let m = Infinity;
+    const x = X[i]; const y = Y[j];
+    for (let k = 0; k < nG; k++) m = Math.min(m, Math.abs(x - gx[k]) + Math.abs(y - gy[k]));
+    hStamp[pt] = run; hVal[pt] = m;
+    return m;
+  };
+  const heap = HEAP;
+  heap.reset();
+  // A goal k is a pseudo-state numbered -(k + 2), reached from state termFrom[k].
+  const termCost = new Float64Array(goals.length).fill(Infinity);
+  const termFrom = new Int32Array(goals.length).fill(-1);
+  // The cost of a move depends on the point and the direction only, not on the way in: computed once per search.
+  starts.forEach((st, k) => {
+    const i = xi.get(st.p.ax)!; const j = yi.get(st.p.ay)!;
+    const id = (i * ny + j) * 4 + SIDE_DIR[st.p.side];
+    if (st.cost < gOf(id)) { meet(id); gBest[id] = st.cost; startOf[id] = k; heap.push(st.cost + h(i, j), id); }
+  });
+  while (heap.size) {
+    const id = heap.pop();
+    if (id < 0) return build(termFrom[-id - 2], goals[-id - 2].p);
+    if (closed[id] === run) continue;
+    closed[id] = run;
+    work.left--;
+    const d = (id % 4) as Dir; const pt = (id - d) / 4; const i = Math.floor(pt / ny); const j = pt % ny;
+    const gc = gBest[id];
+    for (let k = 0; k < nG; k++) {
+      if (goalPt[k] !== pt) continue;
+      {
+        const p = goals[k].p;
+        if (starts[startOf[id]].p.key === p.key) continue; // a loop on a node leaves and enters by different ports
+        const inward = (SIDE_DIR[p.side] + 2) % 4;
+        const turn = d === inward ? 0 : d === SIDE_DIR[p.side] ? 2 * BEND : BEND;
+        const c = gc + goals[k].cost + turn + stepCost(arc, { x1: p.ax, y1: p.ay, x2: p.px, y2: p.py }, true);
+        if (c < termCost[k]) { termCost[k] = c; termFrom[k] = id; heap.push(c, -k - 2); }
       }
     }
-    return null;
-
-    function build(last: number, gp: Port): Routed {
-      const pts: FragPoint[] = [{ x: gp.px, y: gp.py }];
-      let id = last; let first = last;
-      while (id >= 0) {
-        const pt = (id - (id % 4)) / 4;
-        pts.push({ x: X[Math.floor(pt / ny)], y: Y[pt % ny] });
-        first = id; id = prev[id];
+    for (let q = 0; q < 4; q++) {
+      const nd = q as Dir;
+      if (nd === (d + 2) % 4) continue;
+      if (!grid.moveFree(i, j, nd)) continue;
+      const i2 = i + DX[nd]; const j2 = j + DY[nd];
+      const mk = pt * 4 + nd;
+      if (moveStamp[mk] !== run) {
+        moveStamp[mk] = run;
+        moveCost[mk] = Math.abs(X[i2] - X[i]) + Math.abs(Y[j2] - Y[j]) + stepCost(arc, { x1: X[i], y1: Y[j], x2: X[i2], y2: Y[j2] }, false);
       }
-      const sp = starts[startOf[first]].p;
-      pts.push({ x: sp.px, y: sp.py });
-      pts.reverse();
-      usedPorts.set(sp.key, (usedPorts.get(sp.key) ?? 0) + 1);
-      usedPorts.set(gp.key, (usedPorts.get(gp.key) ?? 0) + 1);
-      return { pts, sp, gp };
+      const c = gc + moveCost[mk] + (nd === d ? 0 : BEND);
+      const id2 = (i2 * ny + j2) * 4 + nd;
+      if (c < gOf(id2) - EPS) {
+        meet(id2); gBest[id2] = c; prev[id2] = id; startOf[id2] = startOf[id];
+        heap.push(c + h(i2, j2), id2);
+      }
     }
+  }
+  return null;
+
+  function build(last: number, gp: Port): Routed {
+    const pts: FragPoint[] = [{ x: gp.px, y: gp.py }];
+    let id = last; let first = last;
+    while (id >= 0) {
+      const pt = (id - (id % 4)) / 4;
+      pts.push({ x: X[Math.floor(pt / ny)], y: Y[pt % ny] });
+      first = id; id = prev[id];
+    }
+    const sp = starts[startOf[first]].p;
+    pts.push({ x: sp.px, y: sp.py });
+    pts.reverse();
+    usedPorts.set(sp.key, (usedPorts.get(sp.key) ?? 0) + 1);
+    usedPorts.set(gp.key, (usedPorts.get(gp.key) ?? 0) + 1);
+    return { pts, sp, gp };
   }
 }
 
@@ -1041,6 +1105,410 @@ function placeLabels(g: Graph, orient: FragRouteOrientation, placed: Placed, rou
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Labelled routing (P-2026-12-20-1058)
+//
+// Run only when the usual layout breaks a condition: a label over a label, a node or a line, or two arcs sharing a
+// stretch (arcs into one final may share their last segments only). The arcs are routed one by one in `routeOrder`; a
+// label is placed right after its arc, at the first free place beside it, and from then on it is an obstacle of every
+// route that follows, so no later line runs over it and no later label lands on it. A label with no free place beside
+// its route takes a slot: a straight carrier with the label beside it, in the free space cheapest to reach, and the arc
+// is routed source -> carrier -> target; so parallel arcs move apart, or one goes round. Merges count as overlaps but on
+// the last stub. A second pass shares the ports as the usual routing does and keeps each slot.
+
+interface Dims { t: LabelText; W: number; gw: number; ew: number; gh: number; eh: number; H: number }
+/** A carrier from `from` to `to` (the way the arc runs it) and the label beside it. */
+interface Slot { from: FragPoint; to: FragPoint; lines: FragLabelLine[] }
+interface Got { r: Routed; lines: FragLabelLine[] | null; slot: Slot | null }
+interface Pass { routed: Routed[]; labels: Array<FragLabelLine[] | null>; slots: Array<Slot | null>; failed: number }
+/** What is drawn so far: segments, their boxes (min x, max x, min y, max y), the last segment of each arc. */
+interface Drawn { segs: Seg[]; box: number[]; last: Array<Seg | null> }
+
+/** Carriers routed per label with no free place, cheapest first. */
+const SLOT_TRIES = 6;
+/** Steps of the search for a slot: across the carrier, along it. */
+const SLOT_ACROSS = 8;
+const SLOT_ALONG = 16;
+/** Layouts of one assignment in the labelled routing: the gaps sized for the labels, then two refits, more while broken. */
+const FIT_LABELLED = 3;
+
+function dimsOf(t: LabelText | null, measure: (t: string) => number, lh: number): Dims | null {
+  if (!t) return null;
+  const gw = Math.max(0, ...t.guard.map((l) => Math.ceil(measure(l))));
+  const ew = Math.max(0, ...t.effects.map((l) => Math.ceil(measure(l))));
+  return { t, W: Math.max(gw, ew), gw, ew, gh: t.guard.length * lh, eh: t.effects.length * lh, H: (t.guard.length + t.effects.length) * lh };
+}
+
+function linesAt(d: Dims, measure: (t: string) => number, lh: number, gx: number, gy: number, ex: number, ey: number): FragLabelLine[] {
+  return [
+    ...d.t.guard.map((text, k) => ({ text, role: 'guard' as const, x: gx, y: gy + k * lh, w: Math.ceil(measure(text)), h: lh })),
+    ...d.t.effects.map((text, k) => ({ text, role: 'effect' as const, x: ex, y: ey + k * lh, w: Math.ceil(measure(text)), h: lh })),
+  ];
+}
+
+/** The label on a horizontal line at `y`, centred on `mid`: guard over and effects under, or all of it over or under. */
+function onHorizontal(d: Dims, measure: (t: string) => number, lh: number, y: number, mid: number, how: 'split' | 'over' | 'under'): FragLabelLine[] {
+  if (how === 'split') return linesAt(d, measure, lh, Math.round(mid - d.gw / 2), y - LABEL_CLEAR - d.gh, Math.round(mid - d.ew / 2), y + LABEL_CLEAR);
+  const x0 = Math.round(mid - d.W / 2);
+  const y0 = how === 'over' ? y - LABEL_CLEAR - d.H : y + LABEL_CLEAR;
+  return linesAt(d, measure, lh, x0, y0, x0, y0 + d.gh);
+}
+
+/** The label beside a vertical line at `x`, its top at `y0`, on the right or the left. */
+function onVertical(d: Dims, measure: (t: string) => number, lh: number, x: number, y0: number, right: boolean): FragLabelLine[] {
+  const x0 = right ? x + LABEL_CLEAR : x - LABEL_CLEAR - d.W;
+  return linesAt(d, measure, lh, x0, Math.round(y0), x0, Math.round(y0) + d.gh);
+}
+
+/** The places beside a route: the usual ones first (the look), then slid along each segment, then all on one side. */
+function routeCands(d: Dims, pts: readonly FragPoint[], measure: (t: string) => number, lh: number): FragLabelLine[][] {
+  const mine = segmentsOf(pts, 0);
+  const hs = mine.filter((s) => horiz(s)); const vs = mine.filter((s) => !horiz(s));
+  const out: FragLabelLine[][] = [];
+  const slide = (lo: number, hi: number): number[] => {
+    const v = [(lo + hi) / 2];
+    for (let x = lo; x <= hi + EPS; x += SLOT_ACROSS) v.push(x);
+    return v;
+  };
+  for (const s of hs) if (segLen(s) >= d.W + 2 * LABEL_CLEAR) out.push(onHorizontal(d, measure, lh, s.y1, (s.x1 + s.x2) / 2, 'split'));
+  for (const right of [true, false]) for (const s of vs) {
+    const ya = Math.min(s.y1, s.y2); const yb = Math.max(s.y1, s.y2);
+    const ys = [(ya + yb) / 2 - d.H / 2];
+    for (let y = ya + LABEL_CLEAR; y <= yb - LABEL_CLEAR - d.H + EPS; y += SLOT_ACROSS) ys.push(y);
+    for (const y0 of ys) out.push(onVertical(d, measure, lh, s.x1, y0, right));
+  }
+  for (const s of hs) {
+    if (segLen(s) < d.W + 2 * LABEL_CLEAR) continue;
+    const xa = Math.min(s.x1, s.x2); const xb = Math.max(s.x1, s.x2);
+    for (const mid of slide(xa + LABEL_CLEAR + d.W / 2, xb - LABEL_CLEAR - d.W / 2)) {
+      out.push(onHorizontal(d, measure, lh, s.y1, mid, 'over'), onHorizontal(d, measure, lh, s.y1, mid, 'under'));
+    }
+  }
+  return out;
+}
+
+function drawnAdd(dr: Drawn, pts: readonly FragPoint[], a: number): void {
+  const ss = segmentsOf(pts, a);
+  for (const s of ss) { dr.segs.push(s); dr.box.push(Math.min(s.x1, s.x2), Math.max(s.x1, s.x2), Math.min(s.y1, s.y2), Math.max(s.y1, s.y2)); }
+  dr.last[a] = ss.length ? ss[ss.length - 1] : null;
+}
+
+/**
+ * The price of a move in the labelled routing: as the usual one, but arcs into one final or connector share no stretch
+ * other than the stub into it; `own` holds the parts of the arc already fixed (its carrier, its first leg).
+ */
+function strictCost(g: Graph, dr: Drawn, own: readonly Seg[]): (arc: number, s: Line, stub: boolean) => number {
+  return (arc, s, stub) => {
+    let c = 0;
+    const sx1 = Math.min(s.x1, s.x2) - NEAR_DIST - EPS; const sx2 = Math.max(s.x1, s.x2) + NEAR_DIST + EPS;
+    const sy1 = Math.min(s.y1, s.y2) - NEAR_DIST - EPS; const sy2 = Math.max(s.y1, s.y2) + NEAR_DIST + EPS;
+    for (let k = 0; k < dr.segs.length; k++) {
+      if (dr.box[4 * k] > sx2 || dr.box[4 * k + 1] < sx1 || dr.box[4 * k + 2] > sy2 || dr.box[4 * k + 3] < sy1) continue;
+      const r = dr.segs[k];
+      if (crosses(s, r) || endsInside(s, r)) c += CROSS;
+      else if (stub && r.arc !== arc && g.to[r.arc] === g.to[arc] && mergesInto(g.nodes[g.to[arc]].kind) && dr.last[r.arc] === r) continue;
+      else if (parallelShare(s, r, 0) > EPS) c += OVERLAP;
+      else if (r.arc !== arc && parallelShare(s, r, NEAR_DIST) > EPS) c += NEAR;
+    }
+    // The arc beside its own carrier or first leg reads as two arcs on one line: an overlap, not a near run.
+    for (const r of own) {
+      if (crosses(s, r) || endsInside(s, r)) c += CROSS;
+      else if (parallelShare(s, r, NEAR_DIST) > EPS) c += OVERLAP;
+    }
+    return c;
+  };
+}
+
+function labelledPass(g: Graph, placed: Placed, dims: Array<Dims | null>, o: Resolved, pick: Pick,
+  carry: Array<Slot | null> | null, order: readonly number[] = routeOrder(g)): Pass {
+  const { measure, lh, work } = o;
+  const lanes = 2 + g.back.filter((b) => b).length;
+  const fixed: FragBox[] = [...placed.boxes];
+  placed.notes.forEach((x) => { if (x) fixed.push(x); });
+  const taken: FragBox[] = [];
+  const dr: Drawn = { segs: [], box: [], last: g.arcs.map(() => null) };
+  const used = new Map<string, number>();
+  const mids = placed.boxes.flatMap((b, i) => SIDES.map((s) => makePort(i, b, s, 0, placed.stub[s])));
+  const out: Pass = { routed: g.arcs.map(() => ({ pts: [], sp: null, gp: null })), labels: g.arcs.map(() => null), slots: g.arcs.map(() => null), failed: 0 };
+
+  const hits = (ls: readonly FragBox[], own: readonly Seg[]): number => {
+    let n = 0;
+    for (const l of ls) {
+      for (const b of fixed) if (boxesHit(l, b, LABEL_GAP - 1)) n++;
+      for (const b of taken) if (boxesHit(l, b, LABEL_GAP - 1)) n++;
+      for (const s of dr.segs) if (segHitsBox(s, l, LABEL_GAP - 1)) n++;
+      for (const s of own) if (segHitsBox(s, l, LABEL_GAP - 1)) n++;
+    }
+    return n;
+  };
+
+  for (const a of order) {
+    const d = dims[a];
+    const { starts, goals } = pick(a, used);
+    const ports = [...mids, ...starts.map((x) => x.p), ...goals.map((x) => x.p)];
+    let got: Got | null = null;
+    let plain: Routed | null = null;
+    if (d && carry && carry[a]) got = viaSlot(a, carry[a]!, starts, goals, ports);
+    if (!got) {
+      const grid = makeGrid(placed, ports, lanes, taken);
+      const r = astarOn(grid, a, starts.filter((s) => grid.portFree(s.p)), goals.filter((s) => grid.portFree(s.p)), strictCost(g, dr, []), work, new Map());
+      if (r) {
+        r.pts = simplify(r.pts);
+        plain = r;
+        const own = segmentsOf(r.pts, a);
+        const lines = d ? routeCands(d, r.pts, measure, lh).find((c) => hits(c, own) === 0) ?? null : null;
+        if (!d || lines) got = { r, lines, slot: null };
+      }
+      if (!got && d && work.left > 0) got = slotSearch(a, d, starts, goals, ports);
+    }
+    if (!got) {
+      // No free place: the route and its least bad label, reported by the quality.
+      let r = plain;
+      if (!r) {
+        const b1 = placed.boxes[g.from[a]]; const b2 = placed.boxes[g.to[a]];
+        const p1 = { x: b1.x + b1.w / 2, y: b1.y + b1.h }; const p2 = { x: b2.x + b2.w / 2, y: b2.y };
+        r = { pts: simplify([p1, { x: p1.x, y: (p1.y + p2.y) / 2 }, { x: p2.x, y: (p1.y + p2.y) / 2 }, p2]), sp: null, gp: null };
+      }
+      let lines: FragLabelLine[] | null = null;
+      if (d) {
+        const own = segmentsOf(r.pts, a);
+        let least = Infinity;
+        for (const c of routeCands(d, r.pts, measure, lh)) { const h = hits(c, own); if (h < least) { least = h; lines = c; } }
+        if (!lines) lines = onHorizontal(d, measure, lh, r.pts[0].y, r.pts[0].x, 'over');
+        out.failed++;
+      }
+      got = { r, lines, slot: null };
+    }
+    out.routed[a] = got.r;
+    out.labels[a] = got.lines;
+    out.slots[a] = got.slot;
+    if (got.r.sp) used.set(got.r.sp.key, (used.get(got.r.sp.key) ?? 0) + 1);
+    if (got.r.gp) used.set(got.r.gp.key, (used.get(got.r.gp.key) ?? 0) + 1);
+    drawnAdd(dr, got.r.pts, a);
+    if (got.lines) taken.push(...got.lines);
+  }
+  return out;
+
+  /** The arc routed through `slot`: source -> carrier, carrier -> target; null when either leg or the label fails. */
+  function viaSlot(a: number, slot: Slot, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>, ports: Port[]): Got | null {
+    const dx = Math.sign(slot.to.x - slot.from.x); const dy = Math.sign(slot.to.y - slot.from.y);
+    const dir = (dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3) as Dir;
+    const pin: Port = { node: -1, side: SIDES[(dir + 2) % 4], px: slot.from.x, py: slot.from.y, ax: slot.from.x, ay: slot.from.y, key: 'slot:in' };
+    const pout: Port = { node: -1, side: SIDES[dir], px: slot.to.x, py: slot.to.y, ax: slot.to.x, ay: slot.to.y, key: 'slot:out' };
+    const own: Seg[] = [{ x1: slot.from.x, y1: slot.from.y, x2: slot.to.x, y2: slot.to.y, arc: a }];
+    if (hits(slot.lines, own) > 0) return null;
+    const grid = makeGrid(placed, [...ports, pin, pout], lanes, [...taken, ...slot.lines]);
+    if (!grid.portFree(pin) || !grid.portFree(pout)) return null;
+    const leg1 = astarOn(grid, a, starts.filter((s) => grid.portFree(s.p)), [{ p: pin, cost: 0 }], strictCost(g, dr, own), work, new Map());
+    if (!leg1) return null;
+    own.push(...segmentsOf(simplify(leg1.pts), a));
+    const leg2 = astarOn(grid, a, [{ p: pout, cost: 0 }], goals.filter((s) => grid.portFree(s.p)), strictCost(g, dr, own), work, new Map());
+    if (!leg2) return null;
+    const pts = simplify([...leg1.pts, ...leg2.pts]);
+    const mine = segmentsOf(pts, a);
+    if (hits(slot.lines, mine) > 0) return null;
+    // A route that runs back over itself, or a hairpin beside itself, reads as two lines: the next slot.
+    for (let i = 0; i < mine.length; i++) for (let j = i + 2; j < mine.length; j++) if (parallelShare(mine[i], mine[j], NEAR_DIST) > EPS) return null;
+    return { r: { pts, sp: leg1.sp, gp: leg2.gp }, lines: slot.lines, slot };
+  }
+
+  /**
+   * A slot for the label of `a`: carriers along both axes, the label over, under or split on a horizontal one, beside a
+   * vertical one, in the free space round everything drawn; the cheapest to reach first, a card wider than `maxWidth`
+   * last, the usual look before the label all on one side.
+   */
+  function slotSearch(a: number, d: Dims, starts: Array<{ p: Port; cost: number }>, goals: Array<{ p: Port; cost: number }>, ports: Port[]): Got | null {
+    const sb = placed.boxes[g.from[a]]; const tb = placed.boxes[g.to[a]];
+    const S = { x: sb.x + sb.w / 2, y: sb.y + sb.h / 2 }; const T = { x: tb.x + tb.w / 2, y: tb.y + tb.h / 2 };
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    for (const b of [...fixed, ...taken]) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+    for (const s of dr.segs) { x0 = Math.min(x0, s.x1, s.x2); x1 = Math.max(x1, s.x1, s.x2); y0 = Math.min(y0, s.y1, s.y2); y1 = Math.max(y1, s.y1, s.y2); }
+    const m = Math.max(d.W, d.H) + 2 * APPROACH + 2 * LABEL_CLEAR;
+    const man = (px: number, py: number, qx: number, qy: number) => Math.abs(px - qx) + Math.abs(py - qy);
+    const LH = d.W + 2 * LABEL_CLEAR;
+    const LV = d.H + 2 * LABEL_CLEAR;
+    // A candidate is six numbers (carrier from, carrier to, kind of label place, estimate); its lines are built only
+    // when it is tried. Kinds: 0 split, 1 over, 2 under (horizontal carrier), 3 right, 4 left (vertical carrier).
+    const cand: number[] = [];
+    const LOOK = [0, 24, 24, 0, 0];
+    const add = (px: number, py: number, qx: number, qy: number, kind: number) => {
+      const swap = man(S.x, S.y, px, py) + man(qx, qy, T.x, T.y) > man(S.x, S.y, qx, qy) + man(px, py, T.x, T.y);
+      const fx = swap ? qx : px; const fy = swap ? qy : py; const tx = swap ? px : qx; const ty = swap ? py : qy;
+      let nx0 = Math.min(x0, px, qx); let nx1 = Math.max(x1, px, qx); let ny0 = Math.min(y0, py, qy); let ny1 = Math.max(y1, py, qy);
+      const box = (bx: number, bw: number, by: number, bh: number) => {
+        nx0 = Math.min(nx0, bx); nx1 = Math.max(nx1, bx + bw); ny0 = Math.min(ny0, by); ny1 = Math.max(ny1, by + bh);
+      };
+      if (kind === 0) {
+        const mid = px + LH / 2;
+        if (d.t.guard.length) box(Math.round(mid - d.gw / 2), d.gw, py - LABEL_CLEAR - d.gh, d.gh);
+        if (d.t.effects.length) box(Math.round(mid - d.ew / 2), d.ew, py + LABEL_CLEAR, d.eh);
+      } else if (kind < 3) {
+        box(Math.round(px + LH / 2 - d.W / 2), d.W, kind === 1 ? py - LABEL_CLEAR - d.H : py + LABEL_CLEAR, d.H);
+      } else {
+        box(kind === 3 ? px + LABEL_CLEAR : px - LABEL_CLEAR - d.W, d.W, Math.round(py + LABEL_CLEAR), d.H);
+      }
+      const grow = (x0 - nx0) + (nx1 - x1) + (y0 - ny0) + (ny1 - y1);
+      const wide = nx1 - nx0 + 2 * PAD > o.maxWidth && nx1 - nx0 > x1 - x0 ? 100_000 : 0;
+      cand.push(fx, fy, tx, ty, kind, man(S.x, S.y, fx, fy) + man(fx, fy, tx, ty) + man(tx, ty, T.x, T.y) + 2 * grow + wide + LOOK[kind]);
+    };
+    const linesOf = (k: number): FragLabelLine[] => {
+      const kind = cand[k + 4];
+      const px = Math.min(cand[k], cand[k + 2]); const py = Math.min(cand[k + 1], cand[k + 3]);
+      if (kind < 3) return onHorizontal(d, measure, lh, py, px + LH / 2, kind === 0 ? 'split' : kind === 1 ? 'over' : 'under');
+      return onVertical(d, measure, lh, px, py + LABEL_CLEAR, kind === 3);
+    };
+    const steps = (lo: number, hi: number, step: number, extra: number[]): number[] => {
+      const v = [...extra];
+      for (let x = Math.floor(lo / step) * step; x <= hi; x += step) v.push(x);
+      return v;
+    };
+    // Horizontal carriers.
+    const ysH = steps(y0 - m, y1 + m, SLOT_ACROSS, []);
+    for (const mid of steps(Math.min(S.x, T.x) - LH, Math.max(S.x, T.x) + LH, SLOT_ALONG, [(S.x + T.x) / 2])) {
+      const px = Math.round(mid - LH / 2);
+      for (const y of ysH) for (let kind = 0; kind < 3; kind++) add(px, y, px + LH, y, kind);
+    }
+    // Vertical carriers.
+    const xsV = steps(x0 - m, x1 + m, SLOT_ACROSS, []);
+    for (const mid of steps(Math.min(S.y, T.y) - LV, Math.max(S.y, T.y) + LV, SLOT_ALONG, [(S.y + T.y) / 2])) {
+      const py = Math.round(mid - LV / 2);
+      for (const x of xsV) { add(x, py, x, py + LV, 3); add(x, py, x, py + LV, 4); }
+    }
+    // Cheapest first, ties in the order of generation: a heap, as only the first few are ever tried.
+    const n = cand.length / 6;
+    const heap = new Uint32Array(n);
+    for (let i = 0; i < n; i++) heap[i] = i;
+    const less = (i: number, j: number) => cand[6 * i + 5] < cand[6 * j + 5] || (cand[6 * i + 5] === cand[6 * j + 5] && i < j);
+    let size = n;
+    const down = (from: number) => {
+      let at = from;
+      for (;;) {
+        const l = 2 * at + 1; const r = l + 1; let s = at;
+        if (l < size && less(heap[l], heap[s])) s = l;
+        if (r < size && less(heap[r], heap[s])) s = r;
+        if (s === at) return;
+        const t = heap[at]; heap[at] = heap[s]; heap[s] = t; at = s;
+      }
+    };
+    for (let i = (size >> 1) - 1; i >= 0; i--) down(i);
+    const avoid: FragBox[] = [...placed.notes.filter((x): x is FragBox & { text: string } => x !== null), ...taken];
+    let tries = 0;
+    while (size > 0) {
+      if (tries >= SLOT_TRIES || work.left <= 0) break;
+      const k = 6 * heap[0];
+      heap[0] = heap[--size]; down(0);
+      work.left--;
+      const carrier = { x1: cand[k], y1: cand[k + 1], x2: cand[k + 2], y2: cand[k + 3] };
+      if (placed.boxes.some((b) => segHitsBox(carrier, b, CLEAR))) continue;
+      if (avoid.some((b) => segHitsBox(carrier, b, LABEL_GAP))) continue;
+      if (dr.segs.some((s) => parallelShare(carrier, s, NEAR_DIST) > EPS)) continue;
+      const lines = linesOf(k);
+      if (hits(lines, []) > 0) continue;
+      tries++;
+      const got = viaSlot(a, { from: { x: carrier.x1, y: carrier.y1 }, to: { x: carrier.x2, y: carrier.y2 }, lines }, starts, goals, ports);
+      if (got) return got;
+    }
+    return null;
+  }
+}
+
+/** Label failures, shared stretches, crossings and overlaps, bends of a pass. */
+function passKey(g: Graph, p: Pass): number[] {
+  const routes = p.routed.map((r) => r.pts);
+  const shared = sharedOf(routes, g.to.map(String), (id) => mergesInto(g.nodes[Number(id)].kind));
+  const c = conflicts(g, p.routed);
+  return [p.failed, shared, c[0], c[1]];
+}
+
+function layoutLabelled(g: Graph, orient: FragRouteOrientation, sides: number[], gaps: Gaps, o: Resolved, dims: Array<Dims | null>): Once {
+  const placed = place(g, orient, sides, gaps, o.measure, o.lh);
+  const cost = (p: Port, role: 'out' | 'in' | 'back', finalT: boolean, used: Map<string, number>) =>
+    sideCosts(orient, role, finalT)[p.side] + (used.get(p.key) ?? 0) * PORT_REUSE + APPROACH;
+  const mids = placed.boxes.map((b, i) => SIDES.map((s) => makePort(i, b, s, 0, placed.stub[s])));
+  const pick1: Pick = (a, used) => {
+    const s = g.from[a]; const t = g.to[a]; const back = g.back[a];
+    return {
+      starts: mids[s].map((p) => ({ p, cost: cost(p, back ? 'back' : 'out', false, used) })),
+      goals: mids[t].map((p) => ({ p, cost: cost(p, back ? 'back' : 'in', g.nodes[t].kind === 'final', used) })),
+    };
+  };
+  const twice = (order: readonly number[]): Pass => {
+    const p1 = labelledPass(g, placed, dims, o, pick1, null, order);
+    if (o.work.left <= 0) return p1;
+    const fixed = sharePorts(g, placed, p1.routed, 0);
+    const pick2: Pick = (a, used) => {
+      const f = fixed[a];
+      return f ? { starts: [{ p: f.sp, cost: APPROACH }], goals: [{ p: f.gp, cost: APPROACH }] } : pick1(a, used);
+    };
+    const p2 = labelledPass(g, placed, dims, o, pick2, p1.slots, order);
+    return lexLess(passKey(g, p1), passKey(g, p2)) ? p1 : p2;
+  };
+  const first = routeOrder(g);
+  let best = twice(first);
+  // Rip up: two arcs left on one line, the one routed later goes first, once.
+  const pairs: Array<[number, number]> = [];
+  sharedOf(best.routed.map((r) => r.pts), g.to.map(String), (id) => mergesInto(g.nodes[Number(id)].kind), pairs);
+  if (pairs.length && o.work.left > 0) {
+    const at = new Map(first.map((a, k) => [a, k] as const));
+    const late = new Set(pairs.map(([a, b]) => (at.get(a)! > at.get(b)! ? a : b)));
+    const again = twice([...first.filter((a) => late.has(a)), ...first.filter((a) => !late.has(a))]);
+    if (lexLess(passKey(g, again), passKey(g, best))) best = again;
+  }
+  return assemble(g, orient, placed, best.routed.map((r) => r.pts), best.labels, best.failed, new Map(), gaps);
+}
+
+/** The two conditions of a card: label collisions of any kind, and stretches two arcs share. */
+function broken(q: FragRouteQuality): number {
+  return q.labelsOnLines + q.labelsOnNodes + q.labelsOnLabels + (q.sharedLines ?? 0);
+}
+
+/** The order of the labelled layouts: the conditions, then as `score`. */
+function rescueKey(r: FragRouteResult, maxWidth: number): number[] {
+  return [broken(opsemFragRouteQuality(r)), ...score(r, maxWidth)];
+}
+
+/** One assignment of sides, labelled: the rank gaps first sized for the labels of the arcs across them, then fitted. */
+function fitLabelled(g: Graph, orient: FragRouteOrientation, sides: number[], o: Resolved, dims: Array<Dims | null>): FragRouteResult {
+  const vertical = orient === 'vertical';
+  const ranks = g.nodes.length ? Math.max(...g.rank) + 1 : 0;
+  const need = new Array<number>(Math.max(0, ranks - 1)).fill(RANK_GAP);
+  g.arcs.forEach((_, a) => {
+    const d = dims[a];
+    if (!d) return;
+    const r1 = Math.min(g.rank[g.from[a]], g.rank[g.to[a]]); const r2 = Math.max(g.rank[g.from[a]], g.rank[g.to[a]]);
+    for (let r = r1; r < r2; r++) need[r] = Math.max(need[r], RANK_GAP + (vertical ? d.H : d.W) + 2 * LABEL_CLEAR);
+  });
+  let gaps: Gaps = { rank: need, col: new Map(), side: 0 };
+  let cur = layoutLabelled(g, orient, sides, gaps, o, dims);
+  let best = cur.result; let bestKey = rescueKey(best, o.maxWidth);
+  for (let k = 1; k <= FIT_STEPS + GROW_STEPS && o.work.left > 0; k++) {
+    if (k >= FIT_LABELLED && bestKey[0] === 0) break; // more layouts only while the conditions are broken
+    // A label with no place: every gap grows; else the rank gaps go to what the labels need.
+    const next: Gaps = cur.failed
+      ? { rank: gaps.rank.map((v) => v + 16 * k), col: gaps.col, side: gaps.side + 16 }
+      : { rank: cur.next.rank, col: gaps.col, side: gaps.side };
+    if (sameGaps(next, gaps)) break;
+    gaps = next;
+    cur = layoutLabelled(g, orient, sides, gaps, o, dims);
+    const key = rescueKey(cur.result, o.maxWidth);
+    if (lexLess(key, bestKey)) { best = cur.result; bestKey = key; }
+  }
+  return best;
+}
+
+function bestOfLabelled(g: Graph, orient: FragRouteOrientation, o: Resolved, dims: Array<Dims | null>): FragRouteResult {
+  let best: { r: FragRouteResult; k: number[] } | null = null;
+  o.work.left = o.budget;
+  for (const sides of assignmentsOf(g)) {
+    if (best && o.work.left <= 0) break;
+    const r = fitLabelled(g, orient, sides, o, dims);
+    const k = rescueKey(r, o.maxWidth);
+    if (!best || lexLess(k, best.k)) best = { r, k };
+    if (best.k[0] === 0 && best.k.slice(1, 5).every((x) => x === 0)) break;
+  }
+  return best!.r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Assembly
 
 interface Resolved { measure: (t: string) => number; lh: number; maxLabelWidth: number; maxWidth: number; budget: number; work: Work }
@@ -1062,6 +1530,12 @@ function layoutOnce(g: Graph, orient: FragRouteOrientation, sides: number[], gap
   const placed = place(g, orient, sides, gaps, o.measure, o.lh);
   const routes = route(g, orient, placed, o.work);
   const { labels, failed, colNeed } = placeLabels(g, orient, placed, routes, texts, o.measure, o.lh, gaps);
+  return assemble(g, orient, placed, routes, labels, failed, colNeed, gaps);
+}
+
+/** The result of a layout: moved to the card's margin, with the gaps its labels need. */
+function assemble(g: Graph, orient: FragRouteOrientation, placed: Placed, routes: FragPoint[][], labels: Array<FragLabelLine[] | null>,
+  failed: number, colNeed: Map<number, number>, gaps: Gaps): Once {
   const vertical = orient === 'vertical';
 
   // The gaps the labels need: a rank gap RANK_GAP plus the extent along the flow of the largest label inside it.
@@ -1171,7 +1645,8 @@ function placedCols(g: Graph, sides: number[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
-function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Array<LabelText | null>): FragRouteResult {
+/** The assignments of sides to the off-axis components: every one up to 2^4, else three fixed ones. */
+function assignmentsOf(g: Graph): number[][] {
   const k = g.compCount;
   const assignments: number[][] = [];
   if (k <= 4) {
@@ -1181,6 +1656,11 @@ function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Arra
     assignments.push(Array.from({ length: k }, () => 1));
     assignments.push(Array.from({ length: k }, () => -1));
   }
+  return assignments;
+}
+
+function bestOf(g: Graph, orient: FragRouteOrientation, o: Resolved, texts: Array<LabelText | null>): FragRouteResult {
+  const assignments = assignmentsOf(g);
   let best: { r: FragRouteResult; s: number[] } | null = null;
   o.work.left = o.budget;
   for (const sides of assignments) {
@@ -1207,11 +1687,25 @@ export function opsemFragRoute(input: FragRouteInput, options: FragRouteOptions 
   const texts = g.arcs.map((a) => labelText(a, o.maxLabelWidth, o.measure));
   const want = options.orientation ?? 'auto';
   const v = want === 'horizontal' ? null : bestOf(g, 'vertical', o, texts);
-  if (v && want === 'auto' && defects(v).every((d) => d === 0) && v.width <= o.maxWidth) return v; // the rule cannot turn it
+  const clean = (r: FragRouteResult) => broken(opsemFragRouteQuality(r)) === 0;
+  if (v && want === 'auto' && defects(v).every((d) => d === 0) && v.width <= o.maxWidth && clean(v)) return v; // the rule cannot turn it
   const h = want === 'vertical' ? null : bestOf(g, 'horizontal', o, texts);
-  if (!h) return v!;
-  if (!v) return h;
-  return opsemFragPreferHorizontal(v, h, o.maxWidth) ? h : v;
+  const chosen = !h ? v! : !v ? h : opsemFragPreferHorizontal(v, h, o.maxWidth) ? h : v;
+  if (clean(chosen)) return chosen;
+  // P-2026-12-20-1058: a label over anything or a shared line is a condition, not a weight. The labelled routing makes
+  // room in both orientations; a card that keeps both conditions always wins over one that breaks one.
+  const dims = texts.map((t) => dimsOf(t, o.measure, o.lh));
+  let best = chosen; let key = rescueKey(chosen, o.maxWidth);
+  const others: FragRouteResult[] = [v, h].filter((r): r is FragRouteResult => r !== null && r !== chosen);
+  for (const orient of ['vertical', 'horizontal'] as const) {
+    if (want !== 'auto' && want !== orient) continue;
+    const r = bestOfLabelled(g, orient, o, dims);
+    others.push(r);
+    // A clean top-to-bottom card with no defect within the width: the orientation rule would not turn it.
+    if (orient === 'vertical' && want === 'auto' && clean(r) && defects(r).every((x) => x === 0) && r.width <= o.maxWidth) break;
+  }
+  for (const r of others) { const k = rescueKey(r, o.maxWidth); if (lexLess(k, key)) { best = r; key = k; } }
+  return best;
 }
 
 /**
@@ -1306,6 +1800,26 @@ function astray(r: FragRouteResult): number {
   return n;
 }
 
+/**
+ * Pairs of collinear segments of different arcs sharing a stretch. Two arcs into one final or connector may share their
+ * last segments only (they meet at its port); any other shared stretch, merges included, counts (P-2026-12-20-1058).
+ */
+function sharedOf(routes: ReadonlyArray<readonly FragPoint[]>, to: readonly string[], merges: (id: string) => boolean,
+  pairs?: Array<[number, number]>): number {
+  const per = routes.map((p, i) => segmentsOf(p, i));
+  const segs = per.flat();
+  const last = per.map((s) => s[s.length - 1]);
+  let n = 0;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i]; const b = segs[j];
+    if (a.arc === b.arc || parallelShare(a, b, 0) <= EPS) continue;
+    if (to[a.arc] === to[b.arc] && merges(to[a.arc]) && last[a.arc] === a && last[b.arc] === b) continue;
+    n++;
+    if (pairs) pairs.push([a.arc, b.arc]);
+  }
+  return n;
+}
+
 export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   const segs = r.arcs.flatMap((a, i) => segmentsOf(a.points, i));
   const kind = new Map(r.nodes.map((n) => [n.id, n.kind] as const));
@@ -1318,6 +1832,7 @@ export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
     else if (segs[i].arc !== segs[j].arc && !(ai.to === aj.to && mergesInto(kind.get(ai.to) ?? 'action'))
       && parallelShare(segs[i], segs[j], 0) > EPS) overlaps++;
   }
+  const sharedLines = sharedOf(r.arcs.map((a) => a.points), r.arcs.map((a) => a.to), (id) => mergesInto(kind.get(id) ?? 'action'));
   let bends = 0; let maxBends = 0;
   for (const a of r.arcs) { const b = Math.max(0, a.points.length - 2); bends += b; maxBends = Math.max(maxBends, b); }
   let linesThroughNodes = 0;
@@ -1337,7 +1852,7 @@ export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   for (let i = 0; i < r.nodes.length; i++) for (let j = i + 1; j < r.nodes.length; j++) if (boxesHit(r.nodes[i], r.nodes[j])) nodeOverlaps++;
   return {
     crossings, overlaps, bends, maxBends, linesThroughNodes, labelsOnLines, labelsOnNodes, labelsOnLabels, nodeOverlaps,
-    portsOffCentre: portsOff(r), rankGapExcess: gapExcess(r), labelsAstray: astray(r),
+    portsOffCentre: portsOff(r), rankGapExcess: gapExcess(r), labelsAstray: astray(r), sharedLines,
     orthogonal, width: r.width, height: r.height,
   };
 }
