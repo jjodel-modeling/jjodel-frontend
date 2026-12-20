@@ -68,22 +68,19 @@ describe('sharedLines', () => {
     });
 });
 
-describe('200 generated hard cards (seed 1058)', () => {
-    const cards = hardCards(200, 1058);
+/** The first 40 of the 200 in the suite; all 200 with FRAG_HARD_ALL=1 (about 35 s). Times: the .perf.test.ts twin. */
+const HARD = process.env.FRAG_HARD_ALL ? 200 : 40;
 
-    it('no label over a label, a node or a line, no shared line, under 300 ms each', () => {
+describe(`${HARD} generated hard cards (seed 1058)`, () => {
+    const cards = hardCards(HARD, 1058);
+
+    it('no label over a label, a node or a line, no shared line', () => {
         const bad: string[] = [];
-        let slowest = 0; let slowName = '';
         for (const c of cards) {
-            const t0 = performance.now();
-            const r = opsemFragRoute(c, { measure: labelMeasure });
-            const ms = performance.now() - t0;
-            if (ms > slowest) { slowest = ms; slowName = c.name; }
-            const b = broken(r);
+            const b = broken(opsemFragRoute(c, { measure: labelMeasure }));
             if (b.labels || b.shared) bad.push(`${c.name}: labels ${b.labels}, shared ${b.shared}`);
         }
         expect(bad).toEqual([]);
-        expect(slowest, slowName).toBeLessThan(300);
     }, 300_000);
 });
 
