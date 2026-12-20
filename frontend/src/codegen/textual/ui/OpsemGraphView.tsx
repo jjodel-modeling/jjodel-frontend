@@ -76,23 +76,29 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
 function measureLines(lines: readonly LabelLine[]): number[] {
     if (typeof document === 'undefined' || !document.body || lines.length === 0) return lines.map(l => l.text.length * CHAR_W);
     // P-2026-12-20-0055: each text is measured once per font class; the DOM is touched only for the texts not yet known.
-    const keys = lines.map(measureKey);
-    const missing = lines.filter((_, i) => !measured.has(keys[i]));
+    const missing = lines.filter(l => !measuredOf(l).has(l.text));
     if (missing.length > 0) {
         const widths = measureInDom(missing);
-        missing.forEach((l, i) => measured.set(measureKey(l), widths[i]));
+        missing.forEach((l, i) => measuredOf(l).set(l.text, widths[i]));
         if (document.fonts && document.fonts.status !== 'loaded') measuredLoading = true;
     }
-    return keys.map(k => measured.get(k) as number);
+    return lines.map(l => measuredOf(l).get(l.text) as number);
 }
 
-/** P-2026-12-20-0055: the widths measured, by font class and text; emptied only when the fonts finish loading after a measure. */
-const measured = new Map<string, number>();
+/**
+ * P-2026-12-20-0055: the widths measured, by text, one map per font class (the label, its italic write); emptied only
+ * when the fonts finish loading after a measure.
+ */
+const measuredRead = new Map<string, number>();
+const measuredWrite = new Map<string, number>();
+const measuredOf = (l: LabelLine): Map<string, number> => (l.write ? measuredWrite : measuredRead);
 /** Whether a width was measured while the fonts were still loading (its value may be the fallback font's). */
 let measuredLoading = false;
-/** The generation of `measured`: one more at every emptying, the key of the layouts made on its widths. */
+/** The generation of the widths: one more at every emptying, the key of the layouts made on them. */
 let measureGen = 0;
-const measureKey = (l: LabelLine): string => `${l.write ? 'w' : 'r'}\u0000${l.text}`;
+
+/** The width of one text in the label's font: the router asks it for every candidate place, so a known text costs a lookup. */
+const measureText = (t: string): number => measuredRead.get(t) ?? measureLines([{ text: t, write: false }])[0];
 
 /**
  * P-2026-12-20-0055: the generation the layouts of a view key on. When the fonts finish loading and a width was taken
@@ -105,7 +111,8 @@ function useMeasureGen(): number {
         let live = true;
         document.fonts?.ready.then(() => {
             if (measuredLoading) {
-                measured.clear();
+                measuredRead.clear();
+                measuredWrite.clear();
                 measuredLoading = false;
                 measureGen += 1;
             }
@@ -116,14 +123,24 @@ function useMeasureGen(): number {
     return gen;
 }
 
+/**
+ * P-2026-12-20-0055: the hidden SVG the widths are taken in, kept in the body between measures: appending a fresh one
+ * to the body at every measure restyled the whole document each time.
+ */
+let measureSvg: SVGSVGElement | null = null;
+
 function measureInDom(lines: readonly LabelLine[]): number[] {
     const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'opsem-graph__svg');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.style.position = 'absolute';
-    svg.style.left = '-10000px';
-    svg.style.visibility = 'hidden';
+    if (!measureSvg || !measureSvg.isConnected) {
+        measureSvg = document.createElementNS(NS, 'svg');
+        measureSvg.setAttribute('class', 'opsem-graph__svg');
+        measureSvg.setAttribute('aria-hidden', 'true');
+        measureSvg.style.position = 'absolute';
+        measureSvg.style.left = '-10000px';
+        measureSvg.style.visibility = 'hidden';
+        document.body.appendChild(measureSvg);
+    }
+    const svg = measureSvg;
     const texts = lines.map(l => {
         const t = document.createElementNS(NS, 'text');
         t.setAttribute('class', 'opsem-graph__label');
@@ -134,9 +151,8 @@ function measureInDom(lines: readonly LabelLine[]): number[] {
         svg.appendChild(t);
         return t;
     });
-    document.body.appendChild(svg);
     const widths = texts.map((t, i) => (typeof t.getComputedTextLength === 'function' ? t.getComputedTextLength() : 0) || lines[i].text.length * CHAR_W);
-    svg.remove();
+    texts.forEach(t => t.remove());
     return widths;
 }
 
@@ -500,7 +516,7 @@ const fragLaidCache = new WeakMap<OpsemFragment, { readonly o: FragLaidOptions; 
 const sameLaidOptions = (a: FragLaidOptions, b: FragLaidOptions): boolean =>
     a.fontsLoaded === b.fontsLoaded && a.mm === b.mm && a.text === b.text && a.normalExit === b.normalExit;
 
-const fragNodeWidth = (t: string): number => Math.max(96, Math.ceil(measureLines([{ text: t, write: false }])[0]) + 32);
+const fragNodeWidth = (t: string): number => Math.max(96, Math.ceil(measureText(t)) + 32);
 
 function fragEntry(f: OpsemFragment, o: FragLaidOptions): { readonly o: FragLaidOptions; d: FragDrawing; laid?: FragLaid } {
     const known = fragLaidCache.get(f);
@@ -518,7 +534,7 @@ function fragLaidOf(f: OpsemFragment, o: FragLaidOptions): FragLaid {
     const entry = fragEntry(f, o);
     if (!entry.laid) {
         const d = entry.d;
-        const r = opsemFragDrawRoute(d, { measure: t => measureLines([{ text: t, write: false }])[0] });
+        const r = opsemFragDrawRoute(d, { measure: measureText });
         entry.laid = { d, r, byId: new Map(d.nodes.map(n => [n.id, n] as const)), arcOf: new Map(d.arcs.map(a => [a.id, a] as const)) };
     }
     return entry.laid;
