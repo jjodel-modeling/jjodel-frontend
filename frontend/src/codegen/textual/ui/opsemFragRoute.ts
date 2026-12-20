@@ -147,6 +147,11 @@ export interface FragRouteQuality {
   readonly rankGapExcess: number;
   /** Labels off their place: centred on a horizontal segment of their arc, guard over and effects under, or beside a vertical one; LABEL_CLEAR px clear. */
   readonly labelsAstray: number;
+  /**
+   * Pairs of collinear segments of different arcs sharing a stretch, merges included: two arcs into one final or
+   * connector may share only their last segments (P-2026-12-20-1058). A condition, as the label collisions are.
+   */
+  readonly sharedLines?: number;
   /** Every segment horizontal or vertical. */
   readonly orthogonal: boolean;
   readonly width: number;
@@ -1306,6 +1311,24 @@ function astray(r: FragRouteResult): number {
   return n;
 }
 
+/**
+ * Pairs of collinear segments of different arcs sharing a stretch. Two arcs into one final or connector may share their
+ * last segments only (they meet at its port); any other shared stretch, merges included, counts (P-2026-12-20-1058).
+ */
+function sharedOf(routes: ReadonlyArray<readonly FragPoint[]>, to: readonly string[], merges: (id: string) => boolean): number {
+  const per = routes.map((p, i) => segmentsOf(p, i));
+  const segs = per.flat();
+  const last = per.map((s) => s[s.length - 1]);
+  let n = 0;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i]; const b = segs[j];
+    if (a.arc === b.arc || parallelShare(a, b, 0) <= EPS) continue;
+    if (to[a.arc] === to[b.arc] && merges(to[a.arc]) && last[a.arc] === a && last[b.arc] === b) continue;
+    n++;
+  }
+  return n;
+}
+
 export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   const segs = r.arcs.flatMap((a, i) => segmentsOf(a.points, i));
   const kind = new Map(r.nodes.map((n) => [n.id, n.kind] as const));
@@ -1318,6 +1341,7 @@ export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
     else if (segs[i].arc !== segs[j].arc && !(ai.to === aj.to && mergesInto(kind.get(ai.to) ?? 'action'))
       && parallelShare(segs[i], segs[j], 0) > EPS) overlaps++;
   }
+  const sharedLines = sharedOf(r.arcs.map((a) => a.points), r.arcs.map((a) => a.to), (id) => mergesInto(kind.get(id) ?? 'action'));
   let bends = 0; let maxBends = 0;
   for (const a of r.arcs) { const b = Math.max(0, a.points.length - 2); bends += b; maxBends = Math.max(maxBends, b); }
   let linesThroughNodes = 0;
@@ -1337,7 +1361,7 @@ export function opsemFragRouteQuality(r: FragRouteResult): FragRouteQuality {
   for (let i = 0; i < r.nodes.length; i++) for (let j = i + 1; j < r.nodes.length; j++) if (boxesHit(r.nodes[i], r.nodes[j])) nodeOverlaps++;
   return {
     crossings, overlaps, bends, maxBends, linesThroughNodes, labelsOnLines, labelsOnNodes, labelsOnLabels, nodeOverlaps,
-    portsOffCentre: portsOff(r), rankGapExcess: gapExcess(r), labelsAstray: astray(r),
+    portsOffCentre: portsOff(r), rankGapExcess: gapExcess(r), labelsAstray: astray(r), sharedLines,
     orthogonal, width: r.width, height: r.height,
   };
 }
