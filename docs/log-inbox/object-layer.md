@@ -1292,3 +1292,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — chat, unattended: four run crops read by the chat against run.html; cascade, lowerBound, opsemFragDraw and dcnToEsm rerun alone at low load, 75 of 75 green
 **Notes**: Rollback tag `pre-jjsem-fragment-run` on `6981b2fca` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-19-1547/result.json`.
 **Prompt document name**: 2026-12-19 15:47
+
+## 2026-12-20 — perf: JjSem Fragments view opens in seconds (P-2026-12-20-0055)
+**Prompt**: `claude_2026-12-20_0055_prompt_jjsem_fragments_open_slow.md`: each label text measured once, one layout when the fonts are ready, the fragments and their routes kept while the text and the metamodel keep their content; a timing check in the drawing probe. Unattended, one session.
+**Files touched**: `db3a6a1ed`, `2a3e51405`, `bf5475146`: `frontend/src/codegen/textual/ui/OpsemGraphView.tsx`; `229d6b30d`, `152e5303e`, `9209b2176`: `frontend/scripts/probe/jjsem-fragment-drawing-probe.ts`; docs commit: `docs/decisions.md` (R-OPS-101), the prompt's Status; this inbox.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates: `src/codegen/textual` + `src/model/opsem` 82 files, 2491 passed, 5 failed (the known `requiredRepeats`); typecheck exit 0; typecheck:scripts exit 0; build exit 0; check:scripts exit 0. Drawing probe and run probe ALL GREEN on port 3772, 0 page errors.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — drawing probe ALL GREEN (timing, a class renamed and back, edits and Undo); crops: if, rules, rules_if byte-identical, pascal0 and tiny4 the same drawing 2 px shorter at the view edge, for_connector antialiasing; read by the agent
+**Notes**: Pascal-0 first 8.0 s to 0.58 s (long tasks 355 ms, longest 296), again 18.4 s to 66 ms, store change 8.5 s to none, tiny4 rules 54 s to 1.5 s. Content key: text + JSON of the metamodel. The Model view takes the same font generation (needed for the flush). Router and draw untouched. Click to cards of the first opening is noted, not checked: it holds the dev fetch of the lazy module.
+**Prompt document name**: 2026-12-20 00:55
