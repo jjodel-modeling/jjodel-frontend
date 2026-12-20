@@ -2,7 +2,7 @@
 
 Prompt-ID: P-2026-12-20-1058
 Chat: C-2026-12-16-1112
-Status: da eseguire
+Status: eseguito 2026-12-20 (98a929d74, 51a7a60da, 85b9a4a99, 9dd499e96, 477245f76)
 Lane: full (single phase)
 Front: object-layer
 Depends: P-2026-12-18-1352, P-2026-12-18-2335, P-2026-12-20-0055, P-2026-12-20-0140, R-OPS-90..94, R-OPS-101, R-OPS-102
