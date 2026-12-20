@@ -8,6 +8,9 @@
  * the new arc; the guard `f.var.[value] < f.[limit]` edited; Fallback of If; Undo after each: the text equals the
  * fixture again, and the drawing says what the text says every time. Crops: the whole view, If, For with the connector
  * selected and the bar open. tiny4: the fragments view, then the rules form (tiny4.opsem) as derived cards.
+ * P-2026-12-20-0055: every opening of the Fragments view timed in the page (click to the first card, the long tasks from
+ * the click), the opening again after Text, a store change not of the language, the getComputedTextLength calls; the
+ * budgets are for an idle machine.
  *
  * Run:  node frontend/scripts/lane-run.mjs probe <worktree> frontend/scripts/probe/jjsem-fragment-drawing-probe.ts \
  *         --port 3745 --id P-2026-12-18-1555
@@ -97,6 +100,19 @@ const MARKERS = String.raw`(() => { const e = ${SEM_ED}; if (!e) return null; re
 
 const hideToasts = (page: Page) => page.addStyleTag({ content: '.notification-widget, .notification-content, .donation-banner, .tips-card { pointer-events: none !important; display: none !important; }' }).catch(() => {});
 const browser = await chromium.launch();
+/**
+ * P-2026-12-20-0055: the long tasks of the page (start, duration) and the calls of getComputedTextLength by the class of
+ * the measured tspan and its text, so a check can say what an opening of the Fragments view costs in the browser.
+ */
+const TIMING_INIT = String.raw`(() => {
+  const w = window; w.__long = []; w.__gctl = new Map();
+  try { new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__long.push({ t: e.startTime, d: e.duration }))).observe({ type: 'longtask', buffered: true }); } catch (e) {}
+  const P = w.SVGTextContentElement && w.SVGTextContentElement.prototype;
+  if (P && P.getComputedTextLength) {
+    const orig = P.getComputedTextLength;
+    P.getComputedTextLength = function () { const s = this.firstElementChild; const k = ((s && s.getAttribute('class')) || '') + '|' + this.textContent; w.__gctl.set(k, (w.__gctl.get(k) || 0) + 1); return orig.call(this); };
+  }
+})()`;
 // Each language gets its own browser context: a second project in the same page lands on the first one.
 const errors: string[] = [];
 async function freshPage(): Promise<Page> {
@@ -104,6 +120,8 @@ async function freshPage(): Promise<Page> {
     await seed(ctx, true);
     await ctx.addInitScript(() => { (globalThis as any).__name = (f: any) => f; });
     await ctx.addInitScript(`(() => { if (!sessionStorage.getItem('os.a')) { sessionStorage.setItem('os.a', '1'); localStorage.setItem('jjodel.experimental.codegen', 'true'); } })()`);
+    // P-2026-12-20-0055: the long tasks with their start, and every getComputedTextLength by font class and text.
+    await ctx.addInitScript(TIMING_INIT);
     await ctx.route(/\/src\/utils\/__tests__\/UDComparator\.test\.ts/, (route: any) => route.fulfill({ status: 200, contentType: 'application/javascript', body: 'export {};\n' }));
     const p = await ctx.newPage();
     p.on('pageerror', (e: Error) => errors.push('pageerror: ' + e.message.slice(0, 300)));
@@ -126,6 +144,34 @@ const VIEW = `document.querySelector('.opsem-frags')`;
 /** P-2026-12-18-2335: the view cut at the bottom of its lowest card (at most its own bottom), so a crop has no empty lower half. */
 const VIEW_CARDS = String.raw`(() => { const v = ${VIEW}; if (!v) return null; const r = v.getBoundingClientRect(); const bottom = Math.min(r.bottom, Math.max(r.top + 1, ...[...v.querySelectorAll('article.opsem-frag')].map((c) => c.getBoundingClientRect().bottom))); return { getBoundingClientRect: () => ({ x: r.x, y: r.y, width: r.width, height: bottom - r.y }) }; })()`;
 const sameAs = (t: string) => `(async () => (${JSON.stringify(t)}) === (${SEM_ED})?.getModel().getValue())()`;
+
+const MODE_BTN = (n: string) => `[...document.querySelectorAll('.textual-tab__semantics .textual-tab__mode')].find((x) => x.textContent.trim() === '${n}' && x.getBoundingClientRect().width > 0)`;
+/** The getComputedTextLength calls so far: in all, the distinct font class and text pairs, the most calls of one. */
+const GCTL = `(() => { const v = [...window.__gctl.values()]; return { calls: v.reduce((a, b) => a + b, 0), distinct: v.length, maxPer: Math.max(0, ...v) }; })()`;
+type Opening = { ms: number; cards: number; longSum: number; longMax: number; calls: number };
+/** The long tasks that end after `t0`, waited for `ms` first: their sum and the longest. */
+async function longSince(t0: number, ms: number): Promise<{ longSum: number; longMax: number }> {
+    await wait(page, ms);
+    const d = await page.evaluate(`window.__long.filter((e) => e.t + e.d >= ${t0}).map((e) => Math.round(e.d))`) as number[];
+    return { longSum: d.reduce((a, b) => a + b, 0), longMax: Math.max(0, ...d) };
+}
+/**
+ * P-2026-12-20-0055: a click on the Fragments mode, timed to the first painted card; then the long tasks from the click
+ * on, a later layout (the fonts) included, and the getComputedTextLength calls it made.
+ */
+async function timedOpen(label: string): Promise<Opening | null> {
+    const before = await page.evaluate(GCTL) as { calls: number };
+    const t = await page.evaluate(String.raw`new Promise((done) => { const b = ${MODE_BTN('Fragments')}; if (!b) { done(null); return; } const t0 = performance.now(); b.click();
+      const tick = () => { const n = document.querySelectorAll('article.opsem-frag').length; if (n > 0) requestAnimationFrame(() => done({ t0, ms: Math.round(performance.now() - t0), cards: n })); else if (performance.now() - t0 > 180000) done({ t0, ms: -1, cards: 0 }); else setTimeout(tick, 5); }; tick(); })`) as { t0: number; ms: number; cards: number } | null;
+    if (!t) return null;
+    const long = await longSince(t.t0, 2500);
+    const after = await page.evaluate(GCTL) as { calls: number };
+    const o = { ms: t.ms, cards: t.cards, ...long, calls: after.calls - before.calls };
+    note(`opening ${label}`, o);
+    (result.openings ??= {})[label] = o;
+    return o;
+}
+let firstOpening: Opening | null = null;
 
 async function setup(name: string, ebnf: string, sem: string): Promise<boolean> {
     // 1. New project, metamodel.
@@ -205,8 +251,9 @@ async function setup(name: string, ebnf: string, sem: string): Promise<boolean> 
     const saved = await poll<boolean>(page, `(() => { const b = [...document.querySelectorAll('.textual-tab__semantics .textual-tab__draft-button--primary')].find((x) => x.getBoundingClientRect().width > 0 && !x.disabled); if (!b) return false; b.click(); return true; })()`, 15000);
     note('Save clicked', saved);
     await wait(page, 1500);
-    const frag = await page.evaluate(`(() => { const b = [...document.querySelectorAll('.textual-tab__semantics .textual-tab__mode')].find((x) => /^Fragments$/.test(x.textContent.trim()) && x.getBoundingClientRect().width > 0); if (!b) return false; b.click(); return true; })()`);
-    check('the Fragments view toggle is there', !!frag, '');
+    firstOpening = await timedOpen(`${name} first`);
+    const frag = !!firstOpening;
+    check('the Fragments view toggle is there', frag, '');
     if (!frag) return false;
     return true;
 }
@@ -240,6 +287,20 @@ async function clear(): Promise<void> {
 
 async function pascal(): Promise<void> {
     if (!(await setup('Pascal-0', EBNF, SEM))) return;
+    // P-2026-12-20-0055 (acceptance 1, idle machine): the first opening, the opening again after Text, a store change.
+    const first = firstOpening;
+    // Click to cards is noted, not checked: on the first opening it includes the dev server's fetch of the lazy view module.
+    check('Pascal-0 first opening: no long task above 400 ms, long tasks under 600 ms in all', !!first && first.ms >= 0 && first.longMax <= 400 && first.longSum < 600, first);
+    await page.evaluate(`${MODE_BTN('Text')}.click()`);
+    await wait(page, 1500);
+    const again = await timedOpen('Pascal-0 again');
+    check('Pascal-0 opened again: under 150 ms, no getComputedTextLength', !!again && again.ms >= 0 && again.ms < 150 && again.longSum < 150 && again.calls === 0, again);
+    const t0 = await page.evaluate('performance.now()') as number;
+    const g0 = await page.evaluate(GCTL) as { calls: number };
+    await page.evaluate(String.raw`(async () => { const j = await import('/src/joiner/index.ts'); const L = window.windoww.store.getState().idlookup; const m = Object.values(L).find((d) => d && d.className === 'DModel' && d.isMetamodel); j.LPointerTargetable.fromPointer(m.id).state = { simEnabled: true, simProfile: 'operationalSemantics', probeTick: 1 }; })()`);
+    const store = { ...(await longSince(t0, 2500)), calls: (await page.evaluate(GCTL) as { calls: number }).calls - g0.calls, cards: await page.evaluate(`document.querySelectorAll('article.opsem-frag').length`) };
+    note('store change not of the language', store);
+    check('a store change not of the language lays no card out again', store.longSum < 150 && store.calls === 0 && store.cards === (again?.cards ?? -1), store);
     const ok = await poll<boolean>(page, `!!document.querySelector('${cardSel('For')} g[data-node="conn:body"]')`, 30000);
     check('the For card draws the connector of f.body', !!ok, '');
     const cards = await page.evaluate(`[...document.querySelectorAll('article.opsem-frag')].map((c) => c.getAttribute('aria-label'))`) as string[];
@@ -343,9 +404,27 @@ async function pascal(): Promise<void> {
     check('the drawing agrees: the null arc goes to done', !!ifAfter, ifAfter);
     await undoTo(SEM, 'fallback');
     await clear();
+    // P-2026-12-20-0055 (acceptance 4): a class of the metamodel renamed is a change of the language, the cards follow it;
+    // renamed back, they are the cards of before.
+    const CARDS = `[...document.querySelectorAll('article.opsem-frag')].map((c) => c.getAttribute('aria-label')).join(',') + '|' + (document.querySelector('.opsem-frags')?.textContent || '').length`;
+    const RENAME = (from: string, to: string) => String.raw`(async () => { const j = await import('/src/joiner/index.ts'); const L = window.windoww.store.getState().idlookup; const c = Object.values(L).find((d) => d && d.className === 'DClass' && d.name === ${JSON.stringify(from)}); if (!c) return false; j.LPointerTargetable.fromPointer(c.id).name = ${JSON.stringify(to)}; return true; })()`;
+    const cardsBefore = await page.evaluate(CARDS) as string;
+    const renamed = await page.evaluate(RENAME('Assign', 'AssignR')) as boolean;
+    const cardsRenamed = await poll<string>(page, `(() => { const v = ${CARDS}; return v !== ${JSON.stringify(cardsBefore)} ? v : null; })()`, 15000);
+    check('a class renamed in the metamodel redraws the view', renamed && !!cardsRenamed, { renamed, cardsBefore, cardsRenamed });
+    await page.evaluate(RENAME('AssignR', 'Assign'));
+    const cardsBack = await poll<string>(page, `(() => { const v = ${CARDS}; return v === ${JSON.stringify(cardsBefore)} ? v : null; })()`, 15000);
+    check('renamed back, the view draws the cards of before', !!cardsBack, { cardsBefore, now: await page.evaluate(CARDS) });
+}
+
+/** P-2026-12-20-0055 (acceptance 3): every font class and text measured at most once in the page. */
+async function measuredOnce(label: string): Promise<void> {
+    const g = await page.evaluate(GCTL) as { calls: number; distinct: number; maxPer: number };
+    check(`${label}: getComputedTextLength at most once per text and class`, g.maxPer <= 1, g);
 }
 
 async function tiny4(): Promise<void> {
+    await measuredOnce('Pascal-0');
     await page.context().close();
     page = await freshPage();
     if (!(await setup('tiny4', EBNF4, SEM4))) return;
@@ -355,6 +434,9 @@ async function tiny4(): Promise<void> {
     await crop(page, 'jjsem_fragment_drawing_tiny4.png', VIEW_CARDS);
     // The rules form: the cards derived from the rules.
     path('rules form', 'ui: the editor text replaced (as a paste) by tiny4.opsem');
+    // P-2026-12-20-0055 (acceptance 2): pasted and saved in the Text mode, so the next click is a first opening of the rules form.
+    await page.evaluate(`${MODE_BTN('Text')}.click()`);
+    await wait(page, 800);
     const pasted = await setEditor(page, SEM_EDITOR, RULES4, true);
     check('the editor takes the rules form', pasted, '');
     await wait(page, 800);
@@ -362,6 +444,8 @@ async function tiny4(): Promise<void> {
     note('rules form Save clicked', saved);
     check('the editor holds the rules form, saved', !!(await poll<boolean>(page, sameAs(RULES4), 10000)), '');
     await wait(page, 1500);
+    const rules = await timedOpen('tiny4 rules first');
+    check('tiny4 rules form first opening: under 2.5 s in all', !!rules && rules.ms >= 0 && rules.ms < 2500 && rules.longSum < 2500, rules);
     const derived = await poll<number>(page, `document.querySelectorAll('article.opsem-frag svg').length || null`, 30000);
     const marks = await page.evaluate(`[...document.querySelectorAll('article.opsem-frag')].map((c) => c.getAttribute('aria-label'))`);
     note('rules-form cards', { svgs: derived, marks });
@@ -378,6 +462,7 @@ async function tiny4(): Promise<void> {
     await page.evaluate(`document.querySelector('${cardSel('If')}')?.scrollIntoView({ block: 'center' })`);
     await wait(page, 400);
     await crop(page, 'jjsem_fragment_drawing_rules_if.png', `document.querySelector('${cardSel('If')}')`);
+    await measuredOnce('tiny4');
 }
 
 try {

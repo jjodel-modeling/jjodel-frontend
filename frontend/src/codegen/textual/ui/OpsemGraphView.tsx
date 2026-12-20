@@ -24,7 +24,7 @@ import { opsemPatchDelete } from '../../../model/opsem/opsemPatch';
 import { configAt, getSimOlText, getSimRun, getSimView, useSimVersion } from '../../../components/editor-v2/sim/simRunState';
 import { olPositionLabel, olRunOf } from '../../../components/editor-v2/sim/simOlRuns';
 import { CHAR_W, doneTerminateClass, ENTRY_R, EXIT_R, eyeSize, opsemArcHead, fragNodeClass, hotOf, LINE_H, OPSEM_EDIT_COMPUTED_TITLE, OPSEM_EDIT_IDLE, opsemEditBarView, opsemEditPatchCard, opsemEditPatchInserts, opsemEditPatchStep, opsemEditReduce, opsemFragArcOfLine, opsemFragCandidates, opsemFragCardMode, opsemFragCreatePatch, opsemFragmentsForView, opsemFragSelectable, place, START, TERMINATE_DISC_R } from './opsemFragLayout';
-import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
+import type { Box, FragEdgeData, LabelLine, LayoutEdge, LayoutInput, LayoutNode, OpsemCardPatched, OpsemFragGated, OpsemEditBarBox, OpsemEditBarOp, OpsemEditCtx, OpsemEditEvent, OpsemEditOp, OpsemEditState, OpsemEditStep, OpsemFragCardMode, PlacedEdge } from './opsemFragLayout';
 import type { OpsemPatchStep } from '../../../model/opsem/opsemPatch';
 import { matchesUndoRedo, OWN_UNDO_ATTR } from '../../../utils/keyboardShortcuts';
 import { opsemBandRules, opsemBandSupers, opsemBandVariables } from './opsemFragBand';
@@ -75,13 +75,72 @@ function fitTo(canvas: { width: number; height: number }, graph: { width: number
  */
 function measureLines(lines: readonly LabelLine[]): number[] {
     if (typeof document === 'undefined' || !document.body || lines.length === 0) return lines.map(l => l.text.length * CHAR_W);
+    // P-2026-12-20-0055: each text is measured once per font class; the DOM is touched only for the texts not yet known.
+    const missing = lines.filter(l => !measuredOf(l).has(l.text));
+    if (missing.length > 0) {
+        const widths = measureInDom(missing);
+        missing.forEach((l, i) => measuredOf(l).set(l.text, widths[i]));
+        if (document.fonts && document.fonts.status !== 'loaded') measuredLoading = true;
+    }
+    return lines.map(l => measuredOf(l).get(l.text) as number);
+}
+
+/**
+ * P-2026-12-20-0055: the widths measured, by text, one map per font class (the label, its italic write); emptied only
+ * when the fonts finish loading after a measure.
+ */
+const measuredRead = new Map<string, number>();
+const measuredWrite = new Map<string, number>();
+const measuredOf = (l: LabelLine): Map<string, number> => (l.write ? measuredWrite : measuredRead);
+/** Whether a width was measured while the fonts were still loading (its value may be the fallback font's). */
+let measuredLoading = false;
+/** The generation of the widths: one more at every emptying, the key of the layouts made on them. */
+let measureGen = 0;
+
+/** The width of one text in the label's font: the router asks it for every candidate place, so a known text costs a lookup. */
+const measureText = (t: string): number => measuredRead.get(t) ?? measureLines([{ text: t, write: false }])[0];
+
+/**
+ * P-2026-12-20-0055: the generation the layouts of a view key on. When the fonts finish loading and a width was taken
+ * before, the widths are emptied and the generation moves, so the view lays out again in the label's font; a view
+ * mounted with the fonts ready keeps the generation it read, and its first layout is the only one.
+ */
+function useMeasureGen(): number {
+    const [gen, setGen] = useState(measureGen);
+    useEffect(() => {
+        let live = true;
+        document.fonts?.ready.then(() => {
+            if (measuredLoading) {
+                measuredRead.clear();
+                measuredWrite.clear();
+                measuredLoading = false;
+                measureGen += 1;
+            }
+            if (live) setGen(measureGen);
+        }).catch(() => {});
+        return () => { live = false; };
+    }, []);
+    return gen;
+}
+
+/**
+ * P-2026-12-20-0055: the hidden SVG the widths are taken in, kept in the body between measures: appending a fresh one
+ * to the body at every measure restyled the whole document each time.
+ */
+let measureSvg: SVGSVGElement | null = null;
+
+function measureInDom(lines: readonly LabelLine[]): number[] {
     const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'opsem-graph__svg');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.style.position = 'absolute';
-    svg.style.left = '-10000px';
-    svg.style.visibility = 'hidden';
+    if (!measureSvg || !measureSvg.isConnected) {
+        measureSvg = document.createElementNS(NS, 'svg');
+        measureSvg.setAttribute('class', 'opsem-graph__svg');
+        measureSvg.setAttribute('aria-hidden', 'true');
+        measureSvg.style.position = 'absolute';
+        measureSvg.style.left = '-10000px';
+        measureSvg.style.visibility = 'hidden';
+        document.body.appendChild(measureSvg);
+    }
+    const svg = measureSvg;
     const texts = lines.map(l => {
         const t = document.createElementNS(NS, 'text');
         t.setAttribute('class', 'opsem-graph__label');
@@ -92,9 +151,8 @@ function measureLines(lines: readonly LabelLine[]): number[] {
         svg.appendChild(t);
         return t;
     });
-    document.body.appendChild(svg);
     const widths = texts.map((t, i) => (typeof t.getComputedTextLength === 'function' ? t.getComputedTextLength() : 0) || lines[i].text.length * CHAR_W);
-    svg.remove();
+    texts.forEach(t => t.remove());
     return widths;
 }
 
@@ -175,13 +233,9 @@ export function OpsemGraphView({ text, mm, objects, modelId, focusOffset, onHove
         return { graph, label: (lit: string) => olPositionLabel({ trace, classOf }, lit) };
     }, [text, mm, objects]);
 
-    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
-    const [fontsLoaded, setFontsLoaded] = useState(0);
-    useEffect(() => {
-        let live = true;
-        document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
-        return () => { live = false; };
-    }, []);
+    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded, if a width was taken
+    // before (P-2026-12-20-0055, `useMeasureGen`).
+    const fontsLoaded = useMeasureGen();
     const placed = useMemo(() => {
         if (!('graph' in built)) return null;
         const p = place(modelLayout(built.graph, built.label), measureLines);
@@ -462,7 +516,7 @@ const fragLaidCache = new WeakMap<OpsemFragment, { readonly o: FragLaidOptions; 
 const sameLaidOptions = (a: FragLaidOptions, b: FragLaidOptions): boolean =>
     a.fontsLoaded === b.fontsLoaded && a.mm === b.mm && a.text === b.text && a.normalExit === b.normalExit;
 
-const fragNodeWidth = (t: string): number => Math.max(96, Math.ceil(measureLines([{ text: t, write: false }])[0]) + 32);
+const fragNodeWidth = (t: string): number => Math.max(96, Math.ceil(measureText(t)) + 32);
 
 function fragEntry(f: OpsemFragment, o: FragLaidOptions): { readonly o: FragLaidOptions; d: FragDrawing; laid?: FragLaid } {
     const known = fragLaidCache.get(f);
@@ -480,7 +534,7 @@ function fragLaidOf(f: OpsemFragment, o: FragLaidOptions): FragLaid {
     const entry = fragEntry(f, o);
     if (!entry.laid) {
         const d = entry.d;
-        const r = opsemFragDrawRoute(d, { measure: t => measureLines([{ text: t, write: false }])[0] });
+        const r = opsemFragDrawRoute(d, { measure: measureText });
         entry.laid = { d, r, byId: new Map(d.nodes.map(n => [n.id, n] as const)), arcOf: new Map(d.arcs.map(a => [a.id, a] as const)) };
     }
     return entry.laid;
@@ -797,10 +851,23 @@ const OP_ICON: Readonly<Record<OpsemEditOp, string>> = {
  * OpsemFragmentsView: the Fragments view of a semantics (R-OPS-13..24, P-2026-12-10-2351). One card per fragment of
  * `opsemFragments`, frames first, each laid out on its own with dagre at natural size; no pan or zoom, no run followed.
  */
+/**
+ * P-2026-12-20-0055: the last fragments built, by the semantics text and the content of the metamodel (`mmKey`, its
+ * JSON). The Text tab passes a new metamodel object at every change of the store (`metamodelGrammar`): with the same
+ * content it gets back the same fragments and the same metamodel object, so the drawings and routes of
+ * `fragLaidCache` serve it, also when the view mounts again.
+ */
+let lastFragments: { readonly text: string; readonly mmKey: string; readonly mm: TextMetamodel; readonly built: OpsemFragGated } | null = null;
+
+function fragmentsOfContent(text: string, mm: TextMetamodel, mmKey: string): { readonly mm: TextMetamodel; readonly built: OpsemFragGated } {
+    if (!lastFragments || lastFragments.text !== text || lastFragments.mmKey !== mmKey) lastFragments = { text, mmKey, mm, built: opsemFragmentsForView(text, mm) };
+    return lastFragments;
+}
+
 /** R-OPS-64: the mark on the view's root that keeps the Navbar's undo out of it. */
 const OWN_UNDO_MARK = { [OWN_UNDO_ATTR]: '' };
 
-export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null, objects, modelText = null, modelSpans = null }: OpsemFragmentsViewProps) {
+export function OpsemFragmentsView({ text, mm: mmIn, focusOffset, onHoverSpan, locked = null, onPatch, onUndo, onRedo, onSelectSpan, modelId, ebnf = null, objects, modelText = null, modelSpans = null }: OpsemFragmentsViewProps) {
     const simVersion = useSimVersion();
     // P-2026-12-13-0015: the run's position, as the Model view reads it; only done on a frame card draws it.
     const simRun = modelId ? getSimOlText(modelId) : null;
@@ -808,17 +875,18 @@ export function OpsemFragmentsView({ text, mm, focusOffset, onHoverSpan, locked 
     const [hovered, setHovered] = useState<string | null>(null);
     // The check runs on the desugared core, so a text written in fragments draws (P-2026-12-12-1110, opsemFragLayout.ts);
     // since P-2026-12-12-2052 an error inside a written fragment goes with its card, not to the whole view.
-    const built = useMemo(() => opsemFragmentsForView(text, mm), [text, mm]);
+    // P-2026-12-20-0055: the fragments, and the metamodel the view reads, by content; a change of the store that leaves
+    // the text and the metamodel as they were keeps the fragments, so every card keeps its routing.
+    const mmKey = useMemo(() => JSON.stringify(mmIn), [mmIn]);
+    const content = useMemo(() => fragmentsOfContent(text, mmIn, mmKey), [text, mmKey]);
+    const mm = content.mm;
+    const built = content.built;
     // P-2026-12-18-1351 (R-OPS-78): the band of each card, from the grammar of now; a change of either text redraws it.
     const bandOf = useMemo(() => opsemBandRules(ebnf), [ebnf?.stored, ebnf?.printed]);
 
-    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded.
-    const [fontsLoaded, setFontsLoaded] = useState(0);
-    useEffect(() => {
-        let live = true;
-        document.fonts?.ready.then(() => { if (live) setFontsLoaded(n => n + 1); }).catch(() => {});
-        return () => { live = false; };
-    }, []);
+    // Label boxes are measured in the label's font: lay out again once the web fonts have loaded, if a width was taken
+    // before (P-2026-12-20-0055, `useMeasureGen`).
+    const fontsLoaded = useMeasureGen();
 
     // P-2026-12-19-1342 (R-OPS-79): during a run of the model, the open constructs on the step the run shows; `null` with
     // no run, without the model's objects, or where the position maps on no written fragment (the cards of today).
