@@ -1318,3 +1318,16 @@ Follow-up 2026-12-17 (Alfonso 13:49, «la sola etichetta `null` su `i.else ??`»
 **Smoke visivo**: passato — crops read by the agent: every bend rounded; on tiny4 the nested arcs of While (continue, false) and For (break, false) stay apart; run states unchanged; `jjsem_fragment_run_end.png` byte-identical
 **Notes**: Arc (A) when square, Q otherwise; on the last segment r <= length - 9 (the head), a last segment of 9 px or less stays sharp. Repeated, collinear and reversed points draw `L` as before (the router already removes them). Mutations: no head limit kills 1 test, no half rule kills 2. Timing: Pascal-0 first 580 ms (long 376, longest 318), again 68 ms, tiny4 rules 1.48 s. Alfonso's look not yet.
 **Prompt document name**: 2026-12-20 01:40
+
+## 2026-12-20 — merge: jjsem-fragments-open-slow into alfonso-frontend-jjtl (P-2026-12-20-0159)
+**Prompt**: `claude_2026-12-20_0159_prompt_merge_jjsem-fragments-open-slow.md`, a direct merge by `lane-run merge --direct`, no session: `jjsem-fragments-open-slow` at `960ab0e26` into `alfonso-frontend-jjtl`, merge base `8b2ba17e7`, 14 commits on the branch side.
+**Files touched**: merge `9850b104b`: 17 files from the branch side (`docs/decisions.md`, `docs/discovery/crops/jjsem_fragment_drawing_for_connector.png`, `docs/discovery/crops/jjsem_fragment_drawing_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_pascal0.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules.png`, `docs/discovery/crops/jjsem_fragment_drawing_rules_if.png`, `docs/discovery/crops/jjsem_fragment_drawing_tiny4.png`, `docs/discovery/crops/jjsem_fragment_run_deep.png`, and 9 more); this commit: this entry and the Status of the prompt file.
+**Outcome**: ✅ completed
+**Corregge**: —
+**Causa**: —
+**Regressions**: no. Gates on `9850b104b` in the worker: typecheck 0 errors, the receiving tip's set; typecheck:scripts exit 0; vitest 19250 tests in 772 files, scope full, 0 red at import, hooks 1150; 5 failed; inherited red: src/codegen/textual/__tests__/requiredRepeats.test.ts; build exit 0; check:docs exit 1; inherited: B; check:agents exit 0; check:scripts exit 0; check:addonly exit 0.
+**Out-of-scope changes**: no
+**Layer Impact Report**: not-required
+**Smoke visivo**: passato — chat, unattended: crops pascal0 and tiny4 read by the chat; browser timings in R-OPS-101
+**Notes**: Rollback tag `pre-jjsem-fragments-open-slow` on `8b2ba17e7` (RC-31). Union: none. Worker and gates: `~/.jjodel-lanes/P-2026-12-20-0159/result.json`.
+**Prompt document name**: 2026-12-20 01:59
